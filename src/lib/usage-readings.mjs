@@ -407,9 +407,13 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
             if (keepable(row)) put(key, readingOf(row), undefined);
           }
           let billing = answer.billing;
-          // No number, or a read that failed and may be serving windows kept from before: what the status says about
-          // billing must be this sign-in's, so it is asked again (a key sign-in after a ChatGPT one, in the same folder).
-          if (!fresh && (row?.headroom == null || row?.failure) && reader?.billsBySignIn) {
+          // The kept sign-in answer is trusted only while the reading agrees with it: a number, from a read that
+          // worked, beside an answer that does not say paid per token. Otherwise the status is asked again, so what it
+          // says about billing is this sign-in's: no number; a failed read, which may be serving windows kept from
+          // before (a key sign-in after a ChatGPT one, in the same folder); or a number beside a kept answer that says
+          // paid per token (the sign-in went back, and the board would go on hiding its windows on the kept answer).
+          const perToken = answer.billing?.billing === "metered" && !answer.billing.when;
+          if (!fresh && (row?.headroom == null || row?.failure || perToken) && reader?.billsBySignIn) {
             const again = await ask(key, { fresh: true });
             if (again.state !== "yes") return signedOut(key, again.state);
             billing = again.billing;

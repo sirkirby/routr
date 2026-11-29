@@ -181,27 +181,42 @@ test("a reading's validity holds at both bounds, the same live and kept: a Codex
 });
 
 // ---- kept readings keep no failed read ------------------------------------------------------------------------------
-test("a kept reading's windows are not ranked once the sign-in says it is paid per token: the live read that failed, and the kept view after it", async () => {
-  // The same folder, signed in with a subscription and read (60% used), then signed in with a key: the app server
-  // times out, with nothing behind it. The kept copy is still the subscription's reading.
+test("a sign-in switched to a key and back: an earlier sign-in's windows are not ranked for the key, live or kept, and the subscription's are ranked again at once", async () => {
+  // One folder. `actual` is what the harness's status says now; routr's kept answer changes only when it asks afresh,
+  // as the real one does within its 6 hours.
   const key = { billing: "metered", why: "signed in with an API key, billed per token" };
-  let row = claude(60), billing = null;
-  const signIn = answers(() => ({ state: "yes", billing }), {});
-  signIn.kept = () => ({ state: "yes", billing });
+  let row = claude(60), actual = null, cached = null, never = true;
+  const signIn = answers();
+  signIn.state = async (k, o) => { signIn.asked.push([k, Boolean(o?.fresh)]); if (o?.fresh || never) { cached = actual; never = false; } return { state: "yes", billing: cached }; };
+  signIn.kept = () => ({ state: "yes", billing: cached });
   const { r, store } = make({ signIn, readers: { claude: inline("claude /usage", (n) => row(n), { billsBySignIn: true }) } });
-  expect(rowsOf(await r.live(["claude"]))[0]).toMatchObject({ headroom: 0.4, class: "included" });
-  billing = key; row = (n) => summarize({ pool: "claude", source: "claude /usage", nowSec: n, failure: usageFailure("no_response") });
-  const [live] = rowsOf(await r.live(["claude"]));
-  expect(live).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage", failure: usageFailure("no_response") });
+  const live = async () => rowsOf(await r.live(["claude"]))[0], kept = () => rowsOf(r.kept(["claude"], { mayRefresh: [] }).served)[0];
+  // A subscription, read at 60% used: one ask, the kept answer trusted.
+  expect(await live()).toMatchObject({ headroom: 0.4, class: "included" });
+  expect(signIn.asked).toEqual([["claude", false]]);
+  // Signed in with a key; the read fails, with nothing behind it. The kept copy is still the subscription's reading.
+  actual = key; row = (n) => summarize({ pool: "claude", source: "claude /usage", nowSec: n, failure: usageFailure("no_response") });
+  expect(await live()).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage", failure: usageFailure("no_response") });
   expect(signIn.asked.at(-1)).toEqual(["claude", true]); // the failed read asked the sign-in again
-  expect(store.get("claude").entry.reading.windows[0].usedPct).toBe(60); // the failed read left the kept copy as it was
-  const [kept] = rowsOf(r.kept(["claude"], { mayRefresh: [] }).served);
-  expect(kept).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage" });
-  expect(kept.note).toBe("metered: signed in with an API key, billed per token. Usage windows kept from an earlier reading are not ranked for this sign-in");
-  expect(kept.failure).toBeUndefined();
-  // Back on the subscription, the kept copy is ranked again: nothing was thrown away.
-  billing = null;
-  expect(rowsOf(r.kept(["claude"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: 0.4, class: "included" });
+  expect(store.get("claude").entry.reading.windows[0].usedPct).toBe(60); // and left the kept copy as it was
+  expect(kept()).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage" });
+  expect(kept().note).toBe("metered: signed in with an API key, billed per token. Usage windows kept from an earlier reading are not ranked for this sign-in");
+  expect(kept().failure).toBeUndefined();
+  // Back on the subscription while the kept answer still says key: the read returns windows, which disagrees with
+  // that answer, so the status is asked again, and the board ranks the new reading at once.
+  actual = null; row = claude(20); signIn.asked.length = 0;
+  expect(await live()).toMatchObject({ headroom: 0.8, class: "included" });
+  expect(signIn.asked).toEqual([["claude", false], ["claude", true]]);
+  expect(kept()).toMatchObject({ headroom: 0.8, class: "included" });
+  // And with the kept answer agreeing again, a read with a number asks nothing more.
+  signIn.asked.length = 0;
+  expect(await live()).toMatchObject({ headroom: 0.8 });
+  expect(signIn.asked).toEqual([["claude", false]]);
+  // A status that still says key beside windows the read of this call returned: they stand, and it is said.
+  actual = key; cached = key;
+  const both = await live();
+  expect(both.headroom).toBe(0.8); expect(both.note).toContain("yet usage windows arrived: ranked on the windows");
+  expect(kept()).toMatchObject({ class: "metered", headroom: null }); // the kept copy is not this call's read
 });
 
 test("a failed read leaves the kept reading as it was; only a live read says the last try failed", async () => {
@@ -268,10 +283,15 @@ test("billing settles from the sign-in answer it came with: kept, fresh, and a d
   const out = answers((k, o) => (o?.fresh ? { state: "no", billing: null } : { state: "yes", billing: null }));
   const [left] = rowsOf(await make({ readers: { claude: inline("claude /usage", noWindows, { billsBySignIn: true }) }, signIn: out }).r.live(["claude"]));
   expect(left).toMatchObject({ signedIn: false, headroom: null, note: "claude is no" });
-  // Windows arrived: no second ask, and the windows decide.
+  // Windows arrived beside a kept answer that says paid per token: they disagree, so the status is asked again (the
+  // sign-in may have gone back to a subscription), and the windows this read returned decide.
   const once = answers({ claude: { state: "yes", billing: METERED } });
   const [windows] = rowsOf(await make({ readers: { claude: inline("claude /usage", claude(40), { billsBySignIn: true }) }, signIn: once }).r.live(["claude"]));
-  expect([windows.headroom, windows.class, once.asked]).toEqual([0.6, "included", [["claude", false]]]);
+  expect([windows.headroom, windows.class, once.asked]).toEqual([0.6, "included", [["claude", false], ["claude", true]]]);
+  // Windows beside a kept answer that says nothing of billing: no second ask.
+  const agreed = answers({ claude: { state: "yes", billing: null } });
+  await make({ readers: { claude: inline("claude /usage", claude(40), { billsBySignIn: true }) }, signIn: agreed }).r.live(["claude"]);
+  expect(agreed.asked).toEqual([["claude", false]]);
   // Doctor's answers, just asked afresh: no status check at all, and their billing settles the class.
   const doctor = answers();
   const [d] = rowsOf(await make({ readers: { claude: inline("claude /usage", noWindows, { billsBySignIn: true }) }, signIn: doctor }).r.live(["claude"], { signIns: { claude: { state: "yes", billing: METERED } } }));

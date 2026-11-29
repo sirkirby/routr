@@ -81,16 +81,20 @@ wins over it. Codex's status says it for a key sign-in (`API key configured`, me
 its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
 nothing about billing.
 
-**The second check.** For Claude Code and Codex, a usage read that gives no number, or that failed (whatever it
-still serves), asks that status again in the same call, so a login switched since the kept answer counts now: one
-more check (0.3 to 3.4 s; up to 15 s if it hangs). A caller that has just asked (doctor, setup) is not asked twice.
-If the status then says signed out, or does not answer, the account is left out of that call as not signed in,
-where a failed read alone would have left it offered with room unknown.
+**The second check.** For Claude Code and Codex, the kept sign-in answer is trusted only while the reading agrees
+with it. The status is asked again in the same call when a usage read gives no number, when it failed (whatever it
+still serves), or when it returns windows beside a kept answer that says paid per token, so a login switched either
+way since the kept answer counts now: one more check (0.3 to 3.4 s; up to 15 s if it hangs). A caller that has just
+asked (doctor, setup) is not asked twice. If the status then says signed out, or does not answer, the account is
+left out of that call as not signed in, where a failed read alone would have left it offered, with whatever older
+room it still served.
 
-**Which windows are ranked for a sign-in paid per token** (an API key; not the Enterprise reading, which holds only
-beside an answer with no windows): only windows the read of that call returned. Windows behind a failed read
+**Which windows are ranked for a sign-in paid per token** (an API key, or Claude Code through a cloud provider's
+account; not the Enterprise reading, which holds only beside an answer with no windows): only windows the read of
+that call returned. Windows behind a failed read
 (Codex's session log, Claude's statusline snapshot) and routr's own kept copy, which `routr board` and `top` show,
-are not ranked: the account reads `metered` with room unknown, and the kept copy is ranked again if the sign-in goes
+are not ranked: the account reads `metered` with room unknown. `routr board` and `top` go by the sign-in answer
+routr last got, so they rank the kept copy again once a `routr usage`, dispatch or launch has seen the sign-in go
 back. One case is outside this: a Claude statusline snapshot under 5 minutes old is served without asking `/usage`,
 so its windows are ranked for those minutes after a switch to a key.
 
