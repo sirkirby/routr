@@ -726,7 +726,7 @@ test("the shipped trace contract defines values and ignores malformed optional l
   const contract = readFileSync(new URL("../docs/contracts.md", import.meta.url), "utf8");
   expect(contract).not.toContain("refuses malformed explicit values");
   expect(contract).toContain("--lead-session was ignored: no valid session id was supplied");
-  const guide = readFileSync(new URL("../skills/routr/references/orchestrator.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../skills/routr/references/handoff.md", import.meta.url), "utf8");
   expect(guide).toContain("https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md");
   expect(guide).not.toContain("planned span and index");
 });

@@ -1,0 +1,73 @@
+# routr: reading the advice
+
+Read this when you read `routr dispatch` or `routr subagent` output and a field is unclear. How to decide from it is
+"Deciding" in the skill's `SKILL.md`.
+
+Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
+produced what it is for; a stopped command also carries `error`. Follow `next` for instructions.
+
+`routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object. The brief can also be piped on stdin
+or read with `--task-file <path>`.
+Ask about the exact text the worker will get, not a summary of it: for a launch, `routr dispatch --task-file <path>`
+(the loop in `SKILL.md` has the whole flow, and `launch --advice` requires matching advice).
+
+- `headline`: the advice in one line. Read it first; the rest is the detail behind it. When the decision-model
+  list gives no answer, it starts with `no reading`, names the last failed model and provider, and states the fallback
+  level. A reading names the model that answered.
+- `unavailable`: what routr could not read, as a list (`[]` when nothing was missing). A `decision model` entry names
+  `provider`, the attempted `model`, a fixed failure `code` and its recovery action in `why` (`status` also records a provider error's HTTP status). A `usage` entry names `subscription`, `source`,
+  `code` and `why`. Fresh usable readings stay available even after a failed refresh. Otherwise `reading` says
+  `unknown` or `kept`; a kept older reading adds `reading_source` and `age_sec`. An internal usage-ranking error
+  names `source: "routr"` with no subscription. Read these before deciding, tell the user in the launch line when advice was a fallback, and
+  judge the missing part yourself. `check` uses the same field, adding `brief` or `report` for unreadable files.
+  A later model's answer is ordinary advice: its headline names that model, and earlier failures in `unavailable`
+  do not make it fallback advice. Tell the user the backup answered and why the first choice could not answer.
+  Only true fallback and missing usage need your own reading of those parts. `launch` carries all the saved decision-model entries; older fallback advice
+  says it does not name the attempted model. `decision_model` still means the model that answered, so it is absent on fallback advice.
+- `worker`: whether the work is worth handing out at all: `do it yourself` (one or two small edits), `settle it with
+  the user first` (the brief leaves them a decision), `split it across workers` (independent pieces), or `worth a
+  worker`. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
+  subagent; from `routr dispatch`, a worker you start with `routr launch`.
+- `facts`: yes / no / unclear readings of what the brief says, each with its probability: does it name where to
+  work, is the approach left open, is the cause unknown, is the change cross-cutting, are concurrency or stored data
+  involved, is it expensive to undo. In testing, 63 to 88% of these readings were decisive, and the same brief got
+  the same reading 107 times out of 108. `unclear` means the brief does not settle it: you can, from the codebase.
+  Two facts are about your brief, not the work: `states_check` and `standalone`. When either reads `no`, fix the
+  brief before you send it.
+- `level`: a one-word summary: `basic` (rote or well-specified), `standard` (must find something out or choose an
+  approach), or `strong` (a wrong or shallow result would be expensive and hard to notice). `sure: false` means routr
+  was torn between the two levels in `between`; it then reports the more likely one (the lower, if they are equally likely; and when the model gives
+  no spread there is no `between`, and the level is its score rounded). Its note says how often that was right on 36
+  real tasks for the model that answered (`decision_model`), and which way it was wrong (Jev 1.14: right 28 times; when
+  wrong, one level too low 7 times and too high once). routr never names a model for the work.
+- `notes`: the user's standing preferences and any risk warning, written for you to weigh. They are advice.
+- `warnings` (always a list): facts about this call: a config setting routr could not use, an input it ignored or
+  read differently, a skipped check, or something left behind. Input examples include an unreadable `--headroom`,
+  a flag-like word set aside while stdin supplied the brief, or a flag-like word kept as part of a prose brief.
+  Follow `next` for any action the warning calls for; changing the task needs fresh dispatch advice before launch.
+- A flag-led invocation without a stdin brief is refused with `ok: false`, without a reading. Quote the whole inline
+  brief if it contains flags, or use `--task-file <path>`; follow `next` to correct the input.
+- `subscriptions` (`dispatch` and `usage`). `candidates.normal` lists accounts for everyday work; `candidates.fallback` lists
+  accounts for when no normal candidate can suitably take it. Choose model/effort fit first, then compare capacity
+  among suitable options. `most_room` is only a capacity observation. `ranked` lists usable headroom, marked `live`, `given`
+  (you passed it in), `metered` (no window), or `unknown`. `age_sec` is how old the reading is, and `note` says what the harness showed beside
+  the number (Cursor: its Auto and API pools; Kiro: its plan and credits) or why room is unknown. A snapshot too
+  old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
+  unknown capacity is a valid reading. Under `windows` it shows each usage window as the harness reports it: percent
+  used and hours until it resets. The user's reserve shrinks as a window nears its reset, because unused capacity
+  expires then. `your_default` is the user's everyday model on that subscription. A subscription named
+  `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and launch it by its name
+  (`--subscription claude-work`). `excluded` lists subscriptions the
+  user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`
+  says what to run). Never spend a reserve: when everything is at its reserve, hold the work or ask
+  the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
+  or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
+  Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's normal/fallback preference,
+  independent of billing, and defaults to normal. A normal metered account is considered alongside normal included accounts. If a launch
+  `share` is set and at least two normal accounts are metered with unknown room or a positive usable number, each carries `share`
+  (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight and that weight's fraction, the percent of
+  routr's launches on these accounts it took in the last 7 days, how far it is below its target, and the counts) and `share_due` names the one furthest below. It is a ratio
+  of launches the user asked for, not a budget or a headroom. A metered seat at its limit or reserve leaves the
+  ratio; launches are shared among those left. Ratio order applies among these accounts, while `most_room` still
+  names the largest positive usable number on normal accounts, or on fallback when no normal account has a number.
+  Included accounts keep their positions.

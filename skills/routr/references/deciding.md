@@ -1,0 +1,75 @@
+# routr orchestrator: steps 1 and 2, whether to hand work out and to whom
+
+Read this when you are about to hand out a piece of work, each time. The loop is in the skill's `SKILL.md`.
+
+## 1. Decide whether to launch at all
+
+Launching is not free: a worker pays a fixed context cost to start, and delegating work that does not split cleanly
+roughly doubled usage with no gain in quality on the one audit measured (`docs/evidence.md`). `routr dispatch` answers this first, in its `worker` field: do it
+yourself when the work is one or two small edits, settle it with the user when the brief leaves them a decision,
+split it when the pieces are independent (then ask routr once per piece), and otherwise hand it out when it can run
+while you do something else or your own subscription is close to its reserve.
+
+Planning is work too. Research, exploration and reviews are handed out like any other piece, read-only ones included,
+even when you will wait for the result: ask `routr dispatch` about each, and do one yourself only when its `worker`
+field says `do it yourself`. What stays with you is what cannot be handed out: turning findings into the plan, the
+decisions that are the user's, checking each result, and integrating it.
+Whatever you hand out goes to a routr worker through `routr dispatch` and `routr launch`, never to your harness's own
+subagents (Claude Code's Agent tool, Codex's or Cursor's subagents). Those all run on your subscription, out of the
+user's sight, with no ledger row, and spreading the work across the user's subscriptions is what routr is for.
+`routr subagent` is the workers' command.
+
+## 2. Ask for the facts, then decide
+
+    routr dispatch --task-file <the task file you will launch with>
+
+Save its stdout to `<scratch>/advice-<n>.json`.
+
+Ask about the task itself, word for word: the file you will pass to `launch --task-file`. A summary gets advice about
+the summary (in the maintainer's ledger, at least 12 of 42 dispatch calls were given one, and routr's facts then
+described text the worker never saw). `launch --advice` requires matching `dispatch` advice on that exact task, including
+reviews (`subagent` advice ranks no accounts and is refused). A standing choice of your own (reviewers on a fixed model and effort, for example) is no reason to skip dispatch: you can still choose it after
+reading the advice. Dispatch answers even when its decision model is unavailable; matching fallback advice is valid.
+Read `unavailable` before deciding: it names the missing part, the attempted decision model or usage source, and
+its fixed failure code and reason. Tell the user in the launch line when advice was a fallback and what was
+unavailable, and judge that part yourself. A later decision model's answer is ordinary advice: `decision_model` names
+who answered and earlier failures in `unavailable` do not mean fallback. Tell the user the backup answered and why
+the first choice could not answer; judge the missing level yourself only on true fallback, and missing usage separately. The list tries local Ollama after hosted entries because it may need to load,
+with an 8 s cut per hosted attempt and one overall deadline (10 s hosted-only, 30 s with local).
+Launch carries all saved decision-model entries; older fallback advice
+says the attempted model is unknown. A stale usage snapshot shows its age; unknown metered capacity is a valid
+reading, and excluded accounts remain in `excluded`. These are separate from a failed read. Keep your
+process rules for the worker (what it may and may not do, how to report, git steps) out of that file: they go in `--rules-file`, which launch passes
+to the worker and routr does not judge. In 18 of 36 real tasks such rules were 5 to 38% of the text, and they moved routr's
+readings.
+
+First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
+questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (step 3, `task.md`).
+
+Follow "Deciding" in `SKILL.md`: settle the work level, identify suitable model/effort options, then compare accounts.
+Use `facts`, `notes`, `subscriptions.candidates`, `subscriptions.ranked` and relevant repository or verified outcome
+evidence. Consult the harness's models when needed (see `harnesses.md`); an everyday default does not establish fit.
+Among normal metered accounts with room, `subscriptions.share_due` is the user's launch ratio speaking: take it among
+suitable options, or say in the launch line why this work goes elsewhere. Unset `use` is normal, whatever the reading.
+An account with no usable reading stays offered with room unknown; weigh that uncertainty.
+
+Dispatch's candidates were filtered for the advised level. If you choose a different level, refresh eligibility:
+
+    routr usage --level <basic|standard|strong>
+
+Use the level you chose. This reads usage and applies the user's account settings without asking the decision model again. Check
+`ok` and `level`, then choose from its `subscriptions.candidates`; if it fails, eligibility was not refreshed. Resolve the error or
+hold the launch until you can establish eligibility. Keep the original dispatch file for `launch --advice` and
+`record --advice`; the usage response is a capacity view, not a replacement assessment.
+
+Ask about each worker's exact brief before launch. If selection is delayed or intervening work changes capacity,
+refresh with `routr usage --level <chosen>` again. A changed brief needs new dispatch advice.
+
+Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
+If the level changed, include the `ROUTR:` line from the skill. Name model and effort explicitly in the launch.
+
+Usage is read by routr itself for every subscription; you pass nothing. Cursor's and Kiro's come from a reading routr
+refreshes in the background about once per working session, and at once after an update when the last try got no
+reading (its `age_sec` says how old); `routr usage cursor` or
+`routr usage kiro` takes a fresh one now if you have reason to think it moved. `routr usage` (no name) shows what routr sees of every subscription, ranked,
+without a brief.

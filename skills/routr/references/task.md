@@ -1,0 +1,42 @@
+# routr orchestrator: step 3, write the task
+
+Read this when you write a worker's task, each time. The loop is in the skill's `SKILL.md`; launching is `launch.md`.
+
+Workers run without a human, so their permissions must cover the scope of the task, and the task must stay inside
+that scope. They also run on the user's machine, in front of the user: do not brief an experiment that pops system
+dialogs (running a quarantined binary, touching the keychain, asking for a system permission) without telling the
+user first. One such brief put a run of "Move to Trash" dialogs on the user's screen. When the work's correct behaviour is to write outside its folder (a script that writes to the home
+directory, say), tell the worker to verify under a temporary `HOME` inside its worktree.
+
+**Write the task.** Every launch prompt has four parts. `routr launch --task-file` supplies the first and the
+fourth; you write the second and third.
+
+1. The opening, word for word. Every harness can read a file, so this works even where the harness has no skill
+   mechanism (Antigravity) or does not list the skill. A softer line ("use the routr skill") was measured: the worker
+   skipped it and ran every subagent on its own model.
+
+       You are a routr worker. Your first action, before any other tool call, is to read the routr worker guide at
+       ~/.agents/skills/routr/references/worker.md. It is mandatory for this task: it says how to size each subagent
+       before you spawn it and the exact report format the orchestrator parses.
+
+2. The task: what to do and where; what the result must satisfy (the behaviour that must stay unchanged, the limits
+   each part must keep, what it must not touch); what done looks like; and what is out of scope. For a fix, state the
+   rule it must keep everywhere and where else that rule applies, not only the symptom you saw. A brief that names the
+   change and asks for tests, but says none of what the result must satisfy, can pass both brief facts: on one of
+   three tasks measured, such a brief read `standalone` yes and `states_check` unclear, and every worker given it made
+   the same mistakes, whichever model ran it (`docs/evidence.md`).
+   Name the existing code the work must call rather than copy (a storage adapter, a rule function, a schema), and
+   check it against the other briefs still running: two that change the same code at once each write it their own
+   way, and only meet at merge. Run them in sequence, or give that code to one of them. Check every claim the
+   brief makes about the code (a limit, what may be removed) against the code before launch; a grep is cheaper
+   than a review round. Finding that code is research: hand it to a read-only worker when it is more than a
+   lookup. Whether this lowers rework is not measured; `--cause-detail` tags in your ledger can show it.
+3. How to verify it (the command to run), so the worker can check its own work.
+
+Parts 2 and 3 are the work, and they go in `--task-file`: it is what you ask routr about. Your rules for how the
+worker operates go in `--rules-file`, and launch adds them after the task: for a worker that writes, that it commits
+on its own branch and never pushes; for a reviewer, that it changes nothing, which commands it may run, and how to
+set out its findings.
+4. The closing line. Without it a worker on a small task ended with a sentence instead of the report.
+
+       Finish with the report block from the worker guide, starting with the line `VERDICT: done | partial | blocked`.

@@ -1,0 +1,31 @@
+# routr orchestrator: step 6, integrate and clean up
+
+Read this when a worker's result is verified, and before you finish. The loop is in the skill's `SKILL.md`.
+
+With export on, `workers`, `wait` and `cleanup --dry-run` may queue records and start the detached OpenTelemetry sender.
+
+A worker that writes commits its work on its own branch inside its worktree (tell it so in the task) and never pushes.
+Every worker is finished with `routr cleanup`, the command in its launch result’s `next`, once you have verified its work
+and it has nothing left to do. Do not close a worker's pane instead: a worktree's workspace normally has that one
+pane, closing it closes the workspace, and the worktree is then left on disk where herdr no longer removes it.
+
+    routr cleanup --cwd <repo> --worktree <branch> [--delete-branch] [--dry-run]
+    routr cleanup --pane <pane>          # a worker launched without --worktree
+
+- If the user asked for the work to land, merge the worker's branch into the branch the user is on, run the project's
+  checks again on the merged result, and then run cleanup with `--delete-branch`.
+- Otherwise run cleanup without it: the branch stays. Tell the user where it is and what your check showed.
+- cleanup refuses while the worker's agent is working or waiting at a question, or a command runs in its pane. It
+  also refuses while the worktree holds uncommitted changes, untracked files the main checkout does not hold as they
+  are, files git is told not to check, or a commit that no branch or tag holds. An untracked file identical to the
+  main checkout's (what `--copy` brings in) goes with the worktree, and so does everything git ignores (build output,
+  `node_modules`, a copied `.env`), as with `git worktree remove`: tell a worker to commit anything it must keep.
+  cleanup cannot see a commit made, or a worker started, after its last check: run it only once the worker is done.
+  Its `headline` says why; `next` says what to do; never discard a worker's changes to get past it, and never push. Work that
+  failed your check stays where it is until the user decides.
+- `--delete-branch` deletes a branch only when git agrees it is merged; otherwise it is kept and `warnings` says so.
+- `routr cleanup --cwd <repo>` with no worker named lists every worktree of the repository and whether cleanup can
+  remove it. Run it before you finish, and remove what your session left behind.
+
+Finish by telling the user, per piece of work: what was done, on which subscription and model, your check, and where
+the result is.

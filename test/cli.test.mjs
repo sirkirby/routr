@@ -339,15 +339,19 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
   expect(JSON.parse(readFileSync(`${c}/.routr-install.json`, "utf8")).files).toEqual(Object.keys(FILES.routr));
   const copied = scratch("own-copy-foreign"); mkdirSync(`${copied}/.claude/skills/routr`, { recursive: true });
   cpSync(join(import.meta.dir, "../skills/routr"), `${copied}/.claude/skills/routr`, { recursive: true }); // routr's text, copied by hand: no manifest
+  writeFileSync(`${copied}/.claude/skills/routr/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
   expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("ours"); // a routr skill with its guides: the legacy rule
   rmSync(`${copied}/.claude/skills/routr/references`, { recursive: true });
   expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("theirs"); // without its guides, not provably routr's
   // A routr folder from before manifests (0.4.x: SKILL.md and its guides) is routr's once, and gets its manifest.
   const old = `${copy}/.agents/skills/routr`;
   rmSync(`${old}/.routr-install.json`); writeFileSync(`${old}/SKILL.md`, "---\nname: routr\nmetadata:\n  version: \"0.4.2\"\n---\n");
+  writeFileSync(`${old}/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
   expect(owner(copy, "routr", old)).toBe("ours");
   installSkill({ home: copy });
   expect(JSON.parse(readFileSync(`${old}/.routr-install.json`, "utf8")).skill).toBe("routr");
+  expect(existsSync(`${old}/references/orchestrator.md`)).toBe(false); // its old guide went with the folder it replaced: routr's, not an extra file of the person's
+  expect(existsSync(`${old}/references/launch.md`)).toBe(true);
   if (!links) return;
   // The shared folder is itself a link (a maintainer's, into a checkout): never written through, and nothing linked to it.
   const dev = scratch("own-dev"), checkout = join(dev, "checkout"); mkdirSync(checkout); writeFileSync(join(checkout, "SKILL.md"), "---\nname: routr\n---\nthe checkout\n");
@@ -408,6 +412,7 @@ test("legacy ownership fails closed: a routr folder with any manifest that is no
   const { cpSync, symlinkSync } = await import("node:fs");
   const home = scratch("legacy"), dir = `${home}/.agents/skills/routr`; mkdirSync(dirname(dir), { recursive: true });
   cpSync(join(import.meta.dir, "../skills/routr"), dir, { recursive: true }); // a routr skill with its guides, as 0.4.x wrote it
+  writeFileSync(`${dir}/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
   expect(owner(home, "routr", dir)).toBe("ours");                             // no manifest at all: grandfathered
   for (const bad of ["not json", JSON.stringify({ skill: "routr-orchestrate", files: [] }), JSON.stringify({ skill: "routr", files: ["../x"] })]) {
     writeFileSync(`${dir}/${MANIFEST}`, bad); expect(owner(home, "routr", dir)).toBe("theirs");
@@ -455,6 +460,7 @@ test("below a linked folder a routr folder with no manifest is never adopted: a 
   // skill (no manifest), with an uncommitted edit to a guide.
   const dev = scratch("linked-above"), checkout = join(dev, "checkout", "skills"), guide = join(checkout, "routr/references/worker.md");
   mkdirSync(checkout, { recursive: true }); cpSync(join(import.meta.dir, "../skills/routr"), join(checkout, "routr"), { recursive: true });
+  writeFileSync(join(checkout, "routr/references/orchestrator.md"), "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
   writeFileSync(guide, "an uncommitted edit");
   mkdirSync(`${dev}/.agents`); symlinkSync(checkout, `${dev}/.agents/skills`, "dir"); mkdirSync(`${dev}/.claude`);
   const place = join(dev, ".agents/skills/routr"), why = notOursWhy(dev, "routr", place);

@@ -1,0 +1,134 @@
+# routr orchestrator: step 3, launch
+
+Read this when you launch a worker, and when a launch comes back `needs_input` or `failed`. The loop is in the skill's
+`SKILL.md`; writing the task is `task.md`.
+
+**Every worker gets its own worktree.** Pass `--worktree <branch>` to `routr launch`: it creates a git worktree of the
+repository in `--cwd`, which herdr opens as a workspace nested under the repository in the sidebar, and launches the
+worker there. This is the rule for read-only workers too. The user can find every worker in one place and click into
+it, your own tab stays clean, and no worker can touch the main checkout. A worktree holds tracked files only: if the
+work needs an untracked file or folder (a local config, test data), pass `--copy <path>` for each one and the
+launcher copies it across. Never copy a file holding secrets unless the task needs it. Worktrees live under
+`~/.herdr/worktrees`; Claude Code counts a worktree as its repository, so a worker is asked whether to trust the
+folder only when the user has never trusted the repository in Claude (run `claude` in it once and choose Yes). Outside a git repository there is nothing to nest under: leave `--worktree` off and the launcher
+splits a pane beside you.
+
+A worktree's branch starts at the checkout's current commit. Work that builds on another worker's branch (stacked
+work), or a reviewer of one branch or commit, gets `--base <ref>` as well: the branch, tag or commit id to start
+from. Use it rather than making the worktree yourself with herdr or git: a worktree made outside routr comes with no
+cleanup command in a launch result to finish it with.
+
+**Launch.** `routr launch` does the whole sequence in one call. It splits the pane, checks that the user's shell
+is ready, applies that harness's permissive flags and its model and effort syntax (chosen so it asks nothing at
+startup), waits until the agent is ready, wraps your task in the opening and closing lines, and prints one JSON
+object describing what it did.
+
+    routr launch --subscription <subscription> --name <agent-name> \
+        --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
+        [--rules-file <path>] --advice <file> [--dry-run]
+
+`--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `cursor`, `agy`, `kiro`) or an extra
+account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
+keeps its own shell's environment, so the worker would run on another account.
+
+- `--model` is required: never let a harness pick its own default, which may be its largest model. Effort goes in
+  `--effort` where the harness takes it separately. On Antigravity the model id already carries it, and routr says so
+  instead of passing a flag Antigravity refuses when it disagrees with the id. On Kiro, `--effort auto` (its suggested default,
+  with `--model auto`) passes no flag and leaves effort to the model; a level is passed, but Kiro remembers it as
+  the user's default for that model, and a model without effort ignores it. Kiro also runs its default on a model id
+  it does not know, without a word: launch checks the id against Kiro's own list (`kiro-cli chat --list-models`)
+  before it opens a pane or starts a headless worker, and names it in `unavailable` when it could not read the list.
+  `--model`, `--effort` and the two fallback flags refuse ASCII quotes and U+2018–U+201E on every path, including dry
+  runs: PowerShell treats these as quotes. This is a quoting check, not a model allow-list.
+- `--subagent-model` and `--subagent-effort` are opt-in fallbacks for subagents whose spawn names no model or effort,
+  such as those a skill starts. The worker judges each spawn using `routr subagent` and its knowledge of the code;
+  the lead judges the worker's model, effort and account, then whether its `SUBAGENTS` lines were sound. Leave these
+  flags off unless you have a reason for this worker. No test shows that smaller subagents keep quality.
+  The flags are independent; omitting either supplies no setting for it. Setting both on the spawn beat a differing
+  fallback on Claude Code and Codex, measured once each; one setting alone was not measured. Claude Code takes
+  environment variables: a new pane gets them through its split, a headless process
+  through its environment. An existing `--pane` gets none, with a warning; on a retry it keeps what the original
+  split supplied. Codex takes TOML string config overrides on a new process, including in an existing shell. An
+  already running agent keeps its original settings, with a warning; no fallback is applied to it. Anthropic's
+  changelog dates the effort variable to 2.1.316; earlier versions were not tested, and launch warns when that flag is given. Cursor, Antigravity and Kiro have no
+  setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
+  and a dry run show what launch passes. See the measured subagent table in `references/harnesses.md`.
+- `--task-file` holds your task alone (parts 2 and 3). With neither task form the pane is left ready and unprompted;
+  sending work later still requires matching advice.
+- `--rules-file` holds your process rules, added after the task. routr passes them on without judging them, and
+  `--advice` compares the task alone.
+- `--advice` takes the advice file you saved from `routr dispatch`. launch compares the text that advice was about
+  with the task it sends. A task requires usable JSON advice (nonempty `id` and `brief_sha`, no `ok: false` or `error`)
+  with a matching `brief_sha`: otherwise launch refuses before any harness, pane or worktree call. Dry runs make the same checks, return `ok: false` with `error` on a refusal, and still plan.
+  With no task (no `--task-file` or `--task`) there is nothing to compare, and no `advice` field.
+- routr answers no question: not the user's shell (its plugins and startup files ask their own), not a harness at
+  startup. It passes each harness's own flags so none is asked (Kiro `--trust-tools=*` in a pane, Codex
+  `--dangerously-bypass-hook-trust` for its hooks review), and, where the harness has one, a flag that trusts the
+  worker's folder for that run only and saves nothing (Cursor `--trust`, Codex `-c projects=…`, Kiro V3 `--trust-workspace`
+  in a core terminal). Claude Code and Antigravity have none, and still ask to trust a folder outside a trusted one; in a
+  core terminal Kiro V3 asks about its trust-all-tools mode until the person has answered once (`references/harnesses.md`).
+  Anything asked anyway comes back to you as `needs_input` (below). `--trust` is no longer accepted.
+- A cmd shell expands `%` and `!` in a folder path even inside quotes, so launch refuses (`failed`) to type such a
+  folder into one: use a folder without them, or a pane running PowerShell. In a PowerShell or cmd pane it also refuses
+  a folder path with a typographic quote (‘ ’) in the harness's command, which herdr would type broken; in a fish pane,
+  one with a backslash before another backslash or a quote, or ending in one, which fish would read changed.
+- `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
+  span when OpenTelemetry export is on, but creates no launch index entry. It returns `ok: false` and `error` when
+  a real launch would refuse its arguments, folder, task or advice; otherwise `ok: true`. It does not check the
+  environment, subscription settings or sign-in.
+- Read the JSON it prints. `state` is `planned` (from `--dry-run`), `ready`, `prompted`, `needs_input`, or `failed`.
+  `headline` says what happened. `warnings` states facts about the call. `steps` says what it did, in order. Follow `next`: it includes
+  the cleanup command (step 6, `cleanup.md`) and, after a start or task-submission attempt, this worker’s record template.
+  Preflight refusals have no record template; dry runs with matching advice include the planned template. A failed
+  launch that never submitted a task says so in the record step and records `blocked` with `--check none`.
+- **`needs_input` is yours to decide.** Something in the pane waits for an answer routr does not give: a shell's own
+  question, a harness's startup question, a worker that has not started. `screen` is top-level (what the pane shows; withheld once the task was sent, since it then shows the brief).
+  `needs_input` holds `why`, `herdr` (its reading: the state and the rule `herdr agent explain` matched; when a worker launch started
+  still read `blocked` but explain read its screen as another state until the timeout, `explained` holds that state
+  and `rule` is left out, since that rule is not the question's), a `note` from what routr knows
+  about that harness. `next` says how to carry on. Answer what is within the task's scope yourself, with
+  `herdr pane send-keys <pane> <keys>`: a question your own launch raised, a folder you created, the user's shell
+  asking whether to load a file. Ask the user for anything that is not yours to answer: a password or other secret, a
+  sign-in, a folder you did not create, anything that cannot be undone. Then follow `next`: before the task was sent it
+  is the same `routr launch` with `--pane <pane>`, which carries on from the shell, or adopts the agent already
+  running there and sends it the task. It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
+  the model and effort it is running; it never waits on an agent it did not start, since one it waited for could have
+  work of its own. Following `next` right after you answer works when herdr already reads the agent idle (launch checks
+  herdr's live reading, so a `blocked` state herdr has not yet updated does not stop it). Otherwise it comes back as
+  `needs_input` (the agent is starting or working): wait until it is idle (`herdr agent wait <pane> --until idle`)
+  and run it again. A task you gave inline with `--task` is never printed: give it again.
+- `prompted` means the worker took the prompt and started, not that it finished. Waiting for the work is step 4 (`judging.md`).
+- launch sends the task once, and herdr's own state says whether the worker took it. When herdr sees no activity at
+  first ("the prompt stalled": a harness still starting, a slow connection), launch waits for the agent to start
+  (`steps` then holds `prompt_wait`) and never sends the task again or presses a key for it: herdr's rule is that a
+  stalled prompt may still have arrived. If the agent has not started by the end of the timeout, the result is
+  `needs_input`, and its `next` says: do not launch it again; read the pane; press Enter if the task sits unsent in
+  the input box (`herdr agent send-keys <pane> enter`); and if the box is empty and the agent never started, the task
+  never arrived: run the `routr launch … --pane <pane>` command `next` describes, which wraps and sends it again. Never
+  send it with a bare `herdr agent prompt`: launch wrapped it (the opening, your rules, the closing line), and a bare
+  prompt would arrive without them.
+
+`references/harnesses.md` records what each harness does and what goes wrong with it. Read it when a launch surprises
+you or when you are choosing a model. A new worker's task always goes through `routr launch` with its own advice.
+The sequence below explains what launch performs; it is not a route around the advice check:
+
+1. `herdr worktree create --cwd <repo> --branch <name> [--base <ref>] --no-focus`; split the root pane it returns
+   (`herdr pane split <root pane> --direction right --cwd <worktree path> --no-focus`, with the trace-context
+   carriers as `--env`), close the root pane, and use the new one.
+2. Read the pane; wait for a clean shell prompt before typing (see `harnesses.md` rule 0).
+3. `herdr agent start <name> --kind <kind> --pane <id> -- <permissive flags>`.
+4. **Read the pane after every start**, whatever state herdr reports. A startup question may be showing: herdr
+   reports Claude's folder trust as `agent_not_ready`, then `blocked`, and `herdr agent explain <pane>` says what it
+   matched; a screen herdr's rules do not know reads as `idle`.
+
+   <!-- startup-input -->
+   Read the pane and its options before sending keys: the default answer can be "No, exit". Accept folder trust only
+   for a directory you created or a worktree of the repository the user already has you working in; otherwise ask the
+   user and leave the pane waiting. For other startup questions, answer only within scope; ask the user for a secret
+   or sign-in and leave the pane waiting.
+   <!-- /startup-input -->
+
+5. `herdr agent prompt <name> "<text>" --wait`.
+
+Every worker is finished with `routr cleanup` (step 6, `cleanup.md`). Never reuse a pane
+for another worker: keys sent while an agent is exiting land in the wrong place.

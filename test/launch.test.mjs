@@ -62,7 +62,7 @@ test("a model is required except when only planning; unknown kinds are rejected"
 test("launch prompt preserves the required opening, task with verification, and closing verbatim", () => {
   const task = "TASK\nFix the parser. Work only in /work.\n\nHOW TO VERIFY\nbun test";
   const prompt = composePrompt(task);
-  const doc = readFileSync(new URL("../skills/routr/references/orchestrator.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../skills/routr/references/task.md", import.meta.url), "utf8");
   const opening = doc.match(/       You are a routr worker\.[\s\S]*?orchestrator parses\./)[0].trim().replace(/\s*\n\s*/g, " ").replace("~/.agents/skills/routr/references/worker.md", WORKER_GUIDE());
   expect(isAbsolute(WORKER_GUIDE())).toBe(true);
   expect(prompt).toBe(`${opening}\n\n${task}\n\nFinish with the report block from the worker guide, starting with the line \`VERDICT: done | partial | blocked\`.`);
@@ -457,7 +457,7 @@ test("startup next uses the guide's trust rule and leaves an unauthorized questi
   expect(instruction.why).toContain('the default answer can be "No, exit"');
   expect(instruction.why).toContain("Read the pane and its options before sending keys");
   expect(instruction.why).toContain("secret or sign-in");
-  const guide = readFileSync(new URL("../skills/routr/references/orchestrator.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../skills/routr/references/launch.md", import.meta.url), "utf8");
   const rule = guide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)?.[1].replace(/\s*\n\s*/g, " ");
   expect(instruction.why).toBe(rule);
   expect(r.state).toBe("needs_input");

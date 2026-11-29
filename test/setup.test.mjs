@@ -1027,6 +1027,7 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   // adopt it; doctor says why), while routr-orchestrate, absent there, is (installing creates it).
   const dev = scratch("shared-linked"), checkout = join(dev, "checkout"); mkdirSync(join(dev, ".agents"));
   cpSync(join(import.meta.dir, "../skills"), checkout, { recursive: true }); rmSync(join(checkout, "routr-orchestrate"), { recursive: true });
+  writeFileSync(join(checkout, "routr/references/orchestrator.md"), "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
   symlinkSync(checkout, join(dev, ".agents/skills"), "dir");
   const d = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env: cliEnv(dev, { PATH: dev }) }).stdout.toString());
   expect(skillsMissing(d)).toEqual(["routr-orchestrate"]);

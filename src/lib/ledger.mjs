@@ -256,7 +256,7 @@ function causeDetails(entries, config) {
 // Attempts describe activity, not the cause of trouble or comparative model quality. Keep causes explicit.
 // Pure: entries (+ the user's config, when there is one) → report text.
 export function assess(entries, config = null) {
-  if (!entries.length) return "The ledger is empty. Record work with `routr record` (see references/orchestrator.md).";
+  if (!entries.length) return "The ledger is empty. Record work with `routr record` (see the routr skill's references/recording.md).";
   const rowCount = entries.length;
   entries = latestRuns(entries);
   const out = [], suggestions = [];
