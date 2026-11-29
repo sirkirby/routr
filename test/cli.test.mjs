@@ -353,7 +353,7 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
   // (`references/advice.md`) is not overwritten, and the folder is left as it is, as with any other extra file.
   writeFileSync(`${old}/references/advice.md`, "my own notes\n");
   expect(extraFiles(old, "routr")).toEqual(["references/advice.md"]);
-  expect(installSkill({ home: copy }).kept.map((k) => k.where)).toContain(old);
+  expect(installSkill({ home: copy }).kept.map((k) => k.where)).toContain(join(copy, ".agents/skills/routr")); // the installer's own path form, on Windows too
   expect(readFileSync(`${old}/references/advice.md`, "utf8")).toBe("my own notes\n");
   expect(existsSync(`${old}/.routr-install.json`)).toBe(false);
   expect(removeOwned(old, "routr").left).toEqual(["references/advice.md"]); // uninstall leaves it too
