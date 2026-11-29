@@ -45,13 +45,13 @@ waits for a code, and any Kiro `chat` command opens Kiro's.
 | Harness | Check | Signed out | To sign in |
 |---|---|---|---|
 | Claude Code | `claude auth status` | `"loggedIn": false`, exit 1 | `claude auth login` |
-| Codex | `codex login status` | `Not logged in` on stderr, exit 1 | `codex login` |
+| Codex | `codex login status` | `Not logged in` on stderr, exit 1. Signed in with a key (`codex login --with-api-key`) it prints `API key configured - <the key, masked>`, exit 0: signed in, and `metered` (measured 2026-11-29, codex-cli 0.172.0) | `codex login` |
 | Cursor | `cursor-agent status` | `Not logged in`, **exit 0**: read the text | `cursor-agent login` |
 | Antigravity | `agy models` (it has no status command) | `Please sign in to view available models`, exit 1 | run `agy` and sign in |
 | Kiro | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | `kiro-cli login` |
 
 Each takes 0.3 to 3.4 s. The answer is kept in `~/.cache/routr/signed-in.json` (signed in: 6 hours; no answer: 10 minutes;
-not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it; doctor and setup always ask again.
+not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it (the exception is the second check below, for Claude Code and Codex); doctor and setup always ask again.
 `routr board` and `top` run no check: they show the last answer, a sign-out included, until the next `routr usage`, dispatch or launch.
 
 **What the same answer says about billing (Claude Code, measured 2026-10-07, macOS).** `claude auth status` prints
@@ -74,12 +74,29 @@ not available (`--bare`, 2026-10-05). Only an answer Claude marks a success (`"s
 with text and no usage line routr cannot read, counts as "no windows"; an empty one, or a `Current session` line cut
 short, is an unreadable answer, and an Enterprise sign-in reading never settles it. routr keeps only the class, a fixed reason of its own and, for an Enterprise login, the fixed condition that it
 holds only beside a `/usage` that answered with no windows, with the sign-in answer, never the email, organisation or ids. A metered reading settles a Claude reading that brought no windows (no
-doctor step asking for `billing`); in exactly that case routr runs `claude auth status` again first, so a login
-switched since the kept answer counts now, and one that no longer answers signed in is left out of that call. Windows that do arrive are ranked without that second check, and a kept
+doctor step asking for `billing`). Windows that the read of that call returned are ranked, and a
 metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
 failed, is not used at all. The user's own `billing`
-wins over it. The other harnesses' status answers say nothing about billing; Codex's metered seat shows in its usage
-shape instead (below).
+wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
+its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
+nothing about billing.
+
+**The second check.** For Claude Code and Codex, the kept sign-in answer is trusted only while the reading agrees
+with it. The status is asked again in the same call when a usage read gives no number, when it failed (whatever it
+still serves), or when it returns windows beside a kept answer that says paid per token, so a login switched either
+way since the kept answer counts now: one more check (0.3 to 3.4 s; up to 15 s if it hangs). A caller that has just
+asked (doctor, setup) is not asked twice. If the status then says signed out, or does not answer, the account is
+left out of that call as not signed in, where a failed read alone would have left it offered, with whatever older
+room it still served.
+
+**Which windows are ranked for a sign-in paid per token** (an API key, or Claude Code through a cloud provider's
+account; not the Enterprise reading, which holds only beside an answer with no windows): only windows the read of
+that call returned. Windows behind a failed read
+(Codex's session log, Claude's statusline snapshot) and routr's own kept copy, which `routr board` and `top` show,
+are not ranked: the account reads `metered` with room unknown. `routr board` and `top` go by the sign-in answer
+routr last got, so they rank the kept copy again once a `routr usage`, dispatch or launch has seen the sign-in go
+back. One case is outside this: a Claude statusline snapshot under 5 minutes old is served without asking `/usage`,
+so its windows are ranked for those minutes after a switch to a key.
 
 **Windows, npm installs (measured on GitHub's windows-latest, 2026-10-05, Bun 1.4.2).** A harness CLI installed with
 npm is a `.cmd` shim (`%APPDATA%\npm\codex.cmd`). Started without a shell, as routr starts everything, it failed by
@@ -242,6 +259,7 @@ routr classes each pool from the shape of what the harness reports, never from a
 | Codex on a subscription (Pro login, 2026-09-22, CLI 0.155.1) | `primary` weekly window with `usedPercent`, `secondary` null, `credits.hasCredits: false` | `included` |
 | Codex on a ChatGPT Enterprise seat with flexible pricing (2026-09-22, CLI 0.155.1) | `primary` and `secondary` **null**, `credits: { hasCredits: true, unlimited: true }`, `individualLimit: null`, `planType: "business"` on an Enterprise contract | `metered` |
 | Codex with a member credit limit (2026-11-03, CLI 0.166.0) | `individualLimit { limit, used, remainingPercent, resetsAt }`: remaining 71 under the limit, 0 at it; at the limit `spendControlReached: true`, `rateLimitReachedType: "workspace_owner_usage_limit_reached"`, and `credits.hasCredits: true` | `metered`; resets on the month boundary or one second after it |
+| Codex signed in with an API key (measured 2026-11-29, CLI 0.172.0) | `account/rateLimits/read` answers with an error, `chatgpt authentication required to read rate limits`; `codex login status`: `API key configured` | `metered`, from the sign-in status. The error is taken as its reading, so no earlier sign-in's windows are ranked |
 | Claude Code on a seat with quota windows: Pro, Max, Team (measured: the plan does not change what `/usage` prints) | `/usage`: "Current session" and "Current week (all models)" (read as `five_hour` and `seven_day`); statusline `rate_limits.five_hour` and `seven_day` | `included` |
 | Claude Code on an API key (measured 2026-10-07) | `/usage`: a session cost summary, no windows; `claude auth status`: `"authMethod": "api_key"` | `metered`, from the auth status (above) |
 | Claude Code on usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `/usage`: no windows, only usage credits spent; `claude auth status`: `"subscriptionType": "enterprise"` | `metered`, from the auth status beside a `/usage` that answered with no windows (above). An Enterprise seat that shows windows is ranked on them |
@@ -269,7 +287,9 @@ Plugin skills and other harnesses' `/usage` are not measured.
 - **Claude Code:** a `routr statusline` snapshot under 5 minutes old when there is one, otherwise its own `/usage`,
   through `claude -p` (next section), in each call; an older snapshot is kept when that read fails.
 - **Codex:** its app-server's `account/rateLimits/read` (about 0.4 s, no tokens), in each call. The method is marked
-  experimental, so the newest session log under `~/.codex/sessions` is the fallback.
+  experimental, so the newest session log under `~/.codex/sessions` is the fallback. One answer is not a failure and
+  takes no fallback: for a key sign-in the app server says `chatgpt authentication required to read rate limits`
+  (measured 2026-11-29, codex-cli 0.172.0), which routr reads as no windows for that sign-in.
 - **Antigravity:** `agy -p /usage --output-format json`, answered without an agent turn (0 tokens, about 2 s), in
   each call. About one call in six hung (measured), so routr waits 4 s, then 5 s once more, and reports two hangs as
   a failure. It reports two pools; only the one named for Gemini, the subscription's own, counts.

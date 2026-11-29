@@ -170,9 +170,10 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   const keep = (age) => { const at = Date.now() / 1000 - age; writeFileSync(snapshot, JSON.stringify({ reading: { ...cursorReading({ included_used_pct: 40 }, at), trustedUntil: at + 86400 }, attempt: { at, by: null, outcome: "ok" } })); };
   const subscriptions = Object.fromEntries(["codex", "cursor", "kiro", "agy"].map((n) => [n, { hardest_work: "strong", enabled: n !== "agy" }]));
   writeFileSync(join(dir, "config.json"), JSON.stringify({ subscriptions, auto_update: false }));
-  // A kept "not signed in" is asked again (signin.mjs), so the codex on this PATH answers signed out.
-  fakeExecutable(home, "codex", "console.log('Not logged in'); process.exit(1);");
-  const run = (scenario, signedIn = true) => {
+  // A kept "not signed in" is asked again (signin.mjs), and so is a kept "signed in" whose usage read gave no number
+  // (Codex's status also says how it is paid for: usage-readings.mjs), so the codex on this PATH answers as `answers` says.
+  const run = (scenario, signedIn = true, answers = signedIn) => {
+    fakeExecutable(home, "codex", answers ? "console.log('Logged in using ChatGPT'); process.exit(0);" : "console.log('Not logged in'); process.exit(1);");
     writeFileSync(join(cache, "signed-in.json"), JSON.stringify(Object.fromEntries(["codex", "cursor", "kiro"].map((n) => [n, { state: n === "codex" && !signedIn ? "no" : "yes", ts: Date.now() / 1000 }]))));
     const p = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/provider-fetch.mjs"), "--preload", join(import.meta.dir, "fixtures/usage-sources.mjs"), SCRIPT, "dispatch", marker], {
       env: cliEnv(home, { PATH: home, TYPESAFE_API_KEY: KEY_MARKER, ROUTR_TEST_PROVIDER: "typesafe", ROUTR_TEST_REPLY: "valid", ROUTR_TEST_USAGE: scenario }), stdin: "ignore",
@@ -189,6 +190,10 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   const signedOut = run("four_cases", false);
   expect(signedOut.unavailable).toEqual([]);
   expect(signedOut.subscriptions.excluded).toContainEqual({ subscription: "codex", why: expect.stringContaining("not signed in") });
+  // Kept as signed in, but its usage read failed and its own status now says signed out: left out as not signed in, not offered with a failed read.
+  const lapsed = run("four_cases", true, false);
+  expect(lapsed.unavailable).toEqual([]);
+  expect(lapsed.subscriptions.excluded).toContainEqual({ subscription: "codex", why: expect.stringContaining("not signed in") });
   const failed = run("snapshot_failure", false);
   expect(failed.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor /usage", ...usageFailure("invalid_response"), reading: "unknown" }]);
   const saved = readFileSync(snapshot, "utf8"); clean(saved);

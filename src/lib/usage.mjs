@@ -120,7 +120,8 @@ export function codexSnapshot(rl, source, ts, nowSec = now()) {
 // rolls over to empty, as before. Absence is NOT read as "no quota": the statusline docs list only Pro and Max as
 // sending `rate_limits` (yet a Team seat's `/usage` shows the same windows: the plan does not change it), and a plan
 // with no quota is the user's `billing: "metered"` to say, unless Claude's sign-in status says so (an API key: usage-readings.mjs).
-// The one `reason` a Claude reading carries, so doctor keys on it and not on the wording of the note.
+// The one `reason` a reading carries when its harness answered and showed no windows (Claude's `/usage`, Codex's app
+// server on a key sign-in), so doctor and billing key on it and not on the wording of the note.
 export const NO_WINDOWS_AFTER_ANSWER = "no_windows_after_answer";
 export function claudeSnapshot(s, nowSec = now()) {
   const mins = { five_hour: 300, seven_day: 10080, spend_limit: null };
@@ -351,7 +352,15 @@ export async function readCodexLive({ account = null, exec = run, fallback = acc
   for (const line of (out ?? "").split("\n")) {
     try {
       const o = JSON.parse(line);
-      const rl = o.id === 2 && o.result?.rateLimits;
+      if (o.id !== 2) continue;
+      // A key sign-in: the app server answers, and says only a ChatGPT sign-in has rate limits (measured 2026-11-29,
+      // codex-cli 0.172.0: error -32600, "chatgpt authentication required to read rate limits"). That answer is this
+      // sign-in's reading, ahead of the session log: an old log would rank the windows of a ChatGPT sign-in the folder
+      // had before, as Claude's snapshot would. How it is paid for comes from its sign-in status (`auth.billing`). The
+      // whole message as measured: the same code with other words is a failed read like any other.
+      if (o.error?.code === -32600 && /^\s*chatgpt authentication required to read rate limits\.?\s*$/i.test(String(o.error.message ?? "")))
+        return summarize({ pool: "codex", source: "app-server", ts: nowSec, nowSec, reason: NO_WINDOWS_AFTER_ANSWER, note: "Codex reports no usage windows for this sign-in: only a ChatGPT sign-in has them" });
+      const rl = o.result?.rateLimits;
       if (!rl) continue;
       return codexSnapshot(rl, "app-server", nowSec, nowSec);
     } catch {}

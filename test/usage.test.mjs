@@ -609,6 +609,45 @@ test("Codex signed in with an API key counts as signed in", () => {
   expect(HARNESSES.codex.auth.signedIn(out, 0)).toBe(true);
   expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
 });
+test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
+  const { codexBilling, withBilling } = await import("../src/lib/harnesses.mjs");
+  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/lib/usage.mjs");
+  // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
+  // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
+  const status = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
+  expect(codexBilling(status)).toEqual({ billing: "metered", why: "signed in with an API key, billed per token" });
+  expect(HARNESSES.codex.auth.billing(status, 0)).toEqual(codexBilling(status));
+  expect(codexBilling("Logged in using ChatGPT\n")).toBe(null);
+  expect(JSON.stringify(codexBilling(status))).not.toContain("sk-"); // a fixed reason, never the status text
+  const refused = ['{"id":1,"result":{"userAgent":"codex"}}', '{"id":2,"error":{"code":-32600,"message":"chatgpt authentication required to read rate limits"}}'].join("\n") + "\n";
+  let logRead = 0;
+  const oldLog = () => { logRead++; return summarize({ pool: "codex", source: "session log", ts: 1_800_000_000, nowSec: 1_800_000_100, windows: [{ name: "primary", usedPct: 90 }] }); };
+  const row = await readCodexLive({ exec: async () => refused, fallback: oldLog, nowSec: 1_800_000_100 });
+  expect(logRead).toBe(0); // an old session log would rank the windows of a ChatGPT sign-in the folder had before
+  expect(row).toMatchObject({ pool: "codex", source: "app-server", headroom: null, reason: NO_WINDOWS_AFTER_ANSWER });
+  expect(row.failure).toBeUndefined();
+  expect(row).toMatchObject({ ageSec: 0, takenAt: 1_800_000_100 }); // dated, so a kept copy is not taken for a missing reading and read again at once
+  const served = withBilling("codex", row, codexBilling(status));
+  expect(served).toMatchObject({ class: "metered", headroom: null, source: "codex login status", note: "metered: signed in with an API key, billed per token" });
+  expect(served.reason).toBeUndefined();
+  // Any other error is still a failed read, with the session log behind it: another message, or those words in another sentence.
+  for (const message of ["Invalid request", "Proxy: ChatGPT authentication required to inspect settings"]) {
+    logRead = 0;
+    const other = await readCodexLive({ exec: async () => JSON.stringify({ id: 2, error: { code: -32600, message } }) + "\n", fallback: oldLog, nowSec: 1_800_000_100 });
+    expect([message, logRead, other.failure?.code]).toEqual([message, 1, "invalid_response"]);
+  }
+  // A read that failed with the old log's windows behind it: a key sign-in does not rank them, and the failure stays
+  // the usage source's, beside what the status said.
+  const failedWithLog = await readCodexLive({ exec: async () => null, fallback: oldLog, nowSec: 1_800_000_100 });
+  expect(failedWithLog.headroom).toBeCloseTo(0.1);
+  const settled = withBilling("codex", failedWithLog, codexBilling(status));
+  expect(settled).toMatchObject({ class: "metered", headroom: null, windows: [], source: "app-server", failure: { code: "no_response" }, billing: { billing: "metered", source: "codex login status" } });
+  expect(settled.note).toBe("metered: signed in with an API key, billed per token. The usage source did not answer.");
+  expect(settled.kept).toBeUndefined();
+  // Windows a live read returned stand, with the disagreement said.
+  const liveWindows = withBilling("codex", codexSnapshot(PRO_LOGIN, "app-server", NOW / 1000, NOW / 1000), codexBilling(status));
+  expect(liveWindows.headroom).toBeCloseTo(0.4); expect(liveWindows.note).toContain("yet usage windows arrived: ranked on the windows");
+});
 test("the sign-in answer is kept: signed in for hours, no answer for minutes, signed out never, and no answer is not signed in", async () => {
   const { signInState } = await import("../src/lib/signin.mjs");
   const file = join(scratch("signin"), "signed-in.json"), T = 1_800_000_000;
@@ -665,8 +704,8 @@ test("Claude's sign-in status says how it bills: an API key is metered, a subscr
   for (const out of ["", "not json", "{", '{"loggedIn": false, "authMethod": "api_key"}', "null", "[1]", '"api_key"', '{"loggedIn": true, "authMethod": "oauth_token"}'])
     expect([out, billing(out, 0)]).toEqual([out, null]);
   expect(billing("warning: something\n" + AUTH_API_KEY, 0)).toMatchObject({ billing: "metered" }); // stderr before the JSON
-  // Every other harness: none, so nothing changes for them.
-  expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude"]);
+  // Codex's status says it too, for a key sign-in (its own test, above). Every other harness: none, so nothing changes for them.
+  expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude", "codex"]);
 });
 test("the billing reading travels with the sign-in answer, kept with it for the same lifetime, and only its class and reason", async () => {
   const { signInState } = await import("../src/lib/signin.mjs");
@@ -794,6 +833,13 @@ test("a login switched within the sign-in cache's 6 hours: a reading without win
   asked.length = 0;
   const [w] = await read(withWindows, AUTH_API_KEY, T + 7300);
   expect(asked).toEqual([]); expect(w).toMatchObject({ headroom: 0.6 }); expect(w.class).not.toBe("metered");
+  // A read that failed and serves windows kept from before is asked again: after a switch to a key they are not this
+  // sign-in's, so they are not ranked.
+  const failedKept = { [name]: inline(async () => ({ ...live(name, 0.6), failure: usageFailure("no_response"), kept: { source: "statusline", ageSec: 60 } }), { billsBySignIn: true }) };
+  const [f] = await read(failedKept, AUTH_API_KEY, T + 7400);
+  expect(asked).toEqual([["claude", "auth", "status"]]);
+  expect(f).toMatchObject({ class: "metered", headroom: null, windows: [], failure: { code: "no_response" } });
+  asked.length = 0;
   // A harness without a billing reader is never asked again either: only its sign-in gate asks.
   const [codex] = await liveRows({ "codex-switch": { source: "app-server", speed: "inline", read: async () => summarize({ pool: "codex-switch", source: "app-server" }) } }, ["codex-switch"], {}, port("Logged in using ChatGPT\n", T, HARNESSES.codex));
   expect([codex.class, asked]).toEqual(["unknown", [["codex", "login", "status"]]]);

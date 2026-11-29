@@ -42,11 +42,11 @@
 //     extra account they are adding or have listed, when they choose it, and routr runs nowhere else.
 //     Measured signed in and signed out, 2026-09-26; each parser matches the text both ways, not the exit code alone.
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
-//     it states per-token billing, else null (the usage windows decide, as before). No further call: it is read from
-//     the answer routr already asks for, kept with the sign-in answer (signin.mjs), and it settles a reading that
-//     brought no windows, never one that did, nor the user's own `billing` (withBilling below, pick.mjs). Only Claude
-//     has one: Codex's metered seat already shows in its usage shape (usage.mjs), and the other status answers say
-//     nothing about billing (measured 2026-09-26).
+//     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
+//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.mjs), and it settles a reading that
+//     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
+//     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
+//     usage shape, usage.mjs); the other status answers say nothing about billing (measured 2026-09-26).
 //   quiet: the harness's own arguments that keep the user's lifecycle hooks (and MCP servers) out of routr's own read
 //     of it. Only Claude Code has them. None found for agy or kiro; Codex's `-c features.hooks=false` is unverified, so
 //     it is left out. Where there is none the user's hooks run as configured, which is intended: a tool that records
@@ -95,7 +95,7 @@ import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
 import { envGet } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
-import { NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive } from "./usage.mjs";
+import { NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, summarize } from "./usage.mjs";
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
@@ -147,7 +147,8 @@ const CLAUDE_AUTH = new Set(["none", "third_party", "claude.ai", "api_key_helper
 const CLAUDE_CLOUD = new Set(["bedrock", "vertex", "foundry", "anthropicAws", "anthropicGoogleCloud", "mantle"]);
 const CLAUDE_CLOUD_WHY = "Claude Code runs through a cloud provider's account, billed per token by that provider (from its docs, not measured)";
 const CLAUDE_ENTERPRISE_WHY = "signed in to a Claude Enterprise seat whose /usage shows no usage windows, billed by usage";
-const CLAUDE_KEY_WHY = { api_key: "signed in with an API key, billed per token", api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
+const KEY_WHY = "signed in with an API key, billed per token";
+const CLAUDE_KEY_WHY = { api_key: KEY_WHY, api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
 export function claudeBilling(out) {
   const text = String(out ?? "");
   let o = null;
@@ -217,7 +218,7 @@ export const HARNESSES = {
       ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlString(effort)}`] : [])] }),
     // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr. Signed in with an API key
     // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
-    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), signIn: "run `codex login`" },
+    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), billing: (out) => codexBilling(out), signIn: "run `codex login`" },
     // Only the models Codex lists (visibility "list"); each carries its own levels (gpt-5.5 stops at xhigh, measured).
     models: async (o) => (await readCodexModels(o))?.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(Boolean) ?? null,
     efforts: async (model) => (await readCodexModels())?.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels?.map((e) => e.effort ?? e) ?? null,
@@ -446,21 +447,39 @@ export const terminalPlan = (o, firstMessage) => {
   return { ...p, argv: [...p.argv, ...(h.promptFlag ? [h.promptFlag] : []), firstMessage] };
 };
 
+// What `codex login status` says about billing (Codex's `auth.billing`). Measured 2026-11-29 (codex-cli 0.172.0,
+// macOS): signed in with `codex login --with-api-key` it prints "API key configured - <the key, masked>", and its
+// app server then answers the rate-limit read with an error ("chatgpt authentication required to read rate
+// limits", usage.mjs): a key has no plan window, so this line is what says how the account is paid for. A fixed
+// reason, never text from the answer, which carries the masked key.
+export const codexBilling = (out) => (/^\s*API key configured\b/m.test(String(out ?? "")) ? { billing: "metered", why: KEY_WHY } : null);
+
 // Each harness's usage reader, by name, so doctor, dispatch, and `routr usage` read the same way.
 export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usage]));
 
 // A reading, settled by what the harness's own status said about billing (`auth.billing`). With no windows it is that
 // class, the status command its source, and the reason its note: an API-key Claude is `metered` instead of "no
-// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows that did arrive are kept, and
-// the disagreement is noted, not resolved by a guess. The user's own `billing` still wins over this (pick.mjs).
-export function withBilling(name, u, b) {
+// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows the read of this call returned
+// are kept, and the disagreement is noted, not resolved by a guess. Windows from any earlier reading (behind a failed
+// read, or routr's own kept copy) are not ranked: they may be another sign-in's. The user's own `billing` still wins
+// over this (pick.mjs).
+export function withBilling(name, u, b, { kept = false } = {}) {
   if (b?.billing !== "metered" || !u) return u;
   // A reading that holds only when the seat answered with no windows (an Enterprise login) leaves windows, and a
   // read that failed, as they are: a failed read can carry the reason from an old snapshot, and is still a failure.
   if (b.when === "no_windows" && (u.reason !== NO_WINDOWS_AFTER_ANSWER || u.failure)) return u;
   const from = HARNESSES[name] ? `${HARNESSES[name].executable} ${HARNESSES[name].auth.check.join(" ")}` : "sign-in check";
-  if (u.headroom != null) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
+  if (u.headroom != null && !u.failure && !kept) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
+  const billing = { billing: "metered", why: b.why, source: from };
+  // A read that failed stays that source's failure (the status command answered; the usage source did not), beside
+  // what the status said. Windows it kept from an earlier reading (Codex's session log, Claude's statusline) are
+  // dropped: they may be those of a sign-in the folder had before this one, and this sign-in has none.
+  if (u.failure) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", failure: u.failure, note: `metered: ${b.why}. ${u.failure.why}` }), billing };
+  // The same for a reading routr kept and serves without reading again (`kept`: board and top): its windows are
+  // ranked only for the sign-in they were read under, and a sign-in paid per token has none. Only the read of this
+  // call can say otherwise (above).
+  if (kept && u.headroom != null) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", note: `metered: ${b.why}. Usage windows kept from an earlier reading are not ranked for this sign-in` }), billing };
   const rest = { ...u };
   delete rest.reason; // the "no windows" reason asks the user to set billing, which is now known
-  return { ...rest, source: from, class: "metered", billing: { billing: "metered", why: b.why, source: from }, note: `metered: ${b.why}` };
+  return { ...rest, source: from, class: "metered", billing, note: `metered: ${b.why}` };
 }
