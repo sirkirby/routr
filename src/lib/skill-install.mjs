@@ -8,7 +8,16 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { HARNESSES, KINDS, SKILLS } from "./harnesses.mjs";
 import skillMd from "../../skills/routr/SKILL.md" with { type: "text" };
 import worker from "../../skills/routr/references/worker.md" with { type: "text" };
-import orchestrator from "../../skills/routr/references/orchestrator.md" with { type: "text" };
+import adviceGuide from "../../skills/routr/references/advice.md" with { type: "text" };
+import decidingGuide from "../../skills/routr/references/deciding.md" with { type: "text" };
+import taskGuide from "../../skills/routr/references/task.md" with { type: "text" };
+import launchGuide from "../../skills/routr/references/launch.md" with { type: "text" };
+import judgingGuide from "../../skills/routr/references/judging.md" with { type: "text" };
+import recordingGuide from "../../skills/routr/references/recording.md" with { type: "text" };
+import cleanupGuide from "../../skills/routr/references/cleanup.md" with { type: "text" };
+import herdrAppGuide from "../../skills/routr/references/herdr-app.md" with { type: "text" };
+import headlessGuide from "../../skills/routr/references/headless.md" with { type: "text" };
+import handoffGuide from "../../skills/routr/references/handoff.md" with { type: "text" };
 import harnesses from "../../skills/routr/references/harnesses.md" with { type: "text" };
 import setup from "../../skills/routr/references/setup.md" with { type: "text" };
 import orchestrateMd from "../../skills/routr-orchestrate/SKILL.md" with { type: "text" };
@@ -18,7 +27,11 @@ import { ROUTR_VERSION } from "./version.mjs";
 
 // Every file of each skill in SKILLS, by its path inside the skill's folder (literal imports, so the binary bundles them).
 export const FILES = {
-  routr: { "SKILL.md": skillMd, "references/worker.md": worker, "references/orchestrator.md": orchestrator, "references/harnesses.md": harnesses, "references/setup.md": setup },
+  routr: { "SKILL.md": skillMd, "references/worker.md": worker,
+    // The orchestrator's guide, one file per step of the loop in SKILL.md: only SKILL.md is put back after a harness
+    // compacts a long session (Claude Code's documented rule, read 2026-11-29), so each step's detail is read when reached.
+    "references/advice.md": adviceGuide, "references/deciding.md": decidingGuide, "references/task.md": taskGuide, "references/launch.md": launchGuide, "references/judging.md": judgingGuide, "references/recording.md": recordingGuide, "references/cleanup.md": cleanupGuide, "references/herdr-app.md": herdrAppGuide, "references/headless.md": headlessGuide, "references/handoff.md": handoffGuide,
+    "references/harnesses.md": harnesses, "references/setup.md": setup },
   "routr-orchestrate": { "SKILL.md": orchestrateMd, "agents/openai.yaml": orchestrateYaml },
 };
 // Harnesses that read their own skills folder rather than the shared one (`skills` in the registry). Codex and Cursor
@@ -96,7 +109,12 @@ export function notOursWhy(home, skill, path) {
 // The second only for the grandfathered legacy folder (no manifest at all, and the legacy rule holds). A folder
 // with no manifest, swapped in while uninstall's prompt waited, had its SKILL.md and agents/openai.yaml deleted
 // by this fallback. Any other folder lists nothing of routr's.
-export const ownedFiles = (dir, skill) => manifest(dir, skill)?.files ?? (!present(join(dir, MANIFEST)) && legacy(dir, skill) ? Object.keys(FILES[skill]) : []);
+// A legacy folder's files are the ones routr wrote then, in full (the tree at v0.5.0-beta.1), and no others: the list
+// is frozen. Today's list would miss its one orchestrator guide, split by step since, so an install would take that
+// file for the person's and leave the old folder; and it would claim a file of the person's that happens to carry a
+// name routr started shipping later, and overwrite it.
+const LEGACY_FILES = { routr: ["SKILL.md", "references/worker.md", "references/orchestrator.md", "references/harnesses.md", "references/setup.md"] };
+export const ownedFiles = (dir, skill) => manifest(dir, skill)?.files ?? (!present(join(dir, MANIFEST)) && legacy(dir, skill) ? LEGACY_FILES[skill] : []);
 // Is any folder between `root` and `rel` (not `root` itself, not the target) a link? routr never writes, renames or
 // deletes through one: a link inside a skill folder could point anywhere (a user's real files).
 export function linkAbove(root, rel) {

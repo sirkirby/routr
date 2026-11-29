@@ -46,7 +46,7 @@ test("carrier and read-only descriptions include the export exception", () => {
     expect(text).toMatch(/export is on/);
     expect(text).toMatch(/queue records and start the (?:detached )?sender/);
   }
-  for (const path of ["docs/contracts.md", "docs/guarantees.md", "skills/routr/references/orchestrator.md"]) {
+  for (const path of ["docs/contracts.md", "docs/guarantees.md", "skills/routr/references/cleanup.md"]) {
     expect(read(path)).toMatch(/`workers`[^\n]*`cleanup --dry-run`[\s\S]{0,120}queue records and start the (?:detached )?(?:OpenTelemetry )?sender/);
   }
 });

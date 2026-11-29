@@ -1,6 +1,6 @@
 // Shared by several test files: fixtures, fakes, and the scratch folder the preload (setup.mjs) made.
-import { chmodSync, copyFileSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DEFAULTS } from "../src/lib/config.mjs";
 // Made by test/setup.mjs, which bunfig.toml preloads for every test file.
 export const SCRATCH = process.env.ROUTR_TEST_SCRATCH;
@@ -79,4 +79,15 @@ export function fakeExecutable(bin, name, code, { platform = process.platform } 
     if (!existsSync(node)) copyFileSync(process.execPath, node);
     writeFileSync(`${file}.cmd`, npmShim(`${name}.mjs`));
   } else { writeFileSync(file, `#!${process.execPath}\n${code}`); chmodSync(file, 0o755); }
+}
+
+// A `routr` skill folder exactly as routr wrote it before manifests: the five files of the tree at v0.5.0-beta.1 and
+// nothing else. `dir` is replaced. What the legacy ownership rule knows such a folder by, and all it may call routr's.
+export const LEGACY_SKILL_FILES = ["SKILL.md", "references/worker.md", "references/orchestrator.md", "references/harnesses.md", "references/setup.md"];
+export function legacySkill(dir, version = "0.4.2") {
+  rmSync(dir, { recursive: true, force: true });
+  for (const f of LEGACY_SKILL_FILES) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    writeFileSync(join(dir, f), f === "SKILL.md" ? `---\nname: routr\nmetadata:\n  version: "${version}"\n---\n` : `# ${f}, as an old routr wrote it\n`);
+  }
 }

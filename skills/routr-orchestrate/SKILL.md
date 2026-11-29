@@ -20,12 +20,16 @@ there is none, ask for it and stop.
 ## Before anything else
 
 1. Load the routr skill: through your skill tool if you have one (`routr`), otherwise read
-   `~/.agents/skills/routr/SKILL.md` (Windows: `%USERPROFILE%\.agents\skills\routr\SKILL.md`). Then read its
-   `references/orchestrator.md` and `references/harnesses.md`, and follow them for the rest of this session.
+   `~/.agents/skills/routr/SKILL.md` (Windows: `%USERPROFILE%\.agents\skills\routr\SKILL.md`). Follow "The
+   orchestrator's loop" in it for the rest of this session: at each step, read the reference that step names, each
+   time you reach it. Read its `references/harnesses.md` before you launch anything. If that `SKILL.md` has no section
+   called "The orchestrator's loop", it is not the routr skill this command came with (an older one routr left in
+   place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor`,
+   tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports something that blocks advice (no key, no config), tell the user and follow
-   `references/setup.md` first.
-3. Check whether you are in herdr: `test "${HERDR_ENV:-}" = 1`. In the Herdr app (`HC_TERMINAL_ID` is set), each worker runs its real harness in a tab of its own: follow the orchestrator guide's "In the Herdr app: terminal workers" section where it differs from below. Anywhere else outside herdr, workers run headless (Claude Code,
-   Codex, Cursor, Antigravity and Kiro): follow its "Outside herdr: headless workers" section.
+   the routr skill's `references/setup.md` first.
+3. Check whether you are in herdr: `test "${HERDR_ENV:-}" = 1`. In the Herdr app (`HC_TERMINAL_ID` is set), each worker runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else outside herdr, workers run headless (Claude Code,
+   Codex, Cursor, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
 ## For the rest of this session
 

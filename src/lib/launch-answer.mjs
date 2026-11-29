@@ -1,5 +1,5 @@
 // What a launch says, whichever backend ran it: launch and each backend write its answer through these.
-import orchestratorGuide from "../../skills/routr/references/orchestrator.md" with { type: "text" };
+import orchestratorGuide from "../../skills/routr/references/launch.md" with { type: "text" };
 
 // The guide is the source of this instruction, embedded at build time just like the installed skills.
 export const STARTUP_INPUT = orchestratorGuide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)[1].replace(/\s*\n\s*/g, " ");
