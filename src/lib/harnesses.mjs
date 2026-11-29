@@ -215,8 +215,9 @@ export const HARNESSES = {
     // Measured 0.166.0, 2026-11-02: these must be TOML strings, including for ids with punctuation (harnesses.md).
     subagents: ({ model, effort }) => ({ argv: [...(model ? ["-c", `agents.default_subagent_model=${tomlString(model)}`] : []),
       ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlString(effort)}`] : [])] }),
-    // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr.
-    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*Logged in\b/m.test(out), signIn: "run `codex login`" },
+    // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr. Signed in with an API key
+    // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
+    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), signIn: "run `codex login`" },
     // Only the models Codex lists (visibility "list"); each carries its own levels (gpt-5.5 stops at xhigh, measured).
     models: async (o) => (await readCodexModels(o))?.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(Boolean) ?? null,
     efforts: async (model) => (await readCodexModels())?.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels?.map((e) => e.effort ?? e) ?? null,

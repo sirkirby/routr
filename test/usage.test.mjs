@@ -603,6 +603,12 @@ test("every harness says whether it is signed in, read from its own status text,
     expect([n, HARNESSES[n].auth.signedIn(no[0], 0)]).toEqual([n, false]); // the text alone says signed out, whatever the exit code
   }
 });
+test("Codex signed in with an API key counts as signed in", () => {
+  // `codex login status` after `codex login --with-api-key`, measured on 0.172.0 (stderr, exit 0).
+  const out = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
+  expect(HARNESSES.codex.auth.signedIn(out, 0)).toBe(true);
+  expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
+});
 test("the sign-in answer is kept: signed in for hours, no answer for minutes, signed out never, and no answer is not signed in", async () => {
   const { signInState } = await import("../src/lib/signin.mjs");
   const file = join(scratch("signin"), "signed-in.json"), T = 1_800_000_000;
