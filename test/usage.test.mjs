@@ -609,6 +609,31 @@ test("Codex signed in with an API key counts as signed in", () => {
   expect(HARNESSES.codex.auth.signedIn(out, 0)).toBe(true);
   expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
 });
+test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
+  const { codexBilling, withBilling } = await import("../src/lib/harnesses.mjs");
+  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/lib/usage.mjs");
+  // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
+  // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
+  const status = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
+  expect(codexBilling(status)).toEqual({ billing: "metered", why: "signed in with an API key, billed per token" });
+  expect(HARNESSES.codex.auth.billing(status, 0)).toEqual(codexBilling(status));
+  expect(codexBilling("Logged in using ChatGPT\n")).toBe(null);
+  expect(JSON.stringify(codexBilling(status))).not.toContain("sk-"); // a fixed reason, never the status text
+  const refused = ['{"id":1,"result":{"userAgent":"codex"}}', '{"id":2,"error":{"code":-32600,"message":"chatgpt authentication required to read rate limits"}}'].join("\n") + "\n";
+  let logRead = 0;
+  const oldLog = () => { logRead++; return summarize({ pool: "codex", source: "session log", ts: 1_800_000_000, nowSec: 1_800_000_100, windows: [{ name: "primary", usedPct: 90 }] }); };
+  const row = await readCodexLive({ exec: async () => refused, fallback: oldLog, nowSec: 1_800_000_100 });
+  expect(logRead).toBe(0); // an old session log would rank the windows of a ChatGPT sign-in the folder had before
+  expect(row).toMatchObject({ pool: "codex", source: "app-server", headroom: null, reason: NO_WINDOWS_AFTER_ANSWER });
+  expect(row.failure).toBeUndefined();
+  const served = withBilling("codex", row, codexBilling(status));
+  expect(served).toMatchObject({ class: "metered", headroom: null, source: "codex login status", note: "metered: signed in with an API key, billed per token" });
+  expect(served.reason).toBeUndefined();
+  // Any other error is still a failed read, with the session log behind it.
+  const other = await readCodexLive({ exec: async () => '{"id":2,"error":{"code":-32600,"message":"Invalid request"}}\n', fallback: oldLog, nowSec: 1_800_000_100 });
+  expect(logRead).toBe(1);
+  expect(other.failure?.code).toBe("invalid_response");
+});
 test("the sign-in answer is kept: signed in for hours, no answer for minutes, signed out never, and no answer is not signed in", async () => {
   const { signInState } = await import("../src/lib/signin.mjs");
   const file = join(scratch("signin"), "signed-in.json"), T = 1_800_000_000;
@@ -665,8 +690,8 @@ test("Claude's sign-in status says how it bills: an API key is metered, a subscr
   for (const out of ["", "not json", "{", '{"loggedIn": false, "authMethod": "api_key"}', "null", "[1]", '"api_key"', '{"loggedIn": true, "authMethod": "oauth_token"}'])
     expect([out, billing(out, 0)]).toEqual([out, null]);
   expect(billing("warning: something\n" + AUTH_API_KEY, 0)).toMatchObject({ billing: "metered" }); // stderr before the JSON
-  // Every other harness: none, so nothing changes for them.
-  expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude"]);
+  // Codex's status says it too, for a key sign-in (its own test, above). Every other harness: none, so nothing changes for them.
+  expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude", "codex"]);
 });
 test("the billing reading travels with the sign-in answer, kept with it for the same lifetime, and only its class and reason", async () => {
   const { signInState } = await import("../src/lib/signin.mjs");

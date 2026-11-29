@@ -147,7 +147,8 @@ const CLAUDE_AUTH = new Set(["none", "third_party", "claude.ai", "api_key_helper
 const CLAUDE_CLOUD = new Set(["bedrock", "vertex", "foundry", "anthropicAws", "anthropicGoogleCloud", "mantle"]);
 const CLAUDE_CLOUD_WHY = "Claude Code runs through a cloud provider's account, billed per token by that provider (from its docs, not measured)";
 const CLAUDE_ENTERPRISE_WHY = "signed in to a Claude Enterprise seat whose /usage shows no usage windows, billed by usage";
-const CLAUDE_KEY_WHY = { api_key: "signed in with an API key, billed per token", api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
+const KEY_WHY = "signed in with an API key, billed per token";
+const CLAUDE_KEY_WHY = { api_key: KEY_WHY, api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
 export function claudeBilling(out) {
   const text = String(out ?? "");
   let o = null;
@@ -217,7 +218,7 @@ export const HARNESSES = {
       ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlString(effort)}`] : [])] }),
     // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr. Signed in with an API key
     // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
-    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), signIn: "run `codex login`" },
+    auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), billing: (out) => codexBilling(out), signIn: "run `codex login`" },
     // Only the models Codex lists (visibility "list"); each carries its own levels (gpt-5.5 stops at xhigh, measured).
     models: async (o) => (await readCodexModels(o))?.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(Boolean) ?? null,
     efforts: async (model) => (await readCodexModels())?.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels?.map((e) => e.effort ?? e) ?? null,
@@ -445,6 +446,13 @@ export const terminalPlan = (o, firstMessage) => {
   const h = HARNESSES[o.kind], p = plan({ ...o, core: true });
   return { ...p, argv: [...p.argv, ...(h.promptFlag ? [h.promptFlag] : []), firstMessage] };
 };
+
+// What `codex login status` says about billing (Codex's `auth.billing`). Measured 2026-11-29 (codex-cli 0.172.0,
+// macOS): signed in with `codex login --with-api-key` it prints "API key configured - <the key, masked>", and its
+// app server then answers the rate-limit read with an error ("chatgpt authentication required to read rate
+// limits", usage.mjs): a key has no plan window, so this line is what says how the account is paid for. A fixed
+// reason, never text from the answer, which carries the masked key.
+export const codexBilling = (out) => (/^\s*API key configured\b/m.test(String(out ?? "")) ? { billing: "metered", why: KEY_WHY } : null);
 
 // Each harness's usage reader, by name, so doctor, dispatch, and `routr usage` read the same way.
 export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usage]));

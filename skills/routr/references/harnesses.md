@@ -45,7 +45,7 @@ waits for a code, and any Kiro `chat` command opens Kiro's.
 | Harness | Check | Signed out | To sign in |
 |---|---|---|---|
 | Claude Code | `claude auth status` | `"loggedIn": false`, exit 1 | `claude auth login` |
-| Codex | `codex login status` | `Not logged in` on stderr, exit 1 | `codex login` |
+| Codex | `codex login status` | `Not logged in` on stderr, exit 1. Signed in with a key (`codex login --with-api-key`) it prints `API key configured - <the key, masked>`, exit 0: signed in, and `metered` (measured 2026-11-29, codex-cli 0.172.0) | `codex login` |
 | Cursor | `cursor-agent status` | `Not logged in`, **exit 0**: read the text | `cursor-agent login` |
 | Antigravity | `agy models` (it has no status command) | `Please sign in to view available models`, exit 1 | run `agy` and sign in |
 | Kiro | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | `kiro-cli login` |
@@ -242,6 +242,7 @@ routr classes each pool from the shape of what the harness reports, never from a
 | Codex on a subscription (Pro login, 2026-09-22, CLI 0.155.1) | `primary` weekly window with `usedPercent`, `secondary` null, `credits.hasCredits: false` | `included` |
 | Codex on a ChatGPT Enterprise seat with flexible pricing (2026-09-22, CLI 0.155.1) | `primary` and `secondary` **null**, `credits: { hasCredits: true, unlimited: true }`, `individualLimit: null`, `planType: "business"` on an Enterprise contract | `metered` |
 | Codex with a member credit limit (2026-11-03, CLI 0.166.0) | `individualLimit { limit, used, remainingPercent, resetsAt }`: remaining 71 under the limit, 0 at it; at the limit `spendControlReached: true`, `rateLimitReachedType: "workspace_owner_usage_limit_reached"`, and `credits.hasCredits: true` | `metered`; resets on the month boundary or one second after it |
+| Codex signed in with an API key (measured 2026-11-29, CLI 0.172.0) | `account/rateLimits/read` answers with an error, `chatgpt authentication required to read rate limits`; `codex login status`: `API key configured` | `metered`, from the sign-in status. The error is taken as its reading, so no earlier sign-in's windows are ranked |
 | Claude Code on a seat with quota windows: Pro, Max, Team (measured: the plan does not change what `/usage` prints) | `/usage`: "Current session" and "Current week (all models)" (read as `five_hour` and `seven_day`); statusline `rate_limits.five_hour` and `seven_day` | `included` |
 | Claude Code on an API key (measured 2026-10-07) | `/usage`: a session cost summary, no windows; `claude auth status`: `"authMethod": "api_key"` | `metered`, from the auth status (above) |
 | Claude Code on usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `/usage`: no windows, only usage credits spent; `claude auth status`: `"subscriptionType": "enterprise"` | `metered`, from the auth status beside a `/usage` that answered with no windows (above). An Enterprise seat that shows windows is ranked on them |
