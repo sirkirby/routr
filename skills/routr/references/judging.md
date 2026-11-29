@@ -1,6 +1,6 @@
 # routr orchestrator: step 4, judge, send back, escalate
 
-Read this when a worker reports, each time. The loop is in the skill's `SKILL.md`.
+Read this before you wait for a worker, and each time one reports. The loop is in the skill's `SKILL.md`.
 
 You are the judge. Rework is normal: a worker often patches the symptom instead of fixing the pattern, and the loop
 is how that gets caught. Workers use the skills and conventions the user has set up in their harness; judge the

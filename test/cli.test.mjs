@@ -7,7 +7,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { COMMANDS } from "../src/lib/command-table.mjs";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/lib/help.mjs";
 import { guardRefusal, route } from "../src/lib/command-line.mjs";
-import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
 const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
 test("the command table gives every command its help and writes out every dispatch rule", () => {
@@ -297,7 +297,7 @@ test("routr skill install writes both skills and links each into every harness f
 });
 
 test("routr touches only its own skills: a same-named skill, a folder behind someone else's link, and a developer's link are kept", async () => {
-  const { FILES, installSkill, owner } = await import("../src/lib/skill-install.mjs");
+  const { extraFiles, FILES, installSkill, ownedFiles, owner, removeOwned } = await import("../src/lib/skill-install.mjs");
   const { uninstallPlan } = await import("../src/lib/uninstall.mjs");
   const { cpSync, existsSync, lstatSync, readlinkSync, symlinkSync } = await import("node:fs");
   const links = process.platform !== "win32";
@@ -338,19 +338,31 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
   expect(existsSync(`${c}/stale.md`)).toBe(false);
   expect(JSON.parse(readFileSync(`${c}/.routr-install.json`, "utf8")).files).toEqual(Object.keys(FILES.routr));
   const copied = scratch("own-copy-foreign"); mkdirSync(`${copied}/.claude/skills/routr`, { recursive: true });
-  cpSync(join(import.meta.dir, "../skills/routr"), `${copied}/.claude/skills/routr`, { recursive: true }); // routr's text, copied by hand: no manifest
-  writeFileSync(`${copied}/.claude/skills/routr/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
-  expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("ours"); // a routr skill with its guides: the legacy rule
+  cpSync(join(import.meta.dir, "../skills/routr"), `${copied}/.claude/skills/routr`, { recursive: true }); // today's text, copied by hand: no manifest
+  expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("theirs"); // only a manifest makes today's files routr's
+  legacySkill(`${copied}/.claude/skills/routr`); // an old routr's files, copied by hand: no manifest
+  expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("ours"); // a routr skill with its guides of then: the legacy rule
   rmSync(`${copied}/.claude/skills/routr/references`, { recursive: true });
   expect(owner(copied, "routr", `${copied}/.claude/skills/routr`)).toBe("theirs"); // without its guides, not provably routr's
   // A routr folder from before manifests (0.4.x: SKILL.md and its guides) is routr's once, and gets its manifest.
   const old = `${copy}/.agents/skills/routr`;
-  rmSync(`${old}/.routr-install.json`); writeFileSync(`${old}/SKILL.md`, "---\nname: routr\nmetadata:\n  version: \"0.4.2\"\n---\n");
-  writeFileSync(`${old}/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
+  legacySkill(old);
   expect(owner(copy, "routr", old)).toBe("ours");
+  expect(ownedFiles(old, "routr")).toEqual(LEGACY_SKILL_FILES); // what routr wrote then, and nothing it started shipping since
+  // A file of the person's in it is never routr's, whatever its name: one carrying a name routr ships today
+  // (`references/advice.md`) is not overwritten, and the folder is left as it is, as with any other extra file.
+  writeFileSync(`${old}/references/advice.md`, "my own notes\n");
+  expect(extraFiles(old, "routr")).toEqual(["references/advice.md"]);
+  expect(installSkill({ home: copy }).kept.map((k) => k.where)).toContain(old);
+  expect(readFileSync(`${old}/references/advice.md`, "utf8")).toBe("my own notes\n");
+  expect(existsSync(`${old}/.routr-install.json`)).toBe(false);
+  expect(removeOwned(old, "routr").left).toEqual(["references/advice.md"]); // uninstall leaves it too
+  expect(readFileSync(`${old}/references/advice.md`, "utf8")).toBe("my own notes\n");
+  // Without it, the folder is adopted: today's files and a manifest, its old guide gone with the folder it replaced.
+  legacySkill(old);
   installSkill({ home: copy });
   expect(JSON.parse(readFileSync(`${old}/.routr-install.json`, "utf8")).skill).toBe("routr");
-  expect(existsSync(`${old}/references/orchestrator.md`)).toBe(false); // its old guide went with the folder it replaced: routr's, not an extra file of the person's
+  expect(existsSync(`${old}/references/orchestrator.md`)).toBe(false);
   expect(existsSync(`${old}/references/launch.md`)).toBe(true);
   if (!links) return;
   // The shared folder is itself a link (a maintainer's, into a checkout): never written through, and nothing linked to it.
@@ -409,10 +421,9 @@ test("ownership is structural: no text in a skill grants it, only routr's manife
 
 test("legacy ownership fails closed: a routr folder with any manifest that is not routr's valid one is not routr's", async () => {
   const { MANIFEST, owner } = await import("../src/lib/skill-install.mjs");
-  const { cpSync, symlinkSync } = await import("node:fs");
+  const { symlinkSync } = await import("node:fs");
   const home = scratch("legacy"), dir = `${home}/.agents/skills/routr`; mkdirSync(dirname(dir), { recursive: true });
-  cpSync(join(import.meta.dir, "../skills/routr"), dir, { recursive: true }); // a routr skill with its guides, as 0.4.x wrote it
-  writeFileSync(`${dir}/references/orchestrator.md`, "# routr orchestrator\n"); // the guide file a folder from before manifests holds: what the legacy rule knows it by
+  legacySkill(dir); // a routr skill with its guides, as 0.4.x wrote it
   expect(owner(home, "routr", dir)).toBe("ours");                             // no manifest at all: grandfathered
   for (const bad of ["not json", JSON.stringify({ skill: "routr-orchestrate", files: [] }), JSON.stringify({ skill: "routr", files: ["../x"] })]) {
     writeFileSync(`${dir}/${MANIFEST}`, bad); expect(owner(home, "routr", dir)).toBe("theirs");

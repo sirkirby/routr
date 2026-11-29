@@ -109,9 +109,12 @@ export function notOursWhy(home, skill, path) {
 // The second only for the grandfathered legacy folder (no manifest at all, and the legacy rule holds). A folder
 // with no manifest, swapped in while uninstall's prompt waited, had its SKILL.md and agents/openai.yaml deleted
 // by this fallback. Any other folder lists nothing of routr's.
-// A legacy folder holds the guides of its day, which today's list no longer names (the one orchestrator guide, split by
-// step since): they are routr's too, or an install would take that file for the person's and leave the old folder.
-export const ownedFiles = (dir, skill) => manifest(dir, skill)?.files ?? (!present(join(dir, MANIFEST)) && legacy(dir, skill) ? [...new Set([...Object.keys(FILES[skill]), ...LEGACY[skill]])] : []);
+// A legacy folder's files are the ones routr wrote then, in full (the tree at v0.5.0-beta.1), and no others: the list
+// is frozen. Today's list would miss its one orchestrator guide, split by step since, so an install would take that
+// file for the person's and leave the old folder; and it would claim a file of the person's that happens to carry a
+// name routr started shipping later, and overwrite it.
+const LEGACY_FILES = { routr: ["SKILL.md", "references/worker.md", "references/orchestrator.md", "references/harnesses.md", "references/setup.md"] };
+export const ownedFiles = (dir, skill) => manifest(dir, skill)?.files ?? (!present(join(dir, MANIFEST)) && legacy(dir, skill) ? LEGACY_FILES[skill] : []);
 // Is any folder between `root` and `rel` (not `root` itself, not the target) a link? routr never writes, renames or
 // deletes through one: a link inside a skill folder could point anywhere (a user's real files).
 export function linkAbove(root, rel) {

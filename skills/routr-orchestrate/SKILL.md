@@ -22,11 +22,14 @@ there is none, ask for it and stop.
 1. Load the routr skill: through your skill tool if you have one (`routr`), otherwise read
    `~/.agents/skills/routr/SKILL.md` (Windows: `%USERPROFILE%\.agents\skills\routr\SKILL.md`). Follow "The
    orchestrator's loop" in it for the rest of this session: at each step, read the reference that step names, each
-   time you reach it. Read its `references/harnesses.md` before you launch anything.
+   time you reach it. Read its `references/harnesses.md` before you launch anything. If that `SKILL.md` has no section
+   called "The orchestrator's loop", the routr skill installed there is older than this one (routr leaves a skill
+   folder as it is while it holds a file routr did not write): tell the user, run `routr doctor` for the reason, and
+   until it is fixed follow that skill's own `references/orchestrator.md`.
 2. Run `routr doctor`. If it reports something that blocks advice (no key, no config), tell the user and follow
-   `references/setup.md` first.
+   the routr skill's `references/setup.md` first.
 3. Check whether you are in herdr: `test "${HERDR_ENV:-}" = 1`. In the Herdr app (`HC_TERMINAL_ID` is set), each worker runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else outside herdr, workers run headless (Claude Code,
-   Codex, Cursor, Antigravity and Kiro): follow its "Outside herdr: headless workers" section.
+   Codex, Cursor, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
 ## For the rest of this session
 

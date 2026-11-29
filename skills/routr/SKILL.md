@@ -71,30 +71,35 @@ it with `routr wait`, `routr send` and `routr stop`, reading its tab with `hc`: 
 Anywhere else, `routr launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, and you follow
 them with `routr wait`: read `references/headless.md`. Everything else applies as written.
 
-Each step has one reference that holds its detail. Read it when you reach the step, and again the next time you reach
-it: this file stays in front of you through a long session, and a reference you read earlier may not.
+Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
+reach it: after a harness shortens a long session it may put back only this file (Claude Code documents that it
+does; other harnesses were not checked), and a reference you read earlier may be gone.
 
 1. **Decide whether to launch at all** (`references/deciding.md`). `routr dispatch` answers this first, in its
    `worker` field. Research, exploration and reviews are handed out like any other piece.
-2. **Ask for the facts, then decide** (`references/deciding.md`). `routr dispatch --task-file <the task file you will
-   launch with>`, word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and
-   ask again. Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and
-   account.
-3. **Write the task, then launch** (`references/task.md`, `references/launch.md`). Every worker gets its own worktree
-   (`--worktree <branch>`). The work goes in `--task-file` and your process rules in `--rules-file`; `--model` is
-   required, and `--advice` takes the advice you saved. Read the JSON launch prints and follow its `next`.
-   `needs_input` is yours to decide.
-4. **Judge, send back, escalate** (`references/judging.md`). Never wait without a timeout. Get the worker's full
-   report, take a first read with `routr check --brief <file> --report <file>`, then run your own check. Work that
-   falls short goes back to the same worker with the specific points.
+2. **Ask for the facts, then decide** (`references/deciding.md`). Write the task to a file first
+   (`references/task.md` says what it holds), then `routr dispatch --task-file <the task file you will launch with>`,
+   word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and ask again.
+   Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
+   a short reason for each.
+3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). Every worker gets its own
+   worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in `--rules-file`;
+   `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the JSON launch prints
+   and follow its `next`. `needs_input` is yours to decide.
+4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
+   timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
+   run your own check. Work that falls short goes back to the same worker with the specific points when its approach
+   is sound; when the approach is wrong, corrections repeat or the worker thrashes, change model, effort or harness.
 5. **Record** (`references/recording.md`). Follow the record entry in launch's `next` for each worker, with `--level`
    and `--cause` on every record.
 6. **Integrate and clean up** (`references/cleanup.md`). Every worker is finished with `routr cleanup`, the command
    in its launch result's `next`; never close its pane instead. Before you finish, `routr cleanup --cwd <repo>` lists
-   the worktrees still there.
+   the worktrees still there: remove the ones your session left.
 
-What every answer holds, and how to follow `next`: `references/handoff.md`. What each harness does and what goes wrong
-with it: `references/harnesses.md`.
+Before your first dispatch, read `references/handoff.md` once: what every answer holds, how to follow `next`, and
+when to pass `--lead-session` (a harness may give routr no session id to read). With OpenTelemetry export on,
+`workers`, `wait` and `cleanup --dry-run` may queue records and start its sender (`references/cleanup.md`). What each
+harness does and what goes wrong with it: `references/harnesses.md`.
 
 ## Reading the advice
 

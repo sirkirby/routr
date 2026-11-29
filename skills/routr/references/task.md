@@ -1,6 +1,7 @@
 # routr orchestrator: step 3, write the task
 
-Read this when you write a worker's task, each time. The loop is in the skill's `SKILL.md`; launching is `launch.md`.
+Read this when you write a worker's task, before you ask routr about it, each time. The loop is in the skill's `SKILL.md`;
+launching is `launch.md`.
 
 Workers run without a human, so their permissions must cover the scope of the task, and the task must stay inside
 that scope. They also run on the user's machine, in front of the user: do not brief an experiment that pops system

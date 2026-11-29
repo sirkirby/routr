@@ -6,7 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Codex signed in with an API key (`codex login --with-api-key`) is no longer left out as not signed in. (#198)
-- The routr skill keeps the orchestrator's loop in `SKILL.md`, with one short reference file for each step in place of one long guide, so a lead still has the loop after a long session is compacted and reads each step's detail when it reaches it. No rule changed. (#200)
+- The routr skill keeps the orchestrator's loop in `SKILL.md`, with one short reference file for each step in place of one long guide, so a lead still has the loop after Claude Code compacts a long session (it puts back only a skill's `SKILL.md`; other harnesses were not checked) and reads each step's detail when it reaches it. The guides' rules are unchanged. (#200)
 
 ## v0.18.1 — 2026-11-21
 
