@@ -78,8 +78,15 @@ doctor step asking for `billing`); in exactly that case routr runs `claude auth 
 switched since the kept answer counts now, and one that no longer answers signed in is left out of that call. Windows that do arrive are ranked without that second check, and a kept
 metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
 failed, is not used at all. The user's own `billing`
-wins over it. The other harnesses' status answers say nothing about billing; Codex's metered seat shows in its usage
-shape instead (below).
+wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
+its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
+nothing about billing.
+
+For Claude Code and Codex, a usage read that gives no number, or that failed, asks that status again in the same
+call, so what it says about billing is this sign-in's: one more check (0.3 to 3.4 s; up to 15 s if it hangs). If it
+then says signed out, or does not answer, the account is left out of that call as not signed in, where a failed read
+alone would have left it offered with room unknown. Windows kept from an earlier reading are not ranked for a
+sign-in whose status says it is paid per token.
 
 **Windows, npm installs (measured on GitHub's windows-latest, 2026-10-05, Bun 1.4.2).** A harness CLI installed with
 npm is a `.cmd` shim (`%APPDATA%\npm\codex.cmd`). Started without a shell, as routr starts everything, it failed by
@@ -270,7 +277,9 @@ Plugin skills and other harnesses' `/usage` are not measured.
 - **Claude Code:** a `routr statusline` snapshot under 5 minutes old when there is one, otherwise its own `/usage`,
   through `claude -p` (next section), in each call; an older snapshot is kept when that read fails.
 - **Codex:** its app-server's `account/rateLimits/read` (about 0.4 s, no tokens), in each call. The method is marked
-  experimental, so the newest session log under `~/.codex/sessions` is the fallback.
+  experimental, so the newest session log under `~/.codex/sessions` is the fallback. One answer is not a failure and
+  takes no fallback: for a key sign-in the app server says `chatgpt authentication required to read rate limits`
+  (measured 2026-11-29, codex-cli 0.172.0), which routr reads as no windows for that sign-in.
 - **Antigravity:** `agy -p /usage --output-format json`, answered without an agent turn (0 tokens, about 2 s), in
   each call. About one call in six hung (measured), so routr waits 4 s, then 5 s once more, and reports two hangs as
   a failure. It reports two pools; only the one named for Gemini, the subscription's own, counts.

@@ -143,7 +143,10 @@ Normal metered seats with a limit join the launch ratio while they have usable r
 `most_room` prefers the largest positive usable number on normal accounts, otherwise on fallback. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
-stays offered, including an included plan. The payment classes are `included`, `metered` and `unknown`; a limit is
+stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's
+sign-in status also says when an account is paid per token (an API key): a read of theirs that gives no number, or
+fails, asks that status again in the same call, and an account whose status then says signed out, or does not
+answer, is left out as not signed in. The payment classes are `included`, `metered` and `unknown`; a limit is
 one more window, with the same reserve arithmetic.
 
 How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.

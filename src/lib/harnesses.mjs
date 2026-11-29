@@ -44,9 +44,9 @@
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
 //     it states per-token billing, else null (the usage windows decide, as before). No further call: it is read from
 //     the answer routr already asks for, kept with the sign-in answer (signin.mjs), and it settles a reading that
-//     brought no windows, never one that did, nor the user's own `billing` (withBilling below, pick.mjs). Only Claude
-//     has one: Codex's metered seat already shows in its usage shape (usage.mjs), and the other status answers say
-//     nothing about billing (measured 2026-09-26).
+//     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
+//     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
+//     usage shape, usage.mjs); the other status answers say nothing about billing (measured 2026-09-26).
 //   quiet: the harness's own arguments that keep the user's lifecycle hooks (and MCP servers) out of routr's own read
 //     of it. Only Claude Code has them. None found for agy or kiro; Codex's `-c features.hooks=false` is unverified, so
 //     it is left out. Where there is none the user's hooks run as configured, which is intended: a tool that records
@@ -95,7 +95,7 @@ import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
 import { envGet } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
-import { NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive } from "./usage.mjs";
+import { NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, summarize } from "./usage.mjs";
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
@@ -459,16 +459,21 @@ export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usag
 
 // A reading, settled by what the harness's own status said about billing (`auth.billing`). With no windows it is that
 // class, the status command its source, and the reason its note: an API-key Claude is `metered` instead of "no
-// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows that did arrive are kept, and
-// the disagreement is noted, not resolved by a guess. The user's own `billing` still wins over this (pick.mjs).
+// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows a live read returned are kept,
+// and the disagreement is noted, not resolved by a guess. The user's own `billing` still wins over this (pick.mjs).
 export function withBilling(name, u, b) {
   if (b?.billing !== "metered" || !u) return u;
   // A reading that holds only when the seat answered with no windows (an Enterprise login) leaves windows, and a
   // read that failed, as they are: a failed read can carry the reason from an old snapshot, and is still a failure.
   if (b.when === "no_windows" && (u.reason !== NO_WINDOWS_AFTER_ANSWER || u.failure)) return u;
   const from = HARNESSES[name] ? `${HARNESSES[name].executable} ${HARNESSES[name].auth.check.join(" ")}` : "sign-in check";
-  if (u.headroom != null) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
+  if (u.headroom != null && !u.failure) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
+  const billing = { billing: "metered", why: b.why, source: from };
+  // A read that failed stays that source's failure (the status command answered; the usage source did not), beside
+  // what the status said. Windows it kept from an earlier reading (Codex's session log, Claude's statusline) are
+  // dropped: they may be those of a sign-in the folder had before this one, and this sign-in has none.
+  if (u.failure) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", failure: u.failure, note: `metered: ${b.why}. ${u.failure.why}` }), billing };
   const rest = { ...u };
   delete rest.reason; // the "no windows" reason asks the user to set billing, which is now known
-  return { ...rest, source: from, class: "metered", billing: { billing: "metered", why: b.why, source: from }, note: `metered: ${b.why}` };
+  return { ...rest, source: from, class: "metered", billing, note: `metered: ${b.why}` };
 }

@@ -407,7 +407,9 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
             if (keepable(row)) put(key, readingOf(row), undefined);
           }
           let billing = answer.billing;
-          if (!fresh && row?.headroom == null && reader?.billsBySignIn) {
+          // No number, or a read that failed and may be serving windows kept from before: what the status says about
+          // billing must be this sign-in's, so it is asked again (a key sign-in after a ChatGPT one, in the same folder).
+          if (!fresh && (row?.headroom == null || row?.failure) && reader?.billsBySignIn) {
             const again = await ask(key, { fresh: true });
             if (again.state !== "yes") return signedOut(key, again.state);
             billing = again.billing;

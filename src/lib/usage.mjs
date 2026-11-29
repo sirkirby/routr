@@ -356,9 +356,10 @@ export async function readCodexLive({ account = null, exec = run, fallback = acc
       // A key sign-in: the app server answers, and says only a ChatGPT sign-in has rate limits (measured 2026-11-29,
       // codex-cli 0.172.0: error -32600, "chatgpt authentication required to read rate limits"). That answer is this
       // sign-in's reading, ahead of the session log: an old log would rank the windows of a ChatGPT sign-in the folder
-      // had before, as Claude's snapshot would. How it is paid for comes from its sign-in status (`auth.billing`).
-      if (o.error?.code === -32600 && /chatgpt authentication required/i.test(String(o.error.message ?? "")))
-        return summarize({ pool: "codex", source: "app-server", nowSec, reason: NO_WINDOWS_AFTER_ANSWER, note: "Codex reports no usage windows for this sign-in: only a ChatGPT sign-in has them" });
+      // had before, as Claude's snapshot would. How it is paid for comes from its sign-in status (`auth.billing`). The
+      // whole message as measured: the same code with other words is a failed read like any other.
+      if (o.error?.code === -32600 && /^\s*chatgpt authentication required to read rate limits\.?\s*$/i.test(String(o.error.message ?? "")))
+        return summarize({ pool: "codex", source: "app-server", ts: nowSec, nowSec, reason: NO_WINDOWS_AFTER_ANSWER, note: "Codex reports no usage windows for this sign-in: only a ChatGPT sign-in has them" });
       const rl = o.result?.rateLimits;
       if (!rl) continue;
       return codexSnapshot(rl, "app-server", nowSec, nowSec);
