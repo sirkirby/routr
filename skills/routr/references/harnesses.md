@@ -51,7 +51,7 @@ waits for a code, and any Kiro `chat` command opens Kiro's.
 | Kiro | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | `kiro-cli login` |
 
 Each takes 0.3 to 3.4 s. The answer is kept in `~/.cache/routr/signed-in.json` (signed in: 6 hours; no answer: 10 minutes;
-not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it; doctor and setup always ask again.
+not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it (the exception is the second check below, for Claude Code and Codex); doctor and setup always ask again.
 `routr board` and `top` run no check: they show the last answer, a sign-out included, until the next `routr usage`, dispatch or launch.
 
 **What the same answer says about billing (Claude Code, measured 2026-10-07, macOS).** `claude auth status` prints
@@ -74,19 +74,25 @@ not available (`--bare`, 2026-10-05). Only an answer Claude marks a success (`"s
 with text and no usage line routr cannot read, counts as "no windows"; an empty one, or a `Current session` line cut
 short, is an unreadable answer, and an Enterprise sign-in reading never settles it. routr keeps only the class, a fixed reason of its own and, for an Enterprise login, the fixed condition that it
 holds only beside a `/usage` that answered with no windows, with the sign-in answer, never the email, organisation or ids. A metered reading settles a Claude reading that brought no windows (no
-doctor step asking for `billing`); in exactly that case routr runs `claude auth status` again first, so a login
-switched since the kept answer counts now, and one that no longer answers signed in is left out of that call. Windows that do arrive are ranked without that second check, and a kept
+doctor step asking for `billing`). Windows that the read of that call returned are ranked, and a
 metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
 failed, is not used at all. The user's own `billing`
 wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
 its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
 nothing about billing.
 
-For Claude Code and Codex, a usage read that gives no number, or that failed, asks that status again in the same
-call, so what it says about billing is this sign-in's: one more check (0.3 to 3.4 s; up to 15 s if it hangs). If it
-then says signed out, or does not answer, the account is left out of that call as not signed in, where a failed read
-alone would have left it offered with room unknown. Windows kept from an earlier reading are not ranked for a
-sign-in whose status says it is paid per token.
+**The second check.** For Claude Code and Codex, a usage read that gives no number, or that failed (whatever it
+still serves), asks that status again in the same call, so a login switched since the kept answer counts now: one
+more check (0.3 to 3.4 s; up to 15 s if it hangs). A caller that has just asked (doctor, setup) is not asked twice.
+If the status then says signed out, or does not answer, the account is left out of that call as not signed in,
+where a failed read alone would have left it offered with room unknown.
+
+**Which windows are ranked for a sign-in paid per token** (an API key; not the Enterprise reading, which holds only
+beside an answer with no windows): only windows the read of that call returned. Windows behind a failed read
+(Codex's session log, Claude's statusline snapshot) and routr's own kept copy, which `routr board` and `top` show,
+are not ranked: the account reads `metered` with room unknown, and the kept copy is ranked again if the sign-in goes
+back. One case is outside this: a Claude statusline snapshot under 5 minutes old is served without asking `/usage`,
+so its windows are ranked for those minutes after a switch to a key.
 
 **Windows, npm installs (measured on GitHub's windows-latest, 2026-10-05, Bun 1.4.2).** A harness CLI installed with
 npm is a `.cmd` shim (`%APPDATA%\npm\codex.cmd`). Started without a shell, as routr starts everything, it failed by

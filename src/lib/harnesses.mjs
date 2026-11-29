@@ -42,8 +42,8 @@
 //     extra account they are adding or have listed, when they choose it, and routr runs nowhere else.
 //     Measured signed in and signed out, 2026-09-26; each parser matches the text both ways, not the exit code alone.
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
-//     it states per-token billing, else null (the usage windows decide, as before). No further call: it is read from
-//     the answer routr already asks for, kept with the sign-in answer (signin.mjs), and it settles a reading that
+//     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
+//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.mjs), and it settles a reading that
 //     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
 //     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
 //     usage shape, usage.mjs); the other status answers say nothing about billing (measured 2026-09-26).
@@ -459,20 +459,26 @@ export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usag
 
 // A reading, settled by what the harness's own status said about billing (`auth.billing`). With no windows it is that
 // class, the status command its source, and the reason its note: an API-key Claude is `metered` instead of "no
-// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows a live read returned are kept,
-// and the disagreement is noted, not resolved by a guess. The user's own `billing` still wins over this (pick.mjs).
-export function withBilling(name, u, b) {
+// windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows the read of this call returned
+// are kept, and the disagreement is noted, not resolved by a guess. Windows from any earlier reading (behind a failed
+// read, or routr's own kept copy) are not ranked: they may be another sign-in's. The user's own `billing` still wins
+// over this (pick.mjs).
+export function withBilling(name, u, b, { kept = false } = {}) {
   if (b?.billing !== "metered" || !u) return u;
   // A reading that holds only when the seat answered with no windows (an Enterprise login) leaves windows, and a
   // read that failed, as they are: a failed read can carry the reason from an old snapshot, and is still a failure.
   if (b.when === "no_windows" && (u.reason !== NO_WINDOWS_AFTER_ANSWER || u.failure)) return u;
   const from = HARNESSES[name] ? `${HARNESSES[name].executable} ${HARNESSES[name].auth.check.join(" ")}` : "sign-in check";
-  if (u.headroom != null && !u.failure) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
+  if (u.headroom != null && !u.failure && !kept) return { ...u, note: [u.note, `\`${from}\` says ${b.why}, yet usage windows arrived: ranked on the windows`].filter(Boolean).join("; ") };
   const billing = { billing: "metered", why: b.why, source: from };
   // A read that failed stays that source's failure (the status command answered; the usage source did not), beside
   // what the status said. Windows it kept from an earlier reading (Codex's session log, Claude's statusline) are
   // dropped: they may be those of a sign-in the folder had before this one, and this sign-in has none.
   if (u.failure) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", failure: u.failure, note: `metered: ${b.why}. ${u.failure.why}` }), billing };
+  // The same for a reading routr kept and serves without reading again (`kept`: board and top): its windows are
+  // ranked only for the sign-in they were read under, and a sign-in paid per token has none. Only the read of this
+  // call can say otherwise (above).
+  if (kept && u.headroom != null) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", note: `metered: ${b.why}. Usage windows kept from an earlier reading are not ranked for this sign-in` }), billing };
   const rest = { ...u };
   delete rest.reason; // the "no windows" reason asks the user to set billing, which is now known
   return { ...rest, source: from, class: "metered", billing, note: `metered: ${b.why}` };

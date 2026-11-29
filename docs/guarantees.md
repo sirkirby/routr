@@ -146,7 +146,8 @@ An unset `use` means normal, independent of readings. Without a usable reading, 
 stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's
 sign-in status also says when an account is paid per token (an API key): a read of theirs that gives no number, or
 fails, asks that status again in the same call, and an account whose status then says signed out, or does not
-answer, is left out as not signed in. The payment classes are `included`, `metered` and `unknown`; a limit is
+answer, is left out as not signed in. For a sign-in paid per token, only windows that call's own read returned are
+ranked, never ones kept from an earlier reading. The payment classes are `included`, `metered` and `unknown`; a limit is
 one more window, with the same reserve arithmetic.
 
 How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.

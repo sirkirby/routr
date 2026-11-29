@@ -6,7 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Codex signed in with an API key (`codex login --with-api-key`) is no longer left out as not signed in. (#198)
-- A Codex signed in with an API key is ranked as `metered`, from its own sign-in status. routr no longer reports a failed usage read for it when Codex answers that a key has no rate limits, and never ranks the windows of a ChatGPT sign-in its folder had before. A usage read that fails for a key sign-in, Claude Code's or Codex's, is now reported under the usage source that failed, not the sign-in check. (#199)
+- A Codex signed in with an API key is ranked as `metered`, from its own sign-in status. routr no longer reports a failed usage read for it when Codex answers that a key has no rate limits, and does not rank windows kept from a ChatGPT sign-in its folder had before, in advice or on the board. A usage read that fails for a key sign-in, Claude Code's or Codex's, is now reported under the usage source that failed, not the sign-in check. (#199)
 
 ## v0.18.1 — 2026-11-21
 

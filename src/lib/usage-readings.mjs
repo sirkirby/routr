@@ -320,7 +320,7 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
   const get = (key) => store.get(keyOf(key));
   const put = (key, reading, attempt, o) => { try { return store.put(keyOf(key), reading, attempt, o); } catch { return false; } };
   // A reader names its harness's pool; an extra account's row is its own.
-  const serve = (key, row, billing) => servedRow(withBilling(harness(key), account(key) && row ? { ...row, pool: key } : row, billing), key);
+  const serve = (key, row, billing, o) => servedRow(withBilling(harness(key), account(key) && row ? { ...row, pool: key } : row, billing, o), key);
   // A try, kept: the reading it got (if any), and how it went. A read that worked but could not be kept is a failure here.
   const record = (key, o, token) => put(key, o.reading ?? null, { at: now(), by: version, ...(o.excluded ? { outcome: "excluded" } : o.reading ? { outcome: "ok" }
     : { outcome: "failed", code: o.ok ? "invalid_response" : o.code }) }, { token, wait: true });
@@ -438,7 +438,7 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
           const r = safe(() => get(key).entry?.reading, null);
           if (!r) return serve(key, failedUsage(key, sourceOf(key), "not_read_yet"), answer?.billing);
           const note = background(key) && started.has(key) ? [r.note, BEING_TAKEN].filter(Boolean).join("; ") : r.note;
-          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil, nowSec: now() }), answer?.billing);
+          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil, nowSec: now() }), answer?.billing, { kept: true });
         } catch { return servedRow(failedUsage(key, sourceOf(key)), key); }
       });
       return { served, refreshing: started.size > 0 };

@@ -181,6 +181,29 @@ test("a reading's validity holds at both bounds, the same live and kept: a Codex
 });
 
 // ---- kept readings keep no failed read ------------------------------------------------------------------------------
+test("a kept reading's windows are not ranked once the sign-in says it is paid per token: the live read that failed, and the kept view after it", async () => {
+  // The same folder, signed in with a subscription and read (60% used), then signed in with a key: the app server
+  // times out, with nothing behind it. The kept copy is still the subscription's reading.
+  const key = { billing: "metered", why: "signed in with an API key, billed per token" };
+  let row = claude(60), billing = null;
+  const signIn = answers(() => ({ state: "yes", billing }), {});
+  signIn.kept = () => ({ state: "yes", billing });
+  const { r, store } = make({ signIn, readers: { claude: inline("claude /usage", (n) => row(n), { billsBySignIn: true }) } });
+  expect(rowsOf(await r.live(["claude"]))[0]).toMatchObject({ headroom: 0.4, class: "included" });
+  billing = key; row = (n) => summarize({ pool: "claude", source: "claude /usage", nowSec: n, failure: usageFailure("no_response") });
+  const [live] = rowsOf(await r.live(["claude"]));
+  expect(live).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage", failure: usageFailure("no_response") });
+  expect(signIn.asked.at(-1)).toEqual(["claude", true]); // the failed read asked the sign-in again
+  expect(store.get("claude").entry.reading.windows[0].usedPct).toBe(60); // the failed read left the kept copy as it was
+  const [kept] = rowsOf(r.kept(["claude"], { mayRefresh: [] }).served);
+  expect(kept).toMatchObject({ class: "metered", headroom: null, windows: [], source: "claude /usage" });
+  expect(kept.note).toBe("metered: signed in with an API key, billed per token. Usage windows kept from an earlier reading are not ranked for this sign-in");
+  expect(kept.failure).toBeUndefined();
+  // Back on the subscription, the kept copy is ranked again: nothing was thrown away.
+  billing = null;
+  expect(rowsOf(r.kept(["claude"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: 0.4, class: "included" });
+});
+
 test("a failed read leaves the kept reading as it was; only a live read says the last try failed", async () => {
   let claudeRow = claude(30);
   const { r, store, starter, clock } = make({ readers: { claude: inline("claude /usage", (n) => claudeRow(n)), cursor: slow([cursorScreen(20), { ok: false, code: "read_failed", why: "raw" }]) } });
