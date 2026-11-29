@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Codex signed in with an API key (`codex login --with-api-key`) is no longer left out as not signed in. (#PRNUM)
+
 ## v0.18.1 — 2026-11-21
 
 [Full notes](docs/releases/v0.18.1.md)
