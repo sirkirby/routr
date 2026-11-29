@@ -82,19 +82,21 @@ does; other harnesses were not checked), and a reference you read earlier may be
    word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and ask again.
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
    a short reason for each.
-3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). Every worker gets its own
-   worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in `--rules-file`;
-   `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the JSON launch prints
-   and follow its `next`. `needs_input` is yours to decide.
+3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). In a git repository, every
+   worker gets its own worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in
+   `--rules-file`; `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the
+   JSON launch prints and follow its `next`. `needs_input` is yours to decide.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
    timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check. Work that falls short goes back to the same worker with the specific points when its approach
-   is sound; when the approach is wrong, corrections repeat or the worker thrashes, change model, effort or harness.
-5. **Record** (`references/recording.md`). Follow the record entry in launch's `next` for each worker, with `--level`
-   and `--cause` on every record.
-6. **Integrate and clean up** (`references/cleanup.md`). Every worker is finished with `routr cleanup`, the command
-   in its launch result's `next`; never close its pane instead. Before you finish, `routr cleanup --cwd <repo>` lists
-   the worktrees still there: remove the ones your session left.
+   is sound. When the approach is wrong, corrections repeat or the worker thrashes, correct missing context or
+   changed requirements first, then use the evidence to change model, effort or harness.
+5. **Record** (`references/recording.md`). For each worker whose launch gave a record entry in its `next`, follow
+   it, with `--level` and `--cause` on every record. With no advice for a worker, record nothing.
+6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
+   left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane
+   instead. Work that failed your check stays where it is until the user decides. Before you finish,
+   `routr cleanup --cwd <repo>` lists the worktrees still there: remove the ones your session left.
 
 Before your first dispatch, read `references/handoff.md` once: what every answer holds, how to follow `next`, and
 when to pass `--lead-session` (a harness may give routr no session id to read). With OpenTelemetry export on,

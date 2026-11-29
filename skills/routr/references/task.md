@@ -1,4 +1,4 @@
-# routr orchestrator: step 3, write the task
+# routr orchestrator: write the task (step 2, before you ask routr about it)
 
 Read this when you write a worker's task, before you ask routr about it, each time. The loop is in the skill's `SKILL.md`;
 launching is `launch.md`.

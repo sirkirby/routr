@@ -8,8 +8,8 @@ one to change.
 
 **Lead**:
 The agent that plans the work, hands it out with `routr launch`, judges what comes back, and decides. routr advises it.
-The skill's guide for this role is the orchestrator guide, the loop in the skill's `SKILL.md` and one reference file for
-each of its steps, and it calls the lead the orchestrator.
+The skill's guide for this role is the orchestrator guide, the loop in the skill's `SKILL.md` and the reference files its
+steps name, and it calls the lead the orchestrator.
 _Avoid_: main agent
 
 **Worker**:
