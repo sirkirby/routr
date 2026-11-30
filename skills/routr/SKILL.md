@@ -50,10 +50,11 @@ and judge that part yourself.
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md` before you launch anything. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
   Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
-  A piece you hand out is a routr worker (a pane worker in herdr, a terminal worker in the Herdr app, a headless
-  one elsewhere). Your harness's own subagents and teams stay yours to use inside a piece you keep: size each one
-  first (the bullet above), since one whose spawn names no model can run on yours, and that is focused work on the model you plan with
-  (`references/deciding.md` has which to use when). Every worker starts with `routr launch` (`--worktree <branch>`, and `--base <ref>` to start from another
+  A piece that goes to another account, to a reviewer independent of you, or to run beside you is a routr worker (a
+  pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere). A part of a piece you keep
+  may go to your harness's own subagents and teams: size each one first (the bullet above), since one whose spawn
+  names no model can run on yours, and that is focused work on the model you plan with (`references/deciding.md`
+  has which route is for what). Every worker starts with `routr launch` (`--worktree <branch>`, and `--base <ref>` to start from another
   branch or commit) and ends with `routr cleanup`, the command in its launch result’s `next`. Never close a worker's pane to
   finish it: that leaves its worktree behind.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
@@ -76,12 +77,17 @@ Each step names the reference that holds its detail. Read it when you reach the 
 reach it: after a harness shortens a long session it may put back only this file (Claude Code documents that it
 does; other harnesses were not checked), and a reference you read earlier may be gone.
 
-1. **Decide whether to launch at all** (`references/deciding.md`). `routr dispatch` answers this first, in its
-   `worker` field. Size a piece by what one worker can carry, and split only where the parts are independent.
-   Research, exploration and reviews can be handed out like any other piece.
+1. **Decide whether to launch at all** (`references/deciding.md`). A part of a piece you keep may go to your
+   harness's own subagents, each sized first; the rest of this loop is for a piece that goes to a routr worker,
+   and a review that must be independent of you always does. For such a piece `routr dispatch` answers this first,
+   in its `worker` field. Size a piece by what one worker can carry: split only where the parts are independent,
+   or where one must land before the next can be designed. Research, exploration and reviews can go to a worker
+   like any other piece.
 2. **Ask for the facts, then decide** (`references/deciding.md`). Write the task to a file first
    (`references/task.md` says what it holds), then `routr dispatch --task-file <the task file you will launch with>`,
    word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and ask again.
+   Give the worker's scope as a rule, not a list of files; a fix brief says how its cause was established and
+   quotes the finding it must close.
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
    a short reason for each, and the `ROUTR:` line, also when the level is the advised one.
 3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). In a git repository, every
@@ -90,11 +96,12 @@ does; other harnesses were not checked), and a reference you read earlier may be
    JSON launch prints and follow its `next`. `needs_input` is yours to decide.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
    timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
-   run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker, all of
-   a review's points in one message, when its approach is sound. When the approach is wrong, corrections repeat or
-   the worker thrashes, correct missing context or changed requirements first, then use the evidence to change
-   model, effort or harness. When a second round finds the same kind of problem in the same place, do not send a
-   third: the design or the brief is what is wrong.
+   run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker, all
+   the points it must act on in one message, when its approach is sound. When the approach is wrong, corrections
+   repeat or the worker thrashes, correct missing context or changed requirements first, then use the evidence to
+   change model, effort or harness. When a second round finds the same kind of problem in the same place, do not
+   send a third round at the same mechanism: change the design or the brief, then get one fresh independent review
+   of what changed.
 5. **Record** (`references/recording.md`). For each worker whose launch gave a record entry in its `next`, follow
    it, with `--level` and `--cause` on every record. With no advice for a worker, record nothing.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing

@@ -9,7 +9,7 @@ import { doNext, recordRevisionNext } from "./next.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { advise, headline } from "./advise.mjs";
+import { advise, forSubagent, headline } from "./advise.mjs";
 import { readReport } from "./check.mjs";
 import { ask } from "./systemone.mjs";
 import { DecisionError, decisionTarget, failedReading, readingModel } from "./providers.mjs";
@@ -69,6 +69,7 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
   try {
     const r = await decisionSpan(config, () => askFn({ task: { brief } }, questions, { config }));
     advice = advise(r.answers, config, r.profile ?? undefined);
+    if (mode === "subagent") advice = forSubagent(advice);
     out.unavailable.push(...(r.unavailable ?? []));
     // Raw judgments travel with the advice, so preferences can be re-evaluated later without asking again. Which model
     // answered, and where, goes with them: answers from two models are not comparable.

@@ -9,6 +9,16 @@ import { decisionTarget } from "./providers.mjs";
 const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer
 
+// `routr subagent` sizes a subagent of the asker's own harness: the same four suggestions, with reasons that hold for
+// one. A subagent runs on the asker's own subscription, so "near its reserve" is no reason to spawn it.
+const SUBAGENT_WHY = {
+  "settle it with the user first": "the brief leaves a decision to the user; a subagent cannot ask them",
+  "do it yourself": "it is one or two small edits; starting a subagent costs more than the work",
+  "split it across workers": "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece",
+  "worth a worker": "when it can run beside your own work; it runs on your own subscription, and otherwise doing it yourself costs about half",
+};
+export const forSubagent = (advice) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
+
 // `profile` is the answering model's (providers.mjs): its sure_at, unless the user set one, and the numbers the torn note
 // quotes. Jev's when not given.
 export function advise(a, c, profile = decisionTarget(null, {}).profile) {

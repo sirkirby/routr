@@ -4,23 +4,12 @@ Read this when you are about to hand out a piece of work, each time. The loop is
 
 ## 1. Decide whether to launch at all
 
-Launching is not free: a worker pays a fixed context cost to start, and delegating work that does not split cleanly
-roughly doubled usage with no gain in quality on the one audit measured (`docs/evidence.md`). `routr dispatch` answers this first, in its `worker` field: do it
-yourself when the work is one or two small edits, settle it with the user when the brief leaves them a decision,
-split it when the pieces are independent (then ask routr once per piece), and otherwise hand it out when it can run
-while you do something else or your own subscription is close to its reserve.
-
-Planning is work too. Research, exploration and reviews can be handed out like any other piece, read-only ones
-included, even when you will wait for the result: ask `routr dispatch` about each. What stays with you is what cannot
-be handed out: turning findings into the plan, the decisions that are the user's, checking each result, and
-integrating it.
-
-**A routr worker, or your harness's own subagents.** Both are yours to use; they are for different things.
+**First, which of two routes.** Both are yours to use; they are for different things.
 
 - A **routr worker** (`routr dispatch`, then `routr launch`) is for a piece that should run somewhere else: on another
   account or another vendor's model, as a review that must not share your reading of the work, beside you while you
   do something else, or when your own subscription is close to its reserve. It gets a ledger row when you record
-  it.
+  it. A review that has to be independent of you is always this route.
 - Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for
   parts of a piece you keep: a search, a lookup, a check run in parallel. They run on your subscription, inside
   your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn a subagent" in
@@ -28,13 +17,26 @@ integrating it.
   subagents, or with none set, your own model, and focused work on the model you plan with is the waste routr
   exists to catch.
 
-routr does not stop either. Which split costs less for the same result is not measured.
+routr does not stop either. Which split costs less for the same result is not measured. Everything from here to the
+end of the loop (dispatch, the task file, launch, the record) is about a piece that goes to a routr worker.
 
-**Size a piece by what one worker can carry, and be ambitious.** A whole feature or a whole change to one subsystem
-is one piece. Split only where the parts are independent and can run at the same time, or where one must land and be
-seen working before the next can be designed. Every extra piece starts a new context, loses detail in the handoff and
-pays this whole loop again: brief, launch, review, send-back, merge. Follow-on work in the same area goes to the
-worker that did the first part (`judging.md`). This is one maintainer's practice on one project, not a measurement.
+Launching a worker is not free: it pays a fixed context cost to start, and delegating work that does not split cleanly
+roughly doubled usage with no gain in quality on the one audit measured (`docs/evidence.md`). `routr dispatch` answers this first, in its `worker` field: do it
+yourself when the work is one or two small edits, settle it with the user when the brief leaves them a decision,
+split it when the pieces are independent (then ask routr once per piece), and otherwise hand it out when it can run
+while you do something else or your own subscription is close to its reserve.
+
+Planning is work too. Research, exploration and reviews can go to a worker like any other piece, read-only ones
+included, even when you will wait for the result: ask `routr dispatch` about each one you mean to hand out. What
+stays with you is what cannot be handed out: turning findings into the plan, the decisions that are the user's,
+checking each result, and integrating it.
+
+**Size a piece by what one worker can carry, and be ambitious.** By default a whole feature, or a whole change to
+one subsystem, is one piece when one worker can carry it. Split only where the parts are independent and can run at
+the same time, or where one must land and be seen working before the next can be designed. Every extra piece starts
+a new context, loses detail in the handoff and pays this whole loop again: brief, launch, review, send-back, merge.
+Follow-on work in the same area goes to the worker that did the first part (`judging.md`). This is one maintainer's
+practice on one project, not a measurement.
 
 ## 2. Ask for the facts, then decide
 

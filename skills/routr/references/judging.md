@@ -31,16 +31,19 @@ result against the project's own standards, not just the brief.
   thrashes, use the evidence to change model, effort or harness and attach the relevant report. Correct missing
   context or changed requirements before blaming execution. You may change the execution within the user's account
   boundaries without asking for each adjustment; reassess the work level only when the work warrants it.
-- **One send-back for one review.** Put every finding of a review in one message. Where several findings have one
-  cause, state the rule they share and where else it applies, not each instance: a worker sent instances fixes
-  instances, and the next round finds the next one (seen in the rounds of 2026-10-24 below; not measured).
-- **Stop at the second round that finds the same kind of problem in the same place.** A third round on the same
-  mechanism refines something that is already wrong. Step back instead: take the mechanism out or make it smaller,
-  or rewrite the brief with the rule it missed; make that change, then get one fresh independent review of it. A
-  third round is for a different reason, which you write in the send-back. In one orchestration session whose 64
-  review findings were each judged by cause, 20 of the 22 found in a second or third round came from design that
-  was added or widened to answer an earlier finding (`docs/evidence.md`, "Workers and leads": one project, one
-  person's judgement, not measured by routr).
+- **One send-back for one review.** Put every finding the builder must act on in one message. A decision that is
+  the user's still goes to the user, and a trivial fix is still yours ("Size each review round to what it found",
+  below). Where several findings have one cause, state the rule they share and where else it applies, not each
+  instance. In the rounds of 2026-10-24 described below, each review found the next instance of the same gap;
+  whether stating the rule prevents that is not measured.
+- **Stop at the second round that finds the same kind of problem in the same place.** Do not send a third round at
+  the same mechanism. Step back instead: take the mechanism out or make it smaller, or rewrite the brief with the
+  rule it missed. The builder can make that change when the rest of its work is sound; then get one fresh
+  independent review of what changed, which starts the count again. A further round for a different reason is
+  fine: say the reason in the send-back. In one orchestration session whose 64 review findings were each judged by
+  cause, 20 of the 22 found in a second or third round came from design that was added or widened to answer an
+  earlier finding (`docs/evidence.md`, "Workers and leads": one project, one person's judgement). That is why the
+  rule exists; whether stopping at the second round lowers rework is not measured.
 - **Same worker or a fresh one.** As a rule of thumb, related work goes back to the same worker, which already has the
   context. Unrelated work goes to a fresh worker, even when one is idle: every turn pays for everything a worker already
   carries.

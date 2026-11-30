@@ -124,7 +124,13 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(d.next.map((n) => n.why).join(" ")).toContain("routr usage --level <chosen>");
   expect(JSON.stringify(d)).not.toContain("Fix the parser"); // the brief itself is never in the output
   const sized = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: [] }, {}, { askFn: jev });
-  expect(sized.next.map((n) => n.why).join(" ")).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice"); // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents. A lead may spawn them now; the step still says which command hands work to another account
+  // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents. A lead may spawn them now;
+  // the answer says what this advice is for, which command hands work to another account, and gives a subagent's reasons.
+  const steps = sized.next.map((n) => n.why).join(" ");
+  expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
+  expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
+  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "when it can run beside your own work; it runs on your own subscription, and otherwise doing it yourself costs about half" });
+  expect(d.worker.why).toContain("your own subscription is near its reserve"); // dispatch keeps the worker's reasons
   const down = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: ["a note"] }, {}, { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
   expect(down).toMatchObject({ ok: true, level: "standard", warnings: ["a note"], provider: "typesafe" }); // which provider was down
   expect(down.decision_model).toBeUndefined();

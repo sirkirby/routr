@@ -426,7 +426,9 @@ Own fields:
   (when the model has no measured profile), `ms`, and `answers` (the raw judgments: `level` `{ score, confidence,
   probabilities }`, `work_type` `{ choice, confidence }`, `high_blast_radius`), absent on fallback.
 - The advice: `level`, `sure`, `between` (when torn), `work_type`, `high_risk`, `worker` `{ suggestion, why }`,
-  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`.
+  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker.suggestion` takes the same four values on
+  both commands; `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
+  the asker's own subscription.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),
