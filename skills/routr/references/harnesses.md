@@ -3,7 +3,7 @@
 Read "For every harness" before your first launch. Read a harness's own entry before you launch a worker on it, and
 again when one of its launches does something you did not expect.
 
-To see what a pane launch would do without starting anything, run
+To see what a pane launch would do without starting a worker, run
 `routr launch --subscription <name> --name preview --model <m> --dry-run`: `start` holds the planned flags and
 `would_run` the planned commands. It is a plan; a real launch says what it did in `ran`.
 
@@ -11,8 +11,8 @@ To see what a pane launch would do without starting anything, run
 
 - **Workers run with permissive settings, because nobody watches them. You are the check.** Verify each result
   yourself: a status field or an exit code can say success when nothing was done.
-- **A harness that is not signed in gets no work.** routr never starts a sign-in and neither do you: when routr says
-  a harness is signed out it names the command, and the user runs it.
+- **A harness whose check says it is signed out gets no work.** routr never starts a sign-in and neither do you:
+  routr names the command, and the user runs it.
 - **A startup question routr detects comes back as `needs_input`.** It is yours to decide by the rule in
   `launch.md`. A terms-of-service screen, a sign-in and a warning about trusting every tool are the user's to answer,
   never yours. A harness that reports no status can come back `prompted` with a question still on its screen: read
@@ -44,13 +44,13 @@ sign-in.
 ## Claude Code (`claude`)
 
 - **In a pane or an app terminal it asks to trust a folder that is not under one it already trusts,** with
-  "No, exit" as the default answer. A worktree counts as its repository: once the user has trusted the repository,
-  no worker in its worktrees is asked.
+  "No, exit" as the default answer. A worktree counts as its repository: once the user has trusted the repository
+  in the Claude Code account the worker runs on, no worker in its worktrees is asked.
 
 ## Codex (`codex`)
 
 - **In a pane or terminal worker, enabled hooks can run without a review prompt,** a repository's own
-  `.codex/hooks.json` included. A headless worker skips a hook the user has not trusted.
+  `.codex/hooks.json` included. A headless worker skips a repository's hook the user has not trusted.
 - **A task sent while Codex is still starting can be held and start by itself.** herdr calls that prompt stalled:
   wait, then read the pane, before you decide it was lost.
 - **Its question box can read as `working`** (`judging.md`).
@@ -62,7 +62,7 @@ sign-in.
   `routr launch`, or set `CURSOR_CONFIG_DIR` to a folder holding a copy of `~/.cursor/cli-config.json`.
 - **In the Herdr app it reports no status,** so `routr wait` cannot see its turns. Its prompt tells it to send its
   report to your terminal: watch for it there, and read its terminal when nothing has come (`herdr-app.md`).
-- **In a pane a long task can sit pasted and unsent in its input box.** That comes back as `needs_input`. Press Enter
+- **In a pane a long task can sit pasted and unsent in its input box.** That can come back as `needs_input`. Press Enter
   only once you have read the pane and seen the paste still unsent.
 - **Its own usage figure leaves out its subagents' tokens.**
 - **Give its subagents Cursor's own models:** another vendor's model inside Cursor draws on a separate, smaller pool.
@@ -70,11 +70,11 @@ sign-in.
 ## Antigravity (`agy`)
 
 - **In a pane, herdr can report it `idle` while it is still working.** Wait for its `VERDICT` line.
-- **A "Terms of Service" screen, or a sign-in, is the user's to answer.** Ask them to run `agy` once in their own
-  terminal, then follow the `next` of the launch answer. In a pane, send the task again with `routr launch --pane`
-  once you have seen that it never arrived. In the Herdr app the same worker goes on by itself once the question is
-  answered: do not launch it again.
-- **In a pane or an app terminal it asks to trust a folder it has not been told to trust,** and waits there.
+- **A "Terms of Service" screen, or a sign-in, is the user's to answer,** then follow the `next` of the launch
+  answer. In the Herdr app the user answers it on the worker's own screen, and the same worker goes on by itself: do
+  not launch it again. In a pane, ask them to run `agy` once in their own terminal, then send the task again with
+  `routr launch --pane` once you have seen that it never arrived.
+- **In a pane or an app terminal it can ask to trust a folder it has not been told to trust,** and waits there.
 - **Signed out, do not run its `/usage` by hand:** that starts Google's sign-in and waits for a code.
 
 ## Kiro (`kiro`)
