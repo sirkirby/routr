@@ -88,10 +88,10 @@ test("the tightest window decides", () => {
 });
 
 test("worth a worker: tiny work stays with the agent, a user decision comes first, independent pieces are split", () => {
-  expect(advise(fact(ans(0, 1), { tiny: 0.95 }), cfg()).worker.suggestion).toBe("do it yourself");
+  expect(advise(fact(ans(0, 1), { tiny: 0.95 }), cfg()).worker).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a worker adds start-up overhead" });
   expect(advise(fact(ans(1, 1), { tiny: 0.95, needs_user: 0.9 }), cfg()).worker.suggestion).toBe("settle it with the user first");
   expect(advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.1 }), cfg()).worker.suggestion).toBe("split it across workers");
-  expect(advise(fact(ans(1, 1), { tiny: 0.5 }), cfg()).worker.suggestion).toBe("worth a worker");
+  expect(advise(fact(ans(1, 1), { tiny: 0.5 }), cfg()).worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" });
 });
 
 test("a torn level reads as the more likely of the two (r5)", () => {
@@ -129,7 +129,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
   const steps = sized.next.map((n) => n.why).join(" ");
   expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
   expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
-  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "when it can run beside your own work; it runs on your own subscription, and on the one audit measured doing the same work yourself cost about half" });
+  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you or to split it; it runs on your own subscription" });
   // Each of the four suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
   const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
   expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });

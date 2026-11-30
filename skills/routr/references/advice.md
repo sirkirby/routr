@@ -24,7 +24,7 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   do not make it fallback advice. Tell the user the backup answered and why the first choice could not answer.
   Only true fallback and missing usage need your own reading of those parts. `launch` carries all the saved decision-model entries; older fallback advice
   says it does not name the attempted model. `decision_model` still means the model that answered, so it is absent on fallback advice.
-- `worker`: whether the work is worth handing out at all: `do it yourself` (one or two small edits), `settle it with
+- `worker`: whether the work is worth handing out at all: `do it yourself` (one or two small edits or one command), `settle it with
   the user first` (the brief leaves them a decision), `split it across workers` (independent pieces), or `worth a
   worker`. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
   subagent, and `why` gives a subagent's reasons (it runs on your own subscription, so a reserve is not one); from
