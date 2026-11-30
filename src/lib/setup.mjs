@@ -496,7 +496,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (skipped.length) ui.note("Notes", skipped, { dim: true });
     if (skillFailures.length) ui.note("Failed", skillFailures);
     if (after.next_steps.length) ui.note("Still to do", after.next_steps.map((x, i) => `${i + 1}. ${x}`));
-    ui.outro(`Change any setting later with routr setup, or ask your agent: every setting has a flag (routr setup --help).`);
+    ui.outro(`Change any setting later with routr setup, or ask your agent: nearly every setting has a flag (routr setup --help).`);
     ui.close();
     return result;
   }
