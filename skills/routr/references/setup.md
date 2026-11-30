@@ -21,7 +21,7 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
     routr doctor
 
-It changes nothing. It says which harnesses are installed and signed in, which have a usage reading, whether each
+It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
 of what to do next.
 
@@ -29,8 +29,8 @@ of what to do next.
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
   sign-in; routr does only in its guided screen, when the person chooses to there.
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
-  It is safe to run again: it fills in what is missing and leaves the rest alone. Its output lists every change it
-  made: read that to the user. `routr doctor --fix` is the same command.
+  It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
+  is set. `routr doctor --fix` is the same command.
 
 ## 2. Decision models
 
@@ -74,8 +74,8 @@ terminal (in Claude Code they can type `! routr key set <provider>`):
 
 For each subscription, settle with the user:
 
-- **its everyday model and effort:** `routr doctor` prints each harness's list. Leaving the model out is fine: the
-  lead then picks from the list each time;
+- **its everyday model and effort:** `routr doctor` shows the start of each harness's list and the command for the
+  rest;
 - **the hardest work they will send it:** `basic` (rote or well-specified work), `standard` (the worker must find
   something out or choose an approach) or `strong` (a wrong or shallow result would be expensive and hard to notice);
 - **the reserve:** the share routr holds back from workers, so that the lead, and anything the user runs outside
@@ -87,9 +87,9 @@ Offer setup's own suggestions for the work level and the reserve. Then run it wi
 
     routr setup --yes --model claude=<id> --hardest cursor=standard --reserve claude=25% --use codex=normal ...
 
-It writes `~/.config/routr/config.json` and none of a harness's own settings. Existing choices stand until the user
-changes them, an unknown flag is refused before anything changes, and a write over an existing file keeps the old
-one as `config.json.bak`. Every value is the user's preference; none describes a model. `references/settings.md`
+It writes `~/.config/routr/config.json` and none of a harness's own settings, and a write over an existing file
+keeps the old one as `config.json.bak`. Pass only the flags the user agreed to. Every value is the user's
+preference; none describes a model. `references/settings.md`
 has the settings and how to change each.
 
 A user who would rather click through than tell you each choice can run `routr setup` alone in a terminal: it is a

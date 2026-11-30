@@ -199,7 +199,9 @@ the command that fixes it.
 ## Changing a setting for the user
 
 The user can ask you to change any setting ("switch Cursor to Grok 4.7", "stop using Antigravity", "hold back more of
-Claude"). Do it with a flag; never edit the file by hand. First read what is set now:
+Claude"). Do it with a flag; never edit the file by hand (the few settings with no flag are the exception: `billing`,
+`prefer`, `sure_at`, `risk_above`, `fallback_level`, `cause_repeat_days` and `auto_update` are lines in the file).
+First read what is set now:
 
     routr setup --show
 

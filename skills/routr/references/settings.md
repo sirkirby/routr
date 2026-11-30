@@ -9,9 +9,9 @@ First read what is set now:
     routr setup --show
 
 It prints the settings as routr reads them, as JSON, asks no harness and changes nothing. Then run `routr setup --yes`
-with the flag for what they asked, and read its output to the user: it lists every change it made, including one you
-did not ask for (a saved effort the new model does not take is reset, for example). Changes that do not conflict can
-go in one run. A flag that names a subscription (`--model`, `--effort`, `--hardest`, `--reserve`, `--use`, `--share`,
+with the flag for what they asked, run `routr setup --show` again, and tell the user what is set now and what else
+changed with it (a saved effort the new model does not take is reset, for example). Changes that do not conflict
+can go in one run. A flag that names a subscription (`--model`, `--effort`, `--hardest`, `--reserve`, `--use`, `--share`,
 `--enable`, `--disable`) can be given once for each; `--channel`, `--decision` and `--otel-endpoint` once in all.
 
 | The user wants to… | Run |
@@ -33,16 +33,14 @@ go in one run. A flag that names a subscription (`--model`, `--effort`, `--harde
 | export OpenTelemetry to their endpoint, or stop | "OpenTelemetry export" below: only when the person asks |
 | add another Claude Code or Codex account, or remove one | "Another account of the same harness" below |
 
-A flag routr cannot apply fails with the reason and changes nothing: a model the harness does not list (Claude Code
-excepted), an effort it does not take for that model, a harness that is not signed in (the error says what to run).
-A subscription that is turned off keeps every setting and gets no work until it is on again. `routr doctor` says
-when a setting is missing or invalid.
+When setup refuses a flag it says why: tell the user that, and do not work around it by editing the file. A
+subscription that is turned off keeps every setting and gets no work until it is on again.
 
 ## What each setting means
 
 Every value is the user's preference. None describes a model.
 
-- **`reserve`:** the share of a subscription routr never hands to workers, so the lead and anything the user runs
+- **`reserve`:** the share of a subscription routr holds back from workers, so the lead and anything the user runs
   outside routr still have room.
 - **`hardest_work`:** the hardest work routr may send to a subscription. `basic`: rote or well-specified work.
   `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow result would be
@@ -55,17 +53,19 @@ Every value is the user's preference. None describes a model.
   fallback account is considered when none of them suitably takes it.
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
   metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
-  It needs at least two such accounts. When one is behind its share, the advice names the one furthest behind
+  An account whose room is unknown counts as having room. It needs at least two such accounts. When one is behind
+  its share, the advice names the one furthest behind
   (`share_due`); the lead still chooses by fit first.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not
-  recognise, the advice says "no usage windows" and doctor lists a step: `"billing": "metered"` for it, or
-  `"billing": "included"` when the seat has a quota.
+  recognise, the advice says "no usage windows": `"billing": "metered"` settles it, or `"billing": "included"` when
+  the seat has a quota.
 - **`prefer`:** the user's standing preference for a kind of work (`implement`, `debug`, `refactor`, `review`,
   `research`, `test_writing`, `docs`), such as `"research": "strong"`. Shown to agents as advice, never forced.
 - **`sure_at`:** how confident the decision model must be for routr to call a level settled. Unset, it follows the
   model that answered; a value set here applies to every decision model.
-- **`risk_above`** (0.75): above this, routr's advice says a mistake here could be costly.
+- **`risk_above`** (0.75): the decision model gives a probability that a mistake in the work would be costly to
+  undo or reach far; above this value, routr's advice says so.
 - **`fallback_level`** (`standard`): the level routr gives when no decision model answers.
 - **`cause_repeat_days`** (7): how far back `routr record` looks, in the same project, for the same `--cause-detail`
   before it says the cause came back. 0 turns that off.
@@ -86,8 +86,8 @@ only with their yes.
 - `billing` goes inside its subscription: `"subscriptions": { "claude": { "billing": "metered", … } }`.
 - An extra account is inside its harness's entry, as its folder alone or as an object with settings of its own:
   `"claude": { "reserve": 0.25, "accounts": { "max2": "~/.claude-max2", "work": { "folder": "~/.claude-work", "use": "fallback", "billing": "metered" } } }`.
-  A setting the account leaves out is its harness's. `null` for its `default_model`, `default_effort` or `share`
-  means it has none where its harness has one.
+  A setting the account leaves out is its harness's, except being on or off, which each account has for itself.
+  `null` for its `default_model`, `default_effort` or `share` means it has none where its harness has one.
 
 ## Another account of the same harness
 
@@ -105,7 +105,8 @@ Claude Code and Codex can each have more than one account, each signed in from i
   missing.
 - **It is then a subscription of its own,** named `<harness>-<name>` (`claude-work`), with its harness's settings
   until it is given its own by the same flags (`--reserve claude-work=10%`, `--use claude-work=fallback`,
-  `--hardest`, `--model`, `--effort`, `--share`, `--enable`, `--disable`).
+  `--hardest`, `--model`, `--effort`, `--share`, `--enable`, `--disable`). Turning the harness off does not turn its
+  accounts off: disable each one the user wants to stop using.
 - **Remove it** with `routr setup --yes --remove-account claude-work`. Its folder, its sign-in and the skill links
   in it stay as they are.
 
