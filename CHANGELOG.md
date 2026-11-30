@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.18.3 — 2026-11-30
+
+[Full notes](docs/releases/v0.18.3.md)
+
 - The skill's harness guide holds only what an agent acts on, a few lines for each harness: 86 lines where it had 642. What routr relies on in each harness, and how each fact was observed, is now `docs/harnesses.md` for people who change routr. (#204)
 - A subagent's model is the agent's choice: the guides and `routr subagent` no longer say "never stronger than yourself". They describe the pattern routr is for, a smaller model in a narrow lane, and leave the choice to the agent. (#205)
 - The orchestrator and worker guides drop the dates, counts, incidents and "not measured" notes they gave as reasons, and say what to do. The records are in `docs/evidence.md` and `docs/harnesses.md`. The setup guide still gives each decision model's test figures, and the headless guide still says where a harness's behaviour is unknown. (#205)
