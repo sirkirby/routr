@@ -2,7 +2,7 @@
 
 This page is for people. It describes everything `routr setup` asks and writes, every setting, and how each is
 detected. An agent setting routr up follows the skill's `references/setup.md`, and one changing a setting its
-`references/settings.md`; both hold only what the agent acts on, and neither points here. Until 0.18.3 this page
+`references/settings.md`; both hold only what the agent acts on, and neither points here. Through 0.18.3 this page
 was the skill's setup guide, which is why it addresses the agent.
 
 Walk the user through this. Ask before you write or install anything, and show what you are about to write.

@@ -25,16 +25,18 @@ It changes nothing. It says which harnesses are installed and signed in, which h
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
 of what to do next.
 
-- **A harness that is installed but not signed in gets no work, and setup does not add it.** doctor names the
-  command that signs it in, and the user runs it. routr never starts a sign-in, and neither do you.
+- **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
+  extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
+  sign-in; routr does only in its guided screen, when the person chooses to there.
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
-  It is safe to run again: it fills in what is missing and leaves the rest alone. `routr doctor --fix` is the same
-  command.
+  It is safe to run again: it fills in what is missing and leaves the rest alone. Its output lists every change it
+  made: read that to the user. `routr doctor --fix` is the same command.
 
 ## 2. Decision models
 
-The first model that answers, in an ordered list, reads each brief and report. Ask for a first choice and an
-optional backup, and say what each needs and how it did on routr's tests (104 briefs, 36 of them real tasks):
+The models are asked in the order of a list, and the first that answers reads the brief or report. One that is
+unreachable or has no key passes to the next; a refused key or an unreadable reply stops there and is reported. Ask
+for a first choice and an optional backup, and say what each needs and how it did on routr's tests (104 briefs, 36 of them real tasks):
 
 - **TypeSafe's Jev** (`typesafe`, the default): 81 to 83 of the 104 levels right, and the most of the real tasks
   (28 of 36). Needs a TypeSafe API key, which they create at https://console.typesafe.ai/keys.
@@ -46,15 +48,16 @@ optional backup, and say what each needs and how it did on routr's tests (104 br
 - **OpenAI's GPT-6 Luna** (`openai`): metered on their OpenAI account. 85 of 104, but more of them too low than Jev
   and fewer of the real tasks right (26 of 36). On a few briefs it refuses a question every time, so give it a
   backup. Needs an OpenAI API key (https://platform.openai.com/api-keys).
-- **Clef Flash on their own machine through Ollama** (`ollama`): free, and nothing leaves the machine. 70 to 72 of
-  104, more often too low. Needs Ollama, a GPU or Apple Silicon, and the model build `routr doctor` names. Never
-  pull a model for them without asking: it is a download of more than 10 GB.
+- **Clef Flash through Ollama** (`ollama`): free, and the brief goes only to the Ollama server they run, on their
+  own machine unless they have pointed routr at another. 70 to 72 of 104, more often too low. Needs Ollama and the
+  model build `routr doctor` names, which is a large download: never pull it for them without asking. No key.
 
 Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's
-fallback level.
+fallback level. `ROUTR_DECISION_MODEL`, when the user has it set, replaces the whole list for that call: check for
+it when doctor and the list disagree.
 
-**The user stores a key themselves, so it never passes through this conversation.** Ask them to run, in their own
+**The user stores a hosted model's key themselves, so it never passes through this conversation.** Ask them to run, in their own
 terminal (in Claude Code they can type `! routr key set <provider>`):
 
     routr key set typesafe        # or: routr key set cloudflare (the token, then the account ID), or routr key set openai
@@ -84,10 +87,10 @@ Offer setup's own suggestions for the work level and the reserve. Then run it wi
 
     routr setup --yes --model claude=<id> --hardest cursor=standard --reserve claude=25% --use codex=normal ...
 
-It writes `~/.config/routr/config.json` and nothing of any harness's. Existing choices stand until the user changes
-them, an unknown flag is refused before anything changes, and each write keeps the old file as `config.json.bak`.
-Every value is the user's preference; none describes a model. `references/settings.md` has every setting and its
-flag.
+It writes `~/.config/routr/config.json` and none of a harness's own settings. Existing choices stand until the user
+changes them, an unknown flag is refused before anything changes, and a write over an existing file keeps the old
+one as `config.json.bak`. Every value is the user's preference; none describes a model. `references/settings.md`
+has the settings and how to change each.
 
 A user who would rather click through than tell you each choice can run `routr setup` alone in a terminal: it is a
 guided screen (`ACCESSIBLE=1 routr setup` asks the same as numbered lines, for a screen reader). You cannot drive

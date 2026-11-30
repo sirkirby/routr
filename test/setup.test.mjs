@@ -179,7 +179,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
   const env = cliEnv(home, { PATH: home });
   const file = join(home, ".config/routr/config.json");
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ telemetry: false, subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1, default_model: "m" }, claude: { reserve: 0.25 } } }));
+  writeFileSync(file, JSON.stringify({ telemetry: false, subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1, default_model: "m" }, claude: { reserve: 0.37 } } }));
   const doctor = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
   expect(doctor.config.problems.join(" ")).toContain("subscriptions.claude.hardest_work is not set");
   expect(doctor.next_steps.join(" ")).toContain("routr setup --hardest claude=");
@@ -190,7 +190,8 @@ test("routr setup changes a setting on an existing config, fills one that is mis
   expect(out.did.join(" ")).toContain('claude.hardest_work set to "strong"');
   const saved = JSON.parse(readFileSync(file, "utf8"));
   expect(saved.subscriptions.cursor).toEqual({ hardest_work: "strong", reserve: 0.2, default_model: "m" });
-  expect(saved.subscriptions.claude).toEqual({ reserve: 0.25, hardest_work: "strong" });
+  expect(saved.subscriptions.claude).toEqual({ reserve: 0.37, hardest_work: "strong" }); // the reserve it had is the person's: only the missing setting is filled
+  expect(out.did.join(" ")).not.toContain("claude.reserve");
   expect(JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString()).config.problems).toEqual([]);
   // A subscription neither configured nor found cannot be set.
   expect(Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--hardest", "agy=strong"], { env }).exitCode).toBe(1);
