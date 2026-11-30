@@ -22,7 +22,7 @@ routr does not stop either route. Which costs less for the same result is not me
 end of the loop (dispatch, the task file, launch, the record) is about a piece that may go to a routr worker.
 
 Launching a worker is not free: it pays a fixed context cost to start. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
-when it reads the work as one or two small edits, `settle it with the user first` when the brief leaves them a
+when it reads the work as one or two small edits or one command, `settle it with the user first` when the brief leaves them a
 decision, `split it across workers` when it reads the pieces as independent (apply the size rule below, then ask
 routr once per piece), and otherwise `worth a worker`, when it can run while you do something else or your own
 subscription is close to its reserve.

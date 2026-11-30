@@ -62,7 +62,7 @@ model. routr spreads the work across what you have, and starts each piece at the
 
 routr prints this as one JSON object; the listing shows what is in it.
 
-- **worker**: is this worth handing out at all? `do it yourself` for one or two small edits, `settle it with the
+- **worker**: is this worth handing out at all? `do it yourself` for one or two small edits or one command, `settle it with the
   user first` when the brief leaves them a decision, `split it across workers` for independent pieces.
 - **facts**: what the brief states, each read as yes, no, or unclear with its probability. `unclear` means the brief
   does not settle it; the lead can, because it knows the codebase. `states_check` and `standalone` are about the
