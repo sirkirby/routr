@@ -55,7 +55,8 @@ and judge that part yourself.
   branch or commit) and ends with `routr cleanup`, the command in its launch result’s `next`. Never close a worker's pane to
   finish it: that leaves its worktree behind.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
-  turning a subscription off) → read `references/setup.md`: every setting has a command.
+  turning a subscription off) → read `references/setup.md` to set routr up, or `references/settings.md` to change or
+  explain one setting.
 
 ## The orchestrator's loop
 

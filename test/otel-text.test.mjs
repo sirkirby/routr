@@ -26,7 +26,7 @@ for (const existing of [false, true]) test(`guided export consent describes curr
 });
 
 test("setup help and guide describe the current export signals", () => {
-  for (const text of [formatCommandHelp(COMMANDS.setup), read("skills/routr/references/setup.md")]) {
+  for (const text of [formatCommandHelp(COMMANDS.setup), read("skills/routr/references/settings.md")]) {
     expect(text).not.toMatch(/No (?:spans|signals).*yet|later signals/i);
     for (const signal of ["traces", "logs", "headroom gauge"]) expect(text).toContain(signal);
   }
