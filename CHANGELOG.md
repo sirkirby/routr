@@ -11,6 +11,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 - `routr setup` fills in only the setting a subscription lacks. A subscription with a reserve but no hardest work had its reserve reset to the suggestion too. (#207)
 - The skill's setup guide is two short files: `references/setup.md` walks through setting routr up, and the new `references/settings.md` says how to change or explain one setting. Both hold only what an agent acts on; the full text is `docs/setup.md`. (#207)
+- The full setup reference (`docs/setup.md`) and the guided screen's last line agree with the new settings reference: stopping a launch split turns every weight off, and nearly every setting has a flag. (#208)
 
 ## v0.18.3 — 2026-11-30
 
