@@ -13,7 +13,7 @@ Read this when you are about to hand out a piece of work, each time. The loop is
   part of a piece you keep: a search, a lookup, a check. They run on your
   subscription, inside your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn
   a subagent" in `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets your harness's default for subagents, or with none set, your own
-  model, and focused work on the model you plan with is the waste routr exists to catch.
+  model, so name the model and effort you mean on each spawn.
 
 A review that must not share your reading of the work is a routr worker too, whatever its size: `do it yourself` in
 dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
@@ -59,7 +59,7 @@ Launch carries all saved decision-model entries; older fallback advice
 says the attempted model is unknown. A stale usage snapshot shows its age; unknown metered capacity is a valid
 reading, and excluded accounts remain in `excluded`. These are separate from a failed read. Keep your
 process rules for the worker (what it may and may not do, how to report, git steps) out of that file: they go in `--rules-file`, which launch passes
-to the worker and routr does not judge. Left in the task, such rules move routr's readings of the work.
+to the worker and routr does not judge.
 
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).

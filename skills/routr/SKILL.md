@@ -31,7 +31,7 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Someone working on routr
-itself can run it from a checkout with Bun instead (CONTRIBUTING.md says how).
+itself can run it from their checkout with Bun instead (that checkout's CONTRIBUTING.md says how).
 
 The advice commands change nothing of the user's and never fail: if no configured model answers, they still print
 advice, with a `no reading` headline and one entry per failed decision model in `unavailable`. Matching fallback advice is valid for
@@ -125,10 +125,10 @@ for the work.
 
 ## Deciding
 
-**Quality first; efficiency among suitable options.** The pattern routr supports best: the lead is the strongest
-model in the session, and each piece goes to the smallest model and effort you trust to deliver it, in a lane narrow
-enough for that model. A worker does the same with its own subagents. Choose a model and effort you have reason to
-trust to deliver a verified result. Include the time and usage spent correcting work when judging efficiency. Costly or hard-to-detect
+**Quality first; efficiency among suitable options.** The usual pattern: the lead is the strongest model in the
+session, and each piece goes to the smallest model and effort you trust to deliver it, in a lane narrow enough for
+that model. A worker sizes its own subagents the same way, and each spawn's model is the choice of the agent that
+spawns it. Choose a model and effort you have reason to trust to deliver a verified result. Include the time and usage spent correcting work when judging efficiency. Costly or hard-to-detect
 failures can justify stronger initial execution; a larger model needs a reason tied to the work or relevant experience.
 
 1. **Work level:** start with the advised level, facts and uncertainty. Weigh the user's preferences and concrete

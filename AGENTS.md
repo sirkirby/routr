@@ -51,12 +51,12 @@ page and its tests in the same PR.
 - Telemetry and OpenTelemetry export are OFF unless the person turns each on; an agent never turns either on
   unasked. A new sent field changes `docs/telemetry.md` for telemetry or `docs/opentelemetry.md` for OpenTelemetry
   export in the same PR. They have separate settings, state and delivery.
-- Claims in `README.md`, `docs/evidence.md` and `docs/harnesses.md` are either measured or say they are not. The
-  guides make none: they say what to do, with a reason that will stay true. A measurement, with its date, version and
-  method, is a record for those two pages, never an instruction: what one run showed goes stale as harnesses change.
-- The skill is self-contained. What an agent needs in order to act ships in it, in files short enough for every
-  harness to read whole, and it sends an agent nowhere outside itself. routr sizes the work and suggests; it does not
-  stand in the way of what a harness is built to do.
+- Claims in `README.md`, `docs/evidence.md` and `docs/harnesses.md` are either measured or say they are not. A guide
+  says what to do, with a reason that will stay true, and quotes no measurement: a measurement, with its date, version
+  and method, is a record for `docs/evidence.md` or `docs/harnesses.md`, never an instruction, since what one run
+  showed goes stale as harnesses change. A guide may still say how routr's own decision models did on its tests,
+  which the advice reports and a person choosing one needs, and that a harness's behaviour is unknown, where an agent
+  has to act with care.
 
 ## Design
 
@@ -75,6 +75,10 @@ page and its tests in the same PR.
 - Rules and guides name concepts, not source files: a source path in prose goes stale when the code moves.
 - `GLOSSARY.md` names routr's concepts. Use its terms in code, prose and briefs; a new concept gets its entry in the PR
   that introduces it.
+- The skill is self-contained: what an agent needs from routr in order to act ships in it, in files short enough for
+  every harness to read whole, and it sends an agent to no page of the repository or the web for it. A tool routr
+  works beside keeps its own skill (herdr's). routr sizes the work and suggests; it does not stand in the way of what
+  a harness is built to do.
 
 ## Quality gates
 

@@ -22,14 +22,14 @@ fourth; you write the second and third.
 2. The task: what to do and where; what the result must satisfy (the behaviour that must stay unchanged, the limits
    each part must keep, what it must not touch); what done looks like; and what is out of scope. For a fix, state the
    rule it must keep everywhere and where else that rule applies, not only the symptom you saw. A brief that names the
-   change and asks for tests, but says none of what the result must satisfy, can pass both brief facts: check it against
-   this list yourself, whatever the facts read.
+   change and asks for tests, but says none of what the result must satisfy, can get past both brief facts without either reading
+   `no`: check it against this list yourself, whatever the facts read.
    Name the existing code the work must call rather than copy (a storage adapter, a rule function, a schema), and
    check it against the other briefs still running: two that change the same code at once each write it their own
    way, and only meet at merge. Run them in sequence, or give that code to one of them. Check every claim the
    brief makes about the code (a limit, what may be removed) against the code before launch; a grep is cheaper
    than a review round. Finding that code is research: when it is more than a lookup it can be handed out, by
-   the routes in step 1 of `deciding.md`. `--cause-detail` tags in your ledger show how often this was the cause.
+   the routes in step 1 of `deciding.md`. Tag such a cause with `--cause-detail` when you see one, so your ledger counts it.
    - **Say what the worker may touch as a rule, not as a list of files.** For example: any file that defines or
      calls what the task changes, and their tests; stop for a migration or for wording a person will read. A rule
      lets the worker follow the work to a file you did not think of.

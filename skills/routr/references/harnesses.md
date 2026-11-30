@@ -65,7 +65,8 @@ sign-in.
 - **In a pane a long task can sit pasted and unsent in its input box.** That can come back as `needs_input`. Press Enter
   only once you have read the pane and seen the paste still unsent.
 - **Its own usage figure leaves out its subagents' tokens.**
-- **Give its subagents Cursor's own models:** another vendor's model inside Cursor draws on a separate, smaller pool.
+- **Another vendor's model inside Cursor draws on a separate, smaller usage pool than Cursor's own.** Weigh that
+  when you choose a subagent's model.
 
 ## Antigravity (`agy`)
 

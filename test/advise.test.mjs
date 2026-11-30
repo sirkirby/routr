@@ -127,6 +127,8 @@ test("dispatch and subagent answer from a function: the decision model's reading
   // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents. A lead may spawn them now;
   // the answer says what this advice is for, which command hands work to another account, and gives a subagent's reasons.
   const steps = sized.next.map((n) => n.why).join(" ");
+  expect(steps).toContain("Choose the subagent's model and effort from these facts and the codebase, and set each on the spawn where your harness takes one: what you leave unset is your harness's to choose, and may be your own model.");
+  expect(steps).not.toMatch(/stronger than yourself/i); // routr sizes and suggests: no ceiling on a subagent's model
   expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
   expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
   expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you or to split it; it runs on your own subscription" });
