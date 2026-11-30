@@ -109,7 +109,7 @@ herdr opened on that repository, and the repository. It spends no subscription.
 
 ## Changing a harness recipe
 
-`skills/routr/references/harnesses.md` and `src/lib/harnesses.mjs` record flags and failure modes that were observed.
+`docs/harnesses.md` and `src/lib/harnesses.mjs` record flags and failure modes that were observed.
 Say which version of the harness you ran and what you saw. Read the harness's own documentation too: one account shows
 only what its plan offers (Kiro's effort levels exist only on its newer models), and what comes from the docs alone is
 marked as claimed.
@@ -125,7 +125,7 @@ the user's default, its usage read needs herdr on Windows). Doctor, setup, launc
 declares every field routr needs, in the shape routr reads it, including the fields one property brings with it.
 A harness that documents a variable naming the folder it signs in from declares it as `folder`, which gives it extra
 accounts.
-Beside the entry: its row in `references/harnesses.md` (the launch table and the sign-in table), its status output
+Beside the entry: its row in `docs/harnesses.md` (the launch table and the sign-in table), its entry in the skill's `references/harnesses.md` (only what an agent acts on), its status output
 both ways in the usage tests' sign-in table, its name in the telemetry test's seen values, its colour in both themes
 of the `routr dash` page, its headless adapter (measured against the harness first, as the others' were) with a fake
 for it in the worker tests, and, where the harness has a skills folder of its own, its name in help's list of them (a

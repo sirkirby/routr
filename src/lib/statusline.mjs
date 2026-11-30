@@ -14,7 +14,7 @@ export const isOurStatusline = (command) => /(^|[\\/\s"'])routr(\.exe)?["']?\s+s
 
 // The snapshot the usage reader parses. `answered` says a model response has happened this session: the statusline
 // docs state `prompt_cache` appears after the first API response and `context_window.current_usage` is null before
-// the first API call (recorded in references/harnesses.md). The reader uses it only to word its note. `seen` keeps the
+// the first API call (recorded in docs/harnesses.md). The reader uses it only to word its note. `seen` keeps the
 // last windows that did arrive, with their time, so a fresh session's first renders do not blank a good reading.
 export function snapshotFrom(data, previous, ts) {
   const has = (rl) => rl != null && typeof rl === "object" && Object.values(rl).some((v) => v?.used_percentage != null);

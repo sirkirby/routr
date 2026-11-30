@@ -248,7 +248,7 @@ Kiro 2.34.0 `kiro-cli acp` answered `session/new` normally with
 these fields on other methods, including `turn/start` and `session/prompt`, is unmeasured; no prompt was sent
 because it would spend usage. Codex reading the request context is established by source research; Kiro does
 not read context, per the binary research. Routr's fixture tests verify the channels it writes. Each
-harness reads inherited context differently, by mode: [measured harness reference](../skills/routr/references/harnesses.md#trace-context-each-harness-reads).
+harness reads inherited context differently, by mode: [harness record](harnesses.md#trace-context-each-harness-reads).
 Routr does not enable or configure a harness's telemetry. Pane and terminal workers have no turn spans in routr:
 routr sees only the instructions it hands them. A pane or terminal `launch` whose worker took its task
 (`prompted`), and a terminal `send` whose message the worker took (`delivered`), record a

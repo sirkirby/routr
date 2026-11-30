@@ -1,0 +1,651 @@
+# Harnesses: what routr relies on, and how each fact was observed
+
+This page is for people who change routr or want to check a claim about a harness. It records the flags routr
+passes and why, what each harness was seen to do, on which version and when. Nothing here is needed to use routr: an
+agent's instructions for each harness are in the skill (`skills/routr/references/harnesses.md`), and the skill does
+not point here. When a harness changes, change the code and the skill's entry, and add what was observed here.
+
+Until 0.18.2 this page was the skill's harness reference, which is why parts of it address the orchestrator.
+
+## Launching each harness unattended
+
+Workers run with permissive settings because nobody watches them (a pane, or no screen at all when headless); you,
+the orchestrator, are the check.
+Flags change between releases: before relying on one, run the harness's `--help`. The launch column was *measured*
+through `herdr agent start <name> --kind <kind> --pane <id> -- <flags>` (interactive sessions, 2026-09-20: each
+worker edited two files, ran a command, and reported). The last column was *measured* in earlier headless evals.
+
+| Harness (`--subscription`) | Permissive launch | What goes wrong (*measured*) |
+|---|---|---|
+| Claude Code (`claude`) | `--dangerously-skip-permissions` (measured). Model and effort: `--model <alias or id> --effort <level>`; `claude --help` names the current aliases (fable, opus, sonnet on 2.1.283) and routr reads them from there, and the same help says `--model` also takes a model's full name (e.g. `claude-fable-5`; not measured by routr), so routr accepts an id Claude does not list | **Folder-trust dialog** in any directory that is not under a trusted one; default answer is "No, exit"; herdr reports `agent_not_ready`, then `blocked`. Its wording changes between releases (2.1.284, 2026-09-28: unnumbered options, "No, exit" first). A git worktree counts as its main repository (measured 2.1.284, 2026-09-28: a worktree in `~/.herdr/worktrees` of a repository under a trusted folder was not asked), so once the user has trusted the repository in Claude, no worker in its worktrees is asked. Headless without a permission mode **silently refuses edits** and exits 0. `--allowedTools` does not restrict anything when the user's default mode is bypass. Quits on Ctrl+C twice. Twice (2026-09-26, v2.1.283): herdr answered a prompt with `agent_prompt_stalled` while Claude sat idle with an empty input line and the prompt nowhere on screen; `routr launch` no longer resends (see the rule on prompts below): it reports `needs_input`. |
+| Codex (`codex`) | `--yolo --dangerously-bypass-hook-trust -c check_for_update_on_startup=false` (`--yolo` measured: full permissions, the user's choice for worker panes; the update check off because on 2026-09-28 Codex showed "Update available" just after herdr reported it ready, and the Enter that submitted a worker's task chose "Update now": Codex upgraded itself through Homebrew and exited; hook trust bypassed because of the hooks review below. Cost: a worker runs every enabled hook, a repository's own `.codex/hooks.json` included, without review, so rule 6 below matters more). Scoped alternative, also measured: `-s workspace-write -a never -c sandbox_workspace_write.network_access=true`. Model and effort: `-m <model> -c model_reasoning_effort=<effort>`; list with `codex debug models` | **Folder-trust dialog** ("Folder access … Trust this folder?") even with `--yolo` in a folder that is not under a trusted one (measured 0.160.0, 2026-10-08; 0.157.1 did not ask, 2026-09-28); herdr reads it as `blocked` (`trust_directory`) and `routr launch` hands it back. Trust given in a worktree applies to its repository's root, so later worktrees of that repository are not asked (measured 0.160.0, 2026-10-08). Codex has no trust flag, so `routr launch` gives its `projects` setting whole for that run, naming only the worker's folder: `-c "projects={'<folder>'={trust_level=\"trusted\"}}"`, the folder a TOML literal string so no backslash is doubled for a shell to collapse (fish does, inside single quotes), or a basic string when it holds a `'`. Measured 0.166.0, 2026-11-04, in a core terminal: a new repository, and a worktree of one, started at the input box with either string form, and `~/.codex/config.toml` was unchanged; the dotted form `projects."<folder>".trust_level` still asked. For that run Codex reads no other folder's trust entry. **Hooks need review**: when any enabled hook is new or changed since the user trusted it (measured: a repository's `.codex/hooks.json` never reviewed in Codex; not measured: a tool such as myco rewriting `~/.codex/hooks.json`. A worktree's project hooks are read from its repository's root, measured 0.161.0: its own copy was ignored), Codex opens this at startup with "Review hooks" selected, and herdr reads it as `idle` (rules 2026.10.01.1). Without `--dangerously-bypass-hook-trust` the Enter that submitted a worker's task opened Codex's hooks panel, herdr then said `working`, and launch reported a worker that never got its task (0.160.0 and 0.161.0, 2026-10-08). With the flag Codex starts at its input box and warns that enabled hooks may run without review. The flag is in `codex --help` of every npm release checked, 0.135.0 to 0.161.0; older releases not checked. Without network access routr answers with its fallback. `codex exec` hangs unless stdin is `< /dev/null`. While its MCP servers start, herdr already reports it `idle`; a task sent then is held (`› [Pasted Content 3102 chars]` above `Waiting for startup`) and Codex starts it by itself once ready (2026-09-28, twice). herdr calls that prompt stalled; `routr launch` waits on the agent's state and sends nothing again. |
+| Cursor (`cursor`) | `--yolo --trust` (measured: no dialog; `--yolo` is `--force`). Model: `--model <id>`; list with `cursor-agent models` | `--model` **persists as the account default**. Measured way around it: launch with `CURSOR_CONFIG_DIR=<a folder holding a copy of ~/.cursor/cli-config.json>` (via `herdr pane run`; herdr still recognises the agent, address it by pane id); the account default stayed unchanged. On Windows herdr does not see an agent a shell started, so `routr launch` sets the variable in the pane's PowerShell (or cmd) and lets `herdr agent start` run Cursor (measured on Windows 11: tracked, prompted, and the private folder removed when the pane closed). cmd expands `%` and `!` even inside quotes, so with a temporary folder whose path holds either, routr refuses cmd: set TEMP elsewhere, or use PowerShell. Its reported usage omits subagent tokens. Whatever `CURSOR_CONFIG_DIR` says, it writes its runtime files (`worker.log`, `worker.sock`) under `~/.cursor/projects/<the working folder>` (measured 2026-09-25); routr's usage read always works in the system temp folder, so that is one folder, reused. Subagents: Cursor's own models only. Twice (2026-09-26, with a 2.4k-character task): herdr answered the prompt with `agent_prompt_stalled` while the task sat pasted and unsent in the input box (`→ [Pasted text #1 +21 lines]`); Enter sent it. `routr launch` no longer presses keys on what the screen shows (see the rule on prompts below): it reports `needs_input`, and Enter in the pane is the fix. Does not quit on Ctrl+C: close the pane. |
+| Antigravity (`agy`) | `--dangerously-skip-permissions --add-dir <dir>` (measured: worked in the given directory, no dialog). Model: `--model <id>` ALONE: its model ids already carry the effort (`…-low|-medium|-high`). Adding an `--effort` that disagrees with the id is refused (agy 1.2.11, 2026-09-26: `invalid model selection … conflicts with --effort=high`, exit 1; earlier versions warned and ran the HIGH variant); a family id with `--effort` resolves to that variant (`gemini-3.8-flash --effort low` ran `gemini-3.8-flash-low`), so routr passes the full id and no `--effort`. `--add-dir` takes an absolute path only. List with `agy models` | **Does not see `~/.agents/skills`**: it needs the worker guide's file path in the prompt. It loads skills from `~/.gemini/config/skills` (measured 2026-10-05, agy 1.2.17; not the `~/.gemini/antigravity-cli/skills` its web docs name), and routr links its skills there: see "Where routr's skills go" below. Giving the guide's path in the prompt still works, so keep doing it. herdr can report it `idle` while it is still working: wait for the VERDICT line. agy 1.3.3 opened a "Terms of Service & Data Use" screen on both launches of 2026-10-11 (its data-sharing box comes ticked), which herdr reads as `idle`, so the task lands on that screen and launch reports `needs_input`. It is the user's to answer, never yours: ask them to run `agy` once in their own terminal, then send the task again with `launch --pane`. Headless runs without `--dangerously-skip-permissions` auto-deny shell commands and still report SUCCESS (routr's headless launch passes it: see "Antigravity headless" below). With no `--add-dir`/`--project` it ignores the current directory. |
+| Kiro (`kiro`) | In a pane, `--v2 chat --trust-tools=*` (`--trust-tools=*` measured, Kiro CLI 2.24.1, 2026-09-28: no confirmation and no folder-trust dialog; `--v2` from Kiro's docs, which say it skips the V3/V2 choice for that launch and saves no default, not yet measured). In a core terminal, `--v3 chat --trust-all-tools`, "In a herdr-core terminal" below. Headless, `acp --trust-tools=*`. Model: `--model <id>`; list with `kiro-cli chat --list-models`. `auto` is Kiro's own router (its docs recommend it; the footer shows `auto`, measured). Effort: `--effort <level>` on the models whose `/effort` panel offers levels (Kiro's docs: the newer Claude and GPT models); `auto` and the other models show "n/a" and ignore the flag silently (measured). `routr launch --effort auto` passes no flag | `--trust-all-tools` **asks "Kiro is running in trust all tools mode" at every start**, with "No, exit" selected, while herdr reports it idle (its rules do not recognise that screen, 2026-09-28). Under V2, `--trust-tools=*` allowed every built-in tool (its `/tools` list: all 14 "allowed") and asked nothing (measured 2026-09-28; MCP tools not measured), so routr passed that. On 3.0 the interactive screen ignores `--trust-tools` (Kiro's docs: only with `--no-interactive`), so in a herdr-core terminal `routr launch` passes `--v3 chat --trust-all-tools`, whose warning the person accepts once ("don't ask again", measured 2026-11-04). A herdr pane stays on `--v2 chat --trust-tools=*`: herdr's rules read V3's questions as idle (measured 2026-11-04). Headless `acp` keeps `--trust-tools=*`. **An unknown `--model` id runs the default silently**: the footer (`kiro_default · <model> · ◔ 5%`) then shows no model (2026-09-26). `routr launch` checks the id against `kiro-cli chat --list-models` before it opens a pane or starts a headless worker. `chat --no-interactive` ignores `--model` altogether ("failed to set model … Method not found"); routr's headless worker runs `kiro-cli acp` instead, which takes it (see "Kiro headless" below). **An explicit `--effort` is remembered as the user's default for that model** in `~/.kiro/settings/cli.json` (Kiro's docs; not measured: no model on the measured account took effort). The confirmation can be turned off only globally, with the setting `chat.disableTrustAllConfirmation` (listed by `kiro-cli settings list --all`; not on Kiro's public settings page); there is no per-launch flag. Reads skills only from `~/.kiro/skills`, not `~/.agents/skills` (routr links its skills there). Quits with `/quit`. |
+
+`routr launch` encodes this table: it applies the permissive flags, the model and effort syntax, and the
+work-arounds below for the harness you name, so an ordinary launch needs none of this detail. Read here when you are
+choosing a model, when a launch does something you did not expect, or when you are launching by hand. In herdr,
+`routr launch --subscription <name> --model <m> --dry-run` prints the exact flags a pane gets, and costs nothing. Outside herdr a
+dry run still plans the pane launch: the headless command is in that harness's "headless" section below, and a real
+launch shows it in `ran`.
+
+## Extra accounts: the folder a harness signs in from
+
+Extra accounts are configured in `accounts: { "<name>": "<folder>", ... }` under their harness's entry. routr hands
+the folder on in the one variable the harness documents for it, to every process it starts for that account (status
+check, usage read, worker), and uses no other. A harness with no documented variable has one account.
+
+| Harness | Variable, and its default | Source | What was seen |
+|---|---|---|---|
+| Claude Code | `CLAUDE_CONFIG_DIR`, `~/.claude` | Its docs: "If you set `CLAUDE_CONFIG_DIR`, every `~/.claude` path on this page lives under that directory instead" (https://code.claude.com/docs/en/claude-directory, read 2026-11-10) | Measured 2026-11-10, Claude Code 2.1.322, macOS: signed in to `~/.claude`, `claude auth status` said `"loggedIn": true` with the variable unset and `"loggedIn": false` with it set to `~/.claude` (with and without a trailing slash). So for that folder routr removes the variable instead of setting it. The same day, version and system, two signed-in folders (`~/.claude` with the variable unset, and a second folder with it set) each gave its own `/usage` reading and its own signed-in worker, headless and in a herdr pane. Set empty instead (2026-11-11, same version and system), `claude auth status` said `"configDirectory": ""` and `"projectsDirectory": "projects"`: Claude Code would keep its files under the working folder, so a pane's shell is typed a line that removes the variable. Linux and Windows were not measured |
+| Codex | `CODEX_HOME`, `~/.codex` | Its docs: "Codex stores its local state under `CODEX_HOME` (defaults to `~/.codex`)", with `auth.json` there or in the OS keyring (https://developers.openai.com/codex/config-advanced, read 2026-11-10) | Measured 2026-11-12, codex-cli 0.167.0, macOS: `codex login` refuses a `CODEX_HOME` that does not exist, so the folder is made first. A second account signed in from `~/.codex-work` read its own usage and ran a worker whose session file was under that folder, none under `~/.codex`; it found routr's skill in the shared `~/.agents/skills`. The session-log fallback reads `<folder>/sessions` |
+| Cursor | none | `CURSOR_CONFIG_DIR` holds `cli-config.json`, not the sign-in: launch runs Cursor on a private one and it stays signed in (measured, above) | One account |
+| Antigravity | none | none known; not looked for | One account |
+| Kiro | none | none known; not looked for | One account |
+
+## Is it signed in? (measured 2026-09-26, signed in and signed out)
+
+routr asks each harness before anything else, and one that is not signed in gets no work (dispatch, launch) and cannot
+be added or turned on in setup unless one of its extra accounts is signed in; setup lists it with the command to sign in.
+These commands never start a sign-in. The ones they replace can: Antigravity's `-p /usage` starts Google's sign-in and
+waits for a code, and any Kiro `chat` command opens Kiro's.
+
+| Harness | Check | Signed out | To sign in |
+|---|---|---|---|
+| Claude Code | `claude auth status` | `"loggedIn": false`, exit 1 | `claude auth login` |
+| Codex | `codex login status` | `Not logged in` on stderr, exit 1. Signed in with a key (`codex login --with-api-key`) it prints `API key configured - <the key, masked>`, exit 0: signed in, and `metered` (measured 2026-11-29, codex-cli 0.172.0) | `codex login` |
+| Cursor | `cursor-agent status` | `Not logged in`, **exit 0**: read the text | `cursor-agent login` |
+| Antigravity | `agy models` (it has no status command) | `Please sign in to view available models`, exit 1 | run `agy` and sign in |
+| Kiro | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | `kiro-cli login` |
+
+Each takes 0.3 to 3.4 s. The answer is kept in `~/.cache/routr/signed-in.json` (signed in: 6 hours; no answer: 10 minutes;
+not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it (the exception is the second check below, for Claude Code and Codex); doctor and setup always ask again.
+`routr board` and `top` run no check: they show the last answer, a sign-out included, until the next `routr usage`, dispatch or launch.
+
+**What the same answer says about billing (Claude Code, measured 2026-10-07, macOS).** `claude auth status` prints
+JSON, and how the login is billed is in it:
+
+| Login | `claude auth status` | routr reads it as |
+|---|---|---|
+| A subscription (Max) | `"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"`, plus the email and organisation | nothing: the usage windows decide, as before |
+| An API key (`ANTHROPIC_API_KEY`, empty `CLAUDE_CONFIG_DIR`) | `"loggedIn": true, "authMethod": "api_key", "apiProvider": "firstParty", "apiKeySource": "ANTHROPIC_API_KEY"`, no `subscriptionType` | `metered`: billed per token |
+| An API key from `apiKeyHelper` (read from Claude Code 2.1.293's code, not measured) | `"authMethod": "api_key_helper"` | `metered` |
+| Through a cloud provider (read from its code; billed per token by the provider per its docs, not measured) | `"apiProvider"`: `bedrock`, `vertex`, `foundry`, `anthropicAws`, `anthropicGoogleCloud`, `mantle` | `metered` |
+| Through a Claude apps gateway (read from its code) | `"apiProvider": "gateway"` | nothing: its spend limit arrives as a window (`metered`) |
+| Usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "enterprise"`, plus the email and organisation | `metered`, but only when `/usage` answered with no windows: an Enterprise seat with a quota keeps this `subscriptionType`, and its windows decide. A read that failed stays a failure |
+| Any other provider or auth method, a cloud provider beside any authMethod but `third_party` (its code always sets that one with a provider), an explicit `null`, or a value that is not a string | | nothing: only the values above count |
+
+This matters because `/usage` alone cannot tell. With the API key, `claude -p /usage --output-format json` answered
+locally ($0, 0 turns) with only a session cost summary ("Total cost: $0.0000 … Usage: 0 input, 0 output …"): no
+quota windows and no "using your subscription" line. A subscription login printed the same when its credentials were
+not available (`--bare`, 2026-10-05). Only an answer Claude marks a success (`"subtype": "success"`) and exits 0 from,
+with text and no usage line routr cannot read, counts as "no windows"; an empty one, or a `Current session` line cut
+short, is an unreadable answer, and an Enterprise sign-in reading never settles it. routr keeps only the class, a fixed reason of its own and, for an Enterprise login, the fixed condition that it
+holds only beside a `/usage` that answered with no windows, with the sign-in answer, never the email, organisation or ids. A metered reading settles a Claude reading that brought no windows (no
+doctor step asking for `billing`). Windows that the read of that call returned are ranked, and a
+metered reading beside them is only noted; an Enterprise reading beside windows, or beside a `/usage` read that
+failed, is not used at all. The user's own `billing`
+wins over it. Codex's status says it for a key sign-in (`API key configured`, measured 2026-11-29, codex-cli 0.172.0);
+its metered seat on a ChatGPT sign-in still shows in its usage shape (below). The other harnesses' status answers say
+nothing about billing.
+
+**The second check.** For Claude Code and Codex, the kept sign-in answer is trusted only while the reading agrees
+with it. The status is asked again in the same call when a usage read gives no number, when it failed (whatever it
+still serves), or when it returns windows beside a kept answer that says paid per token, so a login switched either
+way since the kept answer counts now: one more check (0.3 to 3.4 s; up to 15 s if it hangs). A caller that has just
+asked (doctor, setup) is not asked twice. If the status then says signed out, or does not answer, the account is
+left out of that call as not signed in, where a failed read alone would have left it offered, with whatever older
+room it still served.
+
+**Which windows are ranked for a sign-in paid per token** (an API key, or Claude Code through a cloud provider's
+account; not the Enterprise reading, which holds only beside an answer with no windows): only windows the read of
+that call returned. Windows behind a failed read
+(Codex's session log, Claude's statusline snapshot) and routr's own kept copy, which `routr board` and `top` show,
+are not ranked: the account reads `metered` with room unknown. `routr board` and `top` go by the sign-in answer
+routr last got, so they rank the kept copy again once a `routr usage`, dispatch or launch has seen the sign-in go
+back. One case is outside this: a Claude statusline snapshot under 5 minutes old is served without asking `/usage`,
+so its windows are ranked for those minutes after a switch to a key.
+
+**Windows, npm installs (measured on GitHub's windows-latest, 2026-10-05, Bun 1.4.2).** A harness CLI installed with
+npm is a `.cmd` shim (`%APPDATA%\npm\codex.cmd`). Started without a shell, as routr starts everything, it failed by
+bare name and by full path alike, so its sign-in check never answered and the harness was never used. routr now
+resolves each command through PATH and PATHEXT as cmd would, starts npm's own shim as `node <its script>` directly,
+and runs any other `.cmd` through `cmd.exe /d /s /c` with each argument escaped for cmd; arguments with spaces, quotes,
+`% & ^ | < > ( ) !` and Claude's `{"disableAllHooks":true}` arrive intact (CI test, from `bun test` and from a compiled
+binary), and a timeout stops the CLI under cmd.exe too (`taskkill /T`). Not yet run against a real npm install of any
+harness. A native `.exe` install starts as before.
+
+## Rules that hold for every harness
+
+routr removes the lead session and herdr pane names below by exact, case-insensitive match, not by prefix. This
+covers harness reads, headless turns and, on Windows, the private herdr server whose shells start
+harnesses; herdr clients keep their environment to find their session. The private server still answers
+`herdr --session <name> pane list` with the pane names removed, and a shell in its pane no longer sees the lead's
+names (herdr 0.9.5, macOS zsh, checked live 2026-10-24: with `CODEX_SESSION_ID`, `CURSOR_ASKPASS_SECRET` and
+`KIRO_SESSION_ID` set for routr, `env` in the private pane showed all three before this rule covered the server and
+none after; `CODEX_HOME` passed both times, and herdr set the private session's own `HERDR_ENV` and `HERDR_SESSION`). Sign-in, provider and configuration settings stay, including
+`SUDO_ASKPASS`, `CODEX_HOME`, `CURSOR_CONFIG_DIR`, `HERDR_CONFIG_PATH`, `HERDR_LOG` and `HERDR_HOME`.
+
+| Harness | Lead session variables removed | Source and version checked |
+|---|---|---|
+| Claude Code | `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_SSE_PORT` | Measured child session inheritance, 2026-10-21 to 2026-10-22; Claude Code 2.1.306 to 2.1.308 |
+| Codex | `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_TOOL_CALL_ID`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED` | codex-rs source; installed 0.164.0 binary disassembly sets sandbox child environment (`seatbelt`, network-disabled `1`); 2026-10-24 |
+| Cursor | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24 |
+| Antigravity | `ANTIGRAVITY_CONVERSATION_ID` | Installed binary, agy 1.4.7; 2026-10-24 |
+| Kiro | `KIRO_SESSION_ID` | Installed binary, kiro-cli 2.34.0; 2026-10-24 |
+| herdr-core terminals | `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SCOPE`. `HC_SESSION`, which chooses a core, is kept | Seen in a Herdr app terminal, hc 0.1.17; 2026-11-03 |
+| herdr panes | `HERDR_ENV`, `HERDR_SOCKET_PATH`, `HERDR_CLIENT_SOCKET_PATH`, `HERDR_SESSION`, `HERDR_BIN_PATH`, `HERDR_WORKSPACE_ID`, `HERDR_TAB_ID`, `HERDR_PANE_ID` | Installed binary's pane environment name block, herdr 0.9.5; 2026-10-24 |
+
+**Not checked:** whether agy 1.4.7 assigns `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` to tool commands.
+Both names occur in the installed binary, and its embedded plugin shell instructions expect them in the shell
+environment; static inspection did not establish the command assignment. They are not removed by this rule.
+
+Rules 0, 1 and 7 are about panes, in herdr; a headless worker has no pane, screen or input box.
+
+0. **Read a new pane before typing into it.** The user's shell may ask its own question first (measured: a dotenv
+   plugin asking "found '.env' file. Source it?" swallowed the launch command). routr knows no plugin by name: it
+   waits for a settled shell prompt and returns any question with the screen (`needs_input`). The lasting fix is the
+   user's: herdr sets `HERDR_ENV=1` in every pane, so a shell can skip its startup questions there (for the dotenv
+   plugin, its own `ZSH_DOTENV_PROMPT=false`, set in `~/.zshrc` when `HERDR_ENV` is set). The standard signal for
+   "the shell is at its prompt" is the shell's own prompt marks (OSC 133); herdr parses them but does not expose them
+   yet. A launch that came up wrong (wrong model, wrong folder) cannot be
+   repaired: close that pane and start a fresh one.
+
+1. **Send a prompt once.** `herdr agent start` returns when the agent is ready; if it returns `agent_not_ready`, read
+   the pane and wait for idle before prompting. A prompt herdr calls stalled or timed out may still have arrived
+   (herdr's own rule; Codex holds one until it has finished starting, measured 2026-09-28): wait with `herdr agent wait
+   <agent> --until working --until blocked`, then read the pane, and never send it a second time. Screen patterns for
+   the state of an input box break with each harness release; herdr's lifecycle state is what `routr launch` relies on.
+   A task that provably never arrived (the input box empty, the agent never started, its session holding no message:
+   Claude in a new worktree, 2026-10-11, under load) is sent again with `routr launch --pane`, never a bare prompt.
+   `routr launch` waits for two ready readings 1.5 s apart before it sends, and waits through a moment in which herdr
+   sees no agent (`agent_not_running`, seen once with Cursor under load) before it calls a start failed.
+2. Verify outcomes yourself; status fields and exit codes lie (see the table).
+3. Read usage and the models actually used from transcripts or session files, not from the agent's own account.
+4. Before a batch, launch one unit and watch its first minutes. A batch nobody watched once burned its budget on
+   invalid runs.
+5. Where the harness offers a budget cap per run, set one.
+6. One worktree per worker, read-only ones included (the orchestrator guide's rule). Keep a worker's directory away
+   from repositories whose hooks should not fire.
+7. **A worker's own question box can read as working.** Codex's ask-the-user box (a text box or options above
+   `enter submit   ^] skip   ⇧→ main prompt`, or folded to `? 1 question · 15s … ⇧← to answer`) sets its terminal
+   title to "Action Required", which herdr reads as `blocked` (measured 2026-10-11, gpt-6.1-sol). With background
+   terminals running the screen still shows "Working (29m 33s …)", and herdr's rules 2026.10.01.1 read the screen as
+   `working`: a question can wait unseen. The worker guide forbids these tools; the orchestrator guide says to look at
+   a long-working worker. herdr's rules are herdr's to fix (`herdr agent explain --file <screen> --agent codex` shows
+   its reading); a local override in `~/.config/herdr/agent-detection/codex.toml` replaces the whole manifest and
+   shadows every later update from herdr, so it is a stopgap, removed once herdr's own rules read the box.
+
+## Trace context each harness reads
+
+routr forwards saved `TRACEPARENT`, `TRACESTATE` and `BAGGAGE`; with export on, sampled launches and headless
+turns supply the context described in [the schema](opentelemetry.md#parentage-and-workers).
+A process gets its cause: launch for the first, resuming turn for a later process, turn for every Cursor process.
+Without a recorded launch, saved-parent sampling stands; only no valid parent creates a root turn. A process it
+starts gets that turn's context.
+A running process keeps that environment. Protocol fields carry only context generated by routr; export off or an
+unsampled parent adds no Codex `trace` or Kiro `_meta`. Routr never
+enables a harness's own tracing. Read-only research, 2026-10-24: vendor docs [doc], official source [src], and
+installed binary strings [bin]; no session was started. Fixture tests verify routr's channels, not live consumption.
+
+| Harness | Channel routr uses headless | Context read and resulting nesting | Source, version |
+|---|---|---|---|
+| Claude Code | Process environment | `TRACEPARENT` and `TRACESTATE` only with `-p` (and Agent SDK), when its tracing is on: launch for the first process, resuming turn after restart. Interactive ignores them by design | [doc] code.claude.com/docs/en/monitoring-usage; [bin] 2.1.310 |
+| Codex | Environment plus `trace: {traceparent, tracestate}` on every request in a turn | app-server reads the request field first, then environment: nests under each turn. `exec` reads environment; interactive TUI has no reader | [src] codex-rs `otel/src/trace_context.rs`, `app-server/src/app_server_tracing.rs`; [bin] 0.164.0 |
+| Cursor | Environment, current turn for each process | No reader found: its own telemetry is not joined | [bin] cursor-agent 2026.10.22-27dcf5f |
+| Antigravity | Process environment | No reader found: its own telemetry is not joined | [bin] agy 1.4.7 |
+| Kiro | Environment; ACP reserved `_meta.traceparent`, `_meta.tracestate`, `_meta.baggage` on `session/prompt` for the turn, on `session/new`/`session/load` for the process | No reader in environment or ACP found: its own telemetry is not joined. ACP reserves these keys; session/new acceptance is measured below, session/prompt acceptance is unmeasured | [bin] kiro-cli 2.34.0; [doc] kiro.dev/docs/cli/acp; agentclientprotocol.com/protocol/extensibility |
+
+No researched harness reads `BAGGAGE`. Pane and terminal workers have no turn spans in routr (only an
+`invoke_agent` span for the task they took, or a message a terminal worker took), and pane workers get launch context
+in a new pane's environment; neither Claude nor Codex reads it in interactive mode. Export off or a persisted unsampled launch
+decision preserves saved carrier values unchanged. An off launch saves no launch context, but a valid saved
+parent retains its sampling decision after opt-in: unsampled stays silent; sampled parents the turns directly.
+Only no valid inherited parent starts root turns.
+
+**Request acceptance, measured by the lead, 2026-10-25; no prompt sent.** Codex 0.164.0 `codex app-server`
+answered `initialize` and `thread/start` normally with request-level `trace: {traceparent, tracestate}`.
+Kiro 2.34.0 `kiro-cli acp` answered `session/new` normally with `_meta: {traceparent, tracestate, baggage}`.
+Acceptance on other methods, including `turn/start` and `session/prompt`, was not measured: sending those prompts
+would spend usage. Acceptance does not establish that context is read: source research shows Codex reads request
+`trace` before environment context; research finds no Kiro reader in either environment or ACP metadata.
+
+Whether an inherited carrier then reaches a harness's own shell commands unchanged is not measured.
+
+## Where routr's skills go, and `/routr-orchestrate` (vendors' docs, and measured 2026-10-05 where marked)
+
+`routr skill install` installs both of routr's skills the same way: `routr`, and `routr-orchestrate` (the user types
+`/routr-orchestrate <plan>` to make a session the orchestrator). Each is written once to `~/.agents/skills/<name>` and
+linked (copied on Windows) into each harness's own skills folder, the registry's `skills`, when the folder above it
+exists. It writes, replaces and removes only routr's own, known by structure, never by a skill's text: a folder holding
+routr's manifest `.routr-install.json` (the skill's name, routr's version, and every file routr wrote there, written
+with the skill in one staged step), or a link to such a folder in `~/.agents/skills`. A `routr` folder from before
+manifests (with its guides, and no manifest of any kind) counts once and gets one at the next install, unless a folder
+above it is a link (`~/.agents/skills` linked into a checkout, say): there it is never adopted. A linked folder above
+is otherwise fine (`~/.claude` in a dotfiles repo): routr's folder is known by its manifest wherever it lives. A skill of the
+same name the user put there, or a link of theirs (into a checkout, say), is kept, never followed, and named in the
+output; nothing is written or removed through a link inside a skill folder. While routr's folder holds a file routr did
+not write, `routr skill install` leaves it as it is and says what to remove (doctor too); uninstall removes only the
+files the manifest lists and reports the rest. Known limit: routr trusts its manifest, so one the user copies into
+another folder makes routr treat that folder as its own. One canonical copy, linked into each agent's folder with its frontmatter unchanged, is the layout the `skills`
+npm CLI uses. `routr-orchestrate` should run only when the user types it. Where a harness documents a field for that,
+the skill carries it; elsewhere its description ("Use ONLY when the user explicitly invokes /routr-orchestrate …") is
+the only guard. routr adds none in the text. The pair of `disable-model-invocation: true` in `SKILL.md` and Codex's
+`agents/openai.yaml` policy is the widely used community layout (for example the skills installed at
+`~/.agents/skills/*/agents/openai.yaml`).
+
+| Harness | Skills folder | Typed as | Kept from the model by |
+|---|---|---|---|
+| Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
+| Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation: false` (explicit `$name` still works, https://learn.chatgpt.com/docs/build-skills) |
+| Cursor | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page describes the editor, not `cursor-agent`) |
+| Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
+| Antigravity | `~/.gemini/config/skills` (linked when `~/.gemini/config` exists). Measured, see below | `/routr-orchestrate` (its docs: a skill becomes a slash command in the TUI) | its docs list only `name` and `description` (https://antigravity.google/docs/skills), but measured: agy 1.2.17 left `routr-orchestrate` out of its model's skill list (undocumented, so it may change) |
+
+Antigravity's folder, measured 2026-10-05 on agy 1.2.17: asked (in `agy -p`) to list the skills available to it, it
+named a probe skill placed in `~/.gemini/config/skills` and none of those linked into `~/.gemini/antigravity-cli/skills`,
+the folder its web docs name (https://antigravity.google/docs/skills), or `~/.agents/skills` (its docs: only a
+workspace's `.agents/skills`). The customizations guide bundled with agy and its binary also name
+`~/.gemini/config/skills`. routr links its skills there.
+
+Model visibility, measured the same day by asking each harness (print mode, no tools) to list the skills available to
+it, with both skills installed: `routr-orchestrate` was absent from Claude Code's, Codex's and Cursor's (`cursor-agent`)
+lists and present in Kiro's, as the guards above say; Antigravity (once linked into `~/.gemini/config/skills`) listed
+`routr` and not `routr-orchestrate`, so it honours `disable-model-invocation` without documenting it. `routr` was present
+in every list. Matt Pocock's user-only
+skills behaved the same way (absent from Codex's list, present in Kiro's).
+
+Where `/routr-orchestrate` is missing, the user can say the same in a prompt: "You're an orchestrator; use routr to
+manage the following work: …".
+
+## Usage shapes (measured unless marked claimed)
+
+routr classes each pool from the shape of what the harness reports, never from a plan name.
+
+| Seat | What the harness reports | Class |
+|---|---|---|
+| Codex on a subscription (Pro login, 2026-09-22, CLI 0.155.1) | `primary` weekly window with `usedPercent`, `secondary` null, `credits.hasCredits: false` | `included` |
+| Codex on a ChatGPT Enterprise seat with flexible pricing (2026-09-22, CLI 0.155.1) | `primary` and `secondary` **null**, `credits: { hasCredits: true, unlimited: true }`, `individualLimit: null`, `planType: "business"` on an Enterprise contract | `metered` |
+| Codex with a member credit limit (2026-11-03, CLI 0.166.0) | `individualLimit { limit, used, remainingPercent, resetsAt }`: remaining 71 under the limit, 0 at it; at the limit `spendControlReached: true`, `rateLimitReachedType: "workspace_owner_usage_limit_reached"`, and `credits.hasCredits: true` | `metered`; resets on the month boundary or one second after it |
+| Codex signed in with an API key (measured 2026-11-29, CLI 0.172.0) | `account/rateLimits/read` answers with an error, `chatgpt authentication required to read rate limits`; `codex login status`: `API key configured` | `metered`, from the sign-in status. The error is taken as its reading, so no earlier sign-in's windows are ranked |
+| Claude Code on a seat with quota windows: Pro, Max, Team (measured: the plan does not change what `/usage` prints) | `/usage`: "Current session" and "Current week (all models)" (read as `five_hour` and `seven_day`); statusline `rate_limits.five_hour` and `seven_day` | `included` |
+| Claude Code on an API key (measured 2026-10-07) | `/usage`: a session cost summary, no windows; `claude auth status`: `"authMethod": "api_key"` | `metered`, from the auth status (above) |
+| Claude Code on usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `/usage`: no windows, only usage credits spent; `claude auth status`: `"subscriptionType": "enterprise"` | `metered`, from the auth status beside a `/usage` that answered with no windows (above). An Enterprise seat that shows windows is ranked on them |
+| Claude Code behind a Claude apps gateway with spend limits (claimed: docs) | `rate_limits.spend_limit`, `used_percentage` may pass 100 | `metered` |
+| Kiro on a Free plan (measured 2026-09-26, Kiro CLI 2.24.1) | `/usage`: "Estimated Usage \| resets on 2026-10-01 \| KIRO FREE", "Credits (0.00 of 50 covered in plan), 0.0%": one monthly pool that every model draws on at its own rate. Takes ~10 s and 0 credits, and leaves an empty saved session. The figure is an estimate that lagged a 0.10-credit turn | `included` |
+| Kiro on a paid plan with overage on (not observed) | unknown: any line beyond the credits line is counted in the reading's note ("N additional lines not read"), never copied or parsed | `included` until measured |
+
+## How routr reads each harness's usage
+
+Each reader goes through the harness's own command or screen, and only once its sign-in check passes; the two
+fallbacks below read what the harness or routr itself wrote (Codex's session log, `routr statusline`'s snapshot). An
+update of the harness, or of herdr for Cursor, can change what a reader sees without a word: when a reader that worked
+before has no reading a day old or newer, its last try failed, and routing is left with unknown capacity (no
+kept reading to use; a metered seat never), `dispatch`, `usage` and `doctor` warn and give the command to read it
+again.
+
+Claude Code 2.1.317, measured 2026-11-03: print `/usage` shows no spend limit, under it or at it.
+The interactive panel showed `$X / $Y spent`, or `$X spent` with no limit. routr does not read that panel,
+so it cannot see a Claude Enterprise budget; the vendor enforces it. A project `.claude/skills/usage/` replaced
+`/usage` and the print read spent one model turn; a different folder with `name: usage` did not.
+Before print, routr checks only the names `skills/usage` and `commands/usage.md` under `CLAUDE_CONFIG_DIR`
+or `~/.claude`, after considering a fresh statusline snapshot. A reply with `num_turns > 0` is refused too.
+Plugin skills and other harnesses' `/usage` are not measured.
+
+- **Claude Code:** a `routr statusline` snapshot under 5 minutes old when there is one, otherwise its own `/usage`,
+  through `claude -p` (next section), in each call; an older snapshot is kept when that read fails.
+- **Codex:** its app-server's `account/rateLimits/read` (about 0.4 s, no tokens), in each call. The method is marked
+  experimental, so the newest session log under `~/.codex/sessions` is the fallback. One answer is not a failure and
+  takes no fallback: for a key sign-in the app server says `chatgpt authentication required to read rate limits`
+  (measured 2026-11-29, codex-cli 0.172.0), which routr reads as no windows for that sign-in.
+- **Antigravity:** `agy -p /usage --output-format json`, answered without an agent turn (0 tokens, about 2 s), in
+  each call. About one call in six hung (measured), so routr waits 4 s, then 5 s once more, and reports two hangs as
+  a failure. It reports two pools; only the one named for Gemini, the subscription's own, counts.
+- **Cursor:** no command or file holds it, only its interactive `/usage` screen. routr opens that screen in a private
+  headless herdr session it makes for the read and then deletes (herdr installed; no herdr window needed, nothing on
+  the user's screen), on a private copy of Cursor's config, and reads only `Included N% used`; Auto and API go in the
+  note. The footer's context meter (`… · 8.7%`) is not usage. A second Enter goes in if the panel has not shown after
+  6 s. Measured on herdr 0.9.1 (2026-09-25); herdr 0.9.5 prints nothing when it types into a pane, which routr before
+  0.8.0 read as a failure. It takes seconds, so it runs in the background (below).
+- **Kiro:** `kiro-cli chat --output-format stream-json /usage` in the system temp folder (0 credits, about 10 s),
+  then Kiro's own `--delete-session` removes the empty session it leaves (about 8 s; it prints "Deleted" and exits 0
+  even for an id it never had). In the background (below).
+
+Cursor's and Kiro's readings are kept in `~/.cache/routr` and refreshed in the background when the last try is over
+4 hours old, or at once when an older routr made a try that got no reading; a call never waits for one.
+
+## Claude Code's usage, read through its CLI (measured 2026-10-05, Claude Code 2.1.289, macOS, Max plan)
+
+routr reads Claude's usage the way it reads Antigravity's and Kiro's: through Claude's own command, so it never needs
+to own Claude's single statusline slot. The read, run in the system temp folder:
+
+    claude -p /usage --output-format json --no-session-persistence --settings '{"disableAllHooks":true}' --strict-mcp-config
+
+- It answers locally: `"local_command":"usage"`, `num_turns: 0`, `total_cost_usd: 0`. The `result` text:
+
+      You are currently using your subscription to power your Claude Code usage
+
+      Current session: 1% used · resets Oct 5 at 3:59pm (America/Detroit)
+      Current week (all models): 90% used · resets Oct 5 at 9:59pm (America/Detroit)
+      Current week (Fable): 0% used · resets Oct 5 at 10pm (America/Detroit)
+
+      What's contributing to your limits usage?
+      … (a breakdown of local sessions follows)
+
+  routr reads "Current session" as `five_hour` (300 min) and "Current week (all models)" as `seven_day` (10080 min),
+  the statusline's names. A week scoped to one model is counted in the note ("plus 1 model-specific weekly limit"),
+  never named and never ranked on: routr's advice carries no model names. The first line and the breakdown are not
+  read. Reset times seen: "Oct 5 at 4pm", "Oct 5 at 3:59pm", "Oct 5 at 10pm", always with an IANA zone in
+  parentheses. No year is shown: routr takes the nearest occurrence (a reset just past stays past, and the window
+  rolls over), converts it with the zone's own offset at that time, and leaves a reset unset when it cannot read it,
+  when the clock skips that time, or when it is further away than the window plus a day. A time the clock shows twice
+  takes the later instant, so a window never rolls over early.
+- Hooks: without `--settings '{"disableAllHooks":true}'` the user's SessionStart and SessionEnd hooks ran (seen in
+  `--debug-file`); with it none ran, and the user's other settings still applied. `--setting-sources=project` also
+  stops them but drops the user's settings (a gateway or env set there), so routr does not use it.
+- MCP servers: without `--strict-mcp-config` Claude connected to every MCP server the user has (about ten here, some
+  over the network) before answering; with it, none (`--debug-file`).
+- Time, wall clock, on a machine with a load average of 9 to 14 from other agents: 6.8 and 7.1 s with hooks and MCP
+  servers on (2 reads), 7.1 to 8.8 s with hooks off alone (5), 4.4 to 5.2 s with both off (5, three of them through
+  routr's own reader). Claude reports 1.8 to 2.4 s of that (`duration_ms`). Not measured on an idle machine, on Linux,
+  or on Windows. None of 18 reads hung; routr gives it 12 s, once.
+- The numbers agree with the statusline's: at the same minute, 4% session and 91% week from `/usage`, 4% and 90% in the
+  last statusline snapshot (a few minutes older), with identical reset times.
+- `--bare` shows no subscription numbers (it skips the keychain): unusable.
+- `--no-session-persistence` leaves no session file. Claude still makes an empty `memory` folder in
+  `~/.claude/projects/<folder>`, where `<folder>` is the path it ran in with every character but a letter or digit
+  turned into `-` (observed: the temp folder `/var/folders/…/T` became `-private-var-folders-…-T`, its real path).
+  That naming is Claude's own and may change. So routr runs each read in a fresh private folder it makes under the
+  temp folder (`routr-claude-XXXXXX`), and the project folder Claude names after it belongs to that read alone. After
+  Claude exits normally routr removes the empty `memory` and project folder (never through a symlink or junction,
+  only if empty), then its private folder, as it deletes Kiro's empty session. After a timeout routr has killed Claude
+  without waiting, so it leaves the project folder: a timed-out read can leave one empty
+  `~/.claude/projects/<slug>/memory` folder. A folder named some other way is not found and left alone. Verified on
+  macOS: a plain read leaves the folder, routr's read leaves nothing. Not checked on Linux or Windows.
+- A statusline snapshot under 5 minutes old (`routr statusline`, for a user who runs it) is used instead of the read.
+  Five minutes is a judgment, not a measurement.
+- Windows: routr starts `claude` as it starts every harness CLI, with no shell, hidden, and without herdr's pane
+  variables. Claude Code's native installer puts `claude.exe` on PATH, which starts that way; an npm install's
+  `claude.cmd` is started as the Windows note under "Is it signed in?" says. The read itself is not run on Windows yet.
+
+Statusline fields routr relies on (when a user runs `routr statusline`), all in the statusline docs (code.claude.com/docs/en/statusline): `rate_limits.*.used_percentage`
+and `resets_at` (a window is dropped once `resets_at` passes); `prompt_cache` appears after the session's first API
+response (v2.1.251+); `context_window.current_usage` is null before the first API call and after `/compact`. The last
+two only tell the reader whether "no windows" came before or after a response, which changes its note, not its class.
+
+
+## In a herdr-core terminal (measured 2026-11-03/04, macOS, hc 0.1.17, routr-lab p50 and p52, with a stand-in for routr's runner)
+
+What `routr launch` relies on in the Herdr app. The start, through routr's own runner, has not yet been run with a real
+harness: these were measured with the same flags from a stand-in program.
+
+| Harness | Command | Its first message | Status through a turn |
+|---|---|---|---|
+| Claude Code | as in a pane | as its last argument | working, done, turn 1 |
+| Codex | `--no-daemon` first, or its commands run outside hc (core's manual) | as its last argument | working, done, turn 1 |
+| Cursor | as in a pane | as its last argument | none, turn 0 throughout |
+| Antigravity | as in a pane | after `-i` | working, done, turn 1; `blocked` at its folder trust question |
+| Kiro 3.0 | `--v3 chat --trust-all-tools --trust-workspace` | as its last argument | working, done, turn 1; none at folder trust (without `--trust-workspace`), `blocked` at its trust-all-tools warning |
+
+- A terminal gets the core server's environment, not its caller's: variables set on `hc run` did not arrive, and a core
+  started from a Claude Code shell passed `CLAUDECODE=1` to every terminal. Each terminal sets `HC_TERMINAL_ID`,
+  `HC_TERMINAL_SOCKET` and `HC_SCOPE`. This is why hc runs routr's runner, and the runner the harness.
+- A harness under a runner with inherited stdio still reports status to core (Claude Code and Kiro V3, measured).
+- How soon a harness first reports (core's `reported`), measured 2026-11-04, two starts each in a folder it trusts:
+  Claude Code, Codex and Antigravity within 1 s, Kiro V3 with `--trust-workspace` within 2 s. So a launch whose harness
+  has run 20 s with nothing reported returns `needs_input` then, as most likely at a question it reports nothing for,
+  instead of waiting out `--timeout`.
+- `hc wait <t>` right after a start returns at once with idle, turn 0. `turn` goes up each time status leaves working.
+- Cursor, told in its prompt to run `hc send <lead> "<report>"`, did so 3 times of 3 within 12 to 14 s. The text typed
+  into the lead's terminal was the message. How reliably it does on real work is not measured.
+- Kiro 3.0: `kiro-cli chat` alone stops at a choice between V3 and V2 on a machine with saved V2 sessions, which `--v3`
+  skips, saving no default. `--list-models --format json` answers the same with or without `--v3`.
+- **Why Kiro's start differs by backend.** herdr's rules do not read V3's questions: measured 2026-11-04 (kiro-cli 3.0.0,
+  herdr 0.9.5), with `--v3 chat --trust-all-tools` in a pane herdr read the folder-trust question as idle and ready, so
+  launch pasted the task and pressed Enter, and that Enter chose the default "Trust, continue": routr answered the person's
+  question, and the task never arrived. Core takes status only from Kiro, which reports nothing at that question, so in a
+  core terminal launch returns `needs_input` (measured in the app). So a pane stays on V2, with `--v2 chat
+  --trust-tools=*`, and a core terminal runs V3. V2 "will be removed in January" (Kiro's notice): before then pane Kiro
+  workers need herdr to recognise V3, or another way.
+- Kiro 3.0's V3 screen ignores `--trust-tools` (its docs: honored only with `--no-interactive`): measured 2026-11-04, a worker
+  asked approval to read its own prompt file outside its folder, and would for every tool. So in a core terminal it starts
+  with `--trust-all-tools`, and reads freely.
+- **Kiro's startup, in a core terminal.** routr answers no question.
+  - **Folder trust.** Without a flag Kiro asks, "Trust, continue" selected, and reports no status while it asks (nothing
+    for 46 s, measured 2026-11-04), and an unanswered question wrote nothing under `~/.kiro`. `--trust-workspace` skips it
+    "for this launch only (V3 only)... the decision is not saved" (its help); with it Kiro first reported within 2 s. So
+    launch passes it, as Codex's per-run trust: the worker's folder is trusted for that run, as a headless worker's is.
+  - **The trust-all-tools warning.** "In this mode, Kiro will execute all tool calls…", with "No, exit" selected and the
+    choices "Yes, I accept" and "Yes, and don't ask again"; core reports it as `blocked`. Measured 2026-11-04 (kiro-cli 3.0.0):
+    "Yes, and don't ask again" is saved as `chat.disableTrustAllConfirmation: true` in `~/.kiro/settings/cli.json`, and the
+    next `kiro-cli --v3 chat --trust-all-tools` in an already trusted folder ran a turn with no question; its screen says
+    "Trust All Tools active, confirmations are off".
+- Kiro's usage read stays `kiro-cli chat --output-format stream-json /usage`: that runs the V2 engine and answers
+  credits with no model turn, while with `--v3` the same command is a model turn that spent credits. Kiro's notice says
+  V2 "will be removed in January", when a V3 source that does not spend must be found. Naming the V2 engine (`--v2`) is
+  not measured, so routr does not. Kiro's headless start stays `kiro-cli acp`; how ACP runs under V3 is not measured.
+- Windows is not measured.
+
+## Claude Code headless, outside herdr (measured 2026-10-21 and 2026-10-22, Claude Code 2.1.306 to 2.1.308)
+
+What `routr launch` outside herdr relies on: `claude -p --input-format stream-json --output-format stream-json
+--verbose` with the permissive flags, model and effort as in a pane.
+
+- The task goes in on stdin as a stream-json user message; a message written while a turn runs joins that turn.
+  `--resume <session>` continues a session as a new process, its earlier context kept.
+- There is no question box: AskUserQuestion is absent under `-p`. Told to ask, Claude asks in text and ends the
+  turn with a successful `result`.
+- `result` holds the turn's final message. A command started with `run_in_background` keeps Claude running after it,
+  even once stdin is closed; when that command ends, Claude starts a turn by itself (a second `init` and `result`).
+  `background_tasks_changed` lists what is pending.
+- With `BASH_DEFAULT_TIMEOUT_MS=15000`, a Bash tool command that ran past it was moved to the background, not killed,
+  and the `-p` session waited for it before it ended (macOS and Windows). Not measured at the 2-minute default.
+- Each tool command runs in a process group of its own. SIGTERM to Claude ends them; SIGKILL leaves them running.
+- With its reader gone (the process that held its output killed), Claude kept working until its next write failed
+  (macOS).
+- Started from a lead's sandbox it fails: Claude Code's Bash sandbox blocks api.anthropic.com and writes outside the
+  allowed folders (it sets `SANDBOX_RUNTIME`); inside Codex's workspace-write sandbox `claude` says "Not logged in"
+  (Keychain hidden; it sets `CODEX_SANDBOX`).
+- Started from a Bun process in a folder with a `.env`, Claude used that file's `ANTHROPIC_API_KEY` (`apiKeySource`
+  in its `init`): Bun had loaded it. routr's release builds do not load a `.env`.
+
+## Codex headless, outside herdr (measured 2026-10-22, codex-cli 0.163.0)
+
+What `routr launch --subscription codex` outside herdr relies on: `codex app-server -c check_for_update_on_startup=false`,
+its JSON-RPC protocol on stdin and stdout (`codex app-server generate-json-schema` prints it).
+
+- `initialize`, then `thread/start` with the folder, the model, `approvalPolicy: "never"` and `sandbox:
+  "danger-full-access"` (what `--yolo` is in a pane), then `turn/start` with the task as its input and the effort.
+  Nothing of the task is in the command line.
+- A subagent the worker starts is a thread of its own on the same connection; its `turn/started`, items and
+  `turn/completed` carry its own `threadId` (seen live 2026-11-16; the app-server schema, codex-cli 0.171.0,
+  requires threadId on each).
+- `turn/steer` with the running turn's id joins that turn: the message arrives as a user message in it. Once the
+  turn has ended it is refused (-32600 "no active turn to steer"); a `turn/start` then runs the message as the next
+  turn in the same process.
+- `agentMessage` items carry a `phase`; the turn's report is its `final_answer` text, or else its last message
+  that marks no phase (a model that marks none); commentary and partial answers are never the report.
+- Closing its stdin after `turn/completed` ends it at once (exit 0). A new app-server continues the thread with
+  `thread/resume`, its context kept.
+- With `approvalPolicy: "never"` it asked the client nothing, a question included (asked in text, the turn completed).
+  A request routr does not handle is answered with a JSON-RPC error, which declines it.
+- In a repository with a `.codex/hooks.json` the user has not trusted, the hooks did not run and nothing asked:
+  unlike a pane (where routr passes `--dangerously-bypass-hook-trust`), a headless Codex skips hooks the user has not
+  trusted (that a trusted hook runs: not measured).
+- No folder-trust question in a folder Codex has not trusted (a throwaway repository; a pane in the same folder asked).
+
+## Antigravity headless, outside herdr (measured 2026-10-22, agy 1.4.5)
+
+What `routr launch --subscription agy` outside herdr relies on: `agy --print= --input-format stream-json --output-format
+stream-json` with the pane's `--dangerously-skip-permissions`, `--add-dir <folder>` and `--model <id>`.
+
+- `--print=` with the empty value: a bare `-p` takes the next word as its prompt.
+- Each `{"event":"user","message":{"content":"…"}}` line on stdin runs a turn. `init` names the conversation
+  (`conversation_id`); `step_update` steps carry `step_type` (`user_input`, `agent_response`, `tool`) and a tool's
+  `tool_name`; `result` holds the turn's `response` and `status` (`SUCCESS`).
+- A line written while a turn runs does not join it: it waits, and runs as the next turn in the same process (no new
+  `init`). A correction therefore lands after the work it corrects. routr does not write it mid-turn: the holder keeps
+  it and writes it after that turn's `result`, one line per turn (measured 2026-10-22 with Antigravity itself: two
+  corrections sent during one turn ran as turns 2 and 3, one commit each).
+- Closing its stdin after the last `result` ends it at once (exit 0). `--conversation <id>` continues the
+  conversation in a new process, its context kept.
+- With `--dangerously-skip-permissions` its `run_command` ran without asking. Told to ask, it skipped its question
+  tool and asked in text (p37).
+- Not measured: a first run before Antigravity's Terms of Service screen has been answered, a background command, a
+  lead's sandbox, stop mid-turn. (p39 for the stream, p37 for `--print=` and the question.)
+
+## Kiro headless, outside herdr (its protocol measured directly 2026-10-22, kiro-cli 2.33.1; the loop through routr not yet run with a real Kiro)
+
+What `routr launch --subscription kiro` outside herdr relies on: `kiro-cli acp` with `--trust-tools=*`, `--model`
+and `--effort`, speaking the Agent Client Protocol (JSON-RPC on stdin and stdout). Measured with `--model auto` only (no
+effort flag passed); an explicit model id and `--effort` on `acp` are not measured.
+
+- `initialize`, then `session/new` with the folder: a session id (a UUID). `session/prompt` with the task as its
+  prompt is answered when the turn ends, with a `stopReason` (`end_turn`); its text streams as `agent_message_chunk`
+  updates in pieces, and tools as `tool_call` updates with a `kind` (`execute` seen; the others are the protocol's: `read`, `edit`, `delete`, `move`, `search`, `think`, `fetch`). routr's report is the text
+  after the last tool call.
+- A second `session/prompt` while one runs is refused at once (-32603, "Prompt already in progress") and the running
+  turn goes on. A prompt after the turn ends runs as the next turn in the same process.
+- Closing its stdin after the last turn ends it at once (exit 0). `session/load` continues the session in a new
+  process: it first replays the session's history as updates, then answers from its context.
+- An id Kiro does not list is taken at `session/new` (reported as its current model), so routr checks the id against
+  `kiro-cli chat --list-models` first, as for a pane.
+- Kiro sends notifications of its own (`_kiro.dev/metadata` with context and credits, `_kiro.dev/commands/available`,
+  `_kiro.dev/session/update`, `_kiro.dev/subagent/list_update`);
+  routr ignores them. No request reached the client with `--trust-tools=*`.
+
+## Cursor headless, outside herdr (measured 2026-10-22, cursor-agent 2026.10.22-27dcf5f)
+
+What `routr launch --subscription cursor` outside herdr relies on: `cursor-agent -p --output-format stream-json` with the pane's
+`--yolo`, `--trust` and `--model <id>`, on a private copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`), as a
+pane gets.
+
+- It reads its prompt from stdin to the end before it starts: a turn is one process. Events: `system/init` (the
+  session id, a UUID), `user`, `assistant` (its text), `tool_call` started and completed (one key per tool, such as
+  `shellToolCall`), and `result` (`is_error`; `result` joins every assistant message of the turn, so routr's report
+  is the last assistant message). It exits about 0.4 s after `result`.
+- `--resume <session>` in a new process continues the session, its context kept. A correction sent mid-turn therefore
+  waits in routr's holder and runs as the next turn, in a new process (measured through routr: two corrections sent
+  during one turn ran as turns 2 and 3, one commit each; a follow-up once idle resumed the session; Cursor's own
+  transcript held each message once).
+- Its own helper: Cursor installs as `<versions>/<v>/cursor-agent`, which the `cursor-agent` on PATH links to
+  (`~/.local/share/cursor-agent/versions` here). The first turn in a project folder starts `<versions>/<v>/node
+  <versions>/<v>/index.js worker-server` (socket in `~/.cursor/projects/<folder-slug>/worker.sock`), not detached, so
+  it stays in that turn's process group with its parent gone. It starts `npm exec typescript-language-server --stdio`,
+  which starts `node <npx cache>/node_modules/.bin/typescript-language-server --stdio`. Later turns in that folder
+  reuse it. It ended about five minutes after its last turn once (p43), and between 3 min 41 s and 2 hours after it
+  another time (p41); Cursor documents no idle exit. It outlived its folder's removal. routr recognises exactly
+  those command lines, in that install, each started by the one before, and does not count them as the worker
+  running; anything else under the worker-server counts (another language server included: not measured).
+- Just after cursor-agent closes, its group still held one process in its exit (`(node)`), gone within 100 ms: on
+  stop, and before it resumes with a queued message, routr looks at a group again for up to two seconds.
+- Not measured: Windows and Linux (only a fake in CI), `--worktree`, a killed holder, a background command, what the
+  worker-server does on the SIGTERM of a stop during the turn that started it, whether a first run in a folder Cursor
+  has never trusted needs anything beyond `--trust`.
+
+## Choosing a subagent's model and effort (measured 2026-11-02, one short run each; quality not compared)
+
+A parent told to spawn one subagent that replies with one word, read from the subagent's own record, not its parent's
+account.
+
+| Harness | Per spawn | Default for every subagent | Left unset | Read from |
+|---|---|---|---|---|
+| Claude Code 2.1.316 | Agent tool `model: haiku`, `effort: low` ran Haiku at low under a Sonnet medium parent | `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_EFFORT` (added in 2.1.316 according to Anthropic's changelog; earlier versions not tested) reached a plain spawn and `/code-review`, whose subagent names no model. An explicit `model: haiku`, `effort: low` beat Sonnet/high variables under a Haiku low parent (one further run, 2026-11-02). `CLAUDE_CODE_EFFORT_LEVEL` winning over spawn effort is vendor documentation only, not measured | The parent's model | Subagent transcript: `message.model`, `perTurnEffort` |
+| Codex 0.166.0 | `spawn_agent` `model`, `reasoning_effort` ran them | `-c 'agents.default_subagent_model="…"'`, `-c 'agents.default_subagent_reasoning_effort="…"'` (TOML strings) applied when the spawn named neither. Explicit `model: gpt-6-luna`, `reasoning_effort: low` beat `gpt-6.1-sol`/high fallbacks under a `gpt-6-luna` low parent (one further run, 2026-11-02) | The parent's model and effort | The child rollout's `turn_context`. A spawn with no `fork_turns` forks: its rollout starts with the parent's turns |
+| Cursor 2026.10.22-27dcf5f | Task `model: composer-2.5-fast` ran it. The list is short and the id carries the effort: `composer-2.5`, which `cursor-agent models` lists, is not on it, and `composer-2.5[fast=false]` was refused. An agent file's `model: composer-2.5` ran `composer-2.5-fast` | Agent file (per agent) | The parent's id | The subagent's `store.db` |
+| Antigravity 1.4.12 | `invoke_subagent` `Model` (`inherit`, `flash_lite`, `flash`, `pro`, with a required `TypeName`): `flash` ran `gemini-3.8-flash-tiered` under `gemini-4-argon-low`, only with no `model` line in that agent's file. With `model: inherit` there it ran the parent's. Only `flash` was run. No effort setting in the tool or its docs | Agent file `model: flash` (per agent), in `.agents/agents/` | The parent's model | Strings in the subagent's conversation database (private format) |
+| Kiro 2.36.0 | `subagent` stage `model` is accepted, and the child's record changed (no `modelId` where an unset run says `auto`), but nothing names the model it ran. Credits could not tell them apart. No effort setting in the tool or its docs | Not found: a markdown agent in `.kiro/agents/` was not listed by `kiro-cli agent list` nor offered as a role | `auto` | Session files; not conclusive |
+
+Anthropic's [2.1.316 changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21316) says the
+subagent effort variable was added in that version. This is the vendor's statement, not a measurement of older
+versions; no older version was run for this check.
+
+The two further precedence runs used the exact `start.argv` and `start.env` from `routr launch --dry-run`, with
+headless transport flags added, directly in temporary folders outside a repository. Each parent spawned one child
+that replied with one word. Claude's child transcript recorded `message.model: claude-haiku-5-5` and
+`perTurnEffort: low`; Codex's child rollout recorded `turn_context` model `gpt-6-luna`, effort `low`. Model and effort
+were set together on each spawn; precedence when only one is explicit was not measured in these runs. Claude ran
+with `--safe-mode` and `--strict-mcp-config`, inherited session variables unset, and no MCP servers in its startup
+record. That record still listed plugins, so a plugin-free startup was not established. No test shows that smaller
+subagents keep quality; these runs checked settings, not task quality or savings.
+
+### Windows argument and environment checks (2026-11-02)
+
+Windows 11, herdr 0.9.5, PowerShell 5.1.26100.9818 and cmd: source `routr launch` (Bun with `--no-env-file`) in real
+panes delivered the following arguments unchanged to a compiled `codex.exe` fixture, with no `.cmd` shim. The parent
+model was `gpt-6-luna`, effort `low`; the synthetic fallback model `child model` exercised a space. Both shells
+delivered the double quotes as part of each config value:
+
+```json
+["-c", "agents.default_subagent_model=\"child model\"", "-c", "agents.default_subagent_reasoning_effort=\"low\""]
+```
+
+This proves argument delivery to the fixture, not a real Codex turn on Windows; Codex was not installed or run there.
+On macOS, Codex 0.166.0's app-server `config/read` resolved the exact received values to model `child model`, effort
+`low`. Hypothetical inputs with the double quotes removed resolved identically for these particular values, using
+Codex's raw-string fallback when a value is not TOML. No model request was made for these config reads. Other values
+and shells were not tested by this check. The cmd run first exposed a readiness bug: herdr's `user@host C:\path>`
+prompt timed out before start. The shared shell recognizer now accepts that shape; the fixture launch then passed.
+
+One real Claude Code 2.1.308 worker, Haiku at low in a PowerShell pane, read its own shell environment and wrote
+`CLAUDE_CODE_SUBAGENT_MODEL=haiku` and `CLAUDE_CODE_SUBAGENT_EFFORT=low`. Its transcript confirms version 2.1.308 and
+the shell command; this verifies environment delivery only, not whether that older version applies the effort
+fallback. No subagent was spawned in that run. Every test worker was finished with `routr cleanup`.
+
+## Lead and pane session identity
+
+Measured 2026-10-25 against each harness's own record (Stage 2 probes):
+
+| Harness | Environment source | Recorded id format and identity |
+|---|---|---|
+| Claude Code | `CLAUDE_CODE_SESSION_ID` | UUIDv4 from Claude Code's own session record |
+| Codex 0.164.0 | `CODEX_THREAD_ID` | UUIDv7, equal to `session_meta.payload.id` in its rollout file: Codex's session id |
+| Cursor 2026.10.22 | `CURSOR_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
+| Antigravity 1.4.7 | `ANTIGRAVITY_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
+| Kiro | none measured | Known explicit `--lead-session` only; ambient `KIRO_SESSION_ID` is not an admitted source |
+
+Each environment source is checked against its harness's format. When none matches, `--lead-session` can supply a
+known UUIDv4/UUIDv7 or a strict 16–64 character lowercase hex id; routr never invents one. Herdr's `agent_session`
+comes from harness hooks: Claude, Codex and Cursor at session start, Antigravity at first invocation, Kiro never.
+The value can lag or be null (Codex was null in the probe). A traced pane launch waits up to 20 seconds for a
+format-checked non-null value of kind `id`, for the `invoke_agent` span of the task the worker took; cleanup reads
+none. A pane/terminal match establishes terminal continuity only: shell
+respawn can retain that terminal id and restore allocates a new one. It does not prove agent or conversation
+continuity.
+
+## A worker's own session id
+
+What routr names as a pane or terminal worker's session, only ever an id it can prove is that worker's. Measured
+2026-11-20 on macOS with one terminal worker each (Claude Code 2.1.329, codex-cli 0.169.0, cursor-agent 2026.11.19,
+agy 1.5.13), each id checked against the harness's own files:
+
+| Harness | How routr knows it | Checked against |
+|---|---|---|
+| Claude Code | routr gives it a new UUIDv4 with `--session-id` (pane and terminal) | its transcript `~/.claude/projects/<folder>/<id>.jsonl`, every line's `sessionId` |
+| Cursor | the terminal runner runs `cursor-agent create-chat` in the worker's folder and environment, then starts it with `--resume <id>` | the worker's private config folder held exactly that one chat (`chats/<hash>/<id>/`), with its conversation |
+| Codex | the rollout under `<CODEX_HOME>/sessions/YYYY/MM/DD/` whose user message is exactly the worker's first message, started after its runner: `session_meta.payload.id` | the rollout's file name and `session_meta` id |
+| Antigravity | the transcript `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` whose first line, the person's own input, is exactly the worker's first message | the folder name, also the name of its conversation database |
+| Kiro | none: its V3 sessions are `sess_<uuid>` in `--list-sessions`, which keeps no first message to match | |
+
+A terminal worker's first message names its prompt file, `prompt-<record id>.md`, so a match on its exact text is that
+launch and no other, even in a run folder a later worker of the same name reuses; two matches name neither.
+Codex wrote its rollout's user message about 3 seconds after launch ended; a traced launch waits up to 20 seconds.
+In a pane the first message is the whole wrapped task, so Codex, Cursor and Antigravity panes use herdr's
+`agent_session` (above).
+
+- `cursor-agent create-chat` prints its id within a second, then, in a config folder it has not run in (every
+  worker's private one), stays running for over a minute. Its first line is taken as its answer and it is stopped.
+- Antigravity's prompt history (`history.jsonl`) does not record a first message given with `-i`: it holds only
+  prompts typed in.
+- A harness can move a running worker to a new session (Claude Code's `/clear`, Codex's `/new`). routr keeps the id
+  the worker started with and cannot see the move.
+
+## herdr's worktree folders (read from herdr 0.9.5's source, 2026-10-27)
+
+`herdr worktree create` without `--path` makes the worktree at `<worktree directory>/<repository folder>/<slug>` (herdr's `worktrees.directory`
+setting, `~/.herdr/worktrees` by default): the
+branch lowercased, each run of characters other than ASCII letters and digits one `-`, `-` trimmed from both ends,
+and `worktree` when nothing is left (`feat/X_y` → `feat-x-y`). routr relies on it only to point at a worker's
+worktree left detached from its branch, which `cleanup --worktree` keeps and names instead of calling absent; it
+never removes a folder on that name alone.

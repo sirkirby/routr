@@ -1,5 +1,5 @@
 // Everything routr knows about each harness, in one place: adding a harness is one entry here (and its row in
-// references/harnesses.md). Launch flags are measured; see references/harnesses.md. Every field below that the rest of
+// docs/harnesses.md). Launch flags are measured; see docs/harnesses.md. Every field below that the rest of
 // routr reads is checked on every entry by a test (FIELDS in test/harnesses.test.mjs), so a new harness missing one fails.
 //   label, executable: how it is named to a person, and the command that starts it. installAs: how the install hint
 //     names it ("Cursor (cursor-agent)": the command, where the name does not already say it). shortLabel: its name in a
@@ -63,11 +63,11 @@
 //     its session id before it starts, and `flag` names that id to it: a fresh UUID for Claude Code (`--session-id`), the
 //     one Cursor's own `create-chat` answers (`--resume`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:
-//     no id routr can prove (Kiro). Measured 2026-11-20, references/harnesses.md.
+//     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md.
 //   noStatus: it reports no status to herdr-core (Cursor 2026.10.22, measured), so only its own `hc send` says it finished.
 //   folder: where it keeps its sign-in, for a harness that takes another folder for it, and so more than one account:
 //     `variable`, the documented variable that names the folder (Claude Code's CLAUDE_CONFIG_DIR, Codex's CODEX_HOME:
-//     references/harnesses.md has each source), and `default`, the folder under the home folder it uses with the
+//     docs/harnesses.md has each source), and `default`, the folder under the home folder it uses with the
 //     variable unset. `firstRun: true`: opened in a folder it has not seen, it asks first-run questions a worker
 //     stops at (measured 2026-11-12, Claude Code 2.1.322: the theme, folder trust, the bypass-permissions notice),
 //     so guided setup offers to open it there once. `unnamed: true`: the default folder must not be named in the variable. Claude Code 2.1.322 on
@@ -213,7 +213,7 @@ export const HARNESSES = {
     trust: (dir) => ["-c", `projects={${tomlText(dir)}={trust_level="trusted"}}`],
     startup: "routr starts Codex trusting the worker's folder for this run only, saving nothing, so it asks no folder-trust question; a question it asks at start is another one, for you or the user to answer.",
     permissions: ["--yolo", "--dangerously-bypass-hook-trust", "-c", "check_for_update_on_startup=false"], model: "-m", effort: "-c", effortValue: (level) => `model_reasoning_effort=${level}`, list: "codex debug models",
-    // Measured 0.166.0, 2026-11-02: these must be TOML strings, including for ids with punctuation (harnesses.md).
+    // Measured 0.166.0, 2026-11-02: these must be TOML strings, including for ids with punctuation (docs/harnesses.md).
     subagents: ({ model, effort }) => ({ argv: [...(model ? ["-c", `agents.default_subagent_model=${tomlString(model)}`] : []),
       ...(effort ? ["-c", `agents.default_subagent_reasoning_effort=${tomlString(effort)}`] : [])] }),
     // "Logged in using ChatGPT" / "Not logged in" (exit 1), both on stderr. Signed in with an API key
@@ -233,7 +233,7 @@ export const HARNESSES = {
     privateConfig: { file: ".cursor/cli-config.json", variable: "CURSOR_CONFIG_DIR" },
     notes: () => [warning("cursor_private_config", "Cursor changes its configured default model; launch uses a private copy of ~/.cursor/cli-config.json.")],
     // Its own long-lived helper, one per project folder, which outlives a headless turn in that turn's process group, and
-    // the language server it starts (observed 2026-10-22: references/harnesses.md, "Cursor headless"). Cursor installs as
+    // the language server it starts (observed 2026-10-22: docs/harnesses.md, "Cursor headless"). Cursor installs as
     // <versions>/<v>/cursor-agent (what the command on PATH links to), and runs the helper as <versions>/<v>/node
     // <versions>/<v>/index.js worker-server: that exact line, in that install, is the helper; neither counts as the
     // worker still running.

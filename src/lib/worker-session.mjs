@@ -3,7 +3,7 @@
 // branch: the id routr gave the harness when it started (`assign`), or the one the harness's own record files under the
 // worker's first message, which names that worker's run folder and no other (`find`). A harness with neither has none,
 // and says why (`missing`). Each harness's source is its `session` entry in the registry; what each was measured to do
-// is in references/harnesses.md (2026-11-20). A headless worker's comes from its harness's own stream instead.
+// is in docs/harnesses.md (2026-11-20). A headless worker's comes from its harness's own stream instead.
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
