@@ -1,7 +1,7 @@
 // advise.mjs and pick.mjs: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
 import { DecisionError, decisionTarget } from "../src/lib/providers.mjs";
-import { advise } from "../src/lib/advise.mjs";
+import { advise, forSubagent } from "../src/lib/advise.mjs";
 import { rankSubscriptions } from "../src/lib/pick.mjs";
 import { NOW, ans, cfg, fact, live, none, scratch, win } from "./helpers.mjs";
 
@@ -124,7 +124,19 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(d.next.map((n) => n.why).join(" ")).toContain("routr usage --level <chosen>");
   expect(JSON.stringify(d)).not.toContain("Fix the parser"); // the brief itself is never in the output
   const sized = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: [] }, {}, { askFn: jev });
-  expect(sized.next.map((n) => n.why).join(" ")).toContain("An orchestrator, in herdr or not, never runs routr subagent or spawns its own subagents"); // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents
+  // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents. A lead may spawn them now;
+  // the answer says what this advice is for, which command hands work to another account, and gives a subagent's reasons.
+  const steps = sized.next.map((n) => n.why).join(" ");
+  expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
+  expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
+  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "when it can run beside your own work; it runs on your own subscription, and on the one audit measured doing the same work yourself cost about half" });
+  // Each of the four suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
+  const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
+  expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });
+  expect(asked({ tiny: 0.95 })).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a subagent adds start-up overhead" });
+  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "split it across workers", why: "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece" });
+  expect(forSubagent({ level: "standard", facts: {} })).toEqual({ level: "standard", facts: {} });
+  expect(d.worker.why).toContain("your own subscription is near its reserve"); // dispatch keeps the worker's reasons
   const down = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: ["a note"] }, {}, { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
   expect(down).toMatchObject({ ok: true, level: "standard", warnings: ["a note"], provider: "typesafe" }); // which provider was down
   expect(down.decision_model).toBeUndefined();

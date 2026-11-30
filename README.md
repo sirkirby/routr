@@ -38,8 +38,10 @@ model. routr spreads the work across what you have, and starts each piece at the
    question a harness asks at startup, in the Herdr app, in a tab of its own, followed with `hc`; or anywhere else, headless, followed with `routr wait`.
 3. **Judge.** When the worker reports, `routr check` takes a first read of the report against the brief. The lead
    then runs its own check, which is what decides.
-4. **Fix.** Work that falls short goes back to the same worker. If it falls short again, the lead relaunches it one
-   level up. There is no need to start high "to be safe": work that falls short comes back through this loop.
+4. **Fix.** Work that falls short is judged by the rules in the skill's
+   [judging guide](skills/routr/references/judging.md): when it goes back to the same worker, what goes in one
+   send-back, and when a second round means the design or the brief has to change. There is no need to start high
+   "to be safe": work that falls short comes back through this loop.
 5. **Record.** `routr record` writes one line to a local ledger: what was advised, what was chosen, how it turned
    out, how many attempts it took, and what caused extra work. `routr assess` reports verified acceptance, execution
    corrections, review follow-ups and launch trouble separately, plus capacity observations. Attempts alone do not rate a model.
@@ -74,8 +76,8 @@ routr prints this as one JSON object; the listing shows what is in it.
 - **notes**: your standing preferences and any risk warning. Advice, never an override.
 
 The lead decides how much intelligence and reasoning the work needs. It starts at the advice and at your default
-model, and goes higher only when a fact calls for it. When it settles on something else it says so
-(`ROUTR: <advised> → <chosen> because <reason>`), and that goes in the ledger too.
+model, and goes higher only when a fact calls for it. At every launch it says the level advised and the one it chose
+(`ROUTR: <advised> → <chosen> because <reason>`), and the chosen level goes in the ledger too.
 
 ## Commands
 
@@ -83,7 +85,7 @@ model, and goes higher only when a fact calls for it. When it settles on somethi
 
 | Command | What it does |
 |---|---|
-| `subagent "<brief>"` | A worker, or an agent outside herdr, is about to spawn a subagent: facts, level, worth-a-worker. The brief can also come from `--task-file <path>`. An orchestrator, in herdr or not, uses `dispatch`. |
+| `subagent "<brief>"` | A worker, a lead or any agent is about to spawn a subagent of its own harness: facts, level, worth-a-worker. The brief can also come from `--task-file <path>`. Work handed to another account goes through `dispatch`. |
 | `dispatch "<brief>"` | An orchestrator is about to launch a worker: the same, plus normal/fallback candidates and a capacity ranking. Give it the exact task the worker will get (`routr dispatch --task-file task.md`, saving stdout as `advice.json`); `launch --advice advice.json` requires a match. `--headroom <name>=0.9` (or `90%`) overrides a reading. |
 | `usage [cursor\|kiro]` | Each subscription's usage, candidates and capacity ranking, with no brief. `usage cursor` or `usage kiro` reads that one now. |
 | `launch` | Start one worker in its own git worktree (`--base` starts it from another branch or commit), with the harness's flags and model syntax: in herdr, a pane nested under the repo, handling shell prompts and reporting startup questions (never answered), then readiness and the prompt; outside herdr, headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`; `--dry-run` shows the plan and returns `ok: false` with `error` when a real launch would refuse. `next` holds recovery, the record template and cleanup. |

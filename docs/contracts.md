@@ -297,8 +297,10 @@ command; a second field of standing instructions competes with it, and as a fixe
 reads as boilerplate. The incident it guards against (seen 2026-10-14: an orchestrator read `worth a worker` as leave
 to spawn its own subagents) is answered as well by a `next` step in the same answer, so the text stays in the output.
 `subagent`'s steps: choose the subagent's model and effort yourself, never stronger than yourself and not your own by
-default, and report `ROUTR: <advised> → <chosen> because <reason>` when the level differs; an orchestrator, in herdr or
-not, never runs `subagent` or spawns its own subagents. `dispatch`'s steps: settle the level (refresh with
+default, and report `ROUTR: <advised> → <chosen> because <reason>` when the level differs; the advice sizes a
+subagent of the asker's own harness, and work for another account or an independent review goes out with `dispatch`
+and `launch --advice` (until 0.18.2 this step said an orchestrator never runs `subagent` or spawns its own
+subagents; a lead may now do both inside a piece it keeps). `dispatch`'s steps: settle the level (refresh with
 `routr usage --level <chosen>` if it changed, keeping this advice); choose model, effort and an eligible account,
 quality first; launch with this saved advice on the exact task (a template), telling the user what was unavailable
 when `unavailable` is not empty; record from launch's template.
@@ -388,7 +390,7 @@ Further decisions this map makes, each for the reason given:
 
 ## subagent and dispatch
 
-A reading of a brief. `subagent` sizes a subagent a worker (or an agent outside herdr) is about to spawn; `dispatch`
+A reading of a brief. `subagent` sizes a subagent a worker, a lead or any agent is about to spawn in its own harness; `dispatch`
 does the same for a worker `launch` starts (in a pane, or headless outside herdr) and adds the subscriptions ranked by
 usage. The saved `dispatch` answer is the advice
 file `launch --advice` and `record --advice` take.
@@ -424,7 +426,9 @@ Own fields:
   (when the model has no measured profile), `ms`, and `answers` (the raw judgments: `level` `{ score, confidence,
   probabilities }`, `work_type` `{ choice, confidence }`, `high_blast_radius`), absent on fallback.
 - The advice: `level`, `sure`, `between` (when torn), `work_type`, `high_risk`, `worker` `{ suggestion, why }`,
-  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`.
+  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker.suggestion` takes the same four values on
+  both commands; `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
+  the asker's own subscription.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),

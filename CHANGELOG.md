@@ -5,6 +5,9 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A lead may use its own harness's subagents inside a piece of work it keeps: the guides no longer forbid it, and say to size each one first. `routr subagent` says so in its `next`, and its `worker.why` now gives a subagent's reasons. (#202)
+- The orchestrator guides gain rules from daily use: stop at the second review round that finds the same kind of problem, one send-back per review, how a fix brief states its cause and the finding it closes, scope as a rule, and the `ROUTR:` line at every launch. (#202)
+
 ## v0.18.2 — 2026-11-29
 
 [Full notes](docs/releases/v0.18.2.md)

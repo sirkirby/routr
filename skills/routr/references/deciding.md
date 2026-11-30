@@ -4,20 +4,42 @@ Read this when you are about to hand out a piece of work, each time. The loop is
 
 ## 1. Decide whether to launch at all
 
-Launching is not free: a worker pays a fixed context cost to start, and delegating work that does not split cleanly
-roughly doubled usage with no gain in quality on the one audit measured (`docs/evidence.md`). `routr dispatch` answers this first, in its `worker` field: do it
-yourself when the work is one or two small edits, settle it with the user when the brief leaves them a decision,
-split it when the pieces are independent (then ask routr once per piece), and otherwise hand it out when it can run
-while you do something else or your own subscription is close to its reserve.
+**First, which of two routes.** Both are yours to use; they are for different things.
 
-Planning is work too. Research, exploration and reviews are handed out like any other piece, read-only ones included,
-even when you will wait for the result: ask `routr dispatch` about each, and do one yourself only when its `worker`
-field says `do it yourself`. What stays with you is what cannot be handed out: turning findings into the plan, the
-decisions that are the user's, checking each result, and integrating it.
-Whatever you hand out goes to a routr worker through `routr dispatch` and `routr launch`, never to your harness's own
-subagents (Claude Code's Agent tool, Codex's or Cursor's subagents). Those all run on your subscription, out of the
-user's sight, with no ledger row, and spreading the work across the user's subscriptions is what routr is for.
-`routr subagent` is the workers' command.
+- A **routr worker** (`routr dispatch`, then `routr launch`) is for a whole piece that should run somewhere else: on
+  another account or another vendor's model. A piece can also go to one because it can run while you do something
+  else, or because your own subscription is close to its reserve. It gets a ledger row when you record it.
+- Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for a
+  part of a piece you keep that can run while you work on the rest: a search, a lookup, a check. They run on your
+  subscription, inside your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn
+  a subagent" in `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets your harness's default for subagents, or with none set, your own
+  model, and focused work on the model you plan with is the waste routr exists to catch.
+
+A review that must not share your reading of the work is a routr worker too, whatever its size: `do it yourself` in
+dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
+
+routr does not stop either route. Which costs less for the same result is not measured. Everything from here to the
+end of the loop (dispatch, the task file, launch, the record) is about a piece that may go to a routr worker.
+
+Launching a worker is not free: it pays a fixed context cost to start. The one comparison measured was of a lead
+working alone against the same lead handing parts to its own subagents, on one task: there, delegating roughly
+doubled usage with no gain in quality (`docs/evidence.md`); nothing comparable is measured for routr workers. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
+when it reads the work as one or two small edits, `settle it with the user first` when the brief leaves them a
+decision, `split it across workers` when it reads the pieces as independent (apply the size rule below, then ask
+routr once per piece), and otherwise `worth a worker`, when it can run while you do something else or your own
+subscription is close to its reserve.
+
+Planning is work too. Research, exploration and reviews can go to a worker like any other piece, read-only ones
+included, even when you will wait for the result: ask `routr dispatch` about each one you mean to hand out. What
+stays with you is what cannot be handed out: turning findings into the plan, the decisions that are the user's,
+checking each result, and integrating it.
+
+**Size a piece by what one worker can carry, and be ambitious.** By default a whole feature, or a whole change to
+one subsystem, is one piece when one worker can carry it. Split only where the parts are independent and can run at
+the same time, or where one must land and be seen working before the next can be designed. Every extra piece starts
+a new context, loses detail in the handoff and pays this whole loop again: brief, launch, review, send-back, merge.
+As a rule of thumb, follow-on work in the same area goes to the worker that did the first part (`judging.md` has
+when it does not). This is one maintainer's practice on one project, not a measurement.
 
 ## 2. Ask for the facts, then decide
 
@@ -66,7 +88,8 @@ Ask about each worker's exact brief before launch. If selection is delayed or in
 refresh with `routr usage --level <chosen>` again. A changed brief needs new dispatch advice.
 
 Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
-If the level changed, include the `ROUTR:` line from the skill. Name model and effort explicitly in the launch.
+Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
+effort explicitly in the launch.
 
 Usage is read by routr itself for every subscription; you pass nothing. Cursor's and Kiro's come from a reading routr
 refreshes in the background about once per working session, and at once after an update when the last try got no
