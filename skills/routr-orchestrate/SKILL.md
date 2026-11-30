@@ -35,26 +35,22 @@ there is none, ask for it and stop.
 
 - Every piece that goes to a routr worker goes through `routr dispatch` on its brief, then `routr launch --advice <that worker’s saved advice>`.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
-  says when to do it yourself.
-- A part of a piece you keep (a search, a lookup, a check run in parallel) may go to your harness's own subagents
-  (Claude Code's Agent tool and teams, Codex's or Cursor's subagents). They run on your subscription with no ledger row, and one whose spawn names no model can run on yours:
-  size each first with `routr subagent "<its brief>"` and set its model and effort on the spawn (the routr skill's
-  `references/worker.md`, "Before you spawn a subagent"). Work for another account, and a review that must be
-  independent of you, is always a routr worker.
+  advises when to do it yourself.
+- Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Cursor's subagents) are the other
+  route, for a part of a piece you keep. Step 1 of the routr skill's `references/deciding.md` says which route is
+  for what; size each subagent before you spawn it, as "Before you spawn a subagent" in its `references/worker.md` says.
 - If the plan leaves a decision that is the user's, ask before launching (routr's `worker` field flags this too).
   Otherwise proceed.
-- Every worker starts with `routr launch --worktree <branch>` (`--base <ref>` to start it from another branch or
+- Every worker starts with `routr launch` (in a git repository with `--worktree <branch>`, and `--base <ref>` to start it from another branch or
   commit) and ends with `routr cleanup`, the command in its launch result’s `next`, in herdr or not. Do not make, close
   or remove a worker's worktree or pane with herdr or git yourself: closing its pane leaves its worktree behind.
-- Planning is work too: its research and reviews can be handed out, even when you will wait for the result. Size a
-  piece by what one worker can carry: split only where the parts are independent, or where one must land before the
-  next can be designed. Keep for yourself what cannot be handed out:
+- Planning is work too: its research and reviews can be handed out, even when you will wait for the result. How
+  large a piece is, and when to split one, is in step 1 of `references/deciding.md`. Keep for yourself what cannot be handed out:
   turning findings into the plan, the decisions that are the user's, checking each result, and integrating it.
 - Brief a fix by the rule it must keep everywhere, not the symptom you saw, and name the existing code the work must
   call rather than copy. Size each review round to what it found: decisions to the user, behaviour changes back to
-  the builder, trivial fixes checked by you. What the builder must act on goes back in one message per review; when
-  a second round finds the same kind of problem in the same place, send no third round at the same mechanism: change
-  the design or the brief, then get one fresh independent review of what changed.
+  the builder, trivial fixes checked by you. Before any send-back, read "One send-back for one review" and "Stop at
+  the second round that finds the same kind of problem in the same place" in `references/judging.md`.
 - One line to the user per launch and one per result, as the orchestrator guide says.
 - Follow every result’s `next`. After verification, fill launch’s record template, including `--cause`, and add
   `--note` and `--report`, and `--cause-detail <tag>` when there was extra work.

@@ -20,7 +20,9 @@ Before each subagent, ask routr about the brief you are about to give it:
 
     routr subagent "<the brief you are about to give it>"
 
-If its `worker` field says `do it yourself`, do not spawn one. Otherwise decide how much intelligence and reasoning
+If its `worker` field says `do it yourself`, do not spawn one. If it says `settle it with the user first`, the brief
+leaves the user a decision: a lead settles it with them before delegating, and a routr worker, who has no one to
+ask, makes a reasonable choice and notes it, or reports `blocked`. Otherwise decide how much intelligence and reasoning
 that piece of work needs, from the facts routr returns and what you know of the code, and choose the model and
 effort that match: never one stronger than yourself, and never your own model by default. Ask once per subagent,
 because different subtasks need different levels. If `sure` is false, or you disagree with the advice, decide

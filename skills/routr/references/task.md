@@ -30,8 +30,8 @@ fourth; you write the second and third.
    check it against the other briefs still running: two that change the same code at once each write it their own
    way, and only meet at merge. Run them in sequence, or give that code to one of them. Check every claim the
    brief makes about the code (a limit, what may be removed) against the code before launch; a grep is cheaper
-   than a review round. Finding that code is research: when it is more than a lookup, hand it out (to a
-   read-only worker, or to a subagent of your own, sized first, when the piece is one you keep). Whether this lowers rework is not measured; `--cause-detail` tags in your ledger can show it.
+   than a review round. Finding that code is research: when it is more than a lookup it can be handed out, by
+   the routes in step 1 of `deciding.md`. Whether this lowers rework is not measured; `--cause-detail` tags in your ledger can show it.
    - **Say what the worker may touch as a rule, not as a list of files.** For example: any file that defines or
      calls what the task changes, and their tests; stop for a migration or for wording a person will read. On the
      project this rule comes from, briefs with a file list stopped four builders in one afternoon (2026-10-26,

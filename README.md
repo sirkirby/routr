@@ -38,8 +38,10 @@ model. routr spreads the work across what you have, and starts each piece at the
    question a harness asks at startup, in the Herdr app, in a tab of its own, followed with `hc`; or anywhere else, headless, followed with `routr wait`.
 3. **Judge.** When the worker reports, `routr check` takes a first read of the report against the brief. The lead
    then runs its own check, which is what decides.
-4. **Fix.** Work that falls short goes back to the same worker. If it falls short again, the lead relaunches it one
-   level up. There is no need to start high "to be safe": work that falls short comes back through this loop.
+4. **Fix.** Work that falls short goes back to the same worker. If it falls short again, the lead looks at why
+   before it changes anything: the brief, the worker's model or effort, or the design itself (the skill's judging
+   guide has the rules). There is no need to start high "to be safe": work that falls short comes back through
+   this loop.
 5. **Record.** `routr record` writes one line to a local ledger: what was advised, what was chosen, how it turned
    out, how many attempts it took, and what caused extra work. `routr assess` reports verified acceptance, execution
    corrections, review follow-ups and launch trouble separately, plus capacity observations. Attempts alone do not rate a model.
