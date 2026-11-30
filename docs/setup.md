@@ -167,9 +167,9 @@ the command that fixes it.
     sign-in as they are. An account whose harness is no longer installed stays in the list, with why, and can be removed either way. An agent never signs in for the user: it adds one with `routr setup --yes --account claude-work=~/.claude-work`: routr checks that folder's sign-in with the harness's own
     status command and refuses until it is signed in, saying what to run (`CLAUDE_CONFIG_DIR=<folder> claude auth login`;
     `CODEX_HOME=<folder> codex login`, which needs the folder made first), since only the guided screen runs a sign-in, and only when the person says yes. The folder is
-    a harness's whole home, so have the user open the harness in it once, the way routr starts workers
+    a harness's whole home, so for Claude Code have the user open it there once, the way routr starts workers
     (`CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`), and answer its first screens: a worker
-    stops at them otherwise. Then run `routr skill install`, which links routr's skills into the account's folder. Each is a subscription named `<harness>-<name>`
+    stops at them otherwise. Codex needs no such step. Then run `routr skill install`, which links routr's skills into the account's folder. Each is a subscription named `<harness>-<name>`
     (`claude-work`) with the harness's settings, written as its folder alone. Give it a setting of its own with the
     same flags as any subscription (`--reserve claude-work=10%`, `--use claude-work=fallback`, `--hardest`, `--model`,
     `--effort`, `--share`, `--enable`, `--disable`): it is then written as `{ "folder": ..., "reserve": 0.1, ... }`,
@@ -220,7 +220,8 @@ can be combined with the others in one run.
 | add a harness installed since | `routr setup --yes` (it adds every harness that is installed and signed in) |
 | use a funded account for everyday work | `routr setup --yes --use codex=normal` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
-| split launches between normal metered accounts with room, or stop | `routr setup --yes --share claude=3 --share codex=1` / `routr setup --yes --share claude=off` |
+| split launches between normal metered accounts with room | `routr setup --yes --share claude=3 --share codex=1` |
+| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: every weight off, since an account without one counts as 1 while another still has one |
 | get early builds (beta and release candidates), or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash` (a single choice also works); then the user stores its key with `routr key set <provider>` in their own terminal. Ollama needs none, but its model must be pulled: setup's note says when it is not, and the pull is the user's to agree to |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off`: only when the user says so |
