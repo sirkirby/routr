@@ -15,7 +15,8 @@ _Avoid_: main agent
 **Worker**:
 One harness session doing one piece of the lead's work under the name launch gave it, until `routr cleanup` finishes
 it. Launch usually starts it; in a pane it can instead take over an idle agent already there.
-_Avoid_: agent, subagent (a subagent is what a worker spawns inside its own harness)
+_Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside its own harness: it runs on that
+session's subscription and has no ledger row)
 
 **Harness**:
 A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Cursor, Antigravity or Kiro.

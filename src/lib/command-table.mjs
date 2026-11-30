@@ -50,7 +50,7 @@ export const COMMANDS = {
   subagent: {
     name: "subagent",
     contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning"] },
-    description: "a worker, or an agent outside herdr, is about to spawn a subagent → what the work demands (an orchestrator, in herdr or not, uses dispatch); unavailable names missing readings, with a no-reading headline on fallback",
+    description: "a worker, a lead or any agent is about to spawn a subagent of its own harness → what the work demands (work handed to another account goes through dispatch); unavailable names missing readings, with a no-reading headline on fallback",
     args: [
       { name: '"<brief>"', description: "task brief, word for word what the worker will get (or pipe it on stdin or pass --task-file); unknown flag-led input without a stdin brief is refused; quote a multi-word inline brief containing flags", required: true },
     ],

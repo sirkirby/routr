@@ -34,22 +34,25 @@ there is none, ask for it and stop.
 ## For the rest of this session
 
 - Every handoff is a routr worker: `routr dispatch` on its brief, then `routr launch --advice <that worker’s saved advice>`.
-  Research, exploration and reviews are handoffs too, read-only ones included. Do not skip routr for work that looks small: its `worker` field
+  Research, exploration and reviews can be handoffs too, read-only ones included. Do not skip routr for work that looks small: its `worker` field
   says when to do it yourself.
-- Never hand work to your harness's own subagents (Claude Code's Agent tool, Codex's or Cursor's subagents): they all
-  run on your subscription, out of the user's sight, with no ledger row. Never run `routr subagent`, in herdr or not:
-  it is for workers sizing theirs.
+- Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Cursor's subagents) are yours to use
+  inside a piece you keep. They run on your subscription with no ledger row, and one whose spawn names no model can run on yours:
+  size each first with `routr subagent "<its brief>"` and set its model and effort on the spawn (the routr skill's
+  `references/worker.md`, "Before you spawn a subagent"). Work for another account, and a review that must be
+  independent of you, is a routr worker.
 - If the plan leaves a decision that is the user's, ask before launching (routr's `worker` field flags this too).
   Otherwise proceed.
 - Every worker starts with `routr launch --worktree <branch>` (`--base <ref>` to start it from another branch or
   commit) and ends with `routr cleanup`, the command in its launch result’s `next`, in herdr or not. Do not make, close
   or remove a worker's worktree or pane with herdr or git yourself: closing its pane leaves its worktree behind.
-- Planning is work too: hand out its research and reviews, even when you will wait for the result, and do one
-  yourself only when routr's `worker` field says `do it yourself`. Keep for yourself what cannot be handed out:
+- Planning is work too: its research and reviews can be handed out, even when you will wait for the result. Size a
+  piece by what one worker can carry, and split only where the parts are independent. Keep for yourself what cannot be handed out:
   turning findings into the plan, the decisions that are the user's, checking each result, and integrating it.
 - Brief a fix by the rule it must keep everywhere, not the symptom you saw, and name the existing code the work must
   call rather than copy. Size each review round to what it found: decisions to the user, behaviour changes back to
-  the builder, trivial fixes checked by you.
+  the builder, trivial fixes checked by you. One send-back per review; when a second round finds the same kind of
+  problem in the same place, stop and rethink the design or the brief before a third.
 - One line to the user per launch and one per result, as the orchestrator guide says.
 - Follow every result’s `next`. After verification, fill launch’s record template, including `--cause`, and add
   `--note` and `--report`, and `--cause-detail <tag>` when there was extra work.

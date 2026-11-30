@@ -1,6 +1,6 @@
 ---
 name: routr
-description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Cursor, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when your launch prompt says you are a routr worker; before a routr worker, or an agent outside herdr, spawns a subagent; or when asked to set up, configure, or check routr.
+description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Cursor, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when your launch prompt says you are a routr worker; before a routr worker, a lead, or an agent outside herdr spawns a subagent of its own harness; or when asked to set up, configure, or check routr.
 metadata:
   version: "0.0.0-dev"
 ---
@@ -43,16 +43,17 @@ and judge that part yourself.
 - Your launch prompt says you are a **routr worker** → read `references/worker.md`; it covers sizing your subagents.
   You judge each spawn; the lead judges your worker assignment and your reported `SUBAGENTS` decisions. No test shows
   that smaller subagents keep quality.
-- You are **outside herdr**, with no routr worker launch prompt, and about to spawn a subagent for a piece of your
-  own work → read only "Before you spawn a subagent" in `references/worker.md`: the rest is for routr workers. Handing
-  work out, outside herdr too, is the orchestrator's job (next).
+- You have no routr worker launch prompt and are **about to spawn a subagent of your own harness** for a piece of
+  your own work, as a lead or as any agent → read only "Before you spawn a subagent" in `references/worker.md`: the
+  rest is for routr workers. Handing work to another account is the orchestrator's job (next).
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md` before you launch anything. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
   Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
-  Never spawn your harness’s own subagents and never run `routr subagent` (it is the workers' command), in herdr or
-  not. Every piece you hand out, research and reviews included, is a routr worker (a pane worker in herdr, a terminal worker in the Herdr app, a headless
-  one elsewhere). Every worker starts with `routr launch` (`--worktree <branch>`, and `--base <ref>` to start from another
+  A piece you hand out is a routr worker (a pane worker in herdr, a terminal worker in the Herdr app, a headless
+  one elsewhere). Your harness's own subagents and teams stay yours to use inside a piece you keep: size each one
+  first (the bullet above), since one whose spawn names no model can run on yours, and that is focused work on the model you plan with
+  (`references/deciding.md` has which to use when). Every worker starts with `routr launch` (`--worktree <branch>`, and `--base <ref>` to start from another
   branch or commit) and ends with `routr cleanup`, the command in its launch result’s `next`. Never close a worker's pane to
   finish it: that leaves its worktree behind.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
@@ -76,21 +77,24 @@ reach it: after a harness shortens a long session it may put back only this file
 does; other harnesses were not checked), and a reference you read earlier may be gone.
 
 1. **Decide whether to launch at all** (`references/deciding.md`). `routr dispatch` answers this first, in its
-   `worker` field. Research, exploration and reviews are handed out like any other piece.
+   `worker` field. Size a piece by what one worker can carry, and split only where the parts are independent.
+   Research, exploration and reviews can be handed out like any other piece.
 2. **Ask for the facts, then decide** (`references/deciding.md`). Write the task to a file first
    (`references/task.md` says what it holds), then `routr dispatch --task-file <the task file you will launch with>`,
    word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and ask again.
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
-   a short reason for each.
+   a short reason for each, and the `ROUTR:` line, also when the level is the advised one.
 3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). In a git repository, every
    worker gets its own worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in
    `--rules-file`; `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the
    JSON launch prints and follow its `next`. `needs_input` is yours to decide.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
    timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
-   run your own check. Work that falls short goes back to the same worker with the specific points when its approach
-   is sound. When the approach is wrong, corrections repeat or the worker thrashes, correct missing context or
-   changed requirements first, then use the evidence to change model, effort or harness.
+   run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker, all of
+   a review's points in one message, when its approach is sound. When the approach is wrong, corrections repeat or
+   the worker thrashes, correct missing context or changed requirements first, then use the evidence to change
+   model, effort or harness. When a second round finds the same kind of problem in the same place, do not send a
+   third: the design or the brief is what is wrong.
 5. **Record** (`references/recording.md`). For each worker whose launch gave a record entry in its `next`, follow
    it, with `--level` and `--cause` on every record. With no advice for a worker, record nothing.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
@@ -142,8 +146,9 @@ verification, recovery and recording.
 
 This is working guidance, not a measured guarantee of better quality or efficiency.
 
-When you choose a different level, also say so where the user will see it:
+At every launch, say the level where the user will see it, also when you took the advised one:
 
     ROUTR: <advised> → <chosen> because <reason>
 
-Record the chosen level explicitly so the original assessment and your decision remain distinguishable.
+When the line is printed only on a change, a missing line can mean no change or a skipped line. Record
+the chosen level explicitly so the original assessment and your decision remain distinguishable.

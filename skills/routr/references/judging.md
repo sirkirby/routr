@@ -23,12 +23,24 @@ result against the project's own standards, not just the brief.
   report that names no verification, skips part of the brief, admits gaps, reads as a symptom patch, or strays out
   of scope. It never accepts work.
 - Then run YOUR check: the diff exists and is in the right directory, the project's tests pass when you run them,
-  the change follows the patterns around it. Never trust an exit code, a "success" status, or the report alone.
+  the change follows the patterns around it. Never trust an exit code, a "success" status, or the report alone: a
+  `VERDICT` line, a worker's or a reviewer's, is a claim. Check the branch, the commits and the tests before you
+  tell the user where the work stands.
 - **Falls short → send it back to the same worker** with the specific points; it has the context, so this is the
   context-preserving fix when the approach is sound. If the approach is wrong, corrections repeat, or the worker
   thrashes, use the evidence to change model, effort or harness and attach the relevant report. Correct missing
   context or changed requirements before blaming execution. You may change the execution within the user's account
   boundaries without asking for each adjustment; reassess the work level only when the work warrants it.
+- **One send-back for one review.** Put every finding of a review in one message. Where several findings have one
+  cause, state the rule they share and where else it applies, not each instance: a worker sent instances fixes
+  instances, and the next round finds the next one (seen in the rounds of 2026-10-24 below; not measured).
+- **Stop at the second round that finds the same kind of problem in the same place.** A third round on the same
+  mechanism refines something that is already wrong. Step back instead: take the mechanism out or make it smaller,
+  or rewrite the brief with the rule it missed; make that change, then get one fresh independent review of it. A
+  third round is for a different reason, which you write in the send-back. In one orchestration session whose 64
+  review findings were each judged by cause, 20 of the 22 found in a second or third round came from design that
+  was added or widened to answer an earlier finding (`docs/evidence.md`, "Workers and leads": one project, one
+  person's judgement, not measured by routr).
 - **Same worker or a fresh one.** As a rule of thumb, related work goes back to the same worker, which already has the
   context. Unrelated work goes to a fresh worker, even when one is idle: every turn pays for everything a worker already
   carries.

@@ -10,14 +10,31 @@ yourself when the work is one or two small edits, settle it with the user when t
 split it when the pieces are independent (then ask routr once per piece), and otherwise hand it out when it can run
 while you do something else or your own subscription is close to its reserve.
 
-Planning is work too. Research, exploration and reviews are handed out like any other piece, read-only ones included,
-even when you will wait for the result: ask `routr dispatch` about each, and do one yourself only when its `worker`
-field says `do it yourself`. What stays with you is what cannot be handed out: turning findings into the plan, the
-decisions that are the user's, checking each result, and integrating it.
-Whatever you hand out goes to a routr worker through `routr dispatch` and `routr launch`, never to your harness's own
-subagents (Claude Code's Agent tool, Codex's or Cursor's subagents). Those all run on your subscription, out of the
-user's sight, with no ledger row, and spreading the work across the user's subscriptions is what routr is for.
-`routr subagent` is the workers' command.
+Planning is work too. Research, exploration and reviews can be handed out like any other piece, read-only ones
+included, even when you will wait for the result: ask `routr dispatch` about each. What stays with you is what cannot
+be handed out: turning findings into the plan, the decisions that are the user's, checking each result, and
+integrating it.
+
+**A routr worker, or your harness's own subagents.** Both are yours to use; they are for different things.
+
+- A **routr worker** (`routr dispatch`, then `routr launch`) is for a piece that should run somewhere else: on another
+  account or another vendor's model, as a review that must not share your reading of the work, beside you while you
+  do something else, or when your own subscription is close to its reserve. It gets a ledger row when you record
+  it.
+- Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for
+  parts of a piece you keep: a search, a lookup, a check run in parallel. They run on your subscription, inside
+  your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn a subagent" in
+  `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets your harness's default for
+  subagents, or with none set, your own model, and focused work on the model you plan with is the waste routr
+  exists to catch.
+
+routr does not stop either. Which split costs less for the same result is not measured.
+
+**Size a piece by what one worker can carry, and be ambitious.** A whole feature or a whole change to one subsystem
+is one piece. Split only where the parts are independent and can run at the same time, or where one must land and be
+seen working before the next can be designed. Every extra piece starts a new context, loses detail in the handoff and
+pays this whole loop again: brief, launch, review, send-back, merge. Follow-on work in the same area goes to the
+worker that did the first part (`judging.md`). This is one maintainer's practice on one project, not a measurement.
 
 ## 2. Ask for the facts, then decide
 
@@ -66,7 +83,8 @@ Ask about each worker's exact brief before launch. If selection is delayed or in
 refresh with `routr usage --level <chosen>` again. A changed brief needs new dispatch advice.
 
 Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
-If the level changed, include the `ROUTR:` line from the skill. Name model and effort explicitly in the launch.
+Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
+effort explicitly in the launch.
 
 Usage is read by routr itself for every subscription; you pass nothing. Cursor's and Kiro's come from a reading routr
 refreshes in the background about once per working session, and at once after an update when the last try got no
