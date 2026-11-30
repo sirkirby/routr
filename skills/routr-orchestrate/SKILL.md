@@ -37,15 +37,15 @@ there is none, ask for it and stop.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
   advises when to do it yourself.
 - Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Cursor's subagents) are the other
-  route, for a part of a piece you keep. Step 1 of the routr skill's `references/deciding.md` says which route is
-  for what; size each subagent before you spawn it, as "Before you spawn a subagent" in its `references/worker.md` says.
+  route. "First, which of two routes" in the routr skill's `references/deciding.md` says which is for what; size
+  each subagent before you spawn it, as "Before you spawn a subagent" in its `references/worker.md` says.
 - If the plan leaves a decision that is the user's, ask before launching (routr's `worker` field flags this too).
   Otherwise proceed.
 - Every worker starts with `routr launch` (in a git repository with `--worktree <branch>`, and `--base <ref>` to start it from another branch or
   commit) and ends with `routr cleanup`, the command in its launch result’s `next`, in herdr or not. Do not make, close
   or remove a worker's worktree or pane with herdr or git yourself: closing its pane leaves its worktree behind.
 - Planning is work too: its research and reviews can be handed out, even when you will wait for the result. How
-  large a piece is, and when to split one, is in step 1 of `references/deciding.md`. Keep for yourself what cannot be handed out:
+  large a piece is, and when to split one: "Size a piece by what one worker can carry, and be ambitious" in `references/deciding.md`. Keep for yourself what cannot be handed out:
   turning findings into the plan, the decisions that are the user's, checking each result, and integrating it.
 - Brief a fix by the rule it must keep everywhere, not the symptom you saw, and name the existing code the work must
   call rather than copy. Size each review round to what it found: decisions to the user, behaviour changes back to

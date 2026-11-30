@@ -51,8 +51,8 @@ and judge that part yourself.
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
   Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
   A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
-  harness's own subagents and teams are the other route, for a part of a piece you keep: step 1 of
-  `references/deciding.md` says which route is for what, and each subagent is sized first (the bullet above).
+  harness's own subagents and teams are the other route: "First, which of two routes" in
+  `references/deciding.md` says which is for what, and each subagent is sized first (the bullet above).
   Every worker starts with `routr launch` (in a git repository with `--worktree <branch>`, and `--base <ref>` to start from another
   branch or commit) and ends with `routr cleanup`, the command in its launch result’s `next`. Never close a worker's pane to
   finish it: that leaves its worktree behind.
@@ -73,21 +73,22 @@ Anywhere else, `routr launch` starts Claude Code, Codex, Cursor, Antigravity and
 them with `routr wait`: read `references/headless.md`. Everything else applies as written.
 
 Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
-reach it: after a harness shortens a long session it may put back only this file (Claude Code documents that it
+reach it or pick a step up part-way: after a harness shortens a long session it may put back only this file (Claude Code documents that it
 does; other harnesses were not checked), and a reference you read earlier may be gone.
 
-1. **Decide whether to launch at all** (`references/deciding.md`). It opens with two rules to read there, not here:
-   which of two routes a piece takes (a routr worker, or your harness's own subagents for a part of a piece you
-   keep), and how large a piece is. The rest of this loop is for a piece that goes to a routr worker. For such a
-   piece `routr dispatch` advises first, in its `worker` field. Research, exploration and reviews can go to a
-   worker like any other piece.
+1. **Decide whether to launch at all** (`references/deciding.md`). It opens with two rules to read there, not
+   here: "First, which of two routes" (a routr worker, or your harness's own subagents) and "Size a piece by what
+   one worker can carry, and be ambitious". The rest of this loop is for a piece that goes to a routr worker. For
+   such a piece `routr dispatch` advises first, in its `worker` field. Research, exploration and reviews can go to
+   a worker like any other piece.
 2. **Ask for the facts, then decide** (`references/deciding.md`). Write the task to a file first
    (`references/task.md` says what it holds), then `routr dispatch --task-file <the task file you will launch with>`,
    word for word, and save its stdout. If `states_check` or `standalone` reads `no`, fix the brief and ask again.
-   `references/task.md` has three rules for the brief to check it against each time: scope as a rule, how a fix
-   brief says its cause is known, and the finding a fix brief closes.
+   Check the brief each time against three rules in `references/task.md`: "Say what the worker may touch as a rule,
+   not as a list of files", "A fix brief says how its cause is known" and "A fix brief quotes the finding it
+   closes".
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
-   a short reason for each, and the `ROUTR:` line, also when the level is the advised one.
+   a short reason for each, and the `ROUTR:` line ("Deciding" below).
 3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). In a git repository, every
    worker gets its own worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in
    `--rules-file`; `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the
@@ -98,8 +99,7 @@ does; other harnesses were not checked), and a reference you read earlier may be
    the specific points when its approach is sound. When the approach is wrong, corrections repeat or the worker
    thrashes, correct missing context or changed requirements first, then use the evidence to change model, effort
    or harness. Before any send-back, read two rules in `references/judging.md` again: "One send-back for one
-   review", and "Stop at the second round that finds the same kind of problem in the same place", which says what
-   to do in place of a third round.
+   review" and "Stop at the second round that finds the same kind of problem in the same place".
 5. **Record** (`references/recording.md`). For each worker whose launch gave a record entry in its `next`, follow
    it, with `--level` and `--cause` on every record. With no advice for a worker, record nothing.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing

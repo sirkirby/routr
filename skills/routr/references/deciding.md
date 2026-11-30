@@ -7,26 +7,23 @@ Read this when you are about to hand out a piece of work, each time. The loop is
 **First, which of two routes.** Both are yours to use; they are for different things.
 
 - A **routr worker** (`routr dispatch`, then `routr launch`) is for a whole piece that should run somewhere else: on
-  another account or another vendor's model, or as a review that must not share your reading of the work. A piece
-  can also go to one because it can run while you do something else, or because your own subscription is close to
-  its reserve. It gets a ledger row when you record it.
+  another account or another vendor's model. A piece can also go to one because it can run while you do something
+  else, or because your own subscription is close to its reserve. It gets a ledger row when you record it.
 - Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for a
   part of a piece you keep that can run while you work on the rest: a search, a lookup, a check. They run on your
   subscription, inside your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn
-  a subagent" in `worker.md`, with `routr subagent "<its brief>"`; it also says to spawn only for work that can run
-  in parallel): a spawn that names no model gets your harness's default for subagents, or with none set, your own
+  a subagent" in `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets your harness's default for subagents, or with none set, your own
   model, and focused work on the model you plan with is the waste routr exists to catch.
 
-A review that has to be independent of you is a routr worker whatever its size: `do it yourself` in dispatch's
-`worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
+A review that must not share your reading of the work is a routr worker too, whatever its size: `do it yourself` in
+dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
 
 routr does not stop either route. Which costs less for the same result is not measured. Everything from here to the
 end of the loop (dispatch, the task file, launch, the record) is about a piece that may go to a routr worker.
 
 Launching a worker is not free: it pays a fixed context cost to start. The one comparison measured was of a lead
-working alone against the same lead handing parts to its own subagents, on one task: delegating work that did not
-split cleanly roughly doubled usage with no gain in quality (`docs/evidence.md`); nothing comparable is measured for
-routr workers. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
+working alone against the same lead handing parts to its own subagents, on one task: there, delegating roughly
+doubled usage with no gain in quality (`docs/evidence.md`); nothing comparable is measured for routr workers. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
 when it reads the work as one or two small edits, `settle it with the user first` when the brief leaves them a
 decision, `split it across workers` when it reads the pieces as independent (apply the size rule below, then ask
 routr once per piece), and otherwise `worth a worker`, when it can run while you do something else or your own
@@ -41,8 +38,8 @@ checking each result, and integrating it.
 one subsystem, is one piece when one worker can carry it. Split only where the parts are independent and can run at
 the same time, or where one must land and be seen working before the next can be designed. Every extra piece starts
 a new context, loses detail in the handoff and pays this whole loop again: brief, launch, review, send-back, merge.
-As a rule of thumb, follow-on work in the same area goes to the worker that did the first part (`judging.md`, "Same
-worker or a fresh one", has when it does not). This is one maintainer's practice on one project, not a measurement.
+As a rule of thumb, follow-on work in the same area goes to the worker that did the first part (`judging.md` has
+when it does not). This is one maintainer's practice on one project, not a measurement.
 
 ## 2. Ask for the facts, then decide
 
