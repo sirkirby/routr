@@ -22,7 +22,7 @@ there is none, ask for it and stop.
 1. Load the routr skill: through your skill tool if you have one (`routr`), otherwise read
    `~/.agents/skills/routr/SKILL.md` (Windows: `%USERPROFILE%\.agents\skills\routr\SKILL.md`). Follow "The
    orchestrator's loop" in it for the rest of this session: at each step, read the reference that step names, each
-   time you reach it. Read a harness's entry in its `references/harnesses.md` before you launch a worker on it. If that `SKILL.md` has no section
+   time you reach it. Read its `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. If that `SKILL.md` has no section
    called "The orchestrator's loop", it is not the routr skill this command came with (an older one routr left in
    place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor`,
    tell the user what it says about the routr skill, and stop here until it is fixed.
