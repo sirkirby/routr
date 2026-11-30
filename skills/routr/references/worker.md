@@ -12,15 +12,13 @@ and never touch another branch or the main checkout.
 
 ## Before you spawn a subagent
 
-Subagents are where usage leaks: the easy default is a subagent as strong as you, and most subagent work does not
-need it. Spawn subagents only for work that can run in parallel; on the one audit measured, doing the same work yourself
-cost about half.
-
-Before each subagent, ask routr about the brief you are about to give it:
+A subagent whose spawn names no model gets your harness's default for subagents, or with none set, your own model.
+routr sizes the work so you can choose. Before each subagent, ask it about the brief you are about to give it:
 
     routr subagent "<the brief you are about to give it>"
 
-If its `worker` field says `do it yourself`, do not spawn one. If it says `settle it with the user first`, the brief
+Its `worker` field is a suggestion: `do it yourself` reads the work as one or two small edits or one command, and
+you decide. If it says `settle it with the user first`, the brief
 you wrote leaves open a decision that is the user's: do not pass that decision to a subagent. Settle it with the
 user first when you can reach them. A routr worker cannot, and does not make that decision itself: it does the parts that do
 not need it and reports `VERDICT: partial`, or `blocked` when nothing can be done without it, naming the decision. Otherwise decide how much intelligence and reasoning

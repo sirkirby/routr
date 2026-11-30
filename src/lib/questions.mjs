@@ -35,8 +35,8 @@ export const FACTS = {
     instructions: "Does the task in `task.brief` involve race conditions, concurrency, distributed consistency, or the integrity of stored data?" },
   hard_to_reverse: { about: "work", say: ["expensive to undo once shipped", "cheap to undo"],
     instructions: "Would the result of the task in `task.brief` be expensive or risky to undo once shipped, such as a data migration, a public contract, or an architectural commitment?" },
-  // Is it worth a worker at all? (P30) Starting a worker has a fixed cost, and delegation that does not split roughly
-  // doubles usage for no gain, so the first decision is whether to hand the work out.
+  // Is it worth a worker at all? (P30) Starting a worker has a fixed cost, so the first decision is whether to hand the
+  // work out.
   tiny: { about: "launch", say: ["one or two small edits or a single command", "more than a couple of small edits"],
     instructions: "Could all of the work in `task.brief` be completed with one or two small edits or a single command?" },
   separable: { about: "launch", say: ["several pieces that do not depend on each other", "one connected piece of work"],

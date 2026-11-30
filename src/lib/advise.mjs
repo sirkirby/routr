@@ -15,7 +15,7 @@ const SUBAGENT_WHY = {
   "settle it with the user first": "the brief leaves a decision to the user; settle it before you delegate",
   "do it yourself": "it is one or two small edits or one command; a subagent adds start-up overhead",
   "split it across workers": "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece",
-  "worth a worker": "when it can run beside your own work; it runs on your own subscription, and on the one audit measured doing the same work yourself cost about half",
+  "worth a worker": "when it can run beside your own work; it runs on your own subscription",
 };
 export const forSubagent = (advice) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
 
@@ -66,9 +66,9 @@ export function advise(a, c, profile = decisionTarget(null, {}).profile) {
   // Worth a worker? A suggestion from three literal facts; the agent knows what else is running and may overrule it.
   const is = (k) => facts[k]?.reading === "yes";
   const worker = is("needs_user") ? { suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; a worker cannot ask them" }
-    : is("tiny") ? { suggestion: "do it yourself", why: "it is one or two small edits; starting a worker costs more than the work" }
+    : is("tiny") ? { suggestion: "do it yourself", why: "it is one or two small edits or one command; a worker adds start-up overhead" }
     : is("separable") ? { suggestion: "split it across workers", why: "the pieces do not depend on each other, so they can run side by side; ask routr again per piece" }
-    : { suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve; otherwise doing it yourself costs about half" };
+    : { suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" };
   // No brief is being sent when the work stays with the agent, so its gaps are not worth a note.
   const sending = worker.suggestion === "worth a worker" || worker.suggestion === "split it across workers";
   return { level, sure, ...(between ? { between } : {}), work_type: a.work_type.choice, high_risk: risky, worker, facts, notes, next: [...(sending ? briefSteps : []), ...next] };
