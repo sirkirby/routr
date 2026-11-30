@@ -6,7 +6,7 @@ launching is `launch.md`.
 Workers run without a human, so their permissions must cover the scope of the task, and the task must stay inside
 that scope. They also run on the user's machine, in front of the user: do not brief an experiment that pops system
 dialogs (running a quarantined binary, touching the keychain, asking for a system permission) without telling the
-user first. One such brief put a run of "Move to Trash" dialogs on the user's screen. When the work's correct behaviour is to write outside its folder (a script that writes to the home
+user first. When the work's correct behaviour is to write outside its folder (a script that writes to the home
 directory, say), tell the worker to verify under a temporary `HOME` inside its worktree.
 
 **Write the task.** Every launch prompt has four parts. `routr launch --task-file` supplies the first and the
@@ -49,6 +49,6 @@ Parts 2 and 3 are the work, and they go in `--task-file`: it is what you ask rou
 worker operates go in `--rules-file`, and launch adds them after the task: for a worker that writes, that it commits
 on its own branch and never pushes; for a reviewer, that it changes nothing, which commands it may run, and how to
 set out its findings.
-4. The closing line. Without it a worker on a small task ended with a sentence instead of the report.
+4. The closing line, which is what makes a worker end with the report.
 
        Finish with the report block from the worker guide, starting with the line `VERDICT: done | partial | blocked`.

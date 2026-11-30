@@ -12,8 +12,8 @@ and never touch another branch or the main checkout.
 
 ## Before you spawn a subagent
 
-A subagent whose spawn names no model gets your harness's default for subagents, or with none set, your own model.
-routr sizes the work so you can choose. Before each subagent, ask it about the brief you are about to give it:
+A subagent whose spawn names no model gets what your harness chooses for it, which is often your own model. routr
+sizes the work so you can choose. Before each subagent, ask it about the brief you are about to give it:
 
     routr subagent "<the brief you are about to give it>"
 
@@ -45,8 +45,8 @@ is your harness's to choose. What each harness takes:
 A skill that starts its own subagents (Claude Code's `/code-review`) names no model, so they follow the same rule:
 weigh that before you run one.
 
-On Cursor, another vendor's model inside Cursor draws on a separate, smaller usage pool than Cursor's own models:
-weigh that when you choose one for a subagent.
+On Cursor, another vendor's model draws on a separate usage pool from Cursor's own models: weigh that when you
+choose one for a subagent.
 
 ## Before you report
 
