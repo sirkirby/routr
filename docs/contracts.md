@@ -296,8 +296,8 @@ every other command. Every command that reads the config now reports its config 
 command; a second field of standing instructions competes with it, and as a fixed paragraph repeated on every call it
 reads as boilerplate. The incident it guards against (seen 2026-10-14: an orchestrator read `worth a worker` as leave
 to spawn its own subagents) is answered as well by a `next` step in the same answer, so the text stays in the output.
-`subagent`'s steps: choose the subagent's model and effort yourself, never stronger than yourself and not your own by
-default, and report `ROUTR: <advised> → <chosen> because <reason>` when the level differs; the advice sizes a
+`subagent`'s steps: choose the subagent's model and effort yourself and set each on the spawn where the harness takes
+one (until 0.18.2 this step also said "never stronger than yourself and not your own model by default"), and report `ROUTR: <advised> → <chosen> because <reason>` when the level differs; the advice sizes a
 subagent of the asker's own harness, and work for another account or an independent review goes out with `dispatch`
 and `launch --advice` (until 0.18.2 this step said an orchestrator never runs `subagent` or spawns its own
 subagents; a lead may now do both inside a piece it keeps). `dispatch`'s steps: settle the level (refresh with

@@ -12,8 +12,8 @@ and never touch another branch or the main checkout.
 
 ## Before you spawn a subagent
 
-A subagent whose spawn names no model gets your harness's default for subagents, or with none set, your own model.
-routr sizes the work so you can choose. Before each subagent, ask it about the brief you are about to give it:
+A subagent whose spawn names no model gets what your harness chooses for it, which is often your own model. routr
+sizes the work so you can choose. Before each subagent, ask it about the brief you are about to give it:
 
     routr subagent "<the brief you are about to give it>"
 
@@ -23,37 +23,36 @@ you wrote leaves open a decision that is the user's: do not pass that decision t
 user first when you can reach them. A routr worker cannot, and does not make that decision itself: it does the parts that do
 not need it and reports `VERDICT: partial`, or `blocked` when nothing can be done without it, naming the decision. Otherwise decide how much intelligence and reasoning
 that piece of work needs, from the facts routr returns and what you know of the code, and choose the model and
-effort that match: never one stronger than yourself, and never your own model by default. Ask once per subagent,
-because different subtasks need different levels. If `sure` is false, or you disagree with the advice, decide
-yourself and say so as `ROUTR: <advised> → <chosen> because <reason>` (a routr worker puts it in its report, below).
-Apply the model and effort guidance under "Deciding" in `SKILL.md` within these subagent boundaries, with a separate
-reason for model and effort. If you are a routr worker and the work needs execution beyond those boundaries, report
-the evidence to the orchestrator so it can change the assignment.
+effort that match. The usual pattern is a smaller model in a narrow lane: the smallest model and effort you trust
+with that piece. Your own model, or a stronger one, is sometimes right; make it a choice, not what happens because
+the spawn named none. Ask once per subagent, because different subtasks need different levels. If `sure` is false, or you disagree
+with the advice, decide yourself and say so as `ROUTR: <advised> → <chosen> because <reason>` (a routr worker puts it
+in its report, below). Apply the model and effort guidance under "Deciding" in `SKILL.md`, with a separate reason for
+model and effort. If you are a routr worker and the task needs more than you were launched with, say so in your
+report, with the evidence, so the orchestrator can change the assignment.
 
-Set the model and effort on the spawn itself: left unset, a subagent gets the default your harness has been given for
-subagents, or if it has none, your model. Set both on the spawn: that beat a differing fallback on Claude Code and
-Codex, measured once each; one setting alone was not measured. What each harness takes (measured 2026-11-02 except where marked):
+Set the model and the effort on the spawn itself, each where your harness's spawn takes one; what you leave unset
+is your harness's to choose. What each harness takes:
 
 | Harness | Model | Effort |
 |---|---|---|
-| Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool; a fork takes none (its docs, not measured) |
+| Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool |
 | Codex | `model` on `spawn_agent` | `reasoning_effort` on `spawn_agent` |
-| Cursor | `model` on the Task tool, one of the ids that tool lists | Part of the id; a bracket option such as `[fast=false]` is refused there |
-| Antigravity | `Model` on `invoke_subagent`; a `model` line in the agent's file wins, even `inherit` | None found |
-| Kiro | `model` on a `subagent` stage: accepted, but which model ran was not confirmed | None found |
+| Cursor | `model` on the Task tool: an id that tool lists, as it lists it | part of the id |
+| Antigravity | `Model` on `invoke_subagent`; when the agent's own file has a `model` line, set it there | no separate field |
+| Kiro | `model` on a `subagent` stage; Kiro decides what runs | no separate field |
 
 A skill that starts its own subagents (Claude Code's `/code-review`) names no model, so they follow the same rule:
 weigh that before you run one.
 
-On Cursor, give subagents Cursor's own models only (Grok, Composer). Other vendors' models inside Cursor draw on a
-separate, smaller usage pool.
+On Cursor, another vendor's model draws on a separate usage pool from Cursor's own models: weigh that when you
+choose one for a subagent.
 
 ## Before you report
 
 If you changed code, check it once more with one question: find a correct input this change rejects, or a wrong input it
 accepts. Fix what you find. Where the brief names existing code to call, make sure the change calls it and does not
-restate it. A subagent for this check is sized like any other: ask `routr subagent` first. Whether this check
-lowers rework is not measured.
+restate it. A subagent for this check is sized like any other: ask `routr subagent` first.
 
 ## Your report
 
