@@ -51,7 +51,12 @@ page and its tests in the same PR.
 - Telemetry and OpenTelemetry export are OFF unless the person turns each on; an agent never turns either on
   unasked. A new sent field changes `docs/telemetry.md` for telemetry or `docs/opentelemetry.md` for OpenTelemetry
   export in the same PR. They have separate settings, state and delivery.
-- Claims in `README.md`, the guides, and `docs/evidence.md` are either measured or say they are not.
+- Claims in `README.md`, `docs/evidence.md` and `docs/harnesses.md` are either measured or say they are not. The
+  guides make none: they say what to do, with a reason that will stay true. A measurement, with its date, version and
+  method, is a record for those two pages, never an instruction: what one run showed goes stale as harnesses change.
+- The skill is self-contained. What an agent needs in order to act ships in it, in files short enough for every
+  harness to read whole, and it sends an agent nowhere outside itself. routr sizes the work and suggests; it does not
+  stand in the way of what a harness is built to do.
 
 ## Design
 

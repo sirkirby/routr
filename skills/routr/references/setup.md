@@ -37,7 +37,7 @@ installed since) and leaves the rest alone.
 ## 2. Decision models
 
 The first answering model in an ordered list reads each brief and report. Ask for a first choice and optional backup, and say what each needs and how it did on
-routr's tests (`docs/evidence.md`, "Decision models"):
+routr's tests:
 
 - **TypeSafe's Jev** (the default): gets the most levels right on the 36 real tasks in routr's tests (28), and 81 to 83
   of all 104. Needs a
@@ -46,7 +46,7 @@ routr's tests (`docs/evidence.md`, "Decision models"):
 - **Cloudflare's Clef on Workers AI** (`cloudflare`): for someone who already has a Cloudflare account, or whose
   organisation does. 72 of 104 levels right, more often too high than too low. Needs a Cloudflare API token with
   Workers AI Read, the only permission routr needs (https://dash.cloudflare.com/profile/api-tokens), and their account ID. What Workers
-  AI's free allowance covers is in `docs/evidence.md`. `cloudflare:clef-flash`, a smaller model, reads levels too low more often.
+  AI's free allowance covers is theirs to check on Cloudflare's pricing page. `cloudflare:clef-flash`, a smaller model, reads levels too low more often.
 - **OpenAI's GPT-6 Luna** (`openai`): metered on their OpenAI account. 85 of 104 levels right, but more of them too
   low than Jev, fewer right on the real tasks (26 of 36), and more often wrong that a brief is self-contained. On a few
   briefs it refuses a question every time: routr then asks the next model, or uses the fallback level, so give it a

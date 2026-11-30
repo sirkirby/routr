@@ -43,9 +43,8 @@ keeps its own shell's environment, so the worker would run on another account.
 - `--subagent-model` and `--subagent-effort` are opt-in fallbacks for subagents whose spawn names no model or effort,
   such as those a skill starts. The worker judges each spawn using `routr subagent` and its knowledge of the code;
   the lead judges the worker's model, effort and account, then whether its `SUBAGENTS` lines were sound. Leave these
-  flags off unless you have a reason for this worker. No test shows that smaller subagents keep quality.
-  The flags are independent; omitting either supplies no setting for it. Setting both on the spawn beat a differing
-  fallback on Claude Code and Codex, measured once each; one setting alone was not measured. Claude Code takes
+  flags off unless you have a reason for this worker.
+  The flags are independent; omitting either supplies no setting for it. Claude Code takes
   environment variables: a new pane gets them through its split, a headless process
   through its environment. An existing `--pane` gets none, with a warning; on a retry it keeps what the original
   split supplied. Codex takes TOML string config overrides on a new process, including in an existing shell. An

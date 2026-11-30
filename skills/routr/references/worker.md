@@ -23,20 +23,19 @@ you wrote leaves open a decision that is the user's: do not pass that decision t
 user first when you can reach them. A routr worker cannot, and does not make that decision itself: it does the parts that do
 not need it and reports `VERDICT: partial`, or `blocked` when nothing can be done without it, naming the decision. Otherwise decide how much intelligence and reasoning
 that piece of work needs, from the facts routr returns and what you know of the code, and choose the model and
-effort that match: never one stronger than yourself, and never your own model by default. Ask once per subagent,
-because different subtasks need different levels. If `sure` is false, or you disagree with the advice, decide
-yourself and say so as `ROUTR: <advised> → <chosen> because <reason>` (a routr worker puts it in its report, below).
-Apply the model and effort guidance under "Deciding" in `SKILL.md` within these subagent boundaries, with a separate
-reason for model and effort. If you are a routr worker and the work needs execution beyond those boundaries, report
-the evidence to the orchestrator so it can change the assignment.
+effort that match. The pattern routr is for is a smaller model in a narrow lane: give a subagent the smallest model
+and effort you trust with that piece. Your own model is sometimes right; make it a choice, not what happens because
+the spawn named none. Ask once per subagent, because different subtasks need different levels. If `sure` is false, or you disagree
+with the advice, decide yourself and say so as `ROUTR: <advised> → <chosen> because <reason>` (a routr worker puts it
+in its report, below). Apply the model and effort guidance under "Deciding" in `SKILL.md`, with a separate reason for
+model and effort. If you are a routr worker and the task needs more than you were launched with, say so in your
+report, with the evidence, so the orchestrator can change the assignment.
 
-Set the model and effort on the spawn itself: left unset, a subagent gets the default your harness has been given for
-subagents, or if it has none, your model. Set both on the spawn: that beat a differing fallback on Claude Code and
-Codex, measured once each; one setting alone was not measured. What each harness takes (measured 2026-11-02 except where marked):
+Set the model and effort on the spawn itself, both of them. What each harness takes:
 
 | Harness | Model | Effort |
 |---|---|---|
-| Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool; a fork takes none (its docs, not measured) |
+| Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool; a fork takes none |
 | Codex | `model` on `spawn_agent` | `reasoning_effort` on `spawn_agent` |
 | Cursor | `model` on the Task tool, one of the ids that tool lists | Part of the id; a bracket option such as `[fast=false]` is refused there |
 | Antigravity | `Model` on `invoke_subagent`; a `model` line in the agent's file wins, even `inherit` | None found |
@@ -52,8 +51,7 @@ separate, smaller usage pool.
 
 If you changed code, check it once more with one question: find a correct input this change rejects, or a wrong input it
 accepts. Fix what you find. Where the brief names existing code to call, make sure the change calls it and does not
-restate it. A subagent for this check is sized like any other: ask `routr subagent` first. Whether this check
-lowers rework is not measured.
+restate it. A subagent for this check is sized like any other: ask `routr subagent` first.
 
 ## Your report
 

@@ -18,7 +18,7 @@ Read this when you are about to hand out a piece of work, each time. The loop is
 A review that must not share your reading of the work is a routr worker too, whatever its size: `do it yourself` in
 dispatch's `worker` field reads the size of the work, not who may check it. `settle it with the user first` still comes first.
 
-routr does not stop either route. Which costs less for the same result is not measured. Everything from here to the
+routr does not stop either route. Everything from here to the
 end of the loop (dispatch, the task file, launch, the record) is about a piece that may go to a routr worker.
 
 Launching a worker is not free: it pays a fixed context cost to start. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
@@ -37,7 +37,7 @@ one subsystem, is one piece when one worker can carry it. Split only where the p
 the same time, or where one must land and be seen working before the next can be designed. Every extra piece starts
 a new context, loses detail in the handoff and pays this whole loop again: brief, launch, review, send-back, merge.
 As a rule of thumb, follow-on work in the same area goes to the worker that did the first part (`judging.md` has
-when it does not). This is one maintainer's practice on one project, not a measurement.
+when it does not).
 
 ## 2. Ask for the facts, then decide
 
@@ -46,8 +46,7 @@ when it does not). This is one maintainer's practice on one project, not a measu
 Save its stdout to `<scratch>/advice-<n>.json`.
 
 Ask about the task itself, word for word: the file you will pass to `launch --task-file`. A summary gets advice about
-the summary (in the maintainer's ledger, at least 12 of 42 dispatch calls were given one, and routr's facts then
-described text the worker never saw). `launch --advice` requires matching `dispatch` advice on that exact task, including
+the summary: routr's facts then describe text the worker never sees. `launch --advice` requires matching `dispatch` advice on that exact task, including
 reviews (`subagent` advice ranks no accounts and is refused). A standing choice of your own (reviewers on a fixed model and effort, for example) is no reason to skip dispatch: you can still choose it after
 reading the advice. Dispatch answers even when its decision model is unavailable; matching fallback advice is valid.
 Read `unavailable` before deciding: it names the missing part, the attempted decision model or usage source, and
@@ -60,8 +59,7 @@ Launch carries all saved decision-model entries; older fallback advice
 says the attempted model is unknown. A stale usage snapshot shows its age; unknown metered capacity is a valid
 reading, and excluded accounts remain in `excluded`. These are separate from a failed read. Keep your
 process rules for the worker (what it may and may not do, how to report, git steps) out of that file: they go in `--rules-file`, which launch passes
-to the worker and routr does not judge. In 18 of 36 real tasks such rules were 5 to 38% of the text, and they moved routr's
-readings.
+to the worker and routr does not judge. Left in the task, such rules move routr's readings of the work.
 
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).

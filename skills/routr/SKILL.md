@@ -41,8 +41,7 @@ and judge that part yourself.
 ## Which part applies to you
 
 - Your launch prompt says you are a **routr worker** → read `references/worker.md`; it covers sizing your subagents.
-  You judge each spawn; the lead judges your worker assignment and your reported `SUBAGENTS` decisions. No test shows
-  that smaller subagents keep quality.
+  You judge each spawn; the lead judges your worker assignment and your reported `SUBAGENTS` decisions.
 - You have no routr worker launch prompt and are **about to spawn a subagent of your own harness** for a piece of
   your own work, as a lead or as any agent → read only "Before you spawn a subagent" in `references/worker.md`: the
   rest is for routr workers. Handing work to another account is the orchestrator's job (next).
@@ -126,8 +125,10 @@ for the work.
 
 ## Deciding
 
-**Quality first; efficiency among suitable options.** Choose a model and effort you have reason to trust to deliver
-a verified result. Include the time and usage spent correcting work when judging efficiency. Costly or hard-to-detect
+**Quality first; efficiency among suitable options.** The pattern routr supports best: the lead is the strongest
+model in the session, and each piece goes to the smallest model and effort you trust to deliver it, in a lane narrow
+enough for that model. A worker does the same with its own subagents. Choose a model and effort you have reason to
+trust to deliver a verified result. Include the time and usage spent correcting work when judging efficiency. Costly or hard-to-detect
 failures can justify stronger initial execution; a larger model needs a reason tied to the work or relevant experience.
 
 1. **Work level:** start with the advised level, facts and uncertainty. Weigh the user's preferences and concrete
@@ -142,14 +143,12 @@ failures can justify stronger initial execution; a larger model needs a reason t
    accounts, sign-in requirements, `hardest_work` and reserves. Configured normal/fallback use already supplies
    permission in those circumstances. Weigh unknown capacity or budget alongside explicit spending limits; unknown room is uncertainty, not a measurement. Headroom does not estimate whether a task fits.
    Among suitable accounts in the launch ratio, prefer `share_due` unless the work has a reason to go elsewhere, and say why in
-   the launch line when you don't. Whether leads following it reach the user's ratio is not measured.
+   the launch line when you don't.
 
 You own the final choice within those boundaries. Before launch, state the advised and chosen level, model, effort
 and account, with separate reasons for model and effort; keep those reasons in the record's `--note`. After inspecting
 the result, you may change model, effort or harness when the evidence warrants it. The orchestrator guide covers
 verification, recovery and recording.
-
-This is working guidance, not a measured guarantee of better quality or efficiency.
 
 At every launch, say the level where the user will see it, also when you took the advised one:
 
