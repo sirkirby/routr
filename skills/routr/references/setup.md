@@ -134,10 +134,10 @@ the command that fixes it.
     nothing is saved to the user's Kiro settings).
   - Missing usage means room unknown (`usable: null`), still offered; a failed read is listed in `unavailable`.
   - `billing`: `included` or `metered`, only when the harness cannot show which it is. A Codex Enterprise seat on
-    flexible pricing is detected (measured: no windows, unlimited credits). So is Claude signed in with an API key,
-    from `claude auth status` (measured: `"authMethod": "api_key"`), and Claude through a cloud provider such as
-    Bedrock or Vertex (from Claude Code's docs, not measured): both read as `metered`. So is a usage-based Claude
-    Enterprise seat (measured: `"subscriptionType": "enterprise"` and a `/usage` with no windows), but only when its
+    flexible pricing is detected (no windows, unlimited credits). So is Claude signed in with an API key,
+    from `claude auth status` (`"authMethod": "api_key"`), and Claude through a cloud provider such as
+    Bedrock or Vertex: both read as `metered`. So is a usage-based Claude
+    Enterprise seat (`"subscriptionType": "enterprise"` and a `/usage` with no windows), but only when its
     `/usage` answered with no windows; an Enterprise seat with a quota is ranked on its windows. Any other Claude seat
     that shows no usage windows (a plan routr has not seen) is left to you: the advice says "no usage windows", and `routr doctor` lists it as a next step. Set
     `"billing": "metered"` for such a Claude seat by hand; `"billing": "included"` says the seat has a quota and clears
@@ -175,8 +175,7 @@ the command that fixes it.
     with a note saying why, which doctor shows, and launch refuses it. The harness's own entry runs on the folder the
     environment names (Claude Code's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME`), or on its default. Where that is an
     extra account's folder, the two are one login and routr ranks it once, as the account. Claude Code's own
-    `~/.claude` is run with the variable unset, which is how Claude Code finds that folder's sign-in. Measured on macOS
-    with two Claude Code and two Codex accounts; not on Linux or Windows.
+    `~/.claude` is run with the variable unset, which is how Claude Code finds that folder's sign-in.
     Example: `"claude": { "hardest_work": "strong", "reserve": 0.25, "accounts": { "max2": "~/.claude-max2", "work": { "folder": "~/.claude-work", "use": "fallback", "reserve": 0.1 } } }`.
 - `prefer`: the user's standing preference per kind of work (`implement`, `debug`, `refactor`, `review`, `research`,
   `test_writing`, `docs`), for example `"research": "strong"`. Shown to agents as advice, never forced.
@@ -238,7 +237,7 @@ repository names, relative paths and ids; never briefs, reports or secrets. See
 ## 4. Claude usage (only if Claude Code is a subscription)
 
 Nothing to set up. routr reads Claude's usage from Claude's own `/usage` in each call (`claude -p /usage`: no tokens,
-about 4 to 5 s, run in the system temp folder with the user's hooks and MCP servers off for that read and their other
+run in the system temp folder with the user's hooks and MCP servers off for that read and their other
 settings kept). It never needs Claude's statusline, and setup does not touch `~/.claude/settings.json`.
 `routr statusline` still works as a statusline command for a user who wants it (it prints the model and usage and
 saves a snapshot); routr uses that snapshot instead of starting Claude while it is under 5 minutes old. Do not

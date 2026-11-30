@@ -19,8 +19,7 @@ routr is one standalone command, `routr`, normally at `~/.local/bin/routr` (`rou
 your PATH, call it by that full path.
 
 **If `routr` is not installed:** tell the user routr needs its command, ask whether you may install it, and run the
-installer for their system. It takes a few
-seconds, needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
+installer for their system. It needs no Node or Bun, verifies the download's checksum, and installs to `~/.local/bin`.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
