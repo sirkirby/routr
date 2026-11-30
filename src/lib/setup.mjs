@@ -350,9 +350,13 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // them unticked), and each choice or flag is applied; nothing else is touched.
   const fresh = found.filter((n) => !config?.subscriptions?.[n]);
   const suggest = (n) => HARNESSES[n]?.suggested ?? { hardest_work: SUB_DEFAULTS.hardest_work, reserve: SUB_DEFAULTS.reserve };
-  // A subscription written before setup asked (no hardest_work or reserve) gets the suggestion, as a new one does.
-  const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => config.subscriptions[n]?.hardest_work === undefined || config.subscriptions[n]?.reserve === undefined);
-  const settings = Object.fromEntries([...fresh, ...unset].map((n) => [n, { hardest_work: suggest(n).hardest_work, reserve: suggest(n).reserve }]));
+  // A subscription written before setup asked gets the suggestion for whichever of hardest_work and reserve it lacks,
+  // and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to the
+  // suggested 0.25 until 0.18.3).
+  const PAIR = ["hardest_work", "reserve"];
+  const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => PAIR.some((k) => config.subscriptions[n]?.[k] === undefined));
+  const settings = Object.fromEntries([...fresh.map((n) => [n, { hardest_work: suggest(n).hardest_work, reserve: suggest(n).reserve }]),
+    ...unset.map((n) => [n, Object.fromEntries(PAIR.filter((k) => config.subscriptions[n]?.[k] === undefined).map((k) => [k, suggest(n)[k]]))])]);
   // A choice or a flag always wins, for a new subscription or one already configured.
   for (const [n, v] of Object.entries(hardest)) settings[n] = { ...settings[n], hardest_work: v };
   for (const [n, v] of Object.entries(reserves)) settings[n] = { ...settings[n], reserve: v };
@@ -417,7 +421,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // it has none where its harness has one (config.mjs).
     if (v === null && !(isAccount(n) && config.subscriptions[of(n)]?.[k] != null)) delete sub[k]; else sub[k] = v;
   };
-  for (const [n, s] of Object.entries(settings)) { put(n, "hardest_work", s.hardest_work); put(n, "reserve", s.reserve); }
+  for (const [n, s] of Object.entries(settings)) for (const k of PAIR) if (s[k] !== undefined) put(n, k, s[k]);
   for (const [n, id] of Object.entries(models)) put(n, "default_model", id);
   for (const [n, level] of Object.entries(efforts)) put(n, "default_effort", level);
   // A new model may not take the effort already set: it is reset to one it takes (medium where it can), and said.

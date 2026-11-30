@@ -20,6 +20,7 @@ import headlessGuide from "../../skills/routr/references/headless.md" with { typ
 import handoffGuide from "../../skills/routr/references/handoff.md" with { type: "text" };
 import harnesses from "../../skills/routr/references/harnesses.md" with { type: "text" };
 import setup from "../../skills/routr/references/setup.md" with { type: "text" };
+import settingsGuide from "../../skills/routr/references/settings.md" with { type: "text" };
 import orchestrateMd from "../../skills/routr-orchestrate/SKILL.md" with { type: "text" };
 import orchestrateYaml from "../../skills/routr-orchestrate/agents/openai.yaml" with { type: "text" };
 import { ensureParent, home as userHome } from "./state-files.mjs";
@@ -31,7 +32,7 @@ export const FILES = {
     // The orchestrator's guide, one file per step of the loop in SKILL.md: only SKILL.md is put back after a harness
     // compacts a long session (Claude Code's documented rule, read 2026-11-29), so each step's detail is read when reached.
     "references/advice.md": adviceGuide, "references/deciding.md": decidingGuide, "references/task.md": taskGuide, "references/launch.md": launchGuide, "references/judging.md": judgingGuide, "references/recording.md": recordingGuide, "references/cleanup.md": cleanupGuide, "references/herdr-app.md": herdrAppGuide, "references/headless.md": headlessGuide, "references/handoff.md": handoffGuide,
-    "references/harnesses.md": harnesses, "references/setup.md": setup },
+    "references/harnesses.md": harnesses, "references/setup.md": setup, "references/settings.md": settingsGuide },
   "routr-orchestrate": { "SKILL.md": orchestrateMd, "agents/openai.yaml": orchestrateYaml },
 };
 // Harnesses that read their own skills folder rather than the shared one (`skills` in the registry). Codex and Cursor

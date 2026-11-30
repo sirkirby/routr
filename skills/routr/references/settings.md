@@ -1,0 +1,126 @@
+# routr settings
+
+Read this when the user asks to change a setting ("switch Cursor to another model", "stop using Antigravity", "hold
+back more of Claude"), or asks what one means. Change it with its flag. A setting that has no flag is a line in
+`~/.config/routr/config.json` ("Settings with no flag" below).
+
+First read what is set now:
+
+    routr setup --show
+
+It prints the settings as routr reads them, as JSON, asks no harness and changes nothing. Then run `routr setup --yes`
+with the flag for what they asked, run `routr setup --show` again, and tell the user what is set now and what else
+changed with it (a saved effort the new model does not take is reset, for example). Changes that do not conflict
+can go in one run. A flag that names a subscription (`--model`, `--effort`, `--hardest`, `--reserve`, `--use`, `--share`,
+`--enable`, `--disable`) can be given once for each; `--channel`, `--decision` and `--otel-endpoint` once in all.
+
+| The user wants to… | Run |
+|---|---|
+| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name). To have no everyday model, the guided screen has "leave it to the lead agent" |
+| change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model |
+| change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard` or `strong`) |
+| change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
+| stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |
+| use it again | `routr setup --yes --enable agy` |
+| add a harness installed since | `routr setup --yes`: it adds every harness that is installed and signed in |
+| use a funded account for everyday work | `routr setup --yes --use codex=normal` |
+| keep an account for fallback | `routr setup --yes --use codex=fallback` |
+| split launches between normal metered accounts | `routr setup --yes --share claude=3 --share codex=1` |
+| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: every weight off, since an account without one counts as 1 while another still has one |
+| get early builds, or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
+| set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash`; for a hosted one the user then stores its key with `routr key set <provider>` in their own terminal (`setup.md`, step 2) |
+| share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off`: only when the user says so |
+| export OpenTelemetry to their endpoint, or stop | "OpenTelemetry export" below: only when the person asks |
+| add another Claude Code or Codex account, or remove one | "Another account of the same harness" below |
+
+When setup refuses a flag it says why: tell the user that, and do not work around it by editing the file. A
+subscription that is turned off keeps every setting and gets no work until it is on again.
+
+## What each setting means
+
+Every value is the user's preference. None describes a model.
+
+- **`reserve`:** the share of a subscription routr holds back from workers, so the lead and anything the user runs
+  outside routr still have room.
+- **`hardest_work`:** the hardest work routr may send to a subscription. `basic`: rote or well-specified work.
+  `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow result would be
+  expensive and hard to notice.
+- **`default_model` and `default_effort`:** the user's everyday model on that harness. The lead starts from it and
+  moves up or down with the work. With none set, the lead picks from the harness's list each time. doctor warns when
+  a harness no longer lists the model; it cannot check a Claude Code model given by its full name, or an extra
+  account's.
+- **`use`:** `normal` or `fallback`; unset means normal. Normal accounts are considered first for the work. A
+  fallback account is considered when none of them suitably takes it.
+- **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
+  metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
+  An account whose room is unknown counts as having room. It needs at least two such accounts. When one is behind
+  its share, the advice names the one furthest behind
+  (`share_due`); the lead still chooses by fit first.
+- **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
+  paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not
+  recognise, the advice says "no usage windows": `"billing": "metered"` settles it, or `"billing": "included"` when
+  the seat has a quota.
+- **`prefer`:** the user's standing preference for a kind of work (`implement`, `debug`, `refactor`, `review`,
+  `research`, `test_writing`, `docs`), such as `"research": "strong"`. Shown to agents as advice, never forced.
+- **`sure_at`:** how confident the decision model must be for routr to call a level settled. Unset, it follows the
+  model that answered; a value set here applies to every decision model.
+- **`risk_above`** (0.75): the decision model gives a probability that a mistake in the work would be costly to
+  undo or reach far; above this value, routr's advice says so.
+- **`fallback_level`** (`standard`): the level routr gives when no decision model answers.
+- **`cause_repeat_days`** (7): how far back `routr record` looks, in the same project, for the same `--cause-detail`
+  before it says the cause came back. 0 turns that off.
+- **`auto_update`** (on): routr checks for a new release in the background, at most once a day, and uses it from the
+  next run. Off, the user updates by hand with `routr update`, and `routr update --check` looks.
+- **`update_channel`** (`stable`): `beta` also takes beta and release-candidate builds. Going back to `stable` never
+  installs an older version by itself: the user stays where they are until a stable release is newer, or runs
+  `routr update --force`.
+
+## Settings with no flag
+
+`billing`, `prefer`, `sure_at`, `risk_above`, `fallback_level`, `cause_repeat_days` and `auto_update` have no flag.
+Leave them alone unless the user asks. To change one, read the file itself, not `setup --show`, which shows an extra
+account as a subscription of its own where the file nests it. Show the user the line and where it goes, and write it
+only with their yes.
+
+- `prefer`, `sure_at`, `risk_above`, `fallback_level`, `cause_repeat_days` and `auto_update` are at the top level.
+- `billing` goes inside its subscription: `"subscriptions": { "claude": { "billing": "metered", … } }`.
+- An extra account is inside its harness's entry, as its folder alone or as an object with settings of its own:
+  `"claude": { "reserve": 0.25, "accounts": { "max2": "~/.claude-max2", "work": { "folder": "~/.claude-work", "use": "fallback", "billing": "metered" } } }`.
+  A setting the account leaves out is its harness's, except being on or off, which each account has for itself.
+  `null` for its `default_model`, `default_effort` or `share` means it has none where its harness has one.
+
+## Another account of the same harness
+
+Claude Code and Codex can each have more than one account, each signed in from its own folder.
+
+- **You never sign in for the user.** Add an account they have already signed in to with
+  `routr setup --yes --account claude-work=~/.claude-work`, under a name no account has yet. routr checks that
+  folder's sign-in and refuses until it is signed in, saying what the user runs. For Codex the folder has to exist
+  first: `mkdir -p <folder>`, then `CODEX_HOME=<folder> codex login`.
+- **A person can do all of it in the guided screen** (`routr setup`, then Subscriptions, then "+ Add another …
+  account"), sign-in included.
+- **For Claude Code, have the user open it in that folder once** and answer its first screens, or a worker stops at
+  them: `CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`. Codex needs no such step. Setup links
+  routr's skills into a Claude Code account's folder; `routr skill install` repairs the link if doctor says it is
+  missing.
+- **It is then a subscription of its own,** named `<harness>-<name>` (`claude-work`), with its harness's settings
+  until it is given its own by the same flags (`--reserve claude-work=10%`, `--use claude-work=fallback`,
+  `--hardest`, `--model`, `--effort`, `--share`, `--enable`, `--disable`). Turning the harness off does not turn its
+  accounts off: disable each one the user wants to stop using.
+- **Remove it** with `routr setup --yes --remove-account claude-work`. Its folder, its sign-in and the skill links
+  in it stay as they are.
+
+## OpenTelemetry export
+
+Separate from anonymous telemetry. Never turn it on unasked.
+
+- **On:** `routr setup --yes --otel-endpoint <url>`, with the person's own base endpoint: HTTPS, or HTTP on
+  loopback, with no user name, password, query or fragment in it. routr adds each signal's path.
+- **Headers:** the person sets them, in their own terminal, with `routr key set otel-headers`, as comma-separated
+  `name=value` pairs. Do not ask for a header value or pass one through this conversation. `routr doctor` and
+  `routr setup --show` say whether headers are set, absent or invalid, without showing them.
+- **Off:** `routr setup --yes --otel-off` removes the person's consent and has what is still queued discarded.
+  `OTEL_SDK_DISABLED=true` or `ROUTR_OTEL=0` only stop export for the processes that have that variable: they
+  revoke nothing.
+- **What it sends:** traces, logs and a subscription headroom gauge, with repository names, relative paths and ids
+  in them; never a brief, a report or a secret.

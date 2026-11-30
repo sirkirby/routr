@@ -153,9 +153,10 @@ ones routr may use and each one's everyday model, effort, hardest work, reserve 
 until you pick Save and exit. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix` is
 the same command as `routr setup`: safe to run again, it only fills in what is missing. Or ask your agent to "set up
-routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you.
-Later, ask your agent to change a setting ("switch Cursor to Grok 4.7", "stop using Antigravity"): every setting has
-a command, and the skill tells it which.
+routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
+setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
+Later, ask your agent to change a setting ("switch Cursor to Grok 4.7", "stop using Antigravity"): nearly every
+setting has a command, and the skill tells it which, and how to change the few that do not.
 
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
 verified against its checksums, and swapped in, and your next `routr` run uses it. Nothing you are running is

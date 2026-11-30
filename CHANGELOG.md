@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr setup` fills in only the setting a subscription lacks. A subscription with a reserve but no hardest work had its reserve reset to the suggestion too. (#207)
+- The skill's setup guide is two short files: `references/setup.md` walks through setting routr up, and the new `references/settings.md` says how to change or explain one setting. Both hold only what an agent acts on; the full text is `docs/setup.md`. (#207)
 ## v0.18.3 — 2026-11-30
 
 [Full notes](docs/releases/v0.18.3.md)
