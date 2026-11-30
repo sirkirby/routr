@@ -129,7 +129,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
   const steps = sized.next.map((n) => n.why).join(" ");
   expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
   expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
-  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "more than a quick edit, and nothing in the brief waits on the user; it runs on your own subscription" });
+  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you or to split it; it runs on your own subscription" });
   // Each of the four suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
   const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
   expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });

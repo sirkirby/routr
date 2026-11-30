@@ -15,7 +15,7 @@ const SUBAGENT_WHY = {
   "settle it with the user first": "the brief leaves a decision to the user; settle it before you delegate",
   "do it yourself": "it is one or two small edits or one command; a subagent adds start-up overhead",
   "split it across workers": "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece",
-  "worth a worker": "more than a quick edit, and nothing in the brief waits on the user; it runs on your own subscription",
+  "worth a worker": "routr read no reason to keep it with you or to split it; it runs on your own subscription",
 };
 export const forSubagent = (advice) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
 
