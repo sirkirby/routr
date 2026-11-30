@@ -395,7 +395,7 @@ export const groupHasMembers = (pgid) => {
 // Whether anything of a `kind` harness still runs in a process group: its members, read with the system's ps,
 // less the harness's own long-lived helper and the processes measured under it. Cursor's worker-server
 // (measured 2026-10-22, cursor-agent 2026.10.22: one per project folder, started in the group of the turn that
-// first needs it, reused by later turns, outliving them; references/harnesses.md, "Cursor headless") is told by
+// first needs it, reused by later turns, outliving them; docs/harnesses.md, "Cursor headless") is told by
 // its exact command line in the install its own command resolves into, and only the language server under it
 // is: anything else under it counts (a path suffix, or every descendant, could hide the worker's own command).
 // ps not answering in time, output routr cannot read, no install found: every member counts.

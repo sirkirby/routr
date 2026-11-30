@@ -47,7 +47,7 @@ and judge that part yourself.
   your own work, as a lead or as any agent → read only "Before you spawn a subagent" in `references/worker.md`: the
   rest is for routr workers. Handing work to another account is the orchestrator's job (next).
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
-  falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md` before you launch anything. A user
+  falls short → follow "The orchestrator's loop" below, and read a harness's entry in `references/harnesses.md` before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
   Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
   A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
@@ -73,8 +73,8 @@ Anywhere else, `routr launch` starts Claude Code, Codex, Cursor, Antigravity and
 them with `routr wait`: read `references/headless.md`. Everything else applies as written.
 
 Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
-reach it or pick a step up part-way: after a harness shortens a long session it may put back only this file (Claude Code documents that it
-does; other harnesses were not checked), and a reference you read earlier may be gone.
+reach it or pick a step up part-way: after a harness shortens a long session, a reference you read earlier may be
+gone.
 
 1. **Decide whether to launch at all** (`references/deciding.md`). It opens with two rules to read there, not
    here: "First, which of two routes" (a routr worker, or your harness's own subagents) and "Size a piece by what
@@ -109,8 +109,8 @@ does; other harnesses were not checked), and a reference you read earlier may be
 
 Before your first dispatch, read `references/handoff.md` once: what every answer holds, how to follow `next`, and
 when to pass `--lead-session` (a harness may give routr no session id to read). With OpenTelemetry export on,
-`workers`, `wait` and `cleanup --dry-run` may queue records and start its sender (`references/cleanup.md`). What each
-harness does and what goes wrong with it: `references/harnesses.md`.
+`workers`, `wait` and `cleanup --dry-run` may queue records and start its sender (`references/cleanup.md`). What to do
+with each harness: `references/harnesses.md`.
 
 ## Reading the advice
 

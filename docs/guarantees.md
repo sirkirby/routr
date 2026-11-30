@@ -188,7 +188,7 @@ own. The harness's own entry is not one: it runs on the folder your environment 
   it. A shell other than sh, bash, zsh, fish, PowerShell or cmd is refused, and so is fish where the variable must be
   removed (an exported universal of that name would still reach the harness). Nothing
   else of the environment changes, and no other variable is ever set for an account. Which
-  variable, and where each was read or measured, is in the [harness reference](../skills/routr/references/harnesses.md).
+  variable, and where each was read or measured, is in the [harness record](harnesses.md).
 - **Kept with the worker.** A headless or terminal worker's record holds the subscription's name, its folder and
   whether its variable was removed, and every later turn is started with them, whoever sends the next message and from
   whatever environment; one with the variable removed is refused where the home folder's default is another folder.
@@ -327,7 +327,7 @@ runner, with the environment "Workers in a herdr-core terminal" sets out. All pr
 the console on Windows and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
 Harness reads, headless turns and the private herdr server each supply the shared environment filter, which removes
 herdr's pane variables, herdr-core's terminal variables, the harness lead session names in the
-[harness reference](../skills/routr/references/harnesses.md#rules-that-hold-for-every-harness) and the trace-context
+[harness record](harnesses.md#rules-that-hold-for-every-harness) and the trace-context
 carriers, preserving sign-in, provider and configuration settings; a headless turn then gets back only the carriers
 saved at launch ("Trace context", below) and, for an extra account, its folder variable ("More than one account of a harness", above). A terminal worker's runner supplies the same filter first. A test inventories process starts: each supplies that filter or names an exact
 exception for a non-harness process. Herdr clients and routr's `hc` and `herdr-app` calls keep their environment to find
@@ -398,7 +398,7 @@ instead (next section). What a headless worker means on your machine:
   the system's process list with `ps` (every process's id, parent, group and command line; it reads every line only to check it parses, uses
   only the rows of the worker's recorded group, and keeps and prints none of it) and tells the worker-server from the worker's own
   commands by its exact command line, `<versions>/<v>/node <versions>/<v>/index.js worker-server`, in the install the
-  `cursor-agent` on your PATH resolves into, as `references/harnesses.md` records it; the language server under it
+  `cursor-agent` on your PATH resolves into, as `docs/harnesses.md` records it; the language server under it
   is told the same way. Those do not count as the worker still running, so they do not block a resume or `cleanup
   --worker`; anything else under the worker-server does. An install laid out otherwise, or one routr cannot
   tell from your PATH (none found, or a relative or empty entry before it), is not recognised, and when
@@ -584,7 +584,7 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
 - **Split panes.** The values are in herdr's command line while the split runs, visible to your own processes as any
   command line is. Once the pane's shell starts, its own startup files may still set or change these variables: that
   is your shell's configuration, not routr's. Whether a harness reads an inherited `TRACEPARENT`, and in which mode,
-  is the harness's own: [harness reference](../skills/routr/references/harnesses.md#trace-context-each-harness-reads).
+  is the harness's own: [harness record](harnesses.md#trace-context-each-harness-reads).
 
 ## Secrets, briefs and telemetry
 

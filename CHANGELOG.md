@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- The skill's harness guide holds only what an agent acts on, a few lines for each harness: 82 lines where it had 643. What routr relies on in each harness, and how each fact was observed, is now `docs/harnesses.md` for people who change routr. (#PR)
 - The guides and routr's advice no longer tell an agent that handing work to subagents doubles usage or that doing it itself costs half: that was one audit from September, and `docs/evidence.md` now gives its figures as they were recorded. (#203)
 - A lead may use its own harness's subagents inside a piece of work it keeps: the guides no longer forbid it, and say to size each one first. `routr subagent` says so in its `next`, and its `worker.why` now gives a subagent's reasons. (#202)
 - The orchestrator guides gain rules from daily use: stop at the second review round that finds the same kind of problem, one send-back per review, how a fix brief states its cause and the finding it closes, scope as a rule, and the `ROUTR:` line at every launch. (#202)

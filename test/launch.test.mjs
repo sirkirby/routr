@@ -929,7 +929,7 @@ test("a settled shell in the wrong directory is reported rather than started", a
   expect(f.calls.some((a) => a[1] === "start")).toBe(false);
 });
 
-// Kiro at its prompt, once the person has answered its questions at startup (references/harnesses.md).
+// Kiro at its prompt, once the person has answered its questions at startup (docs/harnesses.md).
 const kiroReady = (model) => `────────\nkiro_default · ${model ? `${model} · ` : ""}◔ 1%        /private/tmp/work\n›  ask a question or describe a task ↵`;
 
 function fakeKiro({ model = "glm-5", shown = model } = {}) {

@@ -1008,7 +1008,7 @@ it is 0 for Codex, Cursor, Antigravity and Kiro, which report none. `harness_gro
 recorded that still has members (a lost worker's harness, or a command that outlived it), on macOS and Linux. A
 harness's own long-lived helper is not a member here or wherever a command checks the group: Cursor's worker-server,
 which its first turn in a folder starts and later turns reuse, and the language server under it, told by their exact
-command lines in the install the `cursor-agent` on PATH resolves into (`references/harnesses.md`). Anything else
+command lines in the install the `cursor-agent` on PATH resolves into (`docs/harnesses.md`). Anything else
 under it is a member, and so is every member when routr cannot read the group (`ps` not answering in time, output it
 cannot read, no install found).
 Never worker text. Inside a sandbox it can see, `warnings` says so.

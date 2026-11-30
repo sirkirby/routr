@@ -40,7 +40,7 @@ page and its tests in the same PR.
   they choose it.
 - routr gets what it needs from a harness through standard mechanisms (skills, prompts, the harness's own CLI). It
   never takes over a harness feature (a statusline slot, a hook) and depends on no private internals beyond what
-  `references/harnesses.md` records as observed.
+  `docs/harnesses.md` records as observed.
 - The binary is self-contained (no repository checkout at run time) and has no runtime dependencies (`node:`
   built-ins only). It runs on macOS, Linux and Windows. It starts its own processes directly, never through `sh`; in
   a pane, it types commands for that pane's own shell.

@@ -52,7 +52,7 @@ keeps its own shell's environment, so the worker would run on another account.
   already running agent keeps its original settings, with a warning; no fallback is applied to it. Anthropic's
   changelog dates the effort variable to 2.1.316; earlier versions were not tested, and launch warns when that flag is given. Cursor, Antigravity and Kiro have no
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
-  and a dry run show what launch passes. See the measured subagent table in `references/harnesses.md`.
+  and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). With neither task form the pane is left ready and unprompted;
   sending work later still requires matching advice.
 - `--rules-file` holds your process rules, added after the task. routr passes them on without judging them, and
@@ -108,14 +108,14 @@ keeps its own shell's environment, so the worker would run on another account.
   send it with a bare `herdr agent prompt`: launch wrapped it (the opening, your rules, the closing line), and a bare
   prompt would arrive without them.
 
-`references/harnesses.md` records what each harness does and what goes wrong with it. Read it when a launch surprises
-you or when you are choosing a model. A new worker's task always goes through `routr launch` with its own advice.
+`references/harnesses.md` says what to do with each harness. Read its entry when a launch surprises you or when you
+are choosing a model. A new worker's task always goes through `routr launch` with its own advice.
 The sequence below explains what launch performs; it is not a route around the advice check:
 
 1. `herdr worktree create --cwd <repo> --branch <name> [--base <ref>] --no-focus`; split the root pane it returns
    (`herdr pane split <root pane> --direction right --cwd <worktree path> --no-focus`, with the trace-context
    carriers as `--env`), close the root pane, and use the new one.
-2. Read the pane; wait for a clean shell prompt before typing (see `harnesses.md` rule 0).
+2. Read the pane; wait for a clean shell prompt before typing ("For every harness" in `harnesses.md`).
 3. `herdr agent start <name> --kind <kind> --pane <id> -- <permissive flags>`.
 4. **Read the pane after every start**, whatever state herdr reports. A startup question may be showing: herdr
    reports Claude's folder trust as `agent_not_ready`, then `blocked`, and `herdr agent explain <pane>` says what it
