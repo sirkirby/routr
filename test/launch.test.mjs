@@ -663,7 +663,7 @@ test("shell readiness starts no herdr read with less than 50 ms left, before eit
       if (a[1] === "process-info") { polls++; return unreadable ? herdrOK({ process_info: {} }) : shellInfo([{ pid: 2 }]); }
       if (a[1] === "read" && polls === 1 && op === "process-info" && !advanced) { advanced = true; await f.deps.sleep(20); }
     } });
-    const r = await launch([...launchArgs, "--timeout", op === "process-info" ? "310" : "280"], f.deps);
+    const r = await launch([...launchArgs, "--timeout", op === "process-info" ? "310ms" : "280ms"], f.deps);
     expect(r.error).toBe(unreadable ? "The pane's processes could not be read before the shell readiness deadline" : "Launch readiness timeout");
     expect(shortCalls).toBe(0);
     expect(polls).toBe(1);

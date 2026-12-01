@@ -394,14 +394,16 @@ test("a worker state routr cannot read is unknown to every command, never absent
   const keep = (f) => readFileSync(join(dir, f), "utf8"), put = (f, text) => writeFileSync(join(dir, f), text);
   const good = keep("state.json"), record = keep("worker.json"), released = keep("gen-1.released"), ready = keep("gen-1.ready"), broken = '{"format":1,"turn":';
   expect(JSON.parse(good).session_id).toBeTruthy();
-  expect(w.run(["wait", "--timeout", "300"]).state).toBe("finished"); // its turn is reported: nothing new after this
+  expect(w.run(["wait", "--timeout", "300ms"]).state).toBe("finished"); // its turn is reported: nothing new after this
+  expect(w.run(["wait", "--timeout", "110"])).toMatchObject({ ok: false, error: "--timeout is in milliseconds, and 110 is under a second: write 110s for 110 seconds, or 110ms if you mean milliseconds" });
+  expect(w.run(["wait", "--timeout", "1s"]).ok).toBe(true);
   const why = (file) => `${name}'s ${file} could not be read just now (not_json), so what it is doing is not known: try again in a moment`;
   const damaged = expect.objectContaining({ kind: "do", why: expect.stringContaining(`If it stays unreadable, routr will not act on ${name}`) });
   // Its state, then its record: each unknown, never absent.
   for (const [file, more] of [["state.json", {}], ["worker.json", { kind: null }]]) {
     put(file, broken);
     expect([file, w.run(["workers", "--name", name]).workers[0]]).toEqual([file, expect.objectContaining({ name, state: "unreadable", ...more })]);
-    for (const named of [["--name", name], []]) expect(w.run(["wait", ...named, "--timeout", "300"])).toMatchObject({ ok: true, state: "running", headline: `routr: still running: ${name} (its state could not be read)` });
+    for (const named of [["--name", name], []]) expect(w.run(["wait", ...named, "--timeout", "300ms"])).toMatchObject({ ok: true, state: "running", headline: `routr: still running: ${name} (its state could not be read)` });
     const sent = w.run(["send", "--name", name, "--task", SENT]);
     expect([file, sent.ok, sent.error, sent.next]).toEqual([file, false, why(file), expect.arrayContaining([damaged])]);
     const stopped = w.run(["stop", "--name", name]);
@@ -450,7 +452,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   const s = w.run(["send", "--name", "w1", "--task", SENT]);
   expect([s.ok, s.state, s.message.code]).toEqual([true, "delivered", "handed_to_harness"]);
   expect(w.run(["workers"]).workers[0]).toMatchObject({ name: "w1", state: "working", turn: 1, last_tool: "Bash", report: null });
-  expect(w.run(["wait", "--timeout", "300"])).toMatchObject({ ok: true, state: "running", headline: "routr: still running: w1", next: [{ kind: "run", argv: ["routr", "wait", "--name", "w1"] }] });
+  expect(w.run(["wait", "--timeout", "300ms"])).toMatchObject({ ok: true, state: "running", headline: "routr: still running: w1", next: [{ kind: "run", argv: ["routr", "wait", "--name", "w1"] }] });
   w.release();
   const done = w.run(["wait", "--name", "w1", "--timeout", "20000"]);
   expect([done.ok, done.state, done.headline]).toEqual([true, "finished", "routr: w1 finished a turn"]);
@@ -462,7 +464,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect(w.run(["wait", "--name", "w1", "--timeout", "2000"])).toMatchObject({ ok: true, state: "idle", headline: "routr: nothing running: w1 idle" });
   // A watcher in the background may wait as long as the work: four hours is not refused. It returns at once here, with nothing running.
   expect(w.run(["wait", "--name", "w1", "--timeout", "14400000"])).toMatchObject({ ok: true, state: "idle" });
-  for (const bad of ["1.5", "soon"]) expect(w.run(["wait", "--name", "w1", "--timeout", bad])).toMatchObject({ ok: false, error: "--timeout must be a whole number of milliseconds" });
+  for (const bad of ["1.5", "soon"]) expect(w.run(["wait", "--name", "w1", "--timeout", bad])).toMatchObject({ ok: false, error: "--timeout takes a whole number of milliseconds, or a number with its unit: 90000, 90s or 2m" });
   expect(w.run(["wait", "--name", "w1", "--timeout", "-1"])).toMatchObject({ ok: false, error: "--timeout requires a value" });
   expect(w.run(["stop", "--name", "w1"])).toMatchObject({ ok: true, state: "absent" });
   // Idle: a follow-up starts the next holder, which resumes the same session.
