@@ -57,7 +57,7 @@ const fixture = (kind = "claude", { task = SECRET, extra = [], name = "w1", env 
   const dir = scratch("terminal"), file = join(dir, "task.md"), advice = join(dir, "advice.json");
   writeFileSync(file, task); writeFileSync(advice, JSON.stringify({ mode: "dispatch", id: "abc12345", brief_sha: briefSha(task), fallback: true }));
   let clock = 0;
-  const args = ["--subscription", kind, "--name", name, "--model", "m", "--cwd", dir, "--task-file", file, "--advice", advice, ...(timeout ? ["--timeout", String(timeout)] : []), ...extra];
+  const args = ["--subscription", kind, "--name", name, "--model", "m", "--cwd", dir, "--task-file", file, "--advice", advice, ...(timeout ? ["--timeout", `${timeout}ms`] : []), ...extra];
   return { dir, hc, args, go: () => launch(args, { env: { ...LEAD_ENV, ...env }, hc: hc.run, self: SELF, ready: async () => null, settings: () => cfg(), models: async () => ["m"], sleep: async () => {}, now: () => (clock += 100), ...deps }) };
 };
 // A Cursor private copy needs ~/.cursor/cli-config.json, under this run's scratch home.
@@ -651,7 +651,7 @@ test("workers and watch keep their terminal behavior while wait follows hc turns
   expect((await workerSet({ hc: fakeHc({ sees: [{ status: { state: "working" }, turn: 0 }] }).run }).one("w1").look()).view.state).toBe("in_terminal");
   let now = 0;
   const hc = fakeHc({ sees: [{ status: { state: "working" }, turn: 0 }, { status: { state: "done" }, turn: 1 }] });
-  const waited = await waitCommand(["--name", "w1", "--timeout", "1000"], { settings: () => cfg(), env: {}, hc: hc.run, now: () => now, pause: async () => { now = 1001; } });
+  const waited = await waitCommand(["--name", "w1", "--timeout", "1000ms"], { settings: () => cfg(), env: {}, hc: hc.run, now: () => now, pause: async () => { now = 1001; } });
   expect([waited.ok, waited.state, waited.headline]).toEqual([true, "finished", "routr: w1 finished a turn"]);
   expect(waited.workers[0]).toMatchObject({ name: "w1", state: "idle", status: "done", turn: 1, turns: [{ turn: 1, outcome: "finished", report: null, delivered: 0 }] });
   expect(waited.next[0].argv).toEqual(["hc", "read", "t9", "--lines", "200"]);
@@ -665,7 +665,7 @@ test("workers and watch keep their terminal behavior while wait follows hc turns
 test("wait returns at a terminal question as needs input, with steps to read and answer it, without reading its screen", async () => {
   await launched();
   const blocked = fakeHc({ sees: [{ status: { state: "blocked", kind: "question" }, turn: 0 }], over: { read: { code: 0, out: SECRET } } });
-  const b = await waitCommand(["--name", "w1", "--timeout", "60000"], { settings: () => cfg(), env: {}, hc: blocked.run });
+  const b = await waitCommand(["--name", "w1", "--timeout", "60000ms"], { settings: () => cfg(), env: {}, hc: blocked.run });
   expect([b.ok, b.state, b.headline, b.workers[0].state, b.workers[0].status, b.workers[0].why]).toEqual([true, "finished", "routr: w1 needs input", "needs_input", "blocked", "Claude Code is waiting at a question."]);
   // Read it, answer it as at launch (before its first turn), then wait again.
   expect(b.next.map((n) => n.argv ?? n.template)).toEqual([["hc", "read", "t9", "--lines", "200"], "hc keys t9 <keys>", ["routr", "wait", "--name", "w1"]]);
@@ -673,7 +673,7 @@ test("wait returns at a terminal question as needs input, with steps to read and
   expect(blocked.words()).toEqual(["get"]);
   expect(JSON.stringify(b)).not.toContain(SECRET);
   // Reported once as news; a wait while it still sits there returns at once and says it again, with the same steps.
-  const again = await waitCommand(["--name", "w1", "--timeout", "60000"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "blocked" }, turn: 0 }] }).run });
+  const again = await waitCommand(["--name", "w1", "--timeout", "60000ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "blocked" }, turn: 0 }] }).run });
   expect([again.state, again.headline, again.next.length]).toEqual(["idle", "routr: w1 needs input", 3]);
   // After a turn, entering a question can advance hc's counter: the turn and the question are both said.
   const questionTurn = await waitCommand(["--name", "w1", "--timeout", "0"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "blocked" }, turn: 1 }] }).run });
@@ -752,7 +752,7 @@ test("wait after send stays pending at the old idle turn until hc advances the t
   if (process.platform !== "win32") expect(statSync(marker).mode & 0o777).toBe(0o600);
   let now = 0, pauses = 0;
   const waitedHc = fakeHc({ sees: [{ status: { state: "idle" }, turn: 0 }, { status: { state: "done" }, turn: 1 }] });
-  const r = await waitCommand(["--name", "w1", "--timeout", "1000"], { settings: () => cfg(), env: {}, hc: waitedHc.run, now: () => now,
+  const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], { settings: () => cfg(), env: {}, hc: waitedHc.run, now: () => now,
     pause: async () => { pauses++; now += 500; } });
   expect([r.state, pauses, waitedHc.words()]).toEqual(["finished", 1, ["get", "get"]]);
   expect(r.workers[0]).toMatchObject({ state: "idle", turn: 1, turns: [{ turn: 1, report: null }] });
@@ -867,14 +867,14 @@ test("a terminal worker idle or silent at turn 0 has not started its task: wait 
   for (const seen of [{ status: { state: "idle" }, turn: 0 }, { status: null, turn: 0 }]) {
     let t = 0;
     const hc = fakeHc({ sees: [seen] });
-    const r = await waitCommand(["--name", "w1", "--timeout", "3000"], { settings: () => cfg(), env: {}, hc: hc.run, now: () => t, pause: async () => { t += 1000; } });
+    const r = await waitCommand(["--name", "w1", "--timeout", "3000ms"], { settings: () => cfg(), env: {}, hc: hc.run, now: () => t, pause: async () => { t += 1000; } });
     expect([r.state, r.workers[0].state, r.headline]).toEqual(["running", "starting", "routr: still running: w1 (it has not started its task yet)"]);
     expect(t).toBe(3000); // it waited to the timeout, not out at the first idle reading
     expect(r.next.map((n) => n.argv)).toEqual([["routr", "wait", "--name", "w1"]]);
   }
   // Once it has taken a turn, idle is idle.
   rmSync(join(runDir("w1"), "seen.json"), { force: true });
-  const turned = await waitCommand(["--name", "w1", "--timeout", "3000"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "idle" }, turn: 1 }] }).run });
+  const turned = await waitCommand(["--name", "w1", "--timeout", "3000ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [{ status: { state: "idle" }, turn: 1 }] }).run });
   expect([turned.workers[0].state, turned.headline]).toEqual(["idle", "routr: w1 finished a turn"]);
 });
 
@@ -884,7 +884,7 @@ test("a terminal worker that has reported no status for 20 seconds since its run
   writeFileSync(join(runDir("w1"), "run.json"), JSON.stringify({ pid: 1, harness_pid: 2, started_at: new Date(0).toISOString() }));
   const silent = { status: null, turn: 0, reported: false };
   let t = 5000;
-  const r = await waitCommand(["--name", "w1", "--timeout", "60000"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [silent] }).run, now: () => t, pause: async () => { t += 1000; } });
+  const r = await waitCommand(["--name", "w1", "--timeout", "60000ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [silent] }).run, now: () => t, pause: async () => { t += 1000; } });
   expect(t).toBe(20000); // starting until 20 seconds after the runner started it, then out
   expect([r.state, r.headline, r.workers[0].state, r.workers[0].why]).toEqual(["finished", "routr: w1 needs input", "needs_input",
     "Claude Code has run for 20 seconds without reporting any status: it is most likely waiting at a question it reports no status for."]);
@@ -896,7 +896,7 @@ test("a terminal worker that has reported no status for 20 seconds since its run
     rmSync(join(runDir("w1"), "seen.json"), { force: true });
     writeFileSync(join(runDir("w1"), "run.json"), JSON.stringify(ran));
     let at = 30000;
-    const s = await waitCommand(["--name", "w1", "--timeout", "2000"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [seen] }).run, now: () => at, pause: async () => { at += 1000; } });
+    const s = await waitCommand(["--name", "w1", "--timeout", "2000ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [seen] }).run, now: () => at, pause: async () => { at += 1000; } });
     expect([s.state, s.workers[0].state]).toEqual(["running", "starting"]);
   }
 });

@@ -6,18 +6,26 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { list } from "./wording.mjs";
 
-// A `--timeout`: a number of milliseconds, in any spelling of a whole number routr took before (1000, 1e3), or a whole
-// number with its unit (250ms, 110s, 2m). A bare number from 1 to 999 is refused: it is seconds read as milliseconds
-// far more often than a wait of under a second. Seen 2026-11-30: a lead waited in a loop with `--timeout 110`, meaning
-// 110 seconds, and called `routr wait` 3,115 times in ten minutes. `zero`: whether 0 is a value (wait takes it: look
-// once and return).
+// A `--timeout` says its unit: a whole number followed by ms, s, m or h (250ms, 110s, 50m, 2h). A bare number is
+// refused, with each reading that fits spelled out, because nothing in it says which was meant. Seen 2026-11-30, in
+// orchestrations of real tasks by fresh leads: seven of the first eight passed seconds where routr took milliseconds
+// (60, 90, 110, 600, 1500, 1800, 3000, 3600), and one of them called `routr wait` 3,115 times in ten minutes. Only
+// three of the seven passed a number under 1000 at all, and each of those also passed one over it, so a rule that
+// refused only a number under a second would have left every one of them a way in. `zero`: whether 0 is a value (wait
+// takes it, with or without a unit: look once and return). A number in any other spelling (1e3, 1.5) is refused with
+// the examples, not with readings.
 export function milliseconds(value, { zero = false } = {}) {
   const refuse = (why) => { throw new Error(`--timeout ${why}`); };
-  const text = String(value ?? "").trim(), unit = /^(\d+)(ms|s|m)$/.exec(text);
-  const n = unit ? Number(unit[1]) * { ms: 1, s: 1000, m: 60000 }[unit[2]] : text === "" ? NaN : Number(text);
-  if (!Number.isSafeInteger(n) || n < 0) refuse("takes a whole number of milliseconds, or a whole number with its unit: 90000, 250ms, 90s or 2m");
+  const text = String(value ?? "").trim(), unit = /^(\d+)(ms|s|m|h)$/.exec(text), digits = /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, "") : null;
+  const fits = Number.isSafeInteger, LONG = "is too long: write a shorter time";
+  if (digits && digits !== "0") {                       // a bare number: say each reading that would be taken
+    if (!fits(Number(digits))) refuse(LONG);
+    refuse(`needs its unit: write ${fits(Number(digits) * 1000) ? `${digits}s for ${digits} seconds, or ` : ""}${digits}ms for milliseconds`);
+  }
+  if (!unit && digits !== "0") refuse("takes a whole number with its unit: 250ms, 90s, 50m or 2h");
+  const n = unit ? Number(unit[1]) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[unit[2]] : 0;
+  if (!fits(n)) refuse(LONG);
   if (n === 0 && !zero) refuse("must be more than 0");
-  if (!unit && n > 0 && n < 1000) refuse(`is in milliseconds, and ${n} is under a second: write ${n}s for ${n} seconds, or ${n}ms if you mean milliseconds`);
   return n;
 }
 

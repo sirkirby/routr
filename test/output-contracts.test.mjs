@@ -430,7 +430,7 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
   }
   // A pane launch splits: the real split argv carries the carriers, exactly; the output shows only their names.
   // (The fake pane never shows a shell, so the launch then stops at its timeout: the split is what is checked.)
-  const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right", "--timeout", "1500"]).r;
+  const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right", "--timeout", "1500ms"]).r;
   expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" });
   expect(JSON.parse(readFileSync(split, "utf8")).slice(-6)).toEqual(Object.entries(CARRIED).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
   const rows = read(f.ledger);

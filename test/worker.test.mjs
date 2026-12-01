@@ -43,7 +43,7 @@ const opts = (ws, more = {}) => ({ workers: ws, env: {}, settings: () => cfg(), 
 test("wait answers from what an adapter sees: a turn ended once, said once, and what a wait has reported is kept in the run folder", async () => {
   const root = scratch("worker-wait"), { dir } = worker(root), f = fake({ looks: [{}, { state: "idle", turns: [{ turn: 1, outcome: "finished", report: "/r/turn-1.md", delivered: 0 }] }] });
   const ws = workers({ root, adapters: { headless: f.adapter } });
-  const r = await waitCommand(["--name", "w1", "--timeout", "1000"], opts(ws));
+  const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], opts(ws));
   expect([r.ok, r.state, r.headline]).toEqual([true, "finished", "routr: w1 finished a turn"]);
   expect(r.workers.map((w) => [w.name, w.state, w.gen, w.turns.map((t) => t.turn)])).toEqual([["w1", "idle", 1, [1]]]);
   expect(r.next[0].template).toContain("routr check --brief <task-file> --report /r/turn-1.md");
@@ -320,7 +320,7 @@ test("what a command sees follows the name: a worker launched again under it whi
   const root = scratch("worker-relaunched-seen"), { dir, store } = worker(root), f = fake({ looks: [{ state: "working" }] });
   const ws = workers({ root, adapters: { headless: f.adapter } });
   let t = 0;
-  const r = await waitCommand(["--name", "w1", "--timeout", "1000"], opts(ws, { now: () => t,
+  const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], opts(ws, { now: () => t,
     pause: async () => { store.write(dir, newRecord({ name: "w1", kind: "claude", model: "m2", cwd: "/work" }, { backend: "headless" })); t += 2000; } }));
   expect([r.state, r.workers.map((w) => [w.name, w.model])]).toEqual(["running", [["w1", "m2"]]]);
   // A handle looks at what is under its name now; only an action asks whether it is still the worker it began with.
@@ -338,7 +338,7 @@ test("a wait keeps looking through the adapter it began with: a record unreadabl
   const record = newRecord({ id: "c".repeat(32), name: "w1", kind: "claude", model: "m", cwd: "/work" }, { backend: "terminal", terminal_name: "w1", config: {} });
   let t = 0;
   // The real adapters, and no hc: a terminal adapter asked here would fail.
-  const r = await waitCommand(["--name", "w1", "--timeout", "1000"], opts(workers({ root, hc: async () => { throw new Error("hc asked"); } }), { now: () => t,
+  const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], opts(workers({ root, hc: async () => { throw new Error("hc asked"); } }), { now: () => t,
     pause: async () => { store.write(dir, amend(record, { terminal: "t9" })); t += 2000; } }));
   // What main answers for the same files (checked against main with this home's layout).
   expect(r).toEqual({ ok: true, headline: "routr: still running: w1", unavailable: [], warnings: [], state: "running",
