@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr wait --timeout` and `routr launch --timeout` take a whole number with its unit (`110s`, `50m`, `2h`, `250ms`) and refuse a number without one, saying both ways to write it. Until now a bare number was milliseconds, and leads that passed seconds were answered at once, every time. Add the unit to any timeout you pass: `--timeout 590000` becomes `--timeout 590s`. (#209, #210)
+- `routr wait --timeout` and `routr launch --timeout` take a whole number with its unit (`110s`, `50m`, `2h`, `250ms`) and refuse a number without one, saying both ways to write it. Until now a bare number was milliseconds, and leads that passed seconds were answered at once, every time. Add the unit to any timeout you pass: `--timeout 590000` becomes `--timeout 590s`. `routr wait --timeout 0` is unchanged: it looks once and returns. (#209, #210)
 ## v0.18.4 — 2026-11-30
 
 [Full notes](docs/releases/v0.18.4.md)

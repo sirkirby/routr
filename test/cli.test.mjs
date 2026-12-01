@@ -758,5 +758,10 @@ test("a timeout says its unit, and a number without one is refused with both way
   for (const none of ["0", "0s", "0ms"]) expect(() => milliseconds(none)).toThrow("--timeout must be more than 0");
   for (const bare of ["110", "999", "1", "1000", "3000", "3600", "90000", "590000", "000110"]) expect(() => milliseconds(bare)).toThrow(`--timeout needs its unit: write ${Number(bare)}s for ${Number(bare)} seconds, or ${Number(bare)}ms for milliseconds`);
   expect(() => milliseconds(120000)).toThrow("--timeout needs its unit: write 120000s for 120000 seconds, or 120000ms for milliseconds");
-  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "-5s", "5 s", "10d", "1e3", "+1000", "0x10", "s", "9007199254740992", "9007199254740992ms", "9007199254740991m"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number with its unit: 250ms, 90s, 50m or 2h");
+  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "-5s", "5 s", "5S", "5sec", "10d", "1e3", "+1000", "0x10", "s"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number with its unit: 250ms, 90s, 50m or 2h");
+  // Every way a refusal says to write it is itself taken: a reading that would not fit is not offered, and a time too long says so.
+  expect(() => milliseconds("9007199254740991")).toThrow("--timeout needs its unit: write 9007199254740991ms for milliseconds");
+  expect(milliseconds("9007199254740991ms")).toBe(9007199254740991);
+  for (const long of ["9007199254740992", "9007199254740992ms", "9007199254740991s", "9007199254740991m", "2501999793h"]) expect(() => milliseconds(long)).toThrow("--timeout is too long: write a shorter time");
+  for (const bare of ["110", "3000", "9007199254740"]) { const said = (() => { try { milliseconds(bare); } catch (e) { return e.message; } })(); for (const form of said.match(/\d+m?s\b/g)) expect(milliseconds(form)).toBeGreaterThan(0); }
 });

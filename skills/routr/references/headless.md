@@ -31,7 +31,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   does not answer (`unreachable`), or at
   its timeout with `state: "running"`: then wait again, as its `next` says. The default is 90 seconds. `--timeout` takes a
   whole number with its unit, `ms`, `s`, `m` or `h` (`--timeout 110s`, `--timeout 50m`); a number without a unit is
-  refused, and 0 looks once. In a foreground call, keep it under your own shell tool's command limit (2 minutes by
+  refused, except `0`, which looks once and returns. In a foreground call, keep it under your own shell tool's command limit (2 minutes by
   default in Claude Code). A
   wait running in the background can be as long as the work, but it is also the longest you go without hearing about a
   worker that hangs: a process that dies is still reported at once. Name several workers to get whichever finishes first.

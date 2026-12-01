@@ -11,13 +11,19 @@ import { list } from "./wording.mjs";
 // orchestrations of real tasks by fresh leads: seven of the first eight passed seconds where routr took milliseconds
 // (110, 600, 1500, 1800, 3000, 3600), and one of them called `routr wait` 3,115 times in ten minutes. A rule that
 // refused only a bare number under a second would have caught two of the seven. `zero`: whether 0 is a value (wait
-// takes it, with or without a unit: look once and return).
+// takes it, with or without a unit: look once and return). A number in any other spelling (1e3, 1.5) is refused with
+// the examples, not with two readings.
 export function milliseconds(value, { zero = false } = {}) {
   const refuse = (why) => { throw new Error(`--timeout ${why}`); };
-  const text = String(value ?? "").trim(), unit = /^(\d+)(ms|s|m|h)$/.exec(text), bare = /^\d+$/.test(text) ? Number(text) : null;
-  if (bare > 0 && Number.isSafeInteger(bare)) refuse(`needs its unit: write ${bare}s for ${bare} seconds, or ${bare}ms for milliseconds`);
-  const n = unit ? Number(unit[1]) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[unit[2]] : bare === 0 ? 0 : NaN;
-  if (!Number.isSafeInteger(n)) refuse("takes a whole number with its unit: 250ms, 90s, 50m or 2h");
+  const text = String(value ?? "").trim(), unit = /^(\d+)(ms|s|m|h)$/.exec(text), digits = /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, "") : null;
+  const fits = Number.isSafeInteger, LONG = "is too long: write a shorter time";
+  if (digits && digits !== "0") {                       // a bare number: say each reading that would be taken
+    if (!fits(Number(digits))) refuse(LONG);
+    refuse(`needs its unit: write ${fits(Number(digits) * 1000) ? `${digits}s for ${digits} seconds, or ` : ""}${digits}ms for milliseconds`);
+  }
+  if (!unit && digits !== "0") refuse("takes a whole number with its unit: 250ms, 90s, 50m or 2h");
+  const n = unit ? Number(unit[1]) * { ms: 1, s: 1000, m: 60000, h: 3600000 }[unit[2]] : 0;
+  if (!fits(n)) refuse(LONG);
   if (n === 0 && !zero) refuse("must be more than 0");
   return n;
 }

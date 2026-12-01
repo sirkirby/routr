@@ -499,7 +499,7 @@ Inputs:
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
   `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task), `--effort`, `--timeout <duration>`
-  (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; a number without a unit is refused),
+  (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; digits without a unit are refused, and so is 0),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--dry-run`.
 
 `--subagent-model` and `--subagent-effort` are independent, opt-in fallbacks for spawns that name no model or effort,
@@ -879,7 +879,7 @@ Waits for headless and terminal workers. Changes nothing of yours; it writes, in
 reported and the last state it gave notice of, so a later wait reports only what is newer.
 
 Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; a number without a unit is refused, with both readings spelled out; 0 looks once and returns; in a foreground call, keep it under the command limit of your own shell tool,
+reported), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; digits without a unit are refused, with both ways to write them, except `0`, which looks once and returns; any other spelling of a number, such as `1e3` or `1.5s`, is refused with examples; in a foreground call, keep it under the command limit of your own shell tool,
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
