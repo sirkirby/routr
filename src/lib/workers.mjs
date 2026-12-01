@@ -2,6 +2,7 @@
 // worker is the worker module's, through the adapter for where it runs; the terminal adapter follows its worker through
 // hc, except where a harness reports no status. Answers carry report paths, never worker text.
 import { warning } from "./warnings.mjs";
+import { milliseconds } from "./command-line.mjs";
 import { commandTrace } from "./traces.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -71,8 +72,7 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
   const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [] };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
-    const timeout = o.timeout == null ? 90000 : Number(o.timeout);
-    if (!Number.isSafeInteger(timeout) || timeout < 0) throw new Error("--timeout must be a whole number of milliseconds");
+    const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
     // Unnamed: every worker still running, or with a turn this wait has not reported yet.
     // One whose state cannot be read just now is watched: it may be running.
     // A folder that is not a worker of routr's and reads as running is not passed over: the wait says so, as for a name.

@@ -119,7 +119,7 @@ export const COMMANDS = {
       { name: "--direction", arg: "<right|down>", description: "split direction", required: false, default: "right if wide else down" },
       { name: "--task", arg: "<text>", description: "task prompt string (mutually exclusive with --task-file)", required: false },
       { name: "--task-file", arg: "<path>", description: "file containing task prompt (mutually exclusive with --task; outside herdr, in the Herdr app too, a task is required)", required: false },
-      { name: "--timeout", arg: "<ms>", description: "readiness timeout in milliseconds (outside herdr: for the worker's process to start and the harness to take the task; in a herdr-core terminal: for it to report working)", required: false, default: 120000 },
+      { name: "--timeout", arg: "<duration>", description: "readiness timeout, more than 0: milliseconds, or a whole number with its unit (250ms, 120s, 2m); a bare number from 1 to 999 is refused (outside herdr: for the worker's process to start and the harness to take the task; in a herdr-core terminal: for it to report working)", required: false, default: 120000 },
       { name: "--dry-run", arg: null, description: "plan worker actions without executing them; advice checks can refuse with ok:false; enabled OpenTelemetry export may queue the plan span (no launch index entry)", required: false, default: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: false }, autoUpdate: false, decisionModel: null, advice: false,
@@ -147,7 +147,7 @@ export const COMMANDS = {
     description: "wait for headless workers and status-reporting terminal workers; returns when one finishes a turn, fails, stops or is lost, when a terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a terminal turn says to read its tab with hc. Cursor reports no terminal status, so wait says to follow it with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported", repeatable: true },
-      { name: "--timeout", arg: "<ms>", description: "how long to wait; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: 90000 },
+      { name: "--timeout", arg: "<duration>", description: "how long to wait: milliseconds, or a whole number with its unit (250ms, 90s, 2m); a bare number from 1 to 999 is refused; 0 looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: 90000 },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, settings }) => (await import("./workers.mjs")).waitCommand(args, settings),

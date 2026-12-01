@@ -663,7 +663,7 @@ test("shell readiness starts no herdr read with less than 50 ms left, before eit
       if (a[1] === "process-info") { polls++; return unreadable ? herdrOK({ process_info: {} }) : shellInfo([{ pid: 2 }]); }
       if (a[1] === "read" && polls === 1 && op === "process-info" && !advanced) { advanced = true; await f.deps.sleep(20); }
     } });
-    const r = await launch([...launchArgs, "--timeout", op === "process-info" ? "310" : "280"], f.deps);
+    const r = await launch([...launchArgs, "--timeout", op === "process-info" ? "310ms" : "280ms"], f.deps);
     expect(r.error).toBe(unreadable ? "The pane's processes could not be read before the shell readiness deadline" : "Launch readiness timeout");
     expect(shortCalls).toBe(0);
     expect(polls).toBe(1);
@@ -1067,13 +1067,17 @@ test("transport failures after prompt submission return JSON and warn against re
 });
 
 test("deadline boundaries and large safe timeouts never pass zero or negative durations", async () => {
-  for (const timeout of ["1", "9007199254740991"]) {
+  for (const timeout of ["1ms", "9007199254740991"]) {
     const f = fakeHerdr({ reply: (_a, ms) => { expect(Number.isSafeInteger(ms) && ms > 0).toBe(true); } });
     const clock = f.deps.now;
     f.deps.now = () => Number.MAX_SAFE_INTEGER - 100 + clock();
     const r = await launch([...launchArgs, "--timeout", timeout], f.deps);
-    expect(r.state).toBe(timeout === "1" ? "failed" : "ready");
+    expect(r.state).toBe(timeout === "1ms" ? "failed" : "ready");
+    if (timeout === "1ms") expect(r.error).toBe("Launch readiness timeout"); // it reached the deadline, not the flag's own refusal
   }
+  const refused = await launch([...launchArgs, "--timeout", "110"], fakeHerdr().deps);
+  expect(refused).toMatchObject({ state: "failed", error: "--timeout is in milliseconds, and 110 is under a second: write 110s for 110 seconds, or 110ms if you mean milliseconds" });
+  expect((await launch([...launchArgs, "--timeout", "0"], fakeHerdr().deps)).error).toBe("--timeout must be more than 0");
 });
 
 test("failure before start closes only newly created panes and reports cleanup failure", async () => {

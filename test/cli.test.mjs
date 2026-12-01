@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 
 import { COMMANDS } from "../src/lib/command-table.mjs";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/lib/help.mjs";
-import { guardRefusal, route } from "../src/lib/command-line.mjs";
+import { guardRefusal, milliseconds, route } from "../src/lib/command-line.mjs";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
 const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
@@ -747,4 +747,15 @@ test("a config file holding JSON null still answers the advice commands on the d
     expect(res.stderr.toString()).toBe("");
     expect(JSON.stringify(JSON.parse(res.stdout.toString()).warnings)).toContain("config unreadable");
   }
+});
+
+// Seen 2026-11-30: a lead waited in a loop with `--timeout 110`, meaning 110 seconds; routr took 110 ms and was called
+// 3,115 times in ten minutes. A timeout says its unit or is large enough that milliseconds is the only reading.
+test("a timeout takes milliseconds or a number with its unit, and refuses a bare number under a second", () => {
+  expect([milliseconds("90000"), milliseconds("90s"), milliseconds("2m"), milliseconds("250ms"), milliseconds("1000"), milliseconds(120000)]).toEqual([90000, 90000, 120000, 250, 1000, 120000]);
+  expect([milliseconds("1e3"), milliseconds("1000.0"), milliseconds("+1000"), milliseconds("000110000")]).toEqual([1000, 1000, 1000, 110000]); // every spelling of a whole number routr took before
+  expect([milliseconds("0", { zero: true }), milliseconds("0s", { zero: true })]).toEqual([0, 0]); // wait: look once and return
+  expect(() => milliseconds("0")).toThrow("--timeout must be more than 0");
+  for (const short of ["110", "999", "1", "000110", "1e2"]) expect(() => milliseconds(short)).toThrow(`--timeout is in milliseconds, and ${Number(short)} is under a second: write ${Number(short)}s for ${Number(short)} seconds, or ${Number(short)}ms if you mean milliseconds`);
+  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "5 s", "10h", "9007199254740992", "9007199254740991m"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number of milliseconds, or a whole number with its unit: 90000, 250ms, 90s or 2m");
 });

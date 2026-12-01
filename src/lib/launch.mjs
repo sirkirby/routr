@@ -1,5 +1,6 @@
 import { adviceForLaunch, commandTrace, completeLaunch, openLaunchId } from "./traces.mjs";
 import { takeLeadSession } from "./trace-context.mjs";
+import { milliseconds } from "./command-line.mjs";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -81,8 +82,7 @@ export function parseLaunchArgs(args, account = () => null) {
   if (o.direction && !["right", "down"].includes(o.direction)) throw new Error("--direction must be right or down");
   if (o.task != null && o["task-file"] != null) throw new Error("Use only one of --task and --task-file");
   if (o["rules-file"] != null && o.task == null && o["task-file"] == null) throw new Error("--rules-file goes with a task: pass --task-file (or --task) too");
-  o.timeout = Number(o.timeout);
-  if (!Number.isSafeInteger(o.timeout) || o.timeout <= 0) throw new Error("--timeout must be a positive integer in milliseconds");
+  o.timeout = milliseconds(o.timeout);
   return o;
 }
 

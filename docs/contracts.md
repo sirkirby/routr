@@ -498,7 +498,8 @@ Inputs:
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
-  `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task), `--effort`, `--timeout`,
+  `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task), `--effort`, `--timeout <duration>`
+  (more than 0: milliseconds, or a whole number with its unit such as `120s` or `2m`; a bare number from 1 to 999 is refused),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--dry-run`.
 
 `--subagent-model` and `--subagent-effort` are independent, opt-in fallbacks for spawns that name no model or effort,
@@ -878,7 +879,7 @@ Waits for headless and terminal workers. Changes nothing of yours; it writes, in
 reported and the last state it gave notice of, so a later wait reports only what is newer.
 
 Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported), `--timeout <ms>` (default 90000; in a foreground call, keep it under the command limit of your own shell tool,
+reported), `--timeout <duration>` (default 90000: milliseconds, or a whole number with its unit such as `250ms`, `90s` or `2m`; a bare number from 1 to 999 is refused as almost certainly seconds; 0 looks once and returns; in a foreground call, keep it under the command limit of your own shell tool,
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
