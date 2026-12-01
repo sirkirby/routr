@@ -6,18 +6,18 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { list } from "./wording.mjs";
 
-// A `--timeout`: a whole number of milliseconds, or a number with its unit (250ms, 110s, 2m). A bare number from 1 to 999
-// is refused: it is seconds read as milliseconds far more often than a wait of under a second. Seen 2026-11-30: a lead
-// waited in a loop with `--timeout 110`, meaning 110 seconds, and called `routr wait` 3,115 times in ten minutes.
-// `zero`: whether 0 is a value (wait takes it: look once and return).
+// A `--timeout`: a number of milliseconds, in any spelling of a whole number routr took before (1000, 1e3), or a whole
+// number with its unit (250ms, 110s, 2m). A bare number from 1 to 999 is refused: it is seconds read as milliseconds
+// far more often than a wait of under a second. Seen 2026-11-30: a lead waited in a loop with `--timeout 110`, meaning
+// 110 seconds, and called `routr wait` 3,115 times in ten minutes. `zero`: whether 0 is a value (wait takes it: look
+// once and return).
 export function milliseconds(value, { zero = false } = {}) {
   const refuse = (why) => { throw new Error(`--timeout ${why}`); };
-  const m = /^(\d+)(ms|s|m)?$/.exec(String(value ?? "").trim());
-  if (!m) refuse("takes a whole number of milliseconds, or a number with its unit: 90000, 90s or 2m");
-  const n = Number(m[1]) * { ms: 1, s: 1000, m: 60000 }[m[2] ?? "ms"];
-  if (!Number.isSafeInteger(n)) refuse("is too large");
+  const text = String(value ?? "").trim(), unit = /^(\d+)(ms|s|m)$/.exec(text);
+  const n = unit ? Number(unit[1]) * { ms: 1, s: 1000, m: 60000 }[unit[2]] : text === "" ? NaN : Number(text);
+  if (!Number.isSafeInteger(n) || n < 0) refuse("takes a whole number of milliseconds, or a whole number with its unit: 90000, 250ms, 90s or 2m");
   if (n === 0 && !zero) refuse("must be more than 0");
-  if (!m[2] && n > 0 && n < 1000) refuse(`is in milliseconds, and ${n} is under a second: write ${n}s for ${n} seconds, or ${n}ms if you mean milliseconds`);
+  if (!unit && n > 0 && n < 1000) refuse(`is in milliseconds, and ${n} is under a second: write ${n}s for ${n} seconds, or ${n}ms if you mean milliseconds`);
   return n;
 }
 

@@ -30,8 +30,9 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 - **Wait with routr.** `routr wait --name <name>` returns when the worker finishes a turn, fails, stops, is lost or
   does not answer (`unreachable`), or at
   its timeout with `state: "running"`: then wait again, as its `next` says. The default is 90 seconds. `--timeout` takes
-  milliseconds, or a number with its unit (`--timeout 110s`, `--timeout 2m`); in a foreground call, keep it under your
-  own shell tool's command limit (2 minutes by default in Claude Code). A
+  milliseconds, or a whole number with its unit (`--timeout 110s`, `--timeout 2m`); a bare number from 1 to 999 is
+  refused, and 0 looks once. In a foreground call, keep it under your own shell tool's command limit (2 minutes by
+  default in Claude Code). A
   wait running in the background can be as long as the work, but it is also the longest you go without hearing about a
   worker that hangs: a process that dies is still reported at once. Name several workers to get whichever finishes first.
 - **Read each turn's outcome and report.** A turn's `report` is a path to the worker's final message of that turn

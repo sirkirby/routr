@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr wait --timeout` and `routr launch --timeout` take a number with its unit (`110s`, `2m`, `250ms`) as well as milliseconds, and refuse a bare number under 1000: a lead that passed `110` meaning seconds was answered after a tenth of a second, every time. (#209)
+- `routr wait --timeout` and `routr launch --timeout` take a whole number with its unit (`110s`, `2m`, `250ms`) as well as milliseconds, and refuse a bare number from 1 to 999: a lead that passed `110` meaning seconds was answered after a tenth of a second, every time. (#209)
 ## v0.18.4 — 2026-11-30
 
 [Full notes](docs/releases/v0.18.4.md)

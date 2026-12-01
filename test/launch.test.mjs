@@ -1067,13 +1067,17 @@ test("transport failures after prompt submission return JSON and warn against re
 });
 
 test("deadline boundaries and large safe timeouts never pass zero or negative durations", async () => {
-  for (const timeout of ["1", "9007199254740991"]) {
+  for (const timeout of ["1ms", "9007199254740991"]) {
     const f = fakeHerdr({ reply: (_a, ms) => { expect(Number.isSafeInteger(ms) && ms > 0).toBe(true); } });
     const clock = f.deps.now;
     f.deps.now = () => Number.MAX_SAFE_INTEGER - 100 + clock();
     const r = await launch([...launchArgs, "--timeout", timeout], f.deps);
-    expect(r.state).toBe(timeout === "1" ? "failed" : "ready");
+    expect(r.state).toBe(timeout === "1ms" ? "failed" : "ready");
+    if (timeout === "1ms") expect(r.error).toBe("Launch readiness timeout"); // it reached the deadline, not the flag's own refusal
   }
+  const refused = await launch([...launchArgs, "--timeout", "110"], fakeHerdr().deps);
+  expect(refused).toMatchObject({ state: "failed", error: "--timeout is in milliseconds, and 110 is under a second: write 110s for 110 seconds, or 110ms if you mean milliseconds" });
+  expect((await launch([...launchArgs, "--timeout", "0"], fakeHerdr().deps)).error).toBe("--timeout must be more than 0");
 });
 
 test("failure before start closes only newly created panes and reports cleanup failure", async () => {
