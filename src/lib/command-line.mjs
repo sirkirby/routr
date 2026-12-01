@@ -9,8 +9,9 @@ import { list } from "./wording.mjs";
 // A `--timeout` says its unit: a whole number followed by ms, s, m or h (250ms, 110s, 50m, 2h). A bare number is
 // refused, with each reading that fits spelled out, because nothing in it says which was meant. Seen 2026-11-30, in
 // orchestrations of real tasks by fresh leads: seven of the first eight passed seconds where routr took milliseconds
-// (110, 600, 1500, 1800, 3000, 3600), and one of them called `routr wait` 3,115 times in ten minutes. A rule that
-// refused only a bare number under a second would have caught two of the seven. `zero`: whether 0 is a value (wait
+// (60, 90, 110, 600, 1500, 1800, 3000, 3600), and one of them called `routr wait` 3,115 times in ten minutes. Only
+// three of the seven passed a number under 1000 at all, and each of those also passed one over it, so a rule that
+// refused only a number under a second would have left every one of them a way in. `zero`: whether 0 is a value (wait
 // takes it, with or without a unit: look once and return). A number in any other spelling (1e3, 1.5) is refused with
 // the examples, not with readings.
 export function milliseconds(value, { zero = false } = {}) {

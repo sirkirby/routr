@@ -749,8 +749,8 @@ test("a config file holding JSON null still answers the advice commands on the d
   }
 });
 
-// Seen 2026-11-30: seven of eight fresh leads passed seconds where routr took milliseconds (110, 600, 1500, 1800, 3000,
-// 3600), and one called `routr wait` 3,115 times in ten minutes. A timeout says its unit; a bare number says nothing
+// Seen 2026-11-30: seven of eight fresh leads passed seconds where routr took milliseconds (60, 90, 110, 600, 1500,
+// 1800, 3000, 3600), and one called `routr wait` 3,115 times in ten minutes. A timeout says its unit; a bare number says nothing
 // about which was meant, so it is refused with both readings.
 test("a timeout says its unit, and a number without one is refused with both ways to write it", () => {
   expect([milliseconds("90s"), milliseconds("2m"), milliseconds("250ms"), milliseconds("2h"), milliseconds("000110s"), milliseconds(" 50m ")]).toEqual([90000, 120000, 250, 7200000, 110000, 3000000]);
