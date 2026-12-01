@@ -445,10 +445,10 @@ test("outside herdr, every turn of a worker runs on its account, whoever sends t
       const log = join(root, `${kind}.jsonl`), at = { FAKE_LOG: log }, from = (dir) => ({ ...at, CLAUDE_CONFIG_DIR: kind === "claude" ? dir : "/signed-out" });
       const l = cli(["launch", "--subscription", kind, "--name", `w-${kind}`, "--model", "haiku", "--task-file", task, "--advice", advice], from("/launcher/claude"));
       expect([kind, l.state, l.error, l.start.env.CLAUDE_CONFIG_DIR]).toEqual([kind, "prompted", undefined, { "claude-team": "<forwarded>", "claude-mine": null }[kind]]);
-      expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000"], at).state).toBe("finished");
+      expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000ms"], at).state).toBe("finished");
       expect(await settled(`w-${kind}`)).toBe(true);
       expect(cli(["send", "--name", `w-${kind}`, "--task-file", more], from("/sender/claude")).state).toBe("resumed");
-      expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000"], at).state).toBe("finished");
+      expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000ms"], at).state).toBe("finished");
       expect(await settled(`w-${kind}`)).toBe(true);
       turns[kind] = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x));
     }

@@ -364,10 +364,10 @@ test("headless subagent defaults reach fixture harnesses unchanged, independentl
         expect(l.start.env).toEqual(expected);
         const record = JSON.parse(readFileSync(join(w.runDir("defaults"), "worker.json"), "utf8"));
         expect(record.subagent_model).toBe(hasModel ? child : undefined); expect(record.subagent_effort).toBe(hasEffort ? child : undefined);
-        expect(w.run(["wait", "--name", "defaults", "--timeout", "20000"]).state).toBe("finished");
+        expect(w.run(["wait", "--name", "defaults", "--timeout", "20000ms"]).state).toBe("finished");
         expect(await w.settled("defaults")).toBe(true);
         expect(w.run(["send", "--name", "defaults", "--task-file", w.task(SENT, "more.md")]).state).toBe("resumed");
-        expect(w.run(["wait", "--name", "defaults", "--timeout", "20000"]).state).toBe("finished");
+        expect(w.run(["wait", "--name", "defaults", "--timeout", "20000ms"]).state).toBe("finished");
         expect(await w.settled("defaults")).toBe(true);
         const rows = turnsOf(kind, readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)));
         expect(rows).toHaveLength(2);
@@ -395,7 +395,8 @@ test("a worker state routr cannot read is unknown to every command, never absent
   const good = keep("state.json"), record = keep("worker.json"), released = keep("gen-1.released"), ready = keep("gen-1.ready"), broken = '{"format":1,"turn":';
   expect(JSON.parse(good).session_id).toBeTruthy();
   expect(w.run(["wait", "--timeout", "300ms"]).state).toBe("finished"); // its turn is reported: nothing new after this
-  expect(w.run(["wait", "--timeout", "110"])).toMatchObject({ ok: false, error: "--timeout is in milliseconds, and 110 is under a second: write 110s for 110 seconds, or 110ms if you mean milliseconds" });
+  expect(w.run(["wait", "--timeout", "110"])).toMatchObject({ ok: false, error: "--timeout needs its unit: write 110s for 110 seconds, or 110ms for milliseconds" });
+  expect(w.run(["wait", "--timeout", "3000"])).toMatchObject({ ok: false, error: "--timeout needs its unit: write 3000s for 3000 seconds, or 3000ms for milliseconds" });
   expect(w.run(["wait", "--timeout", "1s"]).ok).toBe(true);
   const why = (file) => `${name}'s ${file} could not be read just now (not_json), so what it is doing is not known: try again in a moment`;
   const damaged = expect.objectContaining({ kind: "do", why: expect.stringContaining(`If it stays unreadable, routr will not act on ${name}`) });
@@ -454,17 +455,17 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect(w.run(["workers"]).workers[0]).toMatchObject({ name: "w1", state: "working", turn: 1, last_tool: "Bash", report: null });
   expect(w.run(["wait", "--timeout", "300ms"])).toMatchObject({ ok: true, state: "running", headline: "routr: still running: w1", next: [{ kind: "run", argv: ["routr", "wait", "--name", "w1"] }] });
   w.release();
-  const done = w.run(["wait", "--name", "w1", "--timeout", "20000"]);
+  const done = w.run(["wait", "--name", "w1", "--timeout", "20000ms"]);
   expect([done.ok, done.state, done.headline]).toEqual([true, "finished", "routr: w1 finished a turn"]);
   expect(done.workers[0].turns).toEqual([{ turn: 1, outcome: "finished", report: join(w.runDir("w1"), "reports", "turn-1.md"), delivered: 1 }]);
   expect(done.next[0]).toMatchObject({ kind: "do", template: expect.stringContaining("routr check --brief <task-file> --report") });
   expect(readFileSync(done.workers[0].turns[0].report, "utf8")).toContain("turn with 1 mid-turn messages");
   // A wait after that reports nothing twice; an idle worker is not running, and stop says so.
   await w.settled("w1");
-  expect(w.run(["wait", "--name", "w1", "--timeout", "2000"])).toMatchObject({ ok: true, state: "idle", headline: "routr: nothing running: w1 idle" });
+  expect(w.run(["wait", "--name", "w1", "--timeout", "2000ms"])).toMatchObject({ ok: true, state: "idle", headline: "routr: nothing running: w1 idle" });
   // A watcher in the background may wait as long as the work: four hours is not refused. It returns at once here, with nothing running.
-  expect(w.run(["wait", "--name", "w1", "--timeout", "14400000"])).toMatchObject({ ok: true, state: "idle" });
-  for (const bad of ["1.5", "soon"]) expect(w.run(["wait", "--name", "w1", "--timeout", bad])).toMatchObject({ ok: false, error: "--timeout takes a whole number of milliseconds, or a whole number with its unit: 90000, 250ms, 90s or 2m" });
+  expect(w.run(["wait", "--name", "w1", "--timeout", "14400000ms"])).toMatchObject({ ok: true, state: "idle" });
+  for (const bad of ["1.5", "soon"]) expect(w.run(["wait", "--name", "w1", "--timeout", bad])).toMatchObject({ ok: false, error: "--timeout takes a whole number with its unit: 250ms, 90s, 50m or 2h" });
   expect(w.run(["wait", "--name", "w1", "--timeout", "-1"])).toMatchObject({ ok: false, error: "--timeout requires a value" });
   expect(w.run(["stop", "--name", "w1"])).toMatchObject({ ok: true, state: "absent" });
   // Idle: a follow-up starts the next holder, which resumes the same session.
@@ -472,7 +473,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect([again.state, again.message?.code, again.error]).toEqual(["resumed", "prompted", undefined]);
   const resumed = readFileSync(join(w.home, "argv.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).at(-1);
   expect(resumed.slice(resumed.indexOf("--resume"), resumed.indexOf("--resume") + 2)).toEqual(["--resume", "11111111-2222-3333-4444-555555555555"]);
-  expect(w.run(["wait", "--name", "w1", "--timeout", "20000"]).workers[0].turns.map((t) => t.turn)).toEqual([2]);
+  expect(w.run(["wait", "--name", "w1", "--timeout", "20000ms"]).workers[0].turns.map((t) => t.turn)).toEqual([2]);
   expect(w.state("w1")).toMatchObject({ gen: 2, turn: 2 });
   // cleanup keeps a running worker; stop ends it through its own process.
   rmSync(w.gate, { force: true });
@@ -481,7 +482,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
     next: [{ kind: "run", argv: ["routr", "wait", "--name", "w2"] }, { kind: "run", argv: ["routr", "stop", "--name", "w2"] }] });
   expect(w.run(["stop", "--name", "w2"])).toMatchObject({ ok: true, state: "stopped", headline: "routr: stopped w2" });
   expect(w.state("w2")).toMatchObject({ state: "stopped", turns: [expect.objectContaining({ outcome: "stopped" })] });
-  expect(w.run(["wait", "--name", "w2", "--timeout", "2000"])).toMatchObject({ state: "finished", headline: "routr: w2 stopped" });
+  expect(w.run(["wait", "--name", "w2", "--timeout", "2000ms"])).toMatchObject({ state: "finished", headline: "routr: w2 stopped" });
   await w.settled("w1");
   expect(w.run(["cleanup", "--worker", "w1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", name: "w1" });
   for (const n of ["w1", "w2"]) expect(w.run(["cleanup", "--worker", n])).toMatchObject({ ok: true, state: "removed", name: n });
@@ -515,7 +516,7 @@ test("a headless Codex worker: its app-server, a message steered into the runnin
   expect(rpcs(w).at(-1)).toEqual({ method: "turn/steer", threadId: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", expectedTurnId: "turn-1" });
   expect(w.run(["workers"]).workers[0]).toMatchObject({ name: "c1", kind: "codex", state: "working", turn: 1, last_tool: "commandExecution" });
   w.release();
-  const done = w.run(["wait", "--name", "c1", "--timeout", "20000"]);
+  const done = w.run(["wait", "--name", "c1", "--timeout", "20000ms"]);
   expect(done.workers[0].turns).toEqual([{ turn: 1, outcome: "finished", report: join(w.runDir("c1"), "reports", "turn-1.md"), delivered: 1 }]);
   // The report is the turn's final answer, not its commentary.
   expect(readFileSync(done.workers[0].turns[0].report, "utf8")).toBe("VERDICT: done\nSUMMARY: turn with 1 steered messages");
@@ -525,7 +526,7 @@ test("a headless Codex worker: its app-server, a message steered into the runnin
   const again = w.run(["send", "--name", "c1", "--task", SENT]);
   expect([again.state, again.message?.code]).toEqual(["resumed", "prompted"]);
   expect(rpcs(w).filter((r) => r.method === "thread/resume")).toEqual([{ method: "thread/resume", threadId: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", cwd: l.cwd, model: "gpt-6-luna", approvalPolicy: "never", sandbox: "danger-full-access" }]);
-  expect(w.run(["wait", "--name", "c1", "--timeout", "20000"]).workers[0].turns).toMatchObject([{ turn: 2, outcome: "finished", delivered: 0 }]);
+  expect(w.run(["wait", "--name", "c1", "--timeout", "20000ms"]).workers[0].turns).toMatchObject([{ turn: 2, outcome: "finished", delivered: 0 }]);
   await w.settled("c1");
   for (const o of w.outputs) for (const m of ["PRIVATE-BRIEF", "PRIVATE-SEND"]) expect([m, o.includes(m)]).toEqual([m, false]);
   noBriefInFiles(w);
@@ -541,7 +542,7 @@ test("Codex: a question it asks is declined and the turn goes on; a model it lac
   expect(await until(() => written(answers))).toBe(true);
   expect(readFileSync(answers, "utf8").trim().split("\n").map((x) => JSON.parse(x))).toEqual([{ jsonrpc: "2.0", id: 900, error: { code: -32601, message: "routr does not answer this for a headless worker" } }]);
   w.release();
-  w.run(["wait", "--name", "c2", "--timeout", "20000"]);
+  w.run(["wait", "--name", "c2", "--timeout", "20000ms"]);
   await w.settled("c2");
   expect(w.state("c2").turns.map((t) => t.outcome)).toEqual(["finished"]);
   const bad = w.run(["launch", "--subscription", "codex", "--name", "c3", "--model", "nosuch", "--task-file", w.task(BRIEF, "b.md"), "--advice", w.advise(w.task(BRIEF, "b.md"))]);
@@ -607,7 +608,7 @@ test("a headless Antigravity worker: its stream-json mode, a message queued as i
   expect([s.ok, s.state, s.message]).toEqual([true, "queued", { code: "queued", why: "next_turn" }]);
   w.release();
   expect(await until(() => w.state("a1").turns?.length === 2 && w.state("a1").turns[1].outcome === "finished")).toBe(true);
-  const done = w.run(["wait", "--name", "a1", "--timeout", "20000"]);
+  const done = w.run(["wait", "--name", "a1", "--timeout", "20000ms"]);
   expect(done.workers[0].turns.map((t) => [t.turn, t.outcome, t.delivered])).toEqual([[1, "finished", 0], [2, "finished", 1]]);
   expect(readFileSync(done.workers[0].turns[1].report, "utf8")).toBe("VERDICT: done\nSUMMARY: turn 2 of this process");
   await w.settled("a1");
@@ -615,7 +616,7 @@ test("a headless Antigravity worker: its stream-json mode, a message queued as i
   expect(w.run(["send", "--name", "a1", "--task", SENT]).state).toBe("resumed");
   const argv = readFileSync(join(w.home, "argv.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x[0] === "agy");
   expect(argv.at(-1).slice(-2)).toEqual(["--conversation", "a67fd46b-3c80-4ed3-bf70-dc822b03ba83"]);
-  expect(w.run(["wait", "--name", "a1", "--timeout", "20000"]).workers[0].turns).toMatchObject([{ turn: 3, outcome: "finished" }]);
+  expect(w.run(["wait", "--name", "a1", "--timeout", "20000ms"]).workers[0].turns).toMatchObject([{ turn: 3, outcome: "finished" }]);
   await w.settled("a1");
   for (const o of w.outputs) for (const m of ["PRIVATE-BRIEF", "PRIVATE-SEND"]) expect([m, o.includes(m)]).toEqual([m, false]);
   noBriefInFiles(w);
@@ -678,7 +679,7 @@ test("a headless Kiro worker: its ACP mode, a message held for its next turn, a 
   await w.settled("k1");
   // Idle: a new process loads the session; what it replays is not this run's.
   expect(w.run(["send", "--name", "k1", "--task", SENT]).state).toBe("resumed");
-  expect(w.run(["wait", "--name", "k1", "--timeout", "20000"]).workers[0].turns.at(-1)).toMatchObject({ turn: 3, outcome: "finished" });
+  expect(w.run(["wait", "--name", "k1", "--timeout", "20000ms"]).workers[0].turns.at(-1)).toMatchObject({ turn: 3, outcome: "finished" });
   expect(rpcs(w).filter((r) => r.method === "session/load")).toEqual([{ method: "session/load", sessionId: "b7cad7ce-3a91-46bd-8a45-3af4a23b39b5", cwd: l.cwd }]);
   expect(readFileSync(w.state("k1").turns[2].report, "utf8")).toBe("VERDICT: done\nSUMMARY: kiro turn 1");
   await w.settled("k1");
@@ -925,11 +926,11 @@ test("the brief and messages reach the harness on stdin only: never an answer, a
   const dir = w.runDir("p1"), secret = readFileSync(join(dir, "secret"), "utf8");
   expect(w.run(["send", "--name", "p1", "--task", SENT]).state).toBe("delivered");
   w.release();
-  w.run(["wait", "--name", "p1", "--timeout", "20000"]);
+  w.run(["wait", "--name", "p1", "--timeout", "20000ms"]);
   w.run(["workers"]);
   await w.settled("p1");
   w.run(["send", "--name", "p1", "--task", SENT]);
-  w.run(["wait", "--name", "p1", "--timeout", "20000"]);
+  w.run(["wait", "--name", "p1", "--timeout", "20000ms"]);
   await w.settled("p1");
   w.run(["stop", "--name", "p1"]);
   // Every answer and every stderr, and every file under the home but the test's own inputs and the reports.
@@ -952,7 +953,7 @@ test("a turn the harness starts itself, after a background command ends, is wait
   const w = world();
   expect(w.launch("bg", w.task(`${BRIEF} BACKGROUND MCP`)).state).toBe("prompted");
   const seen = [];
-  for (let i = 0; i < 3 && seen.length < 2; i++) seen.push(...w.run(["wait", "--name", "bg", "--timeout", "20000"]).workers[0].turns.map((t) => [t.turn, t.outcome]));
+  for (let i = 0; i < 3 && seen.length < 2; i++) seen.push(...w.run(["wait", "--name", "bg", "--timeout", "20000ms"]).workers[0].turns.map((t) => [t.turn, t.outcome]));
   expect(seen).toEqual([[1, "finished"], [2, "finished"]]);
   expect(w.state("bg").last_tool).toBe("mcp");
   await w.settled("bg");
@@ -963,12 +964,12 @@ test("a turn the harness starts itself, after a background command ends, is wait
 test("a message sent while Claude is exiting is queued, and runs as the next turn on the same session", async () => {
   const w = world({ FAKE_HOLD_EXIT: "1" });
   expect(w.launch("q1", w.task(BRIEF)).state).toBe("prompted");
-  expect(w.run(["wait", "--name", "q1", "--timeout", "20000"]).workers[0].turns.map((t) => t.turn)).toEqual([1]);
+  expect(w.run(["wait", "--name", "q1", "--timeout", "20000ms"]).workers[0].turns.map((t) => t.turn)).toEqual([1]);
   // Its input is closed and it has not exited yet: the holder keeps the message for the next Claude.
   await until(() => w.state("q1").state === "waiting", 3000);
   expect(w.run(["send", "--name", "q1", "--task", SENT])).toMatchObject({ ok: true, state: "queued", message: { code: "queued" } });
   w.release(); // the first Claude exits; the holder starts the next on the same session
-  const next = w.run(["wait", "--name", "q1", "--timeout", "20000"]);
+  const next = w.run(["wait", "--name", "q1", "--timeout", "20000ms"]);
   expect(next.workers[0].turns).toMatchObject([{ turn: 2, outcome: "finished" }]);
   expect(w.state("q1").turns.map((t) => t.outcome)).toEqual(["finished", "finished"]);
   await w.settled("q1");
@@ -993,7 +994,7 @@ test("outside herdr, a worker gets its own worktree, and cleanup --worker remove
   expect([l.cwd, existsSync(join(path, "x.js")), readFileSync(join(path, ".env.local"), "utf8")]).toEqual([path, true, "LOCAL=1\n"]);
   expect(g("branch", "--list", "work/t1")).toContain("work/t1");
   expect(w.run(["workers", "--name", "t1"]).workers[0].cwd).toBe(path);
-  w.run(["wait", "--name", "t1", "--timeout", "20000"]);
+  w.run(["wait", "--name", "t1", "--timeout", "20000ms"]);
   await w.settled("t1");
   // A file the worker made keeps the worktree, and the worker's run folder with it.
   writeFileSync(join(path, "new.txt"), "work\n");
@@ -1065,7 +1066,7 @@ test("cleanup --worker keeps a worktree that took the place of the one launch ma
   const w = world(), g = repo(w);
   const l = w.launch("r1", w.task(BRIEF), ["--worktree", "work/r1"]);
   expect(l.state).toBe("prompted");
-  w.run(["wait", "--name", "r1", "--timeout", "20000"]);
+  w.run(["wait", "--name", "r1", "--timeout", "20000ms"]);
   await w.settled("r1");
   // The worker's own folder, detached from its branch: still the worker's, but what it holds is not checked.
   g("-C", l.worktree.path, "checkout", "-q", "--detach");
@@ -1129,17 +1130,17 @@ test("git's worktree list, read as herdr's: the main checkout, branches, detache
 test("after a failed turn, wait reports the failure once, then the turn a follow-up resumes", async () => {
   const w = world();
   expect(w.launch("f1", w.task(`${BRIEF} FAIL`)).state).toBe("prompted");
-  const first = w.run(["wait", "--name", "f1", "--timeout", "20000"]);
+  const first = w.run(["wait", "--name", "f1", "--timeout", "20000ms"]);
   expect(first.workers[0].turns).toMatchObject([{ turn: 1, outcome: "failed" }]);
   // Caught before its holder settles, the turn is said as failed, never as finished.
   expect(["routr: f1's turn 1 failed", "routr: f1 failed"]).toContain(first.headline);
   await w.settled("f1");
   // The worker's failed state is said once: with its turn, or by the next wait, never twice.
-  const later = [w.run(["wait", "--name", "f1", "--timeout", "2000"]), w.run(["wait", "--name", "f1", "--timeout", "1000"])];
+  const later = [w.run(["wait", "--name", "f1", "--timeout", "2000ms"]), w.run(["wait", "--name", "f1", "--timeout", "1000ms"])];
   expect([first, ...later].filter((r) => r.headline === "routr: f1 failed").length).toBe(1);
   expect(later[1]).toMatchObject({ state: "idle" });
   expect(w.run(["send", "--name", "f1", "--task", "try again"]).state).toBe("resumed");
-  const second = w.run(["wait", "--name", "f1", "--timeout", "20000"]);
+  const second = w.run(["wait", "--name", "f1", "--timeout", "20000ms"]);
   expect(second.workers[0].turns).toMatchObject([{ turn: 2, outcome: "finished" }]);
   await w.settled("f1");
   w.run(["cleanup", "--worker", "f1"]);
@@ -1211,7 +1212,7 @@ test.skipIf(!POSIX)("a holder killed mid-turn reads as lost, and cleanup keeps t
   expect(w.run(["cleanup", "--worker", "k1"])).toMatchObject({ state: "refused", headline: `routr: kept k1: k1's harness may still be running (process group ${st.harness_pgid})` });
   expect(w.run(["send", "--name", "k1", "--task", "x"]).error).toStartWith("k1's harness may still be running");
   expect(w.run(["stop", "--name", "k1"])).toMatchObject({ ok: false, state: "lost" });
-  expect(w.run(["wait", "--name", "k1", "--timeout", "5000"])).toMatchObject({ state: "finished", headline: "routr: k1 lost" });
+  expect(w.run(["wait", "--name", "k1", "--timeout", "5000ms"])).toMatchObject({ state: "finished", headline: "routr: k1 lost" });
   try { process.kill(-st.harness_pgid, "SIGKILL"); } catch {}
   await until(() => { try { process.kill(-st.harness_pgid, 0); return false; } catch { return true; } });
   expect(w.run(["cleanup", "--worker", "k1"])).toMatchObject({ ok: true, state: "removed" });
@@ -1221,7 +1222,7 @@ test.skipIf(!POSIX)("a process left in Claude's group after it exits keeps the w
   const w = world();
   afterAll(() => { try { process.kill(Number(readFileSync(w.linger, "utf8")), "SIGKILL"); } catch {} }); // never left running
   expect(w.launch("g1", w.task(`${BRIEF} LINGER`)).state).toBe("prompted");
-  w.run(["wait", "--name", "g1", "--timeout", "20000"]);
+  w.run(["wait", "--name", "g1", "--timeout", "20000ms"]);
   await w.settled("g1");
   const st = w.state("g1");
   expect([st.state, Number.isInteger(st.harness_pgid)]).toEqual(["idle", true]);
@@ -1351,10 +1352,10 @@ test("every headless adapter removes every lead session name on its initial and 
       const launched = w.launch("env", w.task(BRIEF), [], undefined, kind);
       expect([kind, launched.state, launched.error]).toEqual([kind, "prompted", undefined]);
       w.env.HC_TERMINAL_ID = "lead-session";
-      expect(w.run(["wait", "--name", "env", "--timeout", "20000"]).state).toBe("finished");
+      expect(w.run(["wait", "--name", "env", "--timeout", "20000ms"]).state).toBe("finished");
       expect(await w.settled("env")).toBe(true);
       expect(w.run(["send", "--name", "env", "--task-file", w.task(SENT, "more.md")]).state).toBe("resumed");
-      expect(w.run(["wait", "--name", "env", "--timeout", "20000"]).state).toBe("finished");
+      expect(w.run(["wait", "--name", "env", "--timeout", "20000ms"]).state).toBe("finished");
       expect(await w.settled("env")).toBe(true);
       const rows = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       const turns = rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : argv.includes("-p"));
@@ -1406,12 +1407,12 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
       expect(JSON.parse(readFileSync(join(w.runDir("tc"), "worker.json"), "utf8")).carriers).toEqual(LAUNCHED);
       expect(w.run(["send", "--name", "tc", "--task", SENT], { BAGGAGE: "sender=mid-turn" }).ok).toBe(true);
       w.release();
-      expect(w.run(["wait", "--name", "tc", "--timeout", "20000"]).state).toBe("finished");
+      expect(w.run(["wait", "--name", "tc", "--timeout", "20000ms"]).state).toBe("finished");
       expect(await w.settled("tc")).toBe(true);
       // Idle: the sender's own carriers differ, and the holder it starts resumes with the launch's.
       const resumed = w.run(["send", "--name", "tc", "--task-file", w.task(SENT, "more.md")], { TRACEPARENT: "00-sender-01", BAGGAGE: "sender=resume" });
       expect([kind, resumed.state, resumed.error]).toEqual([kind, "resumed", undefined]);
-      expect(w.run(["wait", "--name", "tc", "--timeout", "20000"]).state).toBe("finished");
+      expect(w.run(["wait", "--name", "tc", "--timeout", "20000ms"]).state).toBe("finished");
       expect(await w.settled("tc")).toBe(true);
       const rows = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)), turns = turnsOf(kind, rows);
       expect([kind, turns.length >= 2]).toEqual([kind, true]);
@@ -1445,14 +1446,14 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
     expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>" }]);
     expect(l.warnings).toContain("BAGGAGE was not passed to the worker: routr passes it only when it is at most 8192 bytes of printable ASCII or tabs");
     expect(JSON.parse(readFileSync(join(w.runDir("tb"), "worker.json"), "utf8")).carriers).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT });
-    w.run(["wait", "--name", "tb", "--timeout", "20000"]); expect(await w.settled("tb")).toBe(true);
+    w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
     // worker.json changed since: unknown keys ignored, a non-string and a control character withheld, the rest used.
     const file = join(w.runDir("tb"), "worker.json"), saved = JSON.parse(readFileSync(file, "utf8"));
     writeFileSync(file, JSON.stringify({ ...saved, carriers: { TRACEPARENT: 7, TRACESTATE: "a\x1bb", BAGGAGE: "k=v", NODE_OPTIONS: "--require /x.js" } }));
     const s = w.run(["send", "--name", "tb", "--task", SENT]);
     expect(s.state).toBe("resumed");
     expect(s.warnings.filter((x) => /TRACE|BAGGAGE/.test(x))).toEqual(["TRACEPARENT", "TRACESTATE"].map((n) => expect.stringContaining(`${n} was not passed to the worker`)));
-    w.run(["wait", "--name", "tb", "--timeout", "20000"]); expect(await w.settled("tb")).toBe(true);
+    w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
     // The detached holder has no output: it records the names, and workers and wait show them.
     expect(w.state("tb").carriers_withheld).toEqual(["TRACEPARENT", "TRACESTATE"]);
     expect(w.run(["workers", "--name", "tb"]).workers[0].carriers_withheld).toEqual(["TRACEPARENT", "TRACESTATE"]);
@@ -1462,7 +1463,7 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
     // A worker launched before carriers were saved has none, whatever the sender's environment holds.
     delete saved.carriers; writeFileSync(file, JSON.stringify(saved));
     expect(w.run(["send", "--name", "tb", "--task", SENT], { ...LAUNCHED }).state).toBe("resumed");
-    w.run(["wait", "--name", "tb", "--timeout", "20000"]); expect(await w.settled("tb")).toBe(true);
+    w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
     turns = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)));
     expect(carriersIn(turns.at(-1).env)).toEqual({});
     expect(w.state("tb").carriers_withheld).toBeUndefined();
@@ -1472,7 +1473,7 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
     const n = w.run(["send", "--name", "tb", "--task", SENT]);
     expect(n.state).toBe("resumed");
     expect(n.warnings.filter((x) => /TRACE|BAGGAGE/.test(x))).toEqual(["TRACESTATE", "BAGGAGE"].map((c) => expect.stringContaining(`${c} was not passed to the worker`)));
-    w.run(["wait", "--name", "tb", "--timeout", "20000"]); expect(await w.settled("tb")).toBe(true);
+    w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
     expect(w.run(["workers", "--name", "tb"]).workers[0].carriers_withheld).toEqual(["TRACESTATE", "BAGGAGE"]);
     turns = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)));
     expect(carriersIn(turns.at(-1).env)).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT });

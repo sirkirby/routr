@@ -503,7 +503,7 @@ test("an existing occupied pane receives no input and is never closed", async ()
 
 test("startup timeout fails without ever prompting or closing the pane", async () => {
   const f = fakeHerdr({ stuck: true });
-  const r = await launch([...launchArgs, "--timeout", "1500", "--task", "Task"], f.deps);
+  const r = await launch([...launchArgs, "--timeout", "1500ms", "--task", "Task"], f.deps);
   expect(r.state).toBe("failed");
   expect(r.steps.at(-1).detail).toContain("timeout");
   expect(f.calls.some((a) => ["prompt", "close"].includes(a[1]))).toBe(false);
@@ -591,7 +591,7 @@ test("terminal normalization handles CRLF, redraws, backspaces, and shell input 
 test("stable arbitrary shell text and partial input never authorize a launch", async () => {
   for (const text of ["Loading...", "Downloading plugins 45%", "❯ bun test", "Password:", "> "]) {
     const f = fakeHerdr({ reply: (a) => a[1] === "read" ? herdrOK({ text }) : undefined });
-    const r = await launch([...launchArgs, "--pane", "w1:p9", "--timeout", "1000"], f.deps);
+    const r = await launch([...launchArgs, "--pane", "w1:p9", "--timeout", "1000ms"], f.deps);
     expect(r.ok).toBe(false);
     expect(f.calls.some((a) => ["send-keys", "run", "start", "close"].includes(a[1]))).toBe(false);
   }
@@ -599,7 +599,7 @@ test("stable arbitrary shell text and partial input never authorize a launch", a
 
 test("shell questions receive no keys without evidence that the shell is foreground", async () => {
   const f = fakeHerdr({ reply: (a) => a[1] === "process-info" ? shellInfo([]) : undefined });
-  const r = await launch([...launchArgs, "--pane", "w1:p9", "--timeout", "1000"], f.deps);
+  const r = await launch([...launchArgs, "--pane", "w1:p9", "--timeout", "1000ms"], f.deps);
   expect(r.ok).toBe(false);
   expect(f.calls.some((a) => ["send-keys", "start", "run"].includes(a[1]))).toBe(false);
 });
@@ -607,7 +607,7 @@ test("shell questions receive no keys without evidence that the shell is foregro
 test("a long shell startup respects --timeout instead of an unrelated 240-poll cap", async () => {
   let polls = 0;
   const f = fakeHerdr({ reply: (a) => a[1] === "process-info" && ++polls <= 245 ? shellInfo([{ pid: 2 }]) : undefined });
-  const r = await launch([...launchArgs, "--timeout", "70000"], f.deps);
+  const r = await launch([...launchArgs, "--timeout", "70000ms"], f.deps);
   expect(r).toMatchObject({ ok: true, state: "ready" });
   expect(f.deps.now()).toBeGreaterThan(60000);
 });
@@ -625,7 +625,7 @@ test("worktree launch waits through unreadable shell processes, including the se
 
 test("unreadable shell processes wait until the launch deadline, say why, and authorize no typing", async () => {
   const f = fakeHerdr({ reply: (a) => a[1] === "process-info" ? herdrOK({ process_info: {} }) : undefined });
-  const r = await launch([...launchArgs, "--timeout", "1000"], f.deps);
+  const r = await launch([...launchArgs, "--timeout", "1000ms"], f.deps);
   expect(r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining("pane's processes could not be read") });
   expect(f.deps.now()).toBe(1000);
   expect(f.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
@@ -634,7 +634,7 @@ test("unreadable shell processes wait until the launch deadline, say why, and au
 test("shell readiness still stops immediately when herdr is unreachable, refuses, or loses the pane", async () => {
   for (const code of ["server_not_running", "boom", "pane_not_found"]) {
     const f = fakeHerdr({ reply: (a) => a[1] === "process-info" ? herdrError(code) : undefined });
-    const r = await launch([...launchArgs, "--timeout", "1000"], f.deps);
+    const r = await launch([...launchArgs, "--timeout", "1000ms"], f.deps);
     expect(r).toMatchObject({ ok: false, state: "failed", error: expect.stringContaining(code === "server_not_running" ? "herdr_unreachable" : "herdr_refused") });
     expect(f.deps.now()).toBe(0);
     expect(f.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
@@ -648,7 +648,7 @@ test("shell readiness reports its deadline when a herdr call consumes the remain
       if (a[1] === op && polls >= 1 && f.deps.now() < 1000) { await f.deps.sleep(ms); return herdrError("timeout"); }
       if (a[1] === "process-info") { polls++; return unreadable ? herdrOK({ process_info: {} }) : shellInfo([{ pid: 2 }]); }
     } });
-    const r = await launch([...launchArgs, "--timeout", "1000"], f.deps);
+    const r = await launch([...launchArgs, "--timeout", "1000ms"], f.deps);
     expect(r.error).toBe(unreadable ? "The pane's processes could not be read before the shell readiness deadline" : "Launch readiness timeout");
     expect(f.deps.now()).toBe(1000);
     expect(f.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
@@ -676,7 +676,7 @@ test("shell readiness preserves early herdr timeouts and non-timeout failures ev
     const f = fakeHerdr({ reply: async (a) => {
       if (a[1] === "process-info") { await f.deps.sleep(elapsed); return herdrError(code); }
     } });
-    const r = await launch([...launchArgs, "--timeout", "1000"], f.deps);
+    const r = await launch([...launchArgs, "--timeout", "1000ms"], f.deps);
     expect(r.error).toContain(code === "boom" ? "herdr_refused" : "herdr_unreachable");
     expect(f.deps.now()).toBe(elapsed);
   }
@@ -833,7 +833,7 @@ test("an adopted agent's rename that hangs costs only the name: the task is sent
     if (a[1] === "prompt") return herdrOK({});
     if (a[1] === "get" && a[2] === "w1:p2") return herdrOK({ agent: { agent: "codex", agent_status: "idle", interactive_ready: true, cwd: process.cwd() } });
   } });
-  const r = await launch([...adoptArgs, "--timeout", "5000"], f.deps);
+  const r = await launch([...adoptArgs, "--timeout", "5000ms"], f.deps);
   expect(r).toMatchObject({ ok: true, state: "prompted" });
   expect(r.warnings.join(" ")).toContain("Could not rename the adopted agent to review");
   expect(instructions(r)).toContain("Address this worker by its pane, w1:p2");
@@ -875,7 +875,7 @@ test("for an agent launch started, a stale block is waited through, and a disagr
   // Long enough for the start (about ten commands) to finish at the highest cost; the loop's end then falls anywhere.
   for (const cost of [0, 100, 170, 333]) for (const timeout of [6000, 6200, 6333, 7111]) {
     const f = codexPane(["blocked"], [explained("idle", "osc_title_idle")], { cost });
-    const r = await launch([...codex, "--timeout", String(timeout)], f.deps);
+    const r = await launch([...codex, "--timeout", `${timeout}ms`], f.deps);
     expect([cost, timeout, r.state]).toEqual([cost, timeout, "needs_input"]);
     expect(r.needs_input.herdr).toEqual({ state: "blocked", explained: "idle", rules: "2026.10.01.1" });
     expect(r.needs_input.why).toContain("its rules read the screen as idle by osc_title_idle");
@@ -883,7 +883,7 @@ test("for an agent launch started, a stale block is waited through, and a disagr
   }
   // A timeout with no disagreement as the last reading is still a timeout.
   const slow = codexPane(["blocked", "unknown"], [explained("idle", "osc_title_idle")], { cost: 100 });
-  const late = await launch([...codex, "--timeout", "6200"], slow.deps);
+  const late = await launch([...codex, "--timeout", "6200ms"], slow.deps);
   expect(late).toMatchObject({ state: "failed" });
   expect(slow.calls.some((a) => a[1] === "explain")).toBe(true); // it did see the disagreement, then herdr moved on
   expect(late.steps.at(-1).detail).toContain("Launch readiness timeout");
@@ -892,7 +892,7 @@ test("for an agent launch started, a stale block is waited through, and a disagr
 // The saved disagreement (get blocked, explain idle) was cleared only when an agent was read, so an agent that
 // then vanished left it standing, and the deadline reported a block nobody saw any more as needs_input.
 test("an agent that vanishes after a stale block lets the readiness timeout fail, not report the old block", async () => {
-  const codex = ["--subscription", "codex", "--name", "review", "--model", "gpt-6.1-sol", "--task", "Task", "--timeout", "6000"];
+  const codex = ["--subscription", "codex", "--name", "review", "--model", "gpt-6.1-sol", "--task", "Task", "--timeout", "6000ms"];
   let gets = 0;
   const f = fakeHerdr({ kind: "codex", reply: async (a) => {
     if (a[1] === "get" && a[2] === "w1:p2") return ++gets === 1 ? herdrOK({ agent: { agent: "codex", agent_status: "blocked", cwd: process.cwd() } }) : herdrError("agent_not_found");
@@ -978,7 +978,7 @@ test("fatal start, wait, and inspection errors cannot be masked by UI or polled 
 
 test("explicitly false interactive readiness cannot authorize prompt submission", async () => {
   const f = fakeHerdr({ reply: (a) => a[1] === "get" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: false } }) : undefined });
-  const r = await launch([...launchArgs, "--timeout", "1000", "--task", "Task"], f.deps);
+  const r = await launch([...launchArgs, "--timeout", "1000ms", "--task", "Task"], f.deps);
   expect(r.ok).toBe(false);
   expect(f.calls.some((a) => a[1] === "prompt")).toBe(false);
 });
@@ -995,7 +995,7 @@ for (const readiness of [undefined, null, false]) test(`Cursor idle readiness ${
       if (a[1] === "get") return herdrOK({ agent: { agent: "cursor", agent_status: "idle",
         ...(readiness === undefined ? {} : { interactive_ready: readiness }) } });
     } });
-    const r = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--timeout", "4000", "--task", "Task"],
+    const r = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--timeout", "4000ms", "--task", "Task"],
       { ...f.deps, cursorConfigSource: source, tempRoot: root });
     const ready = readiness !== false;
     expect(started).toBe(true);
@@ -1047,7 +1047,7 @@ test("prompt waits request activity and reserve deadline budget for the status r
     if (a[1] === "get" && submitted) return herdrOK({ agent: { agent: "claude", agent_status: "working" } });
     expect(ms).toBeGreaterThan(0);
   } });
-  const r = await launch([...launchArgs, "--timeout", "4000", "--task", "Task"], f.deps);
+  const r = await launch([...launchArgs, "--timeout", "4000ms", "--task", "Task"], f.deps);
   expect(r).toMatchObject({ ok: true, state: "prompted" });
   expect(f.deps.now()).toBeLessThan(4000);
 });
@@ -1067,7 +1067,7 @@ test("transport failures after prompt submission return JSON and warn against re
 });
 
 test("deadline boundaries and large safe timeouts never pass zero or negative durations", async () => {
-  for (const timeout of ["1ms", "9007199254740991"]) {
+  for (const timeout of ["1ms", "9007199254740991ms"]) {
     const f = fakeHerdr({ reply: (_a, ms) => { expect(Number.isSafeInteger(ms) && ms > 0).toBe(true); } });
     const clock = f.deps.now;
     f.deps.now = () => Number.MAX_SAFE_INTEGER - 100 + clock();
@@ -1076,7 +1076,8 @@ test("deadline boundaries and large safe timeouts never pass zero or negative du
     if (timeout === "1ms") expect(r.error).toBe("Launch readiness timeout"); // it reached the deadline, not the flag's own refusal
   }
   const refused = await launch([...launchArgs, "--timeout", "110"], fakeHerdr().deps);
-  expect(refused).toMatchObject({ state: "failed", error: "--timeout is in milliseconds, and 110 is under a second: write 110s for 110 seconds, or 110ms if you mean milliseconds" });
+  expect(refused).toMatchObject({ state: "failed", error: "--timeout needs its unit: write 110s for 110 seconds, or 110ms for milliseconds" });
+  expect((await launch([...launchArgs, "--timeout", "120000"], fakeHerdr().deps)).error).toBe("--timeout needs its unit: write 120000s for 120000 seconds, or 120000ms for milliseconds");
   expect((await launch([...launchArgs, "--timeout", "0"], fakeHerdr().deps)).error).toBe("--timeout must be more than 0");
 });
 
@@ -1561,7 +1562,7 @@ test("a worker seen starting counts even if it is done by the status read; the w
     if (a[1] === "get" && sent) { await slow.deps.sleep(Math.min(ms, 1500)); return herdrOK({ agent: { agent: "codex", agent_status: "idle", interactive_ready: true } }); }
     if (a[1] === "read" && sent) { paneRead = true; return herdrOK({ text: `› ${brief}\n  Waiting for startup` }); }
   } });
-  const r = await launch(["--subscription", "codex", "--name", "w", "--model", "gpt-6-sol", "--timeout", "30000", "--task", brief], slow.deps);
+  const r = await launch(["--subscription", "codex", "--name", "w", "--model", "gpt-6-sol", "--timeout", "30000ms", "--task", brief], slow.deps);
   expect(given).toBeLessThanOrEqual(left); // the wait never gets more than is left
   expect(r).toMatchObject({ ok: false, state: "needs_input" });
   expect(JSON.stringify(r)).not.toContain(brief); // the pane showed the brief; the output does not
@@ -1605,7 +1606,7 @@ test("from 2026-10-11: a harness is ready only on two readings 1.5 s apart, and 
     if (a[1] === "get" && waits === 1) return herdrOK({ agent: { agent: "claude", agent_status: "blocked" } });
     if (a[1] === "explain") return { ok: true, data: { agent: "claude", state: "idle" } };
   } });
-  const exited = await launch([...launchArgs, "--timeout", "3000", "--task", "Task"], q.deps);
+  const exited = await launch([...launchArgs, "--timeout", "3000ms", "--task", "Task"], q.deps);
   expect(exited).toMatchObject({ ok: false, state: "failed" });
   expect(exited.needs_input).toBeFalsy();
 });

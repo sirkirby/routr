@@ -499,7 +499,7 @@ Inputs:
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
   `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task), `--effort`, `--timeout <duration>`
-  (more than 0: milliseconds, or a whole number with its unit such as `120s` or `2m`; a bare number from 1 to 999 is refused),
+  (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; a number without a unit is refused),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--dry-run`.
 
 `--subagent-model` and `--subagent-effort` are independent, opt-in fallbacks for spawns that name no model or effort,
@@ -645,7 +645,7 @@ plans the pane launch as before: it does not check the environment.
   warning says so (it may be another command's). When it keeps the run folder (the holder is starting or does not answer),
   it keeps the worktree too, and `cleanup --worker` removes both. `--copy` paths are relative to `--cwd`, as in herdr,
   and never copied through a link or over a file the worktree has.
-- `--timeout` (default 120000) sets budgets, not a bound on the whole call: polling for the holder gets up to 15
+- `--timeout` (default `120s`) sets budgets, not a bound on the whole call: polling for the holder gets up to 15
   seconds of it (a probe under way when that runs out finishes), and the request handing the harness the task gets between
   35 and 45 seconds (the holder itself answers after 30). The sign-in check, the lock and each channel handshake can
   add time.
@@ -686,7 +686,7 @@ launch as before.
   signed in; for Kiro, a `--model` its own list does not have; `hc` refusing, not answering, or answering what routr cannot
   read about the lead's own terminal. For Cursor, no config to copy fails as for a headless launch.
 - `--worktree <branch>` (with `--base`, `--copy`): as a headless launch.
-- `--timeout` (default 120000) bounds the wait for it to start.
+- `--timeout` (default `120s`) bounds the wait for it to start.
 - `start` is the harness's command as the runner will run it: `start.argv` ends with its first message, which says only
   where the task file is (after Antigravity's `-i`; first, Codex's `--no-daemon`; Kiro's `--v3 chat --trust-all-tools`, where a pane has `--v2 chat --trust-tools=*`).
   A harness with a flag that trusts a folder for one run, saving nothing, gets it for the worker's folder, in a pane too:
@@ -879,7 +879,7 @@ Waits for headless and terminal workers. Changes nothing of yours; it writes, in
 reported and the last state it gave notice of, so a later wait reports only what is newer.
 
 Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported), `--timeout <duration>` (default 90000: milliseconds, or a whole number with its unit such as `250ms`, `90s` or `2m`; a bare number from 1 to 999 is refused as almost certainly seconds; 0 looks once and returns; in a foreground call, keep it under the command limit of your own shell tool,
+reported), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; a number without a unit is refused, with both readings spelled out; 0 looks once and returns; in a foreground call, keep it under the command limit of your own shell tool,
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,

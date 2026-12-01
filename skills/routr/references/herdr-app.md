@@ -24,7 +24,7 @@ differs:
   rule in step 3 with `hc keys <t> <keys>`, and ask the user for Kiro's trust-all-tools question: `needs_input.note`
   says what it is. The worker has its
   task and goes on by itself once answered: do not launch it again.
-- **Wait with `routr wait --name <name>`** (its `--timeout` is as `headless.md` says: `110s`, `2m`). It asks hc for status and returns when the worker's status leaves
+- **Wait with `routr wait --name <name>`** (its `--timeout` is as `headless.md` says: `110s`, `50m`). It asks hc for status and returns when the worker's status leaves
   `working`, when hc's turn counter goes up, or when its terminal finishes, disappears or cannot be read. A turn has no
   report file: follow `next` and read it with `hc read <t> --lines 200`. Right after `routr send`, wait keeps waiting
   through an idle reading for the turn that send started. A worker at a question, one hc reports `blocked` or one that

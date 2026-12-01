@@ -749,13 +749,14 @@ test("a config file holding JSON null still answers the advice commands on the d
   }
 });
 
-// Seen 2026-11-30: a lead waited in a loop with `--timeout 110`, meaning 110 seconds; routr took 110 ms and was called
-// 3,115 times in ten minutes. A timeout says its unit or is large enough that milliseconds is the only reading.
-test("a timeout takes milliseconds or a number with its unit, and refuses a bare number under a second", () => {
-  expect([milliseconds("90000"), milliseconds("90s"), milliseconds("2m"), milliseconds("250ms"), milliseconds("1000"), milliseconds(120000)]).toEqual([90000, 90000, 120000, 250, 1000, 120000]);
-  expect([milliseconds("1e3"), milliseconds("1000.0"), milliseconds("+1000"), milliseconds("000110000")]).toEqual([1000, 1000, 1000, 110000]); // every spelling of a whole number routr took before
-  expect([milliseconds("0", { zero: true }), milliseconds("0s", { zero: true })]).toEqual([0, 0]); // wait: look once and return
-  expect(() => milliseconds("0")).toThrow("--timeout must be more than 0");
-  for (const short of ["110", "999", "1", "000110", "1e2"]) expect(() => milliseconds(short)).toThrow(`--timeout is in milliseconds, and ${Number(short)} is under a second: write ${Number(short)}s for ${Number(short)} seconds, or ${Number(short)}ms if you mean milliseconds`);
-  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "5 s", "10h", "9007199254740992", "9007199254740991m"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number of milliseconds, or a whole number with its unit: 90000, 250ms, 90s or 2m");
+// Seen 2026-11-30: seven of eight fresh leads passed seconds where routr took milliseconds (110, 600, 1500, 1800, 3000,
+// 3600), and one called `routr wait` 3,115 times in ten minutes. A timeout says its unit; a bare number says nothing
+// about which was meant, so it is refused with both readings.
+test("a timeout says its unit, and a number without one is refused with both ways to write it", () => {
+  expect([milliseconds("90s"), milliseconds("2m"), milliseconds("250ms"), milliseconds("2h"), milliseconds("000110s"), milliseconds(" 50m ")]).toEqual([90000, 120000, 250, 7200000, 110000, 3000000]);
+  expect([milliseconds("0", { zero: true }), milliseconds("0s", { zero: true }), milliseconds(0, { zero: true })]).toEqual([0, 0, 0]); // wait: look once and return
+  for (const none of ["0", "0s", "0ms"]) expect(() => milliseconds(none)).toThrow("--timeout must be more than 0");
+  for (const bare of ["110", "999", "1", "1000", "3000", "3600", "90000", "590000", "000110"]) expect(() => milliseconds(bare)).toThrow(`--timeout needs its unit: write ${Number(bare)}s for ${Number(bare)} seconds, or ${Number(bare)}ms for milliseconds`);
+  expect(() => milliseconds(120000)).toThrow("--timeout needs its unit: write 120000s for 120000 seconds, or 120000ms for milliseconds");
+  for (const bad of ["", "soon", "1.5", "1.5s", "-5", "-5s", "5 s", "10d", "1e3", "+1000", "0x10", "s", "9007199254740992", "9007199254740992ms", "9007199254740991m"]) expect(() => milliseconds(bad)).toThrow("--timeout takes a whole number with its unit: 250ms, 90s, 50m or 2h");
 });
