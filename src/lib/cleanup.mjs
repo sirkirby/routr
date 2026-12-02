@@ -41,6 +41,14 @@ const forgetPaneWorkers = async (match, { env, own } = {}) => {
   } catch {}
 };
 
+// The pane workers of this herdr session that a record gives this worktree, or this folder to work in.
+const paneWorkersIn = (path, env) => {
+  try {
+    const store = recordStore();
+    return store.names().map((n) => store.read(n).worker).filter((x) => x?.backend === "pane" && (!x.herdr_socket || x.herdr_socket === env?.HERDR_SOCKET_PATH)
+      && ((x.worktree && realOr(x.worktree.path) === realOr(path)) || realOr(x.cwd) === realOr(path)));
+  } catch { return []; }
+};
 const herdrLine = (args) => displayCommand(["herdr", ...args]);
 const gitIn = (dir, args) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true });
 const real = realOr;
@@ -374,11 +382,17 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     if (c.head && (await headOf(w.path)) !== c.head) return refuse(`${w.path} moved to another commit since cleanup checked it`, runNext("Recheck the worktree at its current commit.", ["routr", "cleanup", ...args]));
     if (w.open_workspace_id) { const b = await busyIn(w.open_workspace_id); if (b) return refuse(b.why, b.next); }
     if (core) { const b = await terminalIn(w.path); if (b) return refuse(b.why, b.next); }
-    // A pane worker's terminal that sits in another workspace by now would outlive this removal, with its record gone.
-    if (ownTerminal && !viaGit) {
-      const at = (await paneList([])).find((x) => x.terminal_id === ownTerminal);
-      if (at && at.workspace_id !== w.open_workspace_id) return refuse(`the worker's pane, ${at.pane_id}, is not in the workspace of ${w.path}, so removing the worktree would leave it running`,
-        [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then finish the worker again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])]);
+    // A pane worker of this worktree whose terminal sits in another workspace by now would outlive this removal, with
+    // its record gone: the worker `--worker` names, and every worker a record of this herdr session gives this worktree
+    // or folder. Those found here are the ones forgotten afterwards.
+    const tenants = viaGit ? [] : paneWorkersIn(w.path, env);
+    if (!viaGit && (ownTerminal || tenants.length)) {
+      const panesNow = await paneList([]);
+      for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
+        const at = panesNow.find((x) => x.terminal_id === terminal);
+        if (at && at.workspace_id !== w.open_workspace_id) return refuse(`a worker's pane, ${at.pane_id}, is not in the workspace of ${w.path}, so removing the worktree would leave it running`,
+          [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then run cleanup again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])]);
+      }
     }
     // After the last awaited look: the folder is still the one launch made.
     if (notOwnFolder()) return madeAgain();
@@ -398,7 +412,8 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       if (real(dirname(repo)) === real(WORKTREES_DIR())) { try { rmdirSync(repo); step("folder", true, `Removed ${repo}, now empty`); } catch {} }
     }
     out.ok = true; out.state = "removed";
-    await forgetPaneWorkers((x) => (x.worktree && realOr(x.worktree.path) === realOr(w.path)) || realOr(x.cwd) === realOr(w.path), { env, own: ownWorker });
+    const gone = new Set(tenants.map((x) => x.id));
+    await forgetPaneWorkers((x) => gone.has(x.id), { env, own: ownWorker });
     if (w.branch) {
       if (o.deleteBranch) {
         // -d, never -D: git deletes only a branch merged into the checkout's current branch (or its upstream).

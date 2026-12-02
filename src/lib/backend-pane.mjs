@@ -402,7 +402,10 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       promptAttempted = true; handingOver();
       let r = await safeRun(a, Math.min(remaining(), submitMs + Math.min(1000, Math.floor((budget - submitMs) / 2))));
       if (!r.ok && r.code === "herdr_unreachable" && r.data?.error?.code !== "timeout") throw processError(r);
+      // herdr refuses to type into an agent that is at a question, and says so: nothing was sent, so this is a question
+      // before the task, answered and carried on like any other, never "the task was sent".
       promptRefused = !r.ok && r.data?.error?.code === "agent_blocked";
+      if (promptRefused) { promptAttempted = false; return needsInput("startup_question", `${HARNESSES[o.kind].label} was waiting at a question, so herdr typed nothing: the task was not sent.`, null, { herdr: { state: "blocked" } }); }
       const quiet = !r.ok && ["agent_prompt_stalled", "timeout"].includes(r.data?.error?.code);
       if (quiet) {
         step("prompt_wait", true, "Sent once; herdr has not seen the agent start yet, so launch waits on its state and sends nothing again");

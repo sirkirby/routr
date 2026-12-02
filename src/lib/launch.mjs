@@ -195,8 +195,9 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
             // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
             if (adopted && terminal && adopted !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
           } });
-        // Written for a pane this launch opened and left, started a harness in, or sent a task to.
-        if (out.pane && (outcome.attempted || outcome.created)) {
+        // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
+        // lead named where the start failed, which is as the lead had it.
+        if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
           await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null });
           if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
         }

@@ -1040,8 +1040,14 @@ test("prompt results distinguish blocked, unknown, wrong-agent, refusal, and obs
     expect(r.state).toBe(expected);
     expect(r.ok).toBe(expected === "prompted");
     expect(f.calls.filter((a) => a[1] === "prompt")).toHaveLength(1);
-    if (expected !== "prompted") expect(instructions(r)).toContain("before retrying");
-    if (response.data.error?.code === "agent_blocked") expect(r.steps.find((s) => s.step === "prompt").ok).toBe(false);
+    // herdr refusing to type into an agent at a question is certain: nothing was sent, and launch says so, with the
+    // step that carries the launch on, never that a task may be there.
+    if (response.data.error?.code === "agent_blocked") {
+      expect(r.needs_input.why).toBe("Claude Code was waiting at a question, so herdr typed nothing: the task was not sent.");
+      expect(JSON.stringify(r.warnings)).not.toContain("may have been submitted");
+      expect(instructions(r)).toContain("routr launch");
+      expect(r.steps.some((s) => s.step === "prompt")).toBe(false);
+    } else if (expected !== "prompted") expect(instructions(r)).toContain("before retrying");
   }
 });
 
@@ -1993,7 +1999,7 @@ test("what a pane launch notes of its task: taken (a turn is owed), submitted an
   const trust = fakeHerdr({ trust: "Do you trust the files in this folder?\n❯ 1. Yes, proceed", notReady: true });
   const stopped = await launch([...named("piece-i"), "--task", "Task"], inSession(trust));
   expect(stopped).toMatchObject({ state: "needs_input", worker: { name: "piece-i" } });
-  expect(workerFile("piece-i", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null });
+  expect(workerFile("piece-i", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null, startup: true }); // which a fresh launch into its folder may take over
 });
 
 // ---- what a review of the pane worker found (pull request 211) -------------------------------------------------------
@@ -2074,7 +2080,8 @@ test("a prompt herdr refused to type, into an agent already at a question, is no
   const f = fakeHerdr({ reply: (a) => { if (a[1] === "prompt") { tried = true; return herdrError("agent_blocked"); } if (tried && a[0] === "agent" && a[1] === "get") return herdrOK({ agent: { agent: "claude", agent_status: "blocked", interactive_ready: false } }); } });
   const r = await launch([...named("piece-p"), "--task", "Task"], inSession(f));
   expect(r).toMatchObject({ state: "needs_input", worker: { name: "piece-p" } });
-  expect(workerFile("piece-p", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null });
+  expect(workerFile("piece-p", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null, startup: true });
+  expect(r.needs_input.why).toContain("herdr typed nothing: the task was not sent");
 });
 
 test("an adopted agent gets the task only while its pane still holds the terminal launch judged", async () => {
@@ -2086,25 +2093,35 @@ test("an adopted agent gets the task only while its pane still holds the termina
   expect(existsSync(join(process.env.HOME, ".local/state/routr/workers", "piece-q"))).toBe(false);
 });
 
-test("a launch that never sent its task gives its name to a fresh launch into the same folder, which keeps its worktree and says its pane is left", async () => {
+test("a launch stopped at a startup question gives its name to a fresh launch into the same folder, which keeps its worktree and says its pane is left", async () => {
   const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-r");
   const stoppedAt = (turns) => {
     rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, id: "d".repeat(32), name: "piece-r", backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
       worktree: { branch: "piece-r", path: here, source: "/repo", folder: "1:2:3" }, pane: "w1:p7", pane_terminal: "term_w1p7", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" }));
-    writeFileSync(join(dir, "pane.json"), JSON.stringify(turns));
+    if (turns) writeFileSync(join(dir, "pane.json"), JSON.stringify(turns));
   };
-  const live = () => fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", terminal_id: "term_w1p7" } }) : undefined) });
-  // One that has its task is a worker running: the name stays its own.
-  stoppedAt({ turns: 0, owed: true, sent: true, seq: null });
-  expect((await relaunch([...named("piece-r"), "--cwd", here, "--task", "Task"], inSession(live()))).error).toContain("a worker named piece-r runs in pane w1:p7");
-  // One never sent its task, in the same folder: the fresh launch takes over.
-  stoppedAt({ turns: 0, owed: false, sent: false, seq: null });
-  const r = await relaunch([...named("piece-r"), "--cwd", here, "--task", "Task"], inSession(live()));
+  const at = (status) => fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? (status ? herdrOK({ agent: { agent: "claude", agent_status: status, terminal_id: "term_w1p7" } }) : herdrError("agent_not_found"))
+    : a[0] === "pane" && a[1] === "list" ? herdrOK({ panes: [{ pane_id: "w1:p7", terminal_id: "term_w1p7" }] }) : undefined) });
+  const go = (f, cwd = here) => relaunch([...named("piece-r"), "--cwd", cwd, "--task", "Task"], inSession(f));
+  const stopped = { turns: 0, owed: false, sent: false, seq: null, startup: true };
+  // Not handed over without that launch's own word for it: a worker that has its task, one launched with none (it may
+  // be at work on what the lead typed), a turn file that cannot be read, one at work, one in another folder.
+  for (const [turns, status, cwd] of [[{ ...stopped, owed: true, sent: true }, "idle"], [{ turns: 0, owed: false, sent: false, seq: null }, "idle"], [null, "idle"], [stopped, "working"], [stopped, "blocked"], [stopped, "idle", "/"]]) {
+    stoppedAt(turns);
+    const f = at(status), r = await go(f, cwd);
+    expect([JSON.stringify(turns), status, r.state, r.error]).toEqual([JSON.stringify(turns), status, "failed", "a worker named piece-r runs in pane w1:p7; wait for it (routr wait --name piece-r), then finish it with routr cleanup --worker piece-r, or choose another --name"]);
+    expect(f.calls.some((a) => a[1] === "split")).toBe(false);
+  }
+  // Stopped at its question and idle since: the fresh launch takes over, keeps the worktree, and says the pane is left.
+  stoppedAt(stopped);
+  const r = await go(at("idle"));
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
   expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });
-  expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, still holds its harness: close it once nothing in it is needed. herdr pane close w1:p7");
-  // In another folder it is another piece of work: refused.
-  stoppedAt({ turns: 0, owed: false, sent: false, seq: null });
-  expect((await relaunch([...named("piece-r"), "--cwd", "/", "--task", "Task"], inSession(live()))).error).toContain("runs in pane w1:p7");
+  expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, is left as it is: close it once nothing in it is needed. herdr pane close w1:p7");
+  // Its harness ended at the question (the answer was "No, exit"): the same, with its worktree still there.
+  stoppedAt(stopped);
+  const again = await go(at(null));
+  expect(again).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-r" } });
+  expect(workerFile("piece-r")).toMatchObject({ worktree: { branch: "piece-r", path: here } });
 });

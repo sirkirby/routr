@@ -501,15 +501,19 @@ through these commands in a pane. What that means on your machine:
   and leaves one you named as it is, said; it refuses when leaving that pane would mean removing the worktree its
   harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder. `cleanup --pane` and cleanup of a
   worktree by branch or path, as before, also remove the record of a pane worker of this herdr session that was in
-  that pane or worktree.
+  that pane or worktree; cleanup of a worktree refuses while such a worker's terminal sits in a pane outside the
+  worktree's workspace, where removing the worktree would leave it running.
+- **At the same moment.** Two waits on one worker can both report the same turn, as for every worker; and two
+  `--pane` launches finishing the same stopped launch can both send its task: run one.
 - **Names.** A pane launch takes its `--name` before any pane is opened, by making the run folder, and gives it back
   when it leaves no record; it is refused while the name is another worker's. A pane
   worker's record gives way only when herdr shows its terminal gone or its harness ended and no worktree launch made
   for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
   the pane it runs in (`--pane`, finishing a launch that stopped at a question): that launch keeps what the earlier one
-  recorded about who opened the pane and its worktree. A worker that was never sent its task also gives its name to a
-  fresh launch into the same folder (launch's own next step where the pane cannot be reused): the new record keeps the
-  worktree, and launch says the earlier pane is left for you to close.
+  recorded about who opened the pane and its worktree. A worker whose launch stopped at a question before any task
+  was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
+  while its harness sits idle or has ended (launch's own next step where the pane cannot be reused): the new record
+  keeps the worktree, and launch says the earlier pane is left for you to close.
 - **A wait with no names** watches a pane worker only from the herdr session it runs in.
 - **What it cannot see.** A command the worker started that outlived its harness; a pane you closed yourself (the
   record stays until `cleanup --worker` removes it, or, when no worktree of it is left, the next launch under that

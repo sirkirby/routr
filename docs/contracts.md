@@ -663,13 +663,18 @@ still there; finish it with routr cleanup --worker <name>, or choose another --n
 is gone or whose harness has ended while the worktree launch made for it is still on disk. A pane worker's record gives way, and is replaced by this launch's, when herdr
 shows its terminal in no pane or no agent in its pane and it has no worktree left, or when this launch names the pane its terminal is in
 (`--pane`): the new record then keeps that one's `pane_opened` and worktree, and the old record stays until the new
-one is written. So does the record of a pane worker that was never sent its task (its launch stopped at a startup
-question) when this launch is into the same folder with no `--pane`, which is launch's own next step where a pane
-cannot be reused (an extra account): the new record keeps the worktree that folder is, and `next` has a `do` step
-with the `herdr pane close` template for the pane the earlier launch stopped in, which routr leaves. A `--pane`
-launch that adopts an agent sends its task only while the pane still holds the terminal herdr named when launch
-judged that agent: otherwise it fails with "pane <pane> changed hands while launch was looking at it; nothing was
-sent". A task herdr refused to type (`agent_blocked`: the agent was already at a question) is not submitted. The looks this takes (`herdr agent get`, `herdr pane
+one is written. So does the record of a pane worker whose launch stopped at a question before any task was
+submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
+launch is into the same folder with no `--pane`, nothing has been sent to it since, and its harness sits idle or has
+ended: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
+that folder is, and `next` has a `do` step with the `herdr pane close` template for the pane the earlier launch
+stopped in, which routr leaves. A `--pane` launch that adopts an agent sends its task only while the pane still
+holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it
+fails with "pane <pane> changed hands while launch was looking at it; nothing was sent". A task herdr refused to type
+(`agent_blocked`: the agent was already at a question) was not sent: the launch is `needs_input` with `why` "<harness>
+was waiting at a question, so herdr typed nothing: the task was not sent." and the steps of a question before the
+task (the keys template, and the same launch with `--pane`), with no "may have been submitted" warning. A pane the
+lead named with `--pane` where the start failed and nothing was sent gets no record. The looks this takes (`herdr agent get`, `herdr pane
 list`) are in `ran`.
 
 ### launch outside herdr (headless)
@@ -904,6 +909,10 @@ Inputs:
   template; when that worker has a worktree, it refuses instead (the pane is outside its worktree's workspace and
   routr did not open it, so removing the worktree would leave it running). A worktree is then removed as above. A terminal already in no pane
   is a `pane` step saying it is gone. Then it removes the run folder. A `--dry-run` closes and removes nothing.
+- `--worktree` and `--path` inside herdr refuse while a pane worker of this herdr session, whose record gives it that
+  worktree or that folder to work in, has its terminal in a pane outside the worktree's workspace ("a worker's pane,
+  <pane>, is not in the workspace of <path>, so removing the worktree would leave it running"; `next`: the `herdr pane
+  close` template, then cleanup again).
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
   or folder was the worktree removed: its name is
@@ -1166,8 +1175,9 @@ there, finds the terminal in `herdr pane list`. The states:
   terminal. For both, `next` runs `routr cleanup --worker <name>`.
 - `unknown`, with `why`: the command runs outside herdr, or in a herdr session whose socket path is not the record's
   (`next` is empty: it is followed from the session that launched it); herdr did not answer (within 3 seconds here;
-  `next` looks again); the pane changed hands between routr's two looks (`next` looks again); or another harness now
-  runs in its pane (`next` reads the pane, and says to close it yourself
+  `next` looks again); the pane changed hands between routr's two looks (`next` looks again); herdr named no terminal
+  for the agent there ("herdr did not name the terminal in pane <pane>, so whether it is <name>'s is not known"); or
+  another harness now runs in its pane (`next` reads the pane, and says to close it yourself
   once the worker's harness has ended there). There is no cleanup step.
 
 Reading herdr never changes the pane, and `workers` counts no turn.

@@ -442,7 +442,7 @@ test("a worktree is not removed from under a worker whose pane left its workspac
   herdr.run = async (a) => { if (a[0] === "worktree" && a[1] === "list") Object.assign(herdr.panes[0], { pane_id: "w1:p7", workspace_id: "w1" }); return run(a); };
   const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
   expect([kept.state, existsSync(path), existsSync(dir)]).toEqual(["refused", true, true]);
-  expect(kept.headline).toContain("the worker's pane, w1:p7, is not in the workspace of");
+  expect(kept.headline).toContain("a worker's pane, w1:p7, is not in the workspace of");
   expect(herdr.calls.some((a) => a[0] === "worktree" && a[1] === "remove")).toBe(false);
   // Run again, the pane is closed first, then the worktree goes.
   herdr.run = run;
@@ -464,4 +464,22 @@ test("a worktree worker in a pane routr did not open, outside its worktree's wor
   const quiet = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]), run = quiet.run;
   quiet.run = async (a) => (a[0] === "workspace" ? null : run(a));
   expect((await cleanup(["--worker", "w1"], { run: quiet.run, env: ENV })).headline).toBe("routr: kept w1: herdr did not say which workspace pane w1:p7 is in, so whether it goes with w1's worktree is not known");
+});
+
+test("cleanup of a worktree by its branch checks where its pane worker's terminal is too, and forgets only a worker that went with it", async () => {
+  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-e");
+  git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-e", path);
+  const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-e", path, source: repo, folder: folderId(path) } });
+  // The worker's terminal was moved to the lead's workspace, and the worktree's own workspace is closed.
+  const herdr = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
+  herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-e", path, is_linked_worktree: true }] };
+  const kept = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
+  expect([kept.state, existsSync(path), existsSync(dir)]).toEqual(["refused", true, true]);
+  expect(kept.headline).toContain("a worker's pane, w1:p7, is not in the workspace of");
+  expect(commands(kept)).toContain("herdr pane close w1:p7");
+  // Its pane closed by the lead: the worktree goes, and the worker's record with it.
+  herdr.panes = [];
+  const done = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
+  expect([done.state, existsSync(path), existsSync(dir)]).toEqual(["removed", false, false]);
 });
