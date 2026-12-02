@@ -100,7 +100,7 @@ test("a pane worker still working when the wait ends is said to be running, with
 test("a pane worker at a question returns the wait at once, with how to read and answer it, each time it is waited on", async () => {
   paneWorker();
   const herdr = herdrSim(); herdr.set("blocked");
-  for (const _ of [1, 2]) {
+  for (let again = 0; again < 2; again++) {
     const waited = await waitCommand(["--name", "w1", "--timeout", "60s"], waiting(herdr));
     expect(waited.headline).toBe("routr: w1 needs input");
     expect(waited.workers[0]).toMatchObject({ state: "needs_input", why: "Claude Code is waiting at a question.", turns: [] });
