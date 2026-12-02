@@ -70,7 +70,11 @@ sign-in.
 
 ## Antigravity (`agy`)
 
-- **In a pane, herdr can report it `idle` while it is still working.** Wait for its `VERDICT` line.
+- **In a pane, herdr can report it `idle` while it is still working,** and `routr wait` then reports its turn early.
+  Read its pane: with no `VERDICT` line yet, it is not done. On its first turn, wait for that line itself with
+  `herdr pane wait-output <pane> --regex '(?m)^\W*VERDICT: (done|partial|blocked)\s*$' --timeout <ms>` (anchored to
+  the whole line, or it matches the echo of your own launch prompt). After a message, an earlier turn's line is still
+  on the screen and matches at once: read the pane and look for a `VERDICT` line below your message.
 - **A "Terms of Service" screen, or a sign-in, is the user's to answer,** then follow the `next` of the launch
   answer. In the Herdr app the user answers it on the worker's own screen, and the same worker goes on by itself: do
   not launch it again. In a pane, ask them to run `agy` once in their own terminal, then send the task again with

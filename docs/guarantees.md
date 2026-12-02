@@ -73,7 +73,7 @@ a failure.
   `launch --copy` brought in and goes with the worktree, as ignored files do (as with `git worktree remove`). It
   deletes a branch only when asked and `git branch -d` agrees it is merged. Limit: neither herdr nor git can remove
   only if unchanged, so a commit made, or a worker started, after cleanup's last check is not seen.
-- `cleanup --worker` removes a headless worker's worktree, when launch made one, with the same checks as `cleanup
+- `cleanup --worker` finishes any worker by its name. It removes a headless worker's worktree, when launch made one, with the same checks as `cleanup
   --worktree` (and keeps everything when one fails), then its run folder, its reports included, once its own process
   has ended and no process group it recorded still has members, under the lock a new holder is started under, and only
   while its record is still the one cleanup first read: a worker launched again under that name while cleanup waited
@@ -82,7 +82,8 @@ a failure.
   and what to do if the file stays unreadable. A
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
-  herdr-core terminal", below.
+  herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
+  when routr opened it: "Workers in a herdr pane", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -240,7 +241,7 @@ repository checkout at run time. It reads your harness state read-only (usage so
 writes only:
 
 - under `~/.config/routr` (`config.json` written whole, where a link to it points), `~/.cache/routr`, `~/.local/share/routr` (the worktrees routr makes for headless and terminal workers, in its `worktrees`)
-  and `~/.local/state/routr` (those workers' run folders);
+  and `~/.local/state/routr` (every worker's run folder: a headless, a terminal and a pane worker's);
 - OpenTelemetry's trace and log requests, four-field usage observations, drop markers, sender state (including per-stream gauge watermarks) and lock under `~/.cache/routr/otel`. Trace and log
   resources use a random UUIDv4 per process, held only in memory, and write no identity file. The gauge's
   identity uses a random per-install id under `~/.local/state/routr/service-instance-id`, exclusively published so
@@ -299,7 +300,8 @@ state write and cannot recreate removed queue folders. A removal race can report
 uninstall finishes it. On Windows the binary stays for removal after that sender exits, about a minute.
 Uninstall keeps `~/.config/routr` (config and keys) and `~/.local/share/routr` (the ledger, telemetry's install
 id, and any worktree a headless launch made) unless `--purge`. It removes nothing, and says what to run, while a
-headless worker's run folder is still there (its reports, and while it runs, its holder, which is the routr binary):
+worker's run folder is still there, wherever that worker runs (a headless worker's holds its reports, and while it
+runs, its holder is the routr binary):
 `routr cleanup --worker <name>` finishes each with its checks, and a run folder a launch did not finish writing is
 named by its path for you to look at. With `--purge` it also removes nothing while anything but empty folders is
 under `~/.local/share/routr/worktrees` (a worktree a headless launch made, in whatever layout), since removing that
@@ -450,6 +452,73 @@ instead (next section). What a headless worker means on your machine:
   Bash sandbox, Codex's), and so does a send that must start a new holder; a send to a running worker goes over its
   channel as usual. `wait`, `workers` and `stop` say when they run inside one, since it may hide a worker's channel.
 - **Sign-in.** launch and a send that starts a new holder check the harness's sign-in first, as every launch does.
+
+## Workers in a herdr pane
+
+Inside herdr (`HERDR_ENV` is `1`), `routr launch` runs the harness in a pane, and the lead follows it with `routr
+wait`, `routr send` and `routr stop`, which use herdr's own commands; its screen is still read, and its questions
+answered, with herdr (`herdr agent read`, `herdr agent send-keys`). The record, the turn count and the checks below
+are tested against a simulated herdr, and the path was run with a real harness on macOS (`docs/harnesses.md`, "What
+routr reads from herdr about a pane worker"). Windows is not measured, and of the harnesses only Claude Code was run
+through these commands in a pane. What that means on your machine:
+
+- **Its record.** A launch that opened a pane and left it, started a harness in a pane, or sent it a task writes a
+  worker record in a run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings,
+  the pane's id, herdr's id for the terminal in that pane (`pane get`'s `terminal_id`, read before anything is started
+  there and again as the record is written), whether routr opened the pane, the herdr session's socket path
+  (`HERDR_SOCKET_PATH`, when set), and a worktree launch made. Never the brief. When herdr gives no terminal id, gives
+  another the second time, or the folder cannot be made, launch writes no record and says so: that worker is followed
+  by its pane, with herdr, as every pane worker was before.
+- **Whose pane it is.** The worker is that terminal, in that herdr session. Before `wait`, `send`, `stop`, `workers`
+  or `cleanup --worker` does anything, it asks herdr for the agent in the recorded pane (`agent get`) and compares the
+  terminal id. When it differs or no agent is there, it finds the terminal in herdr's pane list: in another pane, the
+  worker is followed there; in none, the worker is gone, and routr touches no pane. A command run outside herdr, or
+  in a herdr session with another socket path, is told the worker cannot be seen from there, and does nothing. A pane
+  now running another harness is not acted on, nor an agent herdr names no terminal for. herdr not answering is never
+  read as the worker being gone. Each action is one look for the terminal and then one `herdr` command, and cleanup's
+  shared paths are given the terminal and check it at their own last look. Limit: herdr's commands take a pane, not a
+  terminal, so a pane that changes hands between that look and the command after it is not seen; routr narrows that to
+  the time between two commands and cannot close it.
+- **Turns.** herdr does not count turns, so routr does, in `pane.json` in the run folder: one is owed once launch or
+  `routr send` handed something over and herdr saw the agent take it up, and has ended when a wait next reads the
+  agent idle. A turn routr did not start (a prompt you sent with herdr, something typed into the pane) is reported too:
+  herdr numbers an agent's state changes (`state_change_seq`), and an idle agent whose number has grown since routr
+  last noted it has worked again. routr notes it at each turn it counts, at launch when the agent sat idle then, and
+  otherwise at the first wait that reads it idle, so a turn started without routr before any of those is not seen.
+  Several such turns between two waits are reported as one. What herdr reads
+  wrongly, routr reports wrongly: an agent herdr calls idle while it still works is reported as finished.
+- **Messages.** `routr send` gives herdr the message once (`agent prompt`, waiting until herdr sees the agent working
+  or at a question). It types nothing into an agent at a question. When herdr does not see the agent start, the answer
+  says whether it took the message is not known, and routr never sends it again. A message is at most 30,000 bytes. The message is an argument of the
+  `herdr` command routr starts, as a pane launch's task is, so the system's process list holds it while that command
+  runs.
+- **Stopping.** herdr has no way to end what runs in a pane but closing it, so `routr stop` closes the pane, and its
+  screen with it. Only a pane routr opened: for one you named with `--pane`, stop refuses and says how to close it.
+- **Cleanup.** `cleanup --worker` refuses while herdr reads the agent working or at a question, or in a state it
+  does not name. With a worktree whose workspace holds the worker's pane, it removes the worktree through herdr with
+  cleanup's own checks, which closes the workspace and its pane, and keeps worktree, pane and record when a check
+  fails. Otherwise it closes a pane routr opened, as `cleanup --pane` would (never while a command runs in its shell),
+  and leaves one you named as it is, said; it refuses when leaving that pane would mean removing the worktree its
+  harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder. `cleanup --pane` and cleanup of a
+  worktree by branch or path, as before, also remove the record of a pane worker of this herdr session that was in
+  that pane or worktree; cleanup of a worktree refuses while such a worker's terminal sits in a pane outside the
+  worktree's workspace, where removing the worktree would leave it running.
+- **At the same moment.** Two waits on one worker can both report the same turn, as for every worker; and two
+  `--pane` launches finishing the same stopped launch can both send its task: run one.
+- **Names.** A pane launch takes its `--name` before any pane is opened, by making the run folder, and gives it back
+  when it leaves no record; it is refused while the name is another worker's. A pane
+  worker's record gives way only when herdr shows its terminal gone or its harness ended and no worktree launch made
+  for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
+  the pane it runs in (`--pane`, finishing a launch that stopped at a question): that launch keeps what the earlier one
+  recorded about who opened the pane and its worktree. A worker whose launch stopped at a question before any task
+  was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
+  while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
+  keeps the worktree, and launch says the earlier pane is left for you to close.
+- **A wait with no names** watches a pane worker only from the herdr session it runs in.
+- **What it cannot see.** A command the worker started that outlived its harness; a pane you closed yourself (the
+  record stays until `cleanup --worker` removes it, or, when no worktree of it is left, the next launch under that
+  name); and whether a pane you named
+  with `--pane` holds anything besides the worker.
 
 ## Workers in a herdr-core terminal
 

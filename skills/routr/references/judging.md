@@ -6,18 +6,19 @@ You are the judge. Rework is normal: a worker often patches the symptom instead 
 is how that gets caught. Workers use the skills and conventions the user has set up in their harness; judge the
 result against the project's own standards, not just the brief.
 
-- Wait with `herdr agent wait <pane> --until done --until idle --until blocked --timeout <ms>`, then read the tail of
-  the pane. (A `wait-output` regex must be anchored to the whole line, `'^\W*VERDICT: (done|partial|blocked)\s*$'`,
-  or it matches the echo of your own launch prompt. herdr can report an Antigravity worker `idle` while it is still
-  working.) `blocked` means the agent is showing an approval or question: read it, answer it if it is
-  within the task's scope, otherwise ask the user (`herdr notification show`).
+- Wait with `routr wait --name <worker> --timeout <duration>`, wherever the worker runs: it returns when a turn ends,
+  when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
+  report. Give it a message with `routr send --name <worker> --task-file <file>`; a turn a pane worker took another
+  way (a prompt you sent with herdr, something the user typed) is reported by a wait too, once routr has seen it idle. `needs_input` means the agent is
+  showing an approval or question: read it, answer it if it is within the task's scope, otherwise ask the user (in
+  herdr, `herdr notification show`). (herdr can report an Antigravity worker `idle` while it is still working.)
 - **Never wait without a timeout, and look at a worker that has been working a long time.** Workers are told not to
   ask, but one sometimes does, in its harness's own question box, and herdr does not always read that as `blocked`:
   a question can sit under a timer that is still running, read as `working`, and wait for an answer no one gives. When a wait
   times out, or a worker has been working far longer than its task should take, read the last lines of its pane
   (`herdr agent read <pane> --lines 30`). A question there is yours to answer as you would a `blocked` one; the answer
   goes in with `herdr agent send-keys`, not a new prompt.
-- Get the worker's FULL report and save it (in a pane, all of it, not just the tail on screen; outside herdr, the
+- Get the worker's FULL report and save it (in a pane, all of it, not just the tail on screen: read more lines until you have its start; outside herdr, the
   turn's `report` file, `headless.md`), and take a first read: `routr check --brief <file> --report <file>`. It flags a
   report that names no verification, skips part of the brief, admits gaps, reads as a symptom patch, or strays out
   of scope. It never accepts work.

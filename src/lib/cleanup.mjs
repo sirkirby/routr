@@ -24,11 +24,31 @@ import { count } from "./wording.mjs";
 import { answer } from "./output.mjs";
 import { callHerdr, callGit, processError, processSteps } from "./process-boundary.mjs";
 import { probe } from "./processes.mjs";
-import { realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
+import { folderId, realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
 import { callHc, client, getTerminal, isAddress } from "./hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "./backends.mjs";
+// A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and
+// no wait reports the worker lost. Only records of the herdr session cleanup runs in, each removed under its lock while
+// it is still the record matched. `own`: the worker `cleanup --worker` is finishing, whose record that command removes.
+const forgetPaneWorkers = async (match, { env, own } = {}) => {
+  try {
+    const store = recordStore(), mine = (w) => w?.backend === "pane" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
+    for (const n of store.names()) {
+      const w = store.read(n).worker;
+      if (mine(w)) await store.lock(n, async (assertOwned) => { if (store.read(n).worker?.id === w.id) { assertOwned(); rmSync(store.runDir(n), { recursive: true, force: true }); } });
+    }
+  } catch {}
+};
 
+// The pane workers of this herdr session that a record gives this worktree, or this folder to work in.
+const paneWorkersIn = (path, env) => {
+  try {
+    const store = recordStore();
+    return store.names().map((n) => store.read(n).worker).filter((x) => x?.backend === "pane" && (!x.herdr_socket || x.herdr_socket === env?.HERDR_SOCKET_PATH)
+      && ((x.worktree && realOr(x.worktree.path) === realOr(path)) || realOr(x.cwd) === realOr(path)));
+  } catch { return []; }
+};
 const herdrLine = (args) => displayCommand(["herdr", ...args]);
 const gitIn = (dir, args) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true });
 const real = realOr;
@@ -119,7 +139,12 @@ export function parseWorktreeHeads(text) {
 
 // `run` is one herdr command, `git(dir, args)` one git command ({ out, err, code }, or null), and `linked` the
 // linked-worktree test: seams for tests.
-async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker } = {}) {
+// For `cleanup --worker`, what the worker module checked is carried in, and checked again here at each last look, so the
+// two never act on different things. `ownFolder`: the identity of the folder launch made its worktree in (one made
+// again at that path is another, and is kept). `ownTerminal`: herdr's id for a pane worker's terminal: a pane named
+// here is closed only while it holds that terminal, and a worktree is removed only while that terminal is in the
+// worktree's own workspace, or in no pane at all.
+async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownWorkerName, ownFolder, ownTerminal } = {}) {
   // Outside herdr, worktrees are listed and removed through git alone (headless and terminal workers make theirs that
   // way). In herdr-core (the Herdr app) core's terminals show what runs in one, as herdr's panes do; anywhere else what
   // runs in a folder is not seen. The warning says which.
@@ -257,12 +282,14 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const o = parseCleanupArgs(args);
     await cleanupLink(o, run);
     target = o.worktree ?? o.path;
-    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}) }).finish(o.worker, o, out);
+    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}), ...(run !== runHerdr ? { herdr: run } : {}) }).finish(o.worker, o, out);
     if (o.pane != null) {
       out.pane = o.pane;
       const panes = await paneList([]);
       const p = panes.find((x) => x.pane_id === o.pane);
       if (!p) { out.ok = true; out.state = "absent"; step("pane", true, `No pane ${o.pane}: nothing to close`); return out; }
+      const changedHands = () => refuse(`${o.pane} no longer holds the worker's terminal: it changed hands since it was looked at`, runNext("Look at the worker again.", ["routr", "workers"]));
+      if (ownTerminal && p.terminal_id !== ownTerminal) return changedHands();
       const ws = ((await herdr(["workspace", "list"])).data?.result?.workspaces ?? []).find((x) => x.workspace_id === p.workspace_id);
       if (ws?.worktree?.is_linked_worktree && panes.filter((x) => x.workspace_id === p.workspace_id).length === 1) {
         return refuse(`${o.pane} is the only pane of worktree ${ws.worktree.checkout_path}: closing it would leave the worktree behind`,
@@ -272,9 +299,16 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would close ${o.pane}`); return out; }
       // Again, right before closing: a worker may have started since.
       const now = (await paneList([])).find((x) => x.pane_id === o.pane);
+      if (ownTerminal && now && now.terminal_id !== ownTerminal) return changedHands();
+      // What is forgotten afterwards is the terminal this last look saw there, when herdr named one both times.
+      const closing = now?.terminal_id && now.terminal_id === p.terminal_id ? now.terminal_id : null;
       if (now) { const again = await busy([now]); if (again) return refuse(again.why, again.next); }
+      assertOwned();
       await herdr(["pane", "close", o.pane]);
       step("close", true, `Closed ${o.pane}`);
+      // The worker whose terminal was in the pane closed, by herdr's id for it: a pane id alone may by now name another
+      // terminal than the one a record was written for.
+      if (closing) await forgetPaneWorkers((x) => x.pane_terminal === closing, { env, own: ownWorker });
       out.ok = true; out.state = "closed"; return out;
     }
 
@@ -331,11 +365,30 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     out.worktree = brief(w);
     const c = await check(w, source);
     if (c.why) return refuse(c.why, c.next);
+    // A pane worker of this worktree whose terminal sits in another workspace would outlive this removal, with its
+    // record gone: the worker `--worker` names, and every worker a record of this herdr session gives this worktree or
+    // folder. Looked for before anything is planned or removed, and again at the last look. Those found here are the
+    // ones forgotten afterwards.
+    const tenants = viaGit ? [] : paneWorkersIn(w.path, env);
+    const strayPane = async () => {
+      if (viaGit || !(ownTerminal || tenants.length)) return null;
+      const panesNow = await paneList([]);
+      for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
+        const at = panesNow.find((x) => x.terminal_id === terminal);
+        if (at && at.workspace_id !== w.open_workspace_id) return { why: `a worker's pane, ${at.pane_id}, is not in the workspace of ${w.path}, so removing the worktree would leave it running`,
+          next: [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then run cleanup again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])] };
+      }
+      return null;
+    };
+    { const stray = await strayPane(); if (stray) return refuse(stray.why, stray.next); }
     if (o.dryRun) {
       out.ok = true; out.state = "planned";
       step("plan", true, `Would ${c.copies.length ? `remove ${c.copies.length} file${c.copies.length > 1 ? "s" : ""} copied in at launch, then ` : ""}remove ${w.path}${w.open_workspace_id ? ` and close workspace ${w.open_workspace_id}` : ""}${o.deleteBranch && w.branch ? `, then delete branch ${w.branch} if it is merged` : ""}`);
       return out;
     }
+    const madeAgain = () => refuse(`the worktree at ${w.path} was made again since launch: it is not the one launch made`, doNext(`Look at ${w.path}; finish it with routr cleanup --cwd ${source} --path ${w.path} if it should go.`));
+    const notOwnFolder = () => Boolean(ownFolder && !w.is_prunable && folderId(w.path) !== ownFolder);
+    if (notOwnFolder()) return madeAgain();
     for (const rel of c.copies) {
       assertOwned(); // Headless worker cleanup keeps its lock through asynchronous checks, up to each action.
       if (!dropCopy(w.path, source, rel, c.rootReal)) return refuse(`A copy in ${w.path} changed, or is reached through a link, since cleanup checked it`, doNext("Look at the changed copy, then run cleanup again."));
@@ -345,6 +398,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     if (c.head && (await headOf(w.path)) !== c.head) return refuse(`${w.path} moved to another commit since cleanup checked it`, runNext("Recheck the worktree at its current commit.", ["routr", "cleanup", ...args]));
     if (w.open_workspace_id) { const b = await busyIn(w.open_workspace_id); if (b) return refuse(b.why, b.next); }
     if (core) { const b = await terminalIn(w.path); if (b) return refuse(b.why, b.next); }
+    { const stray = await strayPane(); if (stray) return refuse(stray.why, stray.next); }
+    // After the last awaited look: the folder is still the one launch made.
+    if (notOwnFolder()) return madeAgain();
     // Never --force: if anything changed since the check, herdr and git refuse and the worktree stays.
     assertOwned();
     if (w.open_workspace_id) {
@@ -361,6 +417,8 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       if (real(dirname(repo)) === real(WORKTREES_DIR())) { try { rmdirSync(repo); step("folder", true, `Removed ${repo}, now empty`); } catch {} }
     }
     out.ok = true; out.state = "removed";
+    const gone = new Set(tenants.map((x) => x.id));
+    await forgetPaneWorkers((x) => gone.has(x.id), { env, own: ownWorker });
     if (w.branch) {
       if (o.deleteBranch) {
         // -d, never -D: git deletes only a branch merged into the checkout's current branch (or its upstream).

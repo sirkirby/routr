@@ -64,7 +64,7 @@ export const COMMANDS = {
   },
   dispatch: {
     name: "dispatch",
-    contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning", "subscriptions", "accounts"] },
+    contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning", "subscriptions", "accounts", "where"] },
     description: "an orchestrator is about to launch a worker → work assessment plus eligible subscriptions and headroom; choose for quality, then compare capacity among suitable options; unavailable names failed decision-model and usage readings, with recovery actions; fresh usable readings stay available",
     args: [
       { name: '"<brief>"', description: "task brief, word for word what the worker will get (or pipe it on stdin or pass --task-file); unknown flag-led input without a stdin brief is refused; quote a multi-word inline brief containing flags", required: true },
@@ -98,8 +98,8 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker"] },
-    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker that \`routr wait\` follows; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
+    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker", "where"] },
+    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
       { name: "--subscription", arg: "<name>", description: `the subscription the worker runs on, as dispatch ranks it and record takes it (${KINDS.join(", ")}, or an extra account's name, <harness>-<name>)`, required: true },
@@ -128,13 +128,13 @@ export const COMMANDS = {
   cleanup: {
     name: "cleanup",
     contract: { fields: ["state", "steps", "ran", "cwd", "pane", "worktrees", "worktree", "branch", "name"] },
-    description: "finish a worker: remove the worktree `launch --worktree` made (closing its workspace), or close the pane launch split, or (`--worker`) a headless or terminal worker's worktree, through the same checks, and then its run folder and reports; a terminal worker's terminal is ended first. The way to end every worker: closing a worktree's pane leaves the worktree behind. Refuses while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder), and never removes uncommitted changes, files the worker made, or a commit no branch or tag holds; files copied in with --copy and left unchanged go with it, and so do files git ignores. Keeps the branch unless --delete-branch. With no worker named, lists the repo's worktrees and what it would do with each",
+    description: "finish a worker: remove the worktree `launch --worktree` made (closing its workspace), or close the pane launch split, or (`--worker`) any worker by its name: its worktree, through the same checks, and then its run folder and reports; a terminal worker's terminal is ended first, and a pane worker's pane is closed when routr opened it. The way to end every worker: closing a worktree's pane leaves the worktree behind. Refuses while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder), and never removes uncommitted changes, files the worker made, or a commit no branch or tag holds; files copied in with --copy and left unchanged go with it, and so do files git ignores. Keeps the branch unless --delete-branch. With no worker named, lists the repo's worktrees and what it would do with each",
     flags: [
       { name: "--cwd", arg: "<repo>", description: "the repository (the main checkout or any of its worktrees)", required: false, default: "." },
       { name: "--worktree", arg: "<branch>", description: "the worker's worktree, by the branch given to launch --worktree (name one worker: --worktree, --path, --pane, or --worker)", required: false },
       { name: "--path", arg: "<path>", description: "the worker's worktree, by its folder (one on no branch, or made by hand)", required: false },
       { name: "--pane", arg: "<id>", description: "a worker launched without --worktree: close its pane (a worktree's only pane is refused, with the command that removes the worktree). Takes no --cwd", required: false },
-      { name: "--worker", arg: "<name>", description: "a worker launched outside herdr: remove its worktree (with the same checks) and then its run folder and reports, once a headless worker's process and its harness's process group have ended (it cannot see a command that left them), or once a terminal worker that is not working has had its terminal ended with hc. Takes no --cwd", required: false },
+      { name: "--worker", arg: "<name>", description: "a worker by its name, wherever it runs: remove its worktree (with the same checks) and then its run folder and reports, once a headless worker's process and its harness's process group have ended (it cannot see a command that left them), once a terminal worker that is not working has had its terminal ended with hc, or once a pane worker that is not working or asking has had its pane closed (a pane routr opened, with nothing else running in it) or gone with its worktree. Takes no --cwd", required: false },
       { name: "--delete-branch", arg: null, description: "also delete the worktree's branch, once its work has landed: git deletes it only when it is merged (with --worktree, --path or --worker)", required: false, default: false },
       { name: "--dry-run", arg: null, description: "check and say what it would do; with export off, change nothing; when export is on, may queue records and start the detached sender", required: false, default: false },
     ],
@@ -143,8 +143,8 @@ export const COMMANDS = {
   },
   wait: {
     name: "wait",
-    contract: { fields: ["state", "workers"] },
-    description: "wait for headless workers and status-reporting terminal workers; returns when one finishes a turn, fails, stops or is lost, when a terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a terminal turn says to read its tab with hc. Cursor reports no terminal status, so wait says to follow it with hc",
+    contract: { fields: ["state", "workers", "where"] },
+    description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and status-reporting terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc. Cursor reports no terminal status, so wait says to follow it with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported", repeatable: true },
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
@@ -155,7 +155,7 @@ export const COMMANDS = {
   send: {
     name: "send",
     contract: { fields: ["state", "name", "message"] },
-    description: "a correction or follow-up for a worker: through a headless worker's holder, or through hc to a terminal worker using a message file in its run folder (owner-only on macOS and Linux); new work is a new launch with its own advice",
+    description: "a correction or follow-up for a worker: through a headless worker's holder, through herdr to a pane worker (once, never typed into one at a question), or through hc to a terminal worker using a message file in its run folder (owner-only on macOS and Linux); new work is a new launch with its own advice",
     flags: [
       { name: "--name", arg: "<name>", description: "the worker", required: true },
       { name: "--task", arg: "<text>", description: "the message (mutually exclusive with --task-file)", required: false },
@@ -166,8 +166,8 @@ export const COMMANDS = {
   },
   workers: {
     name: "workers",
-    contract: { fields: ["workers"] },
-    description: "outside herdr: each headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a terminal worker's row says which terminal to follow it in with hc; with export off, changes nothing; when export is on, may queue records and start the detached sender",
+    contract: { fields: ["workers", "where"] },
+    description: "each worker and where it is: a headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a pane worker's row says which pane its terminal is in now, and a terminal worker's which terminal, each with the commands that follow it; with export off, changes nothing; when export is on, may queue records and start the detached sender",
     flags: [{ name: "--name", arg: "<name>", description: "only this worker (repeatable)", required: false, repeatable: true }],
     reach: "first", exit: "own", autoUpdate: false, decisionModel: null, advice: false,
     // `workers --hold <run folder>` is the holder itself, which launch and send start detached; it prints nothing and keeps
@@ -183,14 +183,14 @@ export const COMMANDS = {
   stop: {
     name: "stop",
     contract: { fields: ["state", "name"] },
-    description: "stop a headless worker through its own process (macOS and Linux: SIGTERM to the harness's process group, then SIGKILL if the harness has not gone; Windows: taskkill /T), never by a saved process id; stop a terminal worker through hc after checking its id",
+    description: "stop a headless worker through its own process (macOS and Linux: SIGTERM to the harness's process group, then SIGKILL if the harness has not gone; Windows: taskkill /T), never by a saved process id; stop a terminal worker through hc after checking its id; stop a pane worker by closing its pane, and its screen with it, only when routr opened that pane and it still holds the worker's terminal",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "ok", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, settings }) => (await import("./workers.mjs")).stopCommand(args, settings),
   },
   watch: {
     name: "watch",
-    description: "a person's view of one headless worker: its state, tools and report paths as they change, never its text, until it is cleaned up; changes nothing, and closing it stops nothing. A terminal worker's own tab shows it instead",
+    description: "a person's view of one headless worker: its state, tools and report paths as they change, never its text, until it is cleaned up; changes nothing, and closing it stops nothing. A terminal worker's own tab shows it instead, and a pane worker's own pane",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // Text for a person, not an answer for an agent: it runs until the worker is cleaned up.
@@ -310,7 +310,7 @@ export const COMMANDS = {
   },
   uninstall: {
     name: "uninstall",
-    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state. Keeps your config, key, and ledger unless you say otherwise. Removes nothing while a headless worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
+    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state. Keeps your config, key, and ledger unless you say otherwise. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
     flags: [
       { name: "--purge", description: "also remove your config, your decision provider's key, and ledger (everything in ~/.local/share/routr)", required: false },
       { name: "--yes", description: "ask nothing (needed when there is no terminal)", required: false },

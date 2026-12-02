@@ -76,7 +76,7 @@ export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usu
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed }) {
+export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed, claim, paned }) {
   const privateConfig = HARNESSES[o.kind]?.privateConfig;
   const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
@@ -86,6 +86,10 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env).carriers)], shown = (text) => redactCarriers(text, hidden);
   let configDir, createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
+  // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.
+  let promptRefused = false, adoptedTerminal = null;
+  // Whether the worker's pane is one this launch opened (a split, or a worktree's own) and left there: what its record says.
+  let openedPane = false;
   // The same launch, into the pane it stopped in: it carries on from the shell, or adopts the agent already
   // running there. A runnable command only when the task comes from a file: an inline --task is never printed
   // (it is the brief), so then the orchestrator is told to give it again (a placeholder in its place would
@@ -209,7 +213,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         if (!["idle", "done"].includes(status)) return await notWaiting(status);
         // Pane-run agents such as Cursor have unknown (null/absent) readiness; only explicit false vetoes idle/done.
         if (occupant.interactive_ready === false && occupant.agent_status !== "blocked") return await notWaiting(`${status} but not ready for input`);
-        adopted = true;
+        adopted = true; adoptedTerminal = occupant.terminal_id ?? null;
         if (o["subagent-model"] || o["subagent-effort"]) {
           if (!Object.keys(fallbackEnv).length) out.warnings.push(warning("subagent_fallback_not_passed", "This launch passed no subagent fallback to the already running agent; it keeps the settings it started with."));
           out.start = { executable: null, argv: [], env: {} };
@@ -225,6 +229,8 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       privateConfigCopy(o.kind, configDir, { ...(cursorConfigSource ? { from: cursorConfigSource } : {}), failed: (e) => e });
       step("cursor_config", true, `Private config at ${configDir}; the pane's shell removes it when ${HARNESSES[o.kind].label} (or the shell) exits`);
     }
+    // The worker's name, claimed once every refusal that needs no pane has passed and before anything is opened or sent.
+    await claim?.();
     const repoCwd = out.cwd;
     if (!out.pane && o.worktree) {
       // The rule for workers: each gets its own git worktree. herdr opens it as a workspace NESTED under the repository
@@ -264,6 +270,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       // behind. Nothing runs yet, so the launch ends here, and its cleanup is the worktree's.
       if (!opened.closed) throw new Error(`launch created the worktree ${out.cwd} but could not close ${root}, the shell pane herdr opened with it, so its workspace has an extra shell pane; no agent was started. Remove the worktree with ${displayCommand(cleanupArgs)}`);
       step("close_root", true, `Closed ${root}, the shell pane herdr opened with the worktree`);
+      openedPane = true;
     } else if (!out.pane) {
       let direction = o.direction;
       if (!direction) {
@@ -274,11 +281,14 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         direction = rect.width > rect.height ? "right" : "down";
       }
       out.pane = await splitPane(herdrCall, direction, out.cwd, carried, { env: extraEnv });
-      createdPane = true;
+      createdPane = openedPane = true;
       step("split", true, `Created ${out.pane}, ${direction}`);
     }
     // A pane given with --pane may be a worktree's own: cleanup then says to clean up the worktree instead.
     cleanupArgs ??= ["routr", "cleanup", "--pane", out.pane];
+    // The pane is known and nothing has been started or sent there yet. For an agent adopted there, the terminal
+    // herdr named when launch judged it is the one the task must go to.
+    await paned?.(out.pane, adoptedTerminal);
     // Every folder this launch will type into a cmd shell is checked as soon as the shell is known, so a refusal comes
     // before anything is typed, not between a `cd` and the variable.
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
@@ -392,6 +402,10 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       promptAttempted = true; handingOver();
       let r = await safeRun(a, Math.min(remaining(), submitMs + Math.min(1000, Math.floor((budget - submitMs) / 2))));
       if (!r.ok && r.code === "herdr_unreachable" && r.data?.error?.code !== "timeout") throw processError(r);
+      // herdr refuses to type into an agent that is at a question, and says so: nothing was sent, so this is a question
+      // before the task, answered and carried on like any other, never "the task was sent".
+      promptRefused = !r.ok && r.data?.error?.code === "agent_blocked";
+      if (promptRefused) { promptAttempted = false; return needsInput("startup_question", `${HARNESSES[o.kind].label} was waiting at a question, so herdr typed nothing: the task was not sent.`, null, { herdr: { state: "blocked" } }); }
       const quiet = !r.ok && ["agent_prompt_stalled", "timeout"].includes(r.data?.error?.code);
       if (quiet) {
         step("prompt_wait", true, "Sent once; herdr has not seen the agent start yet, so launch waits on its state and sends nothing again");
@@ -482,7 +496,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       try {
         const closed = await safeRun(a, 1000);
         step("cleanup_pane", closed.ok, closed.ok ? `Closed unused pane ${out.pane}` : "Could not close unused pane");
-        if (closed.ok) { createdPane = false; cleanupArgs = null; }
+        if (closed.ok) { createdPane = openedPane = false; cleanupArgs = null; }
       } catch { step("cleanup_pane", false, "Could not close unused pane (herdr_unreachable)"); }
     }
     if (configDir && !startAttempted) {
@@ -493,5 +507,5 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     if (configDir && startAttempted && !out.ok) { out.warnings.push(warning("cursor_config_retained", `${HARNESSES[o.kind].label} config ${configDir} is retained for a possible running worker`)); out.next.push(doNext(`Remove the private ${HARNESSES[o.kind].label} config ${configDir} if the launch command did not run`)); }
     if (promptAttempted && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(doNext(`Inspect pane ${out.pane} before retrying`)); }
   }
-  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs };
+  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane, refused: promptRefused };
 }

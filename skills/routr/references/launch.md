@@ -30,6 +30,8 @@ object describing what it did.
 `--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `cursor`, `agy`, `kiro`) or an extra
 account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
 keeps its own shell's environment, so the worker would run on another account.
+`--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
+worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 
 - `--model` is required: never let a harness pick its own default, which may be its largest model. Effort goes in
   `--effort` where the harness takes it separately. On Antigravity the model id already carries it, and routr says so

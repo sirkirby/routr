@@ -75,7 +75,8 @@ _Avoid_: mode
 
 **Pane worker**:
 A worker whose harness runs in a herdr pane, because the lead is in a herdr session. A herdr session wins when the
-lead is also in a herdr-core terminal.
+lead is also in a herdr-core terminal. The worker is the terminal herdr had in that pane at launch: the pane's id is
+only where it was, and can change.
 
 **Terminal worker**:
 A worker whose harness runs on its own screen in a herdr-core terminal of its own (a tab of its own in the Herdr app),
@@ -89,11 +90,16 @@ A worker whose harness runs with no screen, held by a holder, because the lead i
 The routr process that owns a headless worker's harness and answers the worker commands about it.
 
 **Run folder**:
-The folder routr keeps for one headless or terminal worker: its record, a terminal worker's prompt, and a headless
-worker's reports.
+The folder routr keeps for one worker: its record, which turns a wait has reported, a pane worker's count of its
+turns, a terminal worker's prompt, and a headless worker's reports.
 
 **Worker record**:
-What routr saved about a headless or terminal worker when it launched: its name, harness, model, backend and folder.
+What routr saved about a worker when it launched: its name, harness, model, backend and folder, and where it runs (a
+pane worker's pane, the terminal in it, and its herdr session). A name is one worker until that worker is cleaned up.
+
+**Where**:
+What routr tells a lead about its own place, in the answers a lead reads first (`where`): the backend its workers get,
+in words, and the two commands that follow a worker there. A lead does not test its environment for it.
 
 **Worker session**:
 The session id a worker's harness keeps for it, which routr names as `session` and as the worker's

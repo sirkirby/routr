@@ -11,7 +11,9 @@ const absolutePath = (s) => typeof s === "string" && s.length > 0 && !/[\x00-\x1
 const folder = (s) => absolutePath(s) && s.length <= 512;
 export const herdrId = (s) => typeof s === "string" && s.length > 0;
 const id = herdrId;
-const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running"]);
+// herdr's id for the terminal in a pane (0.9.5: `term_` and hexadecimal digits), which stays with it when its pane's id changes.
+const terminalId = (s) => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
+const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
 export function processFailure(tool, args, code, missing = false) {
   const command = (args[0] === "--session" ? args.slice(2) : args).slice(0, 2).join(" ");
   const call = `${tool} ${command}`;
@@ -45,7 +47,7 @@ export function herdrResult(args, r) {
     if (!id(p?.pane_id)) return invalid();
     const sid = p.agent_session?.kind === "id" ? sessionId(p.agent_session.value) : null;
     data = { result: { pane: { pane_id: p.pane_id,
-      ...(typeof p.terminal_id === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(p.terminal_id) ? { terminal_id: p.terminal_id } : {}),
+      ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}),
       ...(sid ? { agent_session: { kind: "id", value: sid } } : {}) } } };
   } else if (key === "agent get") {
     if (!v || typeof v !== "object") return invalid();
@@ -53,6 +55,8 @@ export function herdrResult(args, r) {
     if (g != null && (typeof g !== "object" || Array.isArray(g))) return invalid();
     data = { result: { agent: g == null ? null : { agent: KINDS.includes(g.agent) ? g.agent : "another agent",
       agent_status: agentState(g.agent_status), ...(typeof g.interactive_ready === "boolean" ? { interactive_ready: g.interactive_ready } : {}),
+      // What a pane worker is followed by: the terminal in that pane, and herdr's count of its state changes.
+      ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
       ...(folder(g.foreground_cwd ?? g.cwd) ? { cwd: g.foreground_cwd ?? g.cwd, foreground_cwd: g.foreground_cwd ?? g.cwd } : {}) } } };
   } else if (key === "agent explain") {
     const x = v ?? data;
@@ -69,8 +73,10 @@ export function herdrResult(args, r) {
       name: /^(?:bash|zsh|fish|sh|nu|pwsh|powershell|cmd)(?:\.exe)?$/i.test(f.name ?? "") ? f.name : "shell",
       ...(folder(f.cwd) ? { cwd: f.cwd } : {}) })) } } };
   } else if (key === "pane list") {
-    if (!Array.isArray(v?.panes) || v.panes.some((p) => !id(p?.pane_id))) return invalid();
-    data = { result: { panes: v.panes.map((p) => ({ pane_id: p.pane_id, ...(id(p.workspace_id) ? { workspace_id: p.workspace_id } : {}), agent_status: agentState(p.agent_status) })) } };
+    // A pane's id from the list is used as an identifier (a worker is followed to the pane its terminal is in): only
+    // one of an identifier's shape is taken.
+    if (!Array.isArray(v?.panes) || v.panes.some((p) => !id(p?.pane_id) || !terminalId(p.pane_id))) return invalid();
+    data = { result: { panes: v.panes.map((p) => ({ pane_id: p.pane_id, ...(id(p.workspace_id) ? { workspace_id: p.workspace_id } : {}), ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}), agent_status: agentState(p.agent_status) })) } };
   } else if (key === "pane split" || key === "pane current") {
     if (!id(v?.pane?.pane_id)) return invalid();
     data = { result: { pane: { pane_id: v.pane.pane_id } } };

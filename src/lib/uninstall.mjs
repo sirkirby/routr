@@ -22,7 +22,7 @@ import { otelSenderRunning } from "./otel.mjs";
 const entries = (p) => { try { return readdirSync(p).sort(); } catch (e) { if (e?.code === "ENOENT") return []; throw Object.assign(new Error(p), { path: p }); } };
 const isDir = (p) => { try { return statSync(p).isDirectory(); } catch (e) { if (e?.code === "ENOENT") return false; throw Object.assign(new Error(p), { path: p }); } };
 const emptyTree = (p) => isDir(p) && entries(p).every((n) => emptyTree(join(p, n)));
-// What would stop uninstall: headless workers (a run folder launch finished writing, running or not), run folders it did
+// What would stop uninstall: workers, wherever they run (a run folder launch finished writing, running or not), run folders it did
 // not finish, and anything under worktrees/ but empty folders (a worktree is <repo folder>/<branch> today; any other
 // layout is reported, never trusted), plus paths it could not read.
 export function leftovers(home = userHome()) {
@@ -48,7 +48,7 @@ export function leftovers(home = userHome()) {
 // Why uninstall stops, and what to run first; null when nothing stops it.
 export function blockedBy({ workers, unknown = [], worktrees, unreadable = [] }, purge) {
   const steps = [];
-  if (workers.length) steps.push(`headless workers are still here (${workers.join(", ")}): finish each with \`routr cleanup --worker <name>\` (it keeps a worktree with uncommitted work; stop a running one first with \`routr stop --name <name>\`)`);
+  if (workers.length) steps.push(`workers are still here (${workers.join(", ")}): finish each with \`routr cleanup --worker <name>\` (it keeps a worktree with uncommitted work; stop a running one first with \`routr stop --name <name>\`)`);
   if (unknown.length) steps.push(`run folders a launch did not finish writing are here (${unknown.join(", ")}): look at each, and remove it yourself once nothing of it runs`);
   if (purge && worktrees.length) steps.push(`--purge would delete what a headless launch left under ~/.local/share/routr/worktrees, unchecked (${worktrees.join(", ")}): finish a worktree with \`routr cleanup --cwd <path> --path <path>\`, which keeps uncommitted work, look at anything else yourself, or uninstall without --purge to keep them`);
   if (unreadable.length) steps.push(`routr could not read ${unreadable.join(", ")}, so it cannot tell whether a worker or worktree is there: look at it`);

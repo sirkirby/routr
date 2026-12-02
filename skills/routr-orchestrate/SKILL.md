@@ -28,7 +28,7 @@ there is none, ask for it and stop.
    tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports something that blocks advice (no key, no config), tell the user and follow
    the routr skill's `references/setup.md` first.
-3. Check whether you are in herdr: `test "${HERDR_ENV:-}" = 1`. In the Herdr app (`HC_TERMINAL_ID` is set), each worker runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else outside herdr, workers run headless (Claude Code,
+3. `routr doctor` says where you are ("you are in …"), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
    Codex, Cursor, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
 ## For the rest of this session

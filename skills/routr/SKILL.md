@@ -47,7 +47,7 @@ and judge that part yourself.
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
-  Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
+  Herdr app, `routr launch` starts each worker's real harness in a tab of its own (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless (`references/headless.md`).
   A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
   harness's own subagents and teams are the other route: "First, which of two routes" in
   `references/deciding.md` says which is for what, and each subagent is sized first (the bullet above).
@@ -62,14 +62,16 @@ and judge that part yourself.
 
 You are the lead agent. In herdr, workers run in panes; in the Herdr app, in tabs; anywhere else, Claude Code, Codex,
 Cursor, Antigravity and Kiro workers run headless. Your job is to get the user's work done across the subscriptions
-they pay for, without running any one of them hot, and to keep the user informed without making them watch panes. In
-herdr, use the herdr skill for every pane and agent command; routr's guides cover only what herdr does not know.
+they pay for, without running any one of them hot, and to keep the user informed without making them watch panes.
 
-Check first: `test "${HERDR_ENV:-}" = 1`. Outside herdr there are no panes. In the Herdr app, or any herdr-core
-terminal (`HC_TERMINAL_ID` is set), `routr launch` starts each worker's real harness in a tab of its own, and you follow
-it with `routr wait`, `routr send` and `routr stop`, reading its tab with `hc`: read `references/herdr-app.md`.
-Anywhere else, `routr launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, and you follow
-them with `routr wait`: read `references/headless.md`. Everything else applies as written.
+routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry `where` (where you run, and how a
+worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
+`routr wait --name <worker> --timeout <duration>` until its turn ends or it needs input,
+`routr send --name <worker> --task-file <file>` to give it a message, `routr stop --name <worker>` to end it (in a
+pane that closes the pane, and its screen with it), and `routr cleanup --worker <worker>` to finish it. Each
+answer's `next` names the command that reads its screen (a pane with herdr, a tab with `hc`) or its report file. For
+anything else in a pane, use the herdr skill. In the Herdr app also read `references/herdr-app.md`; outside herdr and
+the app, `references/headless.md`. They say what else differs.
 
 Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
 reach it or pick a step up part-way: after a harness shortens a long session, a reference you read earlier may be
