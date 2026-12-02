@@ -97,9 +97,10 @@ export function readFlags(command, words, kinds, { ignored = [] } = {}) {
 // The brief a command that reads one (subagent, dispatch) advises on, and its answer: the advice, or a refusal that says
 // how to supply the exact task. `ctx` is the dispatcher's: the words after the command, the input notes so far.
 export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNotes, given, lead, configPath }) {
-  const { warning } = await import("./warnings.mjs"), { doNext } = await import("./next.mjs"), commands = await import("./commands.mjs");
+  const { warning } = await import("./warnings.mjs"), { doNext } = await import("./next.mjs"), commands = await import("./commands.mjs"), { whereOf } = await import("./backends.mjs");
+  // A dispatch says where the lead is whether or not it advises: a refused one is still the first answer a lead reads.
   const briefRefusal = (error) => ({ ok: false, headline: `routr: no advice: ${error}`, unavailable: [], warnings: [...loaded().notes, ...inputNotes],
-    next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error });
+    next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error, ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) });
 
   // File input is explicit: a missing value is refused rather than accidentally reading stdin or advising on a flag.
   if (rest.includes("--task-file")) {

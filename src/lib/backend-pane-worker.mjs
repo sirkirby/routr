@@ -11,6 +11,7 @@
 // agent's state changes (`state_change_seq`, the number its own prompt wait compares), and an idle agent whose number
 // has moved since the last turn counted has been at work again. Several such turns between two looks count as one.
 import { existsSync, rmSync } from "node:fs";
+import { realOr } from "./state-files.mjs";
 import { join } from "node:path";
 import { runHerdr } from "./herdr.mjs";
 import { callHerdr } from "./process-boundary.mjs";
@@ -19,10 +20,11 @@ import { HARNESSES } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { folderId, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { newRecord, recordStore } from "./worker-record.mjs";
-import { reserve } from "./worker-start.mjs";
+import { ownedBy, reserve } from "./worker-start.mjs";
 import { STARTUP_INPUT } from "./launch-answer.mjs";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
+const MESSAGE_MAX = 30000;
 const call = (run, args, ms, ran) => { ran?.push(displayCommand(["herdr", ...args])); return callHerdr(run ?? runHerdr, args, ms); };
 const label = (w) => HARNESSES[w.kind]?.label ?? w.kind;
 
@@ -33,14 +35,16 @@ const label = (w) => HARNESSES[w.kind]?.label ?? w.kind;
 const TURNS_FILE = "pane.json";
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
 const turnsOf = (dir) => { const v = readJsonFile(join(dir, TURNS_FILE)).value; return { turns: whole(v?.turns) ? v.turns : 0, owed: v?.owed === true, sent: v?.sent === true, seq: whole(v?.seq) ? v.seq : null }; };
-// Bookkeeping: a write that fails never fails the command, and the next look counts again from what is on disk.
-const noteTurns = (dir, t) => { try { writeJsonAtomic(join(dir, TURNS_FILE), t, { mkdir: false, mode: 0o600 }); } catch {} };
+// Bookkeeping: a write that fails never fails the command. Answers whether it was written.
+const noteTurns = (dir, t) => { try { writeJsonAtomic(join(dir, TURNS_FILE), t, { mkdir: false, mode: 0o600 }); return true; } catch { return false; } };
 // Counted where a wait looks, and only at an idle reading: an agent that is working, asking or gone has ended nothing.
 function countTurns(dir, seen) {
   const t = turnsOf(dir);
   if (seen.state !== "in_pane" || !["idle", "done"].includes(seen.status)) return t;
   const moved = t.seq != null && seen.seq != null && seen.seq !== t.seq;
-  if (t.owed || moved) { const now = { ...t, turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq }; noteTurns(dir, now); return now; }
+  // A count that could not be written is not reported: the wait would mark the turn seen, and the next turn to end
+  // would take the same number and never be said. It is counted again, from what is on disk, at the next look.
+  if (t.owed || moved) { const now = { ...t, turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq }; return noteTurns(dir, now) ? now : t; }
   if (t.seq == null && seen.seq != null) noteTurns(dir, { ...t, seq: seen.seq });
   return t;
 }
@@ -83,6 +87,10 @@ async function observePane(w, { run, env = process.env, ms = 5000, ran } = {}) {
     if (at.pane_id !== w.pane) { pane = at.pane_id; got = await call(run, ["agent", "get", pane], ms, ran); if (!got.ok && !absent(got)) return unanswered(got); }
   }
   const agent = got.ok ? got.data.result.agent : null;
+  // The answer acted on names its own terminal: one that is another's by now (the pane changed hands between the two
+  // looks) is not this worker's. herdr's commands take a pane, not a terminal, so a pane that changes hands between
+  // this look and the action after it is the limit this narrows and does not close.
+  if (agent?.terminal_id && agent.terminal_id !== w.pane_terminal) return { state: "unknown", why: `pane ${pane} changed hands while routr looked for ${w.name}: look again` };
   if (!agent) return { state: "finished", pane };
   if (agent.agent !== w.kind) return { state: "unknown", pane, why: `pane ${pane} now runs ${agent.agent}, not ${w.name}'s ${label(w)}` };
   return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null };
@@ -92,6 +100,17 @@ const seeing = (me, ctx, more = {}) => observePane(me.record, { run: ctx.herdr, 
 const base = (w, pane) => ({ name: w.name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, backend: "pane", pane });
 // What to do about a pane routr cannot speak for.
 const unknownNext = (w, seen) => (seen.elsewhere ? [] : seen.pane ? [readStep(seen.pane), doNext(`If ${w.name}'s harness has ended there, close that pane yourself (herdr pane close ${seen.pane}); cleanup --worker then removes the worker's record.`)] : lookAgain(w));
+
+// What of the caller's herdr session a nested cleanup needs: that it is in herdr, its own pane, and which session.
+const herdrEnv = (env = process.env) => ({ HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}), ...(env.HERDR_SOCKET_PATH ? { HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH } : {}) });
+// Whether a pane is in the workspace herdr has open on the worker's worktree: true, false, or null when herdr did not say.
+async function inWorktreeWorkspace(w, pane, ctx) {
+  const panes = await call(ctx.herdr, ["pane", "list"], 5000), spaces = await call(ctx.herdr, ["workspace", "list"], 5000);
+  if (!panes.ok || !spaces.ok) return null;
+  const tree = spaces.data.result.workspaces.find((x) => x.worktree?.is_linked_worktree && realOr(x.worktree.checkout_path) === realOr(w.worktree.path));
+  const at = panes.data.result.panes.find((p) => p.pane_id === pane);
+  return Boolean(tree && at?.workspace_id === tree.workspace_id);
+}
 
 export const pane = {
   // A folder with no record is never a pane worker's: its record is the first thing written there.
@@ -104,7 +123,7 @@ export const pane = {
     if (!wait) {
       const view = { ...base(w, at), state: seen.state, ...(seen.state === "in_pane" ? { status: seen.status } : {}), ...(seen.why ? { why: seen.why } : {}), session: null };
       const next = seen.state === "in_pane" ? (untasked(turnsOf(me.dir)) ? [readStep(at), taskStep(w, at)] : paneFollowSteps({ name: w.name, pane: at })) : seen.state === "unknown" ? unknownNext(w, seen)
-        : [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")];
+        : [...(seen.state === "finished" && untasked(turnsOf(me.dir)) ? [taskStep(w, at)] : []), cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")];
       return { view, next };
     }
     // The headless-shaped view a wait reads: one report-less turn for each turn counted, as a terminal worker's has.
@@ -122,6 +141,9 @@ export const pane = {
 
   // A wait with no names watches it only from the herdr session it runs in: from anywhere else it cannot be seen, and
   // saying so there would use up the notice its own lead is waiting for.
+  // A message is one argument of the herdr command that types it, and Windows takes a command line of under 32,768
+  // characters: the same bound everywhere, so a send does not work on one system and fail on another.
+  limit: (message) => (Buffer.byteLength(message) > MESSAGE_MAX ? `A message for a pane worker goes to herdr as one command argument: at most ${MESSAGE_MAX} bytes. Put a longer one in a file the worker can read, and send where it is` : null),
   pending: (me, _reported, ctx = {}) => { const w = me.record, env = ctx.env ?? process.env; return Boolean(w && env.HERDR_ENV === "1" && (!w.herdr_socket || env.HERDR_SOCKET_PATH === w.herdr_socket)); },
 
   async send(me, message, ctx = {}) {
@@ -136,8 +158,11 @@ export const pane = {
     if (seen.status === "blocked") return asking();
     // Sent once, and answered once herdr has seen the agent working (or at a question) after it: that is its next turn.
     // One already working takes it into the turn it is in, or as the turn after.
+    const before = turnsOf(me.dir);
     const r = await call(ctx.herdr, ["agent", "prompt", seen.pane, message, "--wait", "--until", "working", "--until", "blocked", "--timeout", "15000"], 20000);
-    if (r.ok) { noteTurns(me.dir, { ...turnsOf(me.dir), owed: true, sent: true }); return sentAs(w.name, w.kind, { code: "handed_to_harness" }); }
+    // A wait running meanwhile may already have counted this turn by herdr's number (a turn that ended before herdr
+    // answered here): then nothing more is owed for it.
+    if (r.ok) { const now = turnsOf(me.dir); noteTurns(me.dir, { ...now, owed: now.turns === before.turns, sent: true }); return sentAs(w.name, w.kind, { code: "handed_to_harness" }); }
     if (r.data?.error?.code === "agent_blocked") return asking();
     // Stalled or timed out: herdr typed it and did not see the agent start. Whether it took it is not known, and routr
     // never sends it again; a turn herdr sees later is counted by its state number.
@@ -165,7 +190,7 @@ export const pane = {
   // (next, through cleanup's checks, by herdr) closes the workspace herdr opened for it, and closing its only pane first
   // would leave the worktree with no workspace to remove it by. Without one, a pane routr opened is closed, and one it
   // did not open is left as it is, said.
-  async end(me, { dryRun = false, out }, ctx = {}) {
+  async end(me, { dryRun = false, out, assertOwned = () => {} }, ctx = {}) {
     const w = me.record, seen = await seeing(me, ctx);
     const step = (s, ok, detail) => out.steps.push({ step: s, ok, detail });
     if (seen.state === "unknown") return { why: seen.why, next: unknownNext(w, seen) };
@@ -174,55 +199,96 @@ export const pane = {
       return seen.status === "blocked" ? { why: `${w.name} is waiting at a question in pane ${seen.pane}`, next: [readStep(seen.pane), answerStep(seen.pane)] }
         : { why: `${w.name} is ${seen.status === "working" ? "working" : "in a state herdr does not name"} in pane ${seen.pane}`, next: [waitStep(w)] };
     }
-    if (w.worktree) { step("pane", true, `Pane ${seen.pane} goes with its worktree`); return null; }
+    // With a worktree, its pane goes with the worktree only while it is in the workspace herdr opened for that
+    // worktree: moved elsewhere, removing the worktree would leave the worker running and its record gone.
+    if (w.worktree) {
+      const home = await inWorktreeWorkspace(w, seen.pane, ctx);
+      if (home == null) return { why: `herdr did not say which workspace pane ${seen.pane} is in, so whether it goes with ${w.name}'s worktree is not known`, next: lookAgain(w) };
+      if (home) { step("pane", true, `Pane ${seen.pane} goes with its worktree`); return null; }
+    }
     if (!w.pane_opened) { step("pane", true, `Left pane ${seen.pane}, which routr did not open`); out.next.push(doNext(`Pane ${seen.pane} is as it was: close it yourself if nothing else is in it.`, templateCommand(["herdr", "pane", "close", seen.pane]))); return null; }
-    if (dryRun) { step("plan", true, `Would close pane ${seen.pane}`); return null; }
-    const closed = await call(ctx.herdr, ["pane", "close", seen.pane], 10000);
-    if (!closed.ok) return { why: `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: [readStep(seen.pane)] };
-    step("pane", true, `Closed pane ${seen.pane}`);
+    // Closed as `cleanup --pane` closes any pane: never while a command runs in its shell (a harness that ended leaves
+    // one, and someone may have used it since), with its last look right before the close.
+    const { cleanup } = await import("./cleanup.mjs");
+    const r = await cleanup(["--pane", seen.pane, ...(dryRun ? ["--dry-run"] : [])], { ...(ctx.herdr ? { run: ctx.herdr } : {}), env: herdrEnv(ctx.env), assertOwned, ownWorker: w.id });
+    out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
+    if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x) => x.step === "refused")?.detail ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
+    step(r.state === "planned" ? "plan" : "pane", true, r.state === "planned" ? `Would close pane ${seen.pane}` : r.state === "absent" ? `${w.name}'s pane is gone` : `Closed pane ${seen.pane}`);
     return null;
   },
   release: () => {},
 };
 
 // ---- launch --------------------------------------------------------------------------------------------------------
-// A name is one worker, wherever it runs. Before a pane launch starts anything: refused while the name is another
-// worker's. A pane worker's own record gives way in two cases only, each seen now: its terminal is gone or its harness
-// has ended (the lead closed the pane with herdr, which routr is not told of), or this launch is for the very pane it
-// runs in (`--pane`, finishing a launch that stopped at a question). Answers that record, for the record that replaces it.
+// A name is one worker, wherever it runs. Before a pane launch opens or sends anything, the name is taken as every
+// launch takes one: its run folder made, exclusively (worker-start's reserve), so two launches cannot both hold it.
+// Refused while it is another worker's. A pane worker's own record gives way in two cases only, each seen now: its
+// terminal is gone or its harness has ended (the lead closed the pane with herdr, which routr is not told of), and
+// then it is removed here, under its lock; or this launch is for the very pane it runs in (`--pane`, finishing a
+// launch that stopped at a question), and then it stays until this launch's record replaces it. Answers
+// `{ prior, dir, token }`: the record that gave way, and the folder taken when one was.
 export async function claimPaneName(o, { run, env = process.env, ran } = {}) {
   const store = recordStore(), found = store.read(o.name), taken = (why) => new Error(`a worker named ${o.name} ${why}, or choose another --name`);
-  if (found.absent && !existsSync(store.runDir(o.name))) return null;
-  if (found.worker?.backend !== "pane") throw taken(`exists; finish it with routr cleanup --worker ${o.name}`);
+  const exists = taken(`exists; finish it with routr cleanup --worker ${o.name}`);
+  const take = (prior) => { try { return { prior, ...reserve(o.name) }; } catch (e) { if (e?.code === "EEXIST") throw exists; throw e; } };
+  if (found.absent && !existsSync(store.runDir(o.name))) return take(null);
+  if (found.worker?.backend !== "pane") throw exists;
   const w = found.worker, seen = await observePane(w, { run, env, ran });
-  if (seen.state === "gone" || seen.state === "finished" || (seen.state === "in_pane" && o.pane === seen.pane)) return w;
+  if (["in_pane", "finished"].includes(seen.state) && o.pane === seen.pane) return { prior: w, dir: null, token: null };
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
-  throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);
+  if (seen.state !== "gone" && seen.state !== "finished") throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);
+  // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
+  // finished through its checks first, never dropped.
+  if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
+  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { assertOwned(); rmSync(store.runDir(o.name), { recursive: true, force: true }); } });
+  return take(w);
+}
+// A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
+export function releasePaneName(claimed) {
+  try { if (claimed?.dir && ownedBy(claimed.dir, claimed.token) && !existsSync(join(claimed.dir, "worker.json"))) rmSync(claimed.dir, { recursive: true, force: true }); } catch {}
+}
+// The terminal in a pane, as herdr names it: asked once the launch knows its pane and before it starts or sends
+// anything there, so what is recorded later is the terminal the launch acted on and not a later occupant of that id.
+export async function paneTerminal(pane, { run, ran } = {}) {
+  const got = await call(run, ["pane", "get", pane], 2000, ran);
+  return got.ok ? got.data.result.pane.terminal_id ?? null : null;
 }
 
-// What launch started in a pane, written down as a worker once something was started or handed over there. `prior`:
-// the record claimPaneName gave way for, removed here under its lock while it is still that record. Never fails the
-// launch: a worker with no record is followed by its pane, with herdr, and launch says so.
-export async function recordPaneWorker(o, out, outcome, { run, env = process.env, prior = null, repo = null } = {}) {
-  const byPane = (why) => out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`));
+// What launch put in a pane, written down as a worker: once it opened the pane, started a harness there or handed a
+// task over. `claimed`: what claimPaneName answered. `terminal`: what paneTerminal answered before the launch acted.
+// Never fails the launch: a worker with no record is followed by its pane, with herdr, and launch says so.
+export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null } = {}) {
+  const byPane = (why) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
-    const got = await call(run, ["pane", "get", out.pane], 2000, out.ran), terminal = got.ok ? got.data.result.pane.terminal_id : null;
-    if (!terminal) return byPane("herdr did not say which terminal is in that pane");
-    const store = recordStore();
-    if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { assertOwned(); rmSync(store.runDir(o.name), { recursive: true, force: true }); } });
-    let dir;
-    try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(e?.code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
+    const now = await paneTerminal(out.pane, { run, ran: out.ran });
+    if (!terminal || !now) return byPane("herdr did not say which terminal is in that pane");
+    if (now !== terminal) return byPane("that pane holds another terminal than the one this launch started in");
+    const store = recordStore(), prior = claimed?.prior ?? null;
+    let dir = claimed?.dir ?? null;
+    if (!dir) {
+      // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
+      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { assertOwned(); rmSync(store.runDir(o.name), { recursive: true, force: true }); } });
+      try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(e?.code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
+    }
     try {
       // The pane was opened by routr unless the lead named it. One named to finish an earlier launch of this worker
       // (the same terminal) keeps what that launch recorded: that routr opened it, and the worktree made for it.
       const earlier = o.pane && prior?.pane_terminal === terminal ? prior : null, opened = o.pane ? Boolean(earlier?.pane_opened) : true;
       const worktree = out.worktree && repo ? { branch: out.worktree.branch, path: out.worktree.path, source: repo, folder: folderId(out.worktree.path) } : earlier?.worktree;
       store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...(o.account ? { subscription: o.subscription } : {}), ...(worktree ? { worktree } : {}) },
-      { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
+        { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
       // A task herdr saw the agent take up is a turn owed: it started on it, or stopped at a question right after it.
       // One submitted that herdr did not see taken owes none; nothing submitted is a worker still without its task.
       const took = out.state === "prompted" || (out.state === "needs_input" && out.needs_input?.herdr?.state === "blocked");
-      noteTurns(dir, { turns: 0, owed: Boolean(outcome.submitted && took), sent: Boolean(outcome.submitted), seq: null });
+      const owed = Boolean(outcome.submitted && took);
+      // With no turn owed, the count starts from herdr's number for an agent sitting idle there now, so a turn it takes
+      // before the first wait is seen. An agent at a question gives none: answering a question is no turn.
+      let seq = null;
+      if (!owed && out.state !== "failed") {
+        const got = await call(run, ["agent", "get", out.pane], 2000, out.ran), agent = got.ok ? got.data.result.agent : null;
+        if (agent?.agent === o.kind && ["idle", "done"].includes(agent.agent_status) && (!agent.terminal_id || agent.terminal_id === terminal)) seq = agent.state_change_seq ?? null;
+      }
+      noteTurns(dir, { turns: 0, owed, sent: Boolean(outcome.submitted), seq });
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };
     if (out.state === "prompted") out.next.push(...paneFollowSteps({ name: o.name, pane: out.pane }));

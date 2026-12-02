@@ -76,7 +76,7 @@ export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usu
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed, claim }) {
+export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed, claim, paned }) {
   const privateConfig = HARNESSES[o.kind]?.privateConfig;
   const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
@@ -86,6 +86,8 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env).carriers)], shown = (text) => redactCarriers(text, hidden);
   let configDir, createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
+  // Whether the worker's pane is one this launch opened (a split, or a worktree's own) and left there: what its record says.
+  let openedPane = false;
   // The same launch, into the pane it stopped in: it carries on from the shell, or adopts the agent already
   // running there. A runnable command only when the task comes from a file: an inline --task is never printed
   // (it is the brief), so then the orchestrator is told to give it again (a placeholder in its place would
@@ -103,7 +105,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     const fresh = o.account && startAttempted;
     const again = ["routr", "launch", ...keep, ...(fresh ? [] : ["--pane", out.pane]), "--cwd", out.cwd, ...(o.account && !fresh ? ["--continue"] : [])];
     return o.task != null ? doNext("Repeat the same launch with your --task given again.", templateCommand([...again, "--task", "<your-task>"]))
-      : runNext(fresh ? "Launch again once the pane's question is answered: a fresh worker, in a pane of its own (a folder trust answered there is kept)." : "Continue this launch after resolving the pane's input.", again);
+      : runNext(fresh ? `Launch again once the pane's question is answered and the worker stopped there is finished, which frees its name (routr cleanup --worker ${o.name}): a fresh worker, in a pane of its own (a folder trust answered there is kept).` : "Continue this launch after resolving the pane's input.", again);
   };
   const resumeSteps = () => out.pane ? [doNext(STARTUP_INPUT, templateCommand(["herdr", "pane", "send-keys", out.pane, "<keys>"])), rerun()] : [];
   // Something in the pane needs an answer that routr does not give: a shell's own question, a harness's startup
@@ -266,6 +268,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       // behind. Nothing runs yet, so the launch ends here, and its cleanup is the worktree's.
       if (!opened.closed) throw new Error(`launch created the worktree ${out.cwd} but could not close ${root}, the shell pane herdr opened with it, so its workspace has an extra shell pane; no agent was started. Remove the worktree with ${displayCommand(cleanupArgs)}`);
       step("close_root", true, `Closed ${root}, the shell pane herdr opened with the worktree`);
+      openedPane = true;
     } else if (!out.pane) {
       let direction = o.direction;
       if (!direction) {
@@ -276,11 +279,13 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         direction = rect.width > rect.height ? "right" : "down";
       }
       out.pane = await splitPane(herdrCall, direction, out.cwd, carried, { env: extraEnv });
-      createdPane = true;
+      createdPane = openedPane = true;
       step("split", true, `Created ${out.pane}, ${direction}`);
     }
     // A pane given with --pane may be a worktree's own: cleanup then says to clean up the worktree instead.
     cleanupArgs ??= ["routr", "cleanup", "--pane", out.pane];
+    // The pane is known and nothing has been started or sent there yet.
+    await paned?.(out.pane);
     // Every folder this launch will type into a cmd shell is checked as soon as the shell is known, so a refusal comes
     // before anything is typed, not between a `cd` and the variable.
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
@@ -484,7 +489,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       try {
         const closed = await safeRun(a, 1000);
         step("cleanup_pane", closed.ok, closed.ok ? `Closed unused pane ${out.pane}` : "Could not close unused pane");
-        if (closed.ok) { createdPane = false; cleanupArgs = null; }
+        if (closed.ok) { createdPane = openedPane = false; cleanupArgs = null; }
       } catch { step("cleanup_pane", false, "Could not close unused pane (herdr_unreachable)"); }
     }
     if (configDir && !startAttempted) {
@@ -495,5 +500,5 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     if (configDir && startAttempted && !out.ok) { out.warnings.push(warning("cursor_config_retained", `${HARNESSES[o.kind].label} config ${configDir} is retained for a possible running worker`)); out.next.push(doNext(`Remove the private ${HARNESSES[o.kind].label} config ${configDir} if the launch command did not run`)); }
     if (promptAttempted && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(doNext(`Inspect pane ${out.pane} before retrying`)); }
   }
-  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs };
+  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane };
 }

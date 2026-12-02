@@ -23,7 +23,7 @@ import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
 import { client } from "./hc.mjs";
 import { home } from "./state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
-import { claimPaneName, recordPaneWorker } from "./backend-pane-worker.mjs";
+import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName } from "./backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "./processes.mjs";
 import { accountShownEnv } from "./worker-env.mjs";
 
@@ -182,15 +182,21 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     else if (backend === "terminal") outcome = await (await import("./backend-terminal.mjs")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
     else {
       // What launch starts in a pane is a worker by its name, as a headless or terminal one is, so wait, send, workers,
-      // stop and cleanup --worker find it: the name is claimed before anything is opened or sent, and the record written
-      // once something was started or handed over. With its record, finishing it is the same one command everywhere.
-      let prior = null;
-      outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
-        claim: async () => { prior = await claimPaneName(o, { run, env, ran: out.ran }); } });
-      if (out.pane && outcome.attempted) {
-        await recordPaneWorker(o, out, outcome, { run, env, prior, repo: out.worktree ? resolve(o.cwd ?? ".") : null });
-        if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
-      }
+      // stop and cleanup --worker find it: the name is taken before anything is opened or sent, the terminal in its pane
+      // read before anything is started there, and the record written once the launch left a pane, a harness or a task
+      // behind. With its record, finishing it is the same one command everywhere. A launch that leaves none gives the
+      // name back.
+      let claimed = null, terminal = null;
+      try {
+        outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
+          claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran }); },
+          paned: async (pane) => { terminal = await paneTerminal(pane, { run, ran: out.ran }); } });
+        // Written for a pane this launch opened and left, started a harness in, or sent a task to.
+        if (out.pane && (outcome.attempted || outcome.created)) {
+          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null });
+          if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
+        }
+      } finally { if (!out.worker) releasePaneName(claimed); }
     }
   } catch (e) {
     launchFailed(out, e, false);

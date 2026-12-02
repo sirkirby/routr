@@ -690,4 +690,3 @@ and small file tasks, five workers in all, each step once unless said:
   without the question.
 - `stop` on a working worker closed its pane; the next `wait` reported it `lost`, and `cleanup --worker` removed the
   record.
-

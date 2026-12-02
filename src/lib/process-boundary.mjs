@@ -73,7 +73,9 @@ export function herdrResult(args, r) {
       name: /^(?:bash|zsh|fish|sh|nu|pwsh|powershell|cmd)(?:\.exe)?$/i.test(f.name ?? "") ? f.name : "shell",
       ...(folder(f.cwd) ? { cwd: f.cwd } : {}) })) } } };
   } else if (key === "pane list") {
-    if (!Array.isArray(v?.panes) || v.panes.some((p) => !id(p?.pane_id))) return invalid();
+    // A pane's id from the list is used as an identifier (a worker is followed to the pane its terminal is in): only
+    // one of an identifier's shape is taken.
+    if (!Array.isArray(v?.panes) || v.panes.some((p) => !id(p?.pane_id) || !terminalId(p.pane_id))) return invalid();
     data = { result: { panes: v.panes.map((p) => ({ pane_id: p.pane_id, ...(id(p.workspace_id) ? { workspace_id: p.workspace_id } : {}), ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}), agent_status: agentState(p.agent_status) })) } };
   } else if (key === "pane split" || key === "pane current") {
     if (!id(v?.pane?.pane_id)) return invalid();

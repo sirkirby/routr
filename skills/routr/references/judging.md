@@ -18,7 +18,7 @@ result against the project's own standards, not just the brief.
   times out, or a worker has been working far longer than its task should take, read the last lines of its pane
   (`herdr agent read <pane> --lines 30`). A question there is yours to answer as you would a `blocked` one; the answer
   goes in with `herdr agent send-keys`, not a new prompt.
-- Get the worker's FULL report and save it (in a pane, all of it, not just the tail on screen; outside herdr, the
+- Get the worker's FULL report and save it (in a pane, all of it, not just the tail on screen: read more lines until you have its start; outside herdr, the
   turn's `report` file, `headless.md`), and take a first read: `routr check --brief <file> --report <file>`. It flags a
   report that names no verification, skips part of the brief, admits gaps, reads as a symptom patch, or strays out
   of scope. It never accepts work.

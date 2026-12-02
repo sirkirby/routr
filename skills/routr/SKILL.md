@@ -47,7 +47,7 @@ and judge that part yourself.
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
-  Herdr app, `routr launch` starts each worker's real harness in a tab of its own, followed with `hc` (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with `routr wait` (`references/headless.md`).
+  Herdr app, `routr launch` starts each worker's real harness in a tab of its own (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless (`references/headless.md`).
   A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
   harness's own subagents and teams are the other route: "First, which of two routes" in
   `references/deciding.md` says which is for what, and each subagent is sized first (the bullet above).

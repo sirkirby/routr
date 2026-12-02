@@ -57,7 +57,7 @@ const rowsOf = (xs) => (Array.isArray(xs) ? xs.map((x) => servedRow(x).row) : xs
 async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] }, given = {}, { askFn = ask, read, warnings = [], otel } = {}) {
   read ??= liveRead(otel, config);
   const callWarnings = [...configNotes, ...warnings];
-  if (typeof brief !== "string" || !brief.trim()) return refusal("no advice", "empty brief", callWarnings, [doNext("Supply the exact task", `routr ${mode} --task-file <path>`)]);
+  if (typeof brief !== "string" || !brief.trim()) return { ...refusal("no advice", "empty brief", callWarnings, [doNext("Supply the exact task", `routr ${mode} --task-file <path>`)]), ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) };
   const out = { ok: true, warnings: callWarnings, next: [], id: randomUUID().slice(0, 8), ts: new Date().toISOString(), mode, question_set: VERSION, brief_sha: briefSha(brief), brief_chars: brief.length, unavailable: [], ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) };
   const target = decisionTarget(config);
   let answered = false;

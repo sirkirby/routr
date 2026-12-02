@@ -24,7 +24,7 @@ import { count } from "./wording.mjs";
 import { answer } from "./output.mjs";
 import { callHerdr, callGit, processError, processSteps } from "./process-boundary.mjs";
 import { probe } from "./processes.mjs";
-import { realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
+import { folderId, realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
 import { callHc, client, getTerminal, isAddress } from "./hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "./backends.mjs";
@@ -131,7 +131,9 @@ export function parseWorktreeHeads(text) {
 
 // `run` is one herdr command, `git(dir, args)` one git command ({ out, err, code }, or null), and `linked` the
 // linked-worktree test: seams for tests.
-async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker } = {}) {
+// `ownFolder`: for `cleanup --worker`, the identity of the folder launch made its worktree in: a worktree made again at
+// that path between the worker module's check and this one's is another, and is kept.
+async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownFolder } = {}) {
   // Outside herdr, worktrees are listed and removed through git alone (headless and terminal workers make theirs that
   // way). In herdr-core (the Herdr app) core's terminals show what runs in one, as herdr's panes do; anywhere else what
   // runs in a folder is not seen. The warning says which.
@@ -285,9 +287,12 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       // Again, right before closing: a worker may have started since.
       const now = (await paneList([])).find((x) => x.pane_id === o.pane), closing = now?.terminal_id ?? p.terminal_id ?? null;
       if (now) { const again = await busy([now]); if (again) return refuse(again.why, again.next); }
+      assertOwned();
       await herdr(["pane", "close", o.pane]);
       step("close", true, `Closed ${o.pane}`);
-      await forgetPaneWorkers((x) => x.pane === o.pane || (closing && x.pane_terminal === closing), { env });
+      // The worker whose terminal was in the pane closed, by herdr's id for it: a pane id alone may by now name another
+      // terminal than the one a record was written for.
+      if (closing) await forgetPaneWorkers((x) => x.pane_terminal === closing, { env, own: ownWorker });
       out.ok = true; out.state = "closed"; return out;
     }
 
@@ -356,6 +361,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     if (c.copies.length) step("copies", true, `Removed ${c.copies.length} unchanged file${c.copies.length > 1 ? "s" : ""} copied in at launch`);
     // The last looks before the removal: the commit it is on, then what runs there, read last of all.
     if (c.head && (await headOf(w.path)) !== c.head) return refuse(`${w.path} moved to another commit since cleanup checked it`, runNext("Recheck the worktree at its current commit.", ["routr", "cleanup", ...args]));
+    if (ownFolder && !w.is_prunable && folderId(w.path) !== ownFolder) return refuse(`the worktree at ${w.path} was made again since launch: it is not the one launch made`, doNext(`Look at ${w.path}; finish it with routr cleanup --cwd ${source} --path ${w.path} if it should go.`));
     if (w.open_workspace_id) { const b = await busyIn(w.open_workspace_id); if (b) return refuse(b.why, b.next); }
     if (core) { const b = await terminalIn(w.path); if (b) return refuse(b.why, b.next); }
     // Never --force: if anything changed since the check, herdr and git refuse and the worktree stays.

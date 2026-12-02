@@ -193,9 +193,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           // Through git, as launch made it; in herdr-core with core's terminals checked too, but for this worker's own.
           // A pane worker's was opened by herdr as a workspace: removed through herdr, which sees what runs in its
           // panes and closes them with it (its adapter has checked this is the session it runs in).
-          const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
+          const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}), ...(env.HERDR_SOCKET_PATH ? { HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
           const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])],
-            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id });
+            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}) });
           out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
           // The worker's own process and its harness's process group were checked above; what that cannot see is said here.
           const label = HARNESSES[w.kind]?.label ?? "the harness";
