@@ -1911,14 +1911,14 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   const record = workerFile("piece-a");
   expect(record).toMatchObject({ name: "piece-a", backend: "pane", kind: "claude", model: "sonnet", pane: "w1:p2", pane_terminal: "term_w1p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" });
   expect(JSON.stringify(record)).not.toContain("ZEBRA");
-  expect(workerFile("piece-a", "pane.json")).toEqual({ turns: 0, owed: true, seq: null }); // herdr saw it take its task: a turn is owed
+  expect(workerFile("piece-a", "pane.json")).toEqual({ turns: 0, owed: true, sent: true, seq: null }); // herdr saw it take its task: a turn is owed
   const said = r.next.map((n) => n.command ?? n.template);
   expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --task-file <file>", "routr cleanup --worker piece-a"]));
   expect(r.ran).toContain("herdr pane get w1:p2");
   // No task sent: no turn is owed. A pane the lead named is not routr's to close.
   await launch([...named("piece-b"), "--pane", "w1:p9", "--cwd", process.cwd()], inSession(fakeHerdr()));
   expect(workerFile("piece-b")).toMatchObject({ pane: "w1:p9", pane_terminal: "term_w1p9", pane_opened: false });
-  expect(workerFile("piece-b", "pane.json").owed).toBe(false);
+  expect(workerFile("piece-b", "pane.json")).toMatchObject({ owed: false, sent: false });
 });
 
 test("a pane launch with no terminal id from herdr writes no record, and says to follow the worker by its pane", async () => {
@@ -1973,4 +1973,25 @@ test("a launch that finishes an earlier one in its own pane keeps what that laun
   expect(now).toMatchObject({ pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, worktree });
   expect(workerFile("piece-f", "pane.json").owed).toBe(true);
   expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "piece-f"]);
+});
+
+test("what a pane launch notes of its task: taken (a turn is owed), submitted and not seen taken, or not submitted at all", async () => {
+  // It asks a question right after taking its task: herdr saw it take it.
+  let prompted = false;
+  const asks = fakeHerdr({ reply: (a) => { if (a[1] === "prompt") { prompted = true; return herdrOK({}); } if (prompted && a[0] === "agent" && a[1] === "get") return herdrOK({ agent: { agent: "claude", agent_status: "blocked", interactive_ready: false } }); } });
+  const asked = await launch([...named("piece-g"), "--task", "Task"], inSession(asks));
+  expect(asked).toMatchObject({ state: "needs_input", needs_input: { herdr: { state: "blocked" } }, worker: { name: "piece-g" } });
+  expect(workerFile("piece-g", "pane.json")).toEqual({ turns: 0, owed: true, sent: true, seq: null });
+  // The task was sent once and herdr never saw the agent start: submitted, with no turn owed.
+  let sent = false;
+  const quiet = fakeHerdr({ reply: (a) => { if (a[1] === "prompt") { sent = true; return herdrError("agent_prompt_stalled"); } if (sent && a[1] === "wait") return herdrError("timeout"); } });
+  const unconfirmed = await launch([...named("piece-h"), "--task", "Task", "--timeout", "4000ms"], inSession(quiet));
+  expect(unconfirmed).toMatchObject({ state: "needs_input", worker: { name: "piece-h" } });
+  expect(unconfirmed.needs_input.why).toContain("has not started within the timeout");
+  expect(workerFile("piece-h", "pane.json")).toEqual({ turns: 0, owed: false, sent: true, seq: null });
+  // It stopped at a startup question before any task: nothing submitted.
+  const trust = fakeHerdr({ trust: "Do you trust the files in this folder?\n❯ 1. Yes, proceed", notReady: true });
+  const stopped = await launch([...named("piece-i"), "--task", "Task"], inSession(trust));
+  expect(stopped).toMatchObject({ state: "needs_input", worker: { name: "piece-i" } });
+  expect(workerFile("piece-i", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null });
 });

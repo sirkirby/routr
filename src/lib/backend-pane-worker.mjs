@@ -27,11 +27,12 @@ const call = (run, args, ms, ran) => { ran?.push(displayCommand(["herdr", ...arg
 const label = (w) => HARNESSES[w.kind]?.label ?? w.kind;
 
 // ---- turns ---------------------------------------------------------------------------------------------------------
-// `turns`: the turns counted as ended. `owed`: routr handed something over since the last one counted. `seq`: herdr's
-// number for the agent's state at that count (null until herdr gave one).
+// `turns`: the turns counted as ended. `owed`: routr handed something over, and herdr saw the agent take it up, since
+// the last one counted. `sent`: launch or send submitted something at all, taken up or not. `seq`: herdr's number for
+// the agent's state at that count (null until herdr gave one).
 const TURNS_FILE = "pane.json";
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
-const turnsOf = (dir) => { const v = readJsonFile(join(dir, TURNS_FILE)).value; return { turns: whole(v?.turns) ? v.turns : 0, owed: v?.owed === true, seq: whole(v?.seq) ? v.seq : null }; };
+const turnsOf = (dir) => { const v = readJsonFile(join(dir, TURNS_FILE)).value; return { turns: whole(v?.turns) ? v.turns : 0, owed: v?.owed === true, sent: v?.sent === true, seq: whole(v?.seq) ? v.seq : null }; };
 // Bookkeeping: a write that fails never fails the command, and the next look counts again from what is on disk.
 const noteTurns = (dir, t) => { try { writeJsonAtomic(join(dir, TURNS_FILE), t, { mkdir: false, mode: 0o600 }); } catch {} };
 // Counted where a wait looks, and only at an idle reading: an agent that is working, asking or gone has ended nothing.
@@ -39,7 +40,7 @@ function countTurns(dir, seen) {
   const t = turnsOf(dir);
   if (seen.state !== "in_pane" || !["idle", "done"].includes(seen.status)) return t;
   const moved = t.seq != null && seen.seq != null && seen.seq !== t.seq;
-  if (t.owed || moved) { const now = { turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq }; noteTurns(dir, now); return now; }
+  if (t.owed || moved) { const now = { ...t, turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq }; noteTurns(dir, now); return now; }
   if (t.seq == null && seen.seq != null) noteTurns(dir, { ...t, seq: seen.seq });
   return t;
 }
@@ -54,8 +55,9 @@ const cleanupStep = (w, said) => runNext(`${w.name}'s pane ${said}: finish the w
 const lookAgain = (w) => [runNext("Look again in a moment.", ["routr", "workers", "--name", w.name])];
 export const paneFollowSteps = (w) => [waitStep(w), readStep(w.pane), messageStep(w)];
 // A worker launch started and has not handed its task (it stopped at a startup question, or was launched with none):
-// no turn counted and none owed. Its task goes in through launch, which wraps it: never a bare message.
-const untasked = (t) => t.turns === 0 && !t.owed;
+// nothing submitted and no turn counted. Its task goes in through launch, which wraps it: never a bare message. One
+// whose task was submitted and not seen taken is not this: launch said what to look at, and a wait reads it as it is.
+const untasked = (t) => t.turns === 0 && !t.owed && !t.sent;
 const taskStep = (w, pane) => doNext(`${w.name} has not been sent its task: continue its launch with the routr launch step its launch gave you, which sends it.`, templateCommand(["routr", "launch", "<the same flags>", "--pane", pane]));
 const startupAnswerStep = (pane) => doNext(STARTUP_INPUT, templateCommand(["herdr", "agent", "send-keys", pane, "<keys>"]));
 
@@ -135,10 +137,11 @@ export const pane = {
     // Sent once, and answered once herdr has seen the agent working (or at a question) after it: that is its next turn.
     // One already working takes it into the turn it is in, or as the turn after.
     const r = await call(ctx.herdr, ["agent", "prompt", seen.pane, message, "--wait", "--until", "working", "--until", "blocked", "--timeout", "15000"], 20000);
-    if (r.ok) { noteTurns(me.dir, { ...turnsOf(me.dir), owed: true }); return sentAs(w.name, w.kind, { code: "handed_to_harness" }); }
+    if (r.ok) { noteTurns(me.dir, { ...turnsOf(me.dir), owed: true, sent: true }); return sentAs(w.name, w.kind, { code: "handed_to_harness" }); }
     if (r.data?.error?.code === "agent_blocked") return asking();
     // Stalled or timed out: herdr typed it and did not see the agent start. Whether it took it is not known, and routr
     // never sends it again; a turn herdr sees later is counted by its state number.
+    noteTurns(me.dir, { ...turnsOf(me.dir), sent: true });
     const unknown = sentAs(w.name, w.kind, { code: "unknown" });
     unknown.next.push(readStep(seen.pane));
     return unknown;
@@ -216,8 +219,10 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
       const worktree = out.worktree && repo ? { branch: out.worktree.branch, path: out.worktree.path, source: repo, folder: folderId(out.worktree.path) } : earlier?.worktree;
       store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...(o.account ? { subscription: o.subscription } : {}), ...(worktree ? { worktree } : {}) },
       { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
-      // A task herdr saw the agent take up is a turn owed; an agent at a question, or one launch could not confirm, owes none.
-      noteTurns(dir, { turns: 0, owed: Boolean(outcome.submitted && out.state === "prompted"), seq: null });
+      // A task herdr saw the agent take up is a turn owed: it started on it, or stopped at a question right after it.
+      // One submitted that herdr did not see taken owes none; nothing submitted is a worker still without its task.
+      const took = out.state === "prompted" || (out.state === "needs_input" && out.needs_input?.herdr?.state === "blocked");
+      noteTurns(dir, { turns: 0, owed: Boolean(outcome.submitted && took), sent: Boolean(outcome.submitted), seq: null });
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };
     if (out.state === "prompted") out.next.push(...paneFollowSteps({ name: o.name, pane: out.pane }));

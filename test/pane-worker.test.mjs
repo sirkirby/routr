@@ -43,12 +43,12 @@ function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", agent: { a
   return sim;
 }
 // A pane worker as launch records it: a task handed over (a turn owed) unless `owed` says otherwise.
-const paneWorker = ({ name = "w1", kind = "claude", owed = true, opened = true, pane = "w1:p2", terminal = "term_a", socket = SOCKET, cwd = process.env.HOME, worktree } = {}) => {
+const paneWorker = ({ name = "w1", kind = "claude", owed = true, sent, opened = true, pane = "w1:p2", terminal = "term_a", socket = SOCKET, cwd = process.env.HOME, worktree } = {}) => {
   const store = recordStore(), dir = store.runDir(name);
   mkdirSync(dir, { recursive: true });
   const record = newRecord({ name, kind, model: "m", cwd, ...(worktree ? { worktree } : {}) }, { backend: "pane", pane, pane_terminal: terminal, pane_opened: opened, ...(socket ? { herdr_socket: socket } : {}) });
   store.write(dir, record);
-  writeFileSync(join(dir, "pane.json"), JSON.stringify({ turns: 0, owed, seq: null }));
+  writeFileSync(join(dir, "pane.json"), JSON.stringify({ turns: 0, owed, sent: sent ?? owed, seq: null }));
   return { dir, record };
 };
 const turnsAt = (dir) => JSON.parse(readFileSync(join(dir, "pane.json"), "utf8"));
@@ -82,7 +82,7 @@ test("wait on a pane worker returns when herdr reads its turn ended, and reports
   expect(waited.workers[0]).toMatchObject({ name: "w1", backend: "pane", pane: "w1:p2", state: "idle", status: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished", report: null, delivered: 0 }] });
   expect(waited.where.execution).toBe("pane");
   expect(commands(waited)).toContain("herdr agent read w1:p2");
-  expect(turnsAt(dir)).toEqual({ turns: 1, owed: false, seq: 11 });
+  expect(turnsAt(dir)).toEqual({ turns: 1, owed: false, sent: true, seq: 11 });
   // The same turn is not news a second time, whether herdr reads the agent idle or done.
   herdr.agent().agent_status = "done";
   const again = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
@@ -125,7 +125,7 @@ test("a turn routr did not start is reported once: the lead prompted the pane wi
   const first = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
   expect([first.headline, first.workers[0].state, first.workers[0].turn, first.workers[0].why]).toEqual(["routr: w1 no_task", "no_task", 0, "w1 has not been sent its task."]);
   expect(commands(first)).toEqual(["herdr agent read w1:p2", "routr launch <the same flags> --pane w1:p2"]);
-  expect(turnsAt(dir)).toEqual({ turns: 0, owed: false, seq: 11 });
+  expect(turnsAt(dir)).toEqual({ turns: 0, owed: false, sent: false, seq: 11 });
   expect(commands(await workersCommand(["--name", "w1"], opts(herdr)))).toEqual(["herdr agent read w1:p2", "routr launch <the same flags> --pane w1:p2"]);
   // herdr saw it work and settle since, twice over: one turn, said once.
   herdr.set("working"); herdr.set("idle"); herdr.set("working"); herdr.set("idle");
@@ -148,7 +148,7 @@ test("send hands the message to herdr once and the wait after it reports the nex
   expect(prompts[0].slice(0, 3)).toEqual(["agent", "prompt", "w1:p2"]);
   expect(prompts[0][3]).toContain("Also do the second thing.");
   expect(prompts[0].slice(4)).toEqual(["--wait", "--until", "working", "--until", "blocked", "--timeout", "15000"]);
-  expect(turnsAt(dir).owed).toBe(true);
+  expect(turnsAt(dir)).toMatchObject({ owed: true, sent: true });
   expect(commands(sent)).toContain("routr wait --name w1");
   const waited = await waitCommand(["--name", "w1", "--timeout", "60s"], waiting(herdr, [() => herdr.set("idle")]));
   expect([waited.headline, waited.workers[0].turn]).toEqual(["routr: w1 finished a turn", 1]);
@@ -170,7 +170,9 @@ test("send types nothing into a pane worker at a question, and never sends twice
   expect([unknown.ok, unknown.state]).toEqual([false, "unknown"]);
   expect(stalled.calls.filter((a) => a[1] === "prompt")).toHaveLength(1);
   expect(commands(unknown)).toContain("herdr agent read w1:p2");
-  expect(turnsAt(dir).owed).toBe(false);
+  expect(turnsAt(dir)).toMatchObject({ owed: false, sent: true });
+  // Should the agent have taken it after all, the wait that reads it idle says so plainly: idle, not a worker without a task.
+  expect((await waitCommand(["--name", "w2", "--timeout", "0s"], opts(stalled))).headline).toBe("routr: nothing running: w2 idle");
 });
 
 test("the worker is the terminal launch saw: followed to the pane it is in now, and never mistaken for what took its pane's id", async () => {

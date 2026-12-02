@@ -636,8 +636,9 @@ A pane launch's worker record. Once the launch has started a harness in its pane
 then stops at `needs_input` or fails), it asks `herdr pane get <pane>` for the terminal in that pane, which `ran`
 shows, and writes the worker's record in a run folder under its name: its settings, `pane`, `pane_terminal`,
 `pane_opened` (true unless the pane was named with `--pane`), `herdr_socket` (the launch's `HERDR_SOCKET_PATH`, when
-set), and the worktree it made; never the task. Beside it `pane.json` holds the worker's turn count, with a turn owed
-when the state is `prompted`. `next` then has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and
+set), and the worktree it made; never the task. Beside it `pane.json` holds the worker's turn count: a turn is owed
+when herdr saw the agent take the task up (`prompted`, or `needs_input` with herdr reading the agent `blocked` right
+after its prompt), and a task submitted without that is noted as submitted only. `next` then has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and
 the `routr send` template when the state is `prompted`, and its cleanup step is `routr cleanup --worker <name>`. When
 herdr names no terminal for the pane, the name was taken meanwhile, or the folder cannot be written, no record is
 written, `worker` is absent, a `do` step says routr's wait and send do not reach the worker and to follow it by its
@@ -987,8 +988,8 @@ or a message since the last turn counted, and by one when herdr's number for the
 prompt sent with herdr, something typed into the pane); several of those between two waits count as one. Each newly
 counted turn has `outcome: "finished"`, `report: null` and `delivered: 0`, and `next` is `herdr agent read <pane>`
 (run): a pane's text never enters output or a report file. Its row includes `backend: "pane"` and `pane`, the pane its
-terminal is in now; `session` is null. A worker that has not been sent its task (no turn counted and none owed: it
-was launched with none, or its launch stopped at a startup question) is not `idle` when herdr reads it idle but
+terminal is in now; `session` is null. A worker that has not been sent its task (nothing was submitted to it and no turn
+is counted: it was launched with none, or its launch stopped at a startup question) is not `idle` when herdr reads it idle but
 `no_task`, a notice, with `why` "<name> has not been sent its task." and `next` the read step and a `do` step with
 the template `routr launch <the same flags> --pane <pane>`: its task goes in through the launch step its launch gave,
 which wraps it. At a question it is `needs_input` with `why` "<harness> is waiting at a question before it has its
