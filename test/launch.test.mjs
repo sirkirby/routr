@@ -2124,4 +2124,15 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
   const again = await go(at(null));
   expect(again).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-r" } });
   expect(workerFile("piece-r")).toMatchObject({ worktree: { branch: "piece-r", path: here } });
+  // Its pane closed by the lead since: the same, and there is no pane left to say anything of.
+  stoppedAt(stopped);
+  const closed = await go(fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrError("pane_not_found") : undefined) }));
+  expect(closed).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-r" } });
+  expect(workerFile("piece-r")).toMatchObject({ worktree: { branch: "piece-r", path: here } });
+  expect(instructions(closed)).not.toContain("is left as it is");
+  // A wait noted herdr's number once the question was answered, and the number has grown since: it has worked at
+  // something routr did not send, so it is a worker running, not a launch to carry on.
+  stoppedAt({ ...stopped, seq: 20 });
+  const worked = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", terminal_id: "term_w1p7", state_change_seq: 22 } }) : a[0] === "pane" && a[1] === "list" ? herdrOK({ panes: [{ pane_id: "w1:p7", terminal_id: "term_w1p7" }] }) : undefined) });
+  expect((await go(worked)).error).toContain("a worker named piece-r runs in pane w1:p7");
 });

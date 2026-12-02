@@ -512,7 +512,7 @@ through these commands in a pane. What that means on your machine:
   the pane it runs in (`--pane`, finishing a launch that stopped at a question): that launch keeps what the earlier one
   recorded about who opened the pane and its worktree. A worker whose launch stopped at a question before any task
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
-  while its harness sits idle or has ended (launch's own next step where the pane cannot be reused): the new record
+  while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close.
 - **A wait with no names** watches a pane worker only from the herdr session it runs in.
 - **What it cannot see.** A command the worker started that outlived its harness; a pane you closed yourself (the

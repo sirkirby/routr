@@ -365,6 +365,22 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     out.worktree = brief(w);
     const c = await check(w, source);
     if (c.why) return refuse(c.why, c.next);
+    // A pane worker of this worktree whose terminal sits in another workspace would outlive this removal, with its
+    // record gone: the worker `--worker` names, and every worker a record of this herdr session gives this worktree or
+    // folder. Looked for before anything is planned or removed, and again at the last look. Those found here are the
+    // ones forgotten afterwards.
+    const tenants = viaGit ? [] : paneWorkersIn(w.path, env);
+    const strayPane = async () => {
+      if (viaGit || !(ownTerminal || tenants.length)) return null;
+      const panesNow = await paneList([]);
+      for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
+        const at = panesNow.find((x) => x.terminal_id === terminal);
+        if (at && at.workspace_id !== w.open_workspace_id) return { why: `a worker's pane, ${at.pane_id}, is not in the workspace of ${w.path}, so removing the worktree would leave it running`,
+          next: [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then run cleanup again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])] };
+      }
+      return null;
+    };
+    { const stray = await strayPane(); if (stray) return refuse(stray.why, stray.next); }
     if (o.dryRun) {
       out.ok = true; out.state = "planned";
       step("plan", true, `Would ${c.copies.length ? `remove ${c.copies.length} file${c.copies.length > 1 ? "s" : ""} copied in at launch, then ` : ""}remove ${w.path}${w.open_workspace_id ? ` and close workspace ${w.open_workspace_id}` : ""}${o.deleteBranch && w.branch ? `, then delete branch ${w.branch} if it is merged` : ""}`);
@@ -382,18 +398,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     if (c.head && (await headOf(w.path)) !== c.head) return refuse(`${w.path} moved to another commit since cleanup checked it`, runNext("Recheck the worktree at its current commit.", ["routr", "cleanup", ...args]));
     if (w.open_workspace_id) { const b = await busyIn(w.open_workspace_id); if (b) return refuse(b.why, b.next); }
     if (core) { const b = await terminalIn(w.path); if (b) return refuse(b.why, b.next); }
-    // A pane worker of this worktree whose terminal sits in another workspace by now would outlive this removal, with
-    // its record gone: the worker `--worker` names, and every worker a record of this herdr session gives this worktree
-    // or folder. Those found here are the ones forgotten afterwards.
-    const tenants = viaGit ? [] : paneWorkersIn(w.path, env);
-    if (!viaGit && (ownTerminal || tenants.length)) {
-      const panesNow = await paneList([]);
-      for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
-        const at = panesNow.find((x) => x.terminal_id === terminal);
-        if (at && at.workspace_id !== w.open_workspace_id) return refuse(`a worker's pane, ${at.pane_id}, is not in the workspace of ${w.path}, so removing the worktree would leave it running`,
-          [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then run cleanup again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])]);
-      }
-    }
+    { const stray = await strayPane(); if (stray) return refuse(stray.why, stray.next); }
     // After the last awaited look: the folder is still the one launch made.
     if (notOwnFolder()) return madeAgain();
     // Never --force: if anything changed since the check, herdr and git refuse and the worktree stays.

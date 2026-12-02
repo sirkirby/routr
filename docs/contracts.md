@@ -665,8 +665,8 @@ shows its terminal in no pane or no agent in its pane and it has no worktree lef
 (`--pane`): the new record then keeps that one's `pane_opened` and worktree, and the old record stays until the new
 one is written. So does the record of a pane worker whose launch stopped at a question before any task was
 submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
-launch is into the same folder with no `--pane`, nothing has been sent to it since, and its harness sits idle or has
-ended: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
+launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
+grown past the one a wait noted, and its harness sits idle, has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
 that folder is, and `next` has a `do` step with the `herdr pane close` template for the pane the earlier launch
 stopped in, which routr leaves. A `--pane` launch that adopts an agent sends its task only while the pane still
 holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it
@@ -912,7 +912,8 @@ Inputs:
 - `--worktree` and `--path` inside herdr refuse while a pane worker of this herdr session, whose record gives it that
   worktree or that folder to work in, has its terminal in a pane outside the worktree's workspace ("a worker's pane,
   <pane>, is not in the workspace of <path>, so removing the worktree would leave it running"; `next`: the `herdr pane
-  close` template, then cleanup again).
+  close` template, then cleanup again), looked for before a dry run plans or a copy is removed, and again at the last
+  look.
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
   or folder was the worktree removed: its name is

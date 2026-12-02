@@ -474,8 +474,12 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   // The worker's terminal was moved to the lead's workspace, and the worktree's own workspace is closed.
   const herdr = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
   herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-e", path, is_linked_worktree: true }] };
+  // A file `launch --copy` would have brought in, unchanged: a refusal for the worker's pane comes before it is touched,
+  // and before a dry run says the worktree would go.
+  writeFileSync(join(repo, "copied.env"), "A=1"); writeFileSync(join(path, "copied.env"), "A=1");
+  expect((await cleanup(["--cwd", repo, "--worktree", "piece-e", "--dry-run"], { run: herdr.run, env: ENV })).state).toBe("refused");
   const kept = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
-  expect([kept.state, existsSync(path), existsSync(dir)]).toEqual(["refused", true, true]);
+  expect([kept.state, existsSync(path), existsSync(dir), existsSync(join(path, "copied.env"))]).toEqual(["refused", true, true, true]);
   expect(kept.headline).toContain("a worker's pane, w1:p7, is not in the workspace of");
   expect(commands(kept)).toContain("herdr pane close w1:p7");
   // Its pane closed by the lead: the worktree goes, and the worker's record with it.

@@ -250,9 +250,11 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   // A launch that stopped at a startup question before any task was submitted (its turn file says so, written by that
   // launch: an unreadable or older file says nothing), carried on by a fresh launch into the same folder: launch's own
   // next step where the pane cannot be reused (an extra account). Only while nothing has happened since: its harness
-  // sits idle, or has ended. The earlier record stays until this launch's replaces it, and its pane is left to the
+  // sits idle, or has ended, or its pane is gone. The earlier record stays until this launch's replaces it, and its pane is left to the
   // lead, said.
-  const t = turnsOf(store.runDir(o.name)), quiet = seen.state === "finished" || (seen.state === "in_pane" && ["idle", "done"].includes(seen.status));
+  // herdr's number having grown past the one a wait noted means it has worked since, at something routr did not send.
+  const t = turnsOf(store.runDir(o.name)), since = t.seq != null && seen.seq != null && seen.seq > t.seq;
+  const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && ["idle", "done"].includes(seen.status) && !since);
   if (t.startup && untasked(t) && quiet && realOr(w.cwd) === realOr(cwd)) return { prior: w, dir: null, token: null, left: seen.pane };
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
   if (seen.state !== "gone" && seen.state !== "finished") throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);
