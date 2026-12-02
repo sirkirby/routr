@@ -17,12 +17,13 @@ import { recordLaunch } from "./launch-history.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName } from "./ledger.mjs";
 import { fallbackAdvice } from "./output.mjs";
-import { executionFor } from "./backends.mjs";
+import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
 import { client } from "./hc.mjs";
 import { home } from "./state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
+import { claimPaneName, recordPaneWorker } from "./backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "./processes.mjs";
 import { accountShownEnv } from "./worker-env.mjs";
 
@@ -179,17 +180,29 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     if (backend === "headless") outcome = await (await import("./backend-headless.mjs")).launchHeadless(o, out, { prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
     else if (backend === "terminal") outcome = await (await import("./backend-terminal.mjs")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
-    else outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed });
+    else {
+      // What launch starts in a pane is a worker by its name, as a headless or terminal one is, so wait, send, workers,
+      // stop and cleanup --worker find it: the name is claimed before anything is opened or sent, and the record written
+      // once something was started or handed over. With its record, finishing it is the same one command everywhere.
+      let prior = null;
+      outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
+        claim: async () => { prior = await claimPaneName(o, { run, env, ran: out.ran }); } });
+      if (out.pane && outcome.attempted) {
+        await recordPaneWorker(o, out, outcome, { run, env, prior, repo: out.worktree ? resolve(o.cwd ?? ".") : null });
+        if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
+      }
+    }
   } catch (e) {
     launchFailed(out, e, false);
   } finally {
     const inTerminal = out.worker?.backend === "terminal" ? `in terminal ${out.worker.terminal}` : null;
     out.headline = out.state === "planned" ? `routr: planned ${out.kind} launch, nothing ran${out.error ? `; a real launch would refuse: ${out.error}` : ""}`
-      : out.state === "prompted" ? `routr: ${out.name} (${out.kind}) took its task${inTerminal ? ` ${inTerminal}` : out.worker ? ", running headless" : ` in pane ${out.pane}`}`
+      : out.state === "prompted" ? `routr: ${out.name} (${out.kind}) took its task${inTerminal ? ` ${inTerminal}` : out.worker && out.worker.backend !== "pane" ? ", running headless" : ` in pane ${out.pane}`}`
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
       : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input.why}`
       : `routr: launch failed: ${out.error}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
+    out.where = whereOf(env);
     const ordered = answer(out); for (const key of Object.keys(out)) delete out[key]; Object.assign(out, ordered);
   }
   return done();

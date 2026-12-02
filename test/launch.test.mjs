@@ -22,7 +22,15 @@ function matchingAdvice(args) {
   writeFileSync(advice, JSON.stringify({ mode: "dispatch", id: "test-advice", brief_sha: briefSha(task), fallback: true }));
   return [...args, "--advice", advice];
 }
-const launch = (args, deps) => rawLaunch(matchingAdvice(args), deps);
+// A pane launch writes its worker's record, and the tests here share one home and a few names: each launch starts with
+// no pane worker left by an earlier one, so the herdr calls a test counts are that launch's own. What a launch does
+// about a name already taken is tested with the pane worker (pane-worker.test.mjs).
+const forgetPaneWorkers = () => {
+  const dir = join(process.env.HOME, ".local/state/routr/workers");
+  let names = []; try { names = readdirSync(dir); } catch {}
+  for (const n of names) { try { if (JSON.parse(readFileSync(join(dir, n, "worker.json"), "utf8")).backend === "pane") rmSync(join(dir, n), { recursive: true, force: true }); } catch {} }
+};
+const launch = (args, deps) => { forgetPaneWorkers(); return rawLaunch(matchingAdvice(args), deps); };
 const instructions = (r) => r.next.map((n) => n.kind === "do" ? `${n.why} ${n.template ?? ""}` : n.command ?? JSON.stringify(n.argv)).join(" ");
 const cleanupStep = (r) => r.next.find((n) => n.kind === "run" && n.argv[1] === "cleanup");
 test("launch plans use each harness's measured permissions and model syntax", () => {
@@ -220,6 +228,10 @@ function fakeHerdr({ kind = "claude", trust = null, notReady = false, foreground
       const override = await reply(a, ms);
       if (override !== undefined) return override;
       if (a[0] === "pane" && a[1] === "current") return ok({ pane: { pane_id: "w1:p1" } });
+      // What launch writes a pane worker's record from: the terminal in its pane. No pane is listed, so a record an
+      // earlier test left under the same name is one whose pane is gone, and gives way.
+      if (a[0] === "pane" && a[1] === "get") return ok({ pane: { pane_id: a[2], terminal_id: `term_${a[2].replace(/\W/g, "")}` } });
+      if (a[0] === "pane" && a[1] === "list") return ok({ panes: [] });
       if (a[1] === "layout") return ok({ layout: { panes: [{ pane_id: "w1:p1", rect: { width: 100, height: 40 } }] } });
       if (a[1] === "split") return ok({ pane: { pane_id: "w1:p2" } });
       if (a[1] === "read") return ok({ text: stage === "shell" ? (dotenv ? "found '.env' file. Source it? ([y]es/[N]o/[a]lways/n[e]ver)" : "chris % ") : stage === "trust" ? trust : "Welcome\n❯" });
@@ -809,7 +821,7 @@ test("the `next` of a startup question adopts the agent at once when herdr's liv
     const r = await launch(again, stale.deps);
     expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2" });
     expect(r.steps.map((s) => s.step)).toEqual(["explain", "adopt", "prompt"]);
-    expect(stale.calls.filter((a) => a[1] === "get")).toHaveLength(2); // the one reading, and the prompt's outcome
+    expect(stale.calls.filter((a) => a[0] === "agent" && a[1] === "get")).toHaveLength(2); // the one reading, and the prompt's outcome
     expect(stale.calls.some((a) => ["wait", "start", "run", "send-keys"].includes(a[1]))).toBe(false); // nothing waited on, no key pressed
   }
   // herdr reads it idle outright: no explain, no wait.
@@ -970,7 +982,7 @@ test("fatal start, wait, and inspection errors cannot be masked by UI or polled 
     } });
     const r = await launch(launchArgs, f.deps);
     expect(r).toMatchObject({ ok: false, state: "failed" });
-    expect(f.calls.filter((a) => a[1] === op)).toHaveLength(1);
+    expect(f.calls.filter((a) => a[0] === "agent" && a[1] === op)).toHaveLength(1);
     expect(f.calls.some((a) => a[1] === "prompt" || (a[1] === "send-keys" && a[3] !== "n"))).toBe(false);
     expect(r.ran.length).toBe(f.calls.length); // Includes the diagnostic read.
   }
@@ -1212,18 +1224,19 @@ test("launch --base starts the worktree's branch at that commit, and every launc
   for (const bad of ["--upload-pack=x", "-x", "a..b", "a b", "main:x", "HEAD^@", "HEAD^-1", "HEAD^!"]) expect(() => parseLaunchArgs([...base, "--worktree", "b", "--base", bad])).toThrow();
   const plan = await launch([...base, "--cwd", process.cwd(), "--worktree", "stacked", "--base", "feat/one", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
   expect(plan.would_run[0]).toBe(displayCommand(["herdr", "worktree", "create", "--cwd", process.cwd(), "--branch", "stacked", "--base", "feat/one", "--no-focus"]));
-  // A worktree launch: herdr gets --base as given, and the result names the one command that finishes the worker.
+  // A worktree launch: herdr gets --base as given, and the result names the one command that finishes the worker, by
+  // its name, as for every worker: its record says where its worktree and its pane are.
   const f = fakeHerdr({ reply: (a) => a[0] === "worktree" ? herdrOK({ root_pane: { pane_id: "w5:p1" }, worktree: { path: process.cwd() }, workspace: { workspace_id: "w5" } }) : undefined });
   const r = await launch([...launchArgs, "--cwd", "/", "--worktree", "stacked", "--base", "feat/one"], f.deps);
   expect(f.calls[0]).toEqual(["worktree", "create", "--cwd", resolve("/"), "--branch", "stacked", "--base", "feat/one", "--no-focus"]);
-  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--cwd", resolve("/"), "--worktree", "stacked"]);
-  expect(r).toMatchObject({ ok: true, pane: "w1:p2", worktree: { branch: "stacked", base: "feat/one", path: process.cwd(), workspace: "w5" } });
-  // A split pane is closed by cleanup; a relaunch into a pane gets the pane's line (cleanup redirects a worktree's own).
-  expect(cleanupStep(await launch(launchArgs, fakeHerdr().deps))?.command).toBe("routr cleanup --pane w1:p2");
+  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]);
+  expect(r).toMatchObject({ ok: true, pane: "w1:p2", worktree: { branch: "stacked", base: "feat/one", path: process.cwd(), workspace: "w5" }, worker: { name: "worker", backend: "pane", pane: "w1:p2" } });
+  // A split pane's worker is finished the same way.
+  expect(cleanupStep(await launch(launchArgs, fakeHerdr().deps))?.command).toBe("routr cleanup --worker worker");
   const kept = await launch([...launchArgs, "--task", "Task"], fakeHerdr({ reply: (a) => a[1] === "start" ? herdrError("boom") : undefined }).deps);
   expect(kept).toMatchObject({ state: "failed" });
   expect(kept.next.some((n) => n.template?.startsWith("routr record "))).toBe(true);
-  expect(cleanupStep(kept)?.command).toBe("routr cleanup --pane w1:p2"); // a start was tried: the pane stays
+  expect(cleanupStep(kept)?.command).toBe("routr cleanup --worker worker"); // a start was tried: the pane stays, and is the worker's
   const closed = await launch(launchArgs, fakeHerdr({ reply: (a) => a[1] === "process-info" ? herdrError("boom") : undefined }).deps);
   expect(closed.steps.map((s) => s.step)).toContain("cleanup_pane"); expect(cleanupStep(closed)).toBeUndefined(); // closed by launch
 });
@@ -1762,7 +1775,7 @@ test("a worktree launch opens the worker's pane itself: split of the root pane i
     displayCommand(["herdr", "pane", "close", "w5:p1"])]);
   expect(r.start.env).toEqual({ TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>" });
   expect(r.warnings.filter((w) => /passed none|TRACE|BAGGAGE/.test(w))).toEqual([]);
-  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--cwd", repo, "--worktree", "b"]);
+  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]);
   noCarrierValue(r);
   expect(typed(f.calls)).not.toMatch(/CARRIER_MARK|TRACEPARENT|TRACESTATE|BAGGAGE/);
   // Cursor (started with pane run, not agent start) gets the same pane.
@@ -1801,11 +1814,11 @@ test("a worktree launch whose split, or close of the root pane, fails fails befo
   noCarrierValue(k);
 });
 
-test("a --pane launch into a pane of a worktree's workspace keeps the pane's own cleanup, and reads no workspace", async () => {
+test("a --pane launch into a pane of a worktree's workspace is finished by its worker's name too, and reads no workspace", async () => {
   const f = fakeHerdr();
   const r = await launch([...launchArgs, "--pane", "w5:p2", "--cwd", process.cwd()], f.deps);
   expect(r).toMatchObject({ ok: true, state: "ready", pane: "w5:p2" });
-  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--pane", "w5:p2"]); // cleanup --pane redirects a worktree's only pane itself
+  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]); // which leaves a pane the lead named as it is
   expect(f.calls.some((a) => a[1] === "list")).toBe(false);
 });
 
@@ -1883,4 +1896,81 @@ test("Antigravity launched into a worktree is given the worktree, never the main
   const plan = await launch([...args, "--dry-run"], fakeHerdr({ kind: "agy" }).deps);
   expect(plan.start.argv).toContain("<worktree-path>"); expect(plan.start.argv).not.toContain(repo);
   expect(plan.would_run.find((l) => l.includes("agent start"))).toContain('--add-dir "<worktree-path>"');
+});
+
+// ---- a pane launch's worker record ---------------------------------------------------------------------------------
+// These keep what an earlier launch left: what a launch does about a name is what they test.
+const relaunch = (args, deps) => rawLaunch(matchingAdvice(args), deps);
+const workerFile = (name, file = "worker.json") => JSON.parse(readFileSync(join(process.env.HOME, ".local/state/routr/workers", name, file), "utf8"));
+const named = (name) => ["--subscription", "claude", "--name", name, "--model", "sonnet"];
+const inSession = (f, socket = "/tmp/herdr-a.sock") => ({ ...f.deps, env: { HERDR_ENV: "1", HERDR_SOCKET_PATH: socket } });
+
+test("a pane launch writes its worker down, and says how to follow and finish it by its name", async () => {
+  const r = await launch([...named("piece-a"), "--task", "ZEBRA the task"], inSession(fakeHerdr()));
+  expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-a", backend: "pane", pane: "w1:p2" }, where: { execution: "pane" } });
+  const record = workerFile("piece-a");
+  expect(record).toMatchObject({ name: "piece-a", backend: "pane", kind: "claude", model: "sonnet", pane: "w1:p2", pane_terminal: "term_w1p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" });
+  expect(JSON.stringify(record)).not.toContain("ZEBRA");
+  expect(workerFile("piece-a", "pane.json")).toEqual({ turns: 0, owed: true, seq: null }); // herdr saw it take its task: a turn is owed
+  const said = r.next.map((n) => n.command ?? n.template);
+  expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --task-file <file>", "routr cleanup --worker piece-a"]));
+  expect(r.ran).toContain("herdr pane get w1:p2");
+  // No task sent: no turn is owed. A pane the lead named is not routr's to close.
+  await launch([...named("piece-b"), "--pane", "w1:p9", "--cwd", process.cwd()], inSession(fakeHerdr()));
+  expect(workerFile("piece-b")).toMatchObject({ pane: "w1:p9", pane_terminal: "term_w1p9", pane_opened: false });
+  expect(workerFile("piece-b", "pane.json").owed).toBe(false);
+});
+
+test("a pane launch with no terminal id from herdr writes no record, and says to follow the worker by its pane", async () => {
+  const f = fakeHerdr({ reply: (a) => (a[0] === "pane" && a[1] === "get" ? herdrOK({ pane: { pane_id: a[2] } }) : undefined) });
+  const r = await launch([...named("piece-c"), "--task", "Task"], f.deps);
+  expect(r).toMatchObject({ ok: true, state: "prompted" });
+  expect(r.worker).toBeUndefined();
+  expect(existsSync(join(process.env.HOME, ".local/state/routr/workers", "piece-c"))).toBe(false);
+  expect(instructions(r)).toContain("herdr did not say which terminal is in that pane, so routr's wait and send do not reach piece-c: follow it by its pane, w1:p2, with herdr.");
+  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--pane", "w1:p2"]);
+});
+
+test("a name is one worker: a pane launch is refused, before any pane is opened, while that name is another worker's", async () => {
+  await launch([...named("piece-d"), "--task", "Task"], inSession(fakeHerdr()));
+  const first = workerFile("piece-d");
+  const opens = (f) => f.calls.filter((a) => ["split", "start", "prompt", "run", "create"].includes(a[1]));
+  // It still runs in its pane.
+  const live = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p2" ? herdrOK({ agent: { agent: "claude", agent_status: "working", terminal_id: "term_w1p2" } }) : undefined) });
+  const taken = await relaunch([...named("piece-d"), "--task", "Task"], inSession(live));
+  expect(taken).toMatchObject({ ok: false, state: "failed" });
+  expect(taken.error).toBe("a worker named piece-d runs in pane w1:p2; wait for it (routr wait --name piece-d), then finish it with routr cleanup --worker piece-d, or choose another --name");
+  expect([opens(live), workerFile("piece-d").id]).toEqual([[], first.id]);
+  // It runs in another herdr session: not seen from here, and not replaced.
+  const elsewhere = fakeHerdr(), unseen = await relaunch([...named("piece-d"), "--task", "Task"], inSession(elsewhere, "/tmp/herdr-b.sock"));
+  expect(unseen.error).toContain("a worker named piece-d exists and cannot be seen from here (piece-d runs in a pane of another herdr session");
+  expect([opens(elsewhere), workerFile("piece-d").id]).toEqual([[], first.id]);
+  // Its pane is gone (the lead closed it with herdr, which routr is not told of): the name is free, and the record replaced.
+  const again = await relaunch([...named("piece-d"), "--task", "Task"], inSession(fakeHerdr()));
+  expect(again).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-d" } });
+  expect(workerFile("piece-d").id).not.toBe(first.id);
+  // A worker of another kind holds the name: refused as a headless or terminal launch refuses it.
+  const dir = join(process.env.HOME, ".local/state/routr/workers", "piece-e");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, id: "a".repeat(32), name: "piece-e", backend: "headless", kind: "claude", model: "m", effort: null, cwd: "/w", created_at: new Date().toISOString(), carriers: {} }));
+  const held = fakeHerdr(), refused = await relaunch([...named("piece-e"), "--task", "Task"], inSession(held));
+  expect(refused.error).toBe("a worker named piece-e exists; finish it with routr cleanup --worker piece-e, or choose another --name");
+  expect(held.calls).toEqual([]);
+});
+
+test("a launch that finishes an earlier one in its own pane keeps what that launch recorded: that routr opened the pane, and its worktree", async () => {
+  const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-f");
+  mkdirSync(dir, { recursive: true });
+  const worktree = { branch: "piece-f", path: here, source: "/repo", folder: "1:2:3" };
+  const prior = { format: 1, id: "b".repeat(32), name: "piece-f", backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
+    worktree, pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" };
+  writeFileSync(join(dir, "worker.json"), JSON.stringify(prior));
+  const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w5:p2" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: "term_w5p2" } }) : a[1] === "prompt" ? herdrOK({}) : undefined) });
+  const r = await relaunch([...named("piece-f"), "--pane", "w5:p2", "--cwd", here, "--task", "Task"], inSession(f));
+  expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w5:p2", worker: { name: "piece-f", backend: "pane" } });
+  const now = workerFile("piece-f");
+  expect(now.id).not.toBe(prior.id);
+  expect(now).toMatchObject({ pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, worktree });
+  expect(workerFile("piece-f", "pane.json").owed).toBe(true);
+  expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "piece-f"]);
 });

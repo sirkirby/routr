@@ -28,6 +28,18 @@ import { realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.m
 import { callHc, client, getTerminal, isAddress } from "./hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "./backends.mjs";
+// A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and
+// no wait reports the worker lost. Only records of the herdr session cleanup runs in, each removed under its lock while
+// it is still the record matched. `own`: the worker `cleanup --worker` is finishing, whose record that command removes.
+const forgetPaneWorkers = async (match, { env, own } = {}) => {
+  try {
+    const store = recordStore(), mine = (w) => w?.backend === "pane" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
+    for (const n of store.names()) {
+      const w = store.read(n).worker;
+      if (mine(w)) await store.lock(n, async (assertOwned) => { if (store.read(n).worker?.id === w.id) { assertOwned(); rmSync(store.runDir(n), { recursive: true, force: true }); } });
+    }
+  } catch {}
+};
 
 const herdrLine = (args) => displayCommand(["herdr", ...args]);
 const gitIn = (dir, args) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true });
@@ -257,7 +269,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const o = parseCleanupArgs(args);
     await cleanupLink(o, run);
     target = o.worktree ?? o.path;
-    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}) }).finish(o.worker, o, out);
+    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}), ...(run !== runHerdr ? { herdr: run } : {}) }).finish(o.worker, o, out);
     if (o.pane != null) {
       out.pane = o.pane;
       const panes = await paneList([]);
@@ -271,10 +283,11 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       const b = await busy([p]); if (b) return refuse(b.why, b.next);
       if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would close ${o.pane}`); return out; }
       // Again, right before closing: a worker may have started since.
-      const now = (await paneList([])).find((x) => x.pane_id === o.pane);
+      const now = (await paneList([])).find((x) => x.pane_id === o.pane), closing = now?.terminal_id ?? p.terminal_id ?? null;
       if (now) { const again = await busy([now]); if (again) return refuse(again.why, again.next); }
       await herdr(["pane", "close", o.pane]);
       step("close", true, `Closed ${o.pane}`);
+      await forgetPaneWorkers((x) => x.pane === o.pane || (closing && x.pane_terminal === closing), { env });
       out.ok = true; out.state = "closed"; return out;
     }
 
@@ -361,6 +374,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       if (real(dirname(repo)) === real(WORKTREES_DIR())) { try { rmdirSync(repo); step("folder", true, `Removed ${repo}, now empty`); } catch {} }
     }
     out.ok = true; out.state = "removed";
+    await forgetPaneWorkers((x) => (x.worktree && realOr(x.worktree.path) === realOr(w.path)) || realOr(x.cwd) === realOr(w.path), { env, own: ownWorker });
     if (w.branch) {
       if (o.deleteBranch) {
         // -d, never -D: git deletes only a branch merged into the checkout's current branch (or its upstream).

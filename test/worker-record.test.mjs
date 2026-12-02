@@ -34,7 +34,12 @@ test("a record is checked strictly when it is built: a missing field, a wrong ki
   expect(() => newRecord({ ...common, name: "Bad" }, { backend: "headless" })).toThrow("(name)");
   expect(() => newRecord({ ...common, model: "" }, { backend: "headless" })).toThrow("(model)");
   expect(() => newRecord({ ...common, carriers: { A: 1 } }, { backend: "headless" })).toThrow("(carriers)");
-  expect(() => newRecord(common, { backend: "pane" })).toThrow("(backend)");
+  expect(() => newRecord(common, { backend: "elsewhere" })).toThrow("(backend)");
+  // A pane worker's names its pane, the terminal in it, and whether routr opened that pane; the herdr session where known.
+  expect(() => newRecord(common, { backend: "pane" })).toThrow("(pane, pane_terminal, pane_opened)");
+  expect(() => newRecord(common, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: "yes" })).toThrow("(pane_opened)");
+  expect(newRecord(common, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true, herdr_socket: "/tmp/h.sock" })).toMatchObject({ pane: "w1:p2", pane_terminal: "term_a", pane_opened: true, herdr_socket: "/tmp/h.sock" });
+  expect(() => newRecord(common, { backend: "headless", pane: "w1:p2" })).toThrow("(pane)");
   expect(() => newRecord(common, { backend: "headless", terminal_name: "w1" })).toThrow("(terminal_name)");
   expect(() => newRecord(common, { backend: "terminal" })).toThrow("terminal_name, config");
   expect(() => amend(newRecord(common, { backend: "terminal", terminal_name: "w1", config: {} }), { terminal: 7 })).toThrow("(terminal)");

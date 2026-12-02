@@ -64,7 +64,7 @@ export const COMMANDS = {
   },
   dispatch: {
     name: "dispatch",
-    contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning", "subscriptions", "accounts"] },
+    contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning", "subscriptions", "accounts", "where"] },
     description: "an orchestrator is about to launch a worker → work assessment plus eligible subscriptions and headroom; choose for quality, then compare capacity among suitable options; unavailable names failed decision-model and usage readings, with recovery actions; fresh usable readings stay available",
     args: [
       { name: '"<brief>"', description: "task brief, word for word what the worker will get (or pipe it on stdin or pass --task-file); unknown flag-led input without a stdin brief is refused; quote a multi-word inline brief containing flags", required: true },
@@ -98,7 +98,7 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker"] },
+    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker", "where"] },
     description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker that \`routr wait\` follows; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
@@ -143,7 +143,7 @@ export const COMMANDS = {
   },
   wait: {
     name: "wait",
-    contract: { fields: ["state", "workers"] },
+    contract: { fields: ["state", "workers", "where"] },
     description: "wait for headless workers and status-reporting terminal workers; returns when one finishes a turn, fails, stops or is lost, when a terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a terminal turn says to read its tab with hc. Cursor reports no terminal status, so wait says to follow it with hc",
     flags: [
       { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported", repeatable: true },
@@ -166,7 +166,7 @@ export const COMMANDS = {
   },
   workers: {
     name: "workers",
-    contract: { fields: ["workers"] },
+    contract: { fields: ["workers", "where"] },
     description: "outside herdr: each headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a terminal worker's row says which terminal to follow it in with hc; with export off, changes nothing; when export is on, may queue records and start the detached sender",
     flags: [{ name: "--name", arg: "<name>", description: "only this worker (repeatable)", required: false, repeatable: true }],
     reach: "first", exit: "own", autoUpdate: false, decisionModel: null, advice: false,

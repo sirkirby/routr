@@ -341,7 +341,7 @@ test("a wait keeps looking through the adapter it began with: a record unreadabl
   const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], opts(workers({ root, hc: async () => { throw new Error("hc asked"); } }), { now: () => t,
     pause: async () => { store.write(dir, amend(record, { terminal: "t9" })); t += 2000; } }));
   // What main answers for the same files (checked against main with this home's layout).
-  expect(r).toEqual({ ok: true, headline: "routr: still running: w1", unavailable: [], warnings: [], state: "running",
+  expect(r).toEqual({ ok: true, headline: "routr: still running: w1", unavailable: [], warnings: [], state: "running", where: expect.any(Object), // where the lead is, as every wait says
     next: [{ kind: "run", why: "Wait for the workers still running.", argv: ["routr", "wait", "--name", "w1"], command: "routr wait --name w1" }],
     workers: [{ name: "w1", kind: "claude", model: "m", effort: null, cwd: "/work", state: "starting", gen: 0, turn: 0, seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: null, report: null, turns: [] }] });
 });

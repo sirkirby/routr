@@ -649,3 +649,26 @@ branch lowercased, each run of characters other than ASCII letters and digits on
 and `worktree` when nothing is left (`feat/X_y` → `feat-x-y`). routr relies on it only to point at a worker's
 worktree left detached from its branch, which `cleanup --worktree` keeps and names instead of calling absent; it
 never removes a folder on that name alone.
+
+## What routr reads from herdr about a pane worker (herdr 0.9.5's source, read 2026-12-02; fields seen live the same day, macOS)
+
+routr follows a pane worker by two values in herdr's own answers, and by herdr's lifecycle state, never by a screen.
+
+- `terminal_id`, in `pane get`, `pane list` and `agent get`: herdr's id for the terminal in a pane, made when the
+  terminal is (`term_`, then the time in microseconds and a counter, in hexadecimal). It stays with the terminal while a
+  pane's id (`w1:p2`) names a place: another session has the same pane ids. routr takes the terminal as the worker
+  and the pane id as where it was. Whether herdr gives a closed pane's id to a later pane is not measured; routr
+  does not depend on it.
+- `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
+  (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
+  `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own
+  `agent prompt --wait` compares the same number to tell activity after its prompt from the state before it. A
+  terminal with no change yet reads `0`, and the counter starts again with herdr's server, so routr compares for
+  difference only, never for order.
+- `agent get` for a pane with no agent answers `agent_not_found`, and for no such pane `pane_not_found`. `agent
+  prompt` for an agent at a question answers `agent_blocked` and types nothing; with `--wait`, no activity within
+  five seconds of the submission answers `agent_prompt_stalled`, which does not prove the prompt did not arrive.
+- A pane's shell has `HERDR_ENV=1` and `HERDR_SOCKET_PATH`, the socket of the herdr session it is in (seen live):
+  routr keeps the path with a pane worker's record and treats a command under another path, or none, as another
+  session.
+

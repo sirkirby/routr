@@ -1,12 +1,14 @@
 // The commands for workers: `wait`, `send`, `workers` and `stop`, their parsing and what they answer. What each does to a
 // worker is the worker module's, through the adapter for where it runs; the terminal adapter follows its worker through
-// hc, except where a harness reports no status. Answers carry report paths, never worker text.
+// hc, except where a harness reports no status, and the pane adapter through herdr. Answers carry report paths, never
+// worker text.
 import { warning } from "./warnings.mjs";
 import { milliseconds } from "./command-line.mjs";
 import { commandTrace } from "./traces.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./backend-headless.mjs";
+import { whereOf } from "./backends.mjs";
 import { workers as workersOf } from "./worker.mjs";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
@@ -61,15 +63,17 @@ const noticeOf = (v) => (!NOTICE.has(v.state) ? null : v.state === "needs_input"
 const fresh = (v, seen) => v.turns.filter((t) => t.turn > seen.turn && t.outcome !== "running");
 const isNews = (v, seen) => fresh(v, seen).length > 0 || (noticeOf(v) != null && noticeOf(v) !== seen.notice);
 // Still to wait for: running, or its state could not be read just now (it may be running).
+// A terminal worker and a pane worker report on their screen, not in a file.
+const SCREEN = new Set(["terminal", "pane"]);
 const pending = (v) => RUNNING.has(v.state) || v.state === "unreadable";
 
 // A command's workers: the ones a test gives, or this home's.
-const workersFor = (opts) => opts.workers ?? workersOf({ env: opts.env ?? process.env, ...(opts.ready ? { ready: opts.ready } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}), ...(opts.hc ? { hc: opts.hc } : {}) });
+const workersFor = (opts) => opts.workers ?? workersOf({ env: opts.env ?? process.env, ...(opts.ready ? { ready: opts.ready } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}), ...(opts.hc ? { hc: opts.hc } : {}), ...(opts.herdr ? { herdr: opts.herdr } : {}) });
 // A refusal carries what was said before it.
 const failed = (out, e, cmd) => { out.warnings.push(...(e?.warnings ?? [])); out.next.push(...(e?.next ?? [])); out.error = String(e?.message ?? e); out.headline = `routr: ${cmd} failed: ${out.error}`; };
 
 async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [] };
+  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
     const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
@@ -111,19 +115,19 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     const said = [...done.map(({ v, turns, noticed }) =>
       v.state === "needs_input" && turns.length ? `${turnsSaid(v.name, turns)} and needs input` : noticed ? `${v.name} ${stateWords(v.state)}` : turnsSaid(v.name, turns)), ...asking.map(({ v }) => `${v.name} needs input`)];
     out.headline = said.length ? `routr: ${said.join("; ")}`
-      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && v.backend === "terminal" ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: nothing running: ${views.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
+      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && SCREEN.has(v.backend) ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: nothing running: ${views.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
     for (const { next } of asking) out.next.push(...next);
     for (const { v, turns, next } of done) {
       let terminalNext = false;
       for (const t of turns) {
         if (t.report) out.next.push(doNext(`Read ${v.name}'s report for turn ${t.turn} (its final message; it may be cut at 1 MB), then take a first read of it against the task you gave.`, templateCommand(["routr", "check", "--brief", "<task-file>", "--report", t.report])));
         // A turn with no report file: where its backend says to look, or the worker's own folder.
-        else if (next.length && v.backend === "terminal") { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
+        else if (next.length && SCREEN.has(v.backend)) { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
         else if (next.length) out.next.push(...next);
         else out.next.push(doNext(`${v.name}'s turn ${t.turn} ended (${t.outcome}) without a report: look at the worker's folder and its changes yourself.`));
       }
-      if (v.backend === "terminal" && !terminalNext && next.length) out.next.push(...next);
-      if (v.state === "lost" && v.backend !== "terminal") out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
+      if (SCREEN.has(v.backend) && !terminalNext && next.length) out.next.push(...next);
+      if (v.state === "lost" && !SCREEN.has(v.backend)) out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
       else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
       if (v.tasks) out.next.push(doNext(`${v.name} still has ${v.tasks} background command${v.tasks > 1 ? "s" : ""} running; it may start another turn by itself when ${v.tasks > 1 ? "they end" : "it ends"}.`));
     }
@@ -154,7 +158,7 @@ async function sendCommandBody(args, { env = process.env, settings = () => loadC
 
 // ---- workers ---------------------------------------------------------------------------------------------------------
 async function workersCommandBody(args, { env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [] };
+  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "workers", ["name"]), ws = workersFor({ env, ...opts });
     const list = o.names.length ? o.names.map((n) => ws.find(n) ?? (() => { throw new Error(`no worker named ${n}`); })()) : ws.all();

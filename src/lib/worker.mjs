@@ -12,6 +12,7 @@ import { existsSync, rmSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
 import { headless } from "./backend-headless.mjs";
 import { terminal } from "./backend-terminal.mjs";
+import { pane } from "./backend-pane-worker.mjs";
 import { git } from "./worktree.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf } from "./config.mjs";
@@ -24,7 +25,7 @@ import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
 // terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
 // a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
-export const ADAPTERS = { headless, terminal };
+export const ADAPTERS = { headless, terminal, pane };
 const adapterFor = (adapters, record) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend] : adapters.headless);
 
 export class Refused extends Error {
@@ -46,8 +47,8 @@ const unreadableView = (name) => ({ name, kind: null, model: null, effort: null,
 
 // `root`: the state folder the records are under. `env`, `ready`, `spawn` and `hc` are what an adapter starts or asks
 // with; a test passes fakes, and `adapters` to replace the table.
-export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process.env, ready = notReady, spawn, hc } = {}) {
-  const store = recordStore(root), ctx = { env, ready, spawn, hc, store };
+export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process.env, ready = notReady, spawn, hc, herdr } = {}) {
+  const store = recordStore(root), ctx = { env, ready, spawn, hc, herdr, store };
   // Every record a command reads is linked to its launch's span, where that command is traced.
   const read = (name) => { const r = store.read(name); if (r.worker) linkWorker(r.worker); return r; };
 
@@ -190,8 +191,11 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (there && there.branch !== w.worktree.branch) return refuse(`the worktree at ${w.worktree.path} is ${there.branch ? `on branch ${there.branch}` : "detached"}, not on ${w.worktree.branch}: it is not the one launch made`, finish);
           if (there && folderId(w.worktree.path) !== w.worktree.folder) return refuse(`the worktree at ${w.worktree.path} was made again since launch: it is not the one launch made`, finish);
           // Through git, as launch made it; in herdr-core with core's terminals checked too, but for this worker's own.
-          const core = inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
-          const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])], { env: core, assertOwned, ...(hc ? { hc } : {}), ownWorker: w.id });
+          // A pane worker's was opened by herdr as a workspace: removed through herdr, which sees what runs in its
+          // panes and closes them with it (its adapter has checked this is the session it runs in).
+          const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
+          const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])],
+            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id });
           out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
           // The worker's own process and its harness's process group were checked above; what that cannot see is said here.
           const label = HARNESSES[w.kind]?.label ?? "the harness";

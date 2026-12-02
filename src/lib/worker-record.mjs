@@ -13,14 +13,17 @@ export const FORMAT = 1;
 // Set at hc run with the record's id, and read back before routr ends a terminal: an address lasts on one core only, and
 // another core can have the same address under the same name. An id made for this worker cannot be another's.
 export const WORKER_LABEL = "routr.worker";
-// The backends a record is built for: the ones routr keeps a run folder for. A pane worker has none.
-export const RECORD_BACKENDS = ["headless", "terminal"];
+// The backends a record is built for: every worker has a run folder, whatever runs it.
+export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 
 // ---- building one -------------------------------------------------------------------------------------------------
 // The record's shape, as code: each field and what it must be. Never the brief, and of the environment only the
 // trace-context carriers within routr's limits, which every load checks again (savedCarriers). A terminal worker's also
 // has `terminal` (its address, once hc gave one), `terminal_name` and `config` (where-is-my-config paths, checked again
-// by savedConfigLocations); its prompt is a file beside the record, never in it.
+// by savedConfigLocations); its prompt is a file beside the record, never in it. A pane worker's has `pane` (the pane's
+// id at launch), `pane_terminal` (herdr's id for the terminal in it, which is the worker), `pane_opened` (whether routr
+// opened that pane, and so may close it) and `herdr_socket` (the herdr session it runs in, where its launch's
+// environment named one).
 // One launched on an extra account also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
 // whether its variable was removed: the account is made again from them at every start (harnesses' workerAccount).
 const str = (v) => typeof v === "string" && v !== "";
@@ -32,12 +35,15 @@ const SHAPE = {
   carriers: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
   subagent_model: str, subagent_effort: str, launch: plain, subscription: str, config_dir: str, default_folder: (v) => typeof v === "boolean",
   worktree: (v) => plain(v) && ["branch", "path", "source"].every((k) => str(v[k])),
+  pane: str, pane_terminal: str, pane_opened: (v) => typeof v === "boolean", herdr_socket: str,
   terminal: str, terminal_name: str, config: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
 };
 const REQUIRED = { headless: ["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers"] };
 REQUIRED.terminal = [...REQUIRED.headless, "terminal_name", "config"];
 const ONLY = { headless: new Set([...REQUIRED.headless, "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
 ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal"]);
+REQUIRED.pane = [...REQUIRED.headless, "pane", "pane_terminal", "pane_opened"];
+ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket"]);
 // Strict: a field missing, of the wrong kind, or not of this backend is a mistake in routr, never the user's input.
 const built = (r) => {
   const backend = RECORD_BACKENDS.includes(r.backend) ? r.backend : null;
@@ -47,7 +53,8 @@ const built = (r) => {
 };
 // Optional fields are left out when not given, so a record says only what launch decided.
 const given = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
-// `common`: what every launch decides. `where`: { backend: "headless" } or { backend: "terminal", terminal_name, config }.
+// `common`: what every launch decides. `where`: { backend: "headless" }, { backend: "terminal", terminal_name, config }
+// or { backend: "pane", pane, pane_terminal, pane_opened, herdr_socket }.
 // `id` is made here unless launch needed it first (a terminal's program carries it).
 export function newRecord({ id, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree }, { backend, ...where }) {
   return built({ format: FORMAT, id: id ?? randomUUID().replace(/-/g, ""), name, backend, kind, model, effort: effort ?? null, cwd, created_at: new Date().toISOString(), carriers,

@@ -76,7 +76,7 @@ export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usu
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed }) {
+export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed, claim }) {
   const privateConfig = HARNESSES[o.kind]?.privateConfig;
   const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
@@ -225,6 +225,8 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       privateConfigCopy(o.kind, configDir, { ...(cursorConfigSource ? { from: cursorConfigSource } : {}), failed: (e) => e });
       step("cursor_config", true, `Private config at ${configDir}; the pane's shell removes it when ${HARNESSES[o.kind].label} (or the shell) exits`);
     }
+    // The worker's name, claimed once every refusal that needs no pane has passed and before anything is opened or sent.
+    await claim?.();
     const repoCwd = out.cwd;
     if (!out.pane && o.worktree) {
       // The rule for workers: each gets its own git worktree. herdr opens it as a workspace NESTED under the repository

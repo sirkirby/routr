@@ -115,6 +115,8 @@ const template = (r) => r.next.find((n) => n.template?.startsWith("routr record"
 const paneHerdr = (s) => async (a) => {
   const ok = (result) => ({ ok: true, data: { result } });
   if (a[0] === "pane" && a[1] === "get") return ok({ pane: { pane_id: "w1:p2", terminal_id: "term-1" } });
+  // The pane is listed while its agent is up: a launch under a name an earlier one used finds that one's pane gone.
+  if (a[0] === "pane" && a[1] === "list") return ok({ panes: s.started ? [{ pane_id: "w1:p2", terminal_id: "term-1" }] : [] });
   if (a[1] === "split") return ok({ pane: { pane_id: "w1:p2" } });
   if (a[1] === "read") return ok({ text: s.started ? "Welcome\n❯" : s.question ? "Load the project environment? [y/N]" : "user % " });
   if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: process.cwd() }] } });
