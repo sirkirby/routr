@@ -690,3 +690,7 @@ and small file tasks, five workers in all, each step once unless said:
   without the question.
 - `stop` on a working worker closed its pane; the next `wait` reported it `lost`, and `cleanup --worker` removed the
   record.
+
+The split, the worktree and the stop runs were repeated the same day, with three more workers, after a review changed
+how launch takes a name and reads the pane's terminal and how cleanup closes a pane: the same results, the worktree
+run again through the folder question, `needs_input`, `no_task` and the `--pane` launch that finished it.
