@@ -9,7 +9,7 @@ result against the project's own standards, not just the brief.
 - Wait with `routr wait --name <worker> --timeout <duration>`, wherever the worker runs: it returns when a turn ends,
   when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
   report. Give it a message with `routr send --name <worker> --task-file <file>`; a turn a pane worker took another
-  way (a prompt you sent with herdr, something the user typed) is still reported by the next wait. `needs_input` means the agent is
+  way (a prompt you sent with herdr, something the user typed) is reported by a wait too, once routr has seen it idle. `needs_input` means the agent is
   showing an approval or question: read it, answer it if it is within the task's scope, otherwise ask the user (in
   herdr, `herdr notification show`). (herdr can report an Antigravity worker `idle` while it is still working.)
 - **Never wait without a timeout, and look at a worker that has been working a long time.** Workers are told not to

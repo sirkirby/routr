@@ -284,7 +284,7 @@ test("a pane worker's id: herdr's report waited for when its hook lags, a bounde
       if (a[1] === "read") return ok({ text: started ? "Welcome\n❯" : "user % " });
       if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: process.cwd() }] } });
       if (a[1] === "start") { started = true; return ok({}); }
-      if (a[0] === "agent" && a[1] === "get") return started ? ok({ agent: { agent: kind, agent_status: "idle", interactive_ready: true, cwd: process.cwd() } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
+      if (a[0] === "agent" && a[1] === "get") return started ? ok({ agent: { agent: kind, agent_status: "idle", interactive_ready: true, cwd: process.cwd(), terminal_id: "term-1" } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
       if (a[0] === "pane" && a[1] === "list") return ok({ panes: [{ pane_id: "w1:p2", terminal_id: "term-1", agent_status: "idle" }] });
       if (a[0] === "workspace") return ok({ workspaces: [] });
       return ok({});
@@ -314,7 +314,7 @@ test("a pane launch records identity, session and immutable index; cleanup and l
     if (a[1] === "read") return ok({ text: started ? "Welcome\n❯" : "user % " });
     if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: process.cwd() }] } });
     if (a[1] === "start") { started = true; startedWith = a; return ok({}); }
-    if (a[0] === "agent" && a[1] === "get") return started ? ok({ agent: { agent: "claude", agent_status: busy ? "working" : "idle", interactive_ready: true, cwd: process.cwd() } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
+    if (a[0] === "agent" && a[1] === "get") return started ? ok({ agent: { agent: "claude", agent_status: busy ? "working" : "idle", interactive_ready: true, cwd: process.cwd(), terminal_id: "term-1" } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
     if (a[0] === "pane" && a[1] === "list") return ok({ panes: [{ pane_id: "w1:p2", terminal_id: "term-1", agent_status: "idle" }] });
     if (a[0] === "workspace") return ok({ workspaces: [] });
     return ok({});

@@ -86,6 +86,8 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env).carriers)], shown = (text) => redactCarriers(text, hidden);
   let configDir, createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
+  // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.
+  let promptRefused = false, adoptedTerminal = null;
   // Whether the worker's pane is one this launch opened (a split, or a worktree's own) and left there: what its record says.
   let openedPane = false;
   // The same launch, into the pane it stopped in: it carries on from the shell, or adopts the agent already
@@ -105,7 +107,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     const fresh = o.account && startAttempted;
     const again = ["routr", "launch", ...keep, ...(fresh ? [] : ["--pane", out.pane]), "--cwd", out.cwd, ...(o.account && !fresh ? ["--continue"] : [])];
     return o.task != null ? doNext("Repeat the same launch with your --task given again.", templateCommand([...again, "--task", "<your-task>"]))
-      : runNext(fresh ? `Launch again once the pane's question is answered and the worker stopped there is finished, which frees its name (routr cleanup --worker ${o.name}): a fresh worker, in a pane of its own (a folder trust answered there is kept).` : "Continue this launch after resolving the pane's input.", again);
+      : runNext(fresh ? "Launch again once the pane's question is answered: a fresh worker, in a pane of its own (a folder trust answered there is kept)." : "Continue this launch after resolving the pane's input.", again);
   };
   const resumeSteps = () => out.pane ? [doNext(STARTUP_INPUT, templateCommand(["herdr", "pane", "send-keys", out.pane, "<keys>"])), rerun()] : [];
   // Something in the pane needs an answer that routr does not give: a shell's own question, a harness's startup
@@ -211,7 +213,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         if (!["idle", "done"].includes(status)) return await notWaiting(status);
         // Pane-run agents such as Cursor have unknown (null/absent) readiness; only explicit false vetoes idle/done.
         if (occupant.interactive_ready === false && occupant.agent_status !== "blocked") return await notWaiting(`${status} but not ready for input`);
-        adopted = true;
+        adopted = true; adoptedTerminal = occupant.terminal_id ?? null;
         if (o["subagent-model"] || o["subagent-effort"]) {
           if (!Object.keys(fallbackEnv).length) out.warnings.push(warning("subagent_fallback_not_passed", "This launch passed no subagent fallback to the already running agent; it keeps the settings it started with."));
           out.start = { executable: null, argv: [], env: {} };
@@ -284,8 +286,9 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     }
     // A pane given with --pane may be a worktree's own: cleanup then says to clean up the worktree instead.
     cleanupArgs ??= ["routr", "cleanup", "--pane", out.pane];
-    // The pane is known and nothing has been started or sent there yet.
-    await paned?.(out.pane);
+    // The pane is known and nothing has been started or sent there yet. For an agent adopted there, the terminal
+    // herdr named when launch judged it is the one the task must go to.
+    await paned?.(out.pane, adoptedTerminal);
     // Every folder this launch will type into a cmd shell is checked as soon as the shell is known, so a refusal comes
     // before anything is typed, not between a `cd` and the variable.
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
@@ -399,6 +402,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       promptAttempted = true; handingOver();
       let r = await safeRun(a, Math.min(remaining(), submitMs + Math.min(1000, Math.floor((budget - submitMs) / 2))));
       if (!r.ok && r.code === "herdr_unreachable" && r.data?.error?.code !== "timeout") throw processError(r);
+      promptRefused = !r.ok && r.data?.error?.code === "agent_blocked";
       const quiet = !r.ok && ["agent_prompt_stalled", "timeout"].includes(r.data?.error?.code);
       if (quiet) {
         step("prompt_wait", true, "Sent once; herdr has not seen the agent start yet, so launch waits on its state and sends nothing again");
@@ -500,5 +504,5 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     if (configDir && startAttempted && !out.ok) { out.warnings.push(warning("cursor_config_retained", `${HARNESSES[o.kind].label} config ${configDir} is retained for a possible running worker`)); out.next.push(doNext(`Remove the private ${HARNESSES[o.kind].label} config ${configDir} if the launch command did not run`)); }
     if (promptAttempted && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(doNext(`Inspect pane ${out.pane} before retrying`)); }
   }
-  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane };
+  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane, refused: promptRefused };
 }

@@ -271,7 +271,8 @@ export function render(r, { platform = process.platform } = {}) {
   const { notes, problems = [] } = r.config;
   const seen = r.update_seen_hours_ago == null ? "" : `, seen ${r.update_seen_hours_ago} h ago`;
   line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`);
-  if (r.where) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
+  // Not in a herdr-core terminal with no hc: the next line says what is wrong there, and a launch would fail on it.
+  if (r.where && !(r.where.execution === "terminal" && !r.core?.path)) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
   if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : "herdr-core terminal, but `hc` is not on PATH: workers run headless with nothing to show them; `routr watch` still follows one");
   else if (r.core?.path) line(true, "herdr-core (installed; not inside its terminal): a lead in the Herdr app shows each worker in a tab of its own");
   line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes${herdrUsage(platform) ? ` and ${herdrUsage(platform)}` : ""} need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : "Without it, workers run headless"}`}`);

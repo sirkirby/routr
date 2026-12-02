@@ -663,8 +663,9 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own
   `agent prompt --wait` compares the same number to tell activity after its prompt from the state before it. A
-  terminal with no change yet reads `0`, and the counter starts again with herdr's server, so routr compares for
-  difference only, never for order.
+  terminal with no change yet reads `0`. The counter starts again with herdr's server, and so do terminal ids (seen
+  live: the panes herdr restored at its start share one creation time in their ids), so a worker's terminal does not
+  outlive the counter it was numbered by: routr counts a turn when the number has grown.
 - `agent get` for a pane with no agent answers `agent_not_found`, and for no such pane `pane_not_found`. `agent
   prompt` for an agent at a question answers `agent_blocked` and types nothing; with `--wait`, no activity within
   five seconds of the submission answers `agent_prompt_stalled`, which does not prove the prompt did not arrive.

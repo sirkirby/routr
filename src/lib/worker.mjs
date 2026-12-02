@@ -195,7 +195,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           // panes and closes them with it (its adapter has checked this is the session it runs in).
           const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}), ...(env.HERDR_SOCKET_PATH ? { HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
           const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])],
-            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}) });
+            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ownWorkerName: name, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}), ...(w.backend === "pane" ? { ownTerminal: w.pane_terminal } : {}) });
           out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
           // The worker's own process and its harness's process group were checked above; what that cannot see is said here.
           const label = HARNESSES[w.kind]?.label ?? "the harness";

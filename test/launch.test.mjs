@@ -2066,3 +2066,45 @@ test("a pane worker that has ended keeps its name while the worktree launch made
   rmSync(tree, { recursive: true, force: true });
   expect((await relaunch([...named("piece-o"), "--task", "Task"], inSession(fakeHerdr()))).state).toBe("prompted");
 });
+
+// ---- the second pass of that review ------------------------------------------------------------------------------
+
+test("a prompt herdr refused to type, into an agent already at a question, is no task submitted", async () => {
+  let tried = false;
+  const f = fakeHerdr({ reply: (a) => { if (a[1] === "prompt") { tried = true; return herdrError("agent_blocked"); } if (tried && a[0] === "agent" && a[1] === "get") return herdrOK({ agent: { agent: "claude", agent_status: "blocked", interactive_ready: false } }); } });
+  const r = await launch([...named("piece-p"), "--task", "Task"], inSession(f));
+  expect(r).toMatchObject({ state: "needs_input", worker: { name: "piece-p" } });
+  expect(workerFile("piece-p", "pane.json")).toEqual({ turns: 0, owed: false, sent: false, seq: null });
+});
+
+test("an adopted agent gets the task only while its pane still holds the terminal launch judged", async () => {
+  const here = process.cwd();
+  const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: "term_judged" } }) : undefined) });
+  const r = await launch([...named("piece-q"), "--pane", "w1:p9", "--cwd", here, "--task", "Task"], inSession(f));
+  expect(r).toMatchObject({ ok: false, state: "failed", error: "pane w1:p9 changed hands while launch was looking at it; nothing was sent" });
+  expect(f.calls.some((a) => a[1] === "prompt")).toBe(false);
+  expect(existsSync(join(process.env.HOME, ".local/state/routr/workers", "piece-q"))).toBe(false);
+});
+
+test("a launch that never sent its task gives its name to a fresh launch into the same folder, which keeps its worktree and says its pane is left", async () => {
+  const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-r");
+  const stoppedAt = (turns) => {
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, id: "d".repeat(32), name: "piece-r", backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
+      worktree: { branch: "piece-r", path: here, source: "/repo", folder: "1:2:3" }, pane: "w1:p7", pane_terminal: "term_w1p7", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" }));
+    writeFileSync(join(dir, "pane.json"), JSON.stringify(turns));
+  };
+  const live = () => fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", terminal_id: "term_w1p7" } }) : undefined) });
+  // One that has its task is a worker running: the name stays its own.
+  stoppedAt({ turns: 0, owed: true, sent: true, seq: null });
+  expect((await relaunch([...named("piece-r"), "--cwd", here, "--task", "Task"], inSession(live()))).error).toContain("a worker named piece-r runs in pane w1:p7");
+  // One never sent its task, in the same folder: the fresh launch takes over.
+  stoppedAt({ turns: 0, owed: false, sent: false, seq: null });
+  const r = await relaunch([...named("piece-r"), "--cwd", here, "--task", "Task"], inSession(live()));
+  expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
+  expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });
+  expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, still holds its harness: close it once nothing in it is needed. herdr pane close w1:p7");
+  // In another folder it is another piece of work: refused.
+  stoppedAt({ turns: 0, owed: false, sent: false, seq: null });
+  expect((await relaunch([...named("piece-r"), "--cwd", "/", "--task", "Task"], inSession(live()))).error).toContain("runs in pane w1:p7");
+});

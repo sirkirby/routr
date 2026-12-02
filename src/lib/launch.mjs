@@ -189,8 +189,12 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       let claimed = null, terminal = null;
       try {
         outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
-          claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran }); },
-          paned: async (pane) => { terminal = await paneTerminal(pane, { run, ran: out.ran }); } });
+          claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
+          paned: async (pane, adopted) => {
+            terminal = await paneTerminal(pane, { run, ran: out.ran });
+            // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
+            if (adopted && terminal && adopted !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
+          } });
         // Written for a pane this launch opened and left, started a harness in, or sent a task to.
         if (out.pane && (outcome.attempted || outcome.created)) {
           await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null });

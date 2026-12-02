@@ -399,3 +399,69 @@ test("a turn that ended, and was reported, before herdr answered the send is not
   expect(turnsAt(dir)).toMatchObject({ turns: 1, owed: false });
   expect((await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr))).headline).toBe("routr: nothing running: w1 idle");
 });
+
+// ---- the second pass of that review: one look right before each action, and identity carried into shared paths ------
+
+test("cleanup --worker closes nothing when the pane changed hands after its own look: the shared close checks the terminal again", async () => {
+  const { dir } = paneWorker(), herdr = herdrSim(); herdr.set("idle");
+  const run = herdr.run; let looked = false;
+  // Right after routr's look finds the worker's terminal in w1:p2, another terminal takes that pane id.
+  herdr.run = async (a) => { const r = await run(a); if (!looked && a[0] === "agent" && a[1] === "get") { looked = true; herdr.panes[0].terminal_id = "term_b"; } return r; };
+  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([kept.state, kept.headline, existsSync(dir)]).toEqual(["refused", "routr: kept w1: w1:p2 no longer holds the worker's terminal: it changed hands since it was looked at", true]);
+  expect(herdr.words()).not.toContain("pane close");
+});
+
+test("an agent herdr names no terminal for is not taken for the worker", async () => {
+  paneWorker();
+  const herdr = herdrSim(), run = herdr.run;
+  herdr.run = async (a) => (a[0] === "agent" && a[1] === "get" ? (herdr.calls.push(a), herdrOK({ agent: { agent: "claude", agent_status: "idle", state_change_seq: 3 } })) : run(a));
+  expect((await workersCommand(["--name", "w1"], opts(herdr))).workers[0].state).toBe("unknown");
+  expect((await stopCommand(["--name", "w1"], opts(herdr))).state).toBe("unknown");
+  expect(herdr.words()).not.toContain("pane close");
+});
+
+test("a reading older than the one last noted is not a turn", async () => {
+  paneWorker({ owed: false, sent: true, seq: 20 });
+  const herdr = herdrSim(); herdr.set("idle"); herdr.agent().state_change_seq = 15;
+  const waited = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
+  expect([waited.headline, waited.workers[0].turn]).toEqual(["routr: nothing running: w1 idle", 0]);
+});
+
+test("a worktree is not removed from under a worker whose pane left its workspace while cleanup was checking", async () => {
+  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-c");
+  git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-c", path);
+  const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-c", path, source: repo, folder: folderId(path) } });
+  const herdr = herdrSim([{ pane_id: "w5:p2", terminal_id: "term_a", workspace_id: "w5", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
+  herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
+  herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-c", path, is_linked_worktree: true, open_workspace_id: "w5" }] };
+  herdr.onRemove = () => git(repo, "worktree", "remove", path);
+  // The adapter saw it in its worktree's workspace; as cleanup starts on the worktree, herdr moves it to w1.
+  const run = herdr.run;
+  herdr.run = async (a) => { if (a[0] === "worktree" && a[1] === "list") Object.assign(herdr.panes[0], { pane_id: "w1:p7", workspace_id: "w1" }); return run(a); };
+  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([kept.state, existsSync(path), existsSync(dir)]).toEqual(["refused", true, true]);
+  expect(kept.headline).toContain("the worker's pane, w1:p7, is not in the workspace of");
+  expect(herdr.calls.some((a) => a[0] === "worktree" && a[1] === "remove")).toBe(false);
+  // Run again, the pane is closed first, then the worktree goes.
+  herdr.run = run;
+  const done = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([done.state, existsSync(path), existsSync(dir)]).toEqual(["removed", false, false]);
+});
+
+test("a worktree worker in a pane routr did not open, outside its worktree's workspace, keeps its worktree: nothing is removed from under it", async () => {
+  const tree = realpathSync(scratch("named-tree"));
+  const { dir } = paneWorker({ opened: false, pane: "w1:p7", cwd: tree, worktree: { branch: "piece-d", path: tree, source: "/repo", folder: folderId(tree) } });
+  const herdr = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
+  herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: tree, repo_root: "/repo" } }];
+  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([kept.state, existsSync(tree), existsSync(dir)]).toEqual(["refused", true, true]);
+  expect(kept.headline).toBe("routr: kept w1: w1's pane, w1:p7, is outside its worktree's workspace and routr did not open it, so removing the worktree would leave it running");
+  expect(commands(kept)).toContain("herdr pane close w1:p7");
+  expect(herdr.words().some((w) => ["pane close", "worktree remove", "worktree list"].includes(w))).toBe(false);
+  // herdr not saying which workspace a pane is in is not knowing it goes with the worktree.
+  const quiet = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]), run = quiet.run;
+  quiet.run = async (a) => (a[0] === "workspace" ? null : run(a));
+  expect((await cleanup(["--worker", "w1"], { run: quiet.run, env: ENV })).headline).toBe("routr: kept w1: herdr did not say which workspace pane w1:p7 is in, so whether it goes with w1's worktree is not known");
+});

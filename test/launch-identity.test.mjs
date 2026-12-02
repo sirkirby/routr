@@ -121,7 +121,7 @@ const paneHerdr = (s) => async (a) => {
   if (a[1] === "read") return ok({ text: s.started ? "Welcome\n❯" : s.question ? "Load the project environment? [y/N]" : "user % " });
   if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: process.cwd() }] } });
   if (a[1] === "start") { s.started = true; return ok({}); }
-  if (a[0] === "agent" && a[1] === "get") return s.started ? ok({ agent: { agent: "claude", agent_status: s.busy ? "working" : "idle", interactive_ready: true, cwd: process.cwd() } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
+  if (a[0] === "agent" && a[1] === "get") return s.started ? ok({ agent: { agent: "claude", agent_status: s.busy ? "working" : "idle", interactive_ready: true, cwd: process.cwd(), terminal_id: "term-1" } }) : { ok: false, data: { error: { code: "agent_not_found" } } };
   return ok({});
 };
 const paneOpts = (s) => { let ticks = 0; return { env: { HERDR_ENV: "1" }, run: paneHerdr(s), now: () => ticks, sleep: async (ms) => { ticks += ms; } }; };

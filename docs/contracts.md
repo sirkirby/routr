@@ -118,7 +118,9 @@ request to judge missing readings applies only to true fallback or unavailable u
   one decision-model line per entry. JSON has `decision`, a list replacing the former single `key` object: each
   entry carries `provider`, `label`, `asked`, `measured`, `local`, `where`, optional `unversioned`, `found`, `works`;
   on success `model`, `ms`, `note`; on failure `code`, `error` (fixed wording). `next_steps` includes each repair.
-- `doctor` JSON has `where` ("What every answer says"): where the command runs, as a lead's answers say it.
+- `doctor` JSON has `where` ("What every answer says"): where the command runs, as a lead's answers say it. Text has
+  the line `you are in <lead>: <workers>`, left out in a herdr-core terminal with no `hc` on PATH, where the next line
+  says what is missing.
 - `doctor` JSON has `core`: `path`, where `hc` was found on PATH or null, and `inside_terminal`, true when
   `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
@@ -503,7 +505,7 @@ Inputs:
   file, or `accounts` changed since; advice with no entry for the name is taken as before); `--pane` (an existing
   pane keeps its own shell's environment; the rerun in `next` for a pane this launch split carries `--continue`,
   routr's own, which is refused without `--pane` and an extra account; once the harness was started there, `next`
-  offers a fresh launch without `--pane` instead, to run once the worker stopped there is finished with `routr cleanup --worker <name>`, which frees its name); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
+  offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
@@ -640,11 +642,12 @@ what `herdr pane get <pane>` names, asked once the pane is known and before anyt
 again as the record is written: both are in `ran`, and a pane whose terminal differs between the two is not recorded
 as the worker. Beside the record `pane.json` holds the worker's turn count: a turn is owed when herdr saw the agent
 take the task up (`prompted`, or `needs_input` with herdr reading the agent `blocked` right after its prompt); a task
-submitted without that is noted as submitted only; and with no turn owed, the count starts from herdr's number for an
-agent sitting idle there (`herdr agent get`, also in `ran`), so a turn taken before the first wait is seen. `next` then has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and
+submitted without that is noted as submitted only; and with no turn owed, unless the launch failed, the count starts
+from herdr's number for an agent of the worker's harness sitting idle there (`herdr agent get`, also in `ran`), so a
+turn taken before the first wait is seen. `next` then has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and
 the `routr send` template when the state is `prompted`, and its cleanup step is `routr cleanup --worker <name>`. When
-herdr names no terminal for the pane, names another than before, or the folder cannot be written, no record is
-written, `worker` is absent, a `do` step says routr's wait and send do not reach the worker and to follow it by its
+herdr names no terminal for the pane, names another than before, the folder cannot be written, or (finishing an
+earlier launch in its own pane) another launch took the name meanwhile, no record is written, `worker` is absent, a `do` step says routr's wait and send do not reach the worker and to follow it by its
 pane with herdr, and the cleanup step is the pane's or the worktree's own, as before. Writing it never changes the
 launch's `state`.
 
@@ -660,7 +663,13 @@ still there; finish it with routr cleanup --worker <name>, or choose another --n
 is gone or whose harness has ended while the worktree launch made for it is still on disk. A pane worker's record gives way, and is replaced by this launch's, when herdr
 shows its terminal in no pane or no agent in its pane and it has no worktree left, or when this launch names the pane its terminal is in
 (`--pane`): the new record then keeps that one's `pane_opened` and worktree, and the old record stays until the new
-one is written. The looks this takes (`herdr agent get`, `herdr pane
+one is written. So does the record of a pane worker that was never sent its task (its launch stopped at a startup
+question) when this launch is into the same folder with no `--pane`, which is launch's own next step where a pane
+cannot be reused (an extra account): the new record keeps the worktree that folder is, and `next` has a `do` step
+with the `herdr pane close` template for the pane the earlier launch stopped in, which routr leaves. A `--pane`
+launch that adopts an agent sends its task only while the pane still holds the terminal herdr named when launch
+judged that agent: otherwise it fails with "pane <pane> changed hands while launch was looking at it; nothing was
+sent". A task herdr refused to type (`agent_blocked`: the agent was already at a question) is not submitted. The looks this takes (`herdr agent get`, `herdr pane
 list`) are in `ran`.
 
 ### launch outside herdr (headless)
@@ -885,10 +894,15 @@ Inputs:
   state herdr does not name. Then, with a worktree whose open workspace holds the worker's pane (`herdr pane list`,
   `herdr workspace list`): it leaves the pane and removes the worktree as `--path` would inside herdr, through `herdr
   worktree remove --workspace`, which closes the workspace and the pane with it; a check that fails keeps worktree,
-  pane and worker. Otherwise (no worktree, or a pane that has left its worktree's workspace): it closes the pane when
-  routr opened it, as `--pane` closes one, so refused while a command runs in its shell besides the shell itself
-  (`steps` adds `pane`), and leaves a pane named with `--pane` at launch as it is, with a `pane` step saying so and a
-  `do` step with the `herdr pane close` template; a worktree is then removed as above. A terminal already in no pane
+  pane and worker, and so does a last look, right before the removal, that finds the worker's terminal in another
+  workspace by then (`next`: close that pane, then cleanup again). It refuses when herdr does not say which workspace
+  the pane is in (`next` looks again). Otherwise (no worktree, or a pane that has left its worktree's workspace): it
+  closes the pane when routr opened it, as `--pane` closes one, so refused while a command runs in its shell besides
+  the shell itself, and only while both of that path's looks find the worker's own terminal in it ("<pane> no longer
+  holds the worker's terminal: it changed hands since it was looked at" otherwise; `steps` adds `pane`). A pane named
+  with `--pane` at launch is left as it is, with a `pane` step saying so and a `do` step with the `herdr pane close`
+  template; when that worker has a worktree, it refuses instead (the pane is outside its worktree's workspace and
+  routr did not open it, so removing the worktree would leave it running). A worktree is then removed as above. A terminal already in no pane
   is a `pane` step saying it is gone. Then it removes the run folder. A `--dry-run` closes and removes nothing.
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
@@ -994,7 +1008,7 @@ said again by each later wait, as for a terminal worker; `next` is `herdr agent 
 send-keys <pane> <keys>` template, and `routr wait --name <name>` (run). `turn` is routr's own count, kept in
 `pane.json` in the run folder and advanced only by a wait, at an idle reading, by one: when routr handed over a task
 or a message since the last turn counted, or when herdr's number for the agent's state (`agent get`'s
-`state_change_seq`) differs from the number routr last noted at an idle reading, which is a turn started without
+`state_change_seq`) is greater than the number routr last noted at an idle reading, which is a turn started without
 routr (a prompt sent with herdr, something typed into the pane). Both at once are one turn, and several turns between
 two waits count as one. routr notes that number when it counts a turn, at launch when the agent sat idle then, and
 otherwise at the first wait that reads it idle: a turn started without routr before any of those is not seen (a
@@ -1071,8 +1085,8 @@ agent or its terminal is in no pane (`message.why` `ended`, `next` `routr cleanu
 seen; and when its record was replaced. `state: "unknown"`, `message.code: "unknown"`, when herdr typed the message
 and did not see the agent start in time: `next` is `routr workers --name <name>` (run) and the read step, and routr
 never sends it again. A delivered message's headline is the one a headless Claude worker's has ("written to the
-running worker's input (not yet proven read)"). A message of more than 30,000 bytes is refused (`error`): it is one
-argument of the `herdr` command, and that bound holds on every system.
+running worker's input (not yet proven read)"). A message that, with the report reminder routr appends, is over
+30,000 bytes is refused (`error`): it is one argument of the `herdr` command, and that bound holds on every system.
 
 For a worker in a herdr-core terminal, routr first asks `hc get <t> --json` and checks the terminal's
 `routr.worker` label against the record's id. It writes the whole message to an owner-only file in the run folder, then
