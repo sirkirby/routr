@@ -457,8 +457,9 @@ instead (next section). What a headless worker means on your machine:
 Inside herdr (`HERDR_ENV` is `1`), `routr launch` runs the harness in a pane, and the lead follows it with `routr
 wait`, `routr send` and `routr stop`, which use herdr's own commands; its screen is still read, and its questions
 answered, with herdr (`herdr agent read`, `herdr agent send-keys`). The record, the turn count and the checks below
-are tested against a simulated herdr; the path was run with real harnesses on macOS in a lab prototype of this
-design, and Windows is not measured. What that means on your machine:
+are tested against a simulated herdr, and the path was run with a real harness on macOS (`docs/harnesses.md`, "What
+routr reads from herdr about a pane worker"). Windows is not measured, and of the harnesses only Claude Code was run
+through these commands in a pane. What that means on your machine:
 
 - **Its record.** Once a launch has started a harness in a pane or sent it a task, it writes a worker record in a
   run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings, the pane's id, herdr's

@@ -672,3 +672,22 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
   routr keeps the path with a pane worker's record and treats a command under another path, or none, as another
   session.
 
+Run live 2026-12-02, macOS, herdr 0.9.5, in a herdr session of its own, with Claude Code workers (haiku, low effort)
+and small file tasks, five workers in all, each step once unless said:
+
+- A launch into a split wrote the record (the pane's terminal id as `pane list` gives it, `pane_opened`, the session's
+  socket path). `wait` returned at the end of the first turn; `send` was delivered and `wait` returned at the end of
+  the second; a wait after that reported nothing new. A third turn started with `herdr agent prompt` itself was
+  reported by the next `wait` as turn 3. A second launch under the same name was refused with no pane opened. The
+  same worker read as `unknown` under another session's socket path, and `cleanup --worker` outside herdr was
+  refused. `cleanup --worker` then closed the pane and removed the record.
+- A `--worktree` launch in a repository Claude Code had not been told to trust stopped at its folder question
+  (twice, in two repositories). `wait` reported `needs_input` with the startup rule; once answered, `no_task`; the
+  `--pane` launch that finished it kept `pane_opened` and the worktree in the new record, and `wait` returned at the
+  end of its turn. `cleanup --worker` was refused while the worktree held an untracked file, keeping worktree, pane
+  and record, then removed the worktree through herdr (the workspace and its pane closed), then the record; the
+  worker's commit stayed on its branch. A third worktree launch, in a repository trusted by then, went the same way
+  without the question.
+- `stop` on a working worker closed its pane; the next `wait` reported it `lost`, and `cleanup --worker` removed the
+  record.
+

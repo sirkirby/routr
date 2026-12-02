@@ -108,12 +108,25 @@ test("a pane worker at a question returns the wait at once, with how to read and
   }
 });
 
+test("a pane worker stopped at a startup question, before it has its task, gets launch's own rule for answering it and then its launch finished", async () => {
+  paneWorker({ owed: false });
+  const herdr = herdrSim(); herdr.set("blocked");
+  const waited = await waitCommand(["--name", "w1", "--timeout", "60s"], waiting(herdr));
+  expect([waited.headline, waited.workers[0].why]).toEqual(["routr: w1 needs input", "Claude Code is waiting at a question before it has its task."]);
+  expect(commands(waited)).toEqual(["herdr agent read w1:p2", "herdr agent send-keys w1:p2 <keys>", "routr launch <the same flags> --pane w1:p2"]);
+  expect(waited.next[1].why).toContain('the default answer can be "No, exit"');
+  expect(waited.next[2].why).toBe("w1 has not been sent its task: continue its launch with the routr launch step its launch gave you, which sends it.");
+});
+
 test("a turn routr did not start is reported once: the lead prompted the pane with herdr, or a person typed into it", async () => {
   const { dir } = paneWorker({ owed: false }), herdr = herdrSim(); herdr.set("idle");
-  // Launched ready with no task: idle is no turn, and its state number is noted.
+  // Launched ready with no task: idle is no turn, said once as a worker with no task, with how it gets one; its state
+  // number is noted.
   const first = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
-  expect([first.state, first.workers[0].turn]).toEqual(["idle", 0]);
+  expect([first.headline, first.workers[0].state, first.workers[0].turn, first.workers[0].why]).toEqual(["routr: w1 no_task", "no_task", 0, "w1 has not been sent its task."]);
+  expect(commands(first)).toEqual(["herdr agent read w1:p2", "routr launch <the same flags> --pane w1:p2"]);
   expect(turnsAt(dir)).toEqual({ turns: 0, owed: false, seq: 11 });
+  expect(commands(await workersCommand(["--name", "w1"], opts(herdr)))).toEqual(["herdr agent read w1:p2", "routr launch <the same flags> --pane w1:p2"]);
   // herdr saw it work and settle since, twice over: one turn, said once.
   herdr.set("working"); herdr.set("idle"); herdr.set("working"); herdr.set("idle");
   const told = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));

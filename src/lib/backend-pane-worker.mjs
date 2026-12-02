@@ -20,6 +20,7 @@ import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { folderId, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { newRecord, recordStore } from "./worker-record.mjs";
 import { reserve } from "./worker-start.mjs";
+import { STARTUP_INPUT } from "./launch-answer.mjs";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 const call = (run, args, ms, ran) => { ran?.push(displayCommand(["herdr", ...args])); return callHerdr(run ?? runHerdr, args, ms); };
@@ -52,6 +53,11 @@ const answerStep = (pane) => doNext("Answer it within the task's scope, or ask t
 const cleanupStep = (w, said) => runNext(`${w.name}'s pane ${said}: finish the worker, which removes its worktree through its checks and then its record.`, ["routr", "cleanup", "--worker", w.name]);
 const lookAgain = (w) => [runNext("Look again in a moment.", ["routr", "workers", "--name", w.name])];
 export const paneFollowSteps = (w) => [waitStep(w), readStep(w.pane), messageStep(w)];
+// A worker launch started and has not handed its task (it stopped at a startup question, or was launched with none):
+// no turn counted and none owed. Its task goes in through launch, which wraps it: never a bare message.
+const untasked = (t) => t.turns === 0 && !t.owed;
+const taskStep = (w, pane) => doNext(`${w.name} has not been sent its task: continue its launch with the routr launch step its launch gave you, which sends it.`, templateCommand(["routr", "launch", "<the same flags>", "--pane", pane]));
+const startupAnswerStep = (pane) => doNext(STARTUP_INPUT, templateCommand(["herdr", "agent", "send-keys", pane, "<keys>"]));
 
 // ---- where it is ---------------------------------------------------------------------------------------------------
 // As herdr says now. `in_pane`: its terminal is in a pane (`pane`, its id now) and its harness runs there, with herdr's
@@ -95,18 +101,20 @@ export const pane = {
     const w = me.record, seen = await seeing(me, ctx, ms ? { ms } : {}), at = seen.pane ?? w.pane;
     if (!wait) {
       const view = { ...base(w, at), state: seen.state, ...(seen.state === "in_pane" ? { status: seen.status } : {}), ...(seen.why ? { why: seen.why } : {}), session: null };
-      const next = seen.state === "in_pane" ? paneFollowSteps({ name: w.name, pane: at }) : seen.state === "unknown" ? unknownNext(w, seen)
+      const next = seen.state === "in_pane" ? (untasked(turnsOf(me.dir)) ? [readStep(at), taskStep(w, at)] : paneFollowSteps({ name: w.name, pane: at })) : seen.state === "unknown" ? unknownNext(w, seen)
         : [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")];
       return { view, next };
     }
     // The headless-shaped view a wait reads: one report-less turn for each turn counted, as a terminal worker's has.
-    const { turns } = countTurns(me.dir, seen), status = seen.status;
+    // An idle agent that was never sent its task is `no_task`, as a headless worker no task came for: a notice, once.
+    const counted = countTurns(me.dir, seen), { turns } = counted, status = seen.status, fresh = untasked(counted);
     const state = seen.state === "unknown" ? "unreachable" : seen.state === "gone" ? "lost" : seen.state === "finished" ? "stopped"
-      : status === "blocked" ? "needs_input" : status === "idle" || status === "done" ? "idle" : "working";
+      : status === "blocked" ? "needs_input" : status === "idle" || status === "done" ? (fresh ? "no_task" : "idle") : "working";
     const next = state === "unreachable" ? unknownNext(w, seen) : state === "lost" ? [cleanupStep(w, "is gone")] : state === "stopped" ? [readStep(at), cleanupStep(w, "has no agent running")]
-      : state === "needs_input" ? [readStep(at), answerStep(at), runNext("Once it is answered, wait again.", ["routr", "wait", "--name", w.name])] : [readStep(at)];
+      : state === "needs_input" ? (fresh ? [readStep(at), startupAnswerStep(at), taskStep(w, at)] : [readStep(at), answerStep(at), runNext("Once it is answered, wait again.", ["routr", "wait", "--name", w.name])])
+      : state === "no_task" ? [readStep(at), taskStep(w, at)] : [readStep(at)];
     return { view: { ...base(w, at), state, gen: 0, turn: turns, seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: null, report: null,
-      ...(seen.state === "in_pane" ? { status } : {}), ...(seen.why ? { why: seen.why } : state === "needs_input" ? { why: `${label(w)} is waiting at a question.` } : {}),
+      ...(seen.state === "in_pane" ? { status } : {}), ...(seen.why ? { why: seen.why } : state === "needs_input" ? { why: `${label(w)} is waiting at a question${fresh ? " before it has its task" : ""}.` } : state === "no_task" ? { why: `${w.name} has not been sent its task.` } : {}),
       turns: Array.from({ length: turns }, (_, i) => ({ turn: i + 1, outcome: "finished", report: null, delivered: 0 })) }, next };
   },
 

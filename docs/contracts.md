@@ -987,7 +987,13 @@ or a message since the last turn counted, and by one when herdr's number for the
 prompt sent with herdr, something typed into the pane); several of those between two waits count as one. Each newly
 counted turn has `outcome: "finished"`, `report: null` and `delivered: 0`, and `next` is `herdr agent read <pane>`
 (run): a pane's text never enters output or a report file. Its row includes `backend: "pane"` and `pane`, the pane its
-terminal is in now; `session` is null. A pane with no agent left is the `stopped` notice, with the read step and
+terminal is in now; `session` is null. A worker that has not been sent its task (no turn counted and none owed: it
+was launched with none, or its launch stopped at a startup question) is not `idle` when herdr reads it idle but
+`no_task`, a notice, with `why` "<name> has not been sent its task." and `next` the read step and a `do` step with
+the template `routr launch <the same flags> --pane <pane>`: its task goes in through the launch step its launch gave,
+which wraps it. At a question it is `needs_input` with `why` "<harness> is waiting at a question before it has its
+task.", and `next` is the read step, the `herdr agent send-keys` template under the orchestrator guide's
+startup-input rule, as at launch, and that launch template. A pane with no agent left is the `stopped` notice, with the read step and
 `routr cleanup --worker <name>`; its terminal in no pane of this herdr session is the `lost` notice, with `routr
 cleanup --worker <name>`; a worker that cannot be seen (herdr not answering, another harness in its pane, a wait run
 outside herdr or in another herdr session) is `unreachable`. An unnamed wait includes a pane worker only when it runs
@@ -1122,7 +1128,8 @@ for the recorded pane and compares the answer's `terminal_id`, and when that is 
 there, finds the terminal in `herdr pane list`. The states:
 
 - `in_pane`: a pane holds its terminal, and its harness runs there; `status` is herdr's word for the agent. `next`
-  has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and the `routr send` template.
+  has `routr wait --name <name>` (run), `herdr agent read <pane>` (run) and the `routr send` template; for a worker
+  not yet sent its task, the read step and the `routr launch <the same flags> --pane <pane>` template instead.
 - `finished`: a pane holds its terminal and no agent runs in it. `gone`: no pane of this herdr session holds its
   terminal. For both, `next` runs `routr cleanup --worker <name>`.
 - `unknown`, with `why`: the command runs outside herdr, or in a herdr session whose socket path is not the record's
