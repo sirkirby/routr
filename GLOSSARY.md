@@ -139,7 +139,7 @@ counts the default ledger's launch rows by launch time.
 
 **Judged**:
 A run for which the lead recorded an `outcome` with a verdict and check. Reports count these runs for outcomes.
-A run awaits judgement if launch opened its row with a task (an advice id) and the lead has yet to judge it.
+A run awaits judgement if launch opened its row with a task and the lead has yet to judge it.
 
 **Observed**:
 What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when

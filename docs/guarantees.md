@@ -276,7 +276,9 @@ writes only:
   time. If the notes exist but cannot be read on a close, or hold a line that is not a note, the line marks
   `unread: true`. The row has no count of rounds in that case or when either observation list was cut at 200 entries
   (`truncated: true`). A stop is noted with the time it was asked for, so a message the worker took while the answer
-  was on its way counts as a resume. A wait records what it reported only for the worker it looked at, not for one
+  was on its way counts as a resume. Limit: when a message and a stop overlap, routr cannot know which the worker
+  took first; a message noted after the stop was asked for is read as a resume, and the row then ends at cleanup,
+  not at the stop. A wait records what it reported only for the worker it looked at, not for one
   launched since under the same name. A refused or dry-run cleanup writes no ledger line.
   Successful `cleanup --worker` gives a warning and record template when its linked row awaits judgement: a launch
   with a task and no judgement yet. A worker left ready without a task has nothing to judge;
@@ -303,8 +305,8 @@ writes only:
   it: each judged run's time, project, advised and chosen level, account, model and effort, whether it was done first time,
   attempts, a failed check, causes, and the usable room each account showed. Those fields are scalars: a level only
   when it is one of the three, a string cut to a short length for the page, a boolean or a finite number, and null
-  otherwise. A run awaits judgement when it has a valid run id and launch id, a parseable launch time, a nonempty
-  advice id and no judgement. A worker left ready without a task is excluded. For a run awaiting judgement the page keeps its
+  otherwise. A run awaits judgement when it has a valid run id and launch id, its launch's row with a parseable
+  launch time, a task and no judgement. A worker left ready without a task is excluded. For a run awaiting judgement the page keeps its
   launch time and a project only if it has the shape of a folder name (one segment of at most 128 characters
   with no slash, backslash or ASCII control character). For judged runs it uses the recorded project string.
   The page holds no note, cause detail, brief hash or length, advice id or run id. Uninstall removes

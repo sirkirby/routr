@@ -13,7 +13,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH } from "./config.mjs";
 import { accountName, HARNESSES } from "./harnesses.mjs";
-import { decisionOf, isJudged, LEDGER_PATH, read } from "./ledger.mjs";
+import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "./ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "./providers.mjs";
 import { FACTS, questions } from "./questions.mjs";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "./state-files.mjs";
@@ -110,6 +110,7 @@ const num = (v) => (Number.isFinite(v) ? v : null);
 
 // Pure: ledger entries → the rows sent, field by field. A line that is not a ledger row is skipped, never sent.
 function telemetryEntries(entries) {
+  entries = ownLines(entries); // never a line the join left out (a row under a run's id that is another launch's)
   // Older versions already shared each recorded line, including revisions. Keep their keys and order. For runs
   // opened by launch only the latest judgement is shareable, as record wrote that line: a closing line written
   // afterwards (which can change the count a joined reader sees) changes nothing sent under that row's key.

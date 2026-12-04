@@ -382,13 +382,15 @@ export const COMMANDS = {
       const launchFlags = args.filter((w) => w === "--launch").length, launch = launchFlags ? take("--launch") ?? "" : undefined;
       const repeated = launchFlags && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
         .find((flag) => args.indexOf(flag) !== args.lastIndexOf(flag));
+      // A value flag as the last word has no value: refused, never read as "left out" (`--subagent` would clear the list).
+      const dangling = ["--note", "--subagent", "--cause", "--cause-detail", "--report", "--seconds", "--attempts", "--level", "--project", "--verdict", "--check"].find((flag) => args.at(-1) === flag);
       const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
       const o = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
       if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
       o.task_file = taskFile ?? (comparing ? "" : undefined);
       o.run_id = take("--run-id") ?? (revising ? "" : undefined); o.causes = takeAll("--cause"); o.cause_details = takeAll("--cause-detail");
-      o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated;
+      o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated; o.dangling_flag = dangling;
       // Never blocks the agent; the config resolves a "default" effort.
       return (await commands()).recordCommand(o, takeAll("--subagent"), loaded().config, { warnings: [...loaded().notes, ...notes], otel: { configPath } });
     },

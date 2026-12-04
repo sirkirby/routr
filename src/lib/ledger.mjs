@@ -228,17 +228,24 @@ const few = (n) => (n < MIN ? "   (too few to read)" : "");
 // the subagents and the run's `ts` are the latest judgement's. A row from before launches wrote rows is a judgement, and
 // a revision of it replaces it whole, as it always did. A closing line is used only for a run that is there before it
 // in the file and only when it says how the run ended: a damaged one changes nothing.
-export function latestRuns(entries) {
-  const out = [], positions = new Map();
+export function latestRuns(entries) { return joined(entries).runs; }
+// The lines of `entries` the join used, in file order: what a reader that takes a run's lines one by one (what was sent
+// under each judgement's key, when a run was first judged) reads, so it never takes a line the join left out.
+export function ownLines(entries) { return joined(entries).lines; }
+function joined(entries) {
+  const runs = [], lines = [], positions = new Map();
   for (const e of entries) {
-    const known = RUN_ID.test(e.run_id ?? "") && positions.has(e.run_id);
-    if (isClosing(e)) { if (known && closes(e, out[positions.get(e.run_id)])) { const at = positions.get(e.run_id); out[at] = joinRun(out[at], e); } continue; }
-    // A whole row under a run's id that names another launch is not that run's line (no command writes one): left out.
-    if (known && e.launch_id != null && out[positions.get(e.run_id)].launch_id != null && e.launch_id !== out[positions.get(e.run_id)].launch_id) continue;
-    if (known) { const at = positions.get(e.run_id); out[at] = joinRun(out[at], e); }
-    else { if (RUN_ID.test(e.run_id ?? "")) positions.set(e.run_id, out.length); out.push(e); }
+    if (!isObject(e)) continue; // not a row (the ledger's reader drops such a line; a caller's own list may hold one)
+    const known = RUN_ID.test(e.run_id ?? "") && positions.has(e.run_id), run = known ? runs[positions.get(e.run_id)] : null;
+    if (isClosing(e)) { if (known && closes(e, run)) { runs[positions.get(e.run_id)] = joinRun(run, e); lines.push(e); } continue; }
+    // A run belongs to one launch (or to none, when recorded without one): a whole row under its id that names another
+    // is not that run's line (no command writes one) and is left out.
+    if (known && (e.launch_id ?? null) !== (run.launch_id ?? null)) continue;
+    if (known) runs[positions.get(e.run_id)] = joinRun(run, e);
+    else { if (RUN_ID.test(e.run_id ?? "")) positions.set(e.run_id, runs.length); runs.push(e); }
+    lines.push(e);
   }
-  return out;
+  return { runs, lines };
 }
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isClosing = (e) => isObject(e.observed) && !Object.hasOwn(e, "chose") && !Object.hasOwn(e, "outcome");
@@ -251,7 +258,8 @@ function joinRun(earlier, later) {
   const chose = closing ? earlier.chose : later.chose ?? earlier.chose;
   // What routr saw is the later launch or closing line's, but when and where the run was launched is its launch's to
   // say: a closing line cannot lose it.
-  const seen = (closing || !isJudged(later)) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
+  // Only a closing line adds to it: the launch's line repeated (no command writes it twice) cannot reopen a closed run.
+  const seen = (closing || !isObject(earlier.observed)) && !isJudged(later) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
   const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
   const run = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
     ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
@@ -267,10 +275,10 @@ export const isJudged = (e) => isObject(e?.outcome);
 // in `entries` have no judgement yet, which a report says beside its rates.
 export const judgedRuns = (entries) => latestRuns(entries).filter(isJudged);
 // A run a launch opened: its launch's whole row is there (a closing line alone, or a damaged object, is no run).
-// Awaiting judgement (awaitsJudgement): such a run, with a task (its advice's id), that has no judgement. A worker left
-// ready with no task has nothing to judge.
+// Awaiting judgement (awaitsJudgement): such a run, with a task (hadTask), that has no judgement. A worker left ready
+// with no task has nothing to judge.
 export const isLaunchRun = (e) => RUN_ID.test(e?.run_id ?? "") && isLaunchId(e.launch_id) && isObject(e.chose) && isObject(e.observed) && Number.isFinite(Date.parse(e.observed.launched_at));
-export const awaitsJudgement = (e) => !isJudged(e) && isLaunchRun(e) && typeof e.id === "string" && e.id !== "";
+export const awaitsJudgement = (e) => !isJudged(e) && isLaunchRun(e) && hadTask(e);
 export const unjudgedRuns = (entries) => latestRuns(entries).filter(awaitsJudgement);
 // A row's project as a report may show it: a repository's folder name, never a path.
 export const projectLabel = (v) => shaped(v, PROJECT);
@@ -294,6 +302,9 @@ const USAGE = ["given", "live", "metered", "unknown"];
 const word = (v) => (typeof v === "string" && WORD.test(v) && !/:[\\/]|\.\./.test(v) ? v : null);
 export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
 export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
+// A work type the questions name, and where an effort came from, as a launch's row may hold them.
+const knownWorkType = (v) => (typeof v === "string" && Object.hasOwn(questions.work_type.criteria, v) ? v : null);
+const EFFORT_FROM = ["given", "model id"];
 const effortOf = (r) => (r.effort == null || r.effort_from === "config default" ? { effort: null, effort_from: null } : { effort: r.effort, effort_from: r.effort_from });
 // The room each account showed, as a row keeps it: an account's name, a number or null, and how it was read.
 const headroomOf = (pairs) => Object.fromEntries(pairs.flatMap(([n, r]) => {
@@ -331,8 +342,10 @@ export function observedOf(o) {
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered). Null when the row holds
 // no observation, or when its lists were cut at their bound or its notes could not be read: the count is then not known.
 export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? taskRounds(e) + (e.observed.sends?.length ?? 0) : null);
-// The task is the first round, for a launch that had one (its advice's id): a worker left ready was handed none.
-export const taskRounds = (e) => (typeof e?.id === "string" && e.id !== "" ? 1 : 0);
+// The task is the first round, for a launch that had one: its row holds the advice's reading (`advised`), which a
+// launch has exactly when it was given a task. A worker left ready was handed none.
+export const hadTask = (e) => isObject(e?.advised);
+export const taskRounds = (e) => (hadTask(e) ? 1 : 0);
 
 // The row a launch writes: what was advised (null for a launch with no task, which has no advice) and what was chosen,
 // with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
@@ -347,7 +360,7 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
     mode: a?.mode === "dispatch" ? a.mode : null, question_set: shaped(a?.question_set, QUESTION_SET),
     provider: isProvider(provider) ? provider : null, decision_model: word(decision_model),
     brief_sha: shaped(a?.brief_sha, BRIEF_SHA), brief_chars: Number.isSafeInteger(a?.brief_chars) && a.brief_chars >= 0 ? a.brief_chars : null,
-    advised: a ? advisedFrom({ ...a, work_type: typeof a.work_type === "string" && Object.hasOwn(questions.work_type.criteria, a.work_type) ? a.work_type : null }) : null,
+    advised: a ? advisedFrom({ ...a, work_type: knownWorkType(a.work_type) }) : null,
     headroom,
     // An adopted pane's agent kept its own model and effort, which launch cannot know: both null then.
     // The effort is the one launch passed, or the one its model id carries. With neither, what the harness ran at is
@@ -384,20 +397,28 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
   const elapsed = Date.parse(full.ts) - Date.parse(prior.observed?.launched_at);
   // A count of none is not a count of attempts: a worker handed no task has made none, and that is unknown, not 0.
   const seen = rounds === undefined ? roundsOf(prior) : rounds, counted = Number.isSafeInteger(seen) && seen > 0 ? seen : null;
+  // A revision that gives no count keeps one the lead gave before (it is the lead's until the lead changes it), and
+  // the count of a judgement routr has nothing to count for (a whole row recorded with the full form). Otherwise it
+  // counts again, as of now.
+  const was = isObject(prior.outcome) ? prior.outcome : null;
+  const kept = was && was.attempts != null && (was.attempts_from === "given" || !isObject(prior.observed)) ? { attempts: was.attempts, from: was.attempts_from ?? null } : null;
   const c = isObject(prior.chose) ? prior.chose : {};
   // A launch's row is copied through the checks its launch wrote it with, so nothing a hand edit put there (a path, an
   // address) reaches a new line. A whole judgement recorded with the full form keeps its fields as that form stored them.
   const own = isLaunchRun(prior), idText = (v, re) => (own ? shaped(v, re) : scalar(v)), idWord = (v) => (own ? word(v) : scalar(v));
   return {
     ts: full.ts, run_id: prior.run_id, launch_id: prior.launch_id, project: idText(prior.project, PROJECT), id: idText(prior.id, ADVICE_ID), asked_at: own ? isoTime(typeof prior.asked_at === "string" ? prior.asked_at : null) : scalar(prior.asked_at),
-    mode: scalar(prior.mode), question_set: idText(prior.question_set, QUESTION_SET),
+    mode: own ? (prior.mode === "dispatch" ? prior.mode : null) : scalar(prior.mode), question_set: idText(prior.question_set, QUESTION_SET),
     provider: own ? (isProvider(prior.provider) ? prior.provider : null) : scalar(prior.provider), decision_model: idWord(prior.decision_model),
     brief_sha: idText(prior.brief_sha, BRIEF_SHA), brief_chars: Number.isSafeInteger(prior.brief_chars) && prior.brief_chars >= 0 ? prior.brief_chars : null,
-    advised: projectAdvised(prior.advised), headroom: headroomOf(Object.entries(isObject(prior.headroom) ? prior.headroom : {})),
-    chose: { subscription: idText(c.subscription, SUBSCRIPTION), model: idWord(c.model), effort: idWord(c.effort), effort_from: scalar(c.effort_from), level: level ?? asLevel(c.level) ?? asLevel(prior.advised?.level) },
+    advised: own && isObject(prior.advised) ? projectAdvised({ ...prior.advised, work_type: knownWorkType(prior.advised.work_type) }) : projectAdvised(prior.advised),
+    headroom: headroomOf(Object.entries(isObject(prior.headroom) ? prior.headroom : {})),
+    chose: { subscription: idText(c.subscription, SUBSCRIPTION), model: idWord(c.model), effort: idWord(c.effort), effort_from: own ? (EFFORT_FROM.includes(c.effort_from) ? c.effort_from : null) : scalar(c.effort_from),
+      level: level ?? asLevel(c.level) ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
-      seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
-      attempts: full.outcome.attempts ?? counted, attempts_from: full.outcome.attempts != null ? "given" : counted != null ? "counted" : null,
+      seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : was?.seconds ?? null),
+      attempts: full.outcome.attempts ?? kept?.attempts ?? counted,
+      attempts_from: full.outcome.attempts != null ? "given" : kept ? kept.from : counted != null ? "counted" : null,
       note: note === undefined ? prior.outcome?.note ?? null : note ?? null },
     subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
 }

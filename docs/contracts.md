@@ -812,7 +812,8 @@ record work with no launch row.
   successful full-form record with an unmatched `--launch` creates a new row and always warns `launch_not_found`.
   The full form also applies without `--launch`.
   `--task-file` checks against the advice when supplied. A full-form `--run-id` revision keeps the original advice
-  identity, project, worker choice and launch link. For a new full-form run, `--project` supplies the project,
+  identity, project, worker choice and launch link, and is refused, as `--launch` is, in another ledger than the
+  one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
 - Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
   launch row, or to the advised level in the full form), `--report`, repeatable
@@ -820,7 +821,10 @@ record work with no launch row.
   local), `--note`, repeatable `--cause` and `--cause-detail`, `--attempts` (a positive whole number) and
   `--seconds` (a finite nonnegative duration). Omitting the note or subagent evidence on a revision keeps the
   earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`. With `--launch`, a
-  flag given twice or with no value is refused (`--attempts` with nothing after it is not "left out").
+  flag given twice or with no value is refused (`--attempts` with nothing after it is not "left out"), and in both
+  forms a value flag left as the last word (`--subagent`, `--note`, `--cause` and the rest) is refused, never read as
+  empty. A revision that gives no `--attempts` keeps a count the lead gave before (`attempts_from: "given"`) and the
+  count of a judgement routr has nothing to count for; otherwise routr counts again, as of the revision.
 - For a launch row, default `attempts` is one for the task plus one for each send still counted after subtracting
   messages dropped by a headless stop. Record counts from the run folder's notes while the run is open and that
   folder links to this run, also after a stop. It is null, never a guess, when: those notes cannot be read or hold a
@@ -1489,8 +1493,9 @@ takes the place of its earlier judgement.
 An observation line in the run folder holds a time and kind (`sent`, `turn`, `ended` or `dropped`), plus
 any associated turn or end fields or the dropped count `n`. A `dropped` note takes back the latest `n`
 sends already noted, up to the number available, once for the holder that dropped them however many commands
-noted its answer. Each note starts on its own line, whatever the last write left; a line that is not a note is
-skipped and makes the notes damaged. A stop is noted with the time it was asked for, and an end stands only when
+noted its answer, and as of the time that stop was asked for. Each note starts on its own line, whatever the last
+write left; a line that is not a note as routr writes one (a known kind, an ISO time, a whole dropped count above
+0, a known end) is skipped and makes the notes damaged. A stop is noted with the time it was asked for, and an end stands only when
 it is later than every counted send: a message the worker took while a stop's answer was on its way resumed it. The observation lines contain no message or report text.
 The launch records the brief's hash and length. The launch and closing lines contain no brief, task, report
 or screen. The lead's note and subagent sizing evidence stay local.
@@ -1502,12 +1507,15 @@ the closed row's `observed.sends`, and in `attempts` only when the lead revises 
 whole run are the task (none for a launch with no task) plus the length of a closed row's `observed.sends`, unknown
 when the row is `truncated` or `unread`.
 
-A run is closed once and belongs to one launch: the join uses the first closing line that names the run's launch and
-says how and when it ended, for a run that is there before it in the file, and leaves out any other, as it does a
-whole row under a run's id that names another launch. No command writes either.
+A run is closed once and belongs to one launch (or to none, when recorded without one): the join uses the first
+closing line that names the run's launch and says how and when it ended, for a run that is there before it in the
+file, and leaves out any other; it leaves out a whole row under a run's id whose launch is another, or none where
+the run has one; and the launch's own line a second time changes nothing. No command writes any of these. Telemetry,
+`share` and the board's count of recorded runs read only the lines the join used.
 
 `assess` reports each judged run once and prints the count awaiting judgement. A run awaits judgement when it
-has a valid run id and launch id, a parseable launch time in `observed`, a nonempty advice id and no judgement.
+has a valid run id and launch id, its launch's whole row with a parseable launch time in `observed`, a task (the
+row holds the advice's reading, `advised`, which a launch has exactly when it was given a task) and no judgement.
 A worker left ready without a task has nothing to judge. Damaged or hand-made lines without that launch and
 task evidence are excluded. Acceptance, first-pass counts, cause repeats and the tuning workbench's level review
 use judgements. The level review also reports the count awaiting judgement. First pass requires done, check pass,

@@ -7,7 +7,7 @@
 import { resolve } from "node:path";
 import { readFlags } from "./command-line.mjs";
 import { answer, refusal } from "./output.mjs";
-import { firstTime, isJudged, judgedRuns, launchesWithin, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read, unjudgedRuns } from "./ledger.mjs";
+import { firstTime, isJudged, judgedRuns, launchesWithin, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read, unjudgedRuns, ownLines } from "./ledger.mjs";
 import { usageReadings } from "./usage-readings.mjs";
 import { recentLaunches, SHARE_WINDOW_DAYS } from "./shares.mjs";
 import { capacityFailure, capacityView } from "./capacity.mjs";
@@ -34,7 +34,7 @@ function decision(r) {
 // The 7-day counts, before the display limit: launches by launch time, and judged runs by first judgement time.
 function outcomesOf(launches, rows, judged, now) {
   const first = new Map();
-  for (const r of rows ?? []) if (isJudged(r) && r.run_id && !first.has(r.run_id)) first.set(r.run_id, ms(r.ts));
+  for (const r of ownLines(rows ?? [])) if (isJudged(r) && r.run_id && !first.has(r.run_id)) first.set(r.run_id, ms(r.ts));
   const runs = rows ? judged.filter((r) => { const t = first.get(r.run_id) ?? ms(r.ts); return t != null && now - t < WINDOW_MS; }) : null;
   return {
     launches: launches?.length ?? null,

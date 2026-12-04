@@ -30,6 +30,10 @@ export function note(dir, kind, { at = Date.now(), by, outside, turn, end, n, of
   } catch { return false; }
 }
 
+// A note as `note` writes one: a known kind, an ISO time, and for a dropped count a whole number above 0. Anything else
+// on a line is not a note.
+const isNote = (v) => v !== null && typeof v === "object" && KINDS.includes(v.kind) && typeof v.at === "string" && Number.isFinite(Date.parse(v.at))
+  && (v.kind !== "dropped" || (Number.isSafeInteger(v.n) && v.n > 0)) && (v.kind !== "ended" || NOTED_ENDS.includes(v.end));
 // The notes of a run folder as the row's `sends` and `turns`, oldest first, and `ended` (`{ at, end }`: the first end
 // noted that no later message follows, or null); null when the file is there and cannot be read. A turn noted twice under one number (two waits that
 // both saw it) counts once, at its earlier time.
@@ -38,7 +42,7 @@ export function observedIn(dir) {
   try { text = readFileSync(join(dir, OBSERVED_FILE), "utf8"); } catch (e) { return e?.code === "ENOENT" ? { sends: [], turns: [], ended: null } : null; }
   // A line that is not a note (cut short, or damaged) was something routr saw and can no longer read: said, as `damaged`.
   let damaged = false;
-  const lines = text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); if (v && KINDS.includes(v.kind) && Number.isFinite(Date.parse(v.at))) return [v]; } catch {} damaged = true; return []; })
+  const lines = text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); if (isNote(v)) return [v]; } catch {} damaged = true; return []; })
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const numbered = new Set(), turns = [];
   for (const l of lines.filter((x) => x.kind === "turn")) {

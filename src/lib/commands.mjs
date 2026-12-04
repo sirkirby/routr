@@ -165,6 +165,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     const launch_id = o.launch ?? null;
     if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
     if (o.repeated_flag) throw new Error(`${o.repeated_flag} was given more than once`);
+    if (o.dangling_flag) throw new Error(`${o.dangling_flag} requires a value`);
     for (const flag of ["project", "level", "seconds", "attempts", "report"]) if (o[flag] === "") throw new Error(`--${flag} requires a value`);
     if (launch_id && o.ledger != null && (!o.ledger.trim() || o.ledger.startsWith("--"))) throw new Error("--ledger requires a path");
     const rows = launch_id != null || o.run_id != null ? read(ledger) : [];
@@ -204,6 +205,11 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     const subagents = o.report != null || subagentFlags.length
       ? [...(o.report != null ? parseReportSubagents(readFileSync(o.report, "utf8")) : []), ...subagentFlags] : undefined;
     const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
+    // The same guard for a revision by run id: its row's launch may live in another ledger than the one named here.
+    if (!launch_id && isLaunchId(before?.launch_id)) {
+      const known = ledgerOfLaunch(before.launch_id), theirs = known ? resolve(known.ledger ?? LEDGER_PATH()) : null;
+      if (theirs && theirs !== resolve(ledger)) return refusal("nothing recorded", `launch ${before.launch_id} wrote its row to ${theirs}, not ${resolve(ledger)}: record it there with --ledger ${theirs}`, warnings);
+    }
     const project = o.project ?? before?.project;
     // Always said: without the launch's row this is a new row of its own, which a lead that named the wrong ledger must see.
     if (launch_id && !run) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in ${ledger}: this is recorded as a new row from the inputs given${project == null ? ", and its project is the folder record ran in" : ""}`)];

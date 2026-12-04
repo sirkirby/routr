@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, read, roundsOf, unjudgedRuns } from "../src/lib/ledger.mjs";
+import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, ownLines, read, roundsOf, runOfLaunch, toEntry, unjudgedRuns } from "../src/lib/ledger.mjs";
 import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../src/lib/observed.mjs";
 import { headless } from "../src/lib/backend-headless.mjs";
 import { recordStore } from "../src/lib/worker-record.mjs";
@@ -178,4 +178,80 @@ test("record refuses a flag given twice or with no value, and does not compare a
   expect(said.ok).toBe(true);
   expect(said.warnings.map(warningCode)).toContain("attempts_unknown");
   expect(recordCommand({ launch: ready.launch_id, ledger, verdict: "blocked", check: "none", attempts: "1" }, [], cfg()).warnings.map(warningCode)).not.toContain("attempts_unknown");
+});
+
+test("a run's lines are its own: a row under its id that is another launch's, or the launch's line repeated, changes nothing anywhere", () => {
+  const start = launchEntry(advice, fields()), judged = { ...judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], rounds: 1 }), ts: "2026-12-04T10:20:00.000Z" };
+  const closed = closeEntry(start, { sends: [T0 + 60000], end: "cleaned_up", ended_at: T0 + 120000 });
+  // A judgement under this run's id with no launch, then a whole row of another launch under it: neither is this run's.
+  const noLaunch = { ...judged, launch_id: null, ts: "2026-11-01T00:00:00.000Z", outcome: { verdict: "blocked", check: "none", attempts: 9 }, chose: { ...judged.chose, subscription: "claude" } };
+  const other = { ...launchEntry(advice, fields({ subscription: "claude" })), run_id: start.run_id };
+  const all = [start, noLaunch, judged, closed, other, start]; // and the launch's own line a second time
+  const [run] = latestRuns(all);
+  expect(run).toMatchObject({ launch_id: start.launch_id, chose: { subscription: "codex" }, outcome: { verdict: "done", attempts: 1 }, observed: { end: "cleaned_up", sends: [expect.any(String)] } });
+  expect(latestRuns(all)).toHaveLength(1);
+  expect(ownLines(all)).toEqual([start, judged, closed, start]);
+  // What is sent is the judgement the join uses, never the foreign one.
+  const sent = telemetryRows(all, "install");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ chose: { subscription: "codex" }, outcome: { verdict: "done", attempts: 1 } });
+  expect(runOfLaunch(all, start.launch_id).run_id).toBe(start.run_id);
+});
+
+test("a judgement of a launch's row holds only checked fields, and a launch with a task is one whatever its advice's id looks like", () => {
+  const edited = { ...launchEntry(advice, fields()), mode: "/private/fixture/mode" };
+  edited.chose = { ...edited.chose, effort_from: "/private/fixture/from" };
+  edited.advised = { ...edited.advised, work_type: "/private/fixture/work" };
+  const j = judgeEntry(edited, { verdict: "done", check: "pass" });
+  expect([j.mode, j.chose.effort_from, j.advised.work_type]).toEqual([null, null, null]);
+  expect(JSON.stringify(j)).not.toContain("private");
+  // An advice file whose id is not the shape routr gives keeps no id in the row, and is still a launch with a task.
+  const odd = launchEntry({ ...advice, id: "advice-12345" }, fields());
+  expect(odd.id).toBe(null);
+  expect(roundsOf(odd)).toBe(1);
+  expect(judgeEntry(odd, { verdict: "done", check: "pass" }).outcome).toMatchObject({ attempts: 1, attempts_from: "counted" });
+  expect(unjudgedRuns([odd]).map((e) => e.run_id)).toEqual([odd.run_id]);
+});
+
+test("a revision that gives no count keeps the lead's own, and the count of a judgement routr cannot count for", () => {
+  const start = launchEntry(advice, fields());
+  const given = judgeEntry(start, { verdict: "partial", check: "fail", attempts: 3, seconds: 600, rounds: 1 });
+  const revised = judgeEntry(latestRuns([start, given])[0], { verdict: "done", check: "pass", rounds: 2 });
+  expect(revised.outcome).toMatchObject({ verdict: "done", attempts: 3, attempts_from: "given" });
+  // routr's own count is counted again at each judgement.
+  const counted = judgeEntry(start, { verdict: "partial", check: "fail", rounds: 1 });
+  expect(judgeEntry(latestRuns([start, counted])[0], { verdict: "done", check: "pass", rounds: 2 }).outcome).toMatchObject({ attempts: 2, attempts_from: "counted" });
+  // A whole judgement recorded with the full form (nothing observed): revised by its launch, it keeps its numbers.
+  const full = toEntry({ ...advice }, { subscription: "codex", model: "m", effort: "low", verdict: "partial", check: "fail", attempts: 4, seconds: 90, launch_id: randomUUID(), project: "acme" });
+  expect(judgeEntry(full, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ verdict: "done", attempts: 4, seconds: 90 });
+});
+
+test("a note that is not one makes the notes damaged, whatever kind it claims; a stop's dropped messages are taken back as of when it was asked", () => {
+  const dir = scratch("odd-notes");
+  note(dir, "sent", { at: T0 + 1000 });
+  writeFileSync(join(dir, OBSERVED_FILE), readFileSync(join(dir, OBSERVED_FILE), "utf8") + JSON.stringify({ at: "2026-12-04T10:01:02.000Z", kind: "dropped", n: "1" }) + "\n" + JSON.stringify({ at: 0, kind: "sent" }) + "\n" + JSON.stringify({ at: "2026-12-04T10:01:03.000Z", kind: "ended", end: "exploded" }) + "\n");
+  expect(observedIn(dir)).toMatchObject({ damaged: true, sends: ["2026-12-04T10:01:01.000Z"], ended: null });
+  // Queued at :01, a stop asked at :02, a later holder takes a resume at :03, the old holder's answer arrives at :04.
+  const late = scratch("late-drop");
+  note(late, "sent", { at: T0 + 1000 }); note(late, "sent", { at: T0 + 3000 }); note(late, "dropped", { at: T0 + 2000, n: 1, of: 1 }); note(late, "ended", { at: T0 + 2000, end: "stopped" });
+  expect(observedIn(late)).toMatchObject({ sends: ["2026-12-04T10:01:03.000Z"], ended: null });
+});
+
+test("record refuses a value flag left with no value at the end, and a revision by run id in another ledger than the launch's", () => {
+  const home = scratch("record-dangling"), ledger = join(home, "ledger.jsonl"), f = fields();
+  appendRow(launchEntry(advice, f), ledger);
+  for (const flag of ["--subagent", "--note", "--cause"]) expect(recordCommand({ launch: f.launch_id, ledger, verdict: "done", check: "pass", dangling_flag: flag }, [], cfg())).toMatchObject({ ok: false, error: `${flag} requires a value` });
+  expect(read(ledger)).toHaveLength(1);
+  const live = recordStore().runDir(`byid-${process.pid}`), g = fields({ name: `byid-${process.pid}` }), trial = join(home, "trial.jsonl"), copy = join(home, "copy.jsonl");
+  mkdirSync(live, { recursive: true, mode: 0o700 });
+  try {
+    const opened = openRun(advice, g, { ledger: trial, dir: live });
+    const adviceFile = join(home, "advice.json"); writeFileSync(adviceFile, JSON.stringify(advice));
+    const first = recordCommand({ launch: g.launch_id, ledger: trial, verdict: "partial", check: "fail" }, [], cfg());
+    expect(first).toMatchObject({ ok: true, run_id: opened.run_id });
+    writeFileSync(copy, readFileSync(trial, "utf8"));
+    const byId = recordCommand({ run_id: opened.run_id, ledger: copy, advice: adviceFile, subscription: "codex", model: "worker-model", effort: "medium", level: "standard", verdict: "done", check: "pass", project: "acme" }, [], cfg());
+    expect(byId).toMatchObject({ ok: false, error: `launch ${g.launch_id} wrote its row to ${trial}, not ${copy}: record it there with --ledger ${trial}` });
+    expect(read(copy)).toHaveLength(read(trial).length);
+  } finally { rmSync(live, { recursive: true, force: true }); }
 });
