@@ -700,9 +700,10 @@ folder question, `needs_input`, `no_task` and the `--pane` launch that finished 
 
 ## Run observations across backends (2026-12-04, macOS)
 
-The code of pull request 213 was run with small Claude Code workers (2.1.336, `haiku`, low effort) and small file
-tasks, each case once, with a ledger of the check's own (`launch --ledger`). The Herdr app's version was not
-recorded.
+The code of pull request 213 was run with small Claude Code workers (2.1.336 and, after it updated itself during
+the day, 2.1.337; `haiku`, low effort; hc 0.1.23) and small file
+tasks, each case once on the code as merged, with a ledger of the check's own (`launch --ledger`). The Herdr app's
+own version was not recorded.
 
 | Backend | Method and result |
 |---|---|
