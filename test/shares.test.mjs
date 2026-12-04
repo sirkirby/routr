@@ -1,15 +1,13 @@
-// The launch share between metered accounts: the pure view, its place in the ranking, and the launch history it reads.
+// The launch share between metered accounts: the pure view, its place in the ranking, and the ledger it reads.
 import { expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { recentLaunches, shareView } from "../src/lib/shares.mjs";
-import { LAUNCH_HISTORY_DIR as LAUNCH_COUNTS_DIR, recordLaunch } from "../src/lib/launch-history.mjs";
-// One launch of `subscription`, as launch records it (launch-history.test.mjs covers the decision fields).
-const countLaunch = (subscription, opts) => recordLaunch(randomUUID(), { subscription }, opts);
+import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/lib/ledger.mjs";
+const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
 import { rankSubscriptions } from "../src/lib/pick.mjs";
 import { loadConfig } from "../src/lib/config.mjs";
-import { UNINSTALL_LOCK } from "../src/lib/state-files.mjs";
 import { cfg, live, metered, scratch } from "./helpers.mjs";
 
 const DAY = 86400000, NOW = 1_800_000_000_000;
@@ -78,7 +76,7 @@ test("a share shows only among two or more normal metered accounts, with at leas
   // History that cannot be read is not zero launches: no share, and the note says why.
   const unreadable = rankSubscriptions("strong", [metered("claude"), metered("codex")], subs(), { counts: {}, unreadable: true });
   none(unreadable);
-  expect(unreadable.note).toContain("Your share is not shown: routr's launch history could not be read.");
+  expect(unreadable.note).toContain("Your share is not shown: routr's ledger could not be read.");
 });
 
 test("an exact tie goes to the larger weight, never to floating-point noise", () => {
@@ -102,68 +100,42 @@ test("the pure view needs a ranked list and never reads a file", () => {
   expect(shareView(ranked, { counts: {} }, { a: { share: 1 }, b: { share: 3 } })).toMatchObject({ due: "b", order: ["b", "a"] });
 });
 
-test("each launch keeps one file; recentLaunches counts the last 7 days", () => {
-  const home = scratch("share-home");
-  mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  expect(recentLaunches({ home, now: NOW })).toEqual({ counts: {} });
-  // A read writes nothing: no folder appears.
-  expect(existsSync(LAUNCH_COUNTS_DIR(home))).toBe(false);
-  expect(countLaunch("claude", { home, now: NOW - 8 * DAY })).toBe(true);
-  expect(countLaunch("claude", { home, now: NOW - 6 * DAY })).toBe(true);
-  expect(countLaunch("codex", { home, now: NOW - 1000 })).toBe(true);
-  expect(countLaunch("codex", { home, now: NOW })).toBe(true);
-  expect(recentLaunches({ home, now: NOW })).toEqual({ counts: { claude: 1, codex: 2 } });
-  // The write swept the launch older than the window; the others stay. A launch given only its account has no decision.
-  const files = readdirSync(LAUNCH_COUNTS_DIR(home));
-  expect(files.length).toBe(3);
-  for (const f of files) expect(Object.entries(JSON.parse(readFileSync(join(LAUNCH_COUNTS_DIR(home), f), "utf8"))).filter(([, v]) => v !== null).map(([k]) => k).sort()).toEqual(["at", "subscription"]);
-  // Files that are not ours, half written, or from the future do not count, and are not removed.
-  const dir = LAUNCH_COUNTS_DIR(home);
-  writeFileSync(join(dir, "notes.json"), JSON.stringify({ subscription: "claude", at: new Date(NOW).toISOString() }));
-  writeFileSync(join(dir, "11111111-1111-4111-8111-111111111111.json"), "{\"subscription\":\"cla");
-  writeFileSync(join(dir, "22222222-2222-4222-8222-222222222222.json"), JSON.stringify({ subscription: "claude", at: new Date(NOW + 2 * DAY).toISOString() }));
-  writeFileSync(join(dir, "33333333-3333-4333-8333-333333333333.json.tmp.123"), "{}");
-  expect(recentLaunches({ home, now: NOW })).toEqual({ counts: { claude: 1, codex: 2 } });
-  countLaunch("codex", { home, now: NOW });
-  expect(readdirSync(dir)).toContain("notes.json");
-  expect(readdirSync(dir)).toContain("22222222-2222-4222-8222-222222222222.json");
+test("the seven-day share matches the same launches in the old history, including an unjudged launch", () => {
+  const home = scratch("share-home"), ledger = join(home, "ledger.jsonl");
+  const records = [
+    { subscription: "claude", at: NOW - 8 * DAY },
+    { subscription: "claude", at: NOW - 6 * DAY },
+    { subscription: "codex", at: NOW - 1000 },
+    { subscription: "codex", at: NOW },
+  ];
+  const folder = join(home, ".local/state/routr/launch-counts");
+  mkdirSync(folder, { recursive: true });
+  const launches = records.map((r) => {
+    const launch_id = randomUUID();
+    writeFileSync(join(folder, launch_id + ".json"), JSON.stringify({ ...r, at: new Date(r.at).toISOString() }));
+    return launchEntry(null, { ...r, launch_id });
+  });
+  // The old reader counted every subscription inside the window. The actual old files are ignored now.
+  const oldCounts = {};
+  for (const r of records) if (r.at >= NOW - 7 * DAY) oldCounts[r.subscription] = (oldCounts[r.subscription] ?? 0) + 1;
+  expect(recentLaunches({ home, ledger, now: NOW })).toEqual({ counts: {} });
+  expect(existsSync(ledger)).toBe(false);
+  const judged = judgeEntry(launches[2], { verdict: "done", check: "pass" });
+  const closed = closeEntry(judged, { end: "stopped", ended_at: NOW });
+  const oldRecord = toEntry({ id: "abcd1234" }, { subscription: "claude", verdict: "done", check: "pass" });
+  for (const r of [...launches, judged, closed, oldRecord]) expect(appendRow(r, ledger)).toBe(true);
+  const after = recentLaunches({ home, ledger, now: NOW });
+  expect(after.counts).toEqual({ claude: 1, codex: 2 });
+  const config = subs(), ranked = rank(config, oldCounts).ranked;
+  expect(shareView(ranked, after, config.subscriptions)).toEqual(shareView(ranked, { counts: oldCounts }, config.subscriptions));
 });
 
-test("a launch writes nothing while routr is being uninstalled, and never throws", () => {
-  const home = scratch("share-uninstall");
-  mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  writeFileSync(UNINSTALL_LOCK(home), "");
-  expect(countLaunch("claude", { home, now: NOW })).toBe(false);
-  expect(existsSync(LAUNCH_COUNTS_DIR(home))).toBe(false);
-  expect(countLaunch("../claude", { home: scratch("share-bad") })).toBe(false);
-  // A file where the folder should be: the count fails quietly, and the history reads as unreadable.
-  const blocked = scratch("share-blocked");
-  mkdirSync(join(blocked, ".local/state/routr"), { recursive: true });
-  writeFileSync(LAUNCH_COUNTS_DIR(blocked), "");
-  expect(countLaunch("claude", { home: blocked, now: NOW })).toBe(false);
-  expect(recentLaunches({ home: blocked, now: NOW })).toEqual({ counts: {}, unreadable: true });
-});
-
-test("a linked history folder is never written through or swept, and reads as unreadable", () => {
-  const home = scratch("share-link"), outside = scratch("share-outside");
-  mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  const old = join(outside, "44444444-4444-4444-8444-444444444444.json");
-  writeFileSync(old, JSON.stringify({ subscription: "claude", at: new Date(NOW - 30 * DAY).toISOString() }));
-  try { symlinkSync(outside, LAUNCH_COUNTS_DIR(home), "dir"); } catch { return; } // Windows without the right to make links
-  expect(countLaunch("claude", { home, now: NOW })).toBe(false);
-  expect(readdirSync(outside)).toEqual(["44444444-4444-4444-8444-444444444444.json"]);
-  expect(recentLaunches({ home, now: NOW })).toEqual({ counts: {}, unreadable: true });
-});
-
-test("a linked state folder gets no history folder made in it, and its history reads as unreadable", () => {
-  const home = scratch("share-state-link"), outside = scratch("share-state-outside");
-  mkdirSync(join(home, ".local/state"), { recursive: true });
-  try { symlinkSync(outside, join(home, ".local/state/routr"), "dir"); } catch { return; }
-  expect(countLaunch("claude", { home, now: NOW })).toBe(false);
-  expect(readdirSync(outside)).toEqual([]);
-  mkdirSync(join(outside, "launch-counts"));
-  writeFileSync(join(outside, "launch-counts/55555555-5555-4555-8555-555555555555.json"), JSON.stringify({ subscription: "claude", at: new Date(NOW).toISOString() }));
-  expect(recentLaunches({ home, now: NOW })).toEqual({ counts: {}, unreadable: true });
+test("an unreadable ledger yields no share, including when a parent is a file", () => {
+  const home = scratch("share-blocked"), blocked = join(home, "blocked"), directory = join(home, "directory");
+  writeFileSync(blocked, "");
+  mkdirSync(directory);
+  for (const ledger of [directory, join(blocked, "ledger.jsonl")])
+    expect(recentLaunches({ ledger, now: NOW })).toEqual({ counts: {}, unreadable: true });
 });
 
 test("accounts at or above their targets keep the larger weight first", () => {
@@ -174,14 +146,11 @@ test("accounts at or above their targets keep the larger weight first", () => {
   expect(v.order).toEqual(["kiro", "claude", "codex"]);
 });
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a record that is there but cannot be read makes the whole history unreadable, not a smaller count", () => {
-  const home = scratch("share-perm");
-  mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  countLaunch("claude", { home, now: NOW }); countLaunch("codex", { home, now: NOW });
-  const claude = readdirSync(LAUNCH_COUNTS_DIR(home)).find((f) => readFileSync(join(LAUNCH_COUNTS_DIR(home), f), "utf8").includes("claude"));
-  chmodSync(join(LAUNCH_COUNTS_DIR(home), claude), 0o000);
-  try { expect(recentLaunches({ home, now: NOW })).toEqual({ counts: {}, unreadable: true }); }
-  finally { chmodSync(join(LAUNCH_COUNTS_DIR(home), claude), 0o600); }
+test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a ledger without read permission makes the launch share unknown", () => {
+  const ledger = join(scratch("share-perm"), "ledger.jsonl");
+  writeFileSync(ledger, "", { mode: 0o000 });
+  try { expect(recentLaunches({ ledger, now: NOW })).toEqual({ counts: {}, unreadable: true }); }
+  finally { chmodSync(ledger, 0o600); }
 });
 
 test("config: share is a whole number from 1 to 99; anything else is reported and left out", () => {
@@ -233,7 +202,7 @@ test("a cap at its limit or reserve leaves the ratio; one remaining sharer stays
   expect(r.ranked.find((x) => x.subscription === "claude").share).toBeUndefined();
 });
 
-test("routr usage keeps the ratio through metered/limited readings and recorded launch history", async () => {
+test("routr usage keeps the ratio through metered/limited readings and ledger launches", async () => {
   const { usageCommand } = await import("./contract.mjs");
   const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = scratch("limited-share-usage");

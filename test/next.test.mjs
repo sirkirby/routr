@@ -1,7 +1,7 @@
 // The receiving runtime, through real shells, is the oracle: never a splitter that repeats our renderer.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { commandLine, doNext, runNext, templateCommand } from "../src/lib/next.mjs";
+import { commandLine, doNext, runNext, recordNext, templateCommand } from "../src/lib/next.mjs";
 
 // "--" must not come first: bun drops a leading "--" from a script's arguments even without a shell.
 const words = ["plain", "Letters09_./:=@+-,", "two words", " leading", "trailing ", " ", "C:\\work\\task.md", "C:\\two words\\task.md", "@account", "a,b", "--level=standard", "-Dmaven.test.skip=true", "-a.b", "-foo:bar", "--", "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\task.md", "path/with~tilde"];
@@ -22,6 +22,13 @@ test("next separates runnable argv, stdout destination, and instructions", () =>
 });
 
 const receiver = join(import.meta.dir, "fixtures", "argv.mjs");
+
+test("the launch's record template carries a selected ledger and falls back to the full inputs without a launch id", () => {
+  const launchId = "aaaa1111-0000-4000-8000-000000000000", ledger = join(import.meta.dir, "ledger fixture.jsonl");
+  const o = { advice: "advice.json", "task-file": "task.md", subscription: "claude", model: "m", effort: "low" };
+  expect(recordNext({ ...o, ledger }, { launchId }).template).toBe(`routr record --launch ${launchId} --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none> --ledger "${ledger}"`);
+  expect(recordNext(o, { undelivered: true }).template).toBe("routr record --advice advice.json --task-file task.md --subscription claude --model m --effort low --level <level> --verdict blocked --check none --cause launch");
+});
 const line = () => commandLine(["bun", receiver, ...words]);
 for (const [shell, flags, enabled] of [
   ["bash", ["-c"], process.platform !== "win32"],

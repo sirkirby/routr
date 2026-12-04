@@ -13,7 +13,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH } from "./config.mjs";
 import { accountName, HARNESSES } from "./harnesses.mjs";
-import { decisionOf, LEDGER_PATH, read } from "./ledger.mjs";
+import { decisionOf, isJudged, judgedRuns, LEDGER_PATH, read } from "./ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "./providers.mjs";
 import { FACTS, questions } from "./questions.mjs";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "./state-files.mjs";
@@ -74,7 +74,7 @@ export const hoursAgo = (iso, nowMs = Date.now()) => { const t = Date.parse(iso 
 export function pendingCount(ledger = LEDGER_PATH()) {
   const mark = state(ledger).sent_through;
   if (!mark) return 0; // not turned on yet: turning it on starts from that moment
-  return read(ledger).filter((e) => isRow(e) && String(e.ts ?? "") > mark).length;
+  return telemetryEntries(read(ledger)).filter((e) => String(e.ts ?? "") > mark).length;
 }
 
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
@@ -109,24 +109,37 @@ export { EFFORTS } from "./shaped.mjs";
 const num = (v) => (Number.isFinite(v) ? v : null);
 
 // Pure: ledger entries → the rows sent, field by field. A line that is not a ledger row is skipped, never sent.
-const isRow = (e) => e && typeof e === "object" && e.advised && e.chose && e.outcome;
-export function telemetryRows(entries, install) {
-  return entries.filter(isRow).map((e) => {
-    const a = e.advised;
-    return {
-      row_key: createHash("sha256").update(`${install}|${e.ts}|${e.id}`).digest("hex").slice(0, 32),
-      v: 3, day: /^\d{4}-\d{2}-\d{2}/.test(String(e.ts)) ? String(e.ts).slice(0, 10) : null,
-      mode: pick(e.mode, ["subagent", "dispatch"]), question_set: questionSet(e.question_set),
-      provider: pick(decisionOf(e).provider, PROVIDER_NAMES), decision_model: decisionModel(decisionOf(e).decision_model), brief_chars: num(e.brief_chars),
-      advised: { level: pick(a.level, LEVELS3), sure: !!a.sure, between: Array.isArray(a.between) ? a.between.map((l) => pick(l, LEVELS3)) : null,
-        work_type: pick(a.work_type, WORK_TYPES), high_risk: !!a.high_risk, fallback: !!a.fallback,
-        facts: Object.fromEntries(Object.entries(a.facts ?? {}).filter(([k, p]) => k in FACTS && Number.isFinite(p))) },
-      chose: { subscription: pick(accountName(e.chose.subscription)?.harness ?? e.chose.subscription, SUBSCRIPTIONS), model: model(e.chose.model), effort: pick(e.chose.effort, EFFORTS), level: pick(e.chose.level, LEVELS3) },
-      outcome: { verdict: pick(e.outcome.verdict, VERDICTS), check: pick(e.outcome.check, CHECK_RESULTS),
-        attempts: num(e.outcome.attempts) ?? 1, seconds: num(e.outcome.seconds) },
-      subagents: (e.subagents ?? []).slice(0, 20).map((x) => ({ advised: pick(x?.advised, LEVELS3), model: model(x?.model) })),
-    };
+function telemetryEntries(entries) {
+  // Older versions already shared each recorded line, including revisions. Keep their keys and order. For runs
+  // opened by launch only the joined judgement is shareable, dated by record even when a finish came later.
+  const launched = new Set(entries.filter((e) => e?.observed?.launched_at && typeof e.run_id === "string").map((e) => e.run_id));
+  const observed = (e) => launched.has(e?.run_id);
+  const runs = new Map(judgedRuns(entries.filter(observed)).map((e) => [e.run_id, e]));
+  return entries.flatMap((e) => {
+    if (!observed(e)) return e?.advised && e.chose && isJudged(e) ? [e] : [];
+    const run = runs.get(e.run_id);
+    runs.delete(e.run_id);
+    return run?.advised && run.chose ? [run] : [];
   });
+}
+
+export function telemetryRows(entries, install) { return telemetryEntries(entries).map((e) => telemetryRow(e, install)); }
+
+function telemetryRow(e, install) {
+  const a = e.advised;
+  return {
+    row_key: createHash("sha256").update(`${install}|${e.ts}|${e.id}`).digest("hex").slice(0, 32),
+    v: 3, day: /^\d{4}-\d{2}-\d{2}/.test(String(e.ts)) ? String(e.ts).slice(0, 10) : null,
+    mode: pick(e.mode, ["subagent", "dispatch"]), question_set: questionSet(e.question_set),
+    provider: pick(decisionOf(e).provider, PROVIDER_NAMES), decision_model: decisionModel(decisionOf(e).decision_model), brief_chars: num(e.brief_chars),
+    advised: { level: pick(a.level, LEVELS3), sure: !!a.sure, between: Array.isArray(a.between) ? a.between.map((l) => pick(l, LEVELS3)) : null,
+      work_type: pick(a.work_type, WORK_TYPES), high_risk: !!a.high_risk, fallback: !!a.fallback,
+      facts: Object.fromEntries(Object.entries(a.facts ?? {}).filter(([k, p]) => k in FACTS && Number.isFinite(p))) },
+    chose: { subscription: pick(accountName(e.chose.subscription)?.harness ?? e.chose.subscription, SUBSCRIPTIONS), model: model(e.chose.model), effort: pick(e.chose.effort, EFFORTS), level: pick(e.chose.level, LEVELS3) },
+    outcome: { verdict: pick(e.outcome.verdict, VERDICTS), check: pick(e.outcome.check, CHECK_RESULTS),
+      attempts: num(e.outcome.attempts) ?? 1, seconds: num(e.outcome.seconds) },
+    subagents: (e.subagents ?? []).slice(0, 20).map((x) => ({ advised: pick(x?.advised, LEVELS3), model: model(x?.model) })),
+  };
 }
 
 // Sends the rows written since the last successful send; the caller checks telemetryStatus first. `telemetry on` sets
@@ -139,8 +152,8 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
   if (!s.started && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
   const from = all ? "" : s.sent_through ?? "";
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
-  const fresh = read(ledger).filter((e) => isRow(e) && String(e.ts ?? "") > from).sort((x, y) => String(x.ts).localeCompare(String(y.ts)));
-  const rows = telemetryRows(fresh, install).map((r, i) => ({ r, ts: String(fresh[i].ts) }));
+  const fresh = telemetryEntries(read(ledger)).filter((e) => String(e.ts ?? "") > from).sort((x, y) => String(x.ts).localeCompare(String(y.ts)));
+  const rows = fresh.map((e) => ({ r: telemetryRow(e, install), ts: String(e.ts) }));
   if (!rows.length) return { ok: true, sent: 0 };
   let sent = 0, refused = 0;
   for (let i = 0; i < rows.length; ) {

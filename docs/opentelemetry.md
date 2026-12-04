@@ -548,8 +548,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `terminal_status_unknown` | The harness reports no status to herdr-core. |
 | `process_unseen` | Saved process id cannot prove the harness state. |
 | `cleanup_unseen` | Cleanup sees git state only. |
-| `launch_history_unreadable` | Launch history could not be read. |
-| `launch_not_found` | Launch is not in the launch history. |
+| `launch_not_found` | Launch has no row in the selected ledger. |
 | `headroom_unused` | Given headroom was not used. |
 | `cleanup_terminals_only` | Cleanup sees git state and core terminals. |
 | `other_worktrees` | Repository has other worktrees. |

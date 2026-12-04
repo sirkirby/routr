@@ -155,7 +155,7 @@ export function detailLines(d, { width, g, c, now }) {
 
 function footerLines(b, { width, g, c, wide }) {
   const n = b.outcomes ?? {}, v = (x) => (Number.isFinite(x) ? String(x) : "?");
-  const items = [`${v(n.launches)} launched`, `${v(n.recorded)} recorded`, `${v(n.done_first_time)} done first time`, `${v(n.level_changed)} level changed`, `${v(n.check_failed)} check failed`];
+  const items = [`${v(n.launches)} launched`, `${v(n.recorded)} recorded`, `${v(n.unjudged)} awaiting judgement`, `${v(n.done_first_time)} done first time`, `${v(n.level_changed)} level changed`, `${v(n.check_failed)} check failed`];
   const lead = wide ? "7 days: " : "7 days  ";
   // Whole items to a line: a count is never split from its words.
   const lines = [];

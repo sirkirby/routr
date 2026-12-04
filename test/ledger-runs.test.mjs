@@ -35,12 +35,17 @@ test("a launch with no task has a row with no advice, and an adopted agent's mod
 test("a run is its lines joined: a finish after a judgement keeps the judgement, and a judgement after a finish keeps how it ended", () => {
   const start = launched();
   const closed = closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z", by: "seen" }, { at: "2026-12-04T10:30:00Z", by: "holder" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" });
-  const judged = judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok" });
-  for (const order of [[start, closed, judged], [start, judged, closed]]) {
+  const judged = { ...judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"] }), ts: "2026-12-04T10:32:00.000Z" };
+  const finishedAfterJudgement = { ...closeEntry(judged, closed.observed), ts: "2026-12-04T10:41:00.000Z" };
+  expect(finishedAfterJudgement.outcome).toBeNull();
+  expect(finishedAfterJudgement.subagents).toBeUndefined();
+  for (const order of [[start, closed, judged], [start, judged, finishedAfterJudgement]]) {
     const [run] = latestRuns(order);
     expect(run.outcome).toMatchObject({ verdict: "done", check: "pass", note: "ok" });
     expect(run.observed).toMatchObject({ end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] });
     expect(run.chose.level).toBe("strong");
+    expect(run.ts).toBe(judged.ts);
+    expect(run.subagents).toEqual(judged.subagents);
     expect(latestRuns(order)).toHaveLength(1);
   }
   expect(roundsOf(closed)).toBe(2);
@@ -68,6 +73,8 @@ test("the judgement takes routr's count where the lead gives none, and the lead'
   expect(j).toMatchObject({ run_id: closed.run_id, launch_id: LAUNCH, project: "routr", id: "ab12cd34" });
   expect(judgeEntry(closed, { verdict: "done", check: "pass", attempts: 1, seconds: 60 }).outcome).toMatchObject({ attempts: 1, seconds: 60 });
   expect(() => judgeEntry(closed, { verdict: "done", check: "pass", causes: ["nonsense"] })).toThrow();
+  const ahead = launched({ at: Date.now() + 60000 });
+  expect(judgeEntry(ahead, { verdict: "done", check: "pass" }).outcome.seconds).toBeNull();
   // A revision of the judgement keeps the note it had unless a new one is given.
   expect(judgeEntry(j, { verdict: "done", check: "pass" }).outcome.note).toBe(null);
   expect(judgeEntry({ ...j, outcome: { ...j.outcome, note: "first" } }, { verdict: "done", check: "pass" }).outcome.note).toBe("first");
