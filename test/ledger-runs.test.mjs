@@ -198,10 +198,35 @@ test("a judgement recorded before cleanup counts the rounds noted so far; a fini
   writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: OTHER, run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201" }));
   expect(roundsSoFar(opened, { dirOf })).toBe(1);
   const closed = closeEntry(opened, { sends: [T0 + 1000], end: "cleaned_up", ended_at: T0 + 5000 });
-  expect(roundsSoFar(closed, { dirOf: () => { throw new Error("a finished run's folder is not looked for"); } })).toBe(2);
-  // Notes that are there and cannot be read: not known.
+  expect(roundsSoFar(closed, { dirOf })).toBe(2);
+  expect(roundsSoFar(closed, { dirOf: () => join(home, "gone") })).toBe(2);
+  // A row whose lists were cut at their bound does not know its count.
+  expect(roundsSoFar(closeEntry(opened, { sends: Array.from({ length: 201 }, (_, i) => T0 + i) }), { dirOf })).toBe(null);
+  // While the folder is this run's, its notes are the count, also for a row a stop has closed: the worker can be resumed.
   writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: LAUNCH, run_id: opened.run_id }));
+  expect(roundsSoFar(closeEntry(opened, { end: "stopped", ended_at: T0 + 500 }), { dirOf })).toBe(3);
+  // Notes that are there and cannot be read: not known.
   rmSync(join(dir, OBSERVED_FILE)); mkdirSync(join(dir, OBSERVED_FILE));
   expect(roundsSoFar(opened, { dirOf })).toBe(null);
   expect(roundsSoFar({ outcome: { verdict: "done" } }, { dirOf })).toBe(null);
+});
+
+test("a stopped worker that a send resumes is not left as stopped: the row is closed again with what followed", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), dir = join(home, "worker"), ledger = join(home, "ledger.jsonl");
+  mkdirSync(dir);
+  openRun(advice, { launch_id: LAUNCH, project: "routr", subscription: "claude", model: "opus", effort: "high", backend: "headless", name: "h", at: T0 }, { ledger, dir });
+  note(dir, "ended", { at: T0 + 60000, end: "stopped" });
+  expect(closeRun(dir, { end: "stopped", at: T0 + 60000 }).observed).toMatchObject({ end: "stopped", sends: [] });
+  // Stopped and nothing since: a later finish changes nothing.
+  expect(closeRun(dir, { end: "cleaned_up", at: T0 + 70000 })).toBe(null);
+  // A message the worker took after the stop: it went on, so the stop is not how the run ended.
+  note(dir, "sent", { at: T0 + 80000 });
+  expect(observedIn(dir).ended).toBe(null);
+  const again = closeRun(dir, { end: "cleaned_up", at: T0 + 200000, turns: [{ at: T0 + 30000, by: "holder" }, { at: T0 + 150000, by: "holder" }] });
+  expect(again.observed).toMatchObject({ end: "cleaned_up", ended_at: "2026-12-04T10:04:20.000Z", sends: ["2026-12-04T10:02:20.000Z"] });
+  expect(again.observed.turns).toHaveLength(2);
+  expect(latestRuns(read(ledger))[0].observed).toMatchObject({ end: "cleaned_up", sends: ["2026-12-04T10:02:20.000Z"] });
+  // Stopped a second time after the resume: that stop stands.
+  note(dir, "ended", { at: T0 + 300000, end: "stopped" });
+  expect(observedIn(dir).ended).toEqual({ at: "2026-12-04T10:06:00.000Z", end: "stopped" });
 });

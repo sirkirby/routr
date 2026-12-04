@@ -816,7 +816,7 @@ record work with no launch row.
   run folder's notes while open, or the row's observations once closed or the matching folder is gone. If the
   notes cannot be read, the count is null. Default `seconds` is elapsed time from `observed.launched_at` to this
   record, rounded to whole seconds, or null when that interval cannot be determined. A ready launch starts
-  with one round even without a task. A resumed worker keeps the observations already saved at stop.
+  with one round even without a task. A worker a send resumed after a stop is counted from its folder's notes like any other, and its row, closed at the stop, is closed again with what followed when it is next stopped or cleaned up. A row whose lists were cut at 200 entries gives no count: the default is then null.
   In the full form, omitted attempts and seconds stay null. `--effort default` can resolve to the
   configured default for a harness that takes effort separately or an effort word in a model id for one that
   does not. `chose.effort_from` says where the value came from.
@@ -1434,7 +1434,7 @@ worker choice, checked field by field. A run opened without a task has no advice
 | `sends` | Accepted send times, oldest first. |
 | `turns` | Turn ends, oldest first, each with `at`, `by` (`holder` or `seen`), and `outside: true` when a pane turn is known to have started outside routr. |
 | `ended_at`, `end` | ISO time and `cleaned_up`, `stopped` or `lost`. Both are null before close. |
-| `truncated` | True when an observation list was cut to its first 200 entries. |
+| `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
 
 An observation line in the run folder holds a time, kind and any associated turn or end fields. It never holds
 message or report text. The ledger holds the brief's hash and length, and never the brief, the task, a report, a

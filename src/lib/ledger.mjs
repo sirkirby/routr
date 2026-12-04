@@ -289,8 +289,9 @@ export function observedOf(o) {
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}) };
 }
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered), and the seconds from
-// launch to the first turn's end. Null when the row holds no observation, or not that part of it.
-export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at ? 1 + (e.observed.sends?.length ?? 0) : null);
+// launch to the first turn's end. Null when the row holds no observation, or not that part of it; rounds also when the
+// row's lists were cut at their bound, since the count is then not known.
+export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true ? 1 + (e.observed.sends?.length ?? 0) : null);
 export function firstReportSeconds(e) {
   const from = Date.parse(e?.observed?.launched_at), to = Date.parse(e?.observed?.turns?.find((t) => !t.outside)?.at);
   return Number.isFinite(from) && Number.isFinite(to) && to >= from ? Math.round((to - from) / 1000) : null;

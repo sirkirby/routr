@@ -389,7 +389,7 @@ instead (next section). What a headless worker means on your machine:
   reports 0600 (checked by the tests). On Windows it takes the access your home folder gives; routr sets and checks no
   access rules there, and access from another account is not measured. The channel's socket is in
   `~/.local/state/routr/s`. A name is taken by making its folder; launch refuses a name whose folder exists until
-  `cleanup --worker` removes it. A linked run is closed at a successful stop or folder removal. It takes
+  `cleanup --worker` removes it. A linked run is closed at a successful stop or folder removal, once: an end already in the row stands, unless a send has since resumed the worker, and then the next stop or removal closes it again with what followed. It takes
   completed turns from the holder's end times and accepted send times from the folder. Wait keeps its notices in
   the run folder. An earlier loss notice supplies the closing time if it came first.
 - **The brief and your messages** go from launch or send to the holder over the channel, and from the holder to the

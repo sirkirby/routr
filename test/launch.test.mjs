@@ -1490,6 +1490,14 @@ test("launch refuses a harness that is not signed in, before any herdr call", as
   expect(r.next.some((n) => n.template?.startsWith("routr record "))).toBe(false);
 });
 
+test("the row keeps the effort record would resolve: a launch with no effort takes the user's configured default", async () => {
+  const ledger = join(scratch("launch-effort"), "ledger.jsonl");
+  const settings = () => ({ subscriptions: { claude: { default_effort: "high" } } });
+  const r = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--ledger", ledger], { ...fakeHerdr().deps, settings });
+  expect(r.state).toBe("prompted");
+  expect(read(ledger)[0].chose).toEqual({ subscription: "claude", model: "sonnet", effort: "high", effort_from: "config default", level: null });
+});
+
 test("launch refuses a subscription the user turned off, before any herdr call", async () => {
   const f = fakeHerdr({ kind: "codex" });
   const r = await launch(["--subscription", "codex", "--name", "worker", "--model", "m", "--task", "Task"], { ...f.deps, settings: () => ({ subscriptions: { codex: { enabled: false } } }) });

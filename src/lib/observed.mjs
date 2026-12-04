@@ -27,8 +27,8 @@ export function note(dir, kind, { at = Date.now(), by, outside, turn, end } = {}
   } catch { return false; }
 }
 
-// The notes of a run folder as the row's `sends` and `turns`, oldest first, and `ended` (`{ at, end }`, the first such
-// note, or null); null when the file is there and cannot be read. A turn noted twice under one number (two waits that
+// The notes of a run folder as the row's `sends` and `turns`, oldest first, and `ended` (`{ at, end }`: the first end
+// noted that no later message follows, or null); null when the file is there and cannot be read. A turn noted twice under one number (two waits that
 // both saw it) counts once, at its earlier time.
 export function observedIn(dir) {
   let text;
@@ -40,8 +40,10 @@ export function observedIn(dir) {
     if (Number.isSafeInteger(l.turn)) { if (numbered.has(l.turn)) continue; numbered.add(l.turn); }
     turns.push({ at: l.at, by: l.by === "holder" ? "holder" : "seen", ...(l.outside === true ? { outside: true } : {}) });
   }
-  const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end));
-  return { sends: lines.filter((x) => x.kind === "sent").map((x) => x.at), turns, ended: ended ? { at: ended.at, end: ended.end } : null };
+  // An end stands until the worker takes a message after it: a stopped worker that a send resumed did not end there.
+  const sends = lines.filter((x) => x.kind === "sent").map((x) => x.at), lastSent = sends.length ? Date.parse(sends.at(-1)) : -Infinity;
+  const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end) && Date.parse(x.at) >= lastSent);
+  return { sends, turns, ended: ended ? { at: ended.at, end: ended.end } : null };
 }
 
 // ---- the run's row, from the commands that start and finish a worker -------------------------------------------------
@@ -85,8 +87,12 @@ export function runIn(dir) {
 export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
   try {
     const found = runIn(dir);
-    if (!found || found.run.observed?.ended_at) return null;
-    const seen = observedIn(dir), entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : turns ? { turns } : {}),
+    if (!found) return null;
+    const seen = observedIn(dir), was = Date.parse(found.run.observed?.ended_at);
+    // Closed once: the end the row has stands, unless routr has since noted the worker taking a message (a stopped
+    // worker that a send resumed), and then the row is closed again with all of it.
+    if (Number.isFinite(was) && !(seen?.sends.some((s) => Date.parse(s) > was))) return null;
+    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : turns ? { turns } : {}),
       end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
@@ -99,17 +105,17 @@ export function removeRunFolder(dir, { turns } = {}) {
 }
 
 // The rounds routr has seen of a run so far, for a judgement recorded while its worker is still there (the usual order:
-// record, then cleanup): the task, and each message noted in the worker's run folder since. A finished run's are its
-// row's own. `dirOf`: where a worker's run folder is, by its name. Null when the run holds no observation, or its
-// folder's notes cannot be read: not seen is never counted as none.
+// record, then cleanup): the task, and each message noted in the worker's run folder since. Once that folder is gone
+// they are the row's own. `dirOf`: where a worker's run folder is, by its name. Null when the run holds no observation,
+// or its folder's notes cannot be read: not seen is never counted as none.
 export function roundsSoFar(run, { dirOf = runDir } = {}) {
   try {
     const o = run?.observed;
     if (!o?.launched_at) return null;
-    if (o.ended_at || typeof o.name !== "string" || !WORKER_NAME.test(o.name)) return roundsOf(run);
-    const dir = dirOf(o.name);
-    // Another run under the same name, or no folder: nothing was noted for this run that its row does not hold.
-    if (rowLink(dir)?.run_id !== run.run_id) return roundsOf(run);
+    // While the worker's folder is this run's, its notes are the count, also for a row a stop has closed (the worker
+    // can be resumed). Another run under the same name, or no folder: the row holds all there is.
+    const dir = typeof o.name === "string" && WORKER_NAME.test(o.name) ? dirOf(o.name) : null;
+    if (!dir || rowLink(dir)?.run_id !== run.run_id) return roundsOf(run);
     const seen = observedIn(dir);
     return seen ? 1 + seen.sends.length : null;
   } catch { return null; }

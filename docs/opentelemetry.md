@@ -381,7 +381,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.worktree` | `string` | Worktree relative to project root when inside it; otherwise its folder name; no absolute path. |
 | `routr.kind` | `string` | Worker harness: `claude`, `codex`, `cursor`, `agy`, `kiro`; unknown becomes `other`. |
 | `routr.backend` | `string` | `pane`, `headless` or `terminal`. |
-| `routr.launch.id` | `string` | UUIDv4 identifying a sampled launch: when the launch counts, the launch's `launch_id`, as its answer, its launch-history record and its `record --launch` carry it (a pane launch stopped at a question has this id in its trace and the launch index, with `launch_id` null and no history record). A recovery rerun has its own and links to the launch it finishes. |
+| `routr.launch.id` | `string` | UUIDv4 identifying a sampled launch: when the launch counts, the launch's `launch_id`, as its answer, its run's ledger row and its `record --launch` carry it (a pane launch stopped at a question has this id in its trace and the launch index, with `launch_id` null and no row). A recovery rerun has its own and links to the launch it finishes. |
 | `gen_ai.agent.name` | `string` | Worker name matching `[a-z][a-z0-9_-]{0,31}`; invalid names omitted. |
 | `gen_ai.conversation.id` | `string` | On commands, the lead's session id: measured environment source before explicit flag, validated as UUIDv4, UUIDv7 or 16–64 lowercase hex characters. On a worker's `invoke_agent`, the worker's own session id (above), validated the same way. Omitted when unknown, with `routr.conversation.missing` on an `invoke_agent`. |
 | `routr.conversation.missing` | `string` | On an `invoke_agent` span without `gen_ai.conversation.id`: `no_source` (its harness keeps no id routr can prove is this worker's: Kiro in a pane or terminal), `not_assigned` (Cursor's `create-chat` gave none), `not_found` (the harness's record, herdr's report or a headless harness's stream had not named it). Unknown becomes `other`. |
@@ -432,8 +432,8 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.verdict` | `string` | `done`, `partial`, `blocked`, `unknown`; unknown enum values become `other`. |
 | `routr.check` | `string` | `pass`, `fail`, `none`; unknown becomes `other`. |
 | `routr.level` | `string` | `basic`, `standard` or `strong`; unknown becomes `other`. |
-| `routr.attempts` | `int` | Observed positive safe integer attempt count, omitted unless supplied. |
-| `routr.seconds` | `double` | Observed finite nonnegative elapsed seconds from record, omitted unless supplied. |
+| `routr.attempts` | `int` | The recorded row's positive safe integer attempt count: the lead's when it gave one; for a run its launch started, otherwise the rounds routr counted. Omitted when neither is known. |
+| `routr.seconds` | `double` | The recorded row's finite nonnegative elapsed seconds: the lead's when it gave them; for a run its launch started, otherwise the seconds from the launch to the record. Omitted when neither is known. |
 | `routr.causes` | `string[]` | `execution`, `brief`, `scope`, `review`, `launch`, `unknown`; unknown values become `other`; `none` resolves to an empty array. |
 | `routr.subscription` | `string` | `claude`, `codex`, `cursor`, `agy`, `kiro`; unknown becomes `other`. |
 | `routr.effort` | `string` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `auto`, `default`; unknown becomes `other`. |
