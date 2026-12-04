@@ -94,12 +94,13 @@ function adopted(status, error = false) {
       throw new Error(`unexpected call ${a[1]}`);
     } };
 }
-test("whole launch results withhold the brief in prompted, failed and needs-input paths, including adopted model placeholders", async () => {
+test("whole launch results withhold the brief in prompted, failed and needs-input paths", async () => {
   const f = fixture();
   for (const [status, error, state] of [["working", false, "prompted"], ["blocked", false, "needs_input"], ["unknown", false, "needs_input"], ["idle", true, "failed"]]) {
     const r = await launch([...base, "--task-file", f.task, "--advice", f.advice, "--pane", "w1:p9"], adopted(status, error));
     expect(r.state).toBe(state);
-    expect(recordStep(r).template).toContain("--model <model> --effort <effort>");
+    if (r.launch_id) expect(recordStep(r).template).toContain(`routr record --launch ${r.launch_id} --verdict`);
+    else expect(recordStep(r).template).toContain("--model <model> --effort <effort>");
     expect(JSON.stringify(r)).not.toContain(MARKER);
     if (state === "needs_input") {
       for (const argv of [["herdr", "agent", "read", "w1:p9"], ["herdr", "agent", "send-keys", "w1:p9", "enter"]]) {

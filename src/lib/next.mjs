@@ -27,16 +27,22 @@ const causeWords = (o) => !Array.isArray(o.causes) ? ["--cause", CAUSE_PLACEHOLD
   : [...o.causes.flatMap((c) => ["--cause", c]), ...(o.cause_details ?? []).flatMap((d) => ["--cause-detail", d])];
 export function recordNext(o, { adopted = false, undelivered = false, launchId = null } = {}) {
   const unknown = adopted || (o.dryRun && o.pane) || !o.model;
-  const argv = ["routr", "record", "--advice", o.advice, ...(launchId ? ["--launch", launchId] : []),
+  const start = launchId ? ["--launch", launchId] : ["--advice", o.advice,
     ...(o["task-file"] ? ["--task-file", o["task-file"]] : []), "--subscription", o.subscription ?? o.kind,
     "--model", unknown ? "<model>" : o.model,
     "--effort", unknown ? "<effort>" : o.effort ?? "default",
-    "--level", "<level>", "--verdict", undelivered ? "blocked" : "<done|partial|blocked>", "--check", undelivered ? "none" : "<pass|fail|none>",
-    "--cause", undelivered ? "launch" : CAUSE_PLACEHOLDER];
+    "--level", "<level>"];
+  const argv = ["routr", "record", ...start, "--verdict", undelivered ? "blocked" : "<done|partial|blocked>", "--check", undelivered ? "none" : "<pass|fail|none>",
+    "--cause", undelivered ? "launch" : CAUSE_PLACEHOLDER, ...(o.ledger != null ? ["--ledger", resolve(o.ledger)] : [])];
   return doNext(undelivered ? "No task was delivered. Record this launch as blocked with --check none and explain the launch failure in --note." : `Verify this worker's result, then fill this record template; add --note and --report. ${CAUSE_HINT}`, templateCommand(argv));
 }
 
 export function recordRevisionNext(o, entry, ledger) {
+  if (o.launch) {
+    const argv = ["routr", "record", "--launch", entry.launch_id, "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>", "--note", "<note>",
+      "--ledger", resolve(ledger), ...(entry.outcome.causes == null ? [] : causeWords(entry.outcome))];
+    return doNext(`To revise this worker's outcome, fill this template with the updated verdict, check and note, and change the causes if they changed. ${CAUSE_HINT}`, templateCommand(argv));
+  }
   const argv = ["routr", "record", "--advice", o.advice != null ? resolve(o.advice) : "<advice-file>",
     ...(o.task_file != null ? ["--task-file", resolve(o.task_file)] : []), "--subscription", entry.chose.subscription,
     "--model", entry.chose.model, "--effort", entry.chose.effort, "--level", entry.chose.level,

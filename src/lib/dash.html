@@ -89,7 +89,7 @@ footer li { margin-bottom: 2px; }
 <div id="tip"></div>
 <script type="application/json" id="data">/*DATA*/</script>
 <script>
-const { rows: ALL, at, project: PROJECT = null, unavailable = null, names: NAMES = {} } = JSON.parse(document.getElementById("data").textContent);
+const { rows: ALL, unjudged: UNJUDGED = [], at, project: PROJECT = null, unavailable = null, names: NAMES = {} } = JSON.parse(document.getElementById("data").textContent);
 const KINDS = Object.keys(NAMES);
 const LV = { basic: 0, standard: 1, strong: 2 }, LEVELS = ["basic", "standard", "strong"], DAY = 864e5;
 const $ = (id) => document.getElementById(id);
@@ -143,7 +143,7 @@ function line(host, wk, values) {
   host.replaceChildren(root);
 }
 
-const projects = [...new Set(ALL.map((r) => r.p).filter(Boolean))].map((p) => [p, ALL.filter((r) => r.p === p).length]).sort((a, b) => b[1] - a[1]);
+const projects = [...new Set([...ALL, ...UNJUDGED].map((r) => r.p).filter(Boolean))].map((p) => [p, ALL.filter((r) => r.p === p).length]).sort((a, b) => b[1] - a[1]);
 $("project").append(el("option", { value: "", text: "All projects" }), ...projects.map(([p, n]) => el("option", { value: p, text: `${p} (${n})` })));
 if (PROJECT && ![...$("project").options].some((o) => o.value === PROJECT)) $("project").append(el("option", { value: PROJECT, text: `${PROJECT} (0)` }));
 if (PROJECT) $("project").value = PROJECT;
@@ -153,7 +153,8 @@ if (said.length) { const n = $("notice"); n.hidden = false; n.textContent = said
 function render() {
   if (unavailable) { $("asof").textContent = at ? `Drawn ${new Date(at).toLocaleString()}` : ""; $("tiles").hidden = true; document.querySelector(".grid").hidden = true; return; }
   const p = $("project").value, days = +$("range").value, now = new Date(at).getTime();
-  const rows = ALL.filter((r) => (!p || r.p === p) && (!days || new Date(r.t).getTime() >= now - days * DAY));
+  const inScope = (r) => (!p || r.p === p) && (!days || (r.t && new Date(r.t).getTime() >= now - days * DAY));
+  const rows = ALL.filter(inScope), unjudged = UNJUDGED.filter(inScope).length;
   const wk = weeks(rows);
   $("asof").textContent = `Drawn ${new Date(at).toLocaleString()}`;
   const dirs = rows.map(dirOf), judged = dirs.filter(Boolean).length, same = dirs.filter((d) => d === "same").length, up = dirs.filter((d) => d === "up").length, down = dirs.filter((d) => d === "down").length;
@@ -164,6 +165,7 @@ function render() {
   const tile = (big, small) => el("div", { class: "tile" }, el("b", { text: big }), el("span", { text: small }));
   $("tiles").replaceChildren(
     tile(String(rows.length), "recorded runs"),
+    tile(String(unjudged), "awaiting judgement"),
     tile(pct(same, judged), `chose the advised level (${up} above, ${down} below)`),
     tile(pct(first, rows.length), `done first time (${first} of ${rows.length})`),
     tile(pct(top2, rows.length), `went to ${ranked.slice(0, 2).map(([k]) => name(k)).join(" and ") || "no account"}`),

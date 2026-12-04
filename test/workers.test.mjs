@@ -448,7 +448,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect(l.next.find((n) => n.template?.startsWith("routr record")).template).toContain(`--launch ${l.launch_id}`);
   expect(readHistory({ home: w.home }).records.map((h) => [h.launch_id, h.backend, h.name])).toEqual([[l.launch_id, "headless", "w1"]]);
   expect(l.start.argv.slice(0, 6)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
-  expect(l.next.map((n) => n.argv ?? n.template)).toEqual([["routr", "wait", "--name", "w1"], expect.stringContaining("routr record --advice"), ["routr", "cleanup", "--worker", "w1"]]);
+  expect(l.next.map((n) => n.argv ?? n.template)).toEqual([["routr", "wait", "--name", "w1"], expect.stringContaining("routr record --launch"), ["routr", "cleanup", "--worker", "w1"]]);
   // The turn is held open: the message goes into it, and a short wait times out with it still running.
   const s = w.run(["send", "--name", "w1", "--task", SENT]);
   expect([s.ok, s.state, s.message.code]).toEqual([true, "delivered", "handed_to_harness"]);

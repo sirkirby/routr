@@ -1,10 +1,11 @@
 // Account policy and outcome identity: pure fixtures, never harnesses or models.
 import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/lib/config.mjs";
 import { rankSubscriptions } from "../src/lib/pick.mjs";
-import { append, assess, latestRuns, levelReview, read, shareRows, toEntry } from "../src/lib/ledger.mjs";
+import { append, assess, closeEntry, latestRuns, launchEntry, levelReview, read, shareRows, toEntry } from "../src/lib/ledger.mjs";
 import { recordCommand, usageCommand } from "./contract.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { cfg, cliEnv, live, metered, none, row, scratch, SCRIPT } from "./helpers.mjs";
@@ -239,17 +240,21 @@ test("outcome revisions preserve omitted choice evidence and permit explicit rep
 test("calibration treats unchecked outcomes as unknown and counts explicit run revisions once", () => {
   const make = (outcome) => row({ outcome });
   const unknown = Array.from({ length: 5 }, () => make({ verdict: "done", check: "none" }));
-  expect(levelReview(unknown)).toEqual([]);
-  expect(levelReview(unknown.map((e) => ({ ...e, outcome: { verdict: "done" } })))).toEqual([]);
+  expect(levelReview(unknown)).toEqual(["0 runs awaiting judgement."]);
+  expect(levelReview(unknown.map((e) => ({ ...e, outcome: { verdict: "done" } })))).toEqual(["0 runs awaiting judgement."]);
   const failures = ["partial", "blocked"].map((verdict) => make({ verdict, check: "none" }));
-  expect(levelReview([...unknown, ...failures])).toEqual([]); // two evaluated runs are below MIN
+  expect(levelReview([...unknown, ...failures])).toEqual(["0 runs awaiting judgement."]); // two evaluated runs are below MIN
   const accepted = Array.from({ length: 3 }, () => make({ verdict: "done", check: "pass" }));
   const mixed = [...unknown, ...failures, ...accepted];
   expect(levelReview(mixed)[0]).toContain("2/5");
+  const unjudged = launchEntry(null, { launch_id: randomUUID(), subscription: "codex" });
+  expect(levelReview([...mixed, unjudged, closeEntry(unjudged, { end: "stopped", ended_at: Date.now() })])).toEqual([
+    expect.stringContaining("2/5"), "1 run awaiting judgement.",
+  ]);
   const lower = [...accepted, accepted[0], accepted[1], ...unknown].map((e) => ({ ...e, chose: { ...e.chose, level: "basic" } }));
   expect(levelReview(lower)[0]).toContain("went lower 5 times and 5 delivered");
   const failed = toEntry(advice, { ...choice, verdict: "done", check: "fail" });
-  expect(levelReview(Array.from({ length: 5 }, () => failed))).toEqual([]);
+  expect(levelReview(Array.from({ length: 5 }, () => failed))).toEqual(["0 runs awaiting judgement."]);
   expect(levelReview([...unknown, ...Array.from({ length: 5 }, () => make({ verdict: "done", check: "fail" }))])[0]).toContain("5/5");
 });
 

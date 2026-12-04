@@ -352,7 +352,7 @@ test("launch --subscription takes the account's name: a pane routr splits is giv
   const go = async (kind, more = [], shellName) => { const f = fakeHerdr(t.dir, "testy", shellName); const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, ...more], { env: { HERDR_ENV: "1" }, settings, run: f.run, now: f.now, sleep: f.sleep, home: scratch("accounts-history") }); return { r, f }; };
   const b = await go("testy-b", ["--direction", "right"]);
   expect([b.r.ok, b.r.state, b.r.kind, b.r.start.env, b.r.headline]).toEqual([true, "prompted", "testy", { TESTY_HOME: "<forwarded>" }, "routr: p1 (testy) took its task in pane w1:p2"]);
-  expect(b.r.next.find((n) => n.template?.startsWith("routr record")).template).toContain("--subscription testy-b");
+  expect(b.r.next.find((n) => n.template?.startsWith("routr record")).template).toContain(`--launch ${b.r.launch_id}`);
   const tree = await go("testy-b", ["--worktree", "wt-b"]);
   expect([tree.r.state, tree.f.text()]).toEqual(["prompted", expect.arrayContaining([`pane run w1:p2 ${SHELLS[SHELL].set("TESTY_HOME", B)}`])]);
   const homeLaunch = await go("testy-home", ["--direction", "right"]);

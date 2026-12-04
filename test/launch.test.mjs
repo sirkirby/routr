@@ -411,18 +411,6 @@ test("startup waits for the shell, recovers agent_not_ready, then prompts", asyn
   expect(r.steps.map((s) => s.step).indexOf("ready")).toBeLessThan(r.steps.map((s) => s.step).indexOf("prompt"));
 });
 
-test("a worker that took its task counts once toward the launch share; a dry run and a failed start count nothing", async () => {
-  const { recentLaunches } = await import("../src/lib/shares.mjs");
-  const home = scratch("launch-share"); mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  const r = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test."], { ...fakeHerdr().deps, home });
-  expect(r.state).toBe("prompted");
-  expect(recentLaunches({ home }).counts).toEqual({ claude: 1 });
-  await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, home });
-  const failed = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test."], { run: () => { throw new Error("herdr is gone"); }, home });
-  expect(failed.state).toBe("failed");
-  expect(recentLaunches({ home }).counts).toEqual({ claude: 1 });
-});
-
 test("a launch that took its task gets one id: its answer, its history record and its record template all carry it", async () => {
   const { readHistory } = await import("../src/lib/launch-history.mjs");
   const home = scratch("launch-history"); mkdirSync(join(home, ".local/state/routr"), { recursive: true });
@@ -443,7 +431,7 @@ test("a launch that took its task gets one id: its answer, its history record an
   const folder = join(home, ".local/state/routr/launch-counts");
   for (const f of readdirSync(folder)) expect(readFileSync(join(folder, f), "utf8")).not.toContain("7f3a-distinctive-brief");
   const template = r.next.find((n) => n.template?.startsWith("routr record"))?.template;
-  expect(template).toContain(`--launch ${r.launch_id}`);
+  expect(template).toBe(`routr record --launch ${r.launch_id} --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none>`);
   // A dry run and a failed start have no launch, so no id and no record.
   const planned = await launch([...launchArgs, "--task", brief, "--advice", advice, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, home });
   const failed = await launch([...launchArgs, "--task", brief, "--advice", advice], { run: () => { throw new Error("herdr is gone"); }, home });

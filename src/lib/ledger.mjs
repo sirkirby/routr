@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { HARNESSES } from "./harnesses.mjs";
 import { LEVELS } from "./questions.mjs";
 import { DATA_DIR, ensureParent } from "./state-files.mjs";
-import { EFFORTS } from "./shaped.mjs";
+import { CHECK_RESULTS, EFFORTS, VERDICTS } from "./shaped.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { WORKER_NAME } from "./worker-record.mjs";
 
@@ -181,7 +181,7 @@ export function toEntry(advice, { subscription, model, effort, level, verdict, c
 
 export function append(entry, path = LEDGER_PATH(), { revision = false } = {}) {
   if (revision) {
-    const prior = read(path).findLast((e) => e.run_id === entry.run_id);
+    const prior = latestRuns(read(path)).find((e) => e.run_id === entry.run_id);
     if (!prior) throw new RunIdError("--run-id was not found in this ledger; use the run_id field from record's earlier output, not id; omit it for a new worker run");
     const adviceChanged = ["id", "brief_sha"].filter((k) => prior[k] !== entry[k]);
     if (adviceChanged.length) throw new Error(`--run-id requires the original advice (different ${adviceChanged.join(", ")}); omit it for a new run`);
@@ -193,22 +193,23 @@ export function append(entry, path = LEDGER_PATH(), { revision = false } = {}) {
     if (changed.length) throw new Error(`--run-id has a different ${changed.join(", ")}; use the original worker choice or omit it for a new run`);
     // Outcome revisions keep stable choice evidence unless the caller explicitly replaces it.
     entry = { ...entry, subagents: entry.subagents ?? prior.subagents ?? [],
-      outcome: { ...entry.outcome, note: entry.outcome.note === undefined ? prior.outcome.note ?? null : entry.outcome.note } };
+      outcome: { ...entry.outcome, note: entry.outcome.note === undefined ? prior.outcome?.note ?? null : entry.outcome.note } };
   }
   ensureParent(path); appendFileSync(path, JSON.stringify(entry) + "\n");
   return entry; // as written: a revision's kept note, subagents and launch included
 }
 
 export function read(path = LEDGER_PATH()) {
-  if (!existsSync(path)) return [];
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch (e) { if (e.code === "ENOENT") return []; throw e; }
   // A line that is not a JSON object (`null`, a number, a list: a hand edit) is skipped like one that does not parse:
   // every reader takes a row's fields, and one such line stopped `board` with a TypeError.
   const row = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-  return readFileSync(path, "utf8").split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); return row(v) ? [v] : []; } catch { return []; } });
+  return text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); return row(v) ? [v] : []; } catch { return []; } });
 }
 
 const MIN = 5; // below this many runs a rate is an anecdote, and the report says so
-const good = (e) => e.outcome.verdict === "done" && e.outcome.check === "pass";
+const good = (e) => e.outcome?.verdict === "done" && e.outcome.check === "pass";
 export const firstTime = (e) => good(e) && e.outcome.attempts === 1 && Array.isArray(e.outcome.causes) && !e.outcome.causes.length;
 const idx = (l) => LEVELS.indexOf(l);
 const few = (n) => (n < MIN ? "   (too few to read)" : "");
@@ -229,9 +230,9 @@ export function latestRuns(entries) {
 function joinRun(earlier, later) {
   const observed = mergeObserved(earlier.observed, later.observed), chose = later.chose ?? earlier.chose;
   // The lead's parts (the judgement, the level it settled on, the subagents it reported) come from the latest line that
-  // holds a judgement; a line routr wrote from an older reading of the run carries none of them forward or away.
+  // holds a judgement, and a finish cannot advance the judgement's timestamp.
   const lead = isJudged(later) || !isJudged(earlier) ? later : earlier;
-  return { ...earlier, ...later, outcome: lead.outcome ?? null,
+  return { ...earlier, ...later, ts: lead.ts, outcome: lead.outcome ?? null,
     ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}), ...(observed ? { observed } : {}) };
 }
@@ -254,7 +255,7 @@ export const unjudgedRuns = (entries) => latestRuns(entries).filter((e) => !isJu
 // The run a launch started: its lines joined, or null. A launch has one run.
 export const runOfLaunch = (entries, launchId) => (isLaunchId(launchId) ? latestRuns(entries).find((e) => e.launch_id === launchId) ?? null : null);
 
-// What a launch's row may hold of the launch, checked field by field as the launch history's record was: a field that
+// What a launch's row may hold of the launch, checked field by field: a field that
 // is not its shape is null, never passed on. No task, no path, no note.
 export const SUBSCRIPTION = /^[a-z][a-z0-9_-]{0,31}$/;
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@\/+-]{0,127}$/; // a model id or effort word as a harness takes it
@@ -310,19 +311,27 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
   };
 }
 
-// The line the finishing command writes: the run as it stands, with what routr saw. `prior` is the run (runOfLaunch).
-export const closeEntry = (prior, observed) => ({ ...prior, ts: new Date().toISOString(), observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) });
+// The finishing command writes observations only. Carrying a prior judgement onto this line would count as a new
+// record to readers, or undo a judgement made while the worker was finishing.
+export function closeEntry(prior, observed) {
+  const run = { ...prior, ts: new Date().toISOString(), outcome: null, chose: { ...prior.chose, level: null },
+    observed: observedOf({ ...prior.observed, ...observed }) };
+  delete run.subagents;
+  return run;
+}
 
 // The line `routr record` writes for a run its launch started: the lead's judgement, on the row that is there. What
 // routr counted stands in for what the lead does not give: attempts are the rounds routr saw, and seconds run from the
 // launch to this record (the handoff through the lead's own check). A level not given is the advised one, as before.
 export function judgeEntry(prior, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents }) {
+  if (verdict != null && !VERDICTS.includes(verdict)) throw new Error(`--verdict takes ${VERDICTS.join("|")}`);
+  if (check != null && !CHECK_RESULTS.includes(check)) throw new Error(`--check takes ${CHECK_RESULTS.join("|")}`);
   const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
-  const launched = Date.parse(prior.observed?.launched_at);
+  const elapsed = Date.parse(full.ts) - Date.parse(prior.observed?.launched_at);
   return { ...prior, ts: full.ts,
     chose: { ...prior.chose, level: LEVELS.includes(level) ? level : prior.chose?.level ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
-      seconds: full.outcome.seconds ?? (Number.isFinite(launched) ? Math.max(0, Math.round((Date.parse(full.ts) - launched) / 1000)) : null),
+      seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
       attempts: full.outcome.attempts ?? roundsOf(prior),
       note: note === undefined ? prior.outcome?.note ?? null : note ?? null },
     subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
@@ -349,13 +358,14 @@ export const REPEAT_DAYS = 7;
 export const causeDetailsOf = (e) => Array.isArray(e?.outcome?.cause_details)
   ? [...new Set(e.outcome.cause_details.filter((d) => typeof d === "string" && d.length <= CAUSE_DETAIL_MAX && CAUSE_DETAIL.test(d)))] : [];
 const projectOf = (e) => e.project ?? "(unlabelled)";
+const awaitingJudgement = (n) => `${n} ${n === 1 ? "run" : "runs"} awaiting judgement.`;
 
 // The other runs in this entry's project, within the window, that carry one of its cause details: a second time is a
 // missing rule, and record says so before the next launch. Counts runs (latest revision once), never this run.
 export function causeRepeats(entries, entry, { days = REPEAT_DAYS, now = Date.now() } = {}) {
   const tags = causeDetailsOf(entry);
   if (!tags.length || !(days > 0)) return [];
-  const since = now - days * 86400000, recent = latestRuns(entries).filter((e) => e.run_id !== entry.run_id && projectOf(e) === projectOf(entry) && Date.parse(e.ts) >= since);
+  const since = now - days * 86400000, recent = judgedRuns(entries).filter((e) => e.run_id !== entry.run_id && projectOf(e) === projectOf(entry) && Date.parse(e.ts) >= since);
   return tags.map((tag) => ({ tag, runs: recent.filter((e) => causeDetailsOf(e).includes(tag)).length })).filter((r) => r.runs > 0);
 }
 
@@ -381,12 +391,14 @@ function causeDetails(entries, config) {
 // Attempts describe activity, not the cause of trouble or comparative model quality. Keep causes explicit.
 // Pure: entries (+ the user's config, when there is one) → report text.
 export function assess(entries, config = null) {
-  if (!entries.length) return "The ledger is empty. Record work with `routr record` (see the routr skill's references/recording.md).";
-  const rowCount = entries.length;
-  entries = latestRuns(entries);
+  const rowCount = entries.length, unjudged = unjudgedRuns(entries).length;
+  entries = judgedRuns(entries);
+  const unjudgedLine = awaitingJudgement(unjudged);
+  if (!entries.length) return `${rowCount ? "No judged runs yet." : "The ledger is empty."} Record work with \`routr record\` (see the routr skill's references/recording.md).\n${unjudgedLine}`;
   const out = [], suggestions = [];
   const delivered = entries.filter(good), corrected = (e) => e.outcome.causes?.includes("execution");
   out.push(`${entries.length} recorded runs (${rowCount} rows) · ${delivered.length} verified accepted · ${entries.filter(firstTime).length} accepted first pass · ${entries.filter(corrected).length} execution corrections · ${entries.length - delivered.length} not verified accepted`);
+  out.push(unjudgedLine);
   out.push("First pass requires done, check pass, attempts 1 and cause none. Missing attempts or causes stay unknown, and a run with no --cause counts as not recorded. Execution corrections include fixes made by the lead; review follow-ups and launch trouble are separate.");
 
   // Where the work went, and how it did there: this is what `hardest_work` and `default_model` are about.
@@ -414,7 +426,8 @@ export function assess(entries, config = null) {
   out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => e.outcome.causes?.includes(c)).length}`).join(", ")
     + `, not recorded ${entries.filter((e) => !Array.isArray(e.outcome.causes)).length}`);
   out.push(...causeDetails(entries, config));
-  out.push(`\nroutr was torn between two levels on ${entries.filter((e) => !e.advised.sure).length}/${entries.length}; your agents settled on a different level than advised on ${entries.filter((e) => e.chose.level !== e.advised.level).length}.`);
+  const advised = entries.filter((e) => e.advised?.level);
+  if (advised.length) out.push(`\nroutr was torn between two levels on ${advised.filter((e) => e.advised.sure === false).length}/${advised.length}; your agents settled on a different level than advised on ${advised.filter((e) => e.chose?.level && e.chose.level !== e.advised.level).length}.`);
 
   out.push("\nThese outcomes are observations of different tasks, not a model comparison. Review the task and correction evidence before changing model, effort or work-level preferences.");
 
@@ -454,21 +467,22 @@ export function assess(entries, config = null) {
 // For the people tuning routr's questions (the lab), not for a user's report: where does the ADVISED level look wrong?
 // Nothing in this repository calls it: the private workbench imports it, so the review reads rows exactly as routr writes them.
 export function levelReview(entries) {
-  entries = latestRuns(entries);
+  const unjudged = unjudgedRuns(entries).length;
+  entries = judgedRuns(entries);
   const flags = [];
   // The stricter verified-acceptance rule must not turn an unchecked result into a known failure.
   const failed = (e) => e.outcome.check === "fail" || ["partial", "blocked"].includes(e.outcome.verdict);
   const evaluated = entries.filter((e) => good(e) || failed(e));
   for (const L of LEVELS) {
-    const at = evaluated.filter((e) => e.chose.level === L && e.advised.level === L);
+    const at = evaluated.filter((e) => e.chose?.level === L && e.advised?.level === L);
     const failures = at.filter(failed);
     if (at.length >= MIN && failures.length / at.length >= 0.3) flags.push(`TOO LOW?  ${L}: ${failures.length}/${at.length} pieces advised and run at ${L} explicitly failed verification or remained unfinished. Common facts: ${topFacts(failures)}`);
-    const lower = evaluated.filter((e) => e.advised.level === L && idx(e.chose.level) < idx(L));
+    const lower = evaluated.filter((e) => e.advised?.level === L && idx(e.chose?.level) >= 0 && idx(e.chose.level) < idx(L));
     if (lower.length >= MIN && lower.filter(good).length / lower.length >= 0.8) flags.push(`TOO HIGH? ${L}: agents went lower ${lower.length} times and ${lower.filter(good).length} delivered anyway.`);
-    const higher = entries.filter((e) => e.advised.level === L && idx(e.chose.level) > idx(L));
+    const higher = entries.filter((e) => e.advised?.level === L && idx(e.chose?.level) > idx(L));
     if (higher.length >= MIN) flags.push(`DISAGREED UP ${L}: agents went higher ${higher.length} times. Common facts: ${topFacts(higher)}`);
   }
-  return flags;
+  return [...flags, awaitingJudgement(unjudged)];
 }
 
 // `routr share`: the rows a user may choose to publish. Everything that could identify them or their work is
@@ -476,7 +490,7 @@ export function levelReview(entries) {
 // unless they ask for them. What remains is what tuning needs: what routr read (and which decision model read it), what
 // was chosen, how it turned out. The decision model is routr's instrument, not the user's work, so it identifies nothing.
 export function shareRows(entries, { withModels = false } = {}) {
-  return entries.map((e) => ({
+  return judgedRuns(entries).filter((e) => e.advised && e.chose).map((e) => ({
     v: 2, day: String(e.ts ?? "").slice(0, 10), mode: e.mode, question_set: e.question_set, ...decisionOf(e), brief_chars: e.brief_chars,
     advised: { level: e.advised.level, sure: e.advised.sure, between: e.advised.between ?? null, work_type: e.advised.work_type, high_risk: e.advised.high_risk, fallback: e.advised.fallback, facts: e.advised.facts },
     chose: { subscription: e.chose.subscription, level: e.chose.level, effort: e.chose.effort, ...(withModels ? { model: e.chose.model } : {}) },
