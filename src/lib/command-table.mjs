@@ -46,6 +46,12 @@ const NOT_TRACED = false;
 const commands = () => import("./commands.mjs");
 const okCode = (r) => (r.ok ? 0 : 1);
 
+// The value flag that is the last word with no value after it, reading `args` in order with each of `valueFlags`
+// taking the word that follows; undefined when every one has its value.
+export function danglingFlag(args, valueFlags) {
+  for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
+  return undefined;
+}
 export const COMMANDS = {
   subagent: {
     name: "subagent",
@@ -383,7 +389,10 @@ export const COMMANDS = {
       const repeated = launchFlags && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
         .find((flag) => args.indexOf(flag) !== args.lastIndexOf(flag));
       // A value flag as the last word has no value: refused, never read as "left out" (`--subagent` would clear the list).
-      const dangling = ["--note", "--subagent", "--cause", "--cause-detail", "--report", "--seconds", "--attempts", "--level", "--project", "--verdict", "--check"].find((flag) => args.at(-1) === flag);
+      // Read in order, each value flag taking the word after it, so a value that looks like a flag (`--note '--subagent'`)
+      // is a value.
+      const dangling = danglingFlag(args, ["--advice", "--task-file", "--subscription", "--model", "--effort", "--level", "--verdict", "--check", "--seconds", "--attempts", "--cause", "--cause-detail",
+        "--run-id", "--launch", "--project", "--note", "--ledger", "--report", "--subagent"]);
       const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
       const o = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));

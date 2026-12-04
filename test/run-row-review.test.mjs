@@ -9,6 +9,7 @@ import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } fr
 import { headless } from "../src/lib/backend-headless.mjs";
 import { recordStore } from "../src/lib/worker-record.mjs";
 import { recordNext } from "../src/lib/next.mjs";
+import { danglingFlag } from "../src/lib/command-table.mjs";
 import { shareView } from "../src/lib/shares.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
@@ -254,4 +255,14 @@ test("record refuses a value flag left with no value at the end, and a revision 
     expect(byId).toMatchObject({ ok: false, error: `launch ${g.launch_id} wrote its row to ${trial}, not ${copy}: record it there with --ledger ${trial}` });
     expect(read(copy)).toHaveLength(read(trial).length);
   } finally { rmSync(live, { recursive: true, force: true }); }
+});
+
+test("a value that looks like a flag is a value: only a value flag with nothing after it is left dangling", () => {
+  const flags = ["--note", "--subagent", "--verdict", "--check", "--launch"];
+  expect(danglingFlag(["--launch", "x", "--verdict", "done", "--note", "--subagent"], flags)).toBe(undefined);
+  expect(danglingFlag(["--launch", "x", "--verdict", "done", "--subagent"], flags)).toBe("--subagent");
+  expect(danglingFlag(["--launch", "x", "--note"], flags)).toBe("--note");
+  expect(danglingFlag(["--note", "--note"], flags)).toBe(undefined);
+  expect(danglingFlag(["--note", "--note", "--note"], flags)).toBe("--note");
+  expect(danglingFlag([], flags)).toBe(undefined);
 });
