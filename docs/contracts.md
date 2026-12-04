@@ -814,7 +814,10 @@ record work with no launch row.
   earlier value.
 - For a launch row, the default `attempts` is the task plus one for each accepted send. It comes from the matching
   run folder's notes while open, or the row's observations once closed or the matching folder is gone. If the
-  notes cannot be read, the count is null. Default `seconds` is elapsed time from `observed.launched_at` to this
+  notes cannot be read, the count is null. The row says which it is (`outcome.attempts_from`: `given` for the
+  lead's own, `counted` for routr's, null for neither). A counted number follows the run: once the run has ended,
+  every reader takes the rounds its closed row holds, so a message sent after the judgement is counted without a
+  revision. A number the lead gave stays as given. Default `seconds` is elapsed time from `observed.launched_at` to this
   record, rounded to whole seconds, or null when that interval cannot be determined. A ready launch starts
   with one round even without a task. A worker a send resumed after a stop is counted from its folder's notes like any other, and its row, closed at the stop, is closed again with what followed when it is next stopped or cleaned up. A row whose lists were cut at 200 entries gives no count: the default is then null.
   In the full form, omitted attempts and seconds stay null. `--effort default` can resolve to the

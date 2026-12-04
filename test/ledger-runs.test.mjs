@@ -155,7 +155,8 @@ test("a launch opens the run's row and tells the run folder which it is; the fin
   expect(closed.observed).toMatchObject({ sends: ["2026-12-04T10:07:40.000Z"], end: "cleaned_up", ended_at: "2026-12-04T10:11:00.000Z" });
   expect(closed.observed.turns).toHaveLength(2);
   const [run] = latestRuns(read(ledger));
-  expect(run).toMatchObject({ outcome: { verdict: "done", attempts: 1 }, observed: { end: "cleaned_up" } });
+  // The judgement was written from the row alone (one round); the closed run holds a send, and the count follows it.
+  expect(run).toMatchObject({ outcome: { verdict: "done", attempts: 2, attempts_from: "counted" }, observed: { end: "cleaned_up" } });
   expect(read(ledger)).toHaveLength(3);
 });
 
@@ -229,4 +230,22 @@ test("a stopped worker that a send resumes is not left as stopped: the row is cl
   // Stopped a second time after the resume: that stop stands.
   note(dir, "ended", { at: T0 + 300000, end: "stopped" });
   expect(observedIn(dir).ended).toEqual({ at: "2026-12-04T10:06:00.000Z", end: "stopped" });
+});
+
+test("a count routr filled in follows the run to its end; a count the lead gave stays the lead's", () => {
+  const start = launched();
+  // Judged after one follow-up; then one more message, then cleanup: the run had three rounds.
+  const judged = judgeEntry(start, { verdict: "done", check: "pass", rounds: 2 });
+  expect(judged.outcome).toMatchObject({ attempts: 2, attempts_from: "counted" });
+  const closed = closeEntry(start, { sends: [T0 + 1000, T0 + 2000], end: "cleaned_up", ended_at: T0 + 3000 });
+  expect(latestRuns([start, judged, closed])[0].outcome).toMatchObject({ verdict: "done", attempts: 3, attempts_from: "counted" });
+  // Not ended yet: the judgement's own count stands.
+  expect(latestRuns([start, judged])[0].outcome.attempts).toBe(2);
+  const given = judgeEntry(start, { verdict: "done", check: "pass", rounds: 2, attempts: 1 });
+  expect(given.outcome).toMatchObject({ attempts: 1, attempts_from: "given" });
+  expect(latestRuns([start, given, closed])[0].outcome.attempts).toBe(1);
+  // Unknown stays unknown, and a row from before this change has no such field and is left as it is.
+  expect(judgeEntry(start, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ attempts: null, attempts_from: null });
+  const old = { run_id: "2f0e0d0c-0b0a-4a09-8807-060504030201", ts: "2026-11-01T00:00:00.000Z", outcome: { verdict: "done", check: "pass", attempts: 4 } };
+  expect(latestRuns([old, { ...old, ts: "2026-11-02T00:00:00.000Z" }])[0].outcome).toEqual({ verdict: "done", check: "pass", attempts: 4 });
 });

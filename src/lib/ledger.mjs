@@ -233,9 +233,13 @@ function joinRun(earlier, later) {
   // The lead's parts (the judgement, the level it settled on, the subagents it reported) come from the latest line that
   // holds a judgement, and a finish cannot advance the judgement's timestamp.
   const lead = isJudged(later) || !isJudged(earlier) ? later : earlier;
-  return { ...earlier, ...later, ts: lead.ts, outcome: lead.outcome ?? null,
+  const run = { ...earlier, ...later, ts: lead.ts, outcome: lead.outcome ?? null,
     ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}), ...(observed ? { observed } : {}) };
+  // A count routr filled in follows the run: once the run has ended, its attempts are the rounds its row holds, so a
+  // message the lead sent after its judgement is counted. A count the lead gave is the lead's and stays.
+  const rounds = run.outcome?.attempts_from === "counted" && run.observed?.ended_at ? roundsOf(run) : null;
+  return rounds == null ? run : { ...run, outcome: { ...run.outcome, attempts: rounds } };
 }
 // What routr saw, from two lines of one run: the later line's, but a line that knows how the run ended is not undone by
 // one written without that (a judgement recorded from an older reading of the run).
@@ -341,11 +345,12 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
   if (check != null && !CHECK_RESULTS.includes(check)) throw new Error(`--check takes ${CHECK_RESULTS.join("|")}`);
   const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
   const elapsed = Date.parse(full.ts) - Date.parse(prior.observed?.launched_at);
+  const counted = rounds === undefined ? roundsOf(prior) : Number.isSafeInteger(rounds) && rounds > 0 ? rounds : null;
   return { ...prior, ts: full.ts,
     chose: { ...prior.chose, level: LEVELS.includes(level) ? level : prior.chose?.level ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
       seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
-      attempts: full.outcome.attempts ?? (rounds === undefined ? roundsOf(prior) : Number.isSafeInteger(rounds) && rounds > 0 ? rounds : null),
+      attempts: full.outcome.attempts ?? counted, attempts_from: full.outcome.attempts != null ? "given" : counted != null ? "counted" : null,
       note: note === undefined ? prior.outcome?.note ?? null : note ?? null },
     subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
 }
