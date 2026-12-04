@@ -784,7 +784,8 @@ test("terminal send and wait are closed into the launch's custom ledger at clean
   expect(finished.warnings).toContain("this run has no verdict yet");
   expect(finished.warnings.map(warningCode)).toContain("run_unjudged");
   expect(finished.next).toContainEqual(expect.objectContaining({ kind: "do",
-    template: `routr record --launch ${l.launch_id} --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none>` }));
+    // The launch's own template, with the ledger that launch named: the verdict goes where the row is.
+    template: `routr record --launch ${l.launch_id} --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <execution|brief|scope|review|launch|unknown|none> --ledger ${ledger}` }));
   const rows = ledgerRows(ledger);
   expect(rows).toHaveLength(2);
   expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({
