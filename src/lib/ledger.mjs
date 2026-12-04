@@ -1,6 +1,9 @@
 // The run ledger: one JSON line per piece of work handed out: what routr advised, what the agent chose, how it turned
 // out. It is how routr's questions get judged against real work instead of dedicated experiments.
-// `routr record` is the only command that writes the ledger; the advice commands stay side-effect free.
+// A run's row is written three times at most, each by the command that knows the fact: the launch that starts the
+// worker (what was advised and chosen, and when), the command that finishes it (what routr saw of it: `observed`), and
+// `routr record` (the lead's judgement: `outcome`). Each is one appended line under the run's `run_id`, and a reader
+// takes the run as its lines joined (latestRuns). The advice commands stay side-effect free.
 import { fallbackAdvice } from "./output.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -10,6 +13,7 @@ import { LEVELS } from "./questions.mjs";
 import { DATA_DIR, ensureParent } from "./state-files.mjs";
 import { EFFORTS } from "./shaped.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
+import { WORKER_NAME } from "./worker-record.mjs";
 
 // The ledger is one file per user, shared by every project on the machine. Each row is labelled with its project so
 // `assess` can tell them apart: the folder name of the git repository the work happened in. A worktree counts as its
@@ -141,6 +145,11 @@ export const OUTCOME_CAUSES = ["execution", "brief", "scope", "review", "launch"
 export const CAUSE_DETAIL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/, CAUSE_DETAIL_MAX = 40;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export class RunIdError extends Error {}
+// The advice's reading as a row keeps it, from saved advice.
+const advisedFrom = (advice) => projectAdvised({ level: advice.level, sure: advice.sure, between: advice.between ?? null,
+  work_type: typeof advice.work_type === "string" && advice.work_type.length <= SHORT ? advice.work_type : null,
+  high_risk: advice.high_risk, fallback: fallbackAdvice(advice),
+  facts: Object.fromEntries(Object.entries(advice.facts ?? {}).flatMap(([k, f]) => (Number.isFinite(f?.p) ? [[k, f.p]] : []))) });
 export function toEntry(advice, { subscription, model, effort, level, verdict, check, seconds, attempts, causes, cause_details, run_id, note, subagents, project, launch_id }, config = null) {
   if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
   if (run_id != null && !RUN_ID.test(run_id)) throw new RunIdError("--run-id takes the run_id field from record's earlier output, not id; it must name an existing run in this ledger");
@@ -159,10 +168,7 @@ export function toEntry(advice, { subscription, model, effort, level, verdict, c
     ...decisionOf(advice), // Advice saved by an older routr carries jev_model: read as TypeSafe's
     brief_sha: advice.brief_sha, brief_chars: advice.brief_chars, // never the brief itself: briefs can be private
     // A value that is not its field's shape is null, never the object an advice file put there.
-    advised: projectAdvised({ level: advice.level, sure: advice.sure, between: advice.between ?? null,
-      work_type: typeof advice.work_type === "string" && advice.work_type.length <= SHORT ? advice.work_type : null,
-      high_risk: advice.high_risk, fallback: fallbackAdvice(advice),
-      facts: Object.fromEntries(Object.entries(advice.facts ?? {}).flatMap(([k, f]) => (Number.isFinite(f?.p) ? [[k, f.p]] : []))) }),
+    advised: advisedFrom(advice),
     headroom: Object.fromEntries((advice.subscriptions?.ranked ?? []).map((r) => [r.subscription, { usable: r.usable, usage: r.usage }])),
     // The choice is stored as record validated it. The display cap is projectChose, on the way out only.
     chose: { subscription: subscription ?? null, model: model ?? null, ...resolveEffort({ subscription, model, effort }, config), level: LEVELS.includes(level) ? level : asLevel(advice.level) },
@@ -208,13 +214,132 @@ const idx = (l) => LEVELS.indexOf(l);
 const few = (n) => (n < MIN ? "   (too few to read)" : "");
 
 // Only explicit run identities join revisions. Advice ids and brief hashes can be shared by different workers.
+// A run is its lines joined, the later line's fields over the earlier's, with two parts that a later line cannot take
+// away by not knowing them: the lead's judgement (`outcome`, with the level and subagents it gave) and what routr saw
+// (`observed`). So a line the finishing command writes after the lead's record keeps that judgement, and the other way
+// round, whichever was written last and whatever each had read of the other.
 export function latestRuns(entries) {
   const out = [], positions = new Map();
   for (const e of entries) {
-    if (RUN_ID.test(e.run_id ?? "") && positions.has(e.run_id)) out[positions.get(e.run_id)] = e;
+    if (RUN_ID.test(e.run_id ?? "") && positions.has(e.run_id)) { const at = positions.get(e.run_id); out[at] = joinRun(out[at], e); }
     else { if (RUN_ID.test(e.run_id ?? "")) positions.set(e.run_id, out.length); out.push(e); }
   }
   return out;
+}
+function joinRun(earlier, later) {
+  const observed = mergeObserved(earlier.observed, later.observed), chose = later.chose ?? earlier.chose;
+  // The lead's parts (the judgement, the level it settled on, the subagents it reported) come from the latest line that
+  // holds a judgement; a line routr wrote from an older reading of the run carries none of them forward or away.
+  const lead = isJudged(later) || !isJudged(earlier) ? later : earlier;
+  return { ...earlier, ...later, outcome: lead.outcome ?? null,
+    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
+    ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}), ...(observed ? { observed } : {}) };
+}
+// What routr saw, from two lines of one run: the later line's, but a line that knows how the run ended is not undone by
+// one written without that (a judgement recorded from an older reading of the run).
+function mergeObserved(a, b) {
+  if (!isObject(a)) return isObject(b) ? b : null;
+  if (!isObject(b)) return a;
+  return a.ended_at && !b.ended_at ? { ...b, ...a } : { ...a, ...b };
+}
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// ---- a run's row, from launch to judgement --------------------------------------------------------------------------
+// Judged: the lead has recorded how it went. A row from before launches wrote rows is always judged.
+export const isJudged = (e) => isObject(e?.outcome);
+// The runs reports count rates over (assess, dash, top, telemetry): each run once, judged. `unjudged` is how many runs
+// in `entries` have no judgement yet, which a report says beside its rates.
+export const judgedRuns = (entries) => latestRuns(entries).filter(isJudged);
+export const unjudgedRuns = (entries) => latestRuns(entries).filter((e) => !isJudged(e));
+// The run a launch started: its lines joined, or null. A launch has one run.
+export const runOfLaunch = (entries, launchId) => (isLaunchId(launchId) ? latestRuns(entries).find((e) => e.launch_id === launchId) ?? null : null);
+
+// What a launch's row may hold of the launch, checked field by field as the launch history's record was: a field that
+// is not its shape is null, never passed on. No task, no path, no note.
+export const SUBSCRIPTION = /^[a-z][a-z0-9_-]{0,31}$/;
+const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@\/+-]{0,127}$/; // a model id or effort word as a harness takes it
+const PROJECT = /^[^\\/\x00-\x1f\x7f]{1,128}$/;         // a repository's folder name: one path segment, printable
+export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
+export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
+const shaped = (v, re) => (typeof v === "string" && re.test(v) ? v : null);
+const isoTime = (v) => { const t = typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN; return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is cut and says so
+
+// What routr saw of a run, as the row keeps it. Times are ISO strings; a value routr did not see is null or absent,
+// never zero and never estimated.
+//   backend, name: where the worker ran, and its name.
+//   launched_at: when its launch handed over the task (or left it ready).
+//   sends: when each later message was delivered through routr (`routr send`), oldest first. Rounds are 1 + its length.
+//   turns: each turn's end, oldest first: `at`, and `by`: "holder" when the worker's own holder wrote the time (a
+//     headless worker: exact), "seen" when it is the moment a routr command first found the worker idle (a tab or a
+//     pane: an upper bound). `outside: true` for a turn routr did not start (something typed into a pane).
+//   ended_at, end: when and how the run finished (RUN_ENDS); null while it has not, or when routr did not see it.
+//   truncated: true when sends or turns were cut at OBSERVED_MAX.
+export function observedOf(o) {
+  if (!isObject(o)) return null;
+  const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
+  const turns = (Array.isArray(o.turns) ? o.turns : []).flatMap((t) => { const at = isoTime(t?.at); return at ? [{ at, by: t.by === "holder" ? "holder" : "seen", ...(t.outside === true ? { outside: true } : {}) }] : []; });
+  const end = RUN_ENDS.includes(o.end) ? o.end : null;
+  return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
+    sends: sends.slice(0, OBSERVED_MAX), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
+    ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}) };
+}
+// Read from a run's row: how many rounds routr saw (the task, then each message it delivered), and the seconds from
+// launch to the first turn's end. Null when the row holds no observation, or not that part of it.
+export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at ? 1 + (e.observed.sends?.length ?? 0) : null);
+export function firstReportSeconds(e) {
+  const from = Date.parse(e?.observed?.launched_at), to = Date.parse(e?.observed?.turns?.find((t) => !t.outside)?.at);
+  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? Math.round((to - from) / 1000) : null;
+}
+
+// The row a launch writes: what was advised (null for a launch with no task, which has no advice) and what was chosen,
+// with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
+export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, at = Date.now() }, config = null) {
+  if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
+  const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = shaped(model, WORD), e = shaped(effort, WORD);
+  return {
+    ts: new Date().toISOString(), run_id: randomUUID(), launch_id, project: shaped(project, PROJECT), id: a?.id ?? null, asked_at: a?.ts ?? null, mode: a?.mode ?? null, question_set: a?.question_set ?? null,
+    ...(a ? decisionOf(a) : { provider: null, decision_model: null }),
+    brief_sha: a?.brief_sha ?? null, brief_chars: a?.brief_chars ?? null,
+    advised: a ? advisedFrom(a) : null,
+    headroom: Object.fromEntries((a?.subscriptions?.ranked ?? []).map((r) => [r.subscription, { usable: r.usable, usage: r.usage }])),
+    // An adopted pane's agent kept its own model and effort, which launch cannot know: both null then.
+    chose: { subscription: sub, model: m, ...(m || e ? resolveEffort({ subscription: sub, model: m, effort: e }, config) : { effort: null, effort_from: null }), level: null },
+    outcome: null,
+    observed: observedOf({ backend, name, launched_at: at }),
+  };
+}
+
+// The line the finishing command writes: the run as it stands, with what routr saw. `prior` is the run (runOfLaunch).
+export const closeEntry = (prior, observed) => ({ ...prior, ts: new Date().toISOString(), observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) });
+
+// The line `routr record` writes for a run its launch started: the lead's judgement, on the row that is there. What
+// routr counted stands in for what the lead does not give: attempts are the rounds routr saw, and seconds run from the
+// launch to this record (the handoff through the lead's own check). A level not given is the advised one, as before.
+export function judgeEntry(prior, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents }) {
+  const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
+  const launched = Date.parse(prior.observed?.launched_at);
+  return { ...prior, ts: full.ts,
+    chose: { ...prior.chose, level: LEVELS.includes(level) ? level : prior.chose?.level ?? asLevel(prior.advised?.level) },
+    outcome: { ...full.outcome,
+      seconds: full.outcome.seconds ?? (Number.isFinite(launched) ? Math.max(0, Math.round((Date.parse(full.ts) - launched) / 1000)) : null),
+      attempts: full.outcome.attempts ?? roundsOf(prior),
+      note: note === undefined ? prior.outcome?.note ?? null : note ?? null },
+    subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
+}
+
+// One line appended, with no check against earlier ones: the launch's and the finishing command's. Never throws, and
+// says whether it was written: routr's own writing of a row never changes what the command it rides on answers.
+export function appendRow(entry, path = LEDGER_PATH()) {
+  try { ensureParent(path); appendFileSync(path, JSON.stringify(entry) + "\n"); return true; } catch { return false; }
+}
+
+// The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run
+// counts by the time its launch wrote, never by a later line's.
+export function launchesWithin(entries, { now = Date.now(), days = 7 } = {}) {
+  const ms = days * 86400000;
+  return latestRuns(entries).filter((e) => isLaunchId(e.launch_id) && isObject(e.observed)).map((e) => ({ e, at: Date.parse(e.observed.launched_at) }))
+    .filter(({ at }) => Number.isFinite(at) && at <= now + 60000 && at >= now - ms).sort((x, y) => x.at - y.at).map(({ e }) => e);
 }
 
 // How many days back a cause detail counts as a repeat (config `cause_repeat_days`); 0 turns the reminder off.

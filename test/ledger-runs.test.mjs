@@ -1,0 +1,123 @@
+// A run's row from launch to judgement (ledger.mjs) and the notes it is filled from (observed.mjs): the shapes every
+// command that writes or reads a run shares.
+import { expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendRow, closeEntry, firstReportSeconds, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
+import { note, observedIn, OBSERVED_FILE } from "../src/lib/observed.mjs";
+
+const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
+const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "q9", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900,
+  level: "standard", sure: true, between: null, work_type: "implement", high_risk: false, facts: { tiny: { p: 0.1 }, secret: { p: "x" } },
+  subscriptions: { ranked: [{ subscription: "codex", usable: 0.9, usage: "live" }] } };
+const T0 = Date.parse("2026-12-04T10:01:00.000Z");
+const launched = (over = {}) => launchEntry(advice, { launch_id: LAUNCH, project: "routr", subscription: "codex", model: "gpt-6.2-sol", effort: "medium", backend: "pane", name: "builder", at: T0, ...over });
+
+test("a launch's row holds the reading and the choice, no judgement, and nothing that is not its shape", () => {
+  const e = launched();
+  expect(e).toMatchObject({ launch_id: LAUNCH, project: "routr", id: "ab12cd34", brief_sha: "0123456789ab", outcome: null,
+    advised: { level: "standard", work_type: "implement", facts: { tiny: 0.1 } },
+    chose: { subscription: "codex", model: "gpt-6.2-sol", effort: "medium", effort_from: "given", level: null },
+    observed: { backend: "pane", name: "builder", launched_at: "2026-12-04T10:01:00.000Z", sends: [], turns: [], ended_at: null, end: null } });
+  expect(e.run_id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(isJudged(e)).toBe(false);
+  const odd = launched({ project: "a/b", subscription: "Not A Name", model: "has space", backend: "cloud", name: "Bad Name" });
+  expect(odd).toMatchObject({ project: null, chose: { subscription: null, model: null }, observed: { backend: null, name: null } });
+  expect(() => launchEntry(advice, { launch_id: "nope" })).toThrow();
+});
+
+test("a launch with no task has a row with no advice, and an adopted agent's model and effort are not known", () => {
+  const e = launchEntry(null, { launch_id: LAUNCH, project: "routr", subscription: "claude", model: null, effort: null, backend: "pane", name: "ready-one", at: T0 });
+  expect(e).toMatchObject({ id: null, advised: null, brief_sha: null, headroom: {}, chose: { subscription: "claude", model: null, effort: null, effort_from: null, level: null }, outcome: null });
+});
+
+test("a run is its lines joined: a finish after a judgement keeps the judgement, and a judgement after a finish keeps how it ended", () => {
+  const start = launched();
+  const closed = closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z", by: "seen" }, { at: "2026-12-04T10:30:00Z", by: "holder" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" });
+  const judged = judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok" });
+  for (const order of [[start, closed, judged], [start, judged, closed]]) {
+    const [run] = latestRuns(order);
+    expect(run.outcome).toMatchObject({ verdict: "done", check: "pass", note: "ok" });
+    expect(run.observed).toMatchObject({ end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] });
+    expect(run.chose.level).toBe("strong");
+    expect(latestRuns(order)).toHaveLength(1);
+  }
+  expect(roundsOf(closed)).toBe(2);
+  expect(firstReportSeconds(closed)).toBe(14 * 60);
+});
+
+test("the judgement takes routr's count where the lead gives none, and the lead's where it does", () => {
+  const closed = closeEntry(launched(), { sends: ["2026-12-04T10:20:00Z", "2026-12-04T10:25:00Z"], turns: [] });
+  const j = judgeEntry(closed, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"] });
+  expect(j.outcome).toMatchObject({ verdict: "partial", check: "fail", attempts: 3, causes: ["execution"], cause_details: ["copied-existing-code"], note: null });
+  expect(j.outcome.seconds).toBeGreaterThan(0);
+  expect(j.chose.level).toBe("standard"); // not given: the advised level, as record always did
+  expect(j).toMatchObject({ run_id: closed.run_id, launch_id: LAUNCH, project: "routr", id: "ab12cd34" });
+  expect(judgeEntry(closed, { verdict: "done", check: "pass", attempts: 1, seconds: 60 }).outcome).toMatchObject({ attempts: 1, seconds: 60 });
+  expect(() => judgeEntry(closed, { verdict: "done", check: "pass", causes: ["nonsense"] })).toThrow();
+  // A revision of the judgement keeps the note it had unless a new one is given.
+  expect(judgeEntry(j, { verdict: "done", check: "pass" }).outcome.note).toBe(null);
+  expect(judgeEntry({ ...j, outcome: { ...j.outcome, note: "first" } }, { verdict: "done", check: "pass" }).outcome.note).toBe("first");
+});
+
+test("what routr saw is checked field by field, cut at its bound with a mark, and reads nothing it did not see", () => {
+  const o = observedOf({ backend: "terminal", name: "w", launched_at: T0, sends: ["x", 5, "2026-12-04T10:20:00Z"], turns: [{ at: "nope" }, { at: "2026-12-04T10:30:00Z", by: "other", outside: true }], ended_at: "2026-12-04T11:00:00Z", end: "vanished" });
+  expect(o).toEqual({ backend: "terminal", name: "w", launched_at: "2026-12-04T10:01:00.000Z", sends: ["1970-01-01T00:00:00.005Z", "2026-12-04T10:20:00.000Z"], turns: [{ at: "2026-12-04T10:30:00.000Z", by: "seen", outside: true }], ended_at: null, end: null });
+  expect(observedOf({ sends: Array.from({ length: 250 }, (_, i) => T0 + i) })).toMatchObject({ truncated: true });
+  expect(observedOf({ sends: Array.from({ length: 250 }, (_, i) => T0 + i) }).sends).toHaveLength(200);
+  expect(observedOf(null)).toBe(null);
+  expect(roundsOf({})).toBe(null);
+  expect(firstReportSeconds(launched())).toBe(null);
+  // A turn routr did not start is not the first report of the task.
+  expect(firstReportSeconds(closeEntry(launched(), { turns: [{ at: "2026-12-04T10:05:00Z", outside: true }, { at: "2026-12-04T10:11:00Z" }] }))).toBe(600);
+});
+
+test("reports count judged runs, say how many are not, and a row from before launches wrote rows is judged", () => {
+  const old = { ts: "2026-11-01T00:00:00.000Z", run_id: "2f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: null, outcome: { verdict: "done", check: "pass" } };
+  const open = launched(), done = launched({ launch_id: OTHER });
+  const rows = [old, open, done, judgeEntry(done, { verdict: "done", check: "pass" })];
+  expect(judgedRuns(rows).map((e) => e.run_id)).toEqual([old.run_id, done.run_id]);
+  expect(unjudgedRuns(rows).map((e) => e.run_id)).toEqual([open.run_id]);
+  expect(runOfLaunch(rows, OTHER).outcome.verdict).toBe("done");
+  expect(runOfLaunch(rows, "nope")).toBe(null);
+  expect(runOfLaunch(rows, "3f0e0d0c-0b0a-4a09-8807-060504030201")).toBe(null);
+});
+
+test("the launches of the window are counted once each by the launch's own time, whatever was written later", () => {
+  const now = T0 + 3 * 86400000;
+  const inWindow = launched(), late = { ...judgeEntry(inWindow, { verdict: "done", check: "pass" }), ts: new Date(now).toISOString() };
+  const tooOld = launched({ launch_id: OTHER, at: now - 8 * 86400000 });
+  const future = launched({ launch_id: "4f0e0d0c-0b0a-4a09-8807-060504030201", at: now + 3600000 });
+  const noLaunch = { ts: new Date(now).toISOString(), run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: null, chose: { subscription: "codex" }, outcome: { verdict: "done", check: "pass" } };
+  expect(launchesWithin([inWindow, tooOld, future, noLaunch, late], { now }).map((e) => e.launch_id)).toEqual([LAUNCH]);
+});
+
+test("a row is one appended line, and a ledger that cannot be written is said, not thrown", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routr-rows-")), file = join(dir, "sub", "ledger.jsonl");
+  expect(appendRow(launched(), file)).toBe(true);
+  expect(appendRow(closeEntry(launched(), { end: "lost", ended_at: T0 + 1000 }), file)).toBe(true);
+  expect(readFileSync(file, "utf8").split("\n").filter(Boolean)).toHaveLength(2);
+  expect(read(file)[1].observed).toMatchObject({ end: "lost" });
+  writeFileSync(join(dir, "plain"), "x");
+  expect(appendRow(launched(), join(dir, "plain", "ledger.jsonl"))).toBe(false);
+});
+
+test("notes in a run folder become the row's sends and turns; a turn two waits both saw counts once, at its earlier time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routr-notes-"));
+  expect(observedIn(dir)).toEqual({ sends: [], turns: [] });
+  expect(note(dir, "turn", { at: T0 + 60000, by: "seen", turn: 1 })).toBe(true);
+  expect(note(dir, "turn", { at: T0 + 50000, by: "seen", turn: 1 })).toBe(true);
+  expect(note(dir, "sent", { at: T0 + 70000 })).toBe(true);
+  expect(note(dir, "turn", { at: "2026-12-04T10:03:00.000Z", by: "holder", turn: 2 })).toBe(true);
+  expect(note(dir, "turn", { at: T0 + 200000, outside: true })).toBe(true);
+  expect(note(dir, "typed", {})).toBe(false);
+  expect(note(dir, "sent", { at: "not a time" })).toBe(false);
+  expect(note(join(dir, "missing"), "sent")).toBe(false);
+  expect(observedIn(dir)).toEqual({ sends: ["2026-12-04T10:02:10.000Z"],
+    turns: [{ at: "2026-12-04T10:01:50.000Z", by: "seen" }, { at: "2026-12-04T10:03:00.000Z", by: "holder" }, { at: "2026-12-04T10:04:20.000Z", by: "seen", outside: true }] });
+  // A damaged line is skipped; the notes hold a time and a kind, never text.
+  writeFileSync(join(dir, OBSERVED_FILE), readFileSync(join(dir, OBSERVED_FILE), "utf8") + "{broken\n" + JSON.stringify({ at: "2026-12-04T10:09:00.000Z", kind: "sent", text: "secret" }) + "\n");
+  expect(observedIn(dir).sends).toEqual(["2026-12-04T10:02:10.000Z", "2026-12-04T10:09:00.000Z"]);
+  expect(JSON.stringify(observedIn(dir))).not.toContain("secret");
+});
