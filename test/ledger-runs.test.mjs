@@ -1,11 +1,11 @@
 // A run's row from launch to judgement (ledger.mjs) and the notes it is filled from (observed.mjs): the shapes every
 // command that writes or reads a run shares.
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, closeEntry, firstReportSeconds, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
-import { note, observedIn, OBSERVED_FILE } from "../src/lib/observed.mjs";
+import { closeRun, note, observedIn, OBSERVED_FILE, openRun, rowLink, runIn } from "../src/lib/observed.mjs";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
 const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "q9", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900,
@@ -105,7 +105,7 @@ test("a row is one appended line, and a ledger that cannot be written is said, n
 
 test("notes in a run folder become the row's sends and turns; a turn two waits both saw counts once, at its earlier time", () => {
   const dir = mkdtempSync(join(tmpdir(), "routr-notes-"));
-  expect(observedIn(dir)).toEqual({ sends: [], turns: [] });
+  expect(observedIn(dir)).toEqual({ sends: [], turns: [], ended: null });
   expect(note(dir, "turn", { at: T0 + 60000, by: "seen", turn: 1 })).toBe(true);
   expect(note(dir, "turn", { at: T0 + 50000, by: "seen", turn: 1 })).toBe(true);
   expect(note(dir, "sent", { at: T0 + 70000 })).toBe(true);
@@ -115,9 +115,52 @@ test("notes in a run folder become the row's sends and turns; a turn two waits b
   expect(note(dir, "sent", { at: "not a time" })).toBe(false);
   expect(note(join(dir, "missing"), "sent")).toBe(false);
   expect(observedIn(dir)).toEqual({ sends: ["2026-12-04T10:02:10.000Z"],
-    turns: [{ at: "2026-12-04T10:01:50.000Z", by: "seen" }, { at: "2026-12-04T10:03:00.000Z", by: "holder" }, { at: "2026-12-04T10:04:20.000Z", by: "seen", outside: true }] });
+    turns: [{ at: "2026-12-04T10:01:50.000Z", by: "seen" }, { at: "2026-12-04T10:03:00.000Z", by: "holder" }, { at: "2026-12-04T10:04:20.000Z", by: "seen", outside: true }], ended: null });
   // A damaged line is skipped; the notes hold a time and a kind, never text.
   writeFileSync(join(dir, OBSERVED_FILE), readFileSync(join(dir, OBSERVED_FILE), "utf8") + "{broken\n" + JSON.stringify({ at: "2026-12-04T10:09:00.000Z", kind: "sent", text: "secret" }) + "\n");
   expect(observedIn(dir).sends).toEqual(["2026-12-04T10:02:10.000Z", "2026-12-04T10:09:00.000Z"]);
   expect(JSON.stringify(observedIn(dir))).not.toContain("secret");
+});
+
+test("a launch opens the run's row and tells the run folder which it is; the finishing command closes that row from the folder's notes", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), dir = join(home, "worker"), ledger = join(home, "ledger.jsonl");
+  mkdirSync(dir);
+  const opened = openRun(advice, { launch_id: LAUNCH, project: "routr", subscription: "codex", model: "gpt-6.2-sol", effort: "medium", backend: "terminal", name: "builder", at: T0 }, { ledger, dir });
+  expect(opened).toMatchObject({ launch_id: LAUNCH, outcome: null });
+  expect(rowLink(dir)).toEqual({ launch_id: LAUNCH, run_id: opened.run_id, ledger });
+  expect(runIn(dir)).toMatchObject({ ledger, run: { run_id: opened.run_id } });
+  note(dir, "turn", { at: T0 + 300000, turn: 1 }); note(dir, "sent", { at: T0 + 400000 }); note(dir, "turn", { at: T0 + 500000, turn: 2 });
+  // The lead judges it before it is cleaned up: the close keeps the judgement.
+  appendRow(judgeEntry(runIn(dir).run, { verdict: "done", check: "pass" }), ledger);
+  const closed = closeRun(dir, { end: "cleaned_up", at: T0 + 600000 });
+  expect(closed.observed).toMatchObject({ sends: ["2026-12-04T10:07:40.000Z"], end: "cleaned_up", ended_at: "2026-12-04T10:11:00.000Z" });
+  expect(closed.observed.turns).toHaveLength(2);
+  const [run] = latestRuns(read(ledger));
+  expect(run).toMatchObject({ outcome: { verdict: "done", attempts: 1 }, observed: { end: "cleaned_up" } });
+  expect(read(ledger)).toHaveLength(3);
+});
+
+test("an end routr noted earlier stands over the finishing command's own, and a headless worker's turns are its holder's", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), dir = join(home, "worker"), ledger = join(home, "ledger.jsonl");
+  mkdirSync(dir);
+  openRun(advice, { launch_id: LAUNCH, project: "routr", subscription: "claude", model: "opus", effort: "high", backend: "headless", name: "h", at: T0 }, { ledger, dir });
+  expect(note(dir, "ended", { at: T0 + 120000, end: "stopped" })).toBe(true);
+  expect(note(dir, "ended", { at: T0 + 130000, end: "exploded" })).toBe(false);
+  const closed = closeRun(dir, { end: "cleaned_up", at: T0 + 900000, turns: [{ at: T0 + 100000, by: "holder" }] });
+  expect(closed.observed).toMatchObject({ end: "stopped", ended_at: "2026-12-04T10:03:00.000Z", turns: [{ at: "2026-12-04T10:02:40.000Z", by: "holder" }] });
+});
+
+test("a folder that names no row, or a row that is not in its ledger, closes nothing and throws nothing", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), dir = join(home, "worker");
+  mkdirSync(dir);
+  expect(rowLink(dir)).toBe(null);
+  expect(closeRun(dir, { end: "cleaned_up" })).toBe(null);
+  writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: LAUNCH, run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201", ledger: join(home, "none.jsonl") }));
+  expect(runIn(dir)).toBe(null);
+  expect(closeRun(dir, { end: "cleaned_up" })).toBe(null);
+  writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: "x", run_id: "y", ledger: "relative.jsonl" }));
+  expect(rowLink(dir)).toBe(null);
+  // A row that could not be written leaves the launch as it was.
+  writeFileSync(join(home, "plain"), "x");
+  expect(openRun(advice, { launch_id: LAUNCH, subscription: "codex" }, { ledger: join(home, "plain", "l.jsonl"), dir })).toBe(null);
 });
