@@ -150,7 +150,9 @@ function checkLaunchRecord(run, o, advice, config) {
   if (differentAdvice.length) throw new Error(`--launch requires the original advice (different ${differentAdvice.join(", ")})`);
   if (o.project != null && o.project !== run.project) throw new Error("--launch has a different project; use the original project or omit --project");
   const effort = o.effort == null ? null : resolveEffort({ ...run.chose, effort: o.effort }, config).effort;
-  const changed = ["subscription", "model", "effort"].filter((k) => o[k] != null && run.chose?.[k] !== (k === "effort" ? effort : o[k]));
+  // What the row does not hold cannot be contradicted: an effort launch passed none of is not known (the harness used
+  // its own), so one given here is not compared.
+  const changed = ["subscription", "model", "effort"].filter((k) => o[k] != null && run.chose?.[k] != null && run.chose[k] !== (k === "effort" ? effort : o[k]));
   if (changed.length) throw new Error(`--launch has a different ${changed.join(", ")}; use the original worker choice or omit ${changed.map((k) => `--${k}`).join(", ")}`);
 }
 
@@ -163,6 +165,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     const launch_id = o.launch ?? null;
     if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
     if (o.repeated_flag) throw new Error(`${o.repeated_flag} was given more than once`);
+    for (const flag of ["project", "level"]) if (o[flag] === "") throw new Error(`--${flag} requires a value`);
     if (launch_id && o.ledger != null && (!o.ledger.trim() || o.ledger.startsWith("--"))) throw new Error("--ledger requires a path");
     const rows = launch_id != null || o.run_id != null ? read(ledger) : [];
     const run = runOfLaunch(rows, launch_id);

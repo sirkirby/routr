@@ -485,13 +485,16 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
     next: [{ kind: "run", argv: ["routr", "wait", "--name", "w2"] }, { kind: "run", argv: ["routr", "stop", "--name", "w2"] }] });
   expect(ledgerRows(ledger)).toHaveLength(2); // refused cleanup writes nothing
   expect(w.run(["stop", "--name", "w2"])).toMatchObject({ ok: true, state: "stopped", headline: "routr: stopped w2" });
-  const stopped = runOfLaunch(ledgerRows(ledger), second.launch_id).observed;
-  expect(stopped).toMatchObject({ end: "stopped", ended_at: expect.any(String), turns: [{ at: w.state("w2").turns[0].ended_at, by: "holder" }] });
+  // A stop notes that it stopped the worker; the row is closed once, when the run folder goes.
+  expect(ledgerRows(ledger)).toHaveLength(2);
+  const stoppedAt = JSON.parse(readFileSync(join(second.worker.run, OBSERVED_FILE), "utf8").trim().split("\n").at(-1));
+  expect(stoppedAt).toMatchObject({ kind: "ended", end: "stopped" });
+  const stopped = { end: "stopped", ended_at: stoppedAt.at, turns: [{ at: w.state("w2").turns[0].ended_at, by: "holder" }] };
   expect(w.state("w2")).toMatchObject({ state: "stopped", turns: [expect.objectContaining({ outcome: "stopped" })] });
   expect(w.run(["wait", "--name", "w2", "--timeout", "2000ms"])).toMatchObject({ state: "finished", headline: "routr: w2 stopped" });
   await w.settled("w1");
   expect(w.run(["cleanup", "--worker", "w1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", name: "w1" });
-  expect(ledgerRows(ledger)).toHaveLength(3); // dry run writes nothing
+  expect(ledgerRows(ledger)).toHaveLength(2); // dry run writes nothing
   const notes = readFileSync(join(l.worker.run, OBSERVED_FILE), "utf8");
   // One message taken into the running turn, one that resumed the idle session: both are rounds. Headless waits only read turns.
   expect(notes.trim().split("\n").map((line) => JSON.parse(line).kind)).toEqual(["sent", "sent"]);
@@ -500,7 +503,7 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   for (const n of ["w1", "w2"]) expect(w.run(["cleanup", "--worker", n])).toMatchObject({ ok: true, state: "removed", name: n });
   const rows = ledgerRows(ledger);
   expect(rows).toHaveLength(4);
-  expect(runOfLaunch(rows, second.launch_id).observed).toEqual(stopped);
+  expect(runOfLaunch(rows, second.launch_id).observed).toMatchObject(stopped);
   expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({ end: "cleaned_up", sends: [expect.any(String), expect.any(String)], turns });
   for (const text of [BRIEF, SENT, ledger]) expect(readFileSync(ledger, "utf8")).not.toContain(text);
   expect(existsSync(w.runDir("w1"))).toBe(false);

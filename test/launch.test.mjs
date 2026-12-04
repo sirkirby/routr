@@ -441,7 +441,7 @@ test("a pane launch writes one linked row to its custom ledger without the task,
   expect(read(ledger)).toEqual([expect.objectContaining({ launch_id: r.launch_id, run_id: r.run_id, id: "ab12cd34", outcome: null,
     asked_at: null, question_set: null, brief_chars: null, provider: null,
     advised: { level: "standard", sure: false, between: ["basic", "standard"], work_type: "refactor", high_risk: false, fallback: false, facts: {} },
-    chose: { subscription: "claude", model: "sonnet", effort: null, effort_from: "given", level: null },
+    chose: { subscription: "claude", model: "sonnet", effort: null, effort_from: null, level: null },
     headroom: { claude: { usable: null, usage: null } }, project: basename(repo),
     observed: expect.objectContaining({ backend: "pane", name: "worker", launched_at: expect.any(String) }) })]);
   expect(rowLink(r.worker.run)).toEqual({ launch_id: r.launch_id, run_id: r.run_id, ledger });
@@ -1490,12 +1490,13 @@ test("launch refuses a harness that is not signed in, before any herdr call", as
   expect(r.next.some((n) => n.template?.startsWith("routr record "))).toBe(false);
 });
 
-test("the row keeps the effort record would resolve: a launch with no effort takes the user's configured default", async () => {
+test("the row holds the effort launch passed: none when it passed none, whatever the user's everyday default is", async () => {
   const ledger = join(scratch("launch-effort"), "ledger.jsonl");
   const settings = () => ({ subscriptions: { claude: { default_effort: "high" } } });
   const r = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--ledger", ledger], { ...fakeHerdr().deps, settings });
   expect(r.state).toBe("prompted");
-  expect(read(ledger)[0].chose).toEqual({ subscription: "claude", model: "sonnet", effort: "high", effort_from: "config default", level: null });
+  expect(r.start.argv).not.toContain("--effort");
+  expect(read(ledger)[0].chose).toEqual({ subscription: "claude", model: "sonnet", effort: null, effort_from: null, level: null });
 });
 
 test("launch refuses a subscription the user turned off, before any herdr call", async () => {

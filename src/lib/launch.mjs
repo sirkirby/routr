@@ -229,9 +229,6 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
 export function launch(args, opts = {}) {
   const lead = takeLeadSession(args); args = [...lead.args, ...(lead.lead ? ["--lead-session", lead.lead] : [])];
   const settings = oneReading(opts.settings), made = openLaunchId() ?? newLaunchId();
-  // The row keeps the effort the run had, resolved as record resolves it (a configured default), so a lead that
-  // repeats its choice to record is not told it differs.
-  const launchConfig = () => { try { return configOf(settings()); } catch { return null; } };
   return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned, ledger } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
     // Whether it counts toward the user's launch share, and so gets its launch_id and row (launch-identity.mjs).
     const took = countsTowardShare({ state: r.state, backend });
@@ -243,7 +240,7 @@ export function launch(args, opts = {}) {
     if (took) {
       r.launch_id = made;
       const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
-        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name }, { ledger, dir: r.worker?.run, config: launchConfig() });
+        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name }, { ledger, dir: r.worker?.run });
       r.run_id = row?.run_id ?? null;
     }
     try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}

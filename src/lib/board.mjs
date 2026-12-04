@@ -78,7 +78,8 @@ export async function boardCommand(words, config, { usage = keptUsage, ledger = 
   }
   const launches = entries ? launchesWithin(entries, { now, days: SHARE_WINDOW_DAYS }).filter(inScope) : null;
   const judged = judgedRuns(entries ?? []).filter(inScope);
-  const decisions = [...unjudgedRuns(launches ?? []), ...judged].map(decision).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  // Every launch of the window that has no judgement yet is shown, also one with no task, which awaits none.
+  const decisions = [...(launches ?? []).filter((e) => !isJudged(e)), ...judged].map(decision).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   out.decisions = decisions.slice(0, DECISIONS_MAX).map(({ at, ...d }) => d);
   out.outcomes = outcomesOf(launches, entries, judged, now);
   const room = out.subscriptions?.most_room;

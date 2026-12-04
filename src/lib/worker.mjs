@@ -20,8 +20,8 @@ import { displayCommand, doNext, recordNext, runNext } from "./next.mjs";
 import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
-import { closeRun, note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
-import { isJudged } from "./ledger.mjs";
+import { note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
+import { awaitsJudgement } from "./ledger.mjs";
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
@@ -144,16 +144,8 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
             const same = () => (folder ? folderId(me.dir) === folder : me.still() === "same");
             const r = await adapter.stop(me, ctx);
             if (r.state === "stopped" && same()) {
+              // Noted, not closed: the row is closed once, by the command that removes this folder, which reads the note.
               note(me.dir, "ended", { end: "stopped" });
-              // The close is serialized with cleanup, which takes the same lock before it removes the notes. Asked for
-              // once: when another command holds it, the stop answers now and that command, or cleanup, closes the row
-              // with the end just noted.
-              try {
-                await store.lock(name, async (assertOwned) => {
-                  assertOwned();
-                  if (same()) closeRun(me.dir, { end: "stopped", turns: adapter.observedTurns?.(me.dir) });
-                }, { tries: 1 });
-              } catch {}
             }
             return r;
           }
@@ -246,7 +238,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         step("remove", true, `Removed ${dir} and its reports`);
         out.ok = true; out.state = "removed"; out.headline = `routr: removed worker ${name}`;
         if (!w.worktree) out.warnings.push(warning("work_kept", `${name} worked in ${w.cwd}: its changes there are yours to check and keep`));
-        if (foundRun && !isJudged(foundRun.run)) {
+        if (foundRun && awaitsJudgement(foundRun.run)) {
           out.warnings.push(warning("run_unjudged", "this run has no verdict yet"));
           // The template its launch gave, with the ledger that launch named: a verdict goes where the row is.
           out.next.push(recordNext({ ledger: ownLedger }, { launchId: foundRun.run.launch_id }));

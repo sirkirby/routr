@@ -98,12 +98,10 @@ export function recordStore(root = STATE_DIR()) {
     // a send is starting a new holder in. Taken over only when its taker has gone (the state files' lock). `fn` gets
     // `assertOwned`, which throws once the lock is no longer this call's: checks await channels and git, so a lock at
     // entry is not enough, and every action is fenced with its token.
-    // `tries`: how many times the lock is asked for, 100 ms apart (default 50: a command that must act). 1 for work
-    // that another holder of the lock will do anyway.
-    lock: async (name, fn, { tries = 50 } = {}) => {
+    lock: async (name, fn) => {
       const file = join(dir, `${name}.lock`);
       let took = false;
-      for (let i = 0; i < tries && !(took = takeLock(file, lockIsStale)); i++) if (i + 1 < tries) await sleep(100);
+      for (let i = 0; i < 50 && !(took = takeLock(file, lockIsStale)); i++) await sleep(100);
       const token = lockToken(file);
       const assertOwned = () => { if (!took || !lockOwned(file, token)) throw new Error(`the worker lock for ${name} is held by another routr command; run it again in a moment`); };
       try { assertOwned(); return await fn(assertOwned); } finally { if (took) releaseFileLock(file, token); }

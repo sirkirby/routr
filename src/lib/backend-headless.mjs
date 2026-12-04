@@ -291,9 +291,11 @@ export const headless = {
     const read = p.state === "alive" ? { value: {} } : me.unreadable ? { unreadable: me.unreadable } : stateAt(me.dir), pgid = read.value?.harness_pgid;
     const left = p.state === "alive" || read.unreadable ? false : await groupAlive(pgid, me.record.kind);
     let reply;
+    const generation = stateAt(me.dir).value?.gen;
     if (!read.unreadable && p.state === "alive") try { reply = await ask(me.dir, p, "stop", {}, 15000); } catch { reply = { code: "unknown" }; }
-    // Messages the holder still held never reached the worker: taken back from the rounds routr noted.
-    if (Number.isSafeInteger(reply?.dropped) && reply.dropped > 0) note(me.dir, "dropped", { n: reply.dropped });
+    // Messages the holder still held never reached the worker: taken back from the rounds routr noted, once for this
+    // holder (its generation), however many commands asked it to stop and were given the same answer.
+    if (Number.isSafeInteger(reply?.dropped) && reply.dropped > 0) note(me.dir, "dropped", { n: reply.dropped, of: generation });
     return stoppedAs(me, { p, read, pgid, left, reply });
   },
 
