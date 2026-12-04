@@ -5,10 +5,15 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- In herdr, a worker in a pane is followed by its name like every other worker: `routr wait`, `routr send`, `routr workers`, `routr stop` and `routr cleanup --worker` now work for it, through herdr's own reading of the agent. Until now they answered "no worker named …" and a lead waited and sent with herdr's commands instead. A turn started with herdr directly, or typed into the pane, is reported by `routr wait` too, once routr has seen the agent idle. (#211)
-- A pane launch gives `routr cleanup --worker <name>` as its cleanup step, and refuses a `--name` a worker still holds, as launches outside herdr do. `routr cleanup --cwd <repo> --worktree <branch>` and `routr cleanup --pane <pane>` still work. (#211)
+## v0.19.0 — 2026-12-04
+
+[Full notes](docs/releases/v0.19.0.md)
+
+- In herdr, a worker in a pane is followed by its name like every other worker: `routr wait`, `routr send`, `routr workers`, `routr stop` and `routr cleanup --worker` now work for it, through herdr's own reading of the agent. Until now they could not find it by its name, and a lead waited and sent with herdr's commands instead. A turn started with herdr directly, or typed into the pane, is reported by `routr wait` too, once routr has seen the agent idle. (#211)
+- A pane launch that wrote its worker's record gives `routr cleanup --worker <name>` as its cleanup step, which leaves open a pane of yours that you named with `--pane` and says how to close it, unless that pane is in the workspace of a worktree it removes. A pane launch refuses a `--name` a worker still holds, as launches outside herdr do. `routr cleanup --cwd <repo> --worktree <branch>` and `routr cleanup --pane <pane>` still work. (#211)
 - `dispatch`, `launch`, `wait`, `workers` and `doctor` say where the lead runs (`where`): in a herdr pane, in a tab of the Herdr app, or neither, so a lead does not have to be told. (#211)
-- `routr wait --timeout` and `routr launch --timeout` take a whole number with its unit (`110s`, `50m`, `2h`, `250ms`) and refuse a number without one, saying both ways to write it. Until now a bare number was milliseconds, and leads that passed seconds were answered at once, every time. Add the unit to any timeout you pass: `--timeout 590000` becomes `--timeout 590s`. `routr wait --timeout 0` is unchanged: it looks once and returns. (#209, #210)
+- `routr wait --timeout` and `routr launch --timeout` take a whole number with its unit (`110s`, `50m`, `2h`, `250ms`) and refuse a number without one, saying how to write it. Until now a bare number was milliseconds, and a lead that passed seconds asked for a wait of that many milliseconds. Add the unit to any timeout you pass, except `routr wait --timeout 0`: `--timeout 590000` becomes `--timeout 590s`. `routr wait --timeout 0` is unchanged: it looks once and returns. (#209, #210)
+
 ## v0.18.4 — 2026-11-30
 
 [Full notes](docs/releases/v0.18.4.md)
