@@ -53,8 +53,8 @@ Every value is the user's preference. None describes a model.
   fallback account is considered when none of them suitably takes it.
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
   metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
-  An account whose room is unknown counts as having room. It needs at least two such accounts. When one is behind
-  its share, the advice names the one furthest behind
+  An account whose room is unknown counts as having room. Set a weight on at least one of two or more eligible
+  accounts to use the ratio. When one is behind its share, the advice names the one furthest behind
   (`share_due`); the lead still chooses by fit first. The share reads launches in the default ledger.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not

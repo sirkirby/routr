@@ -91,7 +91,8 @@ The routr process that owns a headless worker's harness and answers the worker c
 
 **Run folder**:
 The folder routr keeps for one worker: its record, which turns a wait has reported, a pane worker's count of its
-turns, a terminal worker's prompt, and a headless worker's reports.
+turns, a terminal worker's prompt, and a headless worker's reports. It can also hold the ledger row link
+(`row.json`) and the run's observation notes (`observed.jsonl`).
 
 **Worker record**:
 What routr saved about a worker when it launched: its name, harness, model, backend and folder, and where it runs (a
@@ -132,16 +133,18 @@ written only when export is on: how a `--pane` rerun, cleanup and record link to
 
 **Run**:
 One worker's work from its launch through its end and judgement. A run's row is the joined view of the ledger
-lines under its `run_id`. The launch opens it, the finishing command closes it, and the lead judges it with
-`record`. The launch share counts the default ledger's launch rows by launch time.
+lines under its `run_id`. The launch opens it, the finishing command writes its observations, and the lead
+judges it with `record`. A stopped worker that resumes with a send belongs to the same run. The launch share
+counts the default ledger's launch rows by launch time.
 
 **Judged**:
-A run for which the lead recorded an `outcome` with a verdict and check. A run with no outcome is unjudged.
-Reports count judged runs for outcomes and say how many runs await judgement.
+A run for which the lead recorded an `outcome` with a verdict and check. Reports count these runs for outcomes.
+A run awaits judgement if launch opened its row with a task (an advice id) and the lead has yet to judge it.
 
 **Observed**:
 What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when
-and how the run ended. The round count includes the launch task and one round for each later message routr saw the worker take.
+and how the run ended. The round count starts at one for the launch and adds each accepted send still counted
+after subtracting messages a headless stop dropped.
 
 
 **Cause**:

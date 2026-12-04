@@ -5,12 +5,12 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A worker's run gets a ledger row at launch, with its advice and worker choice. When the run closes, routr fills in the sends, turn ends and how it ended. (#213)
-- For a launch already in the ledger, `routr record --launch` needs only a verdict and check. It fills in the observed round count and elapsed seconds when you omit them. (#213)
-- `routr assess`, `board`, `top` and `dash` show how many runs are awaiting judgement. (#213)
+- Launch opens a ledger row with its advice and worker choice. When the run closes, routr adds its observed sends, turn ends and how it ended. A worker resumed after stop adds what followed at its next close. (#213)
+- For a launch already in the ledger, `routr record --launch` needs only a verdict and check. It fills in the round count and elapsed seconds when you omit them and routr can determine them. (#213)
+- `routr assess`, `board`, `top` and `dash` count launches with a task that still await judgement. (#213)
 - Use `routr launch --ledger <file>` to choose where a run is recorded. Worker commands follow that ledger when they close the run. (#213)
 - Launch share now counts launch rows in the ledger. The old launch history is retired, so the share starts counting again after upgrade. (#213)
-- `routr cleanup --worker` warns when the run has no verdict and gives you its record template. (#213)
+- `routr cleanup --worker` warns when the linked row has no verdict and gives you its record template. (#213)
 
 ## v0.19.0 — 2026-12-04
 

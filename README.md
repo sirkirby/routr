@@ -42,10 +42,11 @@ model. routr spreads the work across what you have, and starts each piece at the
    [judging guide](skills/routr/references/judging.md): when it goes back to the same worker, what goes in one
    send-back, and when a second round means the design or the brief has to change. There is no need to start high
    "to be safe": work that falls short comes back through this loop.
-5. **Record.** Launch opens the run's row in a local ledger with its advice and worker choice. After checking the
-   result, use `routr record --launch <launch_id>` with the verdict and check. routr can fill in the number of rounds
-   it saw and elapsed time. Stop or cleanup adds the observations of how the run ended. `routr assess` shows
-   verified acceptance, reasons for extra work and how many runs await judgement.
+5. **Record.** Launch attempts to open the run's row in a local ledger with its advice and worker choice. After
+   checking the result, give the verdict and check using launch's record template. If the ledger append succeeded,
+   the template selects the row with `--launch <launch_id>` and routr can supply observed rounds and elapsed time.
+   Stop or cleanup adds the observations of how the run ended. `routr assess` shows verified acceptance, reasons
+   for extra work and how many launches with a task still await judgement.
 
 ## What the advice looks like
 
@@ -92,7 +93,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `launch` | Start one worker in its own git worktree (`--base` starts it from another branch or commit), with the harness's flags and model syntax: in herdr, a pane nested under the repo, handling shell prompts and reporting startup questions (never answered), then readiness and the prompt; outside herdr, headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`; `--dry-run` shows the plan and returns `ok: false` with `error` when a real launch would refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
 | `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn or needs input, `send` gives it a message, `workers` shows each one's state, `stop` ends one. In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Cursor, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
 | `watch` | A person's view of one headless worker: state, tools and report paths as they change, never its text, until it is cleaned up. |
-| `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or anything in it is uncommitted. `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. It warns when the run awaits judgement and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |
+| `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or anything in it is uncommitted. `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. It warns when the linked row has no judgement and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |
 | `check --brief <f> --report <f>` | A first read of a worker's report: no verification named, part of the brief skipped, gaps admitted, a symptom patch, out of scope. |
 | `record`, `assess` | Judge a launched run by its launch id, then read judged outcomes and the count still awaiting judgement. |
 | `share` | Write exactly what telemetry sends to a file you can read. Sends nothing. |
@@ -246,7 +247,8 @@ is your `billing` setting, because Claude shows nothing to tell a seat with no q
 (your setting also wins over what routr detected). A metered seat without a window gets
 no headroom number and is a normal or fallback candidate by your setting. With two or more normal metered seats with room,
 a launch share (asked in `routr setup`, or `routr setup --share claude=3 --share codex=1`) tells the agent how you
-want launches split between them. The share reads the default ledger and starts counting again after upgrade.
+want launches split between them. When at least one of those accounts has a share set, the split reads the default
+ledger and starts counting again after upgrade.
 A cap the vendor enforces is read as one
 more window (Codex member limits observed under and at the limit, 2026-11-03).
 Claude Enterprise budgets are not visible to routr; the vendor enforces them.
