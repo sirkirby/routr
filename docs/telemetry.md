@@ -31,8 +31,10 @@ Run `routr telemetry status`: `last_send` is the daily job's last send (when, ho
 
 ## What is sent
 
-Once a day, the detached background job that also checks for updates sends the ledger rows recorded since the last
-send. Never during a command, and a failed send is retried the next day. Each row holds:
+Once a day, the detached background job that also checks for updates sends judgements recorded since the last
+send. Only judged work with advice is eligible. For a run opened by launch, the job uses the latest judgement
+as `record` wrote that line, including its attempt count and timestamp. Launch and closing lines add nothing
+to the send, and no later line changes a judgement. A failed send is retried the next day. Each row holds:
 
 | Field | Example | What it is |
 |---|---|---|
@@ -50,7 +52,7 @@ send. Never during a command, and a failed send is retried the next day. Each ro
 
 Attempts are a legacy activity count, not a quality measure. This format still sends `1` when attempts are unknown;
 the local ledger preserves unknown as null. Extra tries can include launch trouble, scope changes or successful
-review follow-ups. Run revisions are still separate telemetry rows. Local `run_id`, `outcome.causes` and `outcome.cause_details` are excluded
+review follow-ups. For runs recorded with the full form and no launch observations, revisions still have separate telemetry rows. Local `run_id`, `outcome.causes` and `outcome.cause_details` are excluded
 from both telemetry and share output, so these rows alone cannot reconcile revisions or classify rework.
 
 Each send also carries routr's version, your OS and CPU type (`darwin-arm64`), and a random install id created on
@@ -66,7 +68,8 @@ row carrying a string longer than 80 characters.
 ## What is never sent
 
 Your briefs or any other text, notes, worker reports, project or repository names, file paths, the ledger's own ids,
-hashes of briefs, usage numbers, your decision provider's key, or anything from your code.
+hashes of briefs, usage numbers, your decision provider's key, or anything from your code. The run's
+`observed` fields stay in the local ledger.
 
 ## Where it goes
 

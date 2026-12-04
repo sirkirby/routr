@@ -77,11 +77,15 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   span when OpenTelemetry export is on, but creates no launch index entry. It returns `ok: false` and `error` when
   a real launch would refuse its arguments, folder, task or advice; otherwise `ok: true`. It does not check the
   environment, subscription settings or sign-in.
+- Give `--ledger <file>` when the user wants this run in a separate ledger. Keep the record template's ledger
+  argument so you judge the row where launch wrote it.
 - Read the JSON it prints. `state` is `planned` (from `--dry-run`), `ready`, `prompted`, `needs_input`, or `failed`.
   `headline` says what happened. `warnings` states facts about the call. `steps` says what it did, in order. Follow `next`: it includes
   the cleanup command (step 6, `cleanup.md`) and, after a start or task-submission attempt, this worker’s record template.
   Preflight refusals have no record template; dry runs with matching advice include the planned template. A failed
-  launch that never submitted a task says so in the record step and records `blocked` with `--check none`.
+  launch that never submitted a task says so in the record step and uses `blocked` with `--check none`.
+  Use the form launch gives you. When its record template asks for advice and worker choice, keep those inputs,
+  any launch id and the ledger path together so you can record the check later (`recording.md`).
 - **`needs_input` is yours to decide.** Something in the pane waits for an answer routr does not give: a shell's own
   question, a harness's startup question, a worker that has not started. `screen` is top-level (what the pane shows; withheld once the task was sent, since it then shows the brief).
   `needs_input` holds `why`, `herdr` (its reading: the state and the rule `herdr agent explain` matched; when a worker launch started

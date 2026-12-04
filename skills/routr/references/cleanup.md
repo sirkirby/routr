@@ -6,7 +6,9 @@ With export on, `workers`, `wait` and `cleanup --dry-run` may queue records and 
 
 A worker that writes commits its work on its own branch inside its worktree (tell it so in the task) and never pushes.
 Every worker is finished with `routr cleanup`, the command in its launch result’s `next`, once you have verified its work
-and it has nothing left to do. Do not close a worker's pane instead: a worktree's workspace normally has that one
+and it has nothing left to do. If you resumed it after a stop, check the work that followed before you finish.
+Record your check first, while the report is still there. If cleanup warns `run_unjudged` and the worker had a task,
+use its record template with the judgement you can verify. Do not close a worker's pane instead: a worktree's workspace normally has that one
 pane, closing it closes the workspace, and the worktree is then left on disk where herdr no longer removes it.
 
     routr cleanup --worker <name> [--delete-branch] [--dry-run]

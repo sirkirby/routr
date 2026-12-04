@@ -1,0 +1,158 @@
+// What routr saw of a worker between its launch and its end, noted as it happens in the worker's run folder and read
+// once, by the command that finishes the worker, into the run's ledger row (`observed`, ledger.mjs). Each note is a time
+// and a kind, never text: `sent` (routr delivered a message after the task), `turn` (a turn ended: `by` says whether the
+// worker's own holder wrote the time or a routr command first found the worker idle then), `ended` (routr stopped the
+// worker, or first found it lost: `end` says which), `dropped` (a stop dropped `n` messages a headless worker's holder
+// still held: they never reached it, so they are not rounds; `of` names that holder, so one stop counts once). One line
+// per note, appended:
+// a note never rewrites an earlier one, and two commands noting at once both land. Best effort throughout: noting never
+// changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { appendRow, closeEntry, launchEntry, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, taskRounds } from "./ledger.mjs";
+import { isLaunchId } from "./launch-identity.mjs";
+import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
+import { recordStore, WORKER_NAME, runDir } from "./worker-record.mjs";
+
+export const OBSERVED_FILE = "observed.jsonl";
+const KINDS = ["sent", "turn", "ended", "dropped"], NOTED_ENDS = ["stopped", "lost"];
+
+// One note. `at`: when it happened (default now; a holder's own time for a headless turn). Answers whether it was written.
+export function note(dir, kind, { at = Date.now(), by, outside, turn, end, n, of } = {}) {
+  try {
+    const t = typeof at === "string" ? Date.parse(at) : at;
+    if (!KINDS.includes(kind) || !Number.isFinite(t) || (kind === "ended" && !NOTED_ENDS.includes(end)) || (kind === "dropped" && !(Number.isSafeInteger(n) && n > 0))) return false;
+    const line = { at: new Date(t).toISOString(), kind, ...(kind === "ended" ? { end } : {}), ...(kind === "dropped" ? { n, ...(Number.isSafeInteger(of) ? { of } : {}) } : {}),
+      ...(kind === "turn" ? { by: by === "holder" ? "holder" : "seen", ...(outside === true ? { outside: true } : {}), ...(Number.isSafeInteger(turn) ? { turn } : {}) } : {}) };
+    const file = join(dir, OBSERVED_FILE);
+    appendFileSync(file, lineStart(file) + JSON.stringify(line) + "\n", { mode: 0o600 }); // on its own line, whatever the last write left
+    return true;
+  } catch { return false; }
+}
+
+// A note as `note` writes one: a known kind, an ISO time, and for a dropped count a whole number above 0. Anything else
+// on a line is not a note.
+const isNote = (v) => v !== null && typeof v === "object" && KINDS.includes(v.kind) && typeof v.at === "string" && Number.isFinite(Date.parse(v.at))
+  && (v.kind !== "dropped" || (Number.isSafeInteger(v.n) && v.n > 0)) && (v.kind !== "ended" || NOTED_ENDS.includes(v.end));
+// The notes of a run folder as the row's `sends` and `turns`, oldest first, and `ended` (`{ at, end }`: the first end
+// noted that no later message follows, or null); null when the file is there and cannot be read. A turn noted twice under one number (two waits that
+// both saw it) counts once, at its earlier time.
+export function observedIn(dir) {
+  let text;
+  try { text = readFileSync(join(dir, OBSERVED_FILE), "utf8"); } catch (e) { return e?.code === "ENOENT" ? { sends: [], turns: [], ended: null } : null; }
+  // A line that is not a note (cut short, or damaged) was something routr saw and can no longer read: said, as `damaged`.
+  let damaged = false;
+  const lines = text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); if (isNote(v)) return [v]; } catch {} damaged = true; return []; })
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const numbered = new Set(), turns = [];
+  for (const l of lines.filter((x) => x.kind === "turn")) {
+    if (Number.isSafeInteger(l.turn)) { if (numbered.has(l.turn)) continue; numbered.add(l.turn); }
+    turns.push({ at: l.at, by: l.by === "holder" ? "holder" : "seen", ...(l.outside === true ? { outside: true } : {}) });
+  }
+  // An end stands until the worker takes a message after it: a stopped worker that a send resumed did not end there.
+  // A message noted when routr handed it over, then dropped by a stop before it reached the worker, is not a round:
+  // each `dropped` note takes back the latest messages noted before it.
+  // One stop drops its messages once, however many commands asked for it and noted the same answer (`of`: the holder
+  // the stop ended).
+  const sends = [], stops = new Set();
+  for (const l of lines) {
+    if (l.kind === "sent") sends.push(l.at);
+    else if (l.kind === "dropped" && Number.isSafeInteger(l.n) && l.n > 0) {
+      if (Number.isSafeInteger(l.of)) { if (stops.has(l.of)) continue; stops.add(l.of); }
+      sends.splice(Math.max(0, sends.length - l.n));
+    }
+  }
+  const lastSent = sends.length ? Date.parse(sends.at(-1)) : -Infinity;
+  // (A stop is noted at the time it was asked for, so a message taken while its answer was on the way comes after it.)
+  const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end) && Date.parse(x.at) > lastSent);
+  return { sends, turns, ended: ended ? { at: ended.at, end: ended.end } : null, ...(damaged ? { damaged: true } : {}) };
+}
+
+// ---- the run's row, from the commands that start and finish a worker -------------------------------------------------
+// A worker's run folder says which row is its run's: the launch, the run, and the ledger its launch was told to write
+// (absent: the user's own). Written once, by the launch, after the row.
+export const ROW_FILE = "row.json";
+const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export function rowLink(dir) {
+  const v = readJsonFile(join(dir, ROW_FILE)).value;
+  if (!v || !isLaunchId(v.launch_id) || typeof v.run_id !== "string" || !RUN_ID.test(v.run_id)) return null;
+  return { launch_id: v.launch_id, run_id: v.run_id, ledger: typeof v.ledger === "string" && isAbsolute(v.ledger) ? v.ledger : null };
+}
+
+// The launch's line: the row is appended, then the run folder (when the worker has one) is told which row it is.
+// `ledger`: the file launch was given (`--ledger`, absolute), or none for the user's own. Answers the row written, or
+// null: a row that could not be written never changes the launch.
+export function openRun(advice, fields, { ledger = null, dir = null, config = null } = {}) {
+  try {
+    const entry = launchEntry(advice, { ...fields, followed: Boolean(dir) }, config);
+    if (!appendRow(entry, ledger ?? LEDGER_PATH())) return null;
+    if (dir) try { writeJsonAtomic(join(dir, ROW_FILE), { launch_id: entry.launch_id, run_id: entry.run_id, ...(ledger ? { ledger } : {}) }, { mkdir: false, mode: 0o600 }); } catch {}
+    return entry;
+  } catch { return null; }
+}
+
+// The run a worker's folder names, its lines joined: `{ run, ledger }`, or null when the folder names none, its ledger
+// cannot be read, or the row is not there.
+export function runIn(dir) {
+  try {
+    const link = rowLink(dir);
+    if (!link) return null;
+    const ledger = link.ledger ?? LEDGER_PATH(), run = runOfLaunch(read(ledger), link.launch_id);
+    return run && run.run_id === link.run_id ? { run, ledger } : null;
+  } catch { return null; }
+}
+
+// The closing line, written once, by the command that removes the worker's run folder: what the folder's notes say
+// routr saw, and how the run ended. `end`: how this command ends it ("cleaned_up"); an end noted earlier that still
+// stands (routr stopped the worker, or found it lost, and it took no message since) is the run's, with its own time.
+// `turns`: a headless worker's, from its holder's own record, in place of the notes'. Answers the line written, or null
+// (no row for this folder, a row already closed, or a ledger that could not be written): never throws.
+export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
+  try {
+    const found = runIn(dir);
+    if (!found || found.run.observed?.ended_at) return null;
+    const seen = observedIn(dir);
+    // Notes that are there and cannot be read: the row says so (`unread`), and gives no count of rounds.
+    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns, ...(seen.damaged ? { unread: true } : {}) } : { unread: true, ...(turns ? { turns } : {}) }),
+      end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
+    return appendRow(entry, found.ledger) ? entry : null;
+  } catch { return null; }
+}
+
+// Once the caller has checked that a run folder may go, its observations go into the row before the files are lost.
+export function removeRunFolder(dir, { turns } = {}) {
+  closeRun(dir, { end: "cleaned_up", turns });
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// The rounds routr has seen of a run so far, for a judgement recorded while its worker is still there (the usual order:
+// record, then cleanup): the task, and each message noted in the worker's run folder since. Once the run is closed
+// they are the row's own. `dirOf`: where a worker's run folder is, by its name. Null when the run holds no observation,
+// or its folder's notes cannot be read: not seen is never counted as none.
+export function roundsSoFar(run, { dirOf = runDir } = {}) {
+  try {
+    const o = run?.observed;
+    if (!o?.launched_at) return null;
+    // A closed run's are its row's. Until then they are in the worker's folder, while that folder is this run's.
+    if (o.ended_at) return roundsOf(run);
+    const dir = typeof o.name === "string" && WORKER_NAME.test(o.name) ? dirOf(o.name) : null;
+    // No folder of this run's: for a worker routr never followed, the launch's line is all there was; for one it did,
+    // the notes are gone with the folder and the count is not known.
+    if (!dir || rowLink(dir)?.run_id !== run.run_id) return o.followed === true ? null : roundsOf(run);
+    const seen = observedIn(dir);
+    return seen && !seen.damaged ? taskRounds(run) + seen.sends.length : null;
+  } catch { return null; }
+}
+
+// The ledger a launch's row was written to, as a worker's run folder still says it: `{ ledger }` (null for the user's
+// own), or null when no run folder names that launch. `routr record` asks before it writes anywhere else.
+export function ledgerOfLaunch(launchId, { store = recordStore() } = {}) {
+  try {
+    if (!isLaunchId(launchId)) return null;
+    for (const name of store.names()) {
+      const link = rowLink(store.runDir(name));
+      if (link?.launch_id === launchId) return { ledger: link.ledger };
+    }
+  } catch {}
+  return null;
+}

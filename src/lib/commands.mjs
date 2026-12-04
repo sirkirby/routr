@@ -9,19 +9,19 @@ import { answer, refusal } from "./output.mjs";
 import { doNext, recordRevisionNext } from "./next.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { advise, forSubagent, headline } from "./advise.mjs";
 import { readReport } from "./check.mjs";
 import { ask } from "./systemone.mjs";
 import { DecisionError, decisionTarget, failedReading, readingModel } from "./providers.mjs";
-import { append, assess, briefSha, causeDetailsOf, causeRepeats, LEDGER_PATH, parseReportSubagents, read, REPEAT_DAYS, RunIdError, toEntry } from "./ledger.mjs";
+import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "./telemetry.mjs";
 import { ensureParent, folderSha } from "./state-files.mjs";
+import { ledgerOfLaunch, roundsSoFar } from "./observed.mjs";
 import { standalone } from "./processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "./questions.mjs";
 import { ADVICE_STEPS, count } from "./wording.mjs";
 import { recentLaunches } from "./shares.mjs";
-import { findLaunch } from "./launch-history.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { enabledSubscriptions } from "./config.mjs";
 import { HARNESSES, SOURCES } from "./harnesses.mjs";
@@ -85,7 +85,7 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
   if (mode === "dispatch") {
     const usage = await usageP;
     let capacity;
-    try { capacity = capacityView(advice.level, usage, config, recentLaunches()); }
+    try { capacity = capacityView(advice.level, usage, config, recentLaunches); }
     catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [] }; }
     out.subscriptions = capacity.subscriptions;
     // Each extra account's folder as this config named it, as a fingerprint: launch reads the default config, and
@@ -138,30 +138,22 @@ async function checkCommandBody({ brief: briefFile, report: reportFile }, { askF
 
 // An advice command: an unreadable ledger still gets an answer.
 export function assessCommand({ ledger = LEDGER_PATH() }, config) {
-  let entries = [], unreadable = "";
-  try { entries = read(ledger); } catch (e) { unreadable = `routr: could not read the ledger (${short(e, 120)}); reporting as if it were empty.\n`; }
-  return unreadable + assess(entries, config);
+  let entries;
+  try { entries = read(ledger); } catch (e) { return `routr: could not read the ledger (${short(e, 120)}). Recorded and unjudged run counts are unknown.`; }
+  return assess(entries, config);
 }
 
-// A row's project and launch. A revision keeps its run's (given ones are checked against them when appended). A new run
-// takes `--project`, else the project of the launch it names (`--launch`, from launch's record template), else the
-// folder's: the repository the work was in, wherever the lead records from. A launch made for other advice is refused;
-// history routr cannot read, or a launch past its 7 days, only warns and falls back to the folder.
-function rowIdentity(o, advice, ledger, warnings) {
-  if (o.launch_repeated) throw new Error("--launch was given more than once; give the one launch this run was");
-  const launch_id = o.launch ?? null;
-  const prior = o.run_id ? read(ledger).findLast((e) => e.run_id === o.run_id) : null;
-  let project = o.project ?? prior?.project;
-  if (isLaunchId(launch_id)) {
-    const found = findLaunch(launch_id);
-    if (found.record?.id && found.record.id !== advice.id) throw new Error(`--launch ${launch_id} was made with other advice (${found.record.id}); give the launch this advice was used for`);
-    if (project == null) {
-      if (found.unreadable) warnings.push(warning("launch_history_unreadable", "routr's launch history could not be read, so this row's project is the folder record ran in"));
-      else if (!found.record) warnings.push(warning("launch_not_found", `Launch ${launch_id} is not in routr's launch history, which keeps 7 days, so this row's project is the folder record ran in`));
-      else project = found.record.project ?? undefined;
-    }
-  }
-  return { project, launch_id };
+// When given again, the launch's advice and worker choice must agree with the ledger. The lead can change its judgement.
+function checkLaunchRecord(run, o, advice, config) {
+  if (o.run_id != null && o.run_id !== run.run_id) throw new Error(`--run-id differs from the run for launch ${run.launch_id}; use ${run.run_id} or omit --run-id`);
+  const differentAdvice = advice ? ["id", "brief_sha"].filter((k) => run[k] !== advice[k]) : [];
+  if (differentAdvice.length) throw new Error(`--launch requires the original advice (different ${differentAdvice.join(", ")})`);
+  if (o.project != null && o.project !== run.project) throw new Error("--launch has a different project; use the original project or omit --project");
+  const effort = o.effort == null ? null : resolveEffort({ ...run.chose, effort: o.effort }, config).effort;
+  // What the row does not hold cannot be contradicted: an effort launch passed none of is not known (the harness used
+  // its own), so one given here is not compared.
+  const changed = ["subscription", "model", "effort"].filter((k) => o[k] != null && run.chose?.[k] != null && run.chose[k] !== (k === "effort" ? effort : o[k]));
+  if (changed.length) throw new Error(`--launch has a different ${changed.join(", ")}; use the original worker choice or omit ${changed.map((k) => `--${k}`).join(", ")}`);
 }
 
 // `o` holds record's flags by name; the advice JSON comes from `--advice <file>` or stdin.
@@ -169,35 +161,81 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
   const ledger = o.ledger ?? LEDGER_PATH();
   let advice;
   try {
-    for (const flag of ["subscription", "model", "effort", "verdict", "check"]) if (typeof o[flag] !== "string" || !o[flag].trim() || o[flag].startsWith("--")) throw new Error(`record requires --${flag}`);
-    advice = readAdvice(o.advice ?? 0);
+    if (o.launch_repeated) throw new Error("--launch was given more than once; give the one launch this run was");
+    const launch_id = o.launch ?? null;
+    if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
+    if (o.repeated_flag) throw new Error(`${o.repeated_flag} was given more than once`);
+    if (o.dangling_flag) throw new Error(`${o.dangling_flag} requires a value`);
+    for (const flag of ["project", "level", "seconds", "attempts", "report"]) if (o[flag] === "") throw new Error(`--${flag} requires a value`);
+    if (launch_id && o.ledger != null && (!o.ledger.trim() || o.ledger.startsWith("--"))) throw new Error("--ledger requires a path");
+    const rows = launch_id != null || o.run_id != null ? read(ledger) : [];
+    const run = runOfLaunch(rows, launch_id);
+    const required = ["subscription", "model", "effort"], valid = (flag) => typeof o[flag] === "string" && o[flag].trim() && !o[flag].startsWith("--");
+    // Before the upgrade launch wrote only to the old history folder, which record no longer reads. The explicit
+    // inputs (or advice piped on stdin) also cover a launch whose ledger row could not be written.
+    const fallback = `no row for launch ${launch_id} in ${ledger}, so record needs --advice, --subscription, --model and --effort`;
+    // The launch's row is in another ledger (a trial's, named at launch): its judgement belongs there, never here,
+    // whatever this ledger holds (a copy of that one has the row too).
+    if (launch_id) {
+      const known = ledgerOfLaunch(launch_id), theirs = known ? resolve(known.ledger ?? LEDGER_PATH()) : null;
+      if (theirs && theirs !== resolve(ledger)) return refusal("nothing recorded", `launch ${launch_id} wrote its row to ${theirs}, not ${resolve(ledger)}: record it there with --ledger ${theirs}`, warnings);
+    }
+    if (!run) for (const flag of required) if (!valid(flag)) return refusal("nothing recorded", launch_id ? fallback : `record requires --${flag}`, warnings);
+    for (const flag of ["verdict", "check"]) if (!valid(flag)) throw new Error(`record requires --${flag}`);
+    if (run) for (const flag of required) if (o[flag] != null && !valid(flag)) throw new Error(`--${flag} requires a value`);
+    if (!run || o.advice != null) {
+      try { advice = readAdvice(o.advice ?? 0); }
+      catch (e) {
+        if (!run && launch_id && o.advice == null) return refusal("nothing recorded", `${fallback}. ${e.message}`, warnings);
+        throw e;
+      }
+    }
+    if (run) checkLaunchRecord(run, o, advice, config);
     let task = null;
     try { if (o.task_file != null) task = readTask(o.task_file); }
     catch (e) {
-      if (o.run_id != null && e.message === "--task-file: could not read the task file")
+      if ((run || o.run_id != null) && e.message === "--task-file: could not read the task file")
         throw new Error(`${e.message}. If the original task file is gone, revise without --task-file and say so in --note`);
       throw e;
     }
-    if (task != null) matchAdvice(advice, task);
+    if (task != null) {
+      if (run && !run.brief_sha) throw new Error("--task-file cannot be checked: this launch's row has no task hash");
+      matchAdvice(run ?? advice, task);
+    }
     const subagents = o.report != null || subagentFlags.length
       ? [...(o.report != null ? parseReportSubagents(readFileSync(o.report, "utf8")) : []), ...subagentFlags] : undefined;
-    const { project, launch_id } = rowIdentity(o, advice, ledger, warnings = [...warnings]);
-    const entry = append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
+    const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
+    // The same guard for a revision by run id: its row's launch may live in another ledger than the one named here.
+    if (!launch_id && isLaunchId(before?.launch_id)) {
+      const known = ledgerOfLaunch(before.launch_id), theirs = known ? resolve(known.ledger ?? LEDGER_PATH()) : null;
+      if (theirs && theirs !== resolve(ledger)) return refusal("nothing recorded", `launch ${before.launch_id} wrote its row to ${theirs}, not ${resolve(ledger)}: record it there with --ledger ${theirs}`, warnings);
+    }
+    const project = o.project ?? before?.project;
+    // Always said: without the launch's row this is a new row of its own, which a lead that named the wrong ledger must see.
+    if (launch_id && !run) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in ${ledger}: this is recorded as a new row from the inputs given${project == null ? ", and its project is the folder record ran in" : ""}`)];
+    const entry = run ? judgeEntry(run, { ...o, subagents, rounds: roundsSoFar(run) }) : append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
+    if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
+    // Said, not silent: a count routr could not make is the lead's to give when it knows it.
+    if (run && entry.outcome.attempts == null) warnings = [...warnings, warning("attempts_unknown", "routr could not count this run's rounds: its attempts are not recorded; give --attempts if you know them")];
     recordSpan(entry);
     // A cause detail seen again in this project: the second time is a missing rule, cheapest to add before the next
     // launch. Advice only, after the row is written: a ledger that cannot be read again costs the reminder, not the row.
     const days = config?.cause_repeat_days ?? REPEAT_DAYS;
-    let repeats = [];
+    let repeats = [], unjudged = null;
     // A revision is reminded only of a tag it adds: the lead revising to say what it added has had this reminder.
-    try { const rows = read(ledger), before = o.run_id != null ? rows.slice(0, -1).findLast((e) => e.run_id === entry.run_id) : null;
-      repeats = causeRepeats(rows, entry, { days }).filter(({ tag }) => !(before && causeDetailsOf(before).includes(tag))); } catch {}
-    return answer({ ok: true, headline: `routr: recorded run ${entry.run_id} (advice ${advice.id}) in ${ledger}`, id: advice.id, run_id: entry.run_id, ledger,
-      warnings: [...warnings, ...(o.task_file == null ? [warning("advice_unchecked", "The advice was not checked against a task.")] : [])],
-      next: [...repeats.map(({ tag, runs }) => doNext(`--cause-detail ${tag} is now on ${runs + 1} runs in ${entry.project} in the last ${days} days. A repeat is usually a rule the briefs are missing: before the next launch, add what would have caught it (a line in your brief template, or a check in the repository), then revise this row with --run-id and say which in --note.`)),
+    try {
+      const current = read(ledger);
+      unjudged = unjudgedRuns(current).length;
+      repeats = causeRepeats(current, entry, { days }).filter(({ tag }) => !causeDetailsOf(before).includes(tag));
+    } catch {}
+    const revisionFlag = launch_id ? "--launch" : "--run-id", unchecked = !run && o.task_file == null;
+    return answer({ ok: true, headline: `routr: recorded run ${entry.run_id}${entry.id == null ? "" : ` (advice ${entry.id})`} in ${ledger}`, id: entry.id, run_id: entry.run_id, ledger, unjudged,
+      warnings: [...warnings, ...(unchecked ? [warning("advice_unchecked", "The advice was not checked against a task.")] : [])],
+      next: [...repeats.map(({ tag, runs }) => doNext(`--cause-detail ${tag} is now on ${runs + 1} runs in ${entry.project} in the last ${days} days. A repeat is usually a rule the briefs are missing: before the next launch, add what would have caught it (a line in your brief template, or a check in the repository), then revise this row with ${revisionFlag} and say which in --note.`)),
         doNext(entry.outcome.verdict === "done" && entry.outcome.check === "pass"
         ? "Integrate the verified result, then follow launch’s cleanup step when this worker is finished."
         : "Send the work back or escalate, then verify and revise this row; no cleanup yet."),
-      ...(o.task_file == null ? [doNext("If this task came from a file, revise this row with --run-id and --task-file; otherwise say why in --note")] : []), recordRevisionNext(o, entry, ledger)] });
+      ...(unchecked ? [doNext(`If this task came from a file, revise this row with ${revisionFlag} and --task-file; otherwise say why in --note`)] : []), recordRevisionNext(o, entry, ledger)] });
   } catch (e) { return refusal("nothing recorded", short(e), warnings, e instanceof RunIdError ? [doNext(`Read the run_id field from record's earlier output, or from this worker's row for advice ${advice.id} in ${ledger}; retry with that run_id. Omit --run-id only for a new worker run.`)] : []); }
 }
 
@@ -206,6 +244,8 @@ export function shareCommand({ ledger = LEDGER_PATH(), out }, config = null, { e
   const entries = read(ledger);
   if (!entries.length) return "The ledger is empty: there is nothing to share yet.";
   const rows = telemetryRows(entries, installId(ledger, { create: false }) ?? "not-yet-created"); // looking must not create an id
+  const hasLaunchedRuns = entries.some((e) => e.observed?.launched_at);
+  if (!rows.length && hasLaunchedRuns) return "The ledger has no judged runs with advice: there is nothing to share yet.";
   // Beside the ledger read by default (the one --ledger names), never in the current folder: that is usually a
   // repository, and the file could be committed.
   const file = out ?? join(dirname(ledger), `routr-ledger-${new Date().toISOString().slice(0, 10)}.jsonl`);
@@ -213,7 +253,7 @@ export function shareCommand({ ledger = LEDGER_PATH(), out }, config = null, { e
   writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
   const st = telemetryStatus(config, env, telemetryState(ledger)), pending = st.on ? pendingCount(ledger) : 0;
   return [
-    `Wrote ${rows.length} rows to ${file}: every row in your ledger, in exactly the form telemetry sends. Writing it sent nothing.`,
+    `Wrote ${rows.length} rows to ${file}: ${hasLaunchedRuns ? "judged runs with advice" : "every row in your ledger"}, in exactly the form telemetry sends. Writing it sent nothing.`,
     "",
     "In each row: what routr read from the brief (yes/no probabilities, level, the decision model and its provider), the subscription, model,",
     "effort and level chosen, the outcome, attempts and seconds, and a key per row. Day-level dates only. Anything typed by",
@@ -286,7 +326,7 @@ async function usageCommandBody(words, config, given = {}, { sources = SOURCES, 
       const kept = rows.find((r) => r.pool === name && r.headroom != null);
       additionalUnavailable.push({ part: "usage", subscription: name, source: sources[name].source ?? name, ...usageFailure(reading?.code), reading: kept ? "kept" : "unknown", ...(kept ? { reading_source: kept.source, age_sec: kept.ageSec } : {}) });
     }
-    const capacity = capacityView(level, rows, viewConfig, name ? null : recentLaunches(), { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
+    const capacity = capacityView(level, rows, viewConfig, name ? null : recentLaunches, { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     // A fresh read that just worked clears its own warning; one that failed again keeps it (the retry is this call).

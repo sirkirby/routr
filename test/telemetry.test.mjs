@@ -1,11 +1,61 @@
 // telemetry.mjs: what is shared, when, and that nothing leaks
 import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../src/lib/command-table.mjs";
+import { closeEntry, judgeEntry, launchEntry } from "../src/lib/ledger.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
 import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/lib/shaped.mjs";
+
+test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
+  const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
+  const run_id = randomUUID(), old = row({ run_id, jev_model: "jev-1.13.0" });
+  const revised = { ...old, ts: "2026-09-22T12:00:00.000Z", outcome: { verdict: "partial", check: "fail", attempts: 3, seconds: 75 } };
+  writeFileSync(ledger, [old, revised].map((e) => JSON.stringify(e)).join("\n") + "\n");
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  const known = '{"v":3,"day":"2026-09-21","mode":"dispatch","question_set":"r4","provider":"typesafe","decision_model":"jev-1.13.0","brief_chars":300,"advised":{"level":"standard","sure":true,"between":null,"work_type":"research","high_risk":false,"fallback":false,"facts":{"approach_open":0.9}},"chose":{"subscription":"codex","model":"big-model","effort":"medium","level":"standard"},"outcome":{"verdict":"done","check":"pass","attempts":1,"seconds":60},"subagents":[{"advised":"basic","model":"small-model"}]}';
+  const first = '{"row_key":"698b45eadac7149080c7e434866fd146",' + known.slice(1);
+  const second = '{"row_key":"bc7eaed5baf6f5a097af7b9bd830a502",' + known.slice(1).replace("2026-09-21", "2026-09-22")
+    .replace('"verdict":"done","check":"pass","attempts":1,"seconds":60', '"verdict":"partial","check":"fail","attempts":3,"seconds":75');
+  const cli = Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
+  expect(cli.exitCode).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe(`${first}\n${second}\n`);
+  const { sendRows } = await import("../src/lib/telemetry.mjs"), bodies = [];
+  const fetchFn = async (_url, { body }) => { bodies.push(body); return new Response("{}"); };
+  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(bodies[0]).toEndWith(`"rows":[${first},${second}]}`);
+});
+
+test("share and the sender omit unjudged launches and keep the latest judgement's attempts, seconds and date", async () => {
+  const home = scratch("judged-share"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
+  const advice = { ...row(), level: "standard", sure: true, work_type: "research" }, at = Date.parse("2026-09-23T10:00:00.000Z");
+  const start = () => launchEntry(advice, { launch_id: randomUUID(), subscription: "codex", model: "big-model", effort: "medium", at });
+  const open = start(), closed = start(), done = start();
+  const judge = (options, ts) => ({ ...judgeEntry(done, options), ts });
+  const first = judge({ verdict: "partial", check: "fail", attempts: 1, seconds: 40 }, "2026-09-23T11:00:00.000Z");
+  const revised = judge({ verdict: "done", check: "pass", attempts: 2, seconds: 75 }, "2026-09-24T10:00:00.000Z");
+  const close = (r) => ({ ...closeEntry(r, { end: "stopped", ended_at: at + 10000 }), ts: "2026-09-25T10:00:00.000Z" });
+  const write = (rows) => writeFileSync(ledger, rows.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  const share = () => Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
+  const { pendingCount, sendRows } = await import("../src/lib/telemetry.mjs"), bodies = [];
+  const fetchFn = async (_url, { body }) => { bodies.push(JSON.parse(body)); return new Response("{}"); };
+  write([open, closed, close(closed)]);
+  expect(share().stdout.toString()).toContain("nothing to share yet");
+  expect(existsSync(file)).toBe(false);
+  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 0 });
+  expect(bodies).toEqual([]);
+  write([open, closed, close(closed), done, first, revised, close(revised), row()]);
+  expect(share().exitCode).toBe(0);
+  const rows = readFileSync(file, "utf8").trim().split("\n").map(JSON.parse);
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatchObject({ day: "2026-09-24", outcome: { verdict: "done", check: "pass", attempts: 2, seconds: 75 } });
+  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(bodies[0].rows).toEqual(rows.toReversed());
+  expect(pendingCount(ledger)).toBe(0);
+});
 
 test("shared question-set and outcome projections retain their published values", async () => {
   const { telemetryRows } = await import("../src/lib/telemetry.mjs");

@@ -25,7 +25,7 @@ const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warning
   excluded: [{ subscription: "kiro", why: "turned off in your settings: routr setup --enable kiro" }, { subscription: "agy", why: "not signed in: run agy login" }] },
   decisions: [decision(), decision({ launch_id: "cccc", run_id: null, name: "impl", recorded_at: null, outcome: null, chose: { subscription: "claude", model: "opus", effort: "medium", level: null } }),
     decision({ launch_id: null, run_id: "dddd", name: null, backend: null, launched_at: null, outcome: { verdict: "partial", check: "fail", attempts: 1, causes: ["execution"], seconds: null } })],
-  outcomes: { launches: 2, recorded: 2, done_first_time: 1, level_changed: 1, check_failed: 1 }, ...over });
+  outcomes: { launches: 2, recorded: 2, unjudged: 1, done_first_time: 1, level_changed: 1, check_failed: 1 }, ...over });
 const draw = (b, o = {}) => renderTop(b, { width: 80, height: 30, g: UNI, c: styler(false), now: NOW, selected: 0, scope: "project", project: "myco", ...o });
 
 test("every line fits the width it is drawn at, and the screen its height, in Unicode and ASCII, colour or not", () => {
@@ -55,6 +55,7 @@ test("the narrow screen: room per account, decisions with their level and outcom
   expect(s).toMatch(/ impl · review +2h {2}open/);
   expect(s).toMatch(/ review +1h {2}check failed/); // a recorded run with no launch: its work type
   expect(s).toContain("7 days  2 launched · 2 recorded");
+  expect(s).toContain("1 awaiting judgement");
   expect(s).toContain("1 check failed");
   expect(s).toContain("↑/↓ ⏎ open · a all · u usage · q quit");
 });
@@ -63,7 +64,7 @@ test("wide: room and decisions side by side, a decision to a line", () => {
   const lines = draw(board(), { width: 140 });
   expect(lines[1]).toMatch(/^Room +Decisions {2}1\/3$/);
   expect(lines[2]).toMatch(/Claude Code .+ 87% .+›rev +review +standard~… risk Codex · gpt-x · high +1h done$/);
-  expect(lines.join("\n")).toContain("7 days: 2 launched · 2 recorded · 1 done first time · 1 level changed · 1 check failed");
+  expect(lines.join("\n")).toContain("7 days: 2 launched · 2 recorded · 1 awaiting judgement · 1 done first time · 1 level changed · 1 check failed");
 });
 
 test("the detail: board's fields for one decision, and nothing it does not have", () => {
@@ -74,7 +75,7 @@ test("the detail: board's fields for one decision, and nothing it does not have"
   expect(open).toContain("recorded   not yet");
   expect(open).toContain("level not recorded yet");
   expect(draw(board(), { open: true, selected: 2 }).join("\n")).toContain("launched   not started with routr launch");
-  // A launch kept without its name or advice (an older history row) says so, never that it was recorded.
+  // A launch without its name or advice says so, never that it was recorded.
   const bare = board({ decisions: [decision({ name: null, advised: null, recorded_at: null, run_id: null, outcome: null })] });
   expect(draw(bare).join("\n")).toMatch(/›launch +2h {2}open\n {3}\? {2}Codex/);
   expect(draw(bare, { open: true }).join("\n")).toContain("advised    not kept");
@@ -85,13 +86,13 @@ test("the detail: board's fields for one decision, and nothing it does not have"
 });
 
 test("what board could not read is said, and a missing count is ? (never 0)", () => {
-  const b = board({ subscriptions: null, decisions: [], outcomes: { launches: null, recorded: null, done_first_time: null, level_changed: null, check_failed: null },
+  const b = board({ subscriptions: null, decisions: [], outcomes: { launches: null, recorded: null, unjudged: null, done_first_time: null, level_changed: null, check_failed: null },
     unavailable: [1, 2, 3, 4].map((i) => ({ part: "ledger", code: "unreadable", why: `reason ${i}` })) });
   const s = draw(b).join("\n");
   expect(s).toContain("Room\n not read");
   expect(s).toContain(" ! reason 1\n ! reason 2\n ! reason 3\n ! and 1 more: routr board shows them all");
   expect(s).toContain("no decision yet in myco");
-  expect(s).toContain("7 days  ? launched · ? recorded · ? done first time");
+  expect(s).toContain("7 days  ? launched · ? recorded · ? awaiting judgement");
   expect(draw(null).join("\n")).toContain("reading routr's board…");
   expect(draw(board({ subscriptions: { ranked: [], excluded: [] } })).join("\n")).toContain("no subscription is set up: routr setup");
   // With no project (only at a filesystem root): every project, and the screen says so; there is no project to switch to.

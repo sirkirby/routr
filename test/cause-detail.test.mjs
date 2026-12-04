@@ -1,11 +1,12 @@
 // Cause details: the lead's own tags for rework, counted by project, and the reminder when one comes back. Pure
 // fixtures and temporary ledgers; no harness, no model.
 import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/lib/config.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
-import { assess, causeRepeats, latestRuns, read, toEntry } from "../src/lib/ledger.mjs";
+import { appendRow, assess, causeRepeats, closeEntry, launchEntry, latestRuns, read, toEntry } from "../src/lib/ledger.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { shareRows } from "../src/lib/ledger.mjs";
 import { recordCommand } from "./contract.mjs";
@@ -103,6 +104,20 @@ test("cause_repeat_days takes a whole number of days, 0 to 365, and says when it
   }
   writeFileSync(path, "{}");
   expect(loadConfig(path).config.cause_repeat_days).toBe(7);
+});
+
+test("record --launch counts a repeated cause on judged runs, and a revision does not remind twice", () => {
+  const ledger = join(scratch("launch-cause"), "ledger.jsonl"), tag = "copied-existing-code";
+  // Launched with advice as a launch's row keeps it: an id of the advice's own shape.
+  const start = () => launchEntry({ ...advice, id: "ca05e1d0", brief_sha: "0123456789ab" }, { ...choice, launch_id: randomUUID() });
+  const open = start(), closed = start(), selected = start();
+  for (const r of [tagged(1, [tag]), open, closed, closeEntry(closed, { end: "stopped", ended_at: Date.now() }), selected]) expect(appendRow(r, ledger)).toBe(true);
+  const args = { launch: selected.launch_id, ledger, verdict: "done", check: "pass", causes: ["brief"], cause_details: [tag] };
+  const record = recordCommand(args, [], cfg());
+  expect(record).toMatchObject({ ok: true, unjudged: 2 });
+  expect(reminders(record)).toMatchObject([{ why: expect.stringContaining("is now on 2 runs in acme") }]);
+  expect(record.next.find((n) => n.template)?.template).toContain("--cause brief --cause-detail copied-existing-code");
+  expect(reminders(recordCommand({ ...args, note: "added a check" }, [], cfg()))).toEqual([]);
 });
 
 // The record span's projection is checked in traces.test.mjs, and board, top and dash in output-contracts.test.mjs.

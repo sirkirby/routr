@@ -8,7 +8,7 @@
 // while it is still the worker that was looked at, its backend's part, then its worktree and run folder.
 import { warning } from "./warnings.mjs";
 import { linkWorker } from "./traces.mjs";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
 import { headless } from "./backend-headless.mjs";
 import { terminal } from "./backend-terminal.mjs";
@@ -16,16 +16,20 @@ import { pane } from "./backend-pane-worker.mjs";
 import { git } from "./worktree.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf } from "./config.mjs";
-import { displayCommand, doNext, runNext } from "./next.mjs";
+import { displayCommand, doNext, recordNext, runNext } from "./next.mjs";
 import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
+import { note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
+import { awaitsJudgement } from "./ledger.mjs";
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
 // terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
 // a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
 export const ADAPTERS = { headless, terminal, pane };
+// The states of a send the worker took (every backend's words for it).
+const TAKEN = new Set(["delivered", "queued", "resumed"]);
 const adapterFor = (adapters, record) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend] : adapters.headless);
 
 export class Refused extends Error {
@@ -94,7 +98,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         const now = read(name);
         if (now.unreadable) return { view: unreadableView(name), next: [] };
         if (!now.worker) return null;
-        return (keep ? kept : adapterFor(adapters, now.worker)).look(meFor(now.worker), { check, ms, wait, ...(at == null ? {} : { at }) }, ctx);
+        const me = meFor(now.worker);
+        const result = await (keep ? kept : adapterFor(adapters, now.worker)).look(me, { check, ms, wait, ...(at == null ? {} : { at }) }, ctx);
+        return wait ? { ...result, still: me.still } : result;
       },
       // Whether a wait with no names watches it, from what is there now. One whose record cannot be read is: it may be
       // running. A folder with no record of routr's is asked as a headless worker's would be, and the wait refuses it
@@ -121,6 +127,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           warnings.push(...(loaded.notes ?? []));
           if (config.subscriptions[record.subscription ?? record.kind]?.enabled === false) throw new Error(OFF.launch(record.subscription ?? HARNESSES[record.kind].label, record.subscription ?? record.kind));
           const r = await adapter.send(me, full, ctx);
+          // Noted when the worker has the message, however it took it: into its running turn, queued as its next, or
+          // by resuming its session. A refusal, or a delivery routr could not confirm, notes nothing.
+          if (r.ok === true && TAKEN.has(r.state) && me.still() === "same") note(me.dir, "sent");
           return { ...r, warnings: [...warnings, ...(r.warnings ?? [])] };
         } catch (e) { throw refusedWith(e, warnings); }
       },
@@ -130,7 +139,18 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         try {
           const act = actorNow(name);
           refuseIfFollowed(act, "stop");
-          if (act.adapter?.stop) return await act.adapter.stop(act.me, ctx);
+          if (act.adapter?.stop) {
+            const { adapter, me } = act, folder = act.unreadable ? folderId(me.dir) : null;
+            const same = () => (folder ? folderId(me.dir) === folder : me.still() === "same");
+            const asked = Date.now();
+            const r = await adapter.stop(me, ctx);
+            if (r.state === "stopped" && same()) {
+              // Noted, not closed: the row is closed once, by the command that removes this folder, which reads the note.
+              // At the time the stop was asked for: a message the worker took while the answer was on its way resumed it.
+              note(me.dir, "ended", { at: asked, end: "stopped" });
+            }
+            return r;
+          }
           return { state: "unknown", ok: false, said: unreadableWhy(name, "worker.json", act.unreadable), warnings: [], next: act.me.damaged() };
         } catch (e) { throw refusedWith(e); }
       },
@@ -215,10 +235,16 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         assertOwned();
         adapter.release(me, assertOwned);
         assertOwned();
-        rmSync(dir, { recursive: true, force: true });
+        const foundRun = runIn(dir), ownLedger = rowLink(dir)?.ledger ?? null;
+        removeRunFolder(dir, { turns: adapter.observedTurns?.(dir) });
         step("remove", true, `Removed ${dir} and its reports`);
         out.ok = true; out.state = "removed"; out.headline = `routr: removed worker ${name}`;
         if (!w.worktree) out.warnings.push(warning("work_kept", `${name} worked in ${w.cwd}: its changes there are yours to check and keep`));
+        if (foundRun && awaitsJudgement(foundRun.run)) {
+          out.warnings.push(warning("run_unjudged", "this run has no verdict yet"));
+          // The template its launch gave, with the ledger that launch named: a verdict goes where the row is.
+          out.next.push(recordNext({ ledger: ownLedger }, { launchId: foundRun.run.launch_id }));
+        }
         return out;
       });
     },

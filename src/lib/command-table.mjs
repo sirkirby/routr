@@ -46,6 +46,12 @@ const NOT_TRACED = false;
 const commands = () => import("./commands.mjs");
 const okCode = (r) => (r.ok ? 0 : 1);
 
+// The value flag that is the last word with no value after it, reading `args` in order with each of `valueFlags`
+// taking the word that follows; undefined when every one has its value.
+export function danglingFlag(args, valueFlags) {
+  for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
+  return undefined;
+}
 export const COMMANDS = {
   subagent: {
     name: "subagent",
@@ -98,7 +104,7 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker", "where"] },
+    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "worker", "where"] },
     description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
@@ -111,6 +117,7 @@ export const COMMANDS = {
       { name: "--subagent-effort", arg: "<level>", description: `opt-in fallback for a spawn that names no effort (${SUBAGENT_DEFAULTS}); leave off unless this worker needs it; independent of --subagent-model; Anthropic's changelog dates it to 2.1.316, earlier versions untested; existing panes get no environment fallback, existing agents keep their settings, with a warning`, required: false },
       { name: "--rules-file", arg: "<path>", description: "your process rules for the worker (what it may do, how to report, git steps): added after the task, and never read by routr, which judges only the task", required: false },
       { name: "--advice", arg: "<file>", description: "the advice file from `routr dispatch`: launch refuses unreadable, malformed, nonmatching or `routr subagent` advice; dry runs refuse with ok:false and still plan", required: "required with a task" },
+      { name: "--ledger", arg: "<file>", description: "write this run's row to the given ledger; later worker commands follow it through the run folder", required: false, default: "~/.local/share/routr/ledger.jsonl" },
       { name: "--pane", arg: "<id>", description: "existing herdr pane to run in: at a shell prompt, or with an idle agent of the subscription's harness already running in --cwd (it is adopted, keeps its model and effort, and is sent the task; one not idle yet is never waited on: run the launch again once it is)", required: false },
       { name: "--continue", arg: null, description: "routr's own, in the rerun `next` gives for a pane this launch split on an extra account; refused without --pane and an extra account", required: false },
       { name: "--worktree", arg: "<branch>", description: "give the worker its own git worktree on a new branch (the rule for workers): in herdr, opened as a workspace nested under the repo; outside herdr, in the Herdr app too, made by routr under ~/.local/share/routr/worktrees", required: false },
@@ -198,7 +205,7 @@ export const COMMANDS = {
   },
   share: {
     name: "share",
-    description: "write exactly what telemetry sends (no briefs or any text, nothing identifying) to a file you can read; sends nothing",
+    description: "write judged work in exactly the form telemetry sends (no briefs or any text, nothing identifying) to a file you can read; sends nothing",
     flags: [
       { name: "--out", arg: "<file>", description: "where to write it", required: false, default: "routr-ledger-<date>.jsonl beside the ledger it reads" },
       { name: "--ledger", arg: "<path>", description: "ledger to read", required: false, default: "~/.local/share/routr/ledger.jsonl" },
@@ -349,16 +356,16 @@ export const COMMANDS = {
   },
   record: {
     name: "record",
-    contract: { fields: ["id", "run_id", "ledger"] },
-    description: "append what you chose and how it turned out to the ledger; next integrates and cleans up only for done with check pass, otherwise sends back or escalates, and always includes a template to revise this run with absolute advice, task and ledger paths",
+    contract: { fields: ["id", "run_id", "ledger", "unjudged"] },
+    description: "record your judgement of a worker's run. A launch already in the ledger needs only --launch, --verdict and --check; otherwise give advice and the worker choice. Next includes a revision template and says when to integrate or send work back",
     flags: [
       { name: "--task-file", arg: "<path>", description: "compare this worker’s task with the advice before appending; omit only for inline tasks, or revisions when the original file is gone (say so in --note)", required: false },
-      { name: "--subscription", arg: "<name>", description: `subscription used (${KINDS.join(", ")}, or an extra account's name, <harness>-<name>)`, required: true },
-      { name: "--model", arg: "<name>", description: "model chosen", required: true },
-      { name: "--effort", arg: "<level>", description: `reasoning effort chosen. On ${list(labels(TAKES_EFFORT, "shortLabel"), "and")}, "default" is recorded as your configured default_effort; on ${list(labels(KINDS.filter((n) => !TAKES_EFFORT.includes(n)), "shortLabel"), "and")}, "default" is recorded as the effort word at the end of the model id, or just before a last qualifier (grok-4.7-high, grok-4.6-high-fast). Otherwise it is kept as written; chose.effort_from records which`, required: true },
+      { name: "--subscription", arg: "<name>", description: `subscription used (${KINDS.join(", ")}, or an extra account's name, <harness>-<name>). Required without an existing launch row`, required: false },
+      { name: "--model", arg: "<name>", description: "model chosen. Required without an existing launch row", required: false },
+      { name: "--effort", arg: "<level>", description: `reasoning effort chosen. Required without an existing launch row. On ${list(labels(TAKES_EFFORT, "shortLabel"), "and")}, "default" uses configured default_effort; on ${list(labels(KINDS.filter((n) => !TAKES_EFFORT.includes(n)), "shortLabel"), "and")}, it can use an effort word from the model id. chose.effort_from records the source`, required: false },
       { name: "--verdict", arg: "<done|partial|blocked>", description: "worker outcome verdict", required: true },
       { name: "--check", arg: "<pass|fail|none>", description: "verification outcome", required: true },
-      { name: "--advice", arg: "<file>", description: "path to advice JSON file (or pipe on stdin)", required: false, default: "stdin" },
+      { name: "--advice", arg: "<file>", description: "path to advice JSON file (or pipe on stdin). For an existing launch row, any advice supplied must match the row", required: false, default: "stdin without an existing launch row" },
       { name: "--report", arg: "<file>", description: "path to worker report file", required: false },
       { name: "--subagent", arg: '"<subtask> → <level advised> → <model chosen> → <effort chosen>"', description: "subagent sizing decision", required: false, repeatable: true },
       { name: "--level", arg: "<level>", description: "actual work level chosen (basic, standard, strong); supply explicitly, even when unchanged. A larger model alone does not change the work level", required: false, default: "advised level" },
@@ -367,10 +374,10 @@ export const COMMANDS = {
       { name: "--cause", arg: "<execution|brief|scope|review|launch|unknown|none>", description: "why extra work occurred, including lead corrections; repeatable, local only. none means no extra work and must be used alone. review means a review found it: give the cause it found beside it", required: false, repeatable: true },
       { name: "--cause-detail", arg: "<tag>", description: "what kind of extra work it was, as a short tag in your own words (copied-existing-code, unchecked-claim): lowercase letters, digits and hyphens. Needs a --cause other than none; repeatable, local only, never sent. assess counts tags by project, and record's next points out a tag seen again in the same project within cause_repeat_days (7)", required: false, repeatable: true },
       { name: "--run-id", arg: "<run_id>", description: "revise an existing run using the run_id field from record's earlier output, not id (the advice id); the row's run_id is also in the ledger. Use next's revision template with the original advice and updated outcome. Omitted note and subagent data are preserved. Otherwise records a new worker run. Local only", required: false },
-      { name: "--launch", arg: "<launch_id>", description: "the launch_id from launch's answer (its record template carries it): the row names its launch, and takes that launch's project unless --project is given. A revision keeps its run's launch. Local only", required: false, guard: true },
-      { name: "--project", arg: "<name>", description: "label for the row (default: the project of the launch named by --launch, else the git repository's folder name of the folder record runs in; kept local, never shared)", required: false },
+      { name: "--launch", arg: "<launch_id>", description: "use launch_id from launch's answer to judge its run or revise it. Use the same ledger as launch. Any --run-id supplied must match the run. Without a launch row, give the usual advice and choices. Local only", required: false, guard: true },
+      { name: "--project", arg: "<name>", description: "label for a new row (defaults to the repository's folder name). An existing launch row keeps its project. Local only", required: false },
       { name: "--note", arg: "<text>", description: "note explaining choice or outcome", required: false },
-      { name: "--ledger", arg: "<path>", description: "path to ledger file", required: false, default: "~/.local/share/routr/ledger.jsonl" },
+      { name: "--ledger", arg: "<path>", description: "path to ledger file", required: false, default: "~/.local/share/routr/ledger.jsonl", guard: true },
     ],
     refusal: { headline: "nothing recorded", tail: "nothing was recorded" },
     reach: "globals", exit: "zero", trace: { state: true, lead: false, links: false }, autoUpdate: true, decisionModel: null, advice: false,
@@ -379,12 +386,20 @@ export const COMMANDS = {
     // record refuses it, never reads it as absent (its guard covers a global flag that took it).
     run: async ({ args, take, takeAll, loaded, notes, configPath }) => {
       const launchFlags = args.filter((w) => w === "--launch").length, launch = launchFlags ? take("--launch") ?? "" : undefined;
-      const revising = args.includes("--run-id"), comparing = args.includes("--task-file");
+      const repeated = launchFlags && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
+        .find((flag) => args.indexOf(flag) !== args.lastIndexOf(flag));
+      // A value flag as the last word has no value: refused, never read as "left out" (`--subagent` would clear the list).
+      // Read in order, each value flag taking the word after it, so a value that looks like a flag (`--note '--subagent'`)
+      // is a value.
+      const dangling = danglingFlag(args, ["--advice", "--task-file", "--subscription", "--model", "--effort", "--level", "--verdict", "--check", "--seconds", "--attempts", "--cause", "--cause-detail",
+        "--run-id", "--launch", "--project", "--note", "--ledger", "--report", "--subagent"]);
+      const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
       const o = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
+      if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
       o.task_file = taskFile ?? (comparing ? "" : undefined);
       o.run_id = take("--run-id") ?? (revising ? "" : undefined); o.causes = takeAll("--cause"); o.cause_details = takeAll("--cause-detail");
-      o.launch = launch; o.launch_repeated = launchFlags > 1;
+      o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated; o.dangling_flag = dangling;
       // Never blocks the agent; the config resolves a "default" effort.
       return (await commands()).recordCommand(o, takeAll("--subagent"), loaded().config, { warnings: [...loaded().notes, ...notes], otel: { configPath } });
     },
@@ -392,7 +407,7 @@ export const COMMANDS = {
   board: {
     name: "board",
     contract: { fields: ["project", "level", "subscriptions", "decisions", "outcomes"] },
-    description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Cursor and Kiro), each launch's decision joined to its recorded outcome, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
+    description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Cursor and Kiro), launch decisions and judgements from the ledger, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
     flags: [
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository); omitted, every project on this machine", required: false, guard: true },
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
@@ -417,7 +432,7 @@ export const COMMANDS = {
   },
   dash: {
     name: "dash",
-    contract: { fields: ["file", "opened", "runs", "project"] },
+    contract: { fields: ["file", "opened", "runs", "unjudged", "project"] },
     description: "one page of this machine's ledger: what you asked routr, what you chose, and how it turned out, written to an HTML file and opened in your browser. It counts; it does not judge. No harness is called. Piped, or with --no-open, it only writes the file and prints its path",
     flags: [
       { name: "--cwd", arg: "<folder>", description: "the project to preselect, by the git repository that folder is in (a worktree counts as its repository), else by the folder's own name; at a filesystem root, every project", required: false, default: "the current folder", guard: true },
@@ -431,7 +446,7 @@ export const COMMANDS = {
   },
   assess: {
     name: "assess",
-    description: "verified outcomes, correction causes and capacity observations from your ledger; explicit run revisions counted once",
+    description: "verified outcomes, correction causes, and capacity observations from judged runs in your ledger. Counts each run once and shows how many are awaiting judgement",
     flags: [
       { name: "--ledger", arg: "<path>", description: "path to ledger file", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],

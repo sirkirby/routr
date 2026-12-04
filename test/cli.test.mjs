@@ -176,7 +176,7 @@ test("command help prints usage for each command and exits 0", () => {
   const recordRes = Bun.spawnSync(["bun", SCRIPT, "record", "--help"], { stdin: "ignore" });
   expect(recordRes.exitCode).toBe(0);
   expect(recordRes.stderr.toString()).toBe("");
-  expect(recordRes.stdout.toString()).toContain("routr record: append what you chose");
+  expect(recordRes.stdout.toString()).toContain("routr record: record your judgement");
   expect(recordRes.stdout.toString()).toContain("--subscription <name>");
 });
 

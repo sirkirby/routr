@@ -18,6 +18,7 @@ import { doNext, runNext, templateCommand } from "./next.mjs";
 import { answer } from "./output.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
+import { note, observedIn } from "./observed.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // wait, workers and stop read the channel, which a sandbox may block: they say what it may have made them see.
@@ -93,17 +94,26 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
-      views = (await Promise.all(watched.map(async (w) => { const l = await w.look({ check, kept: true, wait: true, at: now() }); return { w, v: l?.view, next: l?.next ?? [] }; }))).filter((x) => x.v);
+      views = (await Promise.all(watched.map(async (w) => {
+        const l = await w.look({ check, kept: true, wait: true, at: now() });
+        return { w, v: l?.view, next: l?.next ?? [], still: l?.still, outsideTurns: l?.outsideTurns };
+      }))).filter((x) => x.v);
       if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
     const done = [];
-    for (const { w, v, next } of views) {
+    for (const { w, v, next, still, outsideTurns } of views) {
       const seen = seenOf(w), turns = fresh(v, seen), notice = noticeOf(v);
       out.workers.push({ ...v, turns });
       if (!isNews(v, seen)) continue;
-      done.push({ v, turns, noticed: notice != null && notice !== seen.notice, next });
-      if (existsSync(w.dir)) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice }, { mkdir: false }); } catch {}
+      const noticed = notice != null && notice !== seen.notice;
+      done.push({ v, turns, noticed, next });
+      if (still?.() === "same") {
+        if (SCREEN.has(v.backend)) for (const t of turns) note(w.dir, "turn", { at: now(), by: "seen", turn: t.turn, outside: outsideTurns?.includes(t.turn) });
+        if (noticed && v.state === "lost" && !observedIn(w.dir)?.ended) note(w.dir, "ended", { at: now(), end: "lost" });
+      }
+      // Only for the worker this wait looked at: one launched since under the same name has reported nothing yet.
+      if (existsSync(w.dir) && (!still || still() === "same")) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice }, { mkdir: false }); } catch {}
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));

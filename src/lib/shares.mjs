@@ -1,19 +1,24 @@
 // `share`: the user's ratio of launches between normal metered accounts with room.
 // A cap with no room after reserve leaves the ratio; the weights split launches among those still eligible.
 // Advice only: the lead still chooses model and effort fit first, and nothing here enforces the ratio.
-// The launches it counts are routr's launch history (launch-history.mjs): every launch that took its task, or was left
-// ready with no task. History that cannot be read leaves the advice as it is, without a share.
-import { readHistory, HISTORY_DAYS } from "./launch-history.mjs";
+// The ledger counts every launch that took its task or was left ready with no task. Launches before the upgrade
+// live in the old history folder, which no reader uses. The share starts counting again from the upgrade.
+import { DATA_DIR } from "./state-files.mjs";
+import { join } from "node:path";
+import { launchesWithin, read, SUBSCRIPTION } from "./ledger.mjs";
 
-export const SHARE_WINDOW_DAYS = HISTORY_DAYS;
+export const SHARE_WINDOW_DAYS = 7;
 
-// Launches per subscription over the window. `unreadable` when the history is there but cannot be read: the caller
+// Launches per subscription over the window. `unreadable` when the ledger cannot be read: the caller
 // shows no share then, since a count it cannot see is not a count of zero.
-export function recentLaunches(opts) {
-  const h = readHistory(opts);
-  if (h.unreadable) return { counts: {}, unreadable: true };
+export function recentLaunches({ home, ledger = join(DATA_DIR(home), "ledger.jsonl"), now, days = SHARE_WINDOW_DAYS, rows } = {}) {
+  try { if (rows === undefined) rows = read(ledger); } catch { rows = null; }
+  if (!rows) return { counts: {}, unreadable: true };
   const counts = {};
-  for (const r of h.records) counts[r.subscription] = (counts[r.subscription] ?? 0) + 1;
+  for (const r of launchesWithin(rows, { now, days })) {
+    const name = r.chose?.subscription;
+    if (typeof name === "string" && SUBSCRIPTION.test(name)) counts[name] = Object.hasOwn(counts, name) ? counts[name] + 1 : 1;
+  }
   return { counts };
 }
 
@@ -23,11 +28,13 @@ export function recentLaunches(opts) {
 // Each sharer gets the same shape as a usage window: what share of these launches it took (used_pct) and how far it
 // is below its target (left). The account furthest below its target is `due` (ties: the larger weight, then the
 // name); none is due when every one is at or above its target. `{ unreadable: true }` when a share would apply but
-// the history cannot be read.
+// the ledger cannot be read.
 export function shareView(ranked, launches, subscriptions) {
   const sharers = ranked.filter((r) => r.use === "normal" && r.class === "metered" && (r.usable == null || r.usable > 0));
   if (sharers.length < 2 || !sharers.some((r) => subscriptions[r.subscription]?.share != null) || !launches) return null;
-  // A share would apply, but the history cannot be read: a count routr cannot see is not zero, so it shows none.
+  // The launches may come as a function (recentLaunches itself): the ledger is then read only now, when a share applies.
+  if (typeof launches === "function") launches = launches();
+  // A share would apply, but the ledger cannot be read: a count routr cannot see is not zero, so it shows none.
   if (launches.unreadable) return { unreadable: true };
   const weight = (r) => subscriptions[r.subscription]?.share ?? 1;
   const total = sharers.reduce((n, r) => n + weight(r), 0);

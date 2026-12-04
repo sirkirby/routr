@@ -153,8 +153,9 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, the account's weight in the user's ratio of launches between normal metered
     accounts with room after reserve: `claude` 3 and `codex` 1 is about three workers on
     Claude for every one on Codex. A cap keeps its seat in the ratio while there is room; at its limit or reserve
-    it leaves, and launches are shared among those left. At least two eligible accounts are needed (one without
-    `share` counts as 1); headroom balances included accounts. routr counts its own launches over the last 7 days and the advice names
+    it leaves, and launches are shared among those left. routr reads the default ledger for the share when at least
+    two accounts qualify and at least one has a weight set. An account without a weight then counts as 1.
+    Headroom balances included accounts. routr counts launches over the last 7 days and the advice names
     the account below its target (`share_due`); the lead still chooses model and effort fit first. Guided setup asks
     for it (Launch share) when two or more enabled accounts read metered and are in normal use;
     a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
@@ -266,7 +267,8 @@ Where the lead runs decides how its workers appear, and each of these is optiona
 In any of these, `routr top` shows the project's room and decisions, kept current: suggest the user split a pane (a
 split in the Herdr app, a herdr pane, or any terminal) beside the lead and run it there.
 
-`routr dash` writes that longer view of the ledger to one HTML file and opens it; when you run it for someone, give them the path it prints.
+`routr dash` writes one HTML file of judged work and the count awaiting judgement, then opens it. When you run
+it for someone, give them the path it prints.
 
 For pane workers, routr's orchestrator part uses herdr's own skill for pane and agent commands. Both belong to herdr
 and are installed from herdr, not bundled with routr. If `routr doctor` shows either missing and the user wants pane

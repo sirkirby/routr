@@ -25,18 +25,27 @@ const CAUSE_PLACEHOLDER = "<execution|brief|scope|review|launch|unknown|none>";
 const CAUSE_HINT = "--cause none when there was no extra work; otherwise each cause, and --cause-detail <tag> in your own words for what kind it was.";
 const causeWords = (o) => !Array.isArray(o.causes) ? ["--cause", CAUSE_PLACEHOLDER] : !o.causes.length ? ["--cause", "none"]
   : [...o.causes.flatMap((c) => ["--cause", c]), ...(o.cause_details ?? []).flatMap((d) => ["--cause-detail", d])];
-export function recordNext(o, { adopted = false, undelivered = false, launchId = null } = {}) {
+// `row`: the launch's ledger row is there, so record needs only the launch and the lead's judgement. Without one (the
+// row could not be written, or there was no launch) it is the full form, which names the launch when there was one.
+export function recordNext(o, { adopted = false, undelivered = false, launchId = null, row = Boolean(launchId) } = {}) {
   const unknown = adopted || (o.dryRun && o.pane) || !o.model;
-  const argv = ["routr", "record", "--advice", o.advice, ...(launchId ? ["--launch", launchId] : []),
+  // The level is the lead's to say, so the template asks for it: a flag a template leaves out is a flag leads skip.
+  const start = launchId && row ? ["--launch", launchId, "--level", "<level>"] : [...(launchId ? ["--launch", launchId] : []), "--advice", o.advice,
     ...(o["task-file"] ? ["--task-file", o["task-file"]] : []), "--subscription", o.subscription ?? o.kind,
     "--model", unknown ? "<model>" : o.model,
     "--effort", unknown ? "<effort>" : o.effort ?? "default",
-    "--level", "<level>", "--verdict", undelivered ? "blocked" : "<done|partial|blocked>", "--check", undelivered ? "none" : "<pass|fail|none>",
-    "--cause", undelivered ? "launch" : CAUSE_PLACEHOLDER];
+    "--level", "<level>"];
+  const argv = ["routr", "record", ...start, "--verdict", undelivered ? "blocked" : "<done|partial|blocked>", "--check", undelivered ? "none" : "<pass|fail|none>",
+    "--cause", undelivered ? "launch" : CAUSE_PLACEHOLDER, ...(o.ledger != null ? ["--ledger", resolve(o.ledger)] : [])];
   return doNext(undelivered ? "No task was delivered. Record this launch as blocked with --check none and explain the launch failure in --note." : `Verify this worker's result, then fill this record template; add --note and --report. ${CAUSE_HINT}`, templateCommand(argv));
 }
 
 export function recordRevisionNext(o, entry, ledger) {
+  if (o.launch) {
+    const argv = ["routr", "record", "--launch", entry.launch_id, "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>", "--note", "<note>",
+      "--ledger", resolve(ledger), ...(entry.outcome.causes == null ? [] : causeWords(entry.outcome))];
+    return doNext(`To revise this worker's outcome, fill this template with the updated verdict, check and note, and change the causes if they changed. ${CAUSE_HINT}`, templateCommand(argv));
+  }
   const argv = ["routr", "record", "--advice", o.advice != null ? resolve(o.advice) : "<advice-file>",
     ...(o.task_file != null ? ["--task-file", resolve(o.task_file)] : []), "--subscription", entry.chose.subscription,
     "--model", entry.chose.model, "--effort", entry.chose.effort, "--level", entry.chose.level,
@@ -45,7 +54,7 @@ export function recordRevisionNext(o, entry, ledger) {
   return doNext(`To revise this worker's outcome, fill this template with the updated verdict, check and note, and change the causes if they changed; use the original advice file. ${CAUSE_HINT}`, templateCommand(argv));
 }
 
-export function launchNext(next, { record, cleanup, adopted, attempted, planned, submitted, failed, launchId = null }) {
-  return [...next, ...(record && (planned || attempted) ? [recordNext(record, { adopted, launchId, undelivered: failed && attempted && !submitted && !planned })] : []),
+export function launchNext(next, { record, cleanup, adopted, attempted, planned, submitted, failed, launchId = null, row = false }) {
+  return [...next, ...(record && (planned || attempted) ? [recordNext(record, { adopted, launchId, row, undelivered: failed && attempted && !submitted && !planned })] : []),
     ...(cleanup ? [runNext("After verification, finish this worker.", cleanup)] : [])];
 }

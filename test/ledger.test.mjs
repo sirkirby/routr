@@ -1,8 +1,89 @@
 // ledger.mjs: record, assess, subagent rows, projects
 import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendRow, briefSha, closeEntry, judgeEntry, launchEntry, read, runOfLaunch, toEntry } from "../src/lib/ledger.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
+
+test("record --launch judges and revises the selected run, checking optional inputs against the launch", () => {
+  const home = scratch("record-launch"), ledger = join(home, "chosen.jsonl"), task = join(home, "task.txt"), adviceFile = join(home, "advice.json"), report = join(home, "report.txt");
+  const text = "Private task text from launch", advice = { id: "aa112233", brief_sha: briefSha(text), mode: "dispatch", level: "standard" };
+  writeFileSync(task, text); writeFileSync(adviceFile, JSON.stringify(advice));
+  writeFileSync(report, "Private report text from the worker\nSUBAGENTS: verify fixture → basic → small → low\n");
+  const at = Date.now() - 60000;
+  const start = launchEntry(advice, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", model: "worker", effort: "high", at });
+  const closed = closeEntry(start, { end: "cleaned_up", ended_at: at + 45000, sends: [at + 10000] });
+  const open = launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", at });
+  for (const r of [start, closed, open]) expect(appendRow(r, ledger)).toBe(true);
+  const base = ["record", "--launch", start.launch_id, "--ledger", ledger];
+  const cli = (args) => {
+    const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { stdin: "ignore", cwd: home, env: cliEnv(home) });
+    expect(r.exitCode).toBe(0);
+    return JSON.parse(r.stdout.toString());
+  };
+  expect(cli([...base, "--verdict", "done"]).error).toContain("record requires --check");
+  expect(cli([...base, "--check", "pass"]).error).toContain("record requires --verdict");
+  expect(cli([...base, "--verdict", "private free text", "--check", "pass"]).error).toContain("--verdict takes");
+  const first = cli([...base, "--verdict", "partial", "--check", "none"]);
+  expect(first).toMatchObject({ ok: true, id: advice.id, run_id: start.run_id, ledger, unjudged: 1 });
+  expect(first.next.find((n) => n.template)?.template).toContain(`routr record --launch ${start.launch_id} --verdict <done|partial|blocked> --check <pass|fail|none> --note <note> --ledger`);
+  expect(runOfLaunch(read(ledger), start.launch_id)).toMatchObject({ project: "launch-project", outcome: { attempts: 2, seconds: expect.any(Number) } });
+  const successful = [...base, "--verdict", "done", "--check", "pass"];
+  for (const [flag, value, reason] of [
+    ["--subscription", "claude", "different subscription"], ["--model", "other", "different model"],
+    ["--effort", "low", "different effort"], ["--project", "other-project", "different project"], ["--run-id", open.run_id, "differs from the run"],
+  ]) expect(cli([...successful, flag, value]).error).toContain(reason);
+  expect(cli([...successful, "--model"]).error).toContain("--model requires a value");
+  expect(cli([...successful, "--run-id", start.run_id, "--run-id", open.run_id]).error).toContain("--run-id was given more than once");
+  expect(cli(["record", "--launch", start.launch_id, "--verdict", "done", "--check", "pass", "--config", "--ledger", ledger]).error).toContain("--ledger cannot be a value");
+  writeFileSync(task, "different task");
+  expect(cli([...successful, "--task-file", task]).error).toContain("different text");
+  writeFileSync(task, text);
+  writeFileSync(adviceFile, JSON.stringify({ ...advice, id: "abcd1234" }));
+  expect(cli([...successful, "--advice", adviceFile]).error).toContain("different id");
+  expect(read(ledger)).toHaveLength(4);
+  writeFileSync(adviceFile, JSON.stringify(advice));
+  expect(cli([...successful, "--advice", adviceFile, "--task-file", task, "--subscription", "codex", "--model", "worker", "--effort", "high", "--run-id", start.run_id,
+    "--level", "strong", "--cause", "execution", "--cause-detail", "copied-existing-code", "--note", "checked", "--attempts", "3", "--seconds", "37", "--report", report,
+    "--subagent", "check outcomes -> basic -> small"]).run_id).toBe(start.run_id);
+  const judged = runOfLaunch(read(ledger), start.launch_id);
+  expect(judged).toMatchObject({ chose: { level: "strong", subscription: "codex", model: "worker", effort: "high" }, observed: { end: "cleaned_up" },
+    outcome: { verdict: "done", check: "pass", attempts: 3, seconds: 37, causes: ["execution"], cause_details: ["copied-existing-code"], note: "checked" },
+    subagents: [{ subtask: "verify fixture", advised: "basic", model: "small", effort: "low" }, { subtask: "check outcomes", advised: "basic", model: "small" }] });
+  expect(read(ledger)).toHaveLength(5);
+  const all = readFileSync(ledger, "utf8");
+  for (const secret of [text, "Private report text", home]) expect(all).not.toContain(secret);
+});
+
+test("record explains the legacy fallback and can use advice on stdin for a launch without a ledger row", () => {
+  const home = scratch("record-old-launch"), launch = randomUUID(), ledger = join(home, "nested", "custom-ledger.jsonl");
+  const oldHistory = join(home, ".local/state/routr/launch-counts");
+  mkdirSync(oldHistory, { recursive: true });
+  writeFileSync(join(oldHistory, launch + ".json"), JSON.stringify({ project: "old-project", id: "aabbccdd", subscription: "codex", at: new Date().toISOString() }));
+  const base = [process.execPath, SCRIPT, "record", "--launch", launch, "--ledger", ledger, "--verdict", "done", "--check", "pass"];
+  const opts = { env: cliEnv(home), cwd: home }, advice = JSON.stringify({ id: "aa112233", brief_sha: briefSha("different work"), level: "standard" });
+  const refused = JSON.parse(Bun.spawnSync(base, { ...opts, stdin: "ignore" }).stdout.toString());
+  expect(refused.error).toBe(`no row for launch ${launch} in ${ledger}, so record needs --advice, --subscription, --model and --effort`);
+  const recorded = JSON.parse(Bun.spawnSync([...base, "--subscription", "codex", "--model", "worker", "--effort", "high", "--project", "lead-project"], { ...opts, stdin: Buffer.from(advice) }).stdout.toString());
+  expect(recorded).toMatchObject({ ok: true, id: "aa112233", ledger, unjudged: 0 });
+  expect(read(ledger)).toMatchObject([{ launch_id: launch, project: "lead-project", outcome: { verdict: "done" } }]);
+  expect(JSON.parse(Bun.spawnSync(base, { ...opts, stdin: "ignore" }).stdout.toString()).run_id).toBe(recorded.run_id);
+});
+
+test("assess counts joined judgements, including a no-advice judgement, separately from open and closed unjudged runs", () => {
+  const home = scratch("assess-launch"), ledger = join(home, "ledger.jsonl"), at = Date.now() - 20000;
+  const start = () => launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), subscription: "codex", at });
+  const open = start(), closed = start(), done = start();
+  const judge = judgeEntry(done, { verdict: "partial", check: "fail", attempts: 2, causes: ["execution"] });
+  const legacy = toEntry({ id: "ab123456", level: "standard" }, { subscription: "codex", verdict: "done", check: "pass", attempts: 1, causes: ["none"] });
+  const finish = (r) => closeEntry(r, { end: "stopped", ended_at: at + 1000 });
+  for (const r of [open, closed, finish(closed), done, judge, finish(judge), legacy]) expect(appendRow(r, ledger)).toBe(true);
+  const report = Bun.spawnSync([process.execPath, SCRIPT, "assess", "--ledger", ledger], { env: cliEnv(home) }).stdout.toString();
+  expect(report).toContain("2 recorded runs (7 rows) · 1 verified accepted · 1 accepted first pass · 1 execution corrections · 1 not verified accepted");
+  expect(report).toContain("2 runs awaiting judgement.");
+  expect(report).toContain("1 runs with multiple attempts; 0 unknown");
+});
 test("parsing of →, ->, none, and malformed lines for subagents", async () => {
   const { parseSubagent, parseReportSubagents } = await import("../src/lib/ledger.mjs");
 

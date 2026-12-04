@@ -3,6 +3,7 @@
 // Each talks to a worker's holder only through its channel (channel.mjs) and reads what the holder wrote; none stops a
 // process by a saved id. The holder's replies and the channel's codes are classified here, into a closed list, and
 // nothing else of them leaves. Answers carry report paths, never worker text.
+import { note } from "./observed.mjs";
 import { warning } from "./warnings.mjs";
 import { launchCarriers, currentLaunch } from "./traces.mjs";
 import { readFileSync } from "node:fs";
@@ -165,6 +166,7 @@ export function sentAs(name, kind, reply) {
   return { state: "refused", ok: false, message, said: `${name} did not take the message (${why ?? code})`, next: [] };
 }
 
+const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // What a stop found, said: { state, ok, said, warnings, next }. `p` is the probe; `read`, what its state file says (an
 // unreadable record is read as unreadable too); `left`, whether the harness's recorded group still has members; `reply`,
 // what a holder that answered said to being asked to stop.
@@ -194,6 +196,13 @@ export const headless = {
   // A run folder a holder has claimed a generation in: what decides where a worker whose record cannot be read runs.
   owns: (dir) => generations(dir).length > 0,
   follows: () => null,
+  // Only the holder knows when its turns ended. A missing time contributes no turn observation.
+  observedTurns(dir) {
+    const turns = stateAt(dir).value?.turns;
+    // A turn the holder saw end. One lost with its holder (`no_finish`) is stamped by the next holder when it starts,
+    // which is not when it ended, and a message that never started a turn (`not_started`) had none: neither is a time.
+    return Array.isArray(turns) ? turns.flatMap((t) => (typeof t?.ended_at === "string" && HOLDER_ENDS.has(t.outcome) ? [{ at: t.ended_at, by: "holder" }] : [])) : undefined;
+  },
 
   // What one worker looks like to a lead: its state from the holder, checked against whether the holder still answers.
   // `lost`: the holder said a turn was running and no longer answers. `harness_group`: a process group it recorded that
@@ -282,7 +291,12 @@ export const headless = {
     const read = p.state === "alive" ? { value: {} } : me.unreadable ? { unreadable: me.unreadable } : stateAt(me.dir), pgid = read.value?.harness_pgid;
     const left = p.state === "alive" || read.unreadable ? false : await groupAlive(pgid, me.record.kind);
     let reply;
+    const generation = stateAt(me.dir).value?.gen, asked = Date.now();
     if (!read.unreadable && p.state === "alive") try { reply = await ask(me.dir, p, "stop", {}, 15000); } catch { reply = { code: "unknown" }; }
+    // Messages the holder still held never reached the worker: taken back from the rounds routr noted, once for this
+    // holder (its generation), however many commands asked it to stop and were given the same answer; at the time the
+    // stop was asked for, so a message a later holder took while this answer was on its way is not taken back.
+    if (Number.isSafeInteger(reply?.dropped) && reply.dropped > 0) note(me.dir, "dropped", { at: asked, n: reply.dropped, of: generation });
     return stoppedAs(me, { p, read, pgid, left, reply });
   },
 

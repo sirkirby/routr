@@ -5,7 +5,7 @@
 import page from "./dash.html" with { type: "text" };
 import { chmodSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { firstTime, LEDGER_PATH, latestRuns, projectAdvised, projectChose, projectName, read } from "./ledger.mjs";
+import { firstTime, judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "./ledger.mjs";
 import { doNext } from "./next.mjs";
 import { answer, refusal } from "./output.mjs";
 import { readFlags } from "./command-line.mjs";
@@ -31,13 +31,13 @@ export function dashRow(e) {
     room: Object.fromEntries(Object.entries(headroom).flatMap(([k, v]) => (Number.isFinite(v?.usable) ? [[k, v.usable]] : []))),
   };
 }
-export const dashRows = (entries) => latestRuns(entries).map(dashRow);
+export const dashRows = (entries) => judgedRuns(entries).map(dashRow);
 
 // `<` becomes a JSON escape, so a name cannot close the script tag the JSON sits in. The page draws with textContent.
 // `names`: each harness's label, in the registry's order, which the page keeps for its accounts (a colour each, by key).
-export function dashHtml({ rows, at, project, unavailable = null }) {
+export function dashHtml({ rows, unjudged = [], at, project, unavailable = null }) {
   const names = Object.fromEntries(KINDS.map((k) => [k, HARNESSES[k].label]));
-  const json = JSON.stringify({ rows, at, project, unavailable, names }).replace(/</g, "\\u003c");
+  const json = JSON.stringify({ rows, unjudged, at, project, unavailable, names }).replace(/</g, "\\u003c");
   return page.replace("/*DATA*/", () => json);
 }
 
@@ -71,15 +71,20 @@ export function dashCommand(words, { warnings = [], ledger = LEDGER_PATH(), home
   let entries, unreadable = false;
   try { entries = read(ledger); } catch { unreadable = true; }
   const rows = unreadable ? [] : dashRows(entries), runs = unreadable ? null : rows.length;
+  const awaiting = unreadable ? [] : unjudgedRuns(entries).map((e) => ({
+    t: typeof e.observed?.launched_at === "string" ? e.observed.launched_at : null,
+    p: projectLabel(e.project),
+  }));
+  const unjudged = unreadable ? null : awaiting.length;
   const unavailable = unreadable ? [{ part: "ledger", code: "unreadable", why: LEDGER_WHY }] : [];
-  const html = dashHtml({ rows, at: now(), project, unavailable: unreadable ? LEDGER_WHY : null });
+  const html = dashHtml({ rows, unjudged: awaiting, at: now(), project, unavailable: unreadable ? LEDGER_WHY : null });
   try { writePage(file, html); } catch { return refusal("no dash", `dash: could not write ${file}`, warnings); }
   const terminal = Boolean(output.isTTY), tryOpen = terminal && !o.noOpen;
   let opened = false;
   if (tryOpen) try { opened = open(file) === true; } catch { opened = false; }
-  const count = runs == null ? "" : ` (${runs} ${runs === 1 ? "run" : "runs"})`;
+  const count = runs == null ? "" : ` (${runs} recorded, ${unjudged} awaiting judgement)`;
   const openBit = opened ? " and opened it" : tryOpen ? "; could not open it" : "";
   const lead = unreadable ? "the ledger could not be read; " : "";
   return answer({ ok: true, headline: `routr: ${lead}wrote ${file}${count}${openBit}`, unavailable, warnings: [...warnings],
-    next: opened ? [] : [doNext(`Give the person this path: ${file}`)], file, opened, runs, project });
+    next: opened ? [] : [doNext(`Give the person this path: ${file}`)], file, opened, runs, unjudged, project });
 }

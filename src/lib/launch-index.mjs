@@ -1,6 +1,6 @@
 // Doubtful lineage is absent lineage. Local hashes distinguish repositories/paths without exporting native
 // paths. Written only when OpenTelemetry export is on; its launch ids, uninstall check and sweep are a launch's
-// identity's (launch-identity.mjs), shared with the launch history.
+// identity's (launch-identity.mjs).
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { home as userHome, STATE_DIR, writeJsonAtomic } from "./state-files.mjs";

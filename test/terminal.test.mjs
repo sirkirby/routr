@@ -1,5 +1,6 @@
 // Workers in a herdr-core terminal: what launch asks of hc, what it answers, the runner and its environment, and what
 // cleanup and the worker commands do with such a worker. Fakes only: no hc, no herdr-app and no harness runs here.
+import { templateCommand } from "../src/lib/next.mjs";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -13,11 +14,12 @@ import { workers as workerSet } from "../src/lib/worker.mjs";
 import { firstMessage, promptFile, reportToLead, runRecord, runWorker as runner } from "../src/lib/backend-terminal.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
 import { HARNESSES, KINDS, plan, terminalPlan } from "../src/lib/harnesses.mjs";
-import { briefSha } from "../src/lib/ledger.mjs";
+import { briefSha, read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
+import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
+import { warningCode } from "../src/lib/warnings.mjs";
 import { LaunchIndex } from "../src/lib/launch-index.mjs";
 import { commandTrace } from "../src/lib/traces.mjs";
 import { prepareOtel } from "../src/lib/otel.mjs";
-import { findLaunch } from "../src/lib/launch-history.mjs";
 import { runDir } from "../src/lib/worker-record.mjs";
 import { start as processStart, startOptions } from "../src/lib/processes.mjs";
 import { CLOSING } from "../src/lib/wording.mjs";
@@ -715,6 +717,7 @@ test("send writes an owner-only message file and gives hc only its pointer, clas
     expect(readFileSync(match[1], "utf8")).toBe(`${SECRET}\n\n${CLOSING}`);
     if (process.platform !== "win32") expect(statSync(match[1]).mode & 0o777).toBe(0o600);
     expect(JSON.stringify(r)).not.toContain(SECRET);
+    expect(existsSync(join(runDir("w1"), OBSERVED_FILE))).toBe(state === "delivered");
     if (state === "refused") {
       expect(r.next[0].argv).toEqual(["hc", "read", "t9", "--lines", "200"]);
       expect(r.next[1].template).toBe("hc keys t9 <keys>");
@@ -756,6 +759,42 @@ test("wait after send stays pending at the old idle turn until hc advances the t
     pause: async () => { pauses++; now += 500; } });
   expect([r.state, pauses, waitedHc.words()]).toEqual(["finished", 1, ["get", "get"]]);
   expect(r.workers[0]).toMatchObject({ state: "idle", turn: 1, turns: [{ turn: 1, report: null }] });
+});
+
+test("terminal send and wait are closed into the launch's custom ledger at cleanup", async () => {
+  const ledger = join(process.env.HOME, "trial.jsonl"), paths = ["--name", "w1"];
+  const l = await fixture("claude", { extra: ["--ledger", ledger] }).go();
+  expect(ledgerRows(ledger)).toHaveLength(1);
+  const terminalOpts = (o) => ({ env: {}, settings: () => cfg(), hc: fakeHc(o).run });
+  const sent = await sendCommand([...paths, "--task", "PRIVATE-FOLLOW-UP"], terminalOpts({ over: { send: { code: 0, out: '{"turn":1}' } } }));
+  expect(sent.state).toBe("delivered");
+  const idle = { sees: [{ status: { state: "done" }, turn: 2 }] }, idleOpts = terminalOpts(idle);
+  expect((await waitCommand([...paths, "--timeout", "0"], idleOpts)).workers[0].turns.map((t) => t.turn)).toEqual([1, 2]);
+  expect((await waitCommand([...paths, "--timeout", "0"], idleOpts)).workers[0].turns).toEqual([]);
+  const file = join(l.worker.run, OBSERVED_FILE), notes = readFileSync(file, "utf8");
+  expect(notes.trim().split("\n").map((line) => JSON.parse(line))).toEqual([
+    { kind: "sent", at: expect.any(String) },
+    { kind: "turn", at: expect.any(String), by: "seen", turn: 1 },
+    { kind: "turn", at: expect.any(String), by: "seen", turn: 2 },
+  ]);
+  expect((await cleanup(["--worker", "w1", "--dry-run"], idleOpts)).state).toBe("planned");
+  expect(ledgerRows(ledger)).toHaveLength(1);
+  expect(readFileSync(file, "utf8")).toBe(notes);
+  const finished = await cleanup(["--worker", "w1"], terminalOpts({ sees: [{ ...idle.sees[0], state: "finished" }] }));
+  expect(finished).toMatchObject({ state: "removed", ok: true });
+  expect(finished.warnings).toContain("this run has no verdict yet");
+  expect(finished.warnings.map(warningCode)).toContain("run_unjudged");
+  expect(finished.next).toContainEqual(expect.objectContaining({ kind: "do",
+    // The launch's own template, with the ledger that launch named: the verdict goes where the row is.
+    // (Quoted as every command routr hands back is, for the shell it will be typed into.)
+    template: templateCommand(["routr", "record", "--launch", l.launch_id, "--level", "<level>", "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>",
+      "--cause", "<execution|brief|scope|review|launch|unknown|none>", "--ledger", ledger]) }));
+  const rows = ledgerRows(ledger);
+  expect(rows).toHaveLength(2);
+  expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({
+    end: "cleaned_up", sends: [expect.any(String)], turns: [{ at: expect.any(String), by: "seen" }, { at: expect.any(String), by: "seen" }],
+  });
+  for (const text of [SECRET, "PRIVATE-FOLLOW-UP"]) expect(notes + readFileSync(ledger, "utf8")).not.toContain(text);
 });
 
 test("a send hc says did not start keeps no turn for wait; a status hc's --if cannot name is sent without it", async () => {
@@ -916,21 +955,22 @@ test("Cursor keeps wait's status refusal, while terminal send and stop still act
 });
 
 // The CLI opens its command's trace before launch() runs (routr.mjs), with no id of launch's: launch takes that trace's
-// id, so one id is in its answer, its history, its worker's record, its span and the launch index (#155's one identity).
-test("a launch inside a trace the CLI opened has one id: its answer, history, record, span and index agree", async () => {
-  const home = process.env.HOME, configPath = join(home, "otel-config.json");
+// id, so one id is in its answer, its ledger row, its worker's record, its span and the launch index.
+test("a launch inside a trace the CLI opened has one id: its answer, ledger row, record, span and index agree", async () => {
+  const home = process.env.HOME, configPath = join(home, "otel-config.json"), ledger = join(home, "trial.jsonl");
   const config = cfg({ otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
   writeFileSync(configPath, JSON.stringify(config)); prepareOtel({ home });
   let tick = 1800000000000;
   const otel = { home, configPath, now: () => tick++, spawn: () => true };
-  const f = fixture("claude", { settings: () => ({ config }) });
+  const f = fixture("claude", { settings: () => ({ config }), extra: ["--ledger", ledger] });
   let r;
   await commandTrace("launch", () => ({ config, otel }), async () => { r = await f.go(); return 0; });
   expect(r.state).toBe("prompted");
   const span = readdirSync(join(home, ".cache/routr/otel/traces")).filter((n) => n.endsWith(".json")).flatMap((n) => JSON.parse(readFileSync(join(home, ".cache/routr/otel/traces", n), "utf8")).resourceSpans[0].scopeSpans[0].spans).find((x) => x.name === "routr launch");
   const traced = span.attributes.find((a) => a.key === "routr.launch.id").value.stringValue;
   expect([recordOf().launch.launch_id, traced]).toEqual([r.launch_id, r.launch_id]);
-  expect(findLaunch(r.launch_id, { home }).record).not.toBeNull(); // its history record, under that id
+  expect(ledgerRows(ledger).map((row) => [row.launch_id, row.run_id])).toEqual([[traced, r.run_id]]);
+  expect(rowLink(r.worker.run)).toEqual({ launch_id: traced, run_id: r.run_id, ledger });
   expect(new LaunchIndex({ home }).entries().map((e) => e.launch_id)).toContain(r.launch_id);
 });
 

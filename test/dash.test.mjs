@@ -1,10 +1,11 @@
 // `routr dash`: the projection, what the file may hold, the page's own bounds, the ledger's bad lines, refusals,
 // and when a browser is started. No model and no harness.
 import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DASH_PAGE, dashCommand, dashRows } from "../src/lib/dash.mjs";
-import { projectName } from "../src/lib/ledger.mjs";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/lib/ledger.mjs";
 import { browserArgv, openInBrowser } from "../src/lib/processes.mjs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
@@ -35,13 +36,11 @@ test("a row is the latest revision, projected field by field", () => {
     entry({ run_id: "not-a-run", ts: "2026-10-15T00:00:00.000Z", project: 12, headroom: null, advised: null, chose: null, outcome: null }),
     { ts: "2026-10-16T00:00:00.000Z", project: "beta" },
   ]);
-  expect(rows).toHaveLength(3);
+  expect(rows).toHaveLength(1);
   expect(rows[0]).toEqual({
     t: "2026-10-08T00:00:00.000Z", p: "alpha", a: "basic", unsure: true, risk: true,
     c: "strong", s: "claude", m: "recorded-model", f: "high", first: true, attempts: 1, fail: false, causes: [], room: { codex: 0.4 },
   });
-  expect(rows[1]).toMatchObject({ t: "2026-10-15T00:00:00.000Z", p: null, a: null, c: null, first: false, attempts: null, fail: false, causes: [], room: {} });
-  expect(rows[2].p).toBe("beta");
   expect(JSON.stringify(rows)).not.toContain("OLD-NOTE");
   expect(JSON.stringify(rows)).not.toContain("old-model");
   const roomy = dashRows([entry()])[0];
@@ -153,9 +152,9 @@ test("a pipe or --no-open never opens anything; a terminal does, and a failed op
   const held = go(["--no-open"], { home, ledger, output: tty, open });
   expect([calls, held.opened, held.next]).toEqual([[], false, [{ kind: "do", why: `Give the person this path: ${held.file}` }]]);
   const shown = go([], { home, ledger, output: tty, open });
-  expect([calls, shown.opened, shown.next, shown.headline]).toEqual([[shown.file], true, [], `routr: wrote ${shown.file} (0 runs) and opened it`]);
+  expect([calls, shown.opened, shown.next, shown.headline]).toEqual([[shown.file], true, [], `routr: wrote ${shown.file} (0 recorded, 0 awaiting judgement) and opened it`]);
   const failed = go([], { home, ledger, output: tty, open: () => false });
-  expect([failed.ok, failed.opened, failed.headline, failed.next[0].why]).toEqual([true, false, `routr: wrote ${failed.file} (0 runs); could not open it`, `Give the person this path: ${failed.file}`]);
+  expect([failed.ok, failed.opened, failed.headline, failed.next[0].why]).toEqual([true, false, `routr: wrote ${failed.file} (0 recorded, 0 awaiting judgement); could not open it`, `Give the person this path: ${failed.file}`]);
   expect(failed.file).toBe(join(home, ".cache/routr/dash.html"));
   const other = scratch("dash-out"), named = join(other, "out", "page.html");
   const asked = go(["--out", named, "--no-open"], { home: other, ledger: join(other, "missing.jsonl") });
@@ -280,4 +279,20 @@ test("the page counts done first time out of every recorded run; mean attempts o
   expect(rowsOf($("direction"))[0]).toEqual(["Followed", "2", "50% (1)", "1.0"]);
   expect(rowsOf($("choices"))[0].at(-1)).toBe("50% of 2");
   expect($("gaps").textContent).toContain("1 runs recorded no attempts: they are not done first time, and mean attempts leaves them out.");
+});
+
+test("dash rates exclude open and closed unjudged launches and the page counts them in its project scope", () => {
+  const home = scratch("dash-judgements"), ledger = join(home, "ledger.jsonl"), at = Date.parse(AT) - 10000;
+  const start = (project) => launchEntry({ id: "ab12cd34" }, { project, launch_id: randomUUID(), subscription: "codex", at });
+  const open = start("alpha"), closed = start("beta"), done = start("alpha");
+  const judged = { ...judgeEntry(done, { verdict: "done", check: "pass", causes: ["none"] }), ts: new Date(at + 1000).toISOString() };
+  const close = (r) => closeEntry(r, { end: "stopped", ended_at: at + 2000 });
+  writeFileSync(ledger, [open, closed, close(closed), done, judged, close(judged), entry()].map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const cwd = join(home, "alpha"); mkdirSync(cwd);
+  const result = go(["--no-open"], { home, ledger, cwd });
+  expect(result).toMatchObject({ ok: true, runs: 2, unjudged: 2 });
+  const html = htmlOf(result);
+  expect(embedded(html).unjudged).toEqual([{ p: "alpha", t: open.observed.launched_at }, { p: "beta", t: closed.observed.launched_at }]);
+  const $ = drawPage(html);
+  expect($("tiles").kids.map((t) => t.textContent)).toEqual(expect.arrayContaining(["2recorded runs", "1awaiting judgement", "100%done first time (2 of 2)"]));
 });

@@ -24,6 +24,7 @@ import { folderId, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { newRecord, recordStore } from "./worker-record.mjs";
 import { ownedBy, reserve } from "./worker-start.mjs";
 import { STARTUP_INPUT } from "./launch-answer.mjs";
+import { removeRunFolder } from "./observed.mjs";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 const MESSAGE_MAX = 30000;
@@ -37,9 +38,14 @@ const label = (w) => HARNESSES[w.kind]?.label ?? w.kind;
 // task was submitted, which is what lets a fresh launch into its folder take over its name.
 const TURNS_FILE = "pane.json";
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
-const turnsOf = (dir) => { const v = readJsonFile(join(dir, TURNS_FILE)).value; return { turns: whole(v?.turns) ? v.turns : 0, owed: v?.owed === true, sent: v?.sent === true, seq: whole(v?.seq) ? v.seq : null, ...(v?.startup === true ? { startup: true } : {}) }; };
+const turnsOf = (dir) => {
+  const v = readJsonFile(join(dir, TURNS_FILE)).value;
+  return { turns: whole(v?.turns) ? v.turns : 0, owed: v?.owed === true, sent: v?.sent === true, seq: whole(v?.seq) ? v.seq : null,
+    ...(v?.startup === true ? { startup: true } : {}), ...(v?.uncertain === true ? { uncertain: true } : {}),
+    ...(Array.isArray(v?.outsideTurns) ? { outsideTurns: v.outsideTurns.filter(whole) } : {}) };
+};
 // The count once something has happened to the worker: no longer a launch stopped before its task.
-const settled = (t) => ({ turns: t.turns, owed: t.owed, sent: t.sent, seq: t.seq });
+const settled = ({ turns, owed, sent, seq, outsideTurns }) => ({ turns, owed, sent, seq, ...(outsideTurns ? { outsideTurns } : {}) });
 // Bookkeeping: a write that fails never fails the command. Answers whether it was written.
 const noteTurns = (dir, t) => { try { writeJsonAtomic(join(dir, TURNS_FILE), t, { mkdir: false, mode: 0o600 }); return true; } catch { return false; } };
 // Counted where a wait looks, and only at an idle reading: an agent that is working, asking or gone has ended nothing.
@@ -51,7 +57,12 @@ function countTurns(dir, seen) {
   const moved = t.seq != null && seen.seq != null && seen.seq > t.seq;
   // A count that could not be written is not reported: the wait would mark the turn seen, and the next turn to end
   // would take the same number and never be said. It is counted again, from what is on disk, at the next look.
-  if (t.owed || moved) { const now = { ...settled(t), turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq }; return noteTurns(dir, now) ? now : t; }
+  if (t.owed || moved) {
+    const now = { ...settled(t), turns: t.turns + 1, owed: false, seq: seen.seq ?? t.seq };
+    // A second wait can report this number first. Keep the evidence with the count, separately from the public view.
+    if (!t.owed && !t.uncertain) now.outsideTurns = [...(t.outsideTurns ?? []), now.turns];
+    return noteTurns(dir, now) ? now : t;
+  }
   if (t.seq == null && seen.seq != null) noteTurns(dir, { ...t, seq: seen.seq });
   return t;
 }
@@ -144,7 +155,7 @@ export const pane = {
       : state === "no_task" ? [readStep(at), taskStep(w, at)] : [readStep(at)];
     return { view: { ...base(w, at), state, gen: 0, turn: turns, seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: null, report: null,
       ...(seen.state === "in_pane" ? { status } : {}), ...(seen.why ? { why: seen.why } : state === "needs_input" ? { why: `${label(w)} is waiting at a question${fresh ? " before it has its task" : ""}.` } : state === "no_task" ? { why: `${w.name} has not been sent its task.` } : {}),
-      turns: Array.from({ length: turns }, (_, i) => ({ turn: i + 1, outcome: "finished", report: null, delivered: 0 })) }, next };
+      turns: Array.from({ length: turns }, (_, i) => ({ turn: i + 1, outcome: "finished", report: null, delivered: 0 })) }, next, outsideTurns: counted.outsideTurns };
   },
 
   // A wait with no names watches it only from the herdr session it runs in: from anywhere else it cannot be seen, and
@@ -167,14 +178,26 @@ export const pane = {
     // Sent once, and answered once herdr has seen the agent working (or at a question) after it: that is its next turn.
     // One already working takes it into the turn it is in, or as the turn after.
     const before = turnsOf(me.dir);
+    // A wait may see the turn end while the send is still awaiting its reply, or after an uncertain reply.
+    noteTurns(me.dir, { ...before, uncertain: true });
     const r = await call(ctx.herdr, ["agent", "prompt", seen.pane, message, "--wait", "--until", "working", "--until", "blocked", "--timeout", "15000"], 20000);
+    const same = me.still() === "same";
     // A wait running meanwhile may already have counted this turn by herdr's number (a turn that ended before herdr
     // answered here): then nothing more is owed for it.
-    if (r.ok) { const now = settled(turnsOf(me.dir)); noteTurns(me.dir, { ...now, owed: now.turns === before.turns, sent: true }); return sentAs(w.name, w.kind, { code: "handed_to_harness" }); }
-    if (r.data?.error?.code === "agent_blocked") return asking();
+    if (r.ok) {
+      if (same) { const now = settled(turnsOf(me.dir)); noteTurns(me.dir, { ...now, owed: now.turns === before.turns, sent: true }); }
+      return sentAs(w.name, w.kind, { code: "handed_to_harness" });
+    }
+    if (r.data?.error?.code === "agent_blocked") {
+      if (same) {
+        const now = turnsOf(me.dir);
+        if (now.turns === before.turns && !before.uncertain) { delete now.uncertain; noteTurns(me.dir, now); }
+      }
+      return asking();
+    }
     // Stalled or timed out: herdr typed it and did not see the agent start. Whether it took it is not known, and routr
     // never sends it again; a turn herdr sees later is counted by its state number.
-    noteTurns(me.dir, { ...turnsOf(me.dir), sent: true });
+    if (same) noteTurns(me.dir, { ...turnsOf(me.dir), sent: true });
     const unknown = sentAs(w.name, w.kind, { code: "unknown" });
     unknown.next.push(readStep(seen.pane));
     return unknown;
@@ -261,7 +284,7 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
   // finished through its checks first, never dropped.
   if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
-  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { assertOwned(); rmSync(store.runDir(o.name), { recursive: true, force: true }); } });
+  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { assertOwned(); removeRunFolder(store.runDir(o.name)); } });
   return take(w);
 }
 // A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
@@ -288,7 +311,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { assertOwned(); rmSync(store.runDir(o.name), { recursive: true, force: true }); } });
+      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { assertOwned(); removeRunFolder(store.runDir(o.name)); } });
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(e?.code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {
@@ -314,7 +337,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
       // The count first, then the record: nothing can act on the worker before its record is there, so nothing a send
       // notes is overwritten here.
       const startup = out.state === "needs_input" && !submitted;
-      if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}) })) throw new Error("turn count not written");
+      if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}), ...(submitted && !took ? { uncertain: true } : {}) })) throw new Error("turn count not written");
       store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...(o.account ? { subscription: o.subscription } : {}), ...(worktree ? { worktree } : {}) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }

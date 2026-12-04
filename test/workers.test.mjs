@@ -20,7 +20,8 @@ import { HARNESSES } from "../src/lib/harnesses.mjs";
 import { COMMANDS } from "../src/lib/command-table.mjs";
 import { launch } from "../src/lib/launch.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
-import { readHistory } from "../src/lib/launch-history.mjs";
+import { read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
+import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
 import { CARRIERS } from "../src/lib/worker-env.mjs";
 import { installedAt, start, stop } from "../src/lib/processes.mjs";
 import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
@@ -439,16 +440,17 @@ test("a worker state routr cannot read is unknown to every command, never absent
 }, 90000);
 
 test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up that resumes its session, stop and cleanup", async () => {
-  const w = world(), file = w.task(`${BRIEF} HOLD`);
-  const l = w.launch("w1", file);
+  const w = world(), file = w.task(`${BRIEF} HOLD`), ledger = join(w.home, "trial.jsonl");
+  const l = w.launch("w1", file, ["--ledger", ledger]);
   expect([l.ok, l.state, l.headline]).toEqual([true, "prompted", "routr: w1 (claude) took its task, running headless"]);
   expect(l.worker).toEqual({ name: "w1", backend: "headless", run: w.runDir("w1"), session: "11111111-2222-3333-4444-555555555555" });
-  // It counts toward the share: its own launch id in its answer, its record template and its history record.
+  // Its answer, record template and ledger row share the launch id.
   expect(isLaunchId(l.launch_id)).toBe(true);
   expect(l.next.find((n) => n.template?.startsWith("routr record")).template).toContain(`--launch ${l.launch_id}`);
-  expect(readHistory({ home: w.home }).records.map((h) => [h.launch_id, h.backend, h.name])).toEqual([[l.launch_id, "headless", "w1"]]);
+  expect(ledgerRows(ledger).map((h) => [h.launch_id, h.run_id, h.observed.backend, h.observed.name])).toEqual([[l.launch_id, l.run_id, "headless", "w1"]]);
+  expect(rowLink(l.worker.run)).toEqual({ launch_id: l.launch_id, run_id: l.run_id, ledger });
   expect(l.start.argv.slice(0, 6)).toEqual(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]);
-  expect(l.next.map((n) => n.argv ?? n.template)).toEqual([["routr", "wait", "--name", "w1"], expect.stringContaining("routr record --advice"), ["routr", "cleanup", "--worker", "w1"]]);
+  expect(l.next.map((n) => n.argv ?? n.template)).toEqual([["routr", "wait", "--name", "w1"], expect.stringContaining("routr record --launch"), ["routr", "cleanup", "--worker", "w1"]]);
   // The turn is held open: the message goes into it, and a short wait times out with it still running.
   const s = w.run(["send", "--name", "w1", "--task", SENT]);
   expect([s.ok, s.state, s.message.code]).toEqual([true, "delivered", "handed_to_harness"]);
@@ -477,15 +479,33 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect(w.state("w1")).toMatchObject({ gen: 2, turn: 2 });
   // cleanup keeps a running worker; stop ends it through its own process.
   rmSync(w.gate, { force: true });
-  expect(w.launch("w2", w.task(`${BRIEF} HOLD`, "slow.md")).state).toBe("prompted");
+  const second = w.launch("w2", w.task(`${BRIEF} HOLD`, "slow.md"), ["--ledger", ledger]);
+  expect(second.state).toBe("prompted");
   expect(w.run(["cleanup", "--worker", "w2"])).toMatchObject({ ok: false, state: "refused", headline: "routr: kept w2: w2 is still running",
     next: [{ kind: "run", argv: ["routr", "wait", "--name", "w2"] }, { kind: "run", argv: ["routr", "stop", "--name", "w2"] }] });
+  expect(ledgerRows(ledger)).toHaveLength(2); // refused cleanup writes nothing
   expect(w.run(["stop", "--name", "w2"])).toMatchObject({ ok: true, state: "stopped", headline: "routr: stopped w2" });
+  // A stop notes that it stopped the worker; the row is closed once, when the run folder goes.
+  expect(ledgerRows(ledger)).toHaveLength(2);
+  const stoppedAt = JSON.parse(readFileSync(join(second.worker.run, OBSERVED_FILE), "utf8").trim().split("\n").at(-1));
+  expect(stoppedAt).toMatchObject({ kind: "ended", end: "stopped" });
+  const stopped = { end: "stopped", ended_at: stoppedAt.at, turns: [{ at: w.state("w2").turns[0].ended_at, by: "holder" }] };
   expect(w.state("w2")).toMatchObject({ state: "stopped", turns: [expect.objectContaining({ outcome: "stopped" })] });
   expect(w.run(["wait", "--name", "w2", "--timeout", "2000ms"])).toMatchObject({ state: "finished", headline: "routr: w2 stopped" });
   await w.settled("w1");
   expect(w.run(["cleanup", "--worker", "w1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", name: "w1" });
+  expect(ledgerRows(ledger)).toHaveLength(2); // dry run writes nothing
+  const notes = readFileSync(join(l.worker.run, OBSERVED_FILE), "utf8");
+  // One message taken into the running turn, one that resumed the idle session: both are rounds. Headless waits only read turns.
+  expect(notes.trim().split("\n").map((line) => JSON.parse(line).kind)).toEqual(["sent", "sent"]);
+  expect(notes).not.toContain(SENT);
+  const turns = w.state("w1").turns.map((t) => ({ at: t.ended_at, by: "holder" }));
   for (const n of ["w1", "w2"]) expect(w.run(["cleanup", "--worker", n])).toMatchObject({ ok: true, state: "removed", name: n });
+  const rows = ledgerRows(ledger);
+  expect(rows).toHaveLength(4);
+  expect(runOfLaunch(rows, second.launch_id).observed).toMatchObject(stopped);
+  expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({ end: "cleaned_up", sends: [expect.any(String), expect.any(String)], turns });
+  for (const text of [BRIEF, SENT, ledger]) expect(readFileSync(ledger, "utf8")).not.toContain(text);
   expect(existsSync(w.runDir("w1"))).toBe(false);
   expect(w.run(["cleanup", "--worker", "w1"])).toMatchObject({ ok: true, state: "absent" });
   expect(w.run(["cleanup", "--worker", "w1", "--cwd", w.work]).error).toBe("--worker takes no --cwd: the worker's run folder says where its worktree is");
