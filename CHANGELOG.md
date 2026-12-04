@@ -9,7 +9,7 @@ A short history of what changed in each routr release, one line per change. Each
 - `routr record --launch <launch_id>` judges that row and needs only `--verdict` and `--check`: the advice, account, model and effort are the launch's. When you give no `--attempts` or `--seconds`, routr fills in the rounds it counted and the time since the launch. A launch from before this version, or one whose row could not be written, is recorded with the full form as before. (#213)
 - `routr assess`, `board`, `top` and `dash` count rates over judged runs and say how many launches with a task still await judgement. (#213)
 - `routr launch --ledger <file>` writes a run's row to another ledger, for a trial or a test, and that worker's later commands follow it. `routr record --launch` for it takes the same `--ledger`, and refuses to write that launch's judgement anywhere else while its worker is there. (#213)
-- The launch share and `routr board` read launches from the ledger. The separate 7-day launch history is no longer written or read, so the share starts counting again on upgrade and `routr board` shows no launch made before it. (#213)
+- The launch share and `routr board` read launches from the ledger. The separate 7-day launch history is no longer written or read, so the share starts counting again on upgrade and `routr board` shows no unjudged launch made before it. (#213)
 - `routr cleanup --worker` says when the run it finishes has no verdict yet, with the record step; it does not refuse. (#213)
 
 ## v0.19.0 — 2026-12-04

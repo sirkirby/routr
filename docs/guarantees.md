@@ -253,7 +253,7 @@ writes only:
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
   if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
   configured share. On upgrade, the launch share starts with the first new launch row. Ledger writes are
-  best effort for launch, stop and cleanup. A failed append costs the line, and the
+  best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;
 - the launch's row link in the worker's run folder (`row.json`), with the explicit ledger path when given.
@@ -274,19 +274,17 @@ writes only:
   removal. A stop writes no ledger line, so a stopped worker's row has no end until its folder is removed. The
   removal holds the worker's lock and checks the worker's identity. Two waits may report the same turn, but duplicate numbered turns are read at their earliest
   time. If the notes exist but cannot be read on a close, the line marks `unread: true`. The row has no count
-  of rounds in that case or when either observation list was cut at 200 entries (`truncated: true`). Either flag
-  already set on the row is carried forward on another close. A refused or dry-run cleanup writes no ledger line.
-  Successful `cleanup --worker` gives a warning and record template when its linked row has no judgement,
-  including for a worker left ready without a task;
+  of rounds in that case or when either observation list was cut at 200 entries (`truncated: true`). A refused or dry-run cleanup writes no ledger line.
+  Successful `cleanup --worker` gives a warning and record template when its linked row awaits judgement: a launch
+  with a task and no judgement yet. A worker left ready without a task has nothing to judge;
 - the lead's judgement in a separate line from `record`, before or after close. For a launch row, record copies the
   advice and worker choice field by field and writes the outcome and subagents. The closing line holds only its
   time, the run and launch ids and the observations. The joined row combines the latest observations, with the
   launch's time, backend and name, and the latest judgement, with its time and chosen level. Record counts attempts
   from the notes while the run folder still links to that run, including after a stop. If those notes cannot be
   read, the count is unknown. With no matching folder link, record uses the row's observations.
-  A later closing line in file order updates a default attempt count to
-  the closed row's rounds or null in the joined view. A judgement after the latest closing line supplies its own
-  count. An explicit count always stands. Every ledger append starts on its own line, adding a newline if one is missing;
+  The count is the judgement's and no later line changes it: a message sent after the judgement is in the closed
+  row's `observed.sends`, and in `outcome.attempts` only when the lead revises the judgement. Every ledger append starts on its own line, adding a newline if one is missing;
 - the sampled launch index under `~/.local/state/routr/launches`, only while exporting, after queueing its span, and
   only for a started worker (`ready`, `prompted` or `needs_input`); never for dry runs, failed or refused launches.
   It holds ids, canonical repository identity and native-path hashes, never absolute paths or content. Cleanup keeps
@@ -627,7 +625,7 @@ Windows is not measured. What that means on your machine:
   blocks that cleanup until it ends. What a worker started that left the terminal is not seen.
 - **`wait`, `send` and `stop`.** For a harness that reports status, wait notes each newly reported turn and the first lost notice
   in the run folder. A confirmed send adds its time. Stop checks the worker label before ending the terminal and
-  attempts to close the linked row on success. Cleanup attempts the close when removing the folder. `watch` points to hc,
+  notes the end on success. Cleanup closes the linked row when it removes the folder. `watch` points to hc,
   and `workers` lists the worker.
 - **Sandboxes and sign-in.** As headless: launch refuses from a lead's sandbox it can see, and checks the harness's sign-in first.
 

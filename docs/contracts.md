@@ -656,7 +656,7 @@ herdr names no terminal for the pane, names another than before, the folder cann
 earlier launch in its own pane) another launch took the name meanwhile, no record is written, `worker` is absent, a `do` step says routr's wait and send do not reach the worker and to follow it by its
 pane with herdr, and the cleanup step is the pane's or the worktree's own, as before. Writing it never changes the
 launch's `state`. A counted launch that produced no worker record still gets a ledger line if it can be written.
-That run has no folder link for stop or cleanup to close it. Replacing or reclaiming a pane worker's name closes
+That run has no folder link, so no cleanup closes it: its row keeps no end. Replacing or reclaiming a pane worker's name closes
 the earlier run when launch removes its folder.
 
 A name is one worker. After every refusal that needs no pane and before a pane is opened or a task sent, a pane
@@ -730,7 +730,7 @@ plans the pane launch as before: it does not check the environment.
   every turn of it, whoever starts its next holder: a `send` from another environment does not change them. `steps`: `reserve`, `holder`, `prompt` (Kiro: `model` first, when its list was read). When no holder could have started, launch removes the run folder
   it made and `worker` is null; when the holder is starting or does not answer, it keeps the folder and `worker`, and
   `next` says to look at it with `routr workers --name <name>` before retrying.
-- A `prompted` launch attempts to open a ledger row and link it from the run folder. When stop or cleanup closes it,
+- A `prompted` launch attempts to open a ledger row and link it from the run folder. When cleanup closes it,
   turn times come from the holder's record (`by: "holder"`), only for turns with a timestamp and outcome `finished`,
   `failed` or `stopped`.
 - `next`: `routr wait --name <name>` (run), the record template, and `routr cleanup --worker <name>` (run). A failure
@@ -951,9 +951,10 @@ Inputs:
   loss that no later counted send follows: that end is then the run's, with its own time. A worker stopped and then
   resumed by a send did not end at the stop, so its row ends at cleanup. A row that already has a closing line gets
   no other. A dry run or refusal appends nothing.
-- Successful `--worker` removal of a linked run with no judgement adds warning `run_unjudged` ("this run has no
-  verdict yet") and a `kind: "do"` step with the short record template, including its custom ledger if supplied.
-  This also applies to a worker left ready without a task. Cleanup continues.
+- Successful `--worker` removal of a linked run that awaits judgement (a launch with a task and no judgement yet) adds
+  warning `run_unjudged` ("this run has no verdict yet") and a `kind: "do"` step with the short record template,
+  including its custom ledger if supplied. A worker left ready without a task has nothing to judge and gets neither.
+  Cleanup continues.
 - Used when given: `--cwd` (default `.`), `--delete-branch`, `--dry-run`.
 
 Modes and `state`:
@@ -1000,8 +1001,7 @@ record, it also appends the time of each newly reported terminal or pane turn an
 and the Herdr app report state without a timestamp. For a pane, wait counts a turn at an idle reading. For a tab,
 it uses the completed-turn count in the core's reading. A pane turn is marked `outside: true` when herdr's state
 sequence advanced with no turn owed and no uncertain submission. Headless ledger turn times come from the holder
-when cleanup closes the row.sequence advanced with no turn owed and no uncertain submission. Headless ledger turn times come from the holder
-when stop or cleanup closes the row. A turn marked `no_finish` (lost with the holder) or `not_started` (a message
+when cleanup closes the row. A turn marked `no_finish` (lost with the holder) or `not_started` (a message
 that never started a turn) contributes no turn time, even when the state carries a timestamp.
 Wait writes no ledger line. The OpenTelemetry queue exception still applies when export is on.
 
@@ -1093,8 +1093,8 @@ over. The message is the text given, with the report reminder appended. A headle
 For any backend, a successful `delivered`, `queued` or `resumed` is noted with its time in `observed.jsonl` if
 the worker record is still the same. A refused or unconfirmed send adds no send observation. When a headless stop
 reports dropped messages, routr subtracts them from these notes when it counts rounds. A queued message lost with
-its holder without a stop is still counted. A send noted after a stop can resume the same run, which gets a new
-closing line on its next stop or cleanup if the send is still counted.
+its holder without a stop is still counted. A send noted after a stop resumes the same run: the stop is then not how the run
+ended, and its one closing line, written when cleanup removes the folder, holds what followed.
 
 Inputs: required: `--name`, and one of `--task` or `--task-file`. Refused (`error`): an unknown worker, an empty or too
 large message, the subscription turned off; and when a new holder must start: a worker whose process does not answer,
@@ -1364,7 +1364,8 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   subscription per period, however many callers) and does not wait. A note says a fresh reading is being taken only
   when this call started it. Null, with an `internal_error` usage entry, when routr could not rank.
 - `decisions`: at most 50 entries in scope, newest first by the later of launch time or latest judgement time.
-  Includes launches awaiting judgement in the seven-day window and all judged runs. Each joined run appears once, with
+  Includes every launch of the seven-day window with no judgement yet (also a worker left ready without a task, which
+  awaits none) and all judged runs. Each joined run appears once, with
   `launch_id`, `run_id`, `id` (the advice's), `name`, `backend`, `project`, `launched_at`, `recorded_at`
   (latest judgement), `advised` and `chose`. Legacy runs can lack launch observations. The advised shape is
   `{ level, sure, between, work_type, high_risk, fallback, facts }`; the chosen shape is
@@ -1452,9 +1453,9 @@ a valid run id are kept individually.
 - The launch opens the run with a whole row: `ts`, `run_id`, `launch_id`, `project`, advice `id` and `asked_at`,
   `mode`, `question_set`, `provider`, `decision_model`, `brief_sha`, `brief_chars`, `advised`, `headroom`,
   `chose`, `outcome: null` and `observed` with the launch time. Advice and worker fields are checked field by
-  field. A run opened without a task has no advice. The launch drops absolute paths, including drive-letter
-  paths, in the worker model, supplied effort and decision model fields. Effort resolved from the configured
-  default is copied as configured.
+  field. A run opened without a task has no advice. The launch leaves out a worker model, effort or decision model
+  that is a path or an address (a drive letter's path, a file or web address). The row keeps the effort launch passed or
+  the one its model id carries, and null with neither: the configured default is not written.
 - A closing line holds exactly `ts` (when routr wrote the line), `run_id`, `launch_id` and `observed`.
 - A judgement for a launch's row is a whole row with `outcome` and `subagents` and without `observed`. Record copies
   the launch's advice and worker choice from the run field by field. The lead's supplied level, or its default,
@@ -1462,8 +1463,7 @@ a valid run id are kept individually.
 
 The joined row takes `observed` from the latest launch or closing line, retaining the launch's backend, name and
 launch time when present. It takes the judgement, chosen level, subagents and run `ts` from the latest judgement.
-Each kind writes its own fields, so a line based on an earlier reading cannot undo the other kind's work. The
-joined attempt count is the exception described below. A revision of a run recorded without launch observations
+Each kind writes its own fields, so a line based on an earlier reading cannot undo the other kind's work. A revision of a run recorded without launch observations
 takes the place of its earlier judgement.
 
 `observed` carries:
@@ -1478,7 +1478,6 @@ takes the place of its earlier judgement.
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
 | `unread` | True when closing found observation notes it could not read. The row then gives no count of rounds. |
 
-A subsequent close carries forward either flag already set on the row.
 
 An observation line in the run folder holds a time and kind (`sent`, `turn`, `ended` or `dropped`), plus
 any associated turn or end fields or the dropped count `n`. A `dropped` note takes back the latest `n`

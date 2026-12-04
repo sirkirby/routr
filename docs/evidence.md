@@ -65,8 +65,8 @@ routr can ask on the same items.
 
 ### Ledger compatibility (2026-12-04)
 
-On the maintainer's macOS records, a development build after v0.19.0 counted 181 launches from ledger rows,
-matching the old launch-history count on those same records. On the existing ledger, the file written by
+On the maintainer's macOS records, the code of pull request 213 counted 193 launches of the last seven days from
+ledger rows made from those launches, by account, matching the old launch-history count on those same records. On the existing ledger, the file written by
 `routr share` matched v0.19.0 byte for byte. Both checks used one machine's records.
 
 ## Decision models

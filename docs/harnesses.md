@@ -700,12 +700,12 @@ folder question, `needs_input`, `no_task` and the `--pane` launch that finished 
 
 ## Run observations across backends (2026-12-04, macOS)
 
-A development build after v0.19.0 was run with small Claude Code workers (`haiku`, low effort), one run per
-backend in the launch-to-cleanup check. The exact Claude Code and Herdr app versions were not recorded in
-the check notes.
+The code of pull request 213 was run with small Claude Code workers (2.1.336, `haiku`, low effort) and small file
+tasks, each case once, with a ledger of the check's own (`launch --ledger`). The Herdr app's version was not
+recorded.
 
 | Backend | Method and result |
 |---|---|
-| Headless | Launch, wait, send, wait, record, cleanup. The ledger had three lines for one run and recorded two rounds. The holder's turn end timestamps were 0.4 s and 0.5 s before the corresponding waits returned. |
+| Headless | Launch, wait, send, wait, record, cleanup. The ledger had three lines for one run (the launch's, the judgement, the closing line) with two rounds; the follow-up was `queued` and counted. The holder's turn end times were 0.2 s and 0.1 s before the corresponding waits returned. |
 | Herdr app tab | Cleanup before giving a verdict flagged the run, `assess` counted it as awaiting judgement, and recording afterwards judged that run. |
-| herdr 0.9.5, private session | The same launch-through-cleanup check was run for a pane worker. Stop and loss were also checked: after a pane was closed by hand, the next wait reported it lost and its row used that wait's timestamp. |
+| herdr 0.9.5, private session | The same launch-through-cleanup check for a pane worker: three lines, two rounds, turn ends at the moment each wait returned. `routr stop`: a note in the run folder and no ledger line; the cleanup 3 s later wrote the one closing line with `end: "stopped"` at the stop's time. A pane closed with herdr by hand: the next wait reported it lost and wrote no ledger line; cleanup's closing line said `lost` at that wait's time. |
