@@ -268,14 +268,11 @@ writes only:
   `by: "seen"` is when wait first reports the turn, normally when it sees the worker idle. It is an upper bound
   because herdr and the Herdr app give state and turn readings without end times. Headless turn ends come from
   turns the holder saw end (`by: "holder"`);
-- the closing line for a run when stop succeeds or a checked removal discards its folder, before the observations
-  are lost. The first noted stop or loss at or after the last send still counted takes precedence with its time.
-  A closed row gets another closing line only when a send still counted comes strictly after the recorded end.
-  This keeps what followed when a worker resumes after stop and is then stopped or cleaned up again. Stop and
-  cleanup use the same worker lock for closing and check the worker's identity. Stop asks for the lock once.
-  If the lock is held, stop returns without waiting for it and the lock holder or later cleanup can close using
-  the note. If cleanup already closed the row before it saw the stop note and no later send was noted, the
-  cleanup end stands. Two waits may report the same turn, but duplicate numbered turns are read at their earliest
+- the closing line for a run, once, when a checked removal discards its folder, before the observations are lost.
+  A stop routr made, or a loss a wait found, is noted in the folder with its time and is the run's end when no
+  counted send came after it; a worker a send resumed after a stop did not end there, and its row ends at the
+  removal. A stop writes no ledger line, so a stopped worker's row has no end until its folder is removed. The
+  removal holds the worker's lock and checks the worker's identity. Two waits may report the same turn, but duplicate numbered turns are read at their earliest
   time. If the notes exist but cannot be read on a close, the line marks `unread: true`. The row has no count
   of rounds in that case or when either observation list was cut at 200 entries (`truncated: true`). Either flag
   already set on the row is carried forward on another close. A refused or dry-run cleanup writes no ledger line.
@@ -409,7 +406,7 @@ instead (next section). What a headless worker means on your machine:
   reports 0600 (checked by the tests). On Windows it takes the access your home folder gives; routr sets and checks no
   access rules there, and access from another account is not measured. The channel's socket is in
   `~/.local/state/routr/s`. A name is taken by making its folder; launch refuses a name whose folder exists until
-  `cleanup --worker` removes it. A successful stop or checked folder removal attempts to close the linked row under
+  `cleanup --worker` removes it. A checked folder removal attempts to close the linked row under
   the rules in "What routr writes." It takes timestamps from the holder's `finished`, `failed` and `stopped`
   turns and accepted send times from the folder, subtracting the messages a stop reports it dropped. Wait keeps
   its notices in the run folder.
@@ -530,7 +527,7 @@ through these commands in a pane. What that means on your machine:
   runs. The observation of a confirmed send holds only its time and kind.
 - **Stopping.** herdr has no way to end what runs in a pane but closing it, so `routr stop` closes the pane, and its
   screen with it. Only a pane routr opened: for one you named with `--pane`, stop refuses and says how to close it.
-  A successful stop attempts to close the linked row. Cleanup also attempts to close it when removing the
+  A successful stop notes the end; cleanup closes the linked row when it removes the
   record, under the rules in "What routr writes."
 - **Cleanup.** `cleanup --worker` refuses while herdr reads the agent working or at a question, or in a state it
   does not name. With a worktree whose workspace holds the worker's pane, it removes the worktree through herdr with
@@ -701,9 +698,9 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
 A brief goes only to the decision models in your chosen list (or the one-call override) until one answers, and to
 the worker it is for. A key goes only to its own provider. routr never prints or logs either, and never puts them in
 the ledger or in telemetry. The ledger stores a brief's hash and length. Launch and closing lines and observation
-notes carry no brief, task, report, screen or routr-written note. The launch checks decision model, worker model
-and supplied effort values for absolute paths, including drive-letter paths. It copies effort resolved from
-the configured default as configured. An explicit `--ledger` path belongs
+notes carry no brief, task, report, screen or routr-written note. A decision model, worker model or effort that
+is not a plain id (a path, a drive letter's path, a file or web address) is left out of the launch's row. The row
+holds the effort launch passed or the one its model id carries, never the configured default. An explicit `--ledger` path belongs
 to the run folder's link. A note the lead supplies to `record` stays in the local ledger. Keys are kept only in routr's secrets file,
 `~/.config/routr/env`, written by `routr key set`. The worker text routr stores is a headless worker's reports,
 which can quote its brief ("Headless workers", above), and a terminal worker's prompt file, for that worker to read

@@ -15,9 +15,9 @@ alone does not change the work's difficulty. Take `--verdict` from the worker's 
 A pass means you verified and accepted the result. Give the saved `--report` so routr can read its subagent
 choices. Use repeatable `--subagent "<subtask> → <level> → <model> → <effort>"` for choices you supply yourself.
 
-When launch saved the row, leave `--attempts` and `--seconds` out if routr's readings fit. Review any follow-ups
-after a stop with the same run's report. Pass your own observed count when you know of rounds outside routr or
-when a lost holder makes its queued sends misleading. Give an explicit duration when the launch-to-record time
+When launch saved the row, leave `--attempts` and `--seconds` out if routr's readings fit: it counts the task and
+each message it delivered up to this record. Record again after work you send back, so the count and your verdict
+are of the same moment. Pass your own count when you know of rounds routr could not see. Give an explicit duration when the launch-to-record time
 would include unrelated waiting. A partial report alone establishes no count.
 
 Classify extra work with repeatable `--cause` on every record. Use `execution` for correcting work against the
@@ -58,5 +58,4 @@ record's revision template with its `--run-id`, original advice and worker choic
 `routr assess` counts judged runs once and says how many still await judgement. A first-pass acceptance needs
 done, check pass, one attempt and cause none. Check the actual work and reason for corrections before using
 past results to choose model, effort or account. Run ids, notes, causes and cause details stay local when sharing
-anonymous telemetry. Use `routr share` to see the eligible judgement fields as recorded. A later close can change
-the attempts shown by `assess`.
+anonymous telemetry. Use `routr share` to see the eligible judgement fields as recorded.

@@ -327,7 +327,6 @@ input and reasoning counts part of output; no total token attribute is emitted.
 
 `record` projects exactly verdict, check, level, attempts, seconds, causes, subscription, resolved effort,
 `effort_from` and advice id from the judgement the command just wrote, alongside identity and command state.
-A later close can update attempts in the joined ledger view without changing the record span.
 It shares anonymous telemetry's pick/shape
 helpers: unknown enum values become `other`. No record model, note, cause detail, report, subagent text, run id or ledger path
 is sent. A worker verdict of partial or blocked is data about the run, not failure of a successful record command.

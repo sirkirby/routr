@@ -820,14 +820,18 @@ record work with no launch row.
   earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`.
 - For a launch row, default `attempts` is one for the launch (including a worker left ready) plus one for each
   send still counted after subtracting messages dropped by a headless stop. Record counts from the run folder's
-  notes while that folder links to this run, even after stop. If those notes cannot be read, the count is null.
-  If the folder is gone, has no matching link or belongs to a different run, record uses the row's observations.
-  A row marked `truncated` or `unread` gives no count. See the ledger section for how a later close affects the joined row.
+  notes while the run is open and that folder links to this run, also after a stop. If those notes cannot be read,
+  the count is null. Once the run is closed, or when the folder is gone, has no matching link or belongs to a
+  different run, record uses the row's observations. A row marked `truncated` or `unread` gives no count. The count
+  is the judgement's: the rounds when the lead judged ("The ledger and telemetry").
   Default `seconds` is elapsed time from `observed.launched_at` to this record, rounded to whole seconds, or null
   when that interval cannot be determined.
-  In the full form, omitted attempts and seconds stay null. `--effort default` can resolve to the
+  In the full form, omitted attempts and seconds stay null, and `--effort default` can resolve to the
   configured default for a harness that takes effort separately or an effort word in a model id for one that
-  does not. `chose.effort_from` says where the value came from.
+  does not; `chose.effort_from` says where the value came from. A launch's row holds the effort launch passed, or the
+  one its model id carries, and null with neither (what the harness then ran at is the harness's own: the configured
+  default is not passed and not recorded). An `--effort` given to `record --launch` is compared with the row only
+  when the row holds one.
 
 When advice is supplied or required, `record` uses the same file check as `launch` before comparing a task or
 reading a report. Advice must be a JSON object with a nonempty string `id` and `brief_sha`. A refusal
@@ -942,10 +946,11 @@ Inputs:
   or folder was the worktree removed: its name is
   free again, and no wait reports it lost. Not the worker `--worker` itself is finishing, whose folder that command
   removes.
-- Before removing a run folder, cleanup attempts to close its linked run in the launch's ledger. It uses
-  `end: "cleaned_up"` and the current time unless the notes contain an earlier stop or loss at or after the latest
-  send still counted. An already closed row gets another closing line only when a send still counted is strictly
-  later than the row's end time, as when a send resumes a stopped worker. A dry run or refusal appends nothing.
+- Before removing a run folder, cleanup attempts to close its linked run in the launch's ledger: the row's one
+  closing line. It uses `end: "cleaned_up"` and the current time, unless the folder's notes hold an earlier stop or
+  loss that no later counted send follows: that end is then the run's, with its own time. A worker stopped and then
+  resumed by a send did not end at the stop, so its row ends at cleanup. A row that already has a closing line gets
+  no other. A dry run or refusal appends nothing.
 - Successful `--worker` removal of a linked run with no judgement adds warning `run_unjudged` ("this run has no
   verdict yet") and a `kind: "do"` step with the short record template, including its custom ledger if supplied.
   This also applies to a worker left ready without a task. Cleanup continues.
@@ -995,6 +1000,7 @@ record, it also appends the time of each newly reported terminal or pane turn an
 and the Herdr app report state without a timestamp. For a pane, wait counts a turn at an idle reading. For a tab,
 it uses the completed-turn count in the core's reading. A pane turn is marked `outside: true` when herdr's state
 sequence advanced with no turn owed and no uncertain submission. Headless ledger turn times come from the holder
+when cleanup closes the row.sequence advanced with no turn owed and no uncertain submission. Headless ledger turn times come from the holder
 when stop or cleanup closes the row. A turn marked `no_finish` (lost with the holder) or `not_started` (a message
 that never started a turn) contributes no turn time, even when the state carries a timestamp.
 Wait writes no ledger line. The OpenTelemetry queue exception still applies when export is on.
@@ -1257,11 +1263,9 @@ the worker cannot be seen, its record was replaced, herdr did not close the pane
 was named with `--pane` at launch), and then `next` reads the pane and has the `herdr pane close` template for the
 lead to use. `cleanup --worker` remains the final `next` step.
 
-A successful `stopped` for the same worker notes the end in its run folder and asks for the worker lock once to
-close the row. If another command holds it, stop returns without waiting for the lock. The command holding the lock
-or a later cleanup can close the row using the stop note. The close uses the earliest noted `lost` or `stopped`
-at or after the latest send still counted. A row already closed gets another closing line only if a send still
-counted is strictly later than its recorded end. An `absent` answer leaves closing to cleanup.
+A successful `stopped` for the same worker notes the end and its time in its run folder (`observed.jsonl`), and
+writes no ledger line: the run's row is closed once, by the command that removes its run folder, which takes the
+noted stop as the run's end unless a later counted send resumed the worker. Until then the row has no end.
 
 ## watch
 
@@ -1483,11 +1487,10 @@ The launch records the brief's hash and length. The launch and closing lines con
 or screen. The lead's note and subagent sizing evidence stay local.
 
 A judgement for a launch row has `outcome.attempts_from` set to `given` when the lead supplies `--attempts`,
-`counted` when routr knows the round count, and null when it does not. A closing line with an end time supplies
-the joined count when it follows a judgement with `counted` or null in file order. The joined row then uses the
-closed row's rounds with `counted`, or null for both fields if the row has no count. A judgement written after
-the latest closing line keeps its own count. An explicit count and a judgement without `attempts_from` keep
-their recorded values.
+`counted` when routr filled in the rounds it had counted when the lead judged, and null when it could not count
+them. `outcome.attempts` is the judgement's and no later line changes it: a message sent after the judgement is in
+the closed row's `observed.sends`, and in `attempts` only when the lead revises the judgement. The rounds of the
+whole run are 1 plus the length of a closed row's `observed.sends`, unknown when the row is `truncated` or `unread`.
 
 `assess` reports each judged run once and prints the count awaiting judgement. A run awaits judgement when it
 has a valid run id and launch id, a parseable launch time in `observed`, a nonempty advice id and no judgement.
@@ -1495,8 +1498,7 @@ A worker left ready without a task has nothing to judge. Damaged or hand-made li
 task evidence are excluded. Acceptance, first-pass counts, cause repeats and the tuning workbench's level review
 use judgements. The level review also reports the count awaiting judgement. First pass requires done, check pass,
 one attempt and explicitly no extra work. For a run opened by launch, telemetry and `share` use the latest
-judgement with advice as written by `record`. A later close can change the count in `assess`, `board` and `dash`
-without changing the sent row. `share` sends nothing itself. See [telemetry](telemetry.md).
+judgement with advice as written by `record`: no later line changes a judgement. `share` sends nothing itself. See [telemetry](telemetry.md).
 
 ## Field maps
 
@@ -1604,7 +1606,7 @@ Shared fields that are new to a command are listed as added.
 |---|---|---|
 | `ts`, `run_id`, `launch_id`, `observed` | closing line | only the closing line's identity, time and observations |
 | Advice and worker choice, `outcome`, `subagents` | judgement line with the same `run_id` and `launch_id`; no `observed` | record can judge or revise without overwriting observations |
-| `outcome.attempts_from` | added to judgements for a launch row | `given`, `counted` or null; a later close can update the joined count when it was omitted by the lead |
+| `outcome.attempts_from` | added to judgements for a launch row | `given`, `counted` or null: where the judgement's `attempts` came from. No later line changes either |
 | `observed.truncated`, `observed.unread` | observation flags | either flag makes the row's round count unknown |
 
 ### cleanup (each mode)
