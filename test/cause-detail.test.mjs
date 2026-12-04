@@ -108,7 +108,8 @@ test("cause_repeat_days takes a whole number of days, 0 to 365, and says when it
 
 test("record --launch counts a repeated cause on judged runs, and a revision does not remind twice", () => {
   const ledger = join(scratch("launch-cause"), "ledger.jsonl"), tag = "copied-existing-code";
-  const start = () => launchEntry(advice, { ...choice, launch_id: randomUUID() });
+  // Launched with advice as a launch's row keeps it: an id of the advice's own shape.
+  const start = () => launchEntry({ ...advice, id: "ca05e1d0", brief_sha: "0123456789ab" }, { ...choice, launch_id: randomUUID() });
   const open = start(), closed = start(), selected = start();
   for (const r of [tagged(1, [tag]), open, closed, closeEntry(closed, { end: "stopped", ended_at: Date.now() }), selected]) expect(appendRow(r, ledger)).toBe(true);
   const args = { launch: selected.launch_id, ledger, verdict: "done", check: "pass", causes: ["brief"], cause_details: [tag] };

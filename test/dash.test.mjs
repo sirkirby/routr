@@ -283,7 +283,7 @@ test("the page counts done first time out of every recorded run; mean attempts o
 
 test("dash rates exclude open and closed unjudged launches and the page counts them in its project scope", () => {
   const home = scratch("dash-judgements"), ledger = join(home, "ledger.jsonl"), at = Date.parse(AT) - 10000;
-  const start = (project) => launchEntry(null, { project, launch_id: randomUUID(), subscription: "codex", at });
+  const start = (project) => launchEntry({ id: "ab12cd34" }, { project, launch_id: randomUUID(), subscription: "codex", at });
   const open = start("alpha"), closed = start("beta"), done = start("alpha");
   const judged = { ...judgeEntry(done, { verdict: "done", check: "pass", causes: ["none"] }), ts: new Date(at + 1000).toISOString() };
   const close = (r) => closeEntry(r, { end: "stopped", ended_at: at + 2000 });

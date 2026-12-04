@@ -247,7 +247,7 @@ test("calibration treats unchecked outcomes as unknown and counts explicit run r
   const accepted = Array.from({ length: 3 }, () => make({ verdict: "done", check: "pass" }));
   const mixed = [...unknown, ...failures, ...accepted];
   expect(levelReview(mixed)[0]).toContain("2/5");
-  const unjudged = launchEntry(null, { launch_id: randomUUID(), subscription: "codex" });
+  const unjudged = launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), subscription: "codex" });
   expect(levelReview([...mixed, unjudged, closeEntry(unjudged, { end: "stopped", ended_at: Date.now() })])).toEqual([
     expect.stringContaining("2/5"), "1 run awaiting judgement.",
   ]);

@@ -145,12 +145,14 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
             const r = await adapter.stop(me, ctx);
             if (r.state === "stopped" && same()) {
               note(me.dir, "ended", { end: "stopped" });
-              // Serialize the close with cleanup, which follows the same lock before removing the notes.
+              // The close is serialized with cleanup, which takes the same lock before it removes the notes. Asked for
+              // once: when another command holds it, the stop answers now and that command, or cleanup, closes the row
+              // with the end just noted.
               try {
                 await store.lock(name, async (assertOwned) => {
                   assertOwned();
                   if (same()) closeRun(me.dir, { end: "stopped", turns: adapter.observedTurns?.(me.dir) });
-                });
+                }, { tries: 1 });
               } catch {}
             }
             return r;

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendRow, closeEntry, firstReportSeconds, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
+import { appendRow, closeEntry, firstReportSeconds, firstTime, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
 import { closeRun, note, observedIn, OBSERVED_FILE, openRun, roundsSoFar, rowLink, runIn } from "../src/lib/observed.mjs";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
@@ -32,52 +32,94 @@ test("a launch with no task has a row with no advice, and an adopted agent's mod
   expect(e).toMatchObject({ id: null, advised: null, brief_sha: null, headroom: {}, chose: { subscription: "claude", model: null, effort: null, effort_from: null, level: null }, outcome: null });
 });
 
-test("a run is its lines joined: a finish after a judgement keeps the judgement, and a judgement after a finish keeps how it ended", () => {
+const joined = (...lines) => latestRuns(lines)[0];
+const at = (line, ts) => ({ ...line, ts });
+
+test("each kind of line owns its part: a closing line holds what routr saw and nothing else, a judgement never holds it", () => {
   const start = launched();
   const closed = closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z", by: "seen" }, { at: "2026-12-04T10:30:00Z", by: "holder" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" });
-  const judged = { ...judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"] }), ts: "2026-12-04T10:32:00.000Z" };
-  const finishedAfterJudgement = { ...closeEntry(judged, closed.observed), ts: "2026-12-04T10:41:00.000Z" };
-  expect(finishedAfterJudgement.outcome).toBeNull();
-  expect(finishedAfterJudgement.subagents).toBeUndefined();
-  for (const order of [[start, closed, judged], [start, judged, finishedAfterJudgement]]) {
-    const [run] = latestRuns(order);
-    expect(run.outcome).toMatchObject({ verdict: "done", check: "pass", note: "ok" });
-    expect(run.observed).toMatchObject({ end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] });
-    expect(run.chose.level).toBe("strong");
-    expect(run.ts).toBe(judged.ts);
-    expect(run.subagents).toEqual(judged.subagents);
-    expect(latestRuns(order)).toHaveLength(1);
-  }
-  expect(roundsOf(closed)).toBe(2);
-  expect(firstReportSeconds(closed)).toBe(14 * 60);
+  expect(Object.keys(closed).sort()).toEqual(["launch_id", "observed", "run_id", "ts"]);
+  expect(closed.observed).toMatchObject({ backend: "pane", name: "builder", launched_at: "2026-12-04T10:01:00.000Z", end: "cleaned_up" });
+  const judged = judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"] });
+  expect(judged).not.toHaveProperty("observed");
+  expect(judged).toMatchObject({ run_id: start.run_id, launch_id: LAUNCH, project: "routr", id: "ab12cd34", brief_sha: "0123456789ab", advised: start.advised, headroom: start.headroom,
+    chose: { ...start.chose, level: "strong" }, outcome: { verdict: "done", check: "pass", note: "ok" } });
+  // A hand edit of the row is not copied into routr's lines or the lead's: neither holds a field it does not own.
+  const edited = { ...start, report: "private report text", chose: { ...start.chose, model: "C:/Users/someone/private", stray: { text: "private" } }, headroom: { codex: { usable: 0.9, usage: "live", note: "private" } } };
+  expect(JSON.stringify(closeEntry(edited, { end: "stopped", ended_at: T0 + 1000 }))).not.toContain("private");
+  const j = judgeEntry(edited, { verdict: "done", check: "pass" });
+  expect(j).not.toHaveProperty("report");
+  expect(j.chose).not.toHaveProperty("stray");
+  expect(j.headroom).toEqual({ codex: { usable: 0.9, usage: "live" } });
 });
 
-test("a close based on an older judgement keeps the latest verdict and never repeats the lead's text", () => {
+test("a run is its lines joined, in every order they can be written", () => {
   const start = launched();
-  const old = judgeEntry(start, { verdict: "partial", check: "fail", level: "basic", note: "private lead note", subagents: ["private subtask → strong → m"] });
-  const closed = closeEntry(old, { end: "stopped", ended_at: T0 + 1000 });
-  const revised = judgeEntry(old, { verdict: "done", check: "pass", level: "strong", note: "verified" });
-  expect(closed).toMatchObject({ outcome: null, chose: { level: null } });
-  expect(closed).not.toHaveProperty("subagents");
-  expect(JSON.stringify(closed)).not.toContain("private");
-  const [run] = latestRuns([start, old, revised, closed]);
-  expect(run).toMatchObject({ outcome: { verdict: "done", check: "pass", note: "verified" }, chose: { level: "strong" }, observed: { end: "stopped" } });
+  const closed = at(closeEntry(start, { sends: ["2026-12-04T10:20:00Z"], turns: [{ at: "2026-12-04T10:15:00Z" }], ended_at: "2026-12-04T10:40:00Z", end: "cleaned_up" }), "2026-12-04T10:40:00.000Z");
+  const judged = at(judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], level: "strong", note: "ok", subagents: ["check → basic → model"], attempts: 2 }), "2026-12-04T10:32:00.000Z");
+  for (const order of [[start, closed, judged], [start, judged, closed]]) {
+    const runs = latestRuns(order);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ ts: judged.ts, outcome: { verdict: "done", check: "pass", note: "ok", attempts: 2 }, chose: { level: "strong", model: "gpt-6.2-sol" }, subagents: judged.subagents,
+      advised: start.advised, observed: { end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] } });
+  }
+  expect(roundsOf(joined(start, closed))).toBe(2);
+  expect(firstReportSeconds(joined(start, closed))).toBe(14 * 60);
+  // A revision replaces the judgement: a cleared note, cleared subagents, a changed level.
+  const revised = at(judgeEntry(joined(start, judged, closed), { verdict: "partial", check: "fail", level: "basic", note: null, subagents: [] }), "2026-12-04T11:00:00.000Z");
+  expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic" }, subagents: [], observed: { end: "cleaned_up" } });
+  // A revision that gives no note keeps the one there.
+  expect(judgeEntry(joined(start, judged), { verdict: "done", check: "pass" }).outcome.note).toBe("ok");
+  // An unjudged line cannot take a judgement away, and a line of another kind of thing is not a run's.
+  expect(joined(start, judged, { ...start, ts: "2026-12-04T12:00:00.000Z" }).outcome).toMatchObject({ verdict: "done" });
 });
 
-test("the judgement takes routr's count where the lead gives none, and the lead's where it does", () => {
-  const closed = closeEntry(launched(), { sends: ["2026-12-04T10:20:00Z", "2026-12-04T10:25:00Z"], turns: [] });
-  const j = judgeEntry(closed, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"] });
-  expect(j.outcome).toMatchObject({ verdict: "partial", check: "fail", attempts: 3, causes: ["execution"], cause_details: ["copied-existing-code"], note: null });
+test("a judgement written from an older reading cannot undo how the run ended: a worker stopped, resumed and cleaned up", () => {
+  const start = launched();
+  const stopped = at(closeEntry(start, { end: "stopped", ended_at: "2026-12-04T10:10:00Z" }), "2026-12-04T10:10:00.000Z");
+  const cleaned = at(closeEntry(joined(start, stopped), { sends: ["2026-12-04T10:12:00Z"], end: "cleaned_up", ended_at: "2026-12-04T10:30:00Z" }), "2026-12-04T10:30:00.000Z");
+  // record read the run while it said stopped, and its line lands after cleanup's.
+  const stale = at(judgeEntry(joined(start, stopped), { verdict: "done", check: "pass", rounds: 2 }), "2026-12-04T10:30:01.000Z");
+  const run = joined(start, stopped, cleaned, stale);
+  expect(run.observed).toMatchObject({ end: "cleaned_up", sends: ["2026-12-04T10:12:00.000Z"] });
+  expect(run.outcome).toMatchObject({ verdict: "done", attempts: 2 });
+});
+
+test("the judgement takes routr's count where the lead gives none, and the lead's where it does; a level is one of the three", () => {
+  const run = joined(launched(), closeEntry(launched(), { sends: ["2026-12-04T10:20:00Z", "2026-12-04T10:25:00Z"], end: "cleaned_up", ended_at: "2026-12-04T10:26:00Z" }));
+  const open = launched();
+  const j = judgeEntry(open, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"], rounds: 3 });
+  expect(j.outcome).toMatchObject({ verdict: "partial", check: "fail", attempts: 3, attempts_from: "counted", causes: ["execution"], cause_details: ["copied-existing-code"], note: null });
   expect(j.outcome.seconds).toBeGreaterThan(0);
   expect(j.chose.level).toBe("standard"); // not given: the advised level, as record always did
-  expect(j).toMatchObject({ run_id: closed.run_id, launch_id: LAUNCH, project: "routr", id: "ab12cd34" });
-  expect(judgeEntry(closed, { verdict: "done", check: "pass", attempts: 1, seconds: 60 }).outcome).toMatchObject({ attempts: 1, seconds: 60 });
-  expect(() => judgeEntry(closed, { verdict: "done", check: "pass", causes: ["nonsense"] })).toThrow();
-  const ahead = launched({ at: Date.now() + 60000 });
-  expect(judgeEntry(ahead, { verdict: "done", check: "pass" }).outcome.seconds).toBeNull();
-  // A revision of the judgement keeps the note it had unless a new one is given.
-  expect(judgeEntry(j, { verdict: "done", check: "pass" }).outcome.note).toBe(null);
-  expect(judgeEntry({ ...j, outcome: { ...j.outcome, note: "first" } }, { verdict: "done", check: "pass" }).outcome.note).toBe("first");
+  expect(judgeEntry(open, { verdict: "done", check: "pass", attempts: 1, seconds: 60, rounds: 3 }).outcome).toMatchObject({ attempts: 1, attempts_from: "given", seconds: 60 });
+  expect(judgeEntry(open, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ attempts: null, attempts_from: null });
+  expect(run.observed.sends).toHaveLength(0); // each launched() is its own run: the closing line above belongs to another
+  for (const bad of [{ causes: ["nonsense"] }, { level: "strnog" }, { verdict: "fine" }, { check: "ok" }]) expect(() => judgeEntry(open, { verdict: "done", check: "pass", ...bad })).toThrow();
+});
+
+test("a count routr filled in follows the run: a later close decides it, an earlier one does not, the lead's own always stands", () => {
+  const start = launched();
+  const t = (m) => `2026-12-04T10:${m}:00.000Z`;
+  const close = (m, o) => at(closeEntry(start, { ended_at: t(m), ...o }), t(m));
+  const judge = (m, o) => at(judgeEntry(start, { verdict: "done", check: "pass", ...o }), t(m));
+  // Judged after one follow-up; one more message, then cleanup: three rounds.
+  expect(joined(start, judge(20, { rounds: 2 }), close(30, { sends: [t(10), t(25)], end: "cleaned_up" })).outcome).toMatchObject({ attempts: 3, attempts_from: "counted" });
+  // Not ended yet: the judgement's own count.
+  expect(joined(start, judge(20, { rounds: 2 })).outcome.attempts).toBe(2);
+  // Stopped, resumed by a send, then judged from the folder's notes: the stop's line came first and knows less.
+  expect(joined(start, close(10, { end: "stopped" }), judge(20, { rounds: 2 })).outcome).toMatchObject({ attempts: 2, attempts_from: "counted" });
+  expect(firstTime(joined(start, close(10, { end: "stopped" }), judge(20, { rounds: 2, causes: ["none"] })))).toBe(false);
+  // The lead's own count is the lead's.
+  expect(joined(start, judge(20, { attempts: 1, rounds: 2 }), close(30, { sends: [t(10), t(25)], end: "cleaned_up" })).outcome).toMatchObject({ attempts: 1, attempts_from: "given" });
+  // A later close that has no count makes it unknown: notes that could not be read, lists cut at their bound.
+  expect(joined(start, judge(20, { rounds: 2 }), close(30, { unread: true, end: "cleaned_up" })).outcome).toMatchObject({ attempts: null, attempts_from: null });
+  expect(joined(start, judge(20, { rounds: 2 }), close(30, { sends: Array.from({ length: 201 }, (_, i) => T0 + i), end: "cleaned_up" })).outcome.attempts).toBe(null);
+  // Unknown at the judgement, known once closed.
+  expect(joined(start, judge(20, { rounds: null }), close(30, { sends: [t(10)], end: "cleaned_up" })).outcome).toMatchObject({ attempts: 2, attempts_from: "counted" });
+  // A row from before this change has no such field and is left as it is, revision by revision.
+  const old = { run_id: "2f0e0d0c-0b0a-4a09-8807-060504030201", ts: "2026-11-01T00:00:00.000Z", chose: { level: "basic" }, outcome: { verdict: "done", check: "pass", attempts: 4 } };
+  expect(joined(old, { ...old, ts: "2026-11-02T00:00:00.000Z" })).toEqual({ ...old, ts: "2026-11-02T00:00:00.000Z" });
 });
 
 test("what routr saw is checked field by field, cut at its bound with a mark, and reads nothing it did not see", () => {
@@ -232,20 +274,29 @@ test("a stopped worker that a send resumes is not left as stopped: the row is cl
   expect(observedIn(dir).ended).toEqual({ at: "2026-12-04T10:06:00.000Z", end: "stopped" });
 });
 
-test("a count routr filled in follows the run to its end; a count the lead gave stays the lead's", () => {
-  const start = launched();
-  // Judged after one follow-up; then one more message, then cleanup: the run had three rounds.
-  const judged = judgeEntry(start, { verdict: "done", check: "pass", rounds: 2 });
-  expect(judged.outcome).toMatchObject({ attempts: 2, attempts_from: "counted" });
-  const closed = closeEntry(start, { sends: [T0 + 1000, T0 + 2000], end: "cleaned_up", ended_at: T0 + 3000 });
-  expect(latestRuns([start, judged, closed])[0].outcome).toMatchObject({ verdict: "done", attempts: 3, attempts_from: "counted" });
-  // Not ended yet: the judgement's own count stands.
-  expect(latestRuns([start, judged])[0].outcome.attempts).toBe(2);
-  const given = judgeEntry(start, { verdict: "done", check: "pass", rounds: 2, attempts: 1 });
-  expect(given.outcome).toMatchObject({ attempts: 1, attempts_from: "given" });
-  expect(latestRuns([start, given, closed])[0].outcome.attempts).toBe(1);
-  // Unknown stays unknown, and a row from before this change has no such field and is left as it is.
-  expect(judgeEntry(start, { verdict: "done", check: "pass", rounds: null }).outcome).toMatchObject({ attempts: null, attempts_from: null });
-  const old = { run_id: "2f0e0d0c-0b0a-4a09-8807-060504030201", ts: "2026-11-01T00:00:00.000Z", outcome: { verdict: "done", check: "pass", attempts: 4 } };
-  expect(latestRuns([old, { ...old, ts: "2026-11-02T00:00:00.000Z" }])[0].outcome).toEqual({ verdict: "done", check: "pass", attempts: 4 });
+
+test("a line always starts on its own line: a ledger whose last line has no newline keeps both rows", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routr-rows-")), file = join(dir, "ledger.jsonl");
+  const start = launched(), judged = judgeEntry(start, { verdict: "done", check: "pass" });
+  writeFileSync(file, JSON.stringify(start) + "\n" + JSON.stringify(judged)); // the judgement's newline is gone (a hand edit)
+  expect(latestRuns(read(file))[0].outcome.verdict).toBe("done");
+  expect(appendRow(closeEntry(start, { end: "cleaned_up", ended_at: T0 + 5000 }), file)).toBe(true);
+  expect(read(file)).toHaveLength(3);
+  expect(latestRuns(read(file))[0]).toMatchObject({ outcome: { verdict: "done" }, observed: { end: "cleaned_up" } });
+  // An empty file gets no blank first line.
+  writeFileSync(file, "");
+  appendRow(start, file);
+  expect(readFileSync(file, "utf8").startsWith("{")).toBe(true);
+});
+
+test("only a row a launch opened awaits judgement: a damaged or hand-made object is no run", () => {
+  const open = launched();
+  const rows = [{}, { project: "/Users/someone/private", observed: { launched_at: "2026-12-04T10:00:00Z" } }, { run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: LAUNCH, observed: { launched_at: "never" } }, open];
+  expect(unjudgedRuns(rows).map((e) => e.run_id)).toEqual([open.run_id]);
+});
+
+test("a path never passes for a model id: a drive letter's path in the advice or the choice is dropped", () => {
+  const e = launchEntry({ ...advice, decision_model: "C:/Users/someone/private" }, { launch_id: LAUNCH, project: "routr", subscription: "codex", model: "D:\\models\\mine", effort: "/abs/path", backend: "pane", name: "w", at: T0 });
+  expect([e.decision_model, e.chose.model, e.chose.effort]).toEqual([null, null, null]);
+  expect(launchEntry({ ...advice, decision_model: "@cf/meta/llama-9" }, { launch_id: LAUNCH, subscription: "codex", model: "us.anthropic.claude:0", backend: "pane", name: "w", at: T0 })).toMatchObject({ decision_model: null, chose: { model: "us.anthropic.claude:0" } });
 });

@@ -14,7 +14,7 @@ test("record --launch judges and revises the selected run, checking optional inp
   const at = Date.now() - 60000;
   const start = launchEntry(advice, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", model: "worker", effort: "high", at });
   const closed = closeEntry(start, { end: "cleaned_up", ended_at: at + 45000, sends: [at + 10000] });
-  const open = launchEntry(null, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", at });
+  const open = launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), project: "launch-project", subscription: "codex", at });
   for (const r of [start, closed, open]) expect(appendRow(r, ledger)).toBe(true);
   const base = ["record", "--launch", start.launch_id, "--ledger", ledger];
   const cli = (args) => {
@@ -73,7 +73,7 @@ test("record explains the legacy fallback and can use advice on stdin for a laun
 
 test("assess counts joined judgements, including a no-advice judgement, separately from open and closed unjudged runs", () => {
   const home = scratch("assess-launch"), ledger = join(home, "ledger.jsonl"), at = Date.now() - 20000;
-  const start = () => launchEntry(null, { launch_id: randomUUID(), subscription: "codex", at });
+  const start = () => launchEntry({ id: "ab12cd34" }, { launch_id: randomUUID(), subscription: "codex", at });
   const open = start(), closed = start(), done = start();
   const judge = judgeEntry(done, { verdict: "partial", check: "fail", attempts: 2, causes: ["execution"] });
   const legacy = toEntry({ id: "ab123456", level: "standard" }, { subscription: "codex", verdict: "done", check: "pass", attempts: 1, causes: ["none"] });

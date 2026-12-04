@@ -13,7 +13,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH } from "./config.mjs";
 import { accountName, HARNESSES } from "./harnesses.mjs";
-import { decisionOf, isJudged, judgedRuns, LEDGER_PATH, read } from "./ledger.mjs";
+import { decisionOf, isJudged, LEDGER_PATH, read } from "./ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "./providers.mjs";
 import { FACTS, questions } from "./questions.mjs";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "./state-files.mjs";
@@ -111,10 +111,12 @@ const num = (v) => (Number.isFinite(v) ? v : null);
 // Pure: ledger entries → the rows sent, field by field. A line that is not a ledger row is skipped, never sent.
 function telemetryEntries(entries) {
   // Older versions already shared each recorded line, including revisions. Keep their keys and order. For runs
-  // opened by launch only the joined judgement is shareable, dated by record even when a finish came later.
+  // opened by launch only the latest judgement is shareable, as record wrote that line: a closing line written
+  // afterwards (which can change the count a joined reader sees) changes nothing sent under that row's key.
   const launched = new Set(entries.filter((e) => e?.observed?.launched_at && typeof e.run_id === "string").map((e) => e.run_id));
   const observed = (e) => launched.has(e?.run_id);
-  const runs = new Map(judgedRuns(entries.filter(observed)).map((e) => [e.run_id, e]));
+  const runs = new Map();
+  for (const e of entries) if (observed(e) && isJudged(e)) runs.set(e.run_id, e);
   return entries.flatMap((e) => {
     if (!observed(e)) return e?.advised && e.chose && isJudged(e) ? [e] : [];
     const run = runs.get(e.run_id);

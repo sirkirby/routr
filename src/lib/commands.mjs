@@ -9,7 +9,7 @@ import { answer, refusal } from "./output.mjs";
 import { doNext, recordRevisionNext } from "./next.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { advise, forSubagent, headline } from "./advise.mjs";
 import { readReport } from "./check.mjs";
 import { ask } from "./systemone.mjs";
@@ -17,7 +17,7 @@ import { DecisionError, decisionTarget, failedReading, readingModel } from "./pr
 import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "./telemetry.mjs";
 import { ensureParent, folderSha } from "./state-files.mjs";
-import { roundsSoFar } from "./observed.mjs";
+import { ledgerOfLaunch, roundsSoFar } from "./observed.mjs";
 import { standalone } from "./processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "./questions.mjs";
 import { ADVICE_STEPS, count } from "./wording.mjs";
@@ -85,7 +85,7 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
   if (mode === "dispatch") {
     const usage = await usageP;
     let capacity;
-    try { capacity = capacityView(advice.level, usage, config, recentLaunches()); }
+    try { capacity = capacityView(advice.level, usage, config, recentLaunches); }
     catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [] }; }
     out.subscriptions = capacity.subscriptions;
     // Each extra account's folder as this config named it, as a fingerprint: launch reads the default config, and
@@ -170,6 +170,11 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     // Before the upgrade launch wrote only to the old history folder, which record no longer reads. The explicit
     // inputs (or advice piped on stdin) also cover a launch whose ledger row could not be written.
     const fallback = `no row for launch ${launch_id} in ${ledger}, so record needs --advice, --subscription, --model and --effort`;
+    // The launch's row is in another ledger (a trial's, named at launch): its judgement belongs there, never here.
+    if (!run && launch_id) {
+      const known = ledgerOfLaunch(launch_id), theirs = known ? resolve(known.ledger ?? LEDGER_PATH()) : null;
+      if (theirs && theirs !== resolve(ledger)) return refusal("nothing recorded", `launch ${launch_id} wrote its row to ${theirs}, not ${resolve(ledger)}: record it there with --ledger ${theirs}`, warnings);
+    }
     if (!run) for (const flag of required) if (!valid(flag)) return refusal("nothing recorded", launch_id ? fallback : `record requires --${flag}`, warnings);
     for (const flag of ["verdict", "check"]) if (!valid(flag)) throw new Error(`record requires --${flag}`);
     if (run) for (const flag of required) if (o[flag] != null && !valid(flag)) throw new Error(`--${flag} requires a value`);
@@ -196,7 +201,8 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
       ? [...(o.report != null ? parseReportSubagents(readFileSync(o.report, "utf8")) : []), ...subagentFlags] : undefined;
     const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
     const project = o.project ?? before?.project;
-    if (launch_id && !run && project == null) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in the selected ledger, so this row's project is the folder record ran in`)];
+    // Always said: without the launch's row this is a new row of its own, which a lead that named the wrong ledger must see.
+    if (launch_id && !run) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in ${ledger}: this is recorded as a new row from the inputs given${project == null ? ", and its project is the folder record ran in" : ""}`)];
     const entry = run ? judgeEntry(run, { ...o, subagents, rounds: roundsSoFar(run) }) : append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
     if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
     recordSpan(entry);
@@ -308,7 +314,7 @@ async function usageCommandBody(words, config, given = {}, { sources = SOURCES, 
       const kept = rows.find((r) => r.pool === name && r.headroom != null);
       additionalUnavailable.push({ part: "usage", subscription: name, source: sources[name].source ?? name, ...usageFailure(reading?.code), reading: kept ? "kept" : "unknown", ...(kept ? { reading_source: kept.source, age_sec: kept.ageSec } : {}) });
     }
-    const capacity = capacityView(level, rows, viewConfig, name ? null : recentLaunches(), { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
+    const capacity = capacityView(level, rows, viewConfig, name ? null : recentLaunches, { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     // A fresh read that just worked clears its own warning; one that failed again keeps it (the retry is this call).

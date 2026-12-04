@@ -6,7 +6,7 @@
 // takes the run as its lines joined (latestRuns). The advice commands stay side-effect free.
 import { fallbackAdvice } from "./output.mjs";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { HARNESSES } from "./harnesses.mjs";
 import { LEVELS, questions } from "./questions.mjs";
@@ -153,6 +153,7 @@ const advisedFrom = (advice) => projectAdvised({ level: advice.level, sure: advi
   facts: Object.fromEntries(Object.entries(advice.facts ?? {}).flatMap(([k, f]) => (Number.isFinite(f?.p) ? [[k, f.p]] : []))) });
 export function toEntry(advice, { subscription, model, effort, level, verdict, check, seconds, attempts, causes, cause_details, run_id, note, subagents, project, launch_id }, config = null) {
   if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
+  if (level != null && !LEVELS.includes(level)) throw new Error(`--level takes ${LEVELS.join("|")}`);
   if (run_id != null && !RUN_ID.test(run_id)) throw new RunIdError("--run-id takes the run_id field from record's earlier output, not id; it must name an existing run in this ledger");
   if (attempts != null && (!/^[1-9]\d*$/.test(String(attempts)) || !Number.isSafeInteger(+attempts))) throw new Error("--attempts must be a positive whole number; omit it when unknown");
   if (seconds != null && (String(seconds).trim() === "" || !Number.isFinite(+seconds) || +seconds < 0)) throw new Error("--seconds must be a nonnegative duration; omit it when unknown");
@@ -196,7 +197,7 @@ export function append(entry, path = LEDGER_PATH(), { revision = false } = {}) {
     entry = { ...entry, subagents: entry.subagents ?? prior.subagents ?? [],
       outcome: { ...entry.outcome, note: entry.outcome.note === undefined ? prior.outcome?.note ?? null : entry.outcome.note } };
   }
-  ensureParent(path); appendFileSync(path, JSON.stringify(entry) + "\n");
+  ensureParent(path); appendFileSync(path, lineStart(path) + JSON.stringify(entry) + "\n");
   return entry; // as written: a revision's kept note, subagents and launch included
 }
 
@@ -211,15 +212,21 @@ export function read(path = LEDGER_PATH()) {
 
 const MIN = 5; // below this many runs a rate is an anecdote, and the report says so
 const good = (e) => e.outcome?.verdict === "done" && e.outcome.check === "pass";
+// A row's causes as a list, whatever a hand edit left there.
+const causesOf = (e) => (Array.isArray(e?.outcome?.causes) ? e.outcome.causes : []);
 export const firstTime = (e) => good(e) && e.outcome.attempts === 1 && Array.isArray(e.outcome.causes) && !e.outcome.causes.length;
 const idx = (l) => LEVELS.indexOf(l);
 const few = (n) => (n < MIN ? "   (too few to read)" : "");
 
 // Only explicit run identities join revisions. Advice ids and brief hashes can be shared by different workers.
-// A run is its lines joined, the later line's fields over the earlier's, with two parts that a later line cannot take
-// away by not knowing them: the lead's judgement (`outcome`, with the level and subagents it gave) and what routr saw
-// (`observed`). So a line the finishing command writes after the lead's record keeps that judgement, and the other way
-// round, whichever was written last and whatever each had read of the other.
+// A run is its lines joined, and each kind of line owns its own part, so no line can undo another's by having been
+// written from an older reading of the run:
+//   the launch's line: a whole row (what was advised and chosen), `observed` with the launch time, no judgement;
+//   a closing line: `observed` alone (isClosing): what routr saw, complete as of the moment it was noted;
+//   a judgement: a whole row with `outcome` and never `observed`: the lead's parts.
+// What routr saw is the latest launch or closing line's; the judgement, the level settled on, the subagents and the
+// run's `ts` are the latest judgement's. A row from before launches wrote rows is a judgement, and a revision of it
+// replaces it whole, as it always did.
 export function latestRuns(entries) {
   const out = [], positions = new Map();
   for (const e of entries) {
@@ -228,27 +235,32 @@ export function latestRuns(entries) {
   }
   return out;
 }
-function joinRun(earlier, later) {
-  const observed = mergeObserved(earlier.observed, later.observed), chose = later.chose ?? earlier.chose;
-  // The lead's parts (the judgement, the level it settled on, the subagents it reported) come from the latest line that
-  // holds a judgement, and a finish cannot advance the judgement's timestamp.
-  const lead = isJudged(later) || !isJudged(earlier) ? later : earlier;
-  const run = { ...earlier, ...later, ts: lead.ts, outcome: lead.outcome ?? null,
-    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
-    ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}), ...(observed ? { observed } : {}) };
-  // A count routr filled in follows the run: once the run has ended, its attempts are the rounds its row holds, so a
-  // message the lead sent after its judgement is counted. A count the lead gave is the lead's and stays.
-  const rounds = run.outcome?.attempts_from === "counted" && run.observed?.ended_at ? roundsOf(run) : null;
-  return rounds == null ? run : { ...run, outcome: { ...run.outcome, attempts: rounds } };
-}
-// What routr saw, from two lines of one run: the later line's, but a line that knows how the run ended is not undone by
-// one written without that (a judgement recorded from an older reading of the run).
-function mergeObserved(a, b) {
-  if (!isObject(a)) return isObject(b) ? b : null;
-  if (!isObject(b)) return a;
-  return a.ended_at && !b.ended_at ? { ...b, ...a } : { ...a, ...b };
-}
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isClosing = (e) => isObject(e.observed) && !Object.hasOwn(e, "chose") && !Object.hasOwn(e, "outcome");
+function joinRun(earlier, later) {
+  const closing = isClosing(later);
+  const lead = closing ? earlier : isJudged(later) || !isJudged(earlier) ? later : earlier;
+  const chose = closing ? earlier.chose : later.chose ?? earlier.chose;
+  // What routr saw is the later launch or closing line's, but when and where the run was launched is its launch's to
+  // say: a closing line cannot lose it.
+  const seen = (closing || !isJudged(later)) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
+  const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null } : earlier.observed;
+  const run = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
+    ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
+    ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}) };
+  if (isObject(observed)) run.observed = observed; else delete run.observed;
+  return closing ? counted(run) : run;
+}
+// A count routr filled in follows the run. A closing line written after the judgement (later in the file) knows more
+// than the judgement did, such as a message sent after it, so the run's attempts are then that line's rounds, or unknown
+// when it has no count. A judgement written after the latest closing line counted for itself, from the worker's folder
+// (a stopped worker that a send resumed), and stands. A count the lead gave is the lead's and always stands.
+function counted(run) {
+  const o = run.outcome, seen = run.observed;
+  if (!isObject(o) || !Object.hasOwn(o, "attempts_from") || o.attempts_from === "given" || !isObject(seen) || !seen.ended_at) return run;
+  const rounds = roundsOf(run);
+  return { ...run, outcome: { ...o, attempts: rounds, attempts_from: rounds == null ? null : "counted" } };
+}
 
 // ---- a run's row, from launch to judgement --------------------------------------------------------------------------
 // Judged: the lead has recorded how it went. A row from before launches wrote rows is always judged.
@@ -256,7 +268,13 @@ export const isJudged = (e) => isObject(e?.outcome);
 // The runs reports count rates over (assess, dash, top, telemetry): each run once, judged. `unjudged` is how many runs
 // in `entries` have no judgement yet, which a report says beside its rates.
 export const judgedRuns = (entries) => latestRuns(entries).filter(isJudged);
-export const unjudgedRuns = (entries) => latestRuns(entries).filter((e) => !isJudged(e));
+// Awaiting judgement: a run a launch opened (isLaunchRun) with a task (its advice's id) that has none. A worker left
+// ready with no task has nothing to judge, and a line that is not a launch's row (a damaged or hand-made object) is no
+// run awaiting anything.
+export const isLaunchRun = (e) => RUN_ID.test(e?.run_id ?? "") && isLaunchId(e.launch_id) && isObject(e.observed) && Number.isFinite(Date.parse(e.observed.launched_at));
+export const unjudgedRuns = (entries) => latestRuns(entries).filter((e) => !isJudged(e) && isLaunchRun(e) && typeof e.id === "string" && e.id !== "");
+// A row's project as a report may show it: a repository's folder name, never a path.
+export const projectLabel = (v) => shaped(v, PROJECT);
 // The run a launch started: its lines joined, or null. A launch has one run.
 export const runOfLaunch = (entries, launchId) => (isLaunchId(launchId) ? latestRuns(entries).find((e) => e.launch_id === launchId) ?? null : null);
 
@@ -267,8 +285,16 @@ const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@\/+-]{0,127}$/; // a model id or effort 
 const PROJECT = /^[^\\/\x00-\x1f\x7f]{1,128}$/;         // a repository's folder name: one path segment, printable
 const ADVICE_ID = /^[a-f0-9]{8}$/, BRIEF_SHA = /^[a-f0-9]{12}$/, QUESTION_SET = /^[a-z]\d{1,8}$/;
 const USAGE = ["given", "live", "metered", "unknown"];
+// A model id or effort word, and never a path: WORD cannot start with a slash, a tilde or a dot, and a drive letter's
+// path (C:/…) is refused here.
+const word = (v) => (typeof v === "string" && WORD.test(v) && !/^[A-Za-z]:[\\/]/.test(v) ? v : null);
 export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
 export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
+// The room each account showed, as a row keeps it: an account's name, a number or null, and how it was read.
+const headroomOf = (pairs) => Object.fromEntries(pairs.flatMap(([n, r]) => {
+  const name = shaped(n, SUBSCRIPTION);
+  return name && isObject(r) ? [[name, { usable: Number.isFinite(r.usable) ? r.usable : null, usage: USAGE.includes(r.usage) ? r.usage : null }]] : [];
+}));
 const shaped = (v, re) => (typeof v === "string" && re.test(v) ? v : null);
 const isoTime = (v) => { const t = typeof v === "string" ? Date.parse(v) : typeof v === "number" ? v : NaN; return Number.isFinite(t) ? new Date(t).toISOString() : null; };
 const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is cut and says so
@@ -283,6 +309,7 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 //     pane: an upper bound). `outside: true` for a turn routr did not start (something typed into a pane).
 //   ended_at, end: when and how the run finished (RUN_ENDS); null while it has not, or when routr did not see it.
 //   truncated: true when sends or turns were cut at OBSERVED_MAX.
+//   unread: true when the run folder's notes were there and could not be read as the run was closed.
 export function observedOf(o) {
   if (!isObject(o)) return null;
   const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
@@ -290,12 +317,13 @@ export function observedOf(o) {
   const end = RUN_ENDS.includes(o.end) ? o.end : null;
   return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
     sends: sends.slice(0, OBSERVED_MAX), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
-    ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}) };
+    ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
+    ...(o.unread === true ? { unread: true } : {}) };
 }
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered), and the seconds from
 // launch to the first turn's end. Null when the row holds no observation, or not that part of it; rounds also when the
-// row's lists were cut at their bound, since the count is then not known.
-export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true ? 1 + (e.observed.sends?.length ?? 0) : null);
+// row's lists were cut at their bound or its notes could not be read, since the count is then not known.
+export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? 1 + (e.observed.sends?.length ?? 0) : null);
 export function firstReportSeconds(e) {
   const from = Date.parse(e?.observed?.launched_at), to = Date.parse(e?.observed?.turns?.find((t) => !t.outside)?.at);
   return Number.isFinite(from) && Number.isFinite(to) && to >= from ? Math.round((to - from) / 1000) : null;
@@ -305,20 +333,17 @@ export function firstReportSeconds(e) {
 // with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
 export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, at = Date.now() }, config = null) {
   if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
-  const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = shaped(model, WORD), e = shaped(effort, WORD);
+  const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = word(model), e = word(effort);
   const { provider, decision_model } = decisionOf(a ?? {});
-  const headroom = Array.isArray(a?.subscriptions?.ranked) ? a.subscriptions.ranked.flatMap((r) => {
-    const name = shaped(r?.subscription, SUBSCRIPTION);
-    return name ? [[name, { usable: Number.isFinite(r.usable) ? r.usable : null, usage: USAGE.includes(r.usage) ? r.usage : null }]] : [];
-  }) : [];
+  const headroom = headroomOf(Array.isArray(a?.subscriptions?.ranked) ? a.subscriptions.ranked.map((r) => [r?.subscription, r]) : []);
   return {
     ts: new Date().toISOString(), run_id: randomUUID(), launch_id, project: shaped(project, PROJECT),
     id: shaped(a?.id, ADVICE_ID), asked_at: isoTime(typeof a?.ts === "string" ? a.ts : null),
     mode: a?.mode === "dispatch" ? a.mode : null, question_set: shaped(a?.question_set, QUESTION_SET),
-    provider: isProvider(provider) ? provider : null, decision_model: shaped(decision_model, WORD),
+    provider: isProvider(provider) ? provider : null, decision_model: word(decision_model),
     brief_sha: shaped(a?.brief_sha, BRIEF_SHA), brief_chars: Number.isSafeInteger(a?.brief_chars) && a.brief_chars >= 0 ? a.brief_chars : null,
     advised: a ? advisedFrom({ ...a, work_type: typeof a.work_type === "string" && Object.hasOwn(questions.work_type.criteria, a.work_type) ? a.work_type : null }) : null,
-    headroom: Object.fromEntries(headroom),
+    headroom,
     // An adopted pane's agent kept its own model and effort, which launch cannot know: both null then.
     chose: { subscription: sub, model: m, ...(m || e ? resolveEffort({ subscription: sub, model: m, effort: e }, config) : { effort: null, effort_from: null }), level: null },
     outcome: null,
@@ -326,28 +351,33 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
   };
 }
 
-// A finishing command writes only its own observation. Copying the lead's judgement could supersede a newer verdict
-// written since the close read the ledger, or repeat a report excerpt in a row routr wrote itself.
+// The finishing command's line: what routr saw, and nothing else of the run (isClosing). It copies no field of the row
+// it closes, so it can neither repeat what a hand edit put there nor stand in for a judgement.
 export function closeEntry(prior, observed) {
-  const entry = { ...prior, ts: new Date().toISOString(), chose: { ...prior.chose, level: null }, outcome: null,
-    observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) };
-  delete entry.subagents;
-  return entry;
+  const ts = new Date().toISOString(); // when routr noted it: a closing line's own time
+  return { ts, run_id: prior.run_id, launch_id: prior.launch_id, observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) };
 }
 
-// The line `routr record` writes for a run its launch started: the lead's judgement, on the row that is there. What
-// routr counted stands in for what the lead does not give: attempts are the rounds routr saw (`rounds`: as counted now,
-// from the worker's run folder while it is still there, since the row has them only once the run is finished; null
-// when they could not be read), and seconds run from the launch to this record (the handoff through the lead's own
-// check). A level not given is the advised one, as before.
+// The line `routr record` writes for a run its launch started: the lead's judgement, as a whole row a reader can take
+// by itself (what was advised and chosen, from the launch's line, field by field), and never `observed`: what routr saw
+// is the closing line's to say. What routr counted stands in for what the lead does not give: attempts are the rounds
+// routr saw (`rounds`: as counted now, from the worker's run folder while it is still there, since the row has them
+// only once the run is finished; null when they could not be read), and seconds run from the launch to this record (the
+// handoff through the lead's own check). A level not given is the advised one, as before.
+const scalar = (v) => (typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ? v : null);
 export function judgeEntry(prior, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents, rounds }) {
   if (verdict != null && !VERDICTS.includes(verdict)) throw new Error(`--verdict takes ${VERDICTS.join("|")}`);
   if (check != null && !CHECK_RESULTS.includes(check)) throw new Error(`--check takes ${CHECK_RESULTS.join("|")}`);
+  if (level != null && !LEVELS.includes(level)) throw new Error(`--level takes ${LEVELS.join("|")}`);
   const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
   const elapsed = Date.parse(full.ts) - Date.parse(prior.observed?.launched_at);
   const counted = rounds === undefined ? roundsOf(prior) : Number.isSafeInteger(rounds) && rounds > 0 ? rounds : null;
-  return { ...prior, ts: full.ts,
-    chose: { ...prior.chose, level: LEVELS.includes(level) ? level : prior.chose?.level ?? asLevel(prior.advised?.level) },
+  const c = isObject(prior.chose) ? prior.chose : {};
+  return {
+    ts: full.ts, run_id: prior.run_id, launch_id: prior.launch_id, project: scalar(prior.project), id: scalar(prior.id), asked_at: scalar(prior.asked_at), mode: scalar(prior.mode), question_set: scalar(prior.question_set),
+    provider: scalar(prior.provider), decision_model: scalar(prior.decision_model), brief_sha: scalar(prior.brief_sha), brief_chars: scalar(prior.brief_chars),
+    advised: projectAdvised(prior.advised), headroom: headroomOf(Object.entries(isObject(prior.headroom) ? prior.headroom : {})),
+    chose: { subscription: scalar(c.subscription), model: scalar(c.model), effort: scalar(c.effort), effort_from: scalar(c.effort_from), level: level ?? asLevel(c.level) ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
       seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
       attempts: full.outcome.attempts ?? counted, attempts_from: full.outcome.attempts != null ? "given" : counted != null ? "counted" : null,
@@ -355,10 +385,22 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
     subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
 }
 
+// What starts a line appended to `path`: nothing, or a newline when the file's last line has none (a hand edit, a
+// write cut short), since two rows on one line are read as neither.
+function lineStart(path) {
+  let fd;
+  try {
+    fd = openSync(path, "r");
+    const size = fstatSync(fd).size, last = Buffer.alloc(1);
+    if (!size) return "";
+    readSync(fd, last, 0, 1, size - 1);
+    return last[0] === 10 ? "" : "\n";
+  } catch { return ""; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
+}
 // One line appended, with no check against earlier ones: the launch's and the finishing command's. Never throws, and
 // says whether it was written: routr's own writing of a row never changes what the command it rides on answers.
 export function appendRow(entry, path = LEDGER_PATH()) {
-  try { ensureParent(path); appendFileSync(path, JSON.stringify(entry) + "\n"); return true; } catch { return false; }
+  try { ensureParent(path); appendFileSync(path, lineStart(path) + JSON.stringify(entry) + "\n"); return true; } catch { return false; }
 }
 
 // The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run
@@ -414,7 +456,7 @@ export function assess(entries, config = null) {
   const unjudgedLine = awaitingJudgement(unjudged);
   if (!entries.length) return `${rowCount ? "No judged runs yet." : "The ledger is empty."} Record work with \`routr record\` (see the routr skill's references/recording.md).\n${unjudgedLine}`;
   const out = [], suggestions = [];
-  const delivered = entries.filter(good), corrected = (e) => e.outcome.causes?.includes("execution");
+  const delivered = entries.filter(good), corrected = (e) => causesOf(e).includes("execution");
   out.push(`${entries.length} recorded runs (${rowCount} rows) · ${delivered.length} verified accepted · ${entries.filter(firstTime).length} accepted first pass · ${entries.filter(corrected).length} execution corrections · ${entries.length - delivered.length} not verified accepted`);
   out.push(unjudgedLine);
   out.push("First pass requires done, check pass, attempts 1 and cause none. Missing attempts or causes stay unknown, and a run with no --cause counts as not recorded. Execution corrections include fixes made by the lead; review follow-ups and launch trouble are separate.");
@@ -441,11 +483,11 @@ export function assess(entries, config = null) {
   }
   out.push(`\nattempts: ${entries.filter((e) => e.outcome.attempts > 1).length} runs with multiple attempts; ${entries.filter((e) => e.outcome.attempts == null).length} unknown. Multiple attempts alone do not establish execution corrections.`);
   // "not recorded" is apart from unknown: a lead that gave no --cause said nothing, which is not "not established".
-  out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => e.outcome.causes?.includes(c)).length}`).join(", ")
+  out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => causesOf(e).includes(c)).length}`).join(", ")
     + `, not recorded ${entries.filter((e) => !Array.isArray(e.outcome.causes)).length}`);
   out.push(...causeDetails(entries, config));
   const advised = entries.filter((e) => e.advised?.level);
-  if (advised.length) out.push(`\nroutr was torn between two levels on ${advised.filter((e) => e.advised.sure === false).length}/${advised.length}; your agents settled on a different level than advised on ${advised.filter((e) => e.chose?.level && e.chose.level !== e.advised.level).length}.`);
+  if (advised.length) out.push(`\nroutr was torn between two levels on ${advised.filter((e) => !e.advised.sure).length}/${advised.length}; your agents settled on a different level than advised on ${advised.filter((e) => e.chose?.level && e.chose.level !== e.advised.level).length}.`);
 
   out.push("\nThese outcomes are observations of different tasks, not a model comparison. Review the task and correction evidence before changing model, effort or work-level preferences.");
 

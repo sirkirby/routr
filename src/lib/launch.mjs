@@ -96,8 +96,9 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
   // Where this launch runs (backends.mjs): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
   let backend = executionFor(env), outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions = null, planned = false, advised = null, subscription = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
-  const finish = (launchId) => {
-    out.next = launchNext(out.next, { record: recordOptions, cleanup: outcome.cleanup, adopted: outcome.adopted, launchId,
+  // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.mjs).
+  const finish = (launchId, row = false) => {
+    out.next = launchNext(out.next, { record: recordOptions, cleanup: outcome.cleanup, adopted: outcome.adopted, launchId, row,
       attempted: outcome.attempted, planned, submitted: outcome.submitted, failed: out.state === "failed" });
   };
   let assigned = null, ledger = null;
@@ -246,5 +247,5 @@ export function launch(args, opts = {}) {
       r.run_id = row?.run_id ?? null;
     }
     try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}
-    finish(r.launch_id); return r; });
+    finish(r.launch_id, r.run_id != null); return r; });
 }

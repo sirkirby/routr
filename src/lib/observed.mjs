@@ -2,7 +2,8 @@
 // once, by the command that finishes the worker, into the run's ledger row (`observed`, ledger.mjs). Each note is a time
 // and a kind, never text: `sent` (routr delivered a message after the task), `turn` (a turn ended: `by` says whether the
 // worker's own holder wrote the time or a routr command first found the worker idle then), `ended` (routr stopped the
-// worker, or first found it lost: `end` says which). One line per note, appended:
+// worker, or first found it lost: `end` says which), `dropped` (a stop dropped `n` messages a headless worker's holder
+// still held: they never reached it, so they are not rounds). One line per note, appended:
 // a note never rewrites an earlier one, and two commands noting at once both land. Best effort throughout: noting never
 // changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
@@ -10,17 +11,17 @@ import { isAbsolute, join } from "node:path";
 import { appendRow, closeEntry, launchEntry, LEDGER_PATH, read, roundsOf, runOfLaunch } from "./ledger.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
-import { WORKER_NAME, runDir } from "./worker-record.mjs";
+import { recordStore, WORKER_NAME, runDir } from "./worker-record.mjs";
 
 export const OBSERVED_FILE = "observed.jsonl";
-const KINDS = ["sent", "turn", "ended"], NOTED_ENDS = ["stopped", "lost"];
+const KINDS = ["sent", "turn", "ended", "dropped"], NOTED_ENDS = ["stopped", "lost"];
 
 // One note. `at`: when it happened (default now; a holder's own time for a headless turn). Answers whether it was written.
-export function note(dir, kind, { at = Date.now(), by, outside, turn, end } = {}) {
+export function note(dir, kind, { at = Date.now(), by, outside, turn, end, n } = {}) {
   try {
     const t = typeof at === "string" ? Date.parse(at) : at;
-    if (!KINDS.includes(kind) || !Number.isFinite(t) || (kind === "ended" && !NOTED_ENDS.includes(end))) return false;
-    const line = { at: new Date(t).toISOString(), kind, ...(kind === "ended" ? { end } : {}),
+    if (!KINDS.includes(kind) || !Number.isFinite(t) || (kind === "ended" && !NOTED_ENDS.includes(end)) || (kind === "dropped" && !(Number.isSafeInteger(n) && n > 0))) return false;
+    const line = { at: new Date(t).toISOString(), kind, ...(kind === "ended" ? { end } : {}), ...(kind === "dropped" ? { n } : {}),
       ...(kind === "turn" ? { by: by === "holder" ? "holder" : "seen", ...(outside === true ? { outside: true } : {}), ...(Number.isSafeInteger(turn) ? { turn } : {}) } : {}) };
     appendFileSync(join(dir, OBSERVED_FILE), JSON.stringify(line) + "\n", { mode: 0o600 });
     return true;
@@ -41,7 +42,14 @@ export function observedIn(dir) {
     turns.push({ at: l.at, by: l.by === "holder" ? "holder" : "seen", ...(l.outside === true ? { outside: true } : {}) });
   }
   // An end stands until the worker takes a message after it: a stopped worker that a send resumed did not end there.
-  const sends = lines.filter((x) => x.kind === "sent").map((x) => x.at), lastSent = sends.length ? Date.parse(sends.at(-1)) : -Infinity;
+  // A message noted when routr handed it over, then dropped by a stop before it reached the worker, is not a round:
+  // each `dropped` note takes back the latest messages noted before it.
+  const sends = [];
+  for (const l of lines) {
+    if (l.kind === "sent") sends.push(l.at);
+    else if (l.kind === "dropped" && Number.isSafeInteger(l.n) && l.n > 0) sends.splice(Math.max(0, sends.length - l.n));
+  }
+  const lastSent = sends.length ? Date.parse(sends.at(-1)) : -Infinity;
   const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end) && Date.parse(x.at) >= lastSent);
   return { sends, turns, ended: ended ? { at: ended.at, end: ended.end } : null };
 }
@@ -92,7 +100,8 @@ export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
     // Closed once: the end the row has stands, unless routr has since noted the worker taking a message (a stopped
     // worker that a send resumed), and then the row is closed again with all of it.
     if (Number.isFinite(was) && !(seen?.sends.some((s) => Date.parse(s) > was))) return null;
-    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : turns ? { turns } : {}),
+    // Notes that are there and cannot be read: the row says so (`unread`), and gives no count of rounds.
+    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : { unread: true, ...(turns ? { turns } : {}) }),
       end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
@@ -119,4 +128,17 @@ export function roundsSoFar(run, { dirOf = runDir } = {}) {
     const seen = observedIn(dir);
     return seen ? 1 + seen.sends.length : null;
   } catch { return null; }
+}
+
+// The ledger a launch's row was written to, as a worker's run folder still says it: `{ ledger }` (null for the user's
+// own), or null when no run folder names that launch. `routr record` asks before it writes anywhere else.
+export function ledgerOfLaunch(launchId, { store = recordStore() } = {}) {
+  try {
+    if (!isLaunchId(launchId)) return null;
+    for (const name of store.names()) {
+      const link = rowLink(store.runDir(name));
+      if (link?.launch_id === launchId) return { ledger: link.ledger };
+    }
+  } catch {}
+  return null;
 }

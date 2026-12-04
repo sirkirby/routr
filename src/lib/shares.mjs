@@ -32,6 +32,8 @@ export function recentLaunches({ home, ledger = join(DATA_DIR(home), "ledger.jso
 export function shareView(ranked, launches, subscriptions) {
   const sharers = ranked.filter((r) => r.use === "normal" && r.class === "metered" && (r.usable == null || r.usable > 0));
   if (sharers.length < 2 || !sharers.some((r) => subscriptions[r.subscription]?.share != null) || !launches) return null;
+  // The launches may come as a function (recentLaunches itself): the ledger is then read only now, when a share applies.
+  if (typeof launches === "function") launches = launches();
   // A share would apply, but the ledger cannot be read: a count routr cannot see is not zero, so it shows none.
   if (launches.unreadable) return { unreadable: true };
   const weight = (r) => subscriptions[r.subscription]?.share ?? 1;

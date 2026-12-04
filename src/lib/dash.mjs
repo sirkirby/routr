@@ -5,7 +5,7 @@
 import page from "./dash.html" with { type: "text" };
 import { chmodSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { firstTime, judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns } from "./ledger.mjs";
+import { firstTime, judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "./ledger.mjs";
 import { doNext } from "./next.mjs";
 import { answer, refusal } from "./output.mjs";
 import { readFlags } from "./command-line.mjs";
@@ -73,7 +73,7 @@ export function dashCommand(words, { warnings = [], ledger = LEDGER_PATH(), home
   const rows = unreadable ? [] : dashRows(entries), runs = unreadable ? null : rows.length;
   const awaiting = unreadable ? [] : unjudgedRuns(entries).map((e) => ({
     t: typeof e.observed?.launched_at === "string" ? e.observed.launched_at : null,
-    p: typeof e.project === "string" ? e.project : null,
+    p: projectLabel(e.project),
   }));
   const unjudged = unreadable ? null : awaiting.length;
   const unavailable = unreadable ? [{ part: "ledger", code: "unreadable", why: LEDGER_WHY }] : [];
