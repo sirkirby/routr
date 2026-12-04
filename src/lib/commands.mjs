@@ -17,6 +17,7 @@ import { DecisionError, decisionTarget, failedReading, readingModel } from "./pr
 import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "./telemetry.mjs";
 import { ensureParent, folderSha } from "./state-files.mjs";
+import { roundsSoFar } from "./observed.mjs";
 import { standalone } from "./processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "./questions.mjs";
 import { ADVICE_STEPS, count } from "./wording.mjs";
@@ -196,7 +197,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
     const project = o.project ?? before?.project;
     if (launch_id && !run && project == null) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in the selected ledger, so this row's project is the folder record ran in`)];
-    const entry = run ? judgeEntry(run, { ...o, subagents }) : append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
+    const entry = run ? judgeEntry(run, { ...o, subagents, rounds: roundsSoFar(run) }) : append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
     if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
     recordSpan(entry);
     // A cause detail seen again in this project: the second time is a missing rule, cheapest to add before the next

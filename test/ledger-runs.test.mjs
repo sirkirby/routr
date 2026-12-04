@@ -1,11 +1,11 @@
 // A run's row from launch to judgement (ledger.mjs) and the notes it is filled from (observed.mjs): the shapes every
 // command that writes or reads a run shares.
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, closeEntry, firstReportSeconds, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
-import { closeRun, note, observedIn, OBSERVED_FILE, openRun, rowLink, runIn } from "../src/lib/observed.mjs";
+import { closeRun, note, observedIn, OBSERVED_FILE, openRun, roundsSoFar, rowLink, runIn } from "../src/lib/observed.mjs";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
 const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "q9", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900,
@@ -182,4 +182,26 @@ test("a folder that names no row, or a row that is not in its ledger, closes not
   // A row that could not be written leaves the launch as it was.
   writeFileSync(join(home, "plain"), "x");
   expect(openRun(advice, { launch_id: LAUNCH, subscription: "codex" }, { ledger: join(home, "plain", "l.jsonl"), dir })).toBe(null);
+});
+
+test("a judgement recorded before cleanup counts the rounds noted so far; a finished run's are its row's; unreadable is not none", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), dir = join(home, "builder"), ledger = join(home, "ledger.jsonl"), dirOf = (n) => join(home, n);
+  mkdirSync(dir);
+  const opened = openRun(advice, { launch_id: LAUNCH, project: "routr", subscription: "codex", model: "gpt-6.2-sol", effort: "medium", backend: "terminal", name: "builder", at: T0 }, { ledger, dir });
+  expect(roundsSoFar(opened, { dirOf })).toBe(1);
+  note(dir, "sent", { at: T0 + 1000 }); note(dir, "sent", { at: T0 + 2000 });
+  expect(roundsSoFar(opened, { dirOf })).toBe(3);
+  expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: roundsSoFar(opened, { dirOf }) }).outcome.attempts).toBe(3);
+  expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: null }).outcome.attempts).toBe(null);
+  expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: 3, attempts: 1 }).outcome.attempts).toBe(1);
+  // The folder now belongs to another run under the same name: this run's rounds are its row's.
+  writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: OTHER, run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201" }));
+  expect(roundsSoFar(opened, { dirOf })).toBe(1);
+  const closed = closeEntry(opened, { sends: [T0 + 1000], end: "cleaned_up", ended_at: T0 + 5000 });
+  expect(roundsSoFar(closed, { dirOf: () => { throw new Error("a finished run's folder is not looked for"); } })).toBe(2);
+  // Notes that are there and cannot be read: not known.
+  writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: LAUNCH, run_id: opened.run_id }));
+  rmSync(join(dir, OBSERVED_FILE)); mkdirSync(join(dir, OBSERVED_FILE));
+  expect(roundsSoFar(opened, { dirOf })).toBe(null);
+  expect(roundsSoFar({ outcome: { verdict: "done" } }, { dirOf })).toBe(null);
 });

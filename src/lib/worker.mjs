@@ -28,6 +28,8 @@ import { isJudged, OUTCOME_CAUSES } from "./ledger.mjs";
 // terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
 // a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
 export const ADAPTERS = { headless, terminal, pane };
+// The states of a send the worker took (every backend's words for it).
+const TAKEN = new Set(["delivered", "queued", "resumed"]);
 const adapterFor = (adapters, record) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend] : adapters.headless);
 
 export class Refused extends Error {
@@ -125,7 +127,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           warnings.push(...(loaded.notes ?? []));
           if (config.subscriptions[record.subscription ?? record.kind]?.enabled === false) throw new Error(OFF.launch(record.subscription ?? HARNESSES[record.kind].label, record.subscription ?? record.kind));
           const r = await adapter.send(me, full, ctx);
-          if (r.state === "delivered" && me.still() === "same") note(me.dir, "sent");
+          // Noted when the worker has the message, however it took it: into its running turn, queued as its next, or
+          // by resuming its session. A refusal, or a delivery routr could not confirm, notes nothing.
+          if (r.ok === true && TAKEN.has(r.state) && me.still() === "same") note(me.dir, "sent");
           return { ...r, warnings: [...warnings, ...(r.warnings ?? [])] };
         } catch (e) { throw refusedWith(e, warnings); }
       },

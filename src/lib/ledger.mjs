@@ -331,9 +331,11 @@ export function closeEntry(prior, observed) {
 }
 
 // The line `routr record` writes for a run its launch started: the lead's judgement, on the row that is there. What
-// routr counted stands in for what the lead does not give: attempts are the rounds routr saw, and seconds run from the
-// launch to this record (the handoff through the lead's own check). A level not given is the advised one, as before.
-export function judgeEntry(prior, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents }) {
+// routr counted stands in for what the lead does not give: attempts are the rounds routr saw (`rounds`: as counted now,
+// from the worker's run folder while it is still there, since the row has them only once the run is finished; null
+// when they could not be read), and seconds run from the launch to this record (the handoff through the lead's own
+// check). A level not given is the advised one, as before.
+export function judgeEntry(prior, { level, verdict, check, seconds, attempts, causes, cause_details, note, subagents, rounds }) {
   if (verdict != null && !VERDICTS.includes(verdict)) throw new Error(`--verdict takes ${VERDICTS.join("|")}`);
   if (check != null && !CHECK_RESULTS.includes(check)) throw new Error(`--check takes ${CHECK_RESULTS.join("|")}`);
   const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
@@ -342,7 +344,7 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
     chose: { ...prior.chose, level: LEVELS.includes(level) ? level : prior.chose?.level ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
       seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
-      attempts: full.outcome.attempts ?? roundsOf(prior),
+      attempts: full.outcome.attempts ?? (rounds === undefined ? roundsOf(prior) : Number.isSafeInteger(rounds) && rounds > 0 ? rounds : null),
       note: note === undefined ? prior.outcome?.note ?? null : note ?? null },
     subagents: subagents === undefined ? prior.subagents ?? [] : full.subagents ?? [] };
 }

@@ -493,14 +493,15 @@ test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up th
   expect(w.run(["cleanup", "--worker", "w1", "--dry-run"])).toMatchObject({ ok: true, state: "planned", name: "w1" });
   expect(ledgerRows(ledger)).toHaveLength(3); // dry run writes nothing
   const notes = readFileSync(join(l.worker.run, OBSERVED_FILE), "utf8");
-  expect(notes.trim().split("\n").map((line) => JSON.parse(line).kind)).toEqual(["sent"]); // headless waits only read turns
+  // One message taken into the running turn, one that resumed the idle session: both are rounds. Headless waits only read turns.
+  expect(notes.trim().split("\n").map((line) => JSON.parse(line).kind)).toEqual(["sent", "sent"]);
   expect(notes).not.toContain(SENT);
   const turns = w.state("w1").turns.map((t) => ({ at: t.ended_at, by: "holder" }));
   for (const n of ["w1", "w2"]) expect(w.run(["cleanup", "--worker", n])).toMatchObject({ ok: true, state: "removed", name: n });
   const rows = ledgerRows(ledger);
   expect(rows).toHaveLength(4);
   expect(runOfLaunch(rows, second.launch_id).observed).toEqual(stopped);
-  expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({ end: "cleaned_up", sends: [expect.any(String)], turns });
+  expect(runOfLaunch(rows, l.launch_id).observed).toMatchObject({ end: "cleaned_up", sends: [expect.any(String), expect.any(String)], turns });
   for (const text of [BRIEF, SENT, ledger]) expect(readFileSync(ledger, "utf8")).not.toContain(text);
   expect(existsSync(w.runDir("w1"))).toBe(false);
   expect(w.run(["cleanup", "--worker", "w1"])).toMatchObject({ ok: true, state: "absent" });

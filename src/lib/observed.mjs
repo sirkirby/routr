@@ -7,9 +7,10 @@
 // changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { appendRow, closeEntry, launchEntry, LEDGER_PATH, read, runOfLaunch } from "./ledger.mjs";
+import { appendRow, closeEntry, launchEntry, LEDGER_PATH, read, roundsOf, runOfLaunch } from "./ledger.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
+import { WORKER_NAME, runDir } from "./worker-record.mjs";
 
 export const OBSERVED_FILE = "observed.jsonl";
 const KINDS = ["sent", "turn", "ended"], NOTED_ENDS = ["stopped", "lost"];
@@ -95,4 +96,21 @@ export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
 export function removeRunFolder(dir, { turns } = {}) {
   closeRun(dir, { end: "cleaned_up", turns });
   rmSync(dir, { recursive: true, force: true });
+}
+
+// The rounds routr has seen of a run so far, for a judgement recorded while its worker is still there (the usual order:
+// record, then cleanup): the task, and each message noted in the worker's run folder since. A finished run's are its
+// row's own. `dirOf`: where a worker's run folder is, by its name. Null when the run holds no observation, or its
+// folder's notes cannot be read: not seen is never counted as none.
+export function roundsSoFar(run, { dirOf = runDir } = {}) {
+  try {
+    const o = run?.observed;
+    if (!o?.launched_at) return null;
+    if (o.ended_at || typeof o.name !== "string" || !WORKER_NAME.test(o.name)) return roundsOf(run);
+    const dir = dirOf(o.name);
+    // Another run under the same name, or no folder: nothing was noted for this run that its row does not hold.
+    if (rowLink(dir)?.run_id !== run.run_id) return roundsOf(run);
+    const seen = observedIn(dir);
+    return seen ? 1 + seen.sends.length : null;
+  } catch { return null; }
 }
