@@ -142,10 +142,12 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (act.adapter?.stop) {
             const { adapter, me } = act, folder = act.unreadable ? folderId(me.dir) : null;
             const same = () => (folder ? folderId(me.dir) === folder : me.still() === "same");
+            const asked = Date.now();
             const r = await adapter.stop(me, ctx);
             if (r.state === "stopped" && same()) {
               // Noted, not closed: the row is closed once, by the command that removes this folder, which reads the note.
-              note(me.dir, "ended", { end: "stopped" });
+              // At the time the stop was asked for: a message the worker took while the answer was on its way resumed it.
+              note(me.dir, "ended", { at: asked, end: "stopped" });
             }
             return r;
           }

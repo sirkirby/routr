@@ -273,8 +273,11 @@ writes only:
   counted send came after it; a worker a send resumed after a stop did not end there, and its row ends at the
   removal. A stop writes no ledger line, so a stopped worker's row has no end until its folder is removed. The
   removal holds the worker's lock and checks the worker's identity. Two waits may report the same turn, but duplicate numbered turns are read at their earliest
-  time. If the notes exist but cannot be read on a close, the line marks `unread: true`. The row has no count
-  of rounds in that case or when either observation list was cut at 200 entries (`truncated: true`). A refused or dry-run cleanup writes no ledger line.
+  time. If the notes exist but cannot be read on a close, or hold a line that is not a note, the line marks
+  `unread: true`. The row has no count of rounds in that case or when either observation list was cut at 200 entries
+  (`truncated: true`). A stop is noted with the time it was asked for, so a message the worker took while the answer
+  was on its way counts as a resume. A wait records what it reported only for the worker it looked at, not for one
+  launched since under the same name. A refused or dry-run cleanup writes no ledger line.
   Successful `cleanup --worker` gives a warning and record template when its linked row awaits judgement: a launch
   with a task and no judgement yet. A worker left ready without a task has nothing to judge;
 - the lead's judgement in a separate line from `record`, before or after close. For a launch row, record copies the
@@ -737,7 +740,8 @@ and ids, unlike anonymous telemetry. See [OpenTelemetry](opentelemetry.md) for e
 command; an expected outcome such as a worker needing input has `ok: false` without `error`. Missing required
 inputs are refused even by commands that exit 0. Check needs `--brief` and `--report`. Record needs a verdict
 and check. Both forms check any supplied level. Without a matching launch row it also needs advice, subscription,
-model and effort. If a run folder still links that launch to another ledger, record refuses and names the ledger.
+model and effort. If a run folder still links that launch to another ledger, record refuses and names the ledger,
+whatever the selected ledger holds. With `--launch`, a flag given twice or with no value is refused.
 
 Launch and record share one usable-advice check before comparing the task, reading a report or writing a row:
 a JSON object with nonempty `id` and `brief_sha`, without `ok: false` or any `error` field. Older advice without

@@ -233,6 +233,8 @@ export function latestRuns(entries) {
   for (const e of entries) {
     const known = RUN_ID.test(e.run_id ?? "") && positions.has(e.run_id);
     if (isClosing(e)) { if (known && closes(e, out[positions.get(e.run_id)])) { const at = positions.get(e.run_id); out[at] = joinRun(out[at], e); } continue; }
+    // A whole row under a run's id that names another launch is not that run's line (no command writes one): left out.
+    if (known && e.launch_id != null && out[positions.get(e.run_id)].launch_id != null && e.launch_id !== out[positions.get(e.run_id)].launch_id) continue;
     if (known) { const at = positions.get(e.run_id); out[at] = joinRun(out[at], e); }
     else { if (RUN_ID.test(e.run_id ?? "")) positions.set(e.run_id, out.length); out.push(e); }
   }
@@ -240,8 +242,9 @@ export function latestRuns(entries) {
 }
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isClosing = (e) => isObject(e.observed) && !Object.hasOwn(e, "chose") && !Object.hasOwn(e, "outcome");
-// A closing line that can close this run: its launch's, saying how and when it ended.
-const closes = (line, run) => line.launch_id === run.launch_id && RUN_ENDS.includes(line.observed.end) && Number.isFinite(Date.parse(line.observed.ended_at));
+// A closing line that can close this run: its launch's, saying how and when it ended, for a run not yet closed. A run
+// is closed once: a second closing line (none is written) changes nothing.
+const closes = (line, run) => line.launch_id === run.launch_id && RUN_ENDS.includes(line.observed.end) && Number.isFinite(Date.parse(line.observed.ended_at)) && !run.observed?.ended_at;
 function joinRun(earlier, later) {
   const closing = isClosing(later);
   const lead = closing ? earlier : isJudged(later) || !isJudged(earlier) ? later : earlier;
@@ -249,7 +252,7 @@ function joinRun(earlier, later) {
   // What routr saw is the later launch or closing line's, but when and where the run was launched is its launch's to
   // say: a closing line cannot lose it.
   const seen = (closing || !isJudged(later)) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
-  const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null } : earlier.observed;
+  const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
   const run = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
     ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}) };
@@ -285,9 +288,10 @@ const PROJECT = /^[^\\/\x00-\x1f\x7f]{1,128}$/;         // a repository's folder
 const ADVICE_ID = /^[a-f0-9]{8}$/, BRIEF_SHA = /^[a-f0-9]{12}$/, QUESTION_SET = /^[a-z]\d{1,8}$/;
 const USAGE = ["given", "live", "metered", "unknown"];
 // A model id or effort word, and never a path or an address: WORD cannot start with a slash, a tilde or a dot, and a
-// colon followed by a slash (a drive letter's path, a file or web address) is refused here. A model id's own colon
-// (`clef-flash:9b-q8_0`) is followed by neither.
-const word = (v) => (typeof v === "string" && WORD.test(v) && !/:[\\/]/.test(v) ? v : null);
+// colon followed by a slash (a drive letter's path, a file or web address) or a step up a folder (`..`) is refused
+// here. A model id's own colon (`clef-flash:9b-q8_0`) is followed by neither. What is left that a path could still
+// look like is a plain id with slashes, which some harnesses' model ids are: that cannot be told apart by its shape.
+const word = (v) => (typeof v === "string" && WORD.test(v) && !/:[\\/]|\.\./.test(v) ? v : null);
 export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
 export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
 const effortOf = (r) => (r.effort == null || r.effort_from === "config default" ? { effort: null, effort_from: null } : { effort: r.effort, effort_from: r.effort_from });
@@ -310,7 +314,9 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 //     pane: an upper bound). `outside: true` for a turn routr did not start (something typed into a pane).
 //   ended_at, end: when and how the run finished (RUN_ENDS); null while it has not, or when routr did not see it.
 //   truncated: true when sends or turns were cut at OBSERVED_MAX.
-//   unread: true when the run folder's notes were there and could not be read as the run was closed.
+//   unread: true when the run folder's notes were there and could not be read, or held a damaged line, as the run was closed.
+//   followed: true when the worker has a run folder routr notes in (every worker with a record). Without one, routr
+//     delivers it no later message, so the launch's line is all there is to see.
 // Rounds as the lead judged are `outcome.attempts`; rounds of the whole run are roundsOf, from a closed row.
 export function observedOf(o) {
   if (!isObject(o)) return null;
@@ -320,20 +326,17 @@ export function observedOf(o) {
   return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
     sends: sends.slice(0, OBSERVED_MAX), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
-    ...(o.unread === true ? { unread: true } : {}) };
+    ...(o.unread === true ? { unread: true } : {}), ...(o.followed === true ? { followed: true } : {}) };
 }
-// Read from a run's row: how many rounds routr saw (the task, then each message it delivered), and the seconds from
-// launch to the first turn's end. Null when the row holds no observation, or not that part of it; rounds also when the
-// row's lists were cut at their bound or its notes could not be read, since the count is then not known.
-export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? 1 + (e.observed.sends?.length ?? 0) : null);
-export function firstReportSeconds(e) {
-  const from = Date.parse(e?.observed?.launched_at), to = Date.parse(e?.observed?.turns?.find((t) => !t.outside)?.at);
-  return Number.isFinite(from) && Number.isFinite(to) && to >= from ? Math.round((to - from) / 1000) : null;
-}
+// Read from a run's row: how many rounds routr saw (the task, then each message it delivered). Null when the row holds
+// no observation, or when its lists were cut at their bound or its notes could not be read: the count is then not known.
+export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? taskRounds(e) + (e.observed.sends?.length ?? 0) : null);
+// The task is the first round, for a launch that had one (its advice's id): a worker left ready was handed none.
+export const taskRounds = (e) => (typeof e?.id === "string" && e.id !== "" ? 1 : 0);
 
 // The row a launch writes: what was advised (null for a launch with no task, which has no advice) and what was chosen,
 // with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
-export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, at = Date.now() }, config = null) {
+export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, followed = false, at = Date.now() }, config = null) {
   if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
   const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = word(model), e = word(effort);
   const { provider, decision_model } = decisionOf(a ?? {});
@@ -351,7 +354,7 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
     // its own to know: null, never the user's everyday default, which launch did not pass.
     chose: { subscription: sub, model: m, ...effortOf(resolveEffort({ subscription: sub, model: m, effort: e }, config)), level: null },
     outcome: null,
-    observed: observedOf({ backend, name, launched_at: at }),
+    observed: observedOf({ backend, name, launched_at: at, followed }),
   };
 }
 
@@ -361,7 +364,7 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
 export function closeEntry(prior, observed) {
   const was = isObject(prior.observed) ? prior.observed : {};
   return { ts: new Date().toISOString(), run_id: prior.run_id, launch_id: prior.launch_id,
-    observed: observedOf({ ...observed, backend: was.backend, name: was.name, launched_at: was.launched_at }) };
+    observed: observedOf({ ...observed, backend: was.backend, name: was.name, launched_at: was.launched_at, followed: was.followed }) };
 }
 
 // The line `routr record` writes for a run its launch started: the lead's judgement, as a whole row a reader can take
@@ -379,13 +382,19 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
   if (level != null && !LEVELS.includes(level)) throw new Error(`--level takes ${LEVELS.join("|")}`);
   const full = toEntry({ id: prior.id, ts: prior.asked_at }, { verdict, check, seconds, attempts, causes, cause_details, note, subagents, run_id: prior.run_id, launch_id: prior.launch_id, project: prior.project });
   const elapsed = Date.parse(full.ts) - Date.parse(prior.observed?.launched_at);
-  const counted = rounds === undefined ? roundsOf(prior) : Number.isSafeInteger(rounds) && rounds > 0 ? rounds : null;
+  // A count of none is not a count of attempts: a worker handed no task has made none, and that is unknown, not 0.
+  const seen = rounds === undefined ? roundsOf(prior) : rounds, counted = Number.isSafeInteger(seen) && seen > 0 ? seen : null;
   const c = isObject(prior.chose) ? prior.chose : {};
+  // A launch's row is copied through the checks its launch wrote it with, so nothing a hand edit put there (a path, an
+  // address) reaches a new line. A whole judgement recorded with the full form keeps its fields as that form stored them.
+  const own = isLaunchRun(prior), idText = (v, re) => (own ? shaped(v, re) : scalar(v)), idWord = (v) => (own ? word(v) : scalar(v));
   return {
-    ts: full.ts, run_id: prior.run_id, launch_id: prior.launch_id, project: scalar(prior.project), id: scalar(prior.id), asked_at: scalar(prior.asked_at), mode: scalar(prior.mode), question_set: scalar(prior.question_set),
-    provider: scalar(prior.provider), decision_model: scalar(prior.decision_model), brief_sha: scalar(prior.brief_sha), brief_chars: scalar(prior.brief_chars),
+    ts: full.ts, run_id: prior.run_id, launch_id: prior.launch_id, project: idText(prior.project, PROJECT), id: idText(prior.id, ADVICE_ID), asked_at: own ? isoTime(typeof prior.asked_at === "string" ? prior.asked_at : null) : scalar(prior.asked_at),
+    mode: scalar(prior.mode), question_set: idText(prior.question_set, QUESTION_SET),
+    provider: own ? (isProvider(prior.provider) ? prior.provider : null) : scalar(prior.provider), decision_model: idWord(prior.decision_model),
+    brief_sha: idText(prior.brief_sha, BRIEF_SHA), brief_chars: Number.isSafeInteger(prior.brief_chars) && prior.brief_chars >= 0 ? prior.brief_chars : null,
     advised: projectAdvised(prior.advised), headroom: headroomOf(Object.entries(isObject(prior.headroom) ? prior.headroom : {})),
-    chose: { subscription: scalar(c.subscription), model: scalar(c.model), effort: scalar(c.effort), effort_from: scalar(c.effort_from), level: level ?? asLevel(c.level) ?? asLevel(prior.advised?.level) },
+    chose: { subscription: idText(c.subscription, SUBSCRIPTION), model: idWord(c.model), effort: idWord(c.effort), effort_from: scalar(c.effort_from), level: level ?? asLevel(c.level) ?? asLevel(prior.advised?.level) },
     outcome: { ...full.outcome,
       seconds: full.outcome.seconds ?? (elapsed >= 0 ? Math.round(elapsed / 1000) : null),
       attempts: full.outcome.attempts ?? counted, attempts_from: full.outcome.attempts != null ? "given" : counted != null ? "counted" : null,
@@ -396,7 +405,7 @@ export function judgeEntry(prior, { level, verdict, check, seconds, attempts, ca
 // What starts a line appended to `path`: nothing, or a newline when the file's last line has none (a hand edit, a
 // write cut short), since two rows on one line are read as neither. A file that is there and cannot be read gets the
 // newline too: a blank line costs nothing, and a joined one costs two rows.
-function lineStart(path) {
+export function lineStart(path) {
   let fd;
   try {
     fd = openSync(path, "r");

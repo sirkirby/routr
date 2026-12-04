@@ -2,7 +2,7 @@
 // showed at. Temporary ledgers and folders; no harness, no model.
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, read, roundsOf, unjudgedRuns } from "../src/lib/ledger.mjs";
 import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../src/lib/observed.mjs";
@@ -94,6 +94,10 @@ test("record never writes a launch's judgement to another ledger than the launch
     const wrong = recordCommand({ launch: g.launch_id, ledger: other, advice: adviceFile, subscription: "codex", model: "worker-model", effort: "medium", verdict: "done", check: "pass", project: "acme" }, [], cfg());
     expect(wrong).toMatchObject({ ok: false, error: `launch ${g.launch_id} wrote its row to ${trial}, not ${other}: record it there with --ledger ${trial}` });
     expect(read(other).some((e) => e.launch_id === g.launch_id)).toBe(false);
+  // A copy of the trial's ledger holds the row too: the judgement still belongs where the worker's folder says.
+    const copy = join(home, "copy.jsonl"); writeFileSync(copy, readFileSync(trial, "utf8"));
+    expect(recordCommand({ launch: g.launch_id, ledger: copy, verdict: "done", check: "pass" }, [], cfg())).toMatchObject({ ok: false, error: `launch ${g.launch_id} wrote its row to ${trial}, not ${copy}: record it there with --ledger ${trial}` });
+    expect(read(copy)).toHaveLength(read(trial).length);
   } finally { rmSync(live, { recursive: true, force: true }); }
   // A level that is not one is refused in both forms, never read as the advised one.
   for (const args of [{ launch: f.launch_id, ledger: trial }, { ledger: other, advice: adviceFile, subscription: "codex", model: "worker-model", effort: "medium" }])
@@ -139,6 +143,13 @@ test("a model id is never a path or an address, and a line is safe to append to 
   const e = launchEntry({ ...advice, decision_model: "file:///Users/someone/private" }, fields({ model: "https://example.invalid/m", effort: "C:\\x" }));
   expect([e.decision_model, e.chose.model, e.chose.effort]).toEqual([null, null, null]);
   expect(launchEntry({ ...advice, decision_model: "clef-flash:9b-q8_0" }, fields({ model: "us.anthropic.claude:0" }))).toMatchObject({ decision_model: "clef-flash:9b-q8_0", chose: { model: "us.anthropic.claude:0" } });
+  expect(launchEntry(advice, fields({ model: "models/../private/fixture.bin" })).chose.model).toBe(null);
+  // A hand edit of a launch's row does not reach the judgement written from it.
+  const edited = { ...launchEntry(advice, fields()), project: "/private/fixture/repo", decision_model: "file:///private/fixture/decision" };
+  edited.chose = { ...edited.chose, model: "/private/fixture/models/model" };
+  const j = judgeEntry(edited, { verdict: "done", check: "pass" });
+  expect([j.project, j.decision_model, j.chose.model]).toEqual([null, null, null]);
+  expect(JSON.stringify(j)).not.toContain("private");
   if (process.platform !== "win32" && process.getuid?.() !== 0) {
     const file = join(scratch("write-only"), "ledger.jsonl"), start = launchEntry(advice, fields());
     writeFileSync(file, JSON.stringify(start) + "\n" + JSON.stringify(judgeEntry(start, { verdict: "done", check: "pass" }))); // no last newline
@@ -157,6 +168,14 @@ test("record refuses a flag given twice or with no value, and does not compare a
   expect(recordCommand({ ...base, project: "" }, [], cfg())).toMatchObject({ ok: false, error: "--project requires a value" });
   expect(recordCommand({ ...base, level: "" }, [], cfg())).toMatchObject({ ok: false, error: "--level requires a value" });
   expect(recordCommand({ ...base, repeated_flag: "--level" }, [], cfg())).toMatchObject({ ok: false, error: "--level was given more than once" });
+  for (const flag of ["attempts", "seconds", "report"]) expect(recordCommand({ ...base, [flag]: "" }, [], cfg())).toMatchObject({ ok: false, error: `--${flag} requires a value` });
   expect(recordCommand({ ...base, effort: "default", model: "sonnet" }, [], cfg())).toMatchObject({ ok: true });
   expect(recordCommand({ ...base, model: "opus" }, [], cfg())).toMatchObject({ ok: false });
+  // A count routr could not make is said, so the lead can give it: here a worker left ready, handed no task.
+  const ready = fields({ name: "ready" });
+  appendRow(launchEntry(null, ready), ledger);
+  const said = recordCommand({ launch: ready.launch_id, ledger, verdict: "blocked", check: "none" }, [], cfg());
+  expect(said.ok).toBe(true);
+  expect(said.warnings.map(warningCode)).toContain("attempts_unknown");
+  expect(recordCommand({ launch: ready.launch_id, ledger, verdict: "blocked", check: "none", attempts: "1" }, [], cfg()).warnings.map(warningCode)).not.toContain("attempts_unknown");
 });

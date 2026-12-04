@@ -385,7 +385,7 @@ export const COMMANDS = {
       const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
       const o = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
-      if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
+      if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
       o.task_file = taskFile ?? (comparing ? "" : undefined);
       o.run_id = take("--run-id") ?? (revising ? "" : undefined); o.causes = takeAll("--cause"); o.cause_details = takeAll("--cause-detail");
       o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated;

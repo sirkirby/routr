@@ -165,7 +165,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     const launch_id = o.launch ?? null;
     if (launch_id != null && !isLaunchId(launch_id)) throw new Error("--launch takes the launch_id field from launch's answer (its record template carries it)");
     if (o.repeated_flag) throw new Error(`${o.repeated_flag} was given more than once`);
-    for (const flag of ["project", "level"]) if (o[flag] === "") throw new Error(`--${flag} requires a value`);
+    for (const flag of ["project", "level", "seconds", "attempts", "report"]) if (o[flag] === "") throw new Error(`--${flag} requires a value`);
     if (launch_id && o.ledger != null && (!o.ledger.trim() || o.ledger.startsWith("--"))) throw new Error("--ledger requires a path");
     const rows = launch_id != null || o.run_id != null ? read(ledger) : [];
     const run = runOfLaunch(rows, launch_id);
@@ -173,8 +173,9 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     // Before the upgrade launch wrote only to the old history folder, which record no longer reads. The explicit
     // inputs (or advice piped on stdin) also cover a launch whose ledger row could not be written.
     const fallback = `no row for launch ${launch_id} in ${ledger}, so record needs --advice, --subscription, --model and --effort`;
-    // The launch's row is in another ledger (a trial's, named at launch): its judgement belongs there, never here.
-    if (!run && launch_id) {
+    // The launch's row is in another ledger (a trial's, named at launch): its judgement belongs there, never here,
+    // whatever this ledger holds (a copy of that one has the row too).
+    if (launch_id) {
       const known = ledgerOfLaunch(launch_id), theirs = known ? resolve(known.ledger ?? LEDGER_PATH()) : null;
       if (theirs && theirs !== resolve(ledger)) return refusal("nothing recorded", `launch ${launch_id} wrote its row to ${theirs}, not ${resolve(ledger)}: record it there with --ledger ${theirs}`, warnings);
     }
@@ -208,6 +209,8 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (launch_id && !run) warnings = [...warnings, warning("launch_not_found", `No row for launch ${launch_id} in ${ledger}: this is recorded as a new row from the inputs given${project == null ? ", and its project is the folder record ran in" : ""}`)];
     const entry = run ? judgeEntry(run, { ...o, subagents, rounds: roundsSoFar(run) }) : append(toEntry(advice, { ...o, subagents, project, launch_id }, config), ledger, { revision: o.run_id != null });
     if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
+    // Said, not silent: a count routr could not make is the lead's to give when it knows it.
+    if (run && entry.outcome.attempts == null) warnings = [...warnings, warning("attempts_unknown", "routr could not count this run's rounds: its attempts are not recorded; give --attempts if you know them")];
     recordSpan(entry);
     // A cause detail seen again in this project: the second time is a missing rule, cheapest to add before the next
     // launch. Advice only, after the row is written: a ledger that cannot be read again costs the reminder, not the row.

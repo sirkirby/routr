@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendRow, closeEntry, firstReportSeconds, firstTime, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
+import { appendRow, closeEntry, firstTime, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
 import { closeRun, note, observedIn, OBSERVED_FILE, openRun, roundsSoFar, rowLink, runIn } from "../src/lib/observed.mjs";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
@@ -64,7 +64,6 @@ test("a run is its lines joined, in every order they can be written", () => {
       advised: start.advised, observed: { end: "cleaned_up", ended_at: "2026-12-04T10:40:00.000Z", sends: ["2026-12-04T10:20:00.000Z"] } });
   }
   expect(roundsOf(joined(start, closed))).toBe(2);
-  expect(firstReportSeconds(joined(start, closed))).toBe(14 * 60);
   // A revision replaces the judgement: a cleared note, cleared subagents, a changed level.
   const revised = at(judgeEntry(joined(start, judged, closed), { verdict: "partial", check: "fail", level: "basic", note: null, subagents: [] }), "2026-12-04T11:00:00.000Z");
   expect(joined(start, judged, closed, revised)).toMatchObject({ ts: revised.ts, outcome: { verdict: "partial", note: null }, chose: { level: "basic" }, subagents: [], observed: { end: "cleaned_up" } });
@@ -74,13 +73,12 @@ test("a run is its lines joined, in every order they can be written", () => {
   expect(joined(start, judged, { ...start, ts: "2026-12-04T12:00:00.000Z" }).outcome).toMatchObject({ verdict: "done" });
 });
 
-test("a judgement written from an older reading cannot undo how the run ended: a worker stopped, resumed and cleaned up", () => {
+test("a judgement written from an older reading cannot undo how the run ended", () => {
   const start = launched();
-  const stopped = at(closeEntry(start, { end: "stopped", ended_at: "2026-12-04T10:10:00Z" }), "2026-12-04T10:10:00.000Z");
-  const cleaned = at(closeEntry(joined(start, stopped), { sends: ["2026-12-04T10:12:00Z"], end: "cleaned_up", ended_at: "2026-12-04T10:30:00Z" }), "2026-12-04T10:30:00.000Z");
-  // record read the run while it said stopped, and its line lands after cleanup's.
-  const stale = at(judgeEntry(joined(start, stopped), { verdict: "done", check: "pass", rounds: 2 }), "2026-12-04T10:30:01.000Z");
-  const run = joined(start, stopped, cleaned, stale);
+  const cleaned = at(closeEntry(start, { sends: ["2026-12-04T10:12:00Z"], end: "cleaned_up", ended_at: "2026-12-04T10:30:00Z" }), "2026-12-04T10:30:00.000Z");
+  // record read the run while it was still open, and its line lands after cleanup's.
+  const stale = at(judgeEntry(start, { verdict: "done", check: "pass", rounds: 2 }), "2026-12-04T10:30:01.000Z");
+  const run = joined(start, cleaned, stale);
   expect(run.observed).toMatchObject({ end: "cleaned_up", sends: ["2026-12-04T10:12:00.000Z"] });
   expect(run.outcome).toMatchObject({ verdict: "done", attempts: 2 });
 });
@@ -145,9 +143,6 @@ test("what routr saw is checked field by field, cut at its bound with a mark, an
   expect(observedOf({ sends: Array.from({ length: 250 }, (_, i) => T0 + i) }).sends).toHaveLength(200);
   expect(observedOf(null)).toBe(null);
   expect(roundsOf({})).toBe(null);
-  expect(firstReportSeconds(launched())).toBe(null);
-  // A turn routr did not start is not the first report of the task.
-  expect(firstReportSeconds(closeEntry(launched(), { turns: [{ at: "2026-12-04T10:05:00Z", outside: true }, { at: "2026-12-04T10:11:00Z" }] }))).toBe(600);
 });
 
 test("reports count judged runs, say how many are not, and a row from before launches wrote rows is judged", () => {
@@ -256,14 +251,14 @@ test("a judgement recorded before cleanup counts the rounds noted so far; a fini
   expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: roundsSoFar(opened, { dirOf }) }).outcome.attempts).toBe(3);
   expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: null }).outcome.attempts).toBe(null);
   expect(judgeEntry(opened, { verdict: "done", check: "pass", rounds: 3, attempts: 1 }).outcome.attempts).toBe(1);
-  // The folder now belongs to another run under the same name: this run's rounds are its row's.
+  // The folder now belongs to another run under the same name: this run's notes are gone, and its count is not known.
   writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: OTHER, run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201" }));
-  expect(roundsSoFar(opened, { dirOf })).toBe(1);
-  const closed = closeEntry(opened, { sends: [T0 + 1000], end: "cleaned_up", ended_at: T0 + 5000 });
+  expect(roundsSoFar(opened, { dirOf })).toBe(null);
+  const closed = joined(opened, closeEntry(opened, { sends: [T0 + 1000], end: "cleaned_up", ended_at: T0 + 5000 }));
   expect(roundsSoFar(closed, { dirOf })).toBe(2);
   expect(roundsSoFar(closed, { dirOf: () => join(home, "gone") })).toBe(2);
   // A row whose lists were cut at their bound does not know its count.
-  expect(roundsSoFar(closeEntry(opened, { sends: Array.from({ length: 201 }, (_, i) => T0 + i) }), { dirOf })).toBe(null);
+  expect(roundsSoFar(joined(opened, closeEntry(opened, { sends: Array.from({ length: 201 }, (_, i) => T0 + i), end: "cleaned_up", ended_at: T0 + 5000 })), { dirOf })).toBe(null);
   writeFileSync(join(dir, "row.json"), JSON.stringify({ launch_id: LAUNCH, run_id: opened.run_id }));
   // Notes that are there and cannot be read: not known.
   rmSync(join(dir, OBSERVED_FILE)); mkdirSync(join(dir, OBSERVED_FILE));
@@ -317,4 +312,55 @@ test("a path never passes for a model id: a drive letter's path in the advice or
   const e = launchEntry({ ...advice, decision_model: "C:/Users/someone/private" }, { launch_id: LAUNCH, project: "routr", subscription: "codex", model: "D:\\models\\mine", effort: "/abs/path", backend: "pane", name: "w", at: T0 });
   expect([e.decision_model, e.chose.model, e.chose.effort]).toEqual([null, null, null]);
   expect(launchEntry({ ...advice, decision_model: "@cf/meta/llama-9" }, { launch_id: LAUNCH, subscription: "codex", model: "us.anthropic.claude:0", backend: "pane", name: "w", at: T0 })).toMatchObject({ decision_model: null, chose: { model: "us.anthropic.claude:0" } });
+});
+
+test("a run is closed once and belongs to one launch: a second closing line, or a row that names another launch, changes nothing", () => {
+  const start = launched();
+  const first = closeEntry(start, { sends: [T0 + 1000], turns: [{ at: T0 + 2000 }], end: "cleaned_up", ended_at: T0 + 5000 });
+  const second = closeEntry(start, { end: "stopped", ended_at: T0 + 9000 });
+  expect(joined(start, first, second).observed).toMatchObject({ end: "cleaned_up", sends: ["2026-12-04T10:01:01.000Z"] });
+  // A whole row with this run's id and another launch's (no command writes one): the run keeps its launch and its lines.
+  const judged = judgeEntry(start, { verdict: "done", check: "pass" });
+  const foreign = launchEntry(advice, { launch_id: OTHER, project: "routr", subscription: "claude", model: "opus", backend: "pane", name: "other", at: T0 + 100000 });
+  const run = joined(start, judged, first, { ...foreign, run_id: start.run_id });
+  expect(run).toMatchObject({ launch_id: LAUNCH, outcome: { verdict: "done" }, chose: { subscription: "codex" }, observed: { end: "cleaned_up", name: "builder" } });
+  expect(runOfLaunch([start, judged, first, { ...foreign, run_id: start.run_id }], LAUNCH).run_id).toBe(start.run_id);
+});
+
+test("a count is of what routr could see: no task is no round, a followed worker whose folder is gone is not known, damaged notes are not known", () => {
+  const home = mkdtempSync(join(tmpdir(), "routr-run-")), ledger = join(home, "ledger.jsonl"), dirOf = (n) => join(home, n);
+  // Left ready with no task: no round was handed over.
+  const ready = launchEntry(null, { launch_id: LAUNCH, project: "routr", subscription: "claude", model: "opus", backend: "pane", name: "ready", at: T0 });
+  expect(roundsOf(ready)).toBe(0);
+  expect(judgeEntry(ready, { verdict: "blocked", check: "none" }).outcome).toMatchObject({ attempts: null, attempts_from: null });
+  // A worker routr follows by a run folder: with the folder gone before the run was closed, its notes are gone too.
+  const dir = join(home, "w"); mkdirSync(dir);
+  const opened = openRun(advice, { launch_id: OTHER, project: "routr", subscription: "codex", model: "gpt-6.2-sol", backend: "headless", name: "w", at: T0 }, { ledger, dir });
+  expect(opened.observed.followed).toBe(true);
+  note(dir, "sent", { at: T0 + 1000 }); note(dir, "sent", { at: T0 + 2000 });
+  expect(roundsSoFar(opened, { dirOf })).toBe(3);
+  expect(roundsSoFar(opened, { dirOf: () => join(home, "gone") })).toBe(null);
+  // A worker with no run folder (a pane launch that wrote no record) can be sent nothing by routr: the task is all.
+  expect(roundsSoFar(launched(), { dirOf: () => join(home, "gone") })).toBe(1);
+  // A note cut short: the next note still lands on its own line, and the count says it is not known.
+  writeFileSync(join(dir, OBSERVED_FILE), readFileSync(join(dir, OBSERVED_FILE), "utf8") + '{"at":"2026-12-04T10:01:03.000Z","kind":"se');
+  expect(note(dir, "sent", { at: T0 + 4000 })).toBe(true);
+  expect(observedIn(dir)).toMatchObject({ damaged: true, sends: ["2026-12-04T10:01:01.000Z", "2026-12-04T10:01:02.000Z", "2026-12-04T10:01:04.000Z"] });
+  expect(roundsSoFar(opened, { dirOf })).toBe(null);
+  const closed = closeRun(dir, { end: "cleaned_up", at: T0 + 9000 });
+  expect(closed.observed).toMatchObject({ unread: true, followed: true });
+  expect(roundsOf(latestRuns(read(ledger))[0])).toBe(null);
+});
+
+test("a stop is noted at the time it was asked for, so a message taken while its answer was on the way resumed the worker", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routr-notes-"));
+  // Asked to stop at :05, a send taken at :06, the stop's answer back at :07 and noted with the time it was asked.
+  note(dir, "sent", { at: T0 + 6000 }); note(dir, "ended", { at: T0 + 5000, end: "stopped" });
+  expect(observedIn(dir).ended).toBe(null);
+  // The same moment for both: the message wins, the worker went on.
+  const tie = mkdtempSync(join(tmpdir(), "routr-notes-"));
+  note(tie, "ended", { at: T0 + 5000, end: "stopped" }); note(tie, "sent", { at: T0 + 5000 });
+  expect(observedIn(tie).ended).toBe(null);
+  note(tie, "ended", { at: T0 + 7000, end: "stopped" });
+  expect(observedIn(tie).ended).toEqual({ at: "2026-12-04T10:01:07.000Z", end: "stopped" });
 });

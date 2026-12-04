@@ -19,6 +19,7 @@ export const WARNING_CODES = Object.freeze({
   other_worktrees: "Repository has other worktrees", branch_unmerged: "Unmerged branch was kept", detached_unseen: "Detached commands cannot be seen",
   cursor_helper_left: "Cursor owns its worker server", work_kept: "Worker changes remain in the working folder",
   run_unjudged: "This run has no verdict yet",
+  attempts_unknown: "routr could not count this run's rounds",
   rename_failed: "Adopted agent could not be renamed", cursor_config_left: "Unused Cursor config could not be removed",
   pane_left: "Launch pane was left alive", cursor_config_retained: "Possible worker still needs Cursor config", prompt_uncertain: "Prompt may have been submitted",
 });

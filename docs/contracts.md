@@ -799,6 +799,8 @@ record work with no launch row.
 - Required: `--verdict <done|partial|blocked>`, `--check <pass|fail|none>`. `--launch <launch_id>` selects a run in
   `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`). Use the lowercase UUIDv4 `launch_id` from launch's
   answer. An empty, malformed or repeated launch id is refused. An unreadable selected ledger refuses the lookup.
+  While a worker's run folder still names that launch, its judgement goes to the ledger that folder names and to no
+  other: record refuses another `--ledger`, also one that holds a copy of the row, and names the right one.
 - With a matching row, those are the only required inputs. Giving `--advice` checks the original `id` and
   `brief_sha`. `--task-file` checks the task against the saved hash and fails if the row has no task hash. Optional
   `--subscription`, `--model`, `--effort` (resolved as with the full form), `--project` and `--run-id` must match
@@ -817,13 +819,17 @@ record work with no launch row.
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
   local), `--note`, repeatable `--cause` and `--cause-detail`, `--attempts` (a positive whole number) and
   `--seconds` (a finite nonnegative duration). Omitting the note or subagent evidence on a revision keeps the
-  earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`.
-- For a launch row, default `attempts` is one for the launch (including a worker left ready) plus one for each
-  send still counted after subtracting messages dropped by a headless stop. Record counts from the run folder's
-  notes while the run is open and that folder links to this run, also after a stop. If those notes cannot be read,
-  the count is null. Once the run is closed, or when the folder is gone, has no matching link or belongs to a
-  different run, record uses the row's observations. A row marked `truncated` or `unread` gives no count. The count
-  is the judgement's: the rounds when the lead judged ("The ledger and telemetry").
+  earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`. With `--launch`, a
+  flag given twice or with no value is refused (`--attempts` with nothing after it is not "left out").
+- For a launch row, default `attempts` is one for the task plus one for each send still counted after subtracting
+  messages dropped by a headless stop. Record counts from the run folder's notes while the run is open and that
+  folder links to this run, also after a stop. It is null, never a guess, when: those notes cannot be read or hold a
+  damaged line; the run is open and its folder is gone or links another run (for a worker routr follows by a run
+  folder, `observed.followed`: its notes went with the folder); the launch had no task (a worker left ready was
+  handed no round); or the closed row is `truncated` or `unread`. Once the run is closed, record uses the row's
+  observations. A worker with no run folder (a pane launch that wrote no record) can be sent nothing by routr, so
+  its count is the task alone. A null count adds the warning `attempts_unknown`, so the lead can give `--attempts`.
+  The count is the judgement's: the rounds when the lead judged ("The ledger and telemetry").
   Default `seconds` is elapsed time from `observed.launched_at` to this record, rounded to whole seconds, or null
   when that interval cannot be determined.
   In the full form, omitted attempts and seconds stay null, and `--effort default` can resolve to the
@@ -1476,12 +1482,16 @@ takes the place of its earlier judgement.
 | `turns` | Turn ends, oldest first, each with `at`, `by` (`holder` or `seen`), and `outside: true` for a pane turn known to have started outside routr. Headless times come only from `finished`, `failed` or `stopped` turns with an end time in the holder's record. |
 | `ended_at`, `end` | ISO time and `cleaned_up`, `stopped` or `lost`. Both are null before close. |
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
-| `unread` | True when closing found observation notes it could not read. The row then gives no count of rounds. |
+| `unread` | True when closing found observation notes it could not read, or a damaged line among them. The row then gives no count of rounds. |
+| `followed` | True when the worker has a run folder routr notes in (every worker with a record). Absent for a pane launch that wrote no record. |
 
 
 An observation line in the run folder holds a time and kind (`sent`, `turn`, `ended` or `dropped`), plus
 any associated turn or end fields or the dropped count `n`. A `dropped` note takes back the latest `n`
-sends already noted, up to the number available. The observation lines contain no message or report text.
+sends already noted, up to the number available, once for the holder that dropped them however many commands
+noted its answer. Each note starts on its own line, whatever the last write left; a line that is not a note is
+skipped and makes the notes damaged. A stop is noted with the time it was asked for, and an end stands only when
+it is later than every counted send: a message the worker took while a stop's answer was on its way resumed it. The observation lines contain no message or report text.
 The launch records the brief's hash and length. The launch and closing lines contain no brief, task, report
 or screen. The lead's note and subagent sizing evidence stay local.
 
@@ -1489,7 +1499,12 @@ A judgement for a launch row has `outcome.attempts_from` set to `given` when the
 `counted` when routr filled in the rounds it had counted when the lead judged, and null when it could not count
 them. `outcome.attempts` is the judgement's and no later line changes it: a message sent after the judgement is in
 the closed row's `observed.sends`, and in `attempts` only when the lead revises the judgement. The rounds of the
-whole run are 1 plus the length of a closed row's `observed.sends`, unknown when the row is `truncated` or `unread`.
+whole run are the task (none for a launch with no task) plus the length of a closed row's `observed.sends`, unknown
+when the row is `truncated` or `unread`.
+
+A run is closed once and belongs to one launch: the join uses the first closing line that names the run's launch and
+says how and when it ended, for a run that is there before it in the file, and leaves out any other, as it does a
+whole row under a run's id that names another launch. No command writes either.
 
 `assess` reports each judged run once and prints the count awaiting judgement. A run awaits judgement when it
 has a valid run id and launch id, a parseable launch time in `observed`, a nonempty advice id and no judgement.

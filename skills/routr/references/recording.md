@@ -17,7 +17,8 @@ choices. Use repeatable `--subagent "<subtask> → <level> → <model> → <effo
 
 When launch saved the row, leave `--attempts` and `--seconds` out if routr's readings fit: it counts the task and
 each message it delivered up to this record. Record again after work you send back, so the count and your verdict
-are of the same moment. Pass your own count when you know of rounds routr could not see. Give an explicit duration when the launch-to-record time
+are of the same moment. Pass your own count when you know of rounds routr could not see, or when record warns
+that it could not count them. Give an explicit duration when the launch-to-record time
 would include unrelated waiting. A partial report alone establishes no count.
 
 Classify extra work with repeatable `--cause` on every record. Use `execution` for correcting work against the

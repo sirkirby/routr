@@ -9,7 +9,7 @@
 // changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { appendRow, closeEntry, launchEntry, LEDGER_PATH, read, roundsOf, runOfLaunch } from "./ledger.mjs";
+import { appendRow, closeEntry, launchEntry, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, taskRounds } from "./ledger.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { recordStore, WORKER_NAME, runDir } from "./worker-record.mjs";
@@ -24,7 +24,8 @@ export function note(dir, kind, { at = Date.now(), by, outside, turn, end, n, of
     if (!KINDS.includes(kind) || !Number.isFinite(t) || (kind === "ended" && !NOTED_ENDS.includes(end)) || (kind === "dropped" && !(Number.isSafeInteger(n) && n > 0))) return false;
     const line = { at: new Date(t).toISOString(), kind, ...(kind === "ended" ? { end } : {}), ...(kind === "dropped" ? { n, ...(Number.isSafeInteger(of) ? { of } : {}) } : {}),
       ...(kind === "turn" ? { by: by === "holder" ? "holder" : "seen", ...(outside === true ? { outside: true } : {}), ...(Number.isSafeInteger(turn) ? { turn } : {}) } : {}) };
-    appendFileSync(join(dir, OBSERVED_FILE), JSON.stringify(line) + "\n", { mode: 0o600 });
+    const file = join(dir, OBSERVED_FILE);
+    appendFileSync(file, lineStart(file) + JSON.stringify(line) + "\n", { mode: 0o600 }); // on its own line, whatever the last write left
     return true;
   } catch { return false; }
 }
@@ -35,7 +36,9 @@ export function note(dir, kind, { at = Date.now(), by, outside, turn, end, n, of
 export function observedIn(dir) {
   let text;
   try { text = readFileSync(join(dir, OBSERVED_FILE), "utf8"); } catch (e) { return e?.code === "ENOENT" ? { sends: [], turns: [], ended: null } : null; }
-  const lines = text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); return v && KINDS.includes(v.kind) && Number.isFinite(Date.parse(v.at)) ? [v] : []; } catch { return []; } })
+  // A line that is not a note (cut short, or damaged) was something routr saw and can no longer read: said, as `damaged`.
+  let damaged = false;
+  const lines = text.split("\n").filter(Boolean).flatMap((l) => { try { const v = JSON.parse(l); if (v && KINDS.includes(v.kind) && Number.isFinite(Date.parse(v.at))) return [v]; } catch {} damaged = true; return []; })
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const numbered = new Set(), turns = [];
   for (const l of lines.filter((x) => x.kind === "turn")) {
@@ -56,8 +59,9 @@ export function observedIn(dir) {
     }
   }
   const lastSent = sends.length ? Date.parse(sends.at(-1)) : -Infinity;
-  const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end) && Date.parse(x.at) >= lastSent);
-  return { sends, turns, ended: ended ? { at: ended.at, end: ended.end } : null };
+  // (A stop is noted at the time it was asked for, so a message taken while its answer was on the way comes after it.)
+  const ended = lines.find((x) => x.kind === "ended" && NOTED_ENDS.includes(x.end) && Date.parse(x.at) > lastSent);
+  return { sends, turns, ended: ended ? { at: ended.at, end: ended.end } : null, ...(damaged ? { damaged: true } : {}) };
 }
 
 // ---- the run's row, from the commands that start and finish a worker -------------------------------------------------
@@ -76,7 +80,7 @@ export function rowLink(dir) {
 // null: a row that could not be written never changes the launch.
 export function openRun(advice, fields, { ledger = null, dir = null, config = null } = {}) {
   try {
-    const entry = launchEntry(advice, fields, config);
+    const entry = launchEntry(advice, { ...fields, followed: Boolean(dir) }, config);
     if (!appendRow(entry, ledger ?? LEDGER_PATH())) return null;
     if (dir) try { writeJsonAtomic(join(dir, ROW_FILE), { launch_id: entry.launch_id, run_id: entry.run_id, ...(ledger ? { ledger } : {}) }, { mkdir: false, mode: 0o600 }); } catch {}
     return entry;
@@ -105,7 +109,7 @@ export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
     if (!found || found.run.observed?.ended_at) return null;
     const seen = observedIn(dir);
     // Notes that are there and cannot be read: the row says so (`unread`), and gives no count of rounds.
-    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : { unread: true, ...(turns ? { turns } : {}) }),
+    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns, ...(seen.damaged ? { unread: true } : {}) } : { unread: true, ...(turns ? { turns } : {}) }),
       end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
@@ -128,9 +132,11 @@ export function roundsSoFar(run, { dirOf = runDir } = {}) {
     // A closed run's are its row's. Until then they are in the worker's folder, while that folder is this run's.
     if (o.ended_at) return roundsOf(run);
     const dir = typeof o.name === "string" && WORKER_NAME.test(o.name) ? dirOf(o.name) : null;
-    if (!dir || rowLink(dir)?.run_id !== run.run_id) return roundsOf(run);
+    // No folder of this run's: for a worker routr never followed, the launch's line is all there was; for one it did,
+    // the notes are gone with the folder and the count is not known.
+    if (!dir || rowLink(dir)?.run_id !== run.run_id) return o.followed === true ? null : roundsOf(run);
     const seen = observedIn(dir);
-    return seen ? 1 + seen.sends.length : null;
+    return seen && !seen.damaged ? taskRounds(run) + seen.sends.length : null;
   } catch { return null; }
 }
 

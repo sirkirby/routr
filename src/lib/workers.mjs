@@ -112,7 +112,8 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
         if (SCREEN.has(v.backend)) for (const t of turns) note(w.dir, "turn", { at: now(), by: "seen", turn: t.turn, outside: outsideTurns?.includes(t.turn) });
         if (noticed && v.state === "lost" && !observedIn(w.dir)?.ended) note(w.dir, "ended", { at: now(), end: "lost" });
       }
-      if (existsSync(w.dir)) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice }, { mkdir: false }); } catch {}
+      // Only for the worker this wait looked at: one launched since under the same name has reported nothing yet.
+      if (existsSync(w.dir) && (!still || still() === "same")) try { writeJsonAtomic(SEEN(w), { turn: Math.max(seen.turn, ...turns.map((t) => t.turn)), notice: notice ?? seen.notice }, { mkdir: false }); } catch {}
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));
