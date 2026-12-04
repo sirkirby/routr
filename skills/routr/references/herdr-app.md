@@ -37,7 +37,8 @@ differs:
 - **Cursor reports no status.** `routr wait` says to follow it with hc, because hc cannot see its turns. Its prompt tells it to send its report to your terminal with
   `hc send`, which arrives typed in as a message to you and ends a `hc wait` you are in. If nothing has come after far
   longer than the task should take, read its terminal.
-- **Read the report with `hc read <t> --lines <n>`,** save all of it, and run `routr check --brief <file> --report <file>`.
+- **Read the report with `hc read <t> --lines <n>`,** save all of it, and run `routr check --brief <file> --report <file>`. Record your judgement of that launch
+  after checking the result. A turn time routr saw tells you when wait first reported it.
 - **Send back with `routr send`.** It adds the report reminder, writes the message to an owner-only file in the
   worker's run folder, and gives hc only a pointer to it, so the text does not appear in hc's argv. It types nothing
   into a harness that is at a question or has reported no status yet (typed at Claude Code's folder question, Enter

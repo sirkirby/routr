@@ -52,7 +52,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   4. With Cursor, Antigravity and Kiro, a correction does not stop work already under way: `wait` first returns the report of the turn
   that was running, which the correction may change; the turn whose `delivered` counts your message carries the
   correction, so judge that report. When the running work is wrong enough to waste, `routr stop` the worker first,
-  then `routr send` the correction: it continues the conversation in a new process (stop then send: not measured; a Cursor stop mid-turn was run once). A stop
+  then `routr send` the correction to continue the conversation in a new process. Stop closes the run's
+  observations, so supply the observed attempt count yourself if you resume after a stop. A stop
   drops any message routr still holds (`state: "queued"`), and its `warnings` say how many: send them again after it.
   `state: "delivered"` means it reached the running worker (Claude: written to its input, not proven read; Antigravity
   and Kiro, between turns: written in, starting a turn; Cursor: never, a correction is queued or resumes it; Codex: accepted by its app-server), not that the worker acted
@@ -70,7 +71,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   tool, and its latest report path, never its text. Taking a worker over interactively is not built yet: do not open
   its session with `claude --resume`, `codex resume`, `agy --conversation`, `cursor-agent --resume <session>` or Kiro's own resume (`kiro-cli chat --resume`; whether it opens an ACP session is not measured) while routr may resume it (a `send` would start a second
   process on the same session, and routr cannot see the first). Read its reports instead.
-- **Stop and clean up.** `routr stop --name <name>` ends a worker through its own process. Every worker ends with
+- **Stop and clean up.** `routr stop --name <name>` ends a worker through its own process. Save the report and record your check before removing the run folder. Every worker ends with
   `routr cleanup --worker <name> [--delete-branch]`, the step in its launch result's `next`: it removes the worker's
   worktree with the checks of step 6 (`cleanup.md`; and keeps everything when one fails), then its run folder and reports, so read
   what you need first. It refuses while the worker runs. It cannot see a background command the worker started that

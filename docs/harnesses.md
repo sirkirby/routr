@@ -696,3 +696,16 @@ The split, the worktree and the stop runs were repeated three times the same day
 as review rounds changed how launch takes a name and reads the pane's terminal and how cleanup closes a pane
 and removes a worktree, the last time on the code as merged: the same results, the worktree runs again through the
 folder question, `needs_input`, `no_task` and the `--pane` launch that finished it.
+
+
+## Run observations across backends (2026-12-04, macOS)
+
+A development build after v0.19.0 was run with small Claude Code workers (`haiku`, low effort), one run per
+backend in the launch-to-cleanup check. The exact Claude Code and Herdr app versions were not recorded in
+the check notes.
+
+| Backend | Method and result |
+|---|---|
+| Headless | Launch, wait, send, wait, record, cleanup. The ledger had three lines for one run and recorded two rounds. The holder's turn end timestamps were 0.4 s and 0.5 s before the corresponding waits returned. |
+| Herdr app tab | Cleanup before giving a verdict flagged the run, `assess` counted it as awaiting judgement, and recording afterwards judged that run. |
+| herdr 0.9.5, private session | The same launch-through-cleanup check was run for a pane worker. Stop and loss were also checked: after a pane was closed by hand, the next wait reported it lost and its row used that wait's timestamp. |

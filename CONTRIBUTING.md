@@ -66,7 +66,7 @@ newest one that does at least as well.
 
 `ROUTR_DECISION_MODEL=<model>` (on the configured provider) or `<provider>:<model>` runs routr on another model without
 a release, for the gate and for trying one on real work; a model with no profile is read with its provider's default
-profile, and doctor says it is not measured. Every ledger row records the provider and the model that answered
+profile, and doctor says it is not measured. A ledger row with advice records the provider and the model that answered
 (`provider`, `decision_model`; rows from before providers have `jev_model`), so real outcomes can be compared across
 models.
 

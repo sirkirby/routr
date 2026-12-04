@@ -10,16 +10,15 @@ brief returns `ok: false`, without a reading, and points to a quoted brief or th
 command prints the brief.
 `launch` requires `--subscription` and `--name`, a model for a real start, and matching `--advice` whenever it sends a task.
 Advice files accept UTF-8 (with or without BOM) and UTF-16LE (with or without BOM), including PowerShell 5.1 output.
-No task needs no advice. `record --task-file` compares the task before reports are read or any row is appended:
-unreadable, mismatched or unhashed advice records nothing (`ok: false`). An omitted task file is accepted for an
-inline task and returns a warning that the advice was not checked against a task. Outcome revisions keep the original
-advice file. If the original task file is gone, revise without `--task-file` and say so in `--note`.
+For a worker started without a task, launch needs no advice. Use the launch id and ledger from the template when
+you record your check. Use the full form in `recording.md` when there is no launch row. Keep the dispatch advice
+and task for that case.
 
 The commands a lead reads (`subagent`, `dispatch`, `check`, `launch`, `record`, `cleanup`, `wait`, `send`, `workers`,
 `stop`, `usage`) return
 `ok`, `headline`, `unavailable`, `warnings` and `next` first. Launch puts its harness command
 in `start` (`executable`, `argv`, `env`), and history in `ran` or dry-run `would_run`. Record returns the advice `id`
-and the row’s `run_id`.
+and the row’s `run_id`. Launch also gives that run id when its ledger append succeeds.
 
 Follow every result’s `next` array. Each entry is one of:
 
@@ -29,8 +28,8 @@ Follow every result’s `next` array. Each entry is one of:
 - `kind: "do"`: `why`, and optionally a `template` with placeholders for the lead to fill. It is an instruction,
   never a runnable command. Unsafe values become named placeholders instead of expanding shell text. Launch’s record
   template requires matching task advice, also in dry runs. A real launch includes it only after an attempt to start
-  the worker or submit its task. An adopted pane, a dry run naming `--pane`, or no model leaves model and effort as
-  placeholders. Inline tasks omit `--task-file` and never appear in output.
+  the worker or submit its task. The full template uses model and effort placeholders when the worker choice is
+  unknown. Inline tasks omit `--task-file` and never appear in output.
 
 The safe set is nonempty words containing only letters, digits, `_ . / : = @ + - , ~`, backslash and space, without
 a leading tilde, adjacent backslashes or a trailing backslash. Spaces, backslashes, `@`, commas, internal tildes,
@@ -53,5 +52,6 @@ the `invoke_agent` span for what it was handed. Inline advice consumes the flag 
 next word only when that word is a valid id; otherwise they remain in the brief with a flag-like note. Launch and
 file-based advice ignore malformed values with a fixed warning. A dry-run launch may queue its planned span while
 export is on, but creates no index entry.
-Never turn on OpenTelemetry export for the user unasked. The
-[published schema](https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md#signals) describes what is sent.
+Never turn on OpenTelemetry export for the user unasked. Export uses fixed fields and leaves prompts and
+reports out. For a user who asks to inspect the exported fields, give them the
+[published schema](https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md#signals).

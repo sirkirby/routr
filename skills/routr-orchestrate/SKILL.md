@@ -52,10 +52,10 @@ there is none, ask for it and stop.
   the builder, trivial fixes checked by you. Before any send-back, read "One send-back for one review" and "Stop at
   the second round that finds the same kind of problem in the same place" in `references/judging.md`.
 - One line to the user per launch and one per result, as the orchestrator guide says.
-- Follow every result’s `next`. After verification, fill launch’s record template, including `--cause`, and add
-  `--note` and `--report`, and `--cause-detail <tag>` when there was extra work.
-  Never borrow another worker’s advice. Revisions keep the original advice file; if the original task file is gone,
-  revise without `--task-file` and say so in `--note`.
+- Follow every result’s `next`. After verification, fill launch’s record template, keeping its launch id and any
+  ledger path. Give the worker's verdict, your check, level, cause, note and report, and a cause detail for extra
+  work. Revise with the same launch id and ledger. If you need the full form, use the advice saved for that exact
+  task. See `references/recording.md` in the routr skill.
 - Before you finish, `routr cleanup --cwd <repo>` lists the worktrees still there; remove the ones your session left.
 - This holds until the user says otherwise.
 

@@ -55,17 +55,15 @@ a failure.
   settings, hooks and MCP servers then load for that run without the question, as for a headless worker, which is never
   asked; nothing in your harness settings changes (measured for Codex and Kiro, 2026-11-04). For that run Codex reads no
   other folder's trust. Claude Code and Antigravity have no such flag: they ask, and the rule above applies.
-- `record --task-file` checks that the advice belongs to that task before reading reports or appending anything.
-  Without a task file it warns that the advice was not checked. Revisions require the original advice identity;
-  if the original task file is gone, revise without `--task-file` and say so in `--note`.
-  Its next step integrates and cleans up only for `done` with `check pass`; every other outcome calls for rework or
-  escalation before cleanup. Every successful record returns a filled revision template for its own `run_id`.
-  Advice, task and ledger paths in that template are absolute, so changing folders still revises the same run.
-  An unknown run ID points to the earlier record output and the selected ledger; advice `id` is not a run ID.
-  A `--cause-detail` tag stays in this machine's ledger like a note. `assess` counts it; `record`'s own answer carries
-  it in its revision template and names a tag that came back in the same project within `cause_repeat_days`; no
-  other command shows it. Telemetry and
-  OpenTelemetry never send it. That reminder is advice only: it never refuses a record.
+- `record --launch` uses the launch row in the selected ledger. Give the verdict and your check.
+  It checks optional evidence against what launch saved. Use the full advice and worker-choice form when there
+  is no launch row. In that form, omitting the task file warns that the advice was unchecked. If the original
+  file is gone, revise without it and say so in `--note`.
+  The next step integrates and cleans up only for `done` with `check pass`. Other outcomes call for rework or
+  escalation. Revisions use the same launch id or the full form's run id. Paths in the template are absolute.
+  A `--cause-detail` tag stays in this machine's ledger like a note. `assess` counts it. Record points out a tag
+  that recurs among judged runs in the same project within `cause_repeat_days`. Telemetry and OpenTelemetry
+  never send the tag. The reminder never refuses a record.
 - `cleanup` removes a worker's worktree (through herdr, or git when no workspace is open) or closes its pane. It
   refuses while anything it can see runs there or when it cannot tell, never uses `--force`, and refuses a worktree
   holding uncommitted changes, files git is told not to check, a commit no branch or tag holds, or untracked files
@@ -248,21 +246,33 @@ writes only:
   concurrent first calls agree, and derives its UUIDv5 service instance id from it. Identity writes require an
   existing state folder and stop during uninstall. The sender alone removes queue files or changes delivery totals;
   secrets stay in the secrets file;
-- one launch record per worker that took its task or was left ready (`prompted` or `ready`), under
-  `~/.local/state/routr/launch-counts`, named by the launch's `launch_id`: the time, the subscription, the model and
-  effort chosen (none for an agent a `--pane` launch adopted, whose own launch launch cannot see), the advice's `id` and
-  its reading as the ledger keeps it (`advised`: `level`, `sure`, `between`, `work_type`, `high_risk`, `fallback` and each
-  fact's probability), the project (the git repository's
-  name of the worker's folder, or the folder's own name outside a repository), where the worker runs, and its name. Each field is checked for its shape
-  before it is written, and never holds the task, the brief, a path, a note or a key. It counts the launch share and
-  gives `record --launch` the row's project. The file stays on this machine: telemetry sends none of it, and
-  OpenTelemetry export, when you turn it on, sends only the launch span's documented attributes (its launch id, the
-  worker's name, backend, model as given and effort among them), never the file.
-  Records written before these fields hold the subscription and the time, and still count. A dry run,
-  a refusal or a failed start writes none; a `needs_input` launch writes one when its `--pane` rerun finishes it, and at once in a herdr-core terminal, where it
-  goes on by itself once answered.
-  Records older than 7 days are removed by the next launch's write, never by a read. Writing one never changes a
-  launch's result, and none is written while routr is being uninstalled;
+- one ledger line for each launch ending `prompted` or `ready`, and for a terminal launch ending `needs_input`:
+  the launch and run ids, launch time, project, what was advised and chosen, the worker's backend and name and an
+  empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
+  is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
+  ledger supplies the seven-day launch share and board. On upgrade, the launch share starts with the first new
+  launch row. Ledger writes are best effort for launch, stop and cleanup. A failed append costs the line, and the
+  worker command still reports its own result. In particular, a launch that returned a launch id but could not
+  append its row returns a null run id;
+- the launch's row link in the worker's run folder (`row.json`), with the explicit ledger path when given.
+  The ledger itself carries no path. A pane launch that wrote no worker record can still open a row, but it has
+  no run folder with which routr can close it. A row whose folder link could not be written has the same limit;
+- the worker's observations in that folder (`observed.jsonl`): times of accepted sends, new terminal or pane
+  turn ends reported by wait, a stop or the first reported loss. Each note is a time and kind with structured
+  turn or end fields. A message sent outside routr, or a send whose delivery routr cannot confirm, contributes
+  nothing to `sends`. A turn started outside routr contributes to `turns` with `outside: true` when routr can
+  tell from a pane's state changes. Several pane turns between waits can count as one. For a pane or tab,
+  `by: "seen"` is when wait first reports the turn, normally when it sees the worker idle. It is an upper bound
+  because herdr and the Herdr app give state and turn readings without end times. Headless turn ends come from
+  the holder's own record (`by: "holder"`);
+- the closing line for a run when stop succeeds or a checked removal discards its folder, before the observations
+  are lost. An earlier noted stop or loss takes precedence with its time. Stop and cleanup use the same worker
+  lock for closing, check the worker's identity, and skip appending when the row is already closed. If they race
+  and cleanup wins before it can see the stop note, the cleanup end already written stands. Two waits may report
+  the same turn, but duplicate numbered turn observations are read at their earliest time. A refused or dry-run
+  cleanup writes no ledger line. A worker cleanup that finds a run awaiting judgement includes a warning and a
+  record template, and continues removal. The lead's judgement can be recorded before or after the close. The
+  joined row preserves both;
 - the sampled launch index under `~/.local/state/routr/launches`, only while exporting, after queueing its span, and
   only for a started worker (`ready`, `prompted` or `needs_input`); never for dry runs, failed or refused launches.
   It holds ids, canonical repository identity and native-path hashes, never absolute paths or content. Cleanup keeps
@@ -275,11 +285,11 @@ writes only:
   was. On macOS and Linux the new file is owner-only (0600). `--out` replaces a file only when it is missing or is a
   page dash wrote (it carries `<meta name="generator" content="routr dash">`); any other file is left untouched and
   the command refuses, naming the path and saying to choose another. The page holds this machine's ledger as it draws
-  it: each run's time, project, advised and chosen level, account, model and effort, whether it was done first time,
+  it: each judged run's time, project, advised and chosen level, account, model and effort, whether it was done first time,
   attempts, a failed check, causes, and the usable room each account showed. Those fields are scalars: a level only
   when it is one of the three, a string cut to a short length for the page, a boolean or a finite number, and null
-  otherwise. The ledger keeps the choice as it was recorded. It
-  holds no nested value, no note, no cause detail, no brief hash or length, no advice id, no run id and no path. Uninstall removes
+  otherwise. For a run awaiting judgement, the page keeps its launch time and project for the count.
+  The ledger keeps the choice as it was recorded. The page holds no nested value, no note, no cause detail, no brief hash or length, no advice id, no run id and no path. Uninstall removes
   `~/.cache/routr`, and the default file with it;
 - a file at a path you name for that command (`share --out`, `dash --out`, a `--ledger` or `--config` you give);
 - the files `launch --copy` copies into a worker's worktree, in a pane or headless, never through a link and never
@@ -294,17 +304,17 @@ One exception: `uninstall` removes the `statusLine` entry an earlier routr's `se
 after a backup, and only when it runs `routr statusline`. It writes the file whole, where a link to it points.
 
 `uninstall` removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
-and locks, and the launch share's records). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
+and locks, worker state and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
 timeout, under the consent in force when it started. The sender checks the uninstall lock before each request and
 state write and cannot recreate removed queue folders. A removal race can report FAILED with ENOTEMPTY: a second
 uninstall finishes it. On Windows the binary stays for removal after that sender exits, about a minute.
 Uninstall keeps `~/.config/routr` (config and keys) and `~/.local/share/routr` (the ledger, telemetry's install
-id, and any worktree a headless launch made) unless `--purge`. It removes nothing, and says what to run, while a
+id and worktrees made by headless or terminal launches) unless `--purge`. It removes nothing, and says what to run, while a
 worker's run folder is still there, wherever that worker runs (a headless worker's holds its reports, and while it
 runs, its holder is the routr binary):
 `routr cleanup --worker <name>` finishes each with its checks, and a run folder a launch did not finish writing is
 named by its path for you to look at. With `--purge` it also removes nothing while anything but empty folders is
-under `~/.local/share/routr/worktrees` (a worktree a headless launch made, in whatever layout), since removing that
+under `~/.local/share/routr/worktrees`, including worktrees made by headless or terminal launches, since removing that
 folder would delete it unchecked: `routr cleanup --cwd <path> --path <path>` finishes a worktree and keeps
 uncommitted work, or a plain uninstall keeps it. A folder it cannot read stops it too: unreadable is not empty. Both
 checks run again just before anything is removed, under a lock a headless launch looks at after it reserves its run
@@ -379,7 +389,9 @@ instead (next section). What a headless worker means on your machine:
   reports 0600 (checked by the tests). On Windows it takes the access your home folder gives; routr sets and checks no
   access rules there, and access from another account is not measured. The channel's socket is in
   `~/.local/state/routr/s`. A name is taken by making its folder; launch refuses a name whose folder exists until
-  `cleanup --worker` removes it.
+  `cleanup --worker` removes it. A linked run is closed at a successful stop or folder removal. It takes
+  completed turns from the holder's end times and accepted send times from the folder. Wait keeps its notices in
+  the run folder. An earlier loss notice supplies the closing time if it came first.
 - **The brief and your messages** go from launch or send to the holder over the channel, and from the holder to the
   harness on its standard input (Claude and Antigravity: a stream-json message; Cursor: the message as its whole input; Kiro: its ACP `session/prompt`; Codex: the app-server's `turn/start`
   and `turn/steer` requests): never in a process's arguments. routr writes no copy of them to disk; the holder keeps a message in memory
@@ -486,14 +498,16 @@ through these commands in a pane. What that means on your machine:
   last noted it has worked again. routr notes it at each turn it counts, at launch when the agent sat idle then, and
   otherwise at the first wait that reads it idle, so a turn started without routr before any of those is not seen.
   Several such turns between two waits are reported as one. What herdr reads
-  wrongly, routr reports wrongly: an agent herdr calls idle while it still works is reported as finished.
+  wrongly, routr reports wrongly: an agent herdr calls idle while it still works is reported as finished. Wait
+  records the time it observed the turn and marks a turn `outside` only when it can tell routr did not start it.
 - **Messages.** `routr send` gives herdr the message once (`agent prompt`, waiting until herdr sees the agent working
   or at a question). It types nothing into an agent at a question. When herdr does not see the agent start, the answer
   says whether it took the message is not known, and routr never sends it again. A message is at most 30,000 bytes. The message is an argument of the
   `herdr` command routr starts, as a pane launch's task is, so the system's process list holds it while that command
-  runs.
+  runs. The observation of a confirmed send holds only its time and kind.
 - **Stopping.** herdr has no way to end what runs in a pane but closing it, so `routr stop` closes the pane, and its
   screen with it. Only a pane routr opened: for one you named with `--pane`, stop refuses and says how to close it.
+  A successful stop closes the linked row. Cleanup closes it when it removes the record, if still open.
 - **Cleanup.** `cleanup --worker` refuses while herdr reads the agent working or at a question, or in a state it
   does not name. With a worktree whose workspace holds the worker's pane, it removes the worktree through herdr with
   cleanup's own checks, which closes the workspace and its pane, and keeps worktree, pane and record when a check
@@ -590,7 +604,10 @@ Windows is not measured. What that means on your machine:
   When `hc` does not find the terminal and the runner has recorded no end while its process id is alive, it may be in a core
   this `hc` does not reach, so cleanup refuses; it only looks at that id, and an unrelated process given the same id later
   blocks that cleanup until it ends. What a worker started that left the terminal is not seen.
-- **`wait`, `send`, `stop`, `watch`.** They say the worker is followed with `hc`, and do nothing to it. `workers` lists it.
+- **`wait`, `send` and `stop`.** For a harness that reports status, wait notes each newly reported turn and the first lost notice
+  in the run folder. A confirmed send adds its time. Stop checks the worker label before ending the terminal and
+  closes the linked row on success. Cleanup closes an open row when removing the folder. `watch` points to hc,
+  and `workers` lists the worker.
 - **Sandboxes and sign-in.** As headless: launch refuses from a lead's sandbox it can see, and checks the harness's sign-in first.
 
 ## Trace context
@@ -659,7 +676,9 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
 
 A brief goes only to the decision models in your chosen list (or the one-call override) until one answers, and to
 the worker it is for. A key goes only to its own provider. routr never prints or logs either, and never puts them in
-the ledger or in telemetry: the ledger stores a brief's hash and length. Keys are kept only in routr's secrets file,
+the ledger or in telemetry. The ledger stores a brief's hash and length. Launch and closing lines and observation
+notes carry no brief, task, report, screen, user path or routr-written note. An explicit `--ledger` path belongs
+to the run folder's link. A note the lead supplies to `record` stays in the local ledger. Keys are kept only in routr's secrets file,
 `~/.config/routr/env`, written by `routr key set`. The worker text routr stores is a headless worker's reports,
 which can quote its brief ("Headless workers", above), and a terminal worker's prompt file, for that worker to read
 ("Workers in a herdr-core terminal", above).
@@ -678,7 +697,7 @@ accepted by its provider (otherwise the requested identity) reach advice or the 
 or key cannot pass through as text. Ollama's version and build digest must match their declared formats before display.
 
 Telemetry is off unless you turn it on (`routr telemetry on`, or yes to setup's question, default no). An agent never
-turns it on for you. It sends ledger rows with no text of any kind, only from the detached daily job or
+turns it on for you. It sends judgements with advice and no observation fields or text, only from the detached daily job or
 `routr telemetry send`, and stays off under `ROUTR_TELEMETRY=0`, `DO_NOT_TRACK=1`, or CI. What is sent:
 [telemetry.md](telemetry.md). `routr feedback` is the only text sent, and only what you typed.
 
@@ -695,12 +714,12 @@ and ids, unlike anonymous telemetry. See [OpenTelemetry](opentelemetry.md) for e
 `subagent`, `dispatch`, `check`, `launch`, `record`, `cleanup`, `wait`, `send`, `workers`, `stop`, `usage` and `dash` always start with `ok`, `headline`,
 `unavailable`, `warnings` and `next`. Follow `next` for instructions. An `error` marks refused inputs or a stopped
 command; an expected outcome such as a worker needing input has `ok: false` without `error`. Missing required
-inputs are refused even by commands that exit 0: check needs `--brief` and `--report`; record needs `--subscription`,
-`--model`, `--effort`, `--verdict` and `--check`.
+inputs are refused even by commands that exit 0. Check needs `--brief` and `--report`. Record needs a verdict
+and check. Without a matching launch row it also needs advice, subscription, model and effort.
 
 Launch and record share one usable-advice check before comparing the task, reading a report or writing a row:
 a JSON object with nonempty `id` and `brief_sha`, without `ok: false` or any `error` field. Older advice without
-`ok` remains usable. A saved refusal is refused. Every launch record template carries an explicit effort. Launch dry runs
+`ok` remains usable. A saved refusal is refused. The full launch record template includes explicit effort. Launch dry runs
 also refuse a missing model while printing their plan. Failed launches that sent no task offer a blocked record, not a worker-result verification step.
 
 Herdr and git failures are classified into fixed codes and routr's own sentences. Structured herdr state, rule,

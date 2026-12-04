@@ -55,7 +55,7 @@ Every value is the user's preference. None describes a model.
   metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
   An account whose room is unknown counts as having room. It needs at least two such accounts. When one is behind
   its share, the advice names the one furthest behind
-  (`share_due`); the lead still chooses by fit first.
+  (`share_due`); the lead still chooses by fit first. The share reads launches in the default ledger.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not
   recognise, the advice says "no usage windows": `"billing": "metered"` settles it, or `"billing": "included"` when
@@ -67,7 +67,7 @@ Every value is the user's preference. None describes a model.
 - **`risk_above`** (0.75): the decision model gives a probability that a mistake in the work would be costly to
   undo or reach far; above this value, routr's advice says so.
 - **`fallback_level`** (`standard`): the level routr gives when no decision model answers.
-- **`cause_repeat_days`** (7): how far back `routr record` looks, in the same project, for the same `--cause-detail`
+- **`cause_repeat_days`** (7): how far back `routr record` looks among judged runs in the same project for the same `--cause-detail`
   before it says the cause came back. 0 turns that off.
 - **`auto_update`** (on): routr checks for a new release in the background, at most once a day, and uses it from the
   next run. Off, the user updates by hand with `routr update`, and `routr update --check` looks.

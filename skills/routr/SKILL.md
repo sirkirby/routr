@@ -101,8 +101,9 @@ gone.
    thrashes, correct missing context or changed requirements first, then use the evidence to change model, effort
    or harness. Before any send-back, read two rules in `references/judging.md` again: "One send-back for one
    review" and "Stop at the second round that finds the same kind of problem in the same place".
-5. **Record** (`references/recording.md`). For each worker whose launch gave a record entry in its `next`, follow
-   it, with `--level` and `--cause` on every record. With no advice for a worker, record nothing.
+5. **Record** (`references/recording.md`). After checking the work, fill launch's record template with the verdict,
+   your check, the level and the cause. Keep its `--launch` and any `--ledger` so your judgement reaches that run.
+   If record cannot find the launch row, use the full form in the recording guide.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane
    instead. Work that failed your check stays where it is until the user decides. Before you finish,

@@ -120,19 +120,29 @@ _Avoid_: headless adapter for the headless backend's (a headless adapter is a ha
 **Launch identity**:
 The one id each launch is made with, and the two rules that decide what a launch is from how it ended. It counts
 toward the user's launch share (a worker that took its task or was left ready, or a terminal worker stopped at a
-question): only then does its answer carry `launch_id` and the launch history keep it. A later `--pane` rerun can find
+question): only then does its answer carry `launch_id` and launch attempt to open the run's ledger row. A later `--pane` rerun can find
 it (any started worker that took its task, was left ready or stopped at a question): only then does the launch index
 keep it. A pane worker stopped at a question is findable and not counted; the rerun that finishes it is what counts.
-
-**Launch history**:
-routr's record of each counted launch, under its launch id, kept 7 days: the launch share's input, and the project a
-later `record --launch` gives a row. Checked fields only, never the task.
 
 **Launch index**:
 The OpenTelemetry export's record of each findable launch, under its launch id with its trace's span, kept 30 days and
 written only when export is on: how a `--pane` rerun, cleanup and record link to the launch's span.
 
 ## What the ledger keeps
+
+**Run**:
+One worker's work from its launch through its end and judgement. A run's row is the joined view of the ledger
+lines under its `run_id`. The launch opens it, the finishing command closes it, and the lead judges it with
+`record`. The launch share counts the default ledger's launch rows by launch time.
+
+**Judged**:
+A run for which the lead recorded an `outcome` with a verdict and check. A run with no outcome is unjudged.
+Reports count judged runs for outcomes and say how many runs await judgement.
+
+**Observed**:
+What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when
+and how the run ended. The round count includes the launch task and one round for each later message routr saw the worker take.
+
 
 **Cause**:
 Why a run took extra work, from record's fixed list (`execution`, `brief`, `scope`, `review`, `launch`, `unknown`), or
