@@ -53,7 +53,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   that was running, which the correction may change; the turn whose `delivered` counts your message carries the
   correction, so judge that report. When the running work is wrong enough to waste, `routr stop` the worker first,
   then `routr send` the correction to continue the conversation in a new process. A stop
-  drops any message routr still holds (`state: "queued"`), and its `warnings` say how many: send them again after it.
+  drops any message routr still holds (`state: "queued"`), and its `warnings` say how many. Send the messages
+  that still apply, then verify the resumed turn before you judge the same run.
   `state: "delivered"` means it reached the running worker (Claude: written to its input, not proven read; Antigravity
   and Kiro, between turns: written in, starting a turn; Cursor: never, a correction is queued or resumes it; Codex: accepted by its app-server), not that the worker acted
   on it; wait for the turn's report.
@@ -90,6 +91,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   and Linux they name the process group its harness ran in while that group still has members (a lost harness, or a
   command that outlived it), and send and cleanup refuse until it is empty. routr never stops a process by a saved
   id: look at the group (`pgrep -lf -g <group>` on macOS, `pgrep -a -g <group>` on Linux), stop it if it is this worker's, then clean up.
+  Use the reports to check what the worker actually took before resending or giving your own attempt count.
+  A message the lost holder was still holding can remain in routr's round count.
 - **Unreadable.** When a worker's `state.json` or `worker.json` is there and cannot be read, `workers` says
   `unreadable`, `wait` keeps waiting, and cleanup refuses rather than guess: the error names the file. Stop still
   stops a worker process that answers, and send still delivers to one when only `state.json` is unreadable; otherwise

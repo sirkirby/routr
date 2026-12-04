@@ -64,8 +64,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's normal/fallback preference,
-  independent of billing, and defaults to normal. A normal metered account is considered alongside normal included accounts. If a launch
-  `share` is set and at least two normal accounts are metered with unknown room or a positive usable number, each carries `share`
+  independent of billing, and defaults to normal. A normal metered account is considered alongside normal included accounts. When
+  at least two normal metered accounts have unknown room or a positive usable number and one of them has a launch weight, each carries `share`
   (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight and that weight's fraction, the percent of
   launches on these accounts in the default ledger over the last 7 days, how far it is below its target, and the counts) and `share_due` names the one furthest below. It is a ratio
   of launches the user asked for, not a budget or a headroom. A metered seat at its limit or reserve leaves the

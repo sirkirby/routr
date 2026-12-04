@@ -8,7 +8,8 @@ Read this when you are about to hand out a piece of work, each time. The loop is
 
 - A **routr worker** (`routr dispatch`, then `routr launch`) is for a whole piece that should run somewhere else: on
   another account or another vendor's model. A piece can also go to one because it can run while you do something
-  else, or because your own subscription is close to its reserve. It gets a ledger row when you record it.
+  else, or because your own subscription is close to its reserve. Use launch's record template to keep your
+  judgement with that worker's run.
 - Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for a
   part of a piece you keep: a search, a lookup, a check. They run on your
   subscription, inside your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn

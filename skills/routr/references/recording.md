@@ -2,8 +2,9 @@
 
 Read this when you record a worker, each time. The loop is in the skill's `SKILL.md`.
 
-Use the record entry in launch's `next` after you check the work, before you remove the worker's run folder.
+Use the record entry in launch's `next` after you check the work, while its report is still available.
 Keep the launch id and the ledger from the template so your judgement lands on the worker's own row.
+When the template asks for advice and worker choice, follow the full form below.
 
     routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> \
         --check <pass|fail|none> --cause <cause> [--report <file>] [--note "<reasons and result>"]
@@ -14,11 +15,10 @@ alone does not change the work's difficulty. Take `--verdict` from the worker's 
 A pass means you verified and accepted the result. Give the saved `--report` so routr can read its subagent
 choices. Use repeatable `--subagent "<subtask> → <level> → <model> → <effort>"` for choices you supply yourself.
 
-Launch already saved the advice and worker choice. Leave `--attempts` and `--seconds` out when routr's readings
-fit. It counts the task and each send it saw the worker take, and times from launch through this record. Pass
-your own observed count when you know of rounds outside routr, or an explicit duration when the launch-to-record
-time would include unrelated waiting. A partial report alone establishes no count. If you used `--ledger` at
-launch, keep it on the record command as launch's template does.
+When launch saved the row, leave `--attempts` and `--seconds` out if routr's readings fit. Review any follow-ups
+after a stop with the same run's report. Pass your own observed count when you know of rounds outside routr or
+when a lost holder makes its queued sends misleading. Give an explicit duration when the launch-to-record time
+would include unrelated waiting. A partial report alone establishes no count.
 
 Classify extra work with repeatable `--cause` on every record. Use `execution` for correcting work against the
 agreed brief, including fixes you made, `brief` for missing or ambiguous context, `scope` for added requirements,
@@ -27,8 +27,8 @@ agreed brief, including fixes you made, `brief` for missing or ambiguous context
 `--cause review --cause brief`). Use `--cause none` alone when no extra work occurred. Attempts alone never establish
 model failure.
 
-Give repeatable `--cause-detail <tag>` for the kind of extra work, in lowercase with hyphens
-(`copied-existing-code`, `unchecked-claim`). Reuse the tag so `routr assess` counts it by project. When record's
+Give repeatable `--cause-detail <detail>` for the kind of extra work, in lowercase with hyphens
+(`copied-existing-code`, `unchecked-claim`). Reuse the same detail so `routr assess` counts it by project. When record's
 `next` points out a repeat, add what would have caught it before the next launch, such as a line in the brief
 template or a repository check. Revise this run and name what you added in the note.
 
@@ -40,9 +40,9 @@ clears the note and `--subagent none` clears the list.
 
 ## When the launch has no row
 
-Use the full form for a worker started by hand, a launch without a launch id, or when record says the selected
-ledger has no launch row. First check that you used the ledger from launch. A launch before the upgrade or
-whose row could not be written needs the full form too. Keep `--launch` when you have the id.
+Use the full form for a worker started by hand or a launch with no ledger row. If record names another ledger,
+use that path. If it warns `launch_not_found`, it created a new row from your inputs. Check the ledger before
+using the full form so you judge the original row when it exists. Keep `--launch` when you have the id.
 
     routr record --advice <file> --task-file <task file> --subscription <s> --model <m> --effort <e> \
         --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <cause>
@@ -57,5 +57,6 @@ record's revision template with its `--run-id`, original advice and worker choic
 
 `routr assess` counts judged runs once and says how many still await judgement. A first-pass acceptance needs
 done, check pass, one attempt and cause none. Check the actual work and reason for corrections before using
-past results to choose model, effort or account. Run ids, notes and cause tags stay local. When the user has
-enabled anonymous telemetry, `routr share` shows the eligible judgement fields.
+past results to choose model, effort or account. Run ids, notes, causes and cause details stay local when sharing
+anonymous telemetry. Use `routr share` to see the eligible judgement fields as recorded. A later close can change
+the attempts shown by `assess`.

@@ -75,7 +75,7 @@ not recommendations about model quality.
 
 ## Your launch ratio
 
-With at least two eligible normal metered accounts and a `share` set, routr orders those accounts among their
+With at least two eligible normal metered accounts and a `share` set on one of them, routr orders those accounts among their
 existing positions by how far each is below its target. A metered account qualifies with unknown room or a
 positive usable number. A limit at its reserve leaves the ratio; launches split among those left.
 
@@ -83,6 +83,7 @@ With Claude weight 2 and Codex weight 1, about two Claude launches are due per C
 40% does not change that ratio. At the budget, Codex leaves candidates; after the budget is raised, it returns on
 the next call. A budget on Claude is invisible to routr, so its ratio continues until Anthropic stops the seat.
 
+Dispatch and unnamed usage read the ledger for the ratio only when those conditions are met.
 The ratio counts routr's own launches in the default ledger over seven days, whatever kind the account read as
 when launched. The count starts again on upgrade as launches write their rows. An unset
 weight counts as 1; `--share name=off` removes a weight. `share_due` names the account furthest below its target,

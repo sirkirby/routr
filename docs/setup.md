@@ -153,8 +153,9 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, the account's weight in the user's ratio of launches between normal metered
     accounts with room after reserve: `claude` 3 and `codex` 1 is about three workers on
     Claude for every one on Codex. A cap keeps its seat in the ratio while there is room; at its limit or reserve
-    it leaves, and launches are shared among those left. At least two eligible accounts are needed (one without
-    `share` counts as 1); headroom balances included accounts. routr counts its launches in the default ledger over the last 7 days and the advice names
+    it leaves, and launches are shared among those left. routr reads the default ledger for the share when at least
+    two accounts qualify and at least one has a weight set. An account without a weight then counts as 1.
+    Headroom balances included accounts. routr counts launches over the last 7 days and the advice names
     the account below its target (`share_due`); the lead still chooses model and effort fit first. Guided setup asks
     for it (Launch share) when two or more enabled accounts read metered and are in normal use;
     a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.

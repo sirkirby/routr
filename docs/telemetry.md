@@ -32,9 +32,10 @@ Run `routr telemetry status`: `last_send` is the daily job's last send (when, ho
 ## What is sent
 
 Once a day, the detached background job that also checks for updates sends judgements recorded since the last
-send. Only judged work with advice is eligible. An unjudged run sends nothing. For a run opened by launch, the
-job uses the latest judgement and its time when choosing rows to send. A launch or closing line alone adds
-nothing to the send. A failed send is retried the next day. Each row holds:
+send. Only judged work with advice is eligible. For a run opened by launch, the job uses the latest judgement
+as `record` wrote that line, including its attempt count and timestamp. Launch and closing lines add nothing
+to the send. A later close can change the joined attempts shown by `assess`, `board` and `dash` without changing
+what telemetry or `share` uses for that judgement. A failed send is retried the next day. Each row holds:
 
 | Field | Example | What it is |
 |---|---|---|
