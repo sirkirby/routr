@@ -98,7 +98,7 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "worker", "where"] },
+    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "worker", "where"] },
     description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
@@ -111,6 +111,7 @@ export const COMMANDS = {
       { name: "--subagent-effort", arg: "<level>", description: `opt-in fallback for a spawn that names no effort (${SUBAGENT_DEFAULTS}); leave off unless this worker needs it; independent of --subagent-model; Anthropic's changelog dates it to 2.1.316, earlier versions untested; existing panes get no environment fallback, existing agents keep their settings, with a warning`, required: false },
       { name: "--rules-file", arg: "<path>", description: "your process rules for the worker (what it may do, how to report, git steps): added after the task, and never read by routr, which judges only the task", required: false },
       { name: "--advice", arg: "<file>", description: "the advice file from `routr dispatch`: launch refuses unreadable, malformed, nonmatching or `routr subagent` advice; dry runs refuse with ok:false and still plan", required: "required with a task" },
+      { name: "--ledger", arg: "<file>", description: "write this run's row to the given ledger; later worker commands follow it through the run folder", required: false, default: "~/.local/share/routr/ledger.jsonl" },
       { name: "--pane", arg: "<id>", description: "existing herdr pane to run in: at a shell prompt, or with an idle agent of the subscription's harness already running in --cwd (it is adopted, keeps its model and effort, and is sent the task; one not idle yet is never waited on: run the launch again once it is)", required: false },
       { name: "--continue", arg: null, description: "routr's own, in the rerun `next` gives for a pane this launch split on an extra account; refused without --pane and an extra account", required: false },
       { name: "--worktree", arg: "<branch>", description: "give the worker its own git worktree on a new branch (the rule for workers): in herdr, opened as a workspace nested under the repo; outside herdr, in the Herdr app too, made by routr under ~/.local/share/routr/worktrees", required: false },

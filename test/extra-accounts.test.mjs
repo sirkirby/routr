@@ -11,8 +11,7 @@ import { accountAt, accountOf, HARNESSES, sameLogin, sourceKey, KINDS, notReady,
 import { runWorker } from "../src/lib/backend-terminal.mjs";
 import { keptSignIn } from "../src/lib/signin.mjs";
 import { FISH_PATH, SHELLS } from "../src/lib/herdr.mjs";
-import { readHistory } from "../src/lib/launch-history.mjs";
-import { assess, briefSha, resolveEffort } from "../src/lib/ledger.mjs";
+import { assess, briefSha, read as ledgerRows, resolveEffort } from "../src/lib/ledger.mjs";
 import { rankSubscriptions } from "../src/lib/pick.mjs";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/lib/state-files.mjs";
 import { capacityView } from "../src/lib/capacity.mjs";
@@ -377,15 +376,15 @@ test("launch --subscription takes the account's name: a pane routr splits is giv
 });
 
 test("a launch counts toward its own subscription, and a turned-off or signed-out account is refused by its name", async () => {
-  const history = scratch("accounts-counts"), t = taskFiles();
+  const ledger = join(scratch("accounts-counts"), "ledger.jsonl"), t = taskFiles();
   const cOff = loadConfig(configFile({ testy: sub({ accounts: { off: { folder: B, enabled: false } } }) })).config;
-  const goOff = (kind) => launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right"], { env: { HERDR_ENV: "1" }, settings: () => ({ config: cOff }), run: fakeHerdr(t.dir, "testy").run, home: history });
+  const goOff = (kind) => launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right", "--ledger", ledger], { env: { HERDR_ENV: "1" }, settings: () => ({ config: cOff }), run: fakeHerdr(t.dir, "testy").run });
   expect((await goOff("testy-off")).error).toContain("testy-off is turned off in your settings: turn it on with routr setup --enable testy-off");
   const c = loadConfig(configFile({ testy: sub({ accounts: { b: B, out: OUT } }) })).config;
-  const go = (kind) => launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right"], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c }), run: fakeHerdr(t.dir, "testy").run, home: history });
+  const go = (kind) => launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right", "--ledger", ledger], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c }), run: fakeHerdr(t.dir, "testy").run });
   expect((await go("testy-out")).error).toContain(`not signed in: run \`testy login\` with TESTY_HOME set to ${OUT}`);
   expect((await go("testy-b")).state).toBe("prompted");
-  expect(readHistory({ home: history }).records.map((r) => [r.subscription, r.model, r.effort, r.project, r.backend, r.name])).toEqual([["testy-b", "model-a", null, basename(t.dir), "pane", "p1"]]);
+  expect(ledgerRows(ledger).map((r) => [r.chose.subscription, r.chose.model, r.chose.effort, r.project, r.observed.backend, r.observed.name])).toEqual([["testy-b", "model-a", null, basename(t.dir), "pane", "p1"]]);
 });
 
 test("in the Herdr app, the worker's record keeps its account, and its runner starts the harness with it over the caller's and the core's, or refuses where the home folder's default is another folder", async () => {
@@ -540,16 +539,16 @@ test("routr statusline saves one snapshot per folder Claude Code runs with: the 
 });
 
 test("a pane launch for an account that stops at a startup question offers a fresh launch, and hands no task to the agent in the pane", async () => {
-  const { config } = loadConfig(configFile(TESTY)), t = taskFiles(), f = fakeHerdr(t.dir, "testy"), o = { env: { HERDR_ENV: "1" }, settings: () => ({ config }), now: f.now, sleep: f.sleep, home: scratch("accounts-history") };
+  const { config } = loadConfig(configFile(TESTY)), t = taskFiles(), f = fakeHerdr(t.dir, "testy"), ledger = join(scratch("accounts-row"), "ledger.jsonl"), o = { env: { HERDR_ENV: "1" }, settings: () => ({ config }), now: f.now, sleep: f.sleep };
   let gets = 0;
   o.run = async (a) => (a[0] === "agent" && a[1] === "get" ? { ok: true, data: { result: { agent: { agent: "testy", agent_status: gets++ ? "idle" : "blocked", cwd: t.dir } } } }
     : a[0] === "agent" && a[1] === "explain" ? { ok: true, data: { result: { state: "blocked", matched_rule: { id: "trust_folder" } } } } : f.run(a));
-  const stop = async (kind) => { gets = 0; const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right"], o); return { r, again: r.next.find((n) => n.kind === "run" && n.argv[1] === "launch").argv }; };
+  const stop = async (kind) => { gets = 0; const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right", "--ledger", ledger], o); return { r, again: r.next.find((n) => n.kind === "run" && n.argv[1] === "launch").argv }; };
   const own = await stop("testy"), first = await stop("testy-home");
   expect([own.r.state, own.again.slice(-4)]).toEqual(["needs_input", ["--pane", own.r.pane, "--cwd", t.dir]]); // a harness's own: the rerun into its pane, as before
   expect([first.r.state, first.again.filter((a) => ["--pane", "--continue"].includes(a)), first.again.slice(-2)]).toEqual(["needs_input", [], ["--cwd", t.dir]]);
   expect(await launch([...first.again.slice(2), "--pane", first.r.pane, "--continue"], o)).toMatchObject({ ok: false, state: "needs_input", needs_input: { why: expect.stringContaining("not one launch can tell is testy-home") } });
-  expect([f.text().filter((c) => c.includes("agent prompt")), readHistory({ home: o.home }).records]).toEqual([[], []]);
+  expect([f.text().filter((c) => c.includes("agent prompt")), ledgerRows(ledger)]).toEqual([[], []]);
 });
 
 test("routr board ranks an account from its kept reading, and leaves a signed-out one out by its harness's step", async () => {

@@ -557,6 +557,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `detached_unseen` | Detached commands cannot be seen. |
 | `cursor_helper_left` | Cursor owns its worker server. |
 | `work_kept` | Worker changes remain in the working folder. |
+| `run_unjudged` | This run has no verdict yet. |
 | `rename_failed` | Adopted agent could not be renamed. |
 | `cursor_config_left` | Unused Cursor config could not be removed. |
 | `pane_left` | Launch pane was left alive. |

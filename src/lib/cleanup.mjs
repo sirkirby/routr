@@ -28,6 +28,7 @@ import { folderId, realOr, realPath, WORKTREES_DIR, worktreeFolder } from "./sta
 import { callHc, client, getTerminal, isAddress } from "./hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "./backends.mjs";
+import { removeRunFolder } from "./observed.mjs";
 // A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and
 // no wait reports the worker lost. Only records of the herdr session cleanup runs in, each removed under its lock while
 // it is still the record matched. `own`: the worker `cleanup --worker` is finishing, whose record that command removes.
@@ -36,7 +37,7 @@ const forgetPaneWorkers = async (match, { env, own } = {}) => {
     const store = recordStore(), mine = (w) => w?.backend === "pane" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
     for (const n of store.names()) {
       const w = store.read(n).worker;
-      if (mine(w)) await store.lock(n, async (assertOwned) => { if (store.read(n).worker?.id === w.id) { assertOwned(); rmSync(store.runDir(n), { recursive: true, force: true }); } });
+      if (mine(w)) await store.lock(n, async (assertOwned) => { if (store.read(n).worker?.id === w.id) { assertOwned(); removeRunFolder(store.runDir(n)); } });
     }
   } catch {}
 };

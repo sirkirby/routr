@@ -1,12 +1,13 @@
 // launch.mjs, herdr.mjs, harnesses.mjs: starting a worker in a herdr pane
 import { expect, test } from "bun:test";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { plan } from "../src/lib/harnesses.mjs";
 import { headlessArgv } from "../src/lib/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/lib/herdr.mjs";
-import { briefSha } from "../src/lib/ledger.mjs";
+import { briefSha, launchesWithin, read } from "../src/lib/ledger.mjs";
+import { rowLink } from "../src/lib/observed.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
 import { displayCommand, templateCommand } from "../src/lib/next.mjs";
 import { EventEmitter } from "node:events";
@@ -412,52 +413,80 @@ test("startup waits for the shell, recovers agent_not_ready, then prompts", asyn
 });
 
 test("a worker that took its task counts once toward the launch share; a dry run and a failed start count nothing", async () => {
-  const { recentLaunches } = await import("../src/lib/shares.mjs");
-  const home = scratch("launch-share"); mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  const r = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test."], { ...fakeHerdr().deps, home });
+  const ledger = join(scratch("launch-share"), "ledger.jsonl");
+  const args = [...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--ledger", ledger];
+  const r = await launch(args, fakeHerdr().deps);
   expect(r.state).toBe("prompted");
-  expect(recentLaunches({ home }).counts).toEqual({ claude: 1 });
-  await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, home });
-  const failed = await launch([...launchArgs, "--task", "Fix the parser. Verify with bun test."], { run: () => { throw new Error("herdr is gone"); }, home });
+  expect(launchesWithin(read(ledger)).map((e) => e.chose.subscription)).toEqual(["claude"]);
+  await launch([...args, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
+  const failed = await launch(args, { run: () => { throw new Error("herdr is gone"); } });
   expect(failed.state).toBe("failed");
-  expect(recentLaunches({ home }).counts).toEqual({ claude: 1 });
+  expect(read(ledger)).toHaveLength(1);
 });
 
-test("a launch that took its task gets one id: its answer, its history record and its record template all carry it", async () => {
-  const { readHistory } = await import("../src/lib/launch-history.mjs");
-  const home = scratch("launch-history"); mkdirSync(join(home, ".local/state/routr"), { recursive: true });
+test("a pane launch writes one linked row to its custom ledger without the task, paths or free text from saved advice", async () => {
+  const ledger = join(scratch("launch-row"), "ledger.jsonl");
   const repo = scratch("history-repo"); mkdirSync(join(repo, ".git")); mkdirSync(join(repo, "sub"));
   const brief = "Rename the parser's private helper. Verify with bun test. 7f3a-distinctive-brief";
   const dir = scratch("history-advice"), advice = join(dir, "advice.json");
-  writeFileSync(advice, JSON.stringify({ mode: "dispatch", id: "ab12cd34", brief_sha: briefSha(brief), level: "standard", sure: false, between: ["basic", "standard"], work_type: "refactor", high_risk: false, decision_model: "jev-1.14.0" }));
+  writeFileSync(advice, JSON.stringify({ mode: "dispatch", id: "ab12cd34", brief_sha: briefSha(brief), level: "standard", sure: false, between: ["basic", "standard"], work_type: "refactor", high_risk: false, decision_model: "jev-1.14.0",
+    ts: { text: brief }, brief_chars: brief, question_set: brief, provider: brief, notes: [brief],
+    subscriptions: { ranked: [{ subscription: "claude", usable: { text: brief }, usage: brief }, { subscription: brief, usable: 1 }] } }));
   // The pane's shell opens in the worker's folder, a subfolder of the repository.
   const inRepo = fakeHerdr({ reply: (a) => (a[1] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, cwd: join(repo, "sub") }] } }) : undefined) });
-  const r = await launch([...launchArgs, "--cwd", join(repo, "sub"), "--task", brief, "--advice", advice], { ...inRepo.deps, home });
+  const args = [...launchArgs, "--cwd", join(repo, "sub"), "--task", brief, "--advice", advice, "--ledger", relative(process.cwd(), ledger)];
+  const r = await launch(args, inRepo.deps);
   expect(r.state).toBe("prompted");
   expect(isLaunchId(r.launch_id)).toBe(true);
-  const { records } = readHistory({ home });
-  expect(records).toEqual([{ launch_id: r.launch_id, at: expect.any(Number), subscription: "claude", model: "sonnet", effort: null, id: "ab12cd34",
+  expect(read(ledger)).toEqual([expect.objectContaining({ launch_id: r.launch_id, run_id: r.run_id, id: "ab12cd34", outcome: null,
+    asked_at: null, question_set: null, brief_chars: null, provider: null,
     advised: { level: "standard", sure: false, between: ["basic", "standard"], work_type: "refactor", high_risk: false, fallback: false, facts: {} },
-    project: basename(repo), backend: "pane", name: "worker" }]);
-  // The task never reaches the history: every file in it, read whole.
-  const folder = join(home, ".local/state/routr/launch-counts");
-  for (const f of readdirSync(folder)) expect(readFileSync(join(folder, f), "utf8")).not.toContain("7f3a-distinctive-brief");
+    chose: { subscription: "claude", model: "sonnet", effort: null, effort_from: "given", level: null },
+    headroom: { claude: { usable: null, usage: null } }, project: basename(repo),
+    observed: expect.objectContaining({ backend: "pane", name: "worker", launched_at: expect.any(String) }) })]);
+  expect(rowLink(r.worker.run)).toEqual({ launch_id: r.launch_id, run_id: r.run_id, ledger });
+  for (const file of [ledger, join(r.worker.run, "row.json")]) expect(readFileSync(file, "utf8")).not.toContain("7f3a-distinctive-brief");
+  expect(readFileSync(ledger, "utf8")).not.toContain(repo);
+  expect(readFileSync(ledger, "utf8")).not.toContain(ledger);
   const template = r.next.find((n) => n.template?.startsWith("routr record"))?.template;
   expect(template).toContain(`--launch ${r.launch_id}`);
-  // A dry run and a failed start have no launch, so no id and no record.
-  const planned = await launch([...launchArgs, "--task", brief, "--advice", advice, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); }, home });
-  const failed = await launch([...launchArgs, "--task", brief, "--advice", advice], { run: () => { throw new Error("herdr is gone"); }, home });
-  expect([planned.launch_id, failed.launch_id, readHistory({ home }).records.length]).toEqual([null, null, 1]);
+  const planned = await launch([...args, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
+  const failed = await launch(args, { run: () => { throw new Error("herdr is gone"); } });
+  expect([planned.launch_id, planned.run_id, failed.launch_id, failed.run_id, read(ledger).length]).toEqual([null, null, null, null, 1]);
   expect(planned.next.find((n) => n.template?.startsWith("routr record"))?.template).not.toContain("--launch");
 });
 
-test("an adopted pane's agent kept its own model and effort: its history record says neither", async () => {
-  const { readHistory } = await import("../src/lib/launch-history.mjs");
-  const home = scratch("history-adopt"), here = process.cwd(); mkdirSync(join(home, ".local/state/routr"), { recursive: true });
+test("an adopted pane's ledger row leaves model and effort unknown", async () => {
+  const ledger = join(scratch("launch-adopt"), "ledger.jsonl"), here = process.cwd();
   const f = fakeHerdr({ reply: (a) => (a[1] === "prompt" ? herdrOK({}) : a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here } }) : undefined) });
-  const r = await launch([...launchArgs, "--effort", "high", "--pane", "w1:p9", "--cwd", here, "--task", "Task"], { ...f.deps, home });
+  const r = await launch([...launchArgs, "--effort", "high", "--pane", "w1:p9", "--cwd", here, "--task", "Task", "--ledger", ledger], f.deps);
   expect(r.steps.map((st) => st.step)).toContain("adopt");
-  expect(readHistory({ home }).records.map((x) => [x.launch_id, x.model, x.effort])).toEqual([[r.launch_id, null, null]]);
+  expect(read(ledger).map((x) => [x.launch_id, x.chose.model, x.chose.effort])).toEqual([[r.launch_id, null, null]]);
+});
+
+test("launch refuses a missing or repeated --ledger before contacting a backend, including a dry run", async () => {
+  const ledger = join(scratch("bad-ledger-flag"), "ledger.jsonl");
+  for (const env of [{ HERDR_ENV: "1" }, { HC_TERMINAL_ID: "t3" }, {}]) {
+    const calls = [], call = () => { calls.push("worker operation"); throw new Error("must refuse first"); };
+    const opts = { env, run: call, hc: call, spawn: call, ready: call };
+    for (const dry of [[], ["--dry-run"]]) {
+      const args = [...launchArgs, "--worktree", "ledger-flag", ...dry];
+      expect(await launch([...args, "--ledger"], opts)).toMatchObject({ ok: false, error: "--ledger requires a value", launch_id: null, run_id: null });
+      expect(await launch([...args, "--ledger", ledger, "--ledger", ledger], opts)).toMatchObject({ ok: false, error: "Repeated launch option: --ledger", launch_id: null, run_id: null });
+    }
+    expect(calls).toEqual([]);
+    expect(existsSync(ledger)).toBe(false);
+  }
+});
+
+test("a ledger write failure costs the row and leaves the launch answer intact", async () => {
+  const file = join(scratch("unwritable-ledger"), "file");
+  writeFileSync(file, "still here");
+  const args = [...launchArgs, "--task", "A private task"];
+  const ready = await launch([...args, "--ledger", join(file, "ledger.jsonl")], fakeHerdr().deps);
+  expect(ready).toMatchObject({ ok: true, state: "prompted", launch_id: expect.any(String), run_id: null });
+  expect(rowLink(ready.worker.run)).toBeNull();
+  expect(readFileSync(file, "utf8")).toBe("still here");
 });
 
 test("startup next uses the guide's trust rule and leaves an unauthorized question waiting", async () => {
@@ -1994,7 +2023,7 @@ test("what a pane launch notes of its task: taken (a turn is owed), submitted an
   const unconfirmed = await launch([...named("piece-h"), "--task", "Task", "--timeout", "4000ms"], inSession(quiet));
   expect(unconfirmed).toMatchObject({ state: "needs_input", worker: { name: "piece-h" } });
   expect(unconfirmed.needs_input.why).toContain("has not started within the timeout");
-  expect(workerFile("piece-h", "pane.json")).toEqual({ turns: 0, owed: false, sent: true, seq: null });
+  expect(workerFile("piece-h", "pane.json")).toEqual({ turns: 0, owed: false, sent: true, seq: null, uncertain: true });
   // It stopped at a startup question before any task: nothing submitted.
   const trust = fakeHerdr({ trust: "Do you trust the files in this folder?\n❯ 1. Yes, proceed", notReady: true });
   const stopped = await launch([...named("piece-i"), "--task", "Task"], inSession(trust));

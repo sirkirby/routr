@@ -9,7 +9,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { HARNESSES } from "./harnesses.mjs";
-import { LEVELS } from "./questions.mjs";
+import { LEVELS, questions } from "./questions.mjs";
+import { isProvider } from "./providers.mjs";
 import { DATA_DIR, ensureParent } from "./state-files.mjs";
 import { EFFORTS } from "./shaped.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
@@ -259,6 +260,8 @@ export const runOfLaunch = (entries, launchId) => (isLaunchId(launchId) ? latest
 export const SUBSCRIPTION = /^[a-z][a-z0-9_-]{0,31}$/;
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@\/+-]{0,127}$/; // a model id or effort word as a harness takes it
 const PROJECT = /^[^\\/\x00-\x1f\x7f]{1,128}$/;         // a repository's folder name: one path segment, printable
+const ADVICE_ID = /^[a-f0-9]{8}$/, BRIEF_SHA = /^[a-f0-9]{12}$/, QUESTION_SET = /^[a-z]\d{1,8}$/;
+const USAGE = ["given", "live", "metered", "unknown"];
 export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
 export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
 const shaped = (v, re) => (typeof v === "string" && re.test(v) ? v : null);
@@ -297,12 +300,19 @@ export function firstReportSeconds(e) {
 export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, at = Date.now() }, config = null) {
   if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
   const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = shaped(model, WORD), e = shaped(effort, WORD);
+  const { provider, decision_model } = decisionOf(a ?? {});
+  const headroom = Array.isArray(a?.subscriptions?.ranked) ? a.subscriptions.ranked.flatMap((r) => {
+    const name = shaped(r?.subscription, SUBSCRIPTION);
+    return name ? [[name, { usable: Number.isFinite(r.usable) ? r.usable : null, usage: USAGE.includes(r.usage) ? r.usage : null }]] : [];
+  }) : [];
   return {
-    ts: new Date().toISOString(), run_id: randomUUID(), launch_id, project: shaped(project, PROJECT), id: a?.id ?? null, asked_at: a?.ts ?? null, mode: a?.mode ?? null, question_set: a?.question_set ?? null,
-    ...(a ? decisionOf(a) : { provider: null, decision_model: null }),
-    brief_sha: a?.brief_sha ?? null, brief_chars: a?.brief_chars ?? null,
-    advised: a ? advisedFrom(a) : null,
-    headroom: Object.fromEntries((a?.subscriptions?.ranked ?? []).map((r) => [r.subscription, { usable: r.usable, usage: r.usage }])),
+    ts: new Date().toISOString(), run_id: randomUUID(), launch_id, project: shaped(project, PROJECT),
+    id: shaped(a?.id, ADVICE_ID), asked_at: isoTime(typeof a?.ts === "string" ? a.ts : null),
+    mode: a?.mode === "dispatch" ? a.mode : null, question_set: shaped(a?.question_set, QUESTION_SET),
+    provider: isProvider(provider) ? provider : null, decision_model: shaped(decision_model, WORD),
+    brief_sha: shaped(a?.brief_sha, BRIEF_SHA), brief_chars: Number.isSafeInteger(a?.brief_chars) && a.brief_chars >= 0 ? a.brief_chars : null,
+    advised: a ? advisedFrom({ ...a, work_type: typeof a.work_type === "string" && Object.hasOwn(questions.work_type.criteria, a.work_type) ? a.work_type : null }) : null,
+    headroom: Object.fromEntries(headroom),
     // An adopted pane's agent kept its own model and effort, which launch cannot know: both null then.
     chose: { subscription: sub, model: m, ...(m || e ? resolveEffort({ subscription: sub, model: m, effort: e }, config) : { effort: null, effort_from: null }), level: null },
     outcome: null,
@@ -310,8 +320,14 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
   };
 }
 
-// The line the finishing command writes: the run as it stands, with what routr saw. `prior` is the run (runOfLaunch).
-export const closeEntry = (prior, observed) => ({ ...prior, ts: new Date().toISOString(), observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) });
+// A finishing command writes only its own observation. Copying the lead's judgement could supersede a newer verdict
+// written since the close read the ledger, or repeat a report excerpt in a row routr wrote itself.
+export function closeEntry(prior, observed) {
+  const entry = { ...prior, ts: new Date().toISOString(), chose: { ...prior.chose, level: null }, outcome: null,
+    observed: observedOf({ ...(isObject(prior.observed) ? prior.observed : {}), ...observed }) };
+  delete entry.subagents;
+  return entry;
+}
 
 // The line `routr record` writes for a run its launch started: the lead's judgement, on the row that is there. What
 // routr counted stands in for what the lead does not give: attempts are the rounds routr saw, and seconds run from the

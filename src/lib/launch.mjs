@@ -13,10 +13,9 @@ import { doNext, launchNext, runNext } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
 import { BRANCH, runHerdr } from "./herdr.mjs";
 import { answer } from "./output.mjs";
-import { recordLaunch } from "./launch-history.mjs";
+import { openRun } from "./observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName } from "./ledger.mjs";
-import { fallbackAdvice } from "./output.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
@@ -46,7 +45,7 @@ export function composePrompt(task, guide = WORKER_GUIDE(), rules = null) {
 export function parseLaunchArgs(args, account = () => null) {
   const lead = takeLeadSession(args); args = lead.args;
   const o = { timeout: "120s", dryRun: false, ...(lead.lead ? { "lead-session": lead.lead } : {}), ...(lead.warnings.length ? { leadWarnings: lead.warnings } : {}) };
-  const values = ["subscription", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice"];
+  const values = ["subscription", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger"];
   // PowerShell's IsSingleQuote/IsDoubleQuote (CharTraits.cs): ASCII quotes and U+2018–U+201E, but not U+201F.
   // Herdr encodes the command for the pane's shell; refuse these on all paths so the same launch stays portable.
   const choices = ["model", "effort", "subagent-model", "subagent-effort"];
@@ -101,10 +100,11 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     out.next = launchNext(out.next, { record: recordOptions, cleanup: outcome.cleanup, adopted: outcome.adopted, launchId,
       attempted: outcome.attempted, planned, submitted: outcome.submitted, failed: out.state === "failed" });
   };
-  let assigned = null;
-  const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned });
+  let assigned = null, ledger = null;
+  const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned, ledger });
   try {
     const o = parseLaunchArgs(args, (name) => accountOf(name, configOf(settings())));
+    ledger = o.ledger ? resolve(o.ledger) : null;
     out.warnings.push(...(o.leadWarnings ?? []));
     subscription = o.subscription;
     Object.assign(out, { kind: o.kind ?? null, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
@@ -188,7 +188,8 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       // name back.
       let claimed = null, terminal = null;
       try {
-        outcome = await launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
+        const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger : arg)) : args;
+        outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
           claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
           paned: async (pane, adopted) => {
             terminal = await paneTerminal(pane, { run, ran: out.ran });
@@ -219,27 +220,28 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
   return done();
 }
 
-// One identity per launch (launch-identity.mjs), made here, whether or not anything is exported: its history record, its
+// One identity per launch (launch-identity.mjs), made here, whether or not anything is exported: its ledger row, its
 // answer's `launch_id`, its record template's `--launch`, and its trace's `routr.launch.id` when launch starts its own
 // trace (a `--pane` recovery rerun links to the launch it finishes, with its own id). From the CLI the trace is opened
-// before launch runs (routr.mjs): launch takes that trace's id (openLaunchId), so its answer, history, worker record,
+// before launch runs (routr.mjs): launch takes that trace's id (openLaunchId), so its answer, ledger row, worker record,
 // span and launch index all carry one id.
 export function launch(args, opts = {}) {
   const lead = takeLeadSession(args); args = [...lead.args, ...(lead.lead ? ["--lead-session", lead.lead] : [])];
   const settings = oneReading(opts.settings), made = openLaunchId() ?? newLaunchId();
-  return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
-    // Whether it counts toward the user's launch share, and so gets its launch_id and history record (launch-identity.mjs).
+  return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned, ledger } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
+    // Whether it counts toward the user's launch share, and so gets its launch_id and row (launch-identity.mjs).
     const took = countsTowardShare({ state: r.state, backend });
-    try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}
-    // Its history record: the decision as checked fields, never the task. An adopted pane's agent kept its own model and
+    // Its ledger row: the decision as checked fields, never the task. An adopted pane's agent kept its own model and
     // effort, which launch cannot know. The project is the repository the worker's folder is in (its worktree's).
+    // Link the row before trace lookups can wait for the session to become visible.
     r.launch_id = null;
+    r.run_id = null;
     if (took) {
       r.launch_id = made;
-      recordLaunch(r.launch_id, { subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
-        id: advised?.id, advised: advised && { level: advised.level, sure: advised.sure, between: advised.between, work_type: advised.work_type, high_risk: advised.high_risk, fallback: fallbackAdvice(advised),
-          facts: Object.fromEntries(Object.entries(advised.facts ?? {}).map(([k, f]) => [k, f?.p])) },
-        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name }, { home: opts.home });
+      const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
+        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name }, { ledger, dir: r.worker?.run });
+      r.run_id = row?.run_id ?? null;
     }
+    try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}
     finish(r.launch_id); return r; });
 }

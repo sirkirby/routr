@@ -47,6 +47,18 @@ test("a run is its lines joined: a finish after a judgement keeps the judgement,
   expect(firstReportSeconds(closed)).toBe(14 * 60);
 });
 
+test("a close based on an older judgement keeps the latest verdict and never repeats the lead's text", () => {
+  const start = launched();
+  const old = judgeEntry(start, { verdict: "partial", check: "fail", level: "basic", note: "private lead note", subagents: ["private subtask → strong → m"] });
+  const closed = closeEntry(old, { end: "stopped", ended_at: T0 + 1000 });
+  const revised = judgeEntry(old, { verdict: "done", check: "pass", level: "strong", note: "verified" });
+  expect(closed).toMatchObject({ outcome: null, chose: { level: null } });
+  expect(closed).not.toHaveProperty("subagents");
+  expect(JSON.stringify(closed)).not.toContain("private");
+  const [run] = latestRuns([start, old, revised, closed]);
+  expect(run).toMatchObject({ outcome: { verdict: "done", check: "pass", note: "verified" }, chose: { level: "strong" }, observed: { end: "stopped" } });
+});
+
 test("the judgement takes routr's count where the lead gives none, and the lead's where it does", () => {
   const closed = closeEntry(launched(), { sends: ["2026-12-04T10:20:00Z", "2026-12-04T10:25:00Z"], turns: [] });
   const j = judgeEntry(closed, { verdict: "partial", check: "fail", causes: ["execution"], cause_details: ["copied-existing-code"] });

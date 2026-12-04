@@ -194,6 +194,11 @@ export const headless = {
   // A run folder a holder has claimed a generation in: what decides where a worker whose record cannot be read runs.
   owns: (dir) => generations(dir).length > 0,
   follows: () => null,
+  // Only the holder knows when its turns ended. A missing time contributes no turn observation.
+  observedTurns(dir) {
+    const turns = stateAt(dir).value?.turns;
+    return Array.isArray(turns) ? turns.flatMap((t) => (typeof t?.ended_at === "string" ? [{ at: t.ended_at, by: "holder" }] : [])) : undefined;
+  },
 
   // What one worker looks like to a lead: its state from the holder, checked against whether the holder still answers.
   // `lost`: the holder said a turn was running and no longer answers. `harness_group`: a process group it recorded that

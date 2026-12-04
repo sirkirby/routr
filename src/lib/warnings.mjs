@@ -18,6 +18,7 @@ export const WARNING_CODES = Object.freeze({
   process_unseen: "Saved process id cannot prove the harness state", cleanup_unseen: "Cleanup sees git state only", launch_history_unreadable: "Launch history could not be read", launch_not_found: "Launch is not in the launch history", headroom_unused: "Given headroom was not used", cleanup_terminals_only: "Cleanup sees git state and core terminals",
   other_worktrees: "Repository has other worktrees", branch_unmerged: "Unmerged branch was kept", detached_unseen: "Detached commands cannot be seen",
   cursor_helper_left: "Cursor owns its worker server", work_kept: "Worker changes remain in the working folder",
+  run_unjudged: "This run has no verdict yet",
   rename_failed: "Adopted agent could not be renamed", cursor_config_left: "Unused Cursor config could not be removed",
   pane_left: "Launch pane was left alive", cursor_config_retained: "Possible worker still needs Cursor config", prompt_uncertain: "Prompt may have been submitted",
 });

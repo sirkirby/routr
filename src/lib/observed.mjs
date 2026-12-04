@@ -5,7 +5,7 @@
 // worker, or first found it lost: `end` says which). One line per note, appended:
 // a note never rewrites an earlier one, and two commands noting at once both land. Best effort throughout: noting never
 // changes what the command it rides on answers, and a file that cannot be read is no observation, never an empty one.
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { appendRow, closeEntry, launchEntry, LEDGER_PATH, read, runOfLaunch } from "./ledger.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
@@ -61,7 +61,7 @@ export function openRun(advice, fields, { ledger = null, dir = null, config = nu
   try {
     const entry = launchEntry(advice, fields, config);
     if (!appendRow(entry, ledger ?? LEDGER_PATH())) return null;
-    if (dir) try { writeJsonAtomic(join(dir, ROW_FILE), { launch_id: entry.launch_id, run_id: entry.run_id, ...(ledger ? { ledger } : {}) }, { mode: 0o600 }); } catch {}
+    if (dir) try { writeJsonAtomic(join(dir, ROW_FILE), { launch_id: entry.launch_id, run_id: entry.run_id, ...(ledger ? { ledger } : {}) }, { mkdir: false, mode: 0o600 }); } catch {}
     return entry;
   } catch { return null; }
 }
@@ -84,9 +84,15 @@ export function runIn(dir) {
 export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
   try {
     const found = runIn(dir);
-    if (!found) return null;
+    if (!found || found.run.observed?.ended_at) return null;
     const seen = observedIn(dir), entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns } : turns ? { turns } : {}),
       end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
+}
+
+// Once the caller has checked that a run folder may go, its observations go into the row before the files are lost.
+export function removeRunFolder(dir, { turns } = {}) {
+  closeRun(dir, { end: "cleaned_up", turns });
+  rmSync(dir, { recursive: true, force: true });
 }
