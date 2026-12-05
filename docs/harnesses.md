@@ -730,6 +730,7 @@ stream gave and against the sum of its session file. Method and numbers are rout
 | While the worker's harness still runs | answers with an empty `modelUsage` | refused: "already has an active writer" |
 | A session it does not know | answers in words, not a result | the resume is refused |
 | `/cost` in place of `/usage` | the same `modelUsage` | |
+| The person's own MCP servers and hooks | off by the read's own flags | a plain resume started 15 MCP servers (4 of them failed) for the length of the read; with `--disable apps --disable plugins --disable hooks` and each configured server's `enabled=false`, none started and the count was the same. No hook notification was seen either way; whether a session-start hook runs on a resume was not measured |
 
 What the vendors document (read 2026-12-04):
 

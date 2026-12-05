@@ -979,7 +979,8 @@ Inputs:
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
     not see ran in its place and took a turn, which is not counted), `no_answer` (the harness did not answer in
-    time, could not be started, ended before it had answered, or routr could not make the folder it runs in),
+    time, could not be started, ended before it had answered, or routr could not make the folder it runs in or use the
+    worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes), `no_count` (it answered for the session with no count: Claude Code has none while that session's
     harness still runs; Codex sent none before its two replies were in), `invalid` (what it gave is not a count the
@@ -987,7 +988,8 @@ Inputs:
     than a row holds).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
-  app-server asked to resume the thread, with no turn. Neither writes to the session, and neither calls a model
+  app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
+  to resume the thread, with no turn. Neither writes to the session, and neither calls a model
   unless something of your own stands in for `/usage` that the check by name cannot see. The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
   command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex; a sign-in check with no

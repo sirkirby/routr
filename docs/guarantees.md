@@ -82,8 +82,8 @@ a failure.
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
   when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code or Codex worker
-  that ran in a tab or headless goes, cleanup asks that harness what the worker's session used: "What a run used",
-  below.
+  that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
+  row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -167,7 +167,9 @@ that it asked, or why there is no count.
   folder routr makes under the system temp folder and removes after when it is empty and still the one it made, as
   its usage reading does. For Codex, a new
   `codex app-server` asked to resume the worker's thread with no turns in its reply; routr reads the one count it
-  sends and stops it. Neither writes to the worker's session, and neither calls a model, unless something of your
+  sends and stops it. A resume would start every MCP server that thread uses, so for this run routr turns off
+  Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
+  (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. Neither writes to the worker's session, and neither calls a model, unless something of your
   own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
   turn counted is not kept).
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder

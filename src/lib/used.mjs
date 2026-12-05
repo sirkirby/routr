@@ -7,8 +7,8 @@
 //     --no-session-persistence`). The result's `modelUsage` is the session's total by model, subagents and the
 //     harness's internal calls included (its docs: a resume restores it, since 2.1.277). 0.8 s, no model call, the
 //     session's file unchanged. While the session's harness still runs it holds no count.
-//   - Codex: a new app-server, `thread/resume` with `excludeTurns`: it sends the thread's last
-//     `thread/tokenUsage/updated` again. About 1 s, no turn, the rollout unchanged. A subagent is a thread of its own
+//   - Codex: a new app-server with the person's apps, plugins, hooks and MCP servers off, `thread/resume` with
+//     `excludeTurns`: it sends the thread's last `thread/tokenUsage/updated` again. About 1 s, no turn, the rollout unchanged. A subagent is a thread of its own
 //     and is not in its parent's total. A thread another process still writes is refused.
 // Both equalled the stream and the file to the token for finished headless turns; a stopped turn was only in the read
 // and the file; and for a Claude Code session in a tab the read was above the file, which has no row for the
@@ -17,7 +17,10 @@
 // not read is never zero.
 import { accountAt, HARNESSES, notReady, workerAccount } from "./harnesses.mjs";
 import { modelName, usedOf } from "./ledger.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { run } from "./processes.mjs";
+import { home } from "./state-files.mjs";
 import { sessionId } from "./trace-context.mjs";
 import { askClaude } from "./usage.mjs";
 import { savedConfigLocations } from "./worker-env.mjs";
@@ -75,7 +78,18 @@ export function codexCount(t) {
 }
 // The wait for the whole exchange. The count came between the two replies in every read measured.
 const CODEX_TIMEOUT_MS = 8000;
-async function codexUsed(w, session, { exec = run, place }) {
+// Codex's own switches that keep the person's things out of routr's read, as Claude Code's `quiet` does. A resume
+// starts every MCP server the thread would use (measured 2026-12-04, codex-cli 0.174.0: 15 on one machine, for the
+// second the read took): its apps, plugins and hooks features are turned off for this run, and each server the
+// person's config names in a table of its own (`[mcp_servers.<name>]`) is disabled for it. With those, none started
+// and the count was the same. One named any other way (a quoted name, an inline table) is not seen here and starts.
+const SERVER_TABLE = /^[ \t]*\[mcp_servers\.([A-Za-z0-9_-]+)[.\]]/gm;
+export function codexQuiet(home) {
+  let text = ""; try { text = readFileSync(join(home, "config.toml"), "utf8"); } catch {}
+  const names = [...new Set([...text.matchAll(SERVER_TABLE)].map((m) => m[1]))];
+  return ["--disable", "apps", "--disable", "plugins", "--disable", "hooks", ...names.flatMap((n) => ["-c", `mcp_servers.${n}.enabled=false`])];
+}
+async function codexUsed(w, session, { exec = run, place, env = process.env }) {
   const msgs = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { jsonrpc: "2.0", method: "initialized", params: {} },
@@ -101,7 +115,9 @@ async function codexUsed(w, session, { exec = run, place }) {
     return over();
   };
   let out = null;
-  try { out = await exec("codex", ["app-server", "-c", "check_for_update_on_startup=false"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: CODEX_TIMEOUT_MS, until: read, ...(place ? { account: place.env } : {}) }); } catch {}
+  // Where that Codex keeps its config: the worker's own folder, else this command's.
+  const codexHome = place?.dir ?? (env.CODEX_HOME || join(home(), ".codex"));
+  try { out = await exec("codex", ["app-server", "-c", "check_for_update_on_startup=false", ...codexQuiet(codexHome)], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: CODEX_TIMEOUT_MS, until: read, ...(place ? { account: place.env } : {}) }); } catch {}
   if (typeof out === "string") read(out);
   if (resumed === false || readBack === false) return missing("refused");
   if (!(resumed === true && readBack === true)) return missing("no_answer");
@@ -127,7 +143,7 @@ export async function usedBy(w, session, { exec, tmp, ready = notReady, env = pr
     if (!id) return missing("no_session");
     const place = placeOf(w);
     if (await ready(place ?? w.kind)) return missing("signed_out");
-    const got = await reader(w, id, { exec, tmp, place });
+    const got = await reader(w, id, { exec, tmp, place, env });
     // What the row would keep is what is called a count: an answer its own rule turns down is `invalid`, not a count
     // that then goes missing from the row.
     return got.missing ? got : usedOf(got) ?? missing("invalid");

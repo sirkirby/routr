@@ -2,12 +2,13 @@
 // stands in for the processes module's run and answers what each harness was measured to answer (p72, 2026-12-04).
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../src/lib/ledger.mjs";
 import { closeRun, openRun } from "../src/lib/observed.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
-import { usedBy } from "../src/lib/used.mjs";
+import { claudeProjectFolders } from "../src/lib/usage.mjs";
+import { codexQuiet, usedBy } from "../src/lib/used.mjs";
 import { cfg, scratch } from "./helpers.mjs";
 
 const SESSION = "e2c9a304-de4c-4384-983c-bde9067a68e2", THREAD = "01a24401-eea9-7772-8533-abdadf81b6b1";
@@ -34,6 +35,18 @@ test("Claude Code is asked its own /usage on the session resumed as an unsaved f
   // Its own folder under the temp folder, there while Claude ran and gone after.
   expect(opts.cwd.startsWith(tmp)).toBe(true);
   expect(cwdThere).toBe(true);
+  expect(readdirSync(tmp)).toEqual([]);
+});
+
+test("what Claude Code leaves for the private folder is removed from the config folder it ran with, not from the default one", async () => {
+  const config = scratch("used-claude-env"), tmp = scratch("used-claude-env-tmp"), before = process.env.CLAUDE_CONFIG_DIR, left = [];
+  process.env.CLAUDE_CONFIG_DIR = config;
+  // As Claude Code does: an empty `memory` folder under its projects folder, named after the folder it ran in.
+  const exec = async (cmd, args, opts) => { for (const f of claudeProjectFolders(opts.cwd, join(config, "projects"))) { mkdirSync(join(f, "memory"), { recursive: true }); left.push(f); } return result({ modelUsage }); };
+  try { expect((await usedBy(claude, { session: SESSION }, { ...on, tmp, exec })).covers).toBe("session"); }
+  finally { if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before; }
+  expect(left.length).toBeGreaterThan(0);
+  expect(left.filter((f) => existsSync(f))).toEqual([]);
   expect(readdirSync(tmp)).toEqual([]);
 });
 
@@ -77,6 +90,8 @@ test("Codex's app-server is asked to resume the thread with no turns in its repl
   const { used, calls } = await askCodex(out);
   expect(used).toEqual({ covers: "thread", counts: [{ model: null, input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] });
   expect([calls[0].cmd, calls[0].args[0]]).toEqual(["codex", "app-server"]);
+  // The person's apps, plugins and hooks are off for the read, as Claude Code's hooks and MCP servers are.
+  expect(calls[0].args.join(" ")).toContain("--disable apps --disable plugins --disable hooks");
   const sent = calls[0].opts.input.trim().split("\n").map((l) => JSON.parse(l));
   expect(sent.map((m) => m.method)).toEqual(["initialize", "initialized", "thread/resume", "thread/read"]);
   expect(sent[2].params).toEqual({ threadId: THREAD, excludeTurns: true });
@@ -128,6 +143,21 @@ test("a total that is not whole numbers that add up is no count: a part above it
   expect(await claudeBad({ thinkingTokens: "some" })).toEqual({ missing: "invalid" });
   expect(await claudeBad({ thinkingTokens: 3 })).toEqual({ missing: "invalid" });                    // above the output it is part of
   expect(await claudeBad({ thinkingTokens: 2 })).toEqual({ covers: "session", counts: [{ model: "m", input: 1, cache_read: 0, cache_write: 0, output: 2, reasoning: 2 }] });
+});
+
+test("Codex's read turns off each MCP server the person's config names in a table of its own, in the folder the worker's Codex used", async () => {
+  const folder = join(scratch("used-quiet"), "codex-home");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "config.toml"), 'model = "x"\n[mcp_servers.docs]\ncommand = "a"\n  [mcp_servers.my_tool-2.env]\nK = "v"\n[mcp_servers.docs.env]\n[mcp_servers."quoted name"]\n[other.mcp_servers.no]\n');
+  expect(codexQuiet(folder)).toEqual(["--disable", "apps", "--disable", "plugins", "--disable", "hooks", "-c", "mcp_servers.docs.enabled=false", "-c", "mcp_servers.my_tool-2.enabled=false"]);
+  expect(codexQuiet(join(folder, "none"))).toEqual(["--disable", "apps", "--disable", "plugins", "--disable", "hooks"]); // no config to read: the features still go off
+  const r = codexRun(reply(2) + count(THREAD) + reply(3));
+  await usedBy({ kind: "codex", name: "w4", config: { CODEX_HOME: folder } }, { session: THREAD }, { ...on, exec: r.exec });
+  expect(r.calls[0].args.slice(-4)).toEqual(["-c", "mcp_servers.docs.enabled=false", "-c", "mcp_servers.my_tool-2.enabled=false"]);
+  // With no folder of the worker's own, it is the one this command's environment names.
+  const mine = codexRun(reply(2) + count(THREAD) + reply(3));
+  await usedBy(codex, { session: THREAD }, { env: { CODEX_HOME: folder }, ready: signedIn, exec: mine.exec });
+  expect(mine.calls[0].args).toContain("mcp_servers.docs.enabled=false");
 });
 
 test("the harness is asked where the worker's own ran: its extra account, or the folder its launch saved, for the sign-in check and the read alike", async () => {
