@@ -12,8 +12,8 @@ import { join } from "node:path";
 import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
 import { start } from "../src/lib/processes.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
-import { modelName, usedOf } from "../src/lib/ledger.mjs";
-import { usedBy } from "../src/lib/used.mjs";
+import { usedOf } from "../src/lib/ledger.mjs";
+import { claudeCounts, codexCount, usedBy } from "../src/lib/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
 const TURN_MS = 120000;
@@ -30,7 +30,7 @@ const TURNS = {
     const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "result") { usage = e.modelUsage ?? null; resolve(); } }));
     c.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: TASK } }) + "\n");
     const how = await within(done); c.stdin.end(); if (how === "timeout") c.kill(); await ended(c);
-    const counts = usage && Object.entries(usage).map(([model, v]) => ({ model, input: v.inputTokens + v.cacheReadInputTokens + v.cacheCreationInputTokens, cache_read: v.cacheReadInputTokens, cache_write: v.cacheCreationInputTokens, output: v.outputTokens }));
+    const counts = usage && claudeCounts(usage);
     return { session, counts };
   },
   async codex(cwd) {
@@ -45,13 +45,14 @@ const TURNS = {
     }));
     send({ id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } });
     const how = await within(done); c.stdin.end(); if (how === "timeout") c.kill(); await ended(c);
-    const counts = total && [{ input: total.inputTokens, cache_read: total.cachedInputTokens, cache_write: total.cacheWriteInputTokens, output: total.outputTokens }];
+    const one = total && codexCount(total), counts = one && [one];
     return { session, counts };
   },
 };
 
-// By kind, for each model the stream named (Codex names none): what the two do not both have counts as different.
-const same = (stream, read) => stream.length === read.length && stream.every((s) => { const r = read.find((x) => (x.model ?? null) === modelName(s.model)); return r && ["input", "cache_read", "cache_write", "output"].every((k) => (s[k] ?? null) === (r[k] ?? null)); });
+// The stream's total, read by the same rules as the read's answer and kept as a row would keep it, must be the read's
+// answer exactly: every count, every kind, every model's name.
+const kept = (covers, counts) => JSON.stringify((usedOf({ covers, counts })?.counts ?? []).map((c) => JSON.stringify(c)).sort());
 let failed = false;
 for (const kind of KINDS.filter((k) => HARNESSES[k].session?.used)) {
   const label = HARNESSES[kind].label, why = await notReady(kind);
@@ -61,11 +62,10 @@ for (const kind of KINDS.filter((k) => HARNESSES[k].session?.used)) {
     const turn = await TURNS[HARNESSES[kind].session.used](cwd);
     if (!turn.session || !turn.counts) { failed = true; console.log(`${label}: FAILED (its stream gave no ${turn.session ? "total" : "session"} for the turn)`); continue; }
     const used = await usedBy({ kind, name: "smoke" }, { session: turn.session }, { env: {} });
-    const ok = !used.missing && same(turn.counts, used.counts);
+    const ok = !used.missing && kept(used.covers, turn.counts) === kept(used.covers, used.counts);
     failed ||= !ok;
     console.log(`${label}: ${ok ? "ok" : "FAILED"}: the read ${used.missing ? `has no count (${used.missing})` : ok ? "equals the stream" : "differs from the stream"}; covers ${used.covers ?? "nothing"}`);
-    // Printed as a row would keep them: numbers, and a model's name only when it is a plain word.
-    if (!ok && !used.missing) console.log(`  stream ${JSON.stringify(usedOf({ covers: used.covers, counts: turn.counts })?.counts ?? "not a count a row would keep")}\n  read   ${JSON.stringify(used.counts)}`);
+    if (!ok && !used.missing) console.log(`  stream ${kept(used.covers, turn.counts)}\n  read   ${kept(used.covers, used.counts)}`);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 process.exit(failed ? 1 : 0);

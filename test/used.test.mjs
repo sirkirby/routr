@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../src/lib/ledger.mjs";
-import { paneSession } from "../src/lib/backend-pane-worker.mjs";
 import { closeRun, openRun } from "../src/lib/observed.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { usedBy } from "../src/lib/used.mjs";
@@ -76,7 +75,7 @@ test("Codex's app-server is asked to resume the thread with no turns in its repl
   // As measured: the resume's reply, the count, then the reply to the read that follows it. Another thread's count is not this one's.
   const out = line({ id: 1, result: {} }) + line({ method: "thread/status/changed", params: {} }) + count("01a24402-72be-7003-a2a7-1f442d57e5b2", { ...total, inputTokens: 1 }) + reply(2) + count(THREAD) + reply(3) + line({ method: "account/updated" });
   const { used, calls } = await askCodex(out);
-  expect(used).toEqual({ covers: "thread", counts: [{ input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] });
+  expect(used).toEqual({ covers: "thread", counts: [{ model: null, input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] });
   expect([calls[0].cmd, calls[0].args[0]]).toEqual(["codex", "app-server"]);
   const sent = calls[0].opts.input.trim().split("\n").map((l) => JSON.parse(l));
   expect(sent.map((m) => m.method)).toEqual(["initialize", "initialized", "thread/resume", "thread/read"]);
@@ -91,14 +90,15 @@ test("Codex's app-server is asked to resume the thread with no turns in its repl
 });
 
 test("Codex's answer is the same however its output is cut, and a count is kept only with both replies in for this thread", async () => {
-  const whole = reply(2) + count(THREAD) + reply(3), want = { covers: "thread", counts: [{ input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] };
+  const whole = reply(2) + count(THREAD) + reply(3), want = { covers: "thread", counts: [{ model: null, input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] };
   // Fed in pieces of every size, as a pipe may deliver it: `until` sees the output grow, and the answer does not change.
   for (const size of [1, 7, 64, whole.length]) {
     const fed = async (opts) => { for (let n = size; n < whole.length; n += size) opts.until(whole.slice(0, n)); opts.until(whole); return whole; };
     expect((await askCodex(fed)).used).toEqual(want);
   }
-  // The replies in the other order still need both; a count with only one of them is no answer.
-  expect((await askCodex(reply(3) + reply(2) + count(THREAD))).used).toEqual(want);
+  // The count is the one sent before both replies are in: one after them is not this exchange's, in one piece or many.
+  expect((await askCodex(reply(3) + reply(2) + count(THREAD))).used).toEqual({ missing: "no_count" });
+  expect((await askCodex(reply(2) + count(THREAD) + line({ id: 3, error: { code: -32600, message: "thread not loaded" } }))).used).toEqual({ missing: "refused" }); // the read after it failed
   expect((await askCodex(reply(2) + count(THREAD))).used).toEqual({ missing: "no_answer" });          // it ended before the read was answered
   expect((await askCodex(reply(2) + count(THREAD) + reply(3).trimEnd())).used).toEqual({ missing: "no_answer" }); // a last line never finished
   expect((await askCodex(line({ id: 1, result: {} }))).used).toEqual({ missing: "no_answer" });
@@ -117,7 +117,13 @@ test("a total that is not whole numbers that add up is no count: a part above it
   expect(await bad({ ...total, totalTokens: total.totalTokens + 1 })).toEqual({ missing: "invalid" });
   expect(await bad({ ...total, reasoningOutputTokens: total.outputTokens + 1 })).toEqual({ missing: "invalid" });
   // A kind Codex leaves out is absent, not wrong.
-  expect(await bad({ inputTokens: 10, cachedInputTokens: 4, outputTokens: 2 })).toEqual({ covers: "thread", counts: [{ input: 10, cache_read: 4, output: 2 }] });
+  expect(await bad({ inputTokens: 10, cachedInputTokens: 4, outputTokens: 2 })).toEqual({ covers: "thread", counts: [{ model: null, input: 10, cache_read: 4, output: 2 }] });
+  expect(await bad({ inputTokens: 10, cachedInputTokens: 4, outputTokens: 2, reasoningOutputTokens: null })).toEqual({ covers: "thread", counts: [{ model: null, input: 10, cache_read: 4, output: 2 }] });
+  // What a row would not keep is never called a count: a sum past a whole number a program holds exactly, or more models than a row keeps.
+  const big = Number.MAX_SAFE_INTEGER - 1;
+  const claudeSays = (modelUsage) => usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-row"), exec: answering(result({ modelUsage })) });
+  expect(await claudeSays({ m: { inputTokens: big, outputTokens: 1, cacheReadInputTokens: big, cacheCreationInputTokens: 0 } })).toEqual({ missing: "invalid" });
+  expect(await claudeSays(Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`m${i}`, { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 }])))).toEqual({ missing: "invalid" });
   const claudeBad = (v) => usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-bad"), exec: answering(result({ modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, ...v } } })) });
   expect(await claudeBad({ thinkingTokens: "some" })).toEqual({ missing: "invalid" });
   expect(await claudeBad({ thinkingTokens: 3 })).toEqual({ missing: "invalid" });                    // above the output it is part of
@@ -187,8 +193,8 @@ test("a row keeps a count only as whole numbers by kind with a plain model word,
   // A part is within its whole, and a model's name holds no path, in a row as in a read.
   expect(usedOf({ covers: "thread", counts: [{ input: 5, cache_read: 4, cache_write: 2, output: 1 }] })).toBe(null);
   expect(usedOf({ covers: "thread", counts: [{ input: 5, output: 1, reasoning: 2 }] })).toBe(null);
-  expect(usedOf({ covers: "session", counts: [{ model: "private/project", input: 5, output: 1 }] }).counts[0].model).toBe(null);
+  for (const name of ["private/project", "C:private.txt", "a..b", "us.model-v1:0", "with space"]) expect(usedOf({ covers: "session", counts: [{ model: name, input: 5, output: 1 }] }).counts[0].model).toBe(null);
+  expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");
   expect(modelName("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
-  expect(paneSession({ session: SESSION })).toEqual({ session: SESSION });
-  expect(paneSession({ session: "not an id" })).toBe(null);
+
 });

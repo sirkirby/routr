@@ -348,9 +348,10 @@ export const USED_MISSING = Object.freeze(["no_reader", "no_session", "signed_ou
 export const USED_KINDS = Object.freeze(["input", "cache_read", "cache_write", "output", "reasoning"]);
 const USED_MAX = 64; // counts a row keeps: one a model
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
-// A model's name as a count keeps it: a plain word with no path in it, or null. The one rule for the read, the row
-// and anything that prints a count.
-export const modelName = (v) => { const w = word(v); return w && !w.includes("/") ? w : null; };
+// A model's name as a count keeps it: letters, digits, dots, hyphens, underscores and `@`, nothing a path or a drive
+// could be written with, or null. The one rule for the read, the row and anything that prints a count.
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
+export const modelName = (v) => (typeof v === "string" && MODEL_NAME.test(v) && !v.includes("..") ? v : null);
 export function usedOf(u) {
   if (!isObject(u)) return null;
   if (USED_MISSING.includes(u.missing)) return { missing: u.missing };

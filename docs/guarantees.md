@@ -82,7 +82,8 @@ a failure.
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
   when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code or Codex worker
-  goes, cleanup asks that harness what the worker's session used: "What a run used", below.
+  that ran in a tab or headless goes, cleanup asks that harness what the worker's session used: "What a run used",
+  below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -155,22 +156,25 @@ How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
 ## What a run used
 
-When `routr cleanup --worker` finishes a worker of Claude Code or Codex whose run has a row, it asks that harness
-what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
+When `routr cleanup --worker` finishes a Claude Code or Codex worker that ran in a tab or headless, and its run has a
+row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
 kind; `docs/contracts.md` has the fields). Besides the sign-in check, which may run the harness's status command
-when no recent answer is kept, this is the one thing cleanup starts a harness for. Its answer shows it as a `used`
-step.
+when no recent answer is kept, this is the one thing cleanup starts a harness for. A `used` step in its answer says
+that it asked, or why there is no count.
 
 - **What runs.** For Claude Code, its own `/usage` on the worker's session, resumed as a fork that is not saved
   (`--resume <session> --fork-session --no-session-persistence`), with your hooks and MCP servers off, in a private
-  folder routr makes under the system temp folder and removes after, as its usage reading does. For Codex, a new
+  folder routr makes under the system temp folder and removes after when it is empty and still the one it made, as
+  its usage reading does. For Codex, a new
   `codex app-server` asked to resume the worker's thread with no turns in its reply; routr reads the one count it
   sends and stops it. Neither writes to the worker's session, and neither calls a model, unless something of your
   own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
   turn counted is not kept).
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
   its launch saved for a terminal worker, else in the environment cleanup itself runs in.
-- **When.** Only after the worker's own harness has ended, only when the harness's sign-in check says it is signed
+- **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
+  worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
+  count, or refused, where that was measured), only when the harness's sign-in check says it is signed
   in (an answer kept from the last 6 hours counts, so one read may follow a sign-out; neither read opens a
   sign-in), and only when the run's row is still open. A dry run or a refused cleanup asks nothing. routr cuts the
   read at 12 s for Claude Code and 8 s for Codex; a sign-in check with no recent answer can add its own wait. A
@@ -184,12 +188,11 @@ step.
   projects folder, as a timed-out usage reading can: routr removes it only after Claude Code has exited normally.
 - **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
   internal calls included. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
-  not counted. A pane worker has a count only when its record keeps a session id: a Claude Code worker launch
-  started there does, a Codex one and an agent launch adopted do not. Cursor, Antigravity and Kiro workers have
-  none: routr has no read for them. A person who clears or forks a worker's conversation in its tab or pane leaves
-  the session routr knows, and the count is of that session.
-- **The other ways a pane worker's record goes.** `cleanup --pane`, `--worktree` and `--path`, and a launch that
-  takes an ended worker's name, ask the same way before that worker's run folder goes, and show no step for it.
+  not counted. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
+  its harness is not asked, by `cleanup --worker` or by the other ways its record goes. Cursor, Antigravity and
+  Kiro workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
+  tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the
+  one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
 - **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, and the row
   has no `used` entry.
 

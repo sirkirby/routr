@@ -16,7 +16,7 @@
 // A count is whole numbers the harness gave, or it is absent with a fixed reason (the row's USED_MISSING, ledger.mjs):
 // not read is never zero.
 import { accountAt, HARNESSES, notReady, workerAccount } from "./harnesses.mjs";
-import { modelName } from "./ledger.mjs";
+import { modelName, usedOf } from "./ledger.mjs";
 import { run } from "./processes.mjs";
 import { sessionId } from "./trace-context.mjs";
 import { askClaude } from "./usage.mjs";
@@ -40,7 +40,7 @@ function placeOf(w) {
 
 // Claude Code's `modelUsage`: one count a model. Its input excludes what a cache served or stored, so the three are
 // added; its output already includes thinking (its docs: "don't add the two together").
-function claudeCounts(modelUsage) {
+export function claudeCounts(modelUsage) {
   const counts = [];
   for (const [model, v] of Object.entries(modelUsage)) {
     if (!isObject(v) || ![v.inputTokens, v.cacheReadInputTokens, v.cacheCreationInputTokens, v.outputTokens].every(whole)) return null;
@@ -65,7 +65,7 @@ async function claudeUsed(w, session, { exec, tmp, place }) {
 
 // Codex's total for a thread: its input includes what a cache served, its output what was spent reasoning, and its
 // own total is the two added (so it was in every rollout measured). One that does not add up is not a count.
-function codexCount(t) {
+export function codexCount(t) {
   if (!isObject(t) || ![t.inputTokens, t.cachedInputTokens, t.outputTokens].every(whole)) return null;
   if ([t.cacheWriteInputTokens, t.reasoningOutputTokens, t.totalTokens].some((v) => given(v) && !whole(v))) return null;
   if (t.cachedInputTokens + (t.cacheWriteInputTokens ?? 0) > t.inputTokens || (t.reasoningOutputTokens ?? 0) > t.outputTokens) return null;
@@ -84,24 +84,27 @@ async function codexUsed(w, session, { exec = run, place }) {
     // Answered after the resume's count has been sent: the end of what there is to wait for.
     { jsonrpc: "2.0", id: 3, method: "thread/read", params: { threadId: session } },
   ];
-  // Whole lines only, each read once, however the output is cut into pieces. A count is taken only with both replies
-  // in: the resume answered for this thread, and the read after it answered, in whichever order they came.
-  let seen = 0, total = null, resumed = null, ended = false;
+  // Whole lines only, each read once and in order, and none after the exchange is over, so the answer is the same
+  // however the output is cut into pieces. The count is the one sent for this thread before both replies are in: the
+  // resume answered for this thread, and the read after it answered for it too. One that came later is not waited for.
+  const forThread = (e) => isObject(e.result) && e.result.thread?.id === session;
+  let seen = 0, total = null, resumed = null, readBack = null;
+  const over = () => resumed === false || readBack === false || (resumed === true && readBack === true);
   const read = (out) => {
-    for (let n; (n = out.indexOf("\n", seen)) >= 0; seen = n + 1) {
+    for (let n; !over() && (n = out.indexOf("\n", seen)) >= 0; seen = n + 1) {
       let e; try { e = JSON.parse(out.slice(seen, n)); } catch { continue; }
       if (!isObject(e)) continue;
       if (e.method === "thread/tokenUsage/updated" && e.params?.threadId === session) total = e.params.tokenUsage?.total ?? null;
-      else if (e.id === 2 && !e.method) resumed = isObject(e.result) && e.result.thread?.id === session;
-      else if (e.id === 3 && !e.method) ended = true;
+      else if (e.id === 2 && !e.method) resumed = forThread(e);
+      else if (e.id === 3 && !e.method) readBack = forThread(e);
     }
-    return resumed === false || (resumed === true && ended);
+    return over();
   };
   let out = null;
   try { out = await exec("codex", ["app-server", "-c", "check_for_update_on_startup=false"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: CODEX_TIMEOUT_MS, until: read, ...(place ? { account: place.env } : {}) }); } catch {}
   if (typeof out === "string") read(out);
-  if (resumed === false) return missing("refused");
-  if (!(resumed === true && ended)) return missing("no_answer");
+  if (resumed === false || readBack === false) return missing("refused");
+  if (!(resumed === true && readBack === true)) return missing("no_answer");
   if (total == null) return missing("no_count");
   const count = codexCount(total);
   return count ? { covers: "thread", counts: [count] } : missing("invalid");
@@ -124,6 +127,9 @@ export async function usedBy(w, session, { exec, tmp, ready = notReady, env = pr
     if (!id) return missing("no_session");
     const place = placeOf(w);
     if (await ready(place ?? w.kind)) return missing("signed_out");
-    return await reader(w, id, { exec, tmp, place });
+    const got = await reader(w, id, { exec, tmp, place });
+    // What the row would keep is what is called a count: an answer its own rule turns down is `invalid`, not a count
+    // that then goes missing from the row.
+    return got.missing ? got : usedOf(got) ?? missing("invalid");
   } catch { return missing("no_answer"); }
 }

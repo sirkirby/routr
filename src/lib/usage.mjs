@@ -278,7 +278,7 @@ function removeProjectFolder(folder) {
 // `{ out }`, its JSON answer as text, or `{ code }`, why there is none (a usage failure code). `more`: arguments after
 // the usage ones (a session to resume, for what that session used: used.mjs). `account`, `exec`, `tmp`, `projects`: as
 // readClaude takes them.
-export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = account ? join(account.dir, "projects") : claudeProjectsDir() } = {}) {
+export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
   // The private folder, its identity, and the folders to clean, all fixed BEFORE Claude runs: nothing done after the
   // read is worked out from a path someone could have swapped for a link meanwhile. No private folder, no read:
   // Claude in the shared temp folder would leave a project folder routr could not call its own.
@@ -311,7 +311,7 @@ export async function askClaude({ more = [], account = null, configDir = account
 // does not open a browser sign-in.
 // `account`: an extra account (harnesses' accountAt), read with its folder: Claude is asked with its variables, and
 // that folder's `usage` names, `projects` and statusline snapshot are the ones looked at.
-export async function readClaude({ account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = account ? join(account.dir, "projects") : claudeProjectsDir() } = {}) {
+export async function readClaude({ account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
   const snap = readJson(file);
   const fromSnap = snap ? claudeSnapshot(snap, nowSec) : null;
   // A snapshot from the future (a clock set back) is not fresh: its age says nothing.

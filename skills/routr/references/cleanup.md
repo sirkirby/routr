@@ -15,8 +15,8 @@ pane, closing it closes the workspace, and the worktree is then left on disk whe
 
 It removes the worker's worktree through the checks below, closes a pane routr opened for it (a pane you named with
 `--pane` is left open, and it says so), ends a tab, and removes the worker's record, which frees its name. Before
-it removes the record of a Claude Code or Codex worker, it asks that harness what the worker's session used, for
-the run's row: there is nothing for you to do, and it can take a few seconds. When a
+it removes the record of a Claude Code or Codex worker in a tab or headless, it asks that harness what the worker's
+session used, for the run's row: there is nothing for you to do, and it can take a few seconds. When a
 launch said it wrote no record for a pane worker, its `next` gives one of these instead, which also serve for a
 worktree or pane left from an earlier session:
 
