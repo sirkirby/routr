@@ -274,6 +274,37 @@ function removeProjectFolder(folder) {
   removeEmpty(folder);
 }
 
+// One quiet `/usage` of Claude's own, in a private folder routr has just made, with what it left there removed after:
+// `{ out }`, its JSON answer as text, or `{ code }`, why there is none (a usage failure code). `more`: arguments after
+// the usage ones (a session to resume, for what that session used: used.mjs). `account`, `exec`, `tmp`, `projects`: as
+// readClaude takes them.
+export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = account ? join(account.dir, "projects") : claudeProjectsDir() } = {}) {
+  // The private folder, its identity, and the folders to clean, all fixed BEFORE Claude runs: nothing done after the
+  // read is worked out from a path someone could have swapped for a link meanwhile. No private folder, no read:
+  // Claude in the shared temp folder would leave a project folder routr could not call its own.
+  let priv = null;
+  try {
+    const cwd = mkdtempSync(join(tmp, "routr-claude-")), st = lstatSync(cwd);
+    priv = { cwd, dev: st.dev, ino: st.ino, targets: claudeProjectFolders(cwd, projects) };
+  } catch {}
+  if (!priv) return { code: "private_folder" };
+  // Still the folder routr made: a real folder, the same device and inode as when it was made.
+  const same = () => { try { const st = lstatSync(priv.cwd); return !st.isSymbolicLink() && st.isDirectory() && st.dev === priv.dev && st.ino === priv.ino; } catch { return false; } };
+  let code, out = null;
+  try {
+    // Claude Code 2.1.317, 2026-11-03: a usage folder replaces /usage and spends. Check names only.
+    if (["skills/usage", "commands/usage.md"].some((p) => existsSync(join(configDir, p)))) code = "command_shadowed";
+    else out = await exec("claude", [...claudeUsageArgs(quiet), ...more], { cwd: priv.cwd, timeoutMs: CLAUDE_TIMEOUT_MS, exitZero: true, ...(account ? { account: account.env } : {}) });
+  }
+  catch { code = "read_failed"; }
+  finally {
+    // run() answers null on a timeout (it kills Claude and does not wait), an error, or no output: the project
+    // folder is then left, as Claude may still be writing it; a timed-out read can leave one empty folder.
+    if (same()) { if (out != null) priv.targets.forEach(removeProjectFolder); removeEmpty(priv.cwd); }
+  }
+  return out == null ? { code: code ?? "no_response" } : { out };
+}
+
 // Seams: `file` the statusline snapshot, `nowSec` the clock, `exec` the processes module's run, `tmp` the folder that holds
 // each read's private folder, `projects` Claude's projects folder. It is only called once the usage-readings module's sign-in gate says Claude is signed in. That
 // answer is kept up to 6 hours (signin.mjs, as for every harness), so one read may follow a sign-out; Claude's `-p`
@@ -286,33 +317,11 @@ export async function readClaude({ account = null, configDir = account ? account
   // A snapshot from the future (a clock set back) is not fresh: its age says nothing.
   const age = fromSnap?.ageSec;
   if (fromSnap?.headroom != null && Number.isFinite(age) && age >= 0 && age < CLAUDE_FRESH_SEC) return fromSnap;
-  // The private folder, its identity, and the folders to clean, all fixed BEFORE Claude runs: nothing done after the
-  // read is worked out from a path someone could have swapped for a link meanwhile. No private folder, no read:
-  // Claude in the shared temp folder would leave a project folder routr could not call its own.
-  let priv = null;
-  try {
-    const cwd = mkdtempSync(join(tmp, "routr-claude-")), st = lstatSync(cwd);
-    priv = { cwd, dev: st.dev, ino: st.ino, targets: claudeProjectFolders(cwd, projects) };
-  } catch {}
-  // Still the folder routr made: a real folder, the same device and inode as when it was made.
-  const same = () => { try { const st = lstatSync(priv.cwd); return !st.isSymbolicLink() && st.isDirectory() && st.dev === priv.dev && st.ino === priv.ino; } catch { return false; } };
-  let why, code, answered = false, out = null;
-  if (!priv) { code = "private_folder"; why = usageFailure(code).why; }
+  const asked = await askClaude({ account, configDir, quiet, exec, tmp, projects });
+  let why, code = asked.code, answered = false;
+  const out = asked.out ?? null;
+  if (code) why = usageFailure(code).why;
   else {
-    try {
-      // Claude Code 2.1.317, 2026-11-03: a usage folder replaces /usage and spends. Check names only.
-      if (["skills/usage", "commands/usage.md"].some((p) => existsSync(join(configDir, p)))) code = "command_shadowed";
-      else out = await exec("claude", claudeUsageArgs(quiet), { cwd: priv.cwd, timeoutMs: CLAUDE_TIMEOUT_MS, exitZero: true, ...(account ? { account: account.env } : {}) });
-    }
-    catch { code = "read_failed"; }
-    finally {
-      // run() answers null on a timeout (it kills Claude and does not wait), an error, or no output: the project
-      // folder is then left, as Claude may still be writing it; a timed-out read can leave one empty folder.
-      if (same()) { if (out != null) priv.targets.forEach(removeProjectFolder); removeEmpty(priv.cwd); }
-    }
-  }
-  if (priv && out == null) { code ??= "no_response"; why = usageFailure(code).why; }
-  else if (priv) {
     let o = null; try { o = JSON.parse(out); } catch {}
     const p = typeof o?.result === "string" ? parseClaudeUsage(o.result, nowSec) : null;
     // "No windows" is an answer only when Claude said it succeeded and printed something with no usage line routr

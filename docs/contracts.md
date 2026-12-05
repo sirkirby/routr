@@ -961,6 +961,31 @@ Inputs:
   loss that no later counted send follows: that end is then the run's, with its own time. A worker stopped and then
   resumed by a send did not end at the stop, so its row ends at cleanup. A row that already has a closing line gets
   no other. A dry run or refusal appends nothing.
+- That closing line also holds `observed.used`: what the worker's harness says its session used. Cleanup asks the
+  harness itself, once the worker's harness has ended and before the folder goes, and only a harness that is signed
+  in. It is `{ covers, counts }` or `{ missing }`:
+  - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
+    included) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
+    counted).
+  - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
+    null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
+    `cache_read` and `cache_write` (the parts of the input a cache served or stored), `output` (all output),
+    `reasoning` (the part of the output spent reasoning). A kind the harness did not give is absent. They are
+    counts, never a price, and counts from different harnesses or models do not add up to a cost.
+  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this harness: Cursor,
+    Antigravity, Kiro), `no_session` (routr holds no session id it can prove is this worker's: a pane worker, or a
+    terminal worker whose session was not found), `signed_out` (the harness is not signed in now, so it is not
+    asked), `shadowed` (a command or skill of your own named `usage` stands in for Claude Code's `/usage`, so it is
+    not asked: it would run a turn), `no_answer` (the harness did not answer in time or could not be started),
+    `refused` (it answered, and not with this session), `no_count` (it answered for the session with no count:
+    Claude Code keeps a session's total only once that session has ended), `invalid` (what it gave is not whole
+    numbers in the shape routr reads).
+  The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
+  servers off, in a private folder under the system temp folder that is removed after; and for Codex a new
+  app-server asked to resume the thread, with no turn. Neither calls a model or writes to the session. It adds about
+  a second to `cleanup --worker`, at most 12 s for Claude Code and 8 s for Codex, and never fails it. A dry run or a
+  refused cleanup asks nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked and the row has no `used` at all,
+  as a row closed by an earlier routr has none.
 - Successful `--worker` removal of a linked run that awaits judgement (a launch with a task and no judgement yet) adds
   warning `run_unjudged` ("this run has no verdict yet") and a `kind: "do"` step with the short record template,
   including its custom ledger if supplied. A worker left ready without a task has nothing to judge and gets neither.

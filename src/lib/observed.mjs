@@ -106,22 +106,24 @@ export function runIn(dir) {
 // routr saw, and how the run ended. `end`: how this command ends it ("cleaned_up"); an end noted earlier that still
 // stands (routr stopped the worker, or found it lost, and it took no message since) is the run's, with its own time.
 // `turns`: a headless worker's, from its holder's own record, in place of the notes'. Answers the line written, or null
-// (no row for this folder, a row already closed, or a ledger that could not be written): never throws.
-export function closeRun(dir, { end, at = Date.now(), turns } = {}) {
+// (no row for this folder, a row already closed, or a ledger that could not be written): never throws. `used`: what
+// the worker's harness said its session used, or why it has no count (used.mjs), asked by the caller once that
+// harness has ended.
+export function closeRun(dir, { end, at = Date.now(), turns, used } = {}) {
   try {
     const found = runIn(dir);
     if (!found || found.run.observed?.ended_at) return null;
     const seen = observedIn(dir);
     // Notes that are there and cannot be read: the row says so (`unread`), and gives no count of rounds.
     const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, turns: turns ?? seen.turns, ...(seen.damaged ? { unread: true } : {}) } : { unread: true, ...(turns ? { turns } : {}) }),
-      end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at });
+      end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at, ...(used ? { used } : {}) });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
 }
 
 // Once the caller has checked that a run folder may go, its observations go into the row before the files are lost.
-export function removeRunFolder(dir, { turns } = {}) {
-  closeRun(dir, { end: "cleaned_up", turns });
+export function removeRunFolder(dir, { turns, used } = {}) {
+  closeRun(dir, { end: "cleaned_up", turns, used });
   rmSync(dir, { recursive: true, force: true });
 }
 

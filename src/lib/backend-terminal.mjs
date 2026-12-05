@@ -421,6 +421,8 @@ export const terminal = {
     return { state: "unknown", ok: false, said: killed.code === "refused" ? `hc refused to stop ${w.name}; nothing was stopped` : `whether hc received the request to stop ${w.name} is not known`, warnings: [], next: lookAgain(w.name) };
   },
   end: (me, opts, { hc } = {}) => endTerminal(me.record, me.dir, { ...opts, ...(hc ? { hc } : {}) }),
+  // The worker's own session, as sessionNow has it: `{ session }`, or `{ missing }`.
+  session: (me) => sessionNow(me.record, me.dir),
   // Nothing of a terminal worker outlives its terminal but its run folder.
   release: () => {},
 };

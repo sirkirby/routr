@@ -710,3 +710,37 @@ own version was not recorded.
 | Headless | Launch, wait, send, wait, record, cleanup. The ledger had three lines for one run (the launch's, the judgement, the closing line) with two rounds; the follow-up was `queued` and counted. The holder's turn end times were 0.2 s and 0.1 s before the corresponding waits returned. |
 | Herdr app tab | Cleanup before giving a verdict flagged the run, `assess` counted it as awaiting judgement, and recording afterwards judged that run. |
 | herdr 0.9.5, private session | The same launch-through-cleanup check for a pane worker: three lines, two rounds, turn ends at the moment each wait returned. `routr stop`: a note in the run folder and no ledger line; the cleanup 3 s later wrote the one closing line with `end: "stopped"` at the stop's time. A pane closed with herdr by hand: the next wait reported it lost and wrote no ledger line; cleanup's closing line said `lost` at that wait's time. |
+
+## What a session used, asked of the harness (2026-12-04, macOS)
+
+Claude Code 2.1.337 and codex-cli 0.174.0, one account each, small runs with fixed test sentences. Each harness was
+asked what a finished session used through a command of its own, and the answer set against the total its headless
+stream gave and against the sum of its session file. Method and numbers are routr-lab's p72.
+
+| | Claude Code | Codex |
+|---|---|---|
+| The read | `claude -p /usage --resume <session> --fork-session --no-session-persistence --output-format json`, hooks and MCP servers off: the result's `modelUsage` | a new `codex app-server`, `thread/resume` with `excludeTurns`: the `thread/tokenUsage/updated` it sends, between its reply and the reply to a `thread/read` sent after it (12 of 12 tries) |
+| Covers | the session by model, subagents and the harness's internal calls included | the thread; a subagent's counts come under its own thread id and are not in its parent's total |
+| Time, model calls, session changed | 0.8 s, none (`num_turns` 0), file unchanged | 0.9 to 1.3 s, none, rollout unchanged |
+| Finished headless turns | equal to the stream's last `modelUsage` and to the file's sum, a subagent on another model included | equal to the stream's last total and to the file's, for parent and subagent threads |
+| A turn routr stopped (SIGTERM while a tool ran) | the read has it; the stream ended with no `result` | the read has it; the stream had sent no count |
+| A worker in a Herdr app tab, after cleanup | the read has it, and is above the file's sum (2,980 / 84,840 / 215,478 / 861 against 6 / 84,351 / 131,127 / 812: input, cache write, cache read, output) | equal to the file's |
+| While the worker's harness still runs | answers with an empty `modelUsage` | refused: "already has an active writer" |
+| A session it does not know | answers in words, not a result | the resume is refused |
+| `/cost` in place of `/usage` | the same `modelUsage` | |
+
+What the vendors document (read 2026-12-04):
+
+- Claude Code: `modelUsage` is "per-model totals for every model call made through the query pipeline ... including
+  the main loop, subagents, and internal calls such as compaction", cumulative, and restored when a session is
+  resumed (since 2.1.277). The result's `usage` is "main agent loop only". Its session files: "The entry format is
+  internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any
+  release." routr reads none of them for this.
+- Codex: `thread/tokenUsage/updated` is named in one line ("usage updates for the active thread"). Its fields are
+  defined only in the schema `codex app-server generate-ts` writes for the installed version, where `excludeTurns`
+  is also described. That a resume sends the last count again is observed, not documented.
+
+Not measured: Linux, Windows, an extra account's folder, a harness ended by SIGKILL, and Antigravity, Cursor and
+Kiro. Codex's `inputTokens` was never below `cachedInputTokens`, and input plus output was always the total, in the
+295 rollouts on that machine.
+

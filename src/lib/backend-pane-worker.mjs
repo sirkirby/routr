@@ -25,6 +25,7 @@ import { newRecord, recordStore } from "./worker-record.mjs";
 import { ownedBy, reserve } from "./worker-start.mjs";
 import { STARTUP_INPUT } from "./launch-answer.mjs";
 import { removeRunFolder } from "./observed.mjs";
+import { usedBy } from "./used.mjs";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 const MESSAGE_MAX = 30000;
@@ -284,7 +285,7 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
   // finished through its checks first, never dropped.
   if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
-  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { assertOwned(); removeRunFolder(store.runDir(o.name)); } });
+  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { const used = await usedBy(w, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
   return take(w);
 }
 // A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
@@ -311,7 +312,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { assertOwned(); removeRunFolder(store.runDir(o.name)); } });
+      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { const used = await usedBy(prior, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(e?.code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {

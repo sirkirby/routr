@@ -146,6 +146,11 @@ What routr saw of a run, in `observed`: where and when it launched, timestamps o
 and how the run ended. The round count starts at one for the launch and adds each accepted send still counted
 after subtracting messages a headless stop dropped.
 
+**Used**:
+What a worker's harness says its session used, in `observed.used`: token counts by kind, asked of the harness
+itself when cleanup closes the run. It says what it covers (`session` or `thread`), or why there is no count.
+Never a price, and not the same thing as usage, which is how much of an account's window is left.
+
 
 **Cause**:
 Why a run took extra work, from record's fixed list (`execution`, `brief`, `scope`, `review`, `launch`, `unknown`), or

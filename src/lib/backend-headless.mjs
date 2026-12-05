@@ -196,6 +196,11 @@ export const headless = {
   // A run folder a holder has claimed a generation in: what decides where a worker whose record cannot be read runs.
   owns: (dir) => generations(dir).length > 0,
   follows: () => null,
+  // The worker's own session, as its harness's stream named it to the holder: `{ session }`, or `{ missing }`.
+  session(me) {
+    const id = stateAt(me.dir).value?.session_id;
+    return typeof id === "string" && id ? { session: id } : { missing: "not_found" };
+  },
   // Only the holder knows when its turns ended. A missing time contributes no turn observation.
   observedTurns(dir) {
     const turns = stateAt(dir).value?.turns;

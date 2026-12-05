@@ -152,6 +152,33 @@ one more window, with the same reserve arithmetic.
 
 How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
+## What a run used
+
+When `routr cleanup --worker` finishes a worker of Claude Code or Codex whose run has a row, it asks that harness
+what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
+kind; `docs/contracts.md` has the fields). This is the one thing cleanup starts a harness for.
+
+- **What runs.** For Claude Code, its own `/usage` on the worker's session, resumed as a fork that is not saved
+  (`--resume <session> --fork-session --no-session-persistence`), with your hooks and MCP servers off, in a private
+  folder routr makes under the system temp folder and removes after, as its usage reading does. For Codex, a new
+  `codex app-server` asked to resume the worker's thread with no turns in its reply; routr reads the one count it
+  sends and stops it. Neither calls a model, and neither writes to the worker's session.
+- **When.** Only after the worker's own harness has ended, only for a harness whose sign-in check says it is signed
+  in, and only when the run's row is still open. A dry run or a refused cleanup asks nothing. It takes about a
+  second; routr waits at most 12 s for Claude Code and 8 s for Codex, and a read that fails never fails cleanup.
+- **What is kept.** Whole numbers, and each model's name when it is a plain word. Nothing else of the answer: not
+  its text, not a path, not a cost figure. It stays in your ledger; telemetry and OpenTelemetry export send none of
+  it.
+- **What it is not asked.** With a command or skill of your own named `usage` in Claude Code's folder, `/usage`
+  would run that instead and spend, so routr does not ask and the row says `shadowed`.
+- **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
+  internal calls included. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which
+  routr does not count yet. A pane worker has no count, since routr holds no session id it can prove is that
+  worker's. Cursor, Antigravity and Kiro workers have none: routr has no read for them. A person who clears or
+  forks a worker's conversation in its tab leaves the session routr knows, and the count is of that session.
+- **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, and the row
+  has no `used` entry.
+
 ## Signed in, not just installed
 
 A harness is used only once its own status command says it is signed in. One that is not gets no model list, no usage
@@ -269,6 +296,8 @@ writes only:
   because herdr and the Herdr app give state and turn readings without end times. Headless turn ends come from
   turns the holder saw end (`by: "holder"`);
 - the closing line for a run, once, when a checked removal discards its folder, before the observations are lost.
+  It also holds what the worker's harness said its session used, as numbers, or the reason there is none ("What a
+  run used", below).
   A stop routr made, or a loss a wait found, is noted in the folder with its time and is the run's end when no
   counted send came after it; a worker a send resumed after a stop did not end there, and its row ends at the
   removal. A stop writes no ledger line, so a stopped worker's row has no end until its folder is removed. The

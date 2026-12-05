@@ -63,7 +63,8 @@
 //     its session id before it starts, and `flag` names that id to it: a fresh UUID for Claude Code (`--session-id`), the
 //     one Cursor's own `create-chat` answers (`--resume`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:
-//     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md.
+//     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md. `used`: the read that asks it what a
+//     finished session used, for the run's row (used.mjs); none: routr has no such read for it yet.
 //   noStatus: it reports no status to herdr-core (Cursor 2026.10.22, measured), so only its own `hc send` says it finished.
 //   folder: where it keeps its sign-in, for a harness that takes another folder for it, and so more than one account:
 //     `variable`, the documented variable that names the folder (Claude Code's CLAUDE_CONFIG_DIR, Codex's CODEX_HOME:
@@ -167,7 +168,7 @@ export function claudeBilling(out) {
 
 export const HARNESSES = {
   claude: { label: "Claude Code", executable: "claude", app: "claude-code", installAs: "Claude Code", shortLabel: "Claude", skills: ".claude/skills", otelProvider: "anthropic",
-    folder: { variable: "CLAUDE_CONFIG_DIR", default: ".claude", unnamed: true, firstRun: true }, session: { assign: "uuid", flag: "--session-id" },
+    folder: { variable: "CLAUDE_CONFIG_DIR", default: ".claude", unnamed: true, firstRun: true }, session: { assign: "uuid", flag: "--session-id", used: "claude" },
     permissions: ["--dangerously-skip-permissions"], model: "--model", effort: "--effort",
     // Measured 2.1.316, 2026-11-02: plain Agent and /code-review; both explicit spawn settings beat a differing pair.
     subagents: ({ model, effort }) => ({ env: { ...(model ? { CLAUDE_CODE_SUBAGENT_MODEL: model } : {}), ...(effort ? { CLAUDE_CODE_SUBAGENT_EFFORT: effort } : {}) },
@@ -195,7 +196,7 @@ export const HARNESSES = {
       // Its /usage, or its statusline after a prompt, showed no windows: routr does not guess which plan that is.
       unexplainedNoWindows: true } },
   codex: { label: "Codex", executable: "codex", app: "codex", installAs: "Codex", shortLabel: "Codex", otelProvider: "openai", core: { interactive: ["--no-daemon"] },
-    folder: { variable: "CODEX_HOME", default: ".codex" }, session: { find: "codex" },
+    folder: { variable: "CODEX_HOME", default: ".codex" }, session: { find: "codex", used: "codex" },
     // `-c check_for_update_on_startup=false` (its own config key, for this run only): 2026-09-28 a worker's Codex showed
     // "Update available" just after herdr reported it ready, and the Enter that submitted the task chose "Update now".
     // `--dangerously-bypass-hook-trust`: a hook the user has not trusted in Codex (new, or changed since) opens "Hooks need

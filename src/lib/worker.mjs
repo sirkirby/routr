@@ -21,6 +21,7 @@ import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
 import { note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
+import { usedBy } from "./used.mjs";
 import { awaitsJudgement } from "./ledger.mjs";
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
@@ -30,6 +31,8 @@ import { awaitsJudgement } from "./ledger.mjs";
 export const ADAPTERS = { headless, terminal, pane };
 // The states of a send the worker took (every backend's words for it).
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
+// A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
+const sessionOf = async (adapter, me) => { try { return (await adapter.session?.(me)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
 const adapterFor = (adapters, record) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend] : adapters.headless);
 
 export class Refused extends Error {
@@ -50,8 +53,9 @@ const unreadableView = (name) => ({ name, kind: null, model: null, effort: null,
   last_tool: null, tasks: 0, queued: 0, session: null, report: null, turns: [] });
 
 // `root`: the state folder the records are under. `env`, `ready`, `spawn` and `hc` are what an adapter starts or asks
-// with; a test passes fakes, and `adapters` to replace the table.
-export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process.env, ready = notReady, spawn, hc, herdr } = {}) {
+// with; a test passes fakes, and `adapters` to replace the table. `usedRead`: what the read of a session's count runs
+// with (used.mjs's seams), for a test.
+export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process.env, ready = notReady, spawn, hc, herdr, usedRead = {} } = {}) {
   const store = recordStore(root), ctx = { env, ready, spawn, hc, herdr, store };
   // Every record a command reads is linked to its launch's span, where that command is traced.
   const read = (name) => { const r = store.read(name); if (r.worker) linkWorker(r.worker); return r; };
@@ -236,7 +240,11 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         adapter.release(me, assertOwned);
         assertOwned();
         const foundRun = runIn(dir), ownLedger = rowLink(dir)?.ledger ?? null;
-        removeRunFolder(dir, { turns: adapter.observedTurns?.(dir) });
+        // What its harness says the session used, for a run that has a row still open: asked now, with the worker's
+        // harness ended above and its folder (which may hold its session id) still there.
+        const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me), { ...usedRead, ready, env }) : undefined;
+        assertOwned();
+        removeRunFolder(dir, { turns: adapter.observedTurns?.(dir), used });
         step("remove", true, `Removed ${dir} and its reports`);
         out.ok = true; out.state = "removed"; out.headline = `routr: removed worker ${name}`;
         if (!w.worktree) out.warnings.push(warning("work_kept", `${name} worked in ${w.cwd}: its changes there are yours to check and keep`));
