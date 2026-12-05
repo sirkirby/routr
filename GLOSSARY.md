@@ -33,12 +33,13 @@ ones it states, and routr names its folder in the harness's own variable to ever
 _Avoid_: profile
 
 **Harness registry**:
-The one place routr knows a harness: one entry each, with how to start it, read its sign-in and usage, name it in
+The one place routr knows a harness: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name
 the environment variables harnesses set or read, by variable rather than by harness: the lead's session variables a
 worker must not inherit and the config locations it keeps (worker environment), the lead's session ids routr reads
 (trace context), and the sandboxes a worker cannot start from (worker start). A harness's own protocol work (its
-headless adapter, the parsing inside its usage reader) sits beside the registry too.
+headless adapter, the parsing inside its usage reader and its read of what a session used) sits beside the registry
+too.
 
 ## routr's commands
 
@@ -144,12 +145,13 @@ A run awaits judgement if launch opened its row with a task and the lead has yet
 **Observed**:
 What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when
 and how the run ended. The round count starts at one for the launch and adds each accepted send still counted
-after subtracting messages a headless stop dropped.
+after subtracting messages a headless stop dropped. It also holds, as `used`, what the worker's harness said its
+session used (Used).
 
 **Used**:
 What a worker's harness says its session used, in `observed.used`: token counts by kind, asked of the harness
 itself when cleanup closes the run. It says what it covers (`session` or `thread`), or why there is no count.
-Never a price, and not the same thing as usage, which is how much of an account's window is left.
+Never a price, and not a usage reading, which is how much of a subscription's windows is left.
 
 
 **Cause**:

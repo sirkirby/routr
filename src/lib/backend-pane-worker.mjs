@@ -26,6 +26,7 @@ import { ownedBy, reserve } from "./worker-start.mjs";
 import { STARTUP_INPUT } from "./launch-answer.mjs";
 import { removeRunFolder } from "./observed.mjs";
 import { usedBy } from "./used.mjs";
+import { sessionId } from "./trace-context.mjs";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 const MESSAGE_MAX = 30000;
@@ -132,7 +133,12 @@ async function inWorktreeWorkspace(w, pane, ctx) {
   return Boolean(tree && at?.workspace_id === tree.workspace_id);
 }
 
+// The session a pane worker's harness was started under, when launch gave it one and started it (Claude Code's
+// `--session-id`): `{ session }`, else null. A harness launch did not start (an agent adopted in a pane) and one that
+// takes no id from routr have none routr can prove.
+export const paneSession = (w) => (sessionId(w?.session) ? { session: w.session } : null);
 export const pane = {
+  session: (me) => paneSession(me.record) ?? { missing: "no_source" },
   // A folder with no record is never a pane worker's: its record is the first thing written there.
   owns: () => false,
   // Watching is looking at the pane itself.
@@ -285,7 +291,7 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
   // finished through its checks first, never dropped.
   if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
-  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { const used = await usedBy(w, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { const used = await usedBy(w, paneSession(w)); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
   return take(w);
 }
 // A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
@@ -302,7 +308,7 @@ export async function paneTerminal(pane, { run, ran } = {}) {
 // What launch put in a pane, written down as a worker: once it opened the pane, started a harness there or handed a
 // task over. `claimed`: what claimPaneName answered. `terminal`: what paneTerminal answered before the launch acted.
 // Never fails the launch: a worker with no record is followed by its pane, with herdr, and launch says so.
-export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null } = {}) {
+export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null, session = null } = {}) {
   const byPane = (why) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
     const now = await paneTerminal(out.pane, { run, ran: out.ran });
@@ -312,7 +318,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { const used = await usedBy(prior, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { const used = await usedBy(prior, paneSession(prior)); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(e?.code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {
@@ -340,7 +346,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
       const startup = out.state === "needs_input" && !submitted;
       if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}), ...(submitted && !took ? { uncertain: true } : {}) })) throw new Error("turn count not written");
       store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...(o.account ? { subscription: o.subscription } : {}), ...(worktree ? { worktree } : {}) },
-        { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
+        { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(sessionId(session) ? { session } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };

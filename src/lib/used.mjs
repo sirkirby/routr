@@ -15,16 +15,28 @@
 // harness's internal calls. What only one run showed is in docs/harnesses.md, not a rule here.
 // A count is whole numbers the harness gave, or it is absent with a fixed reason (the row's USED_MISSING, ledger.mjs):
 // not read is never zero.
-import { HARNESSES, notReady, workerAccount } from "./harnesses.mjs";
+import { accountAt, HARNESSES, notReady, workerAccount } from "./harnesses.mjs";
+import { modelName } from "./ledger.mjs";
 import { run } from "./processes.mjs";
 import { sessionId } from "./trace-context.mjs";
 import { askClaude } from "./usage.mjs";
+import { savedConfigLocations } from "./worker-env.mjs";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+// A kind the harness may leave out: absent is absent, and anything there that is not a whole number spoils the count.
+const given = (v) => v !== undefined && v !== null;
 const missing = (why) => ({ missing: why });
-// A model id as a harness names it: a plain word. Anything else is not kept (the count still is).
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
+// Where the worker's harness kept its sign-in and its sessions, as routr can run that harness again: its extra
+// account, else the folder its launch saved for it (a terminal worker's), else null: this command's own environment.
+function placeOf(w) {
+  const account = workerAccount(w);
+  if (account) return account;
+  const f = HARNESSES[w.kind]?.folder, dir = f ? savedConfigLocations(w.config ?? {})[f.variable] : null;
+  if (!dir) return null;
+  try { return accountAt(w.name, w.kind, dir); } catch { return null; }
+}
 
 // Claude Code's `modelUsage`: one count a model. Its input excludes what a cache served or stored, so the three are
 // added; its output already includes thinking (its docs: "don't add the two together").
@@ -32,14 +44,14 @@ function claudeCounts(modelUsage) {
   const counts = [];
   for (const [model, v] of Object.entries(modelUsage)) {
     if (!isObject(v) || ![v.inputTokens, v.cacheReadInputTokens, v.cacheCreationInputTokens, v.outputTokens].every(whole)) return null;
-    counts.push({ model: MODEL.test(model) ? model : null, input: v.inputTokens + v.cacheReadInputTokens + v.cacheCreationInputTokens,
-      cache_read: v.cacheReadInputTokens, cache_write: v.cacheCreationInputTokens, output: v.outputTokens, ...(whole(v.thinkingTokens) ? { reasoning: v.thinkingTokens } : {}) });
+    if (given(v.thinkingTokens) && !(whole(v.thinkingTokens) && v.thinkingTokens <= v.outputTokens)) return null;
+    counts.push({ model: modelName(model), input: v.inputTokens + v.cacheReadInputTokens + v.cacheCreationInputTokens,
+      cache_read: v.cacheReadInputTokens, cache_write: v.cacheCreationInputTokens, output: v.outputTokens, ...(given(v.thinkingTokens) ? { reasoning: v.thinkingTokens } : {}) });
   }
   return counts;
 }
-async function claudeUsed(w, session, { exec, tmp }) {
-  const account = workerAccount(w);
-  const asked = await askClaude({ more: ["--resume", session, "--fork-session"], quiet: HARNESSES.claude.quiet, ...(account ? { account } : {}), ...(exec ? { exec } : {}), ...(tmp ? { tmp } : {}) });
+async function claudeUsed(w, session, { exec, tmp, place }) {
+  const asked = await askClaude({ more: ["--resume", session, "--fork-session"], quiet: HARNESSES.claude.quiet, ...(place ? { account: place } : {}), ...(exec ? { exec } : {}), ...(tmp ? { tmp } : {}) });
   if (asked.code) return missing(asked.code === "command_shadowed" ? "shadowed" : "no_answer");
   let o = null; try { o = JSON.parse(asked.out); } catch {}
   // Not a result (a session it does not know is answered in words), or a result that says it failed.
@@ -51,16 +63,19 @@ async function claudeUsed(w, session, { exec, tmp }) {
   return !counts ? missing("invalid") : counts.length ? { covers: "session", counts } : missing("no_count");
 }
 
-// Codex's total for a thread: its input includes what a cache served, its output what was spent reasoning.
-function codexCount(total) {
-  if (!isObject(total) || ![total.inputTokens, total.cachedInputTokens, total.outputTokens].every(whole)) return null;
-  return { input: total.inputTokens, cache_read: total.cachedInputTokens, ...(whole(total.cacheWriteInputTokens) ? { cache_write: total.cacheWriteInputTokens } : {}),
-    output: total.outputTokens, ...(whole(total.reasoningOutputTokens) ? { reasoning: total.reasoningOutputTokens } : {}) };
+// Codex's total for a thread: its input includes what a cache served, its output what was spent reasoning, and its
+// own total is the two added (so it was in every rollout measured). One that does not add up is not a count.
+function codexCount(t) {
+  if (!isObject(t) || ![t.inputTokens, t.cachedInputTokens, t.outputTokens].every(whole)) return null;
+  if ([t.cacheWriteInputTokens, t.reasoningOutputTokens, t.totalTokens].some((v) => given(v) && !whole(v))) return null;
+  if (t.cachedInputTokens + (t.cacheWriteInputTokens ?? 0) > t.inputTokens || (t.reasoningOutputTokens ?? 0) > t.outputTokens) return null;
+  if (given(t.totalTokens) && t.totalTokens !== t.inputTokens + t.outputTokens) return null;
+  return { input: t.inputTokens, cache_read: t.cachedInputTokens, ...(given(t.cacheWriteInputTokens) ? { cache_write: t.cacheWriteInputTokens } : {}),
+    output: t.outputTokens, ...(given(t.reasoningOutputTokens) ? { reasoning: t.reasoningOutputTokens } : {}) };
 }
-// How long after the resume's own reply its count may still come: it came with the reply in every read measured.
+// The wait for the whole exchange. The count came between the two replies in every read measured.
 const CODEX_TIMEOUT_MS = 8000;
-async function codexUsed(w, session, { exec = run }) {
-  const account = workerAccount(w);
+async function codexUsed(w, session, { exec = run, place }) {
   const msgs = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { jsonrpc: "2.0", method: "initialized", params: {} },
@@ -69,23 +84,24 @@ async function codexUsed(w, session, { exec = run }) {
     // Answered after the resume's count has been sent: the end of what there is to wait for.
     { jsonrpc: "2.0", id: 3, method: "thread/read", params: { threadId: session } },
   ];
-  // Whole lines only, each read once.
+  // Whole lines only, each read once, however the output is cut into pieces. A count is taken only with both replies
+  // in: the resume answered for this thread, and the read after it answered, in whichever order they came.
   let seen = 0, total = null, resumed = null, ended = false;
   const read = (out) => {
     for (let n; (n = out.indexOf("\n", seen)) >= 0; seen = n + 1) {
       let e; try { e = JSON.parse(out.slice(seen, n)); } catch { continue; }
       if (!isObject(e)) continue;
       if (e.method === "thread/tokenUsage/updated" && e.params?.threadId === session) total = e.params.tokenUsage?.total ?? null;
-      else if (e.id === 2 && !e.method) resumed = isObject(e.result);
+      else if (e.id === 2 && !e.method) resumed = isObject(e.result) && e.result.thread?.id === session;
       else if (e.id === 3 && !e.method) ended = true;
     }
-    return resumed === false || ended;
+    return resumed === false || (resumed === true && ended);
   };
   let out = null;
-  try { out = await exec("codex", ["app-server", "-c", "check_for_update_on_startup=false"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: CODEX_TIMEOUT_MS, until: read, ...(account ? { account: account.env } : {}) }); } catch {}
-  if (typeof out === "string") read(out.endsWith("\n") ? out : out + "\n");
+  try { out = await exec("codex", ["app-server", "-c", "check_for_update_on_startup=false"], { input: msgs.map((m) => JSON.stringify(m)).join("\n") + "\n", timeoutMs: CODEX_TIMEOUT_MS, until: read, ...(place ? { account: place.env } : {}) }); } catch {}
+  if (typeof out === "string") read(out);
   if (resumed === false) return missing("refused");
-  if (resumed !== true) return missing("no_answer");
+  if (!(resumed === true && ended)) return missing("no_answer");
   if (total == null) return missing("no_count");
   const count = codexCount(total);
   return count ? { covers: "thread", counts: [count] } : missing("invalid");
@@ -93,10 +109,10 @@ async function codexUsed(w, session, { exec = run }) {
 const READERS = { claude: claudeUsed, codex: codexUsed };
 
 // What the harness says the worker's session used: `{ covers, counts }`, or `{ missing }` with why not. `session`: the
-// worker's own, as its backend holds it (`{ session }` or `{ missing }`; a pane worker has none, and is given as null).
-// Asked only of a harness that is signed in,
-// and only once that worker's harness has ended. Never throws. Seams: `exec` the processes module's run, `ready` the
-// sign-in gate, `tmp` the folder for Claude Code's private one.
+// worker's own, as its backend holds it (`{ session }` or `{ missing }`, or null for a worker with none).
+// Asked only of a harness that is signed in, where the worker's harness kept its sign-in (placeOf), and only once
+// that worker's harness has ended: a harness still running answers with no count or refuses. Never throws. Seams:
+// `exec` the processes module's run, `ready` the sign-in gate, `tmp` the folder for Claude Code's private one.
 // With ROUTR_NO_USED_READ=1 nothing is asked and there is no entry at all (undefined): a person's own switch, and what
 // tests run under (test/setup.mjs), so a cleanup in a test starts no harness.
 export async function usedBy(w, session, { exec, tmp, ready = notReady, env = process.env } = {}) {
@@ -106,7 +122,8 @@ export async function usedBy(w, session, { exec, tmp, ready = notReady, env = pr
     if (!reader) return missing("no_reader");
     const id = sessionId(session?.session);
     if (!id) return missing("no_session");
-    if (await ready(workerAccount(w) ?? w.kind)) return missing("signed_out");
-    return await reader(w, id, { exec, tmp });
+    const place = placeOf(w);
+    if (await ready(place ?? w.kind)) return missing("signed_out");
+    return await reader(w, id, { exec, tmp, place });
   } catch { return missing("no_answer"); }
 }

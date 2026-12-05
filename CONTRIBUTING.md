@@ -98,8 +98,8 @@ when one cannot read. Each extra account is read after the harnesses, as its har
 `routr cleanup --worker` asks Claude Code or Codex what a worker's session used, through the harness's own command.
 What that command answers is the harness's to change. After changing the read, and after updating Claude Code or
 Codex on a machine signed in to them: `bun run smoke:used`. It runs one short headless turn on each, on the
-harness's default model, then the read, and fails when the read has no count or differs from the total the harness's
-own stream gave for that turn. It spends that one turn on each and leaves the session in the harness's own history.
+harness's default model, then the read, and fails when the turn's stream names no session or total, or when the read has no count or
+differs from the total the stream gave for that turn. It spends that one turn on each and leaves the session in the harness's own history.
 
 ## Worker environment
 

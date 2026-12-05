@@ -1955,6 +1955,9 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   const record = workerFile("piece-a");
   expect(record).toMatchObject({ name: "piece-a", backend: "pane", kind: "claude", model: "sonnet", pane: "w1:p2", pane_terminal: "term_w1p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" });
   expect(JSON.stringify(record)).not.toContain("ZEBRA");
+  // The session id launch started Claude Code under is kept: what cleanup later asks that harness about.
+  expect(record.session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  expect(r.ran.join(" ")).toContain(record.session);
   expect(workerFile("piece-a", "pane.json")).toEqual({ turns: 0, owed: true, sent: true, seq: null }); // herdr saw it take its task: a turn is owed
   const said = r.next.map((n) => n.command ?? n.template);
   expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --task-file <file>", "routr cleanup --worker piece-a"]));

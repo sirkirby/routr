@@ -243,6 +243,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         // What its harness says the session used, for a run that has a row still open: asked now, with the worker's
         // harness ended above and its folder (which may hold its session id) still there.
         const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me), { ...usedRead, ready, env }) : undefined;
+        if (used) step("used", true, used.missing ? `No count of what its session used (${used.missing})` : `Asked ${HARNESSES[w.kind]?.label ?? "its harness"} what its session used`);
         assertOwned();
         removeRunFolder(dir, { turns: adapter.observedTurns?.(dir), used });
         step("remove", true, `Removed ${dir} and its reports`);

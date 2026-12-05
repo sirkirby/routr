@@ -348,6 +348,9 @@ export const USED_MISSING = Object.freeze(["no_reader", "no_session", "signed_ou
 export const USED_KINDS = Object.freeze(["input", "cache_read", "cache_write", "output", "reasoning"]);
 const USED_MAX = 64; // counts a row keeps: one a model
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+// A model's name as a count keeps it: a plain word with no path in it, or null. The one rule for the read, the row
+// and anything that prints a count.
+export const modelName = (v) => { const w = word(v); return w && !w.includes("/") ? w : null; };
 export function usedOf(u) {
   if (!isObject(u)) return null;
   if (USED_MISSING.includes(u.missing)) return { missing: u.missing };
@@ -356,7 +359,9 @@ export function usedOf(u) {
   for (const c of u.counts) {
     if (!isObject(c) || !whole(c.input) || !whole(c.output)) return null;
     if (USED_KINDS.some((k) => c[k] !== undefined && !whole(c[k]))) return null;
-    counts.push({ model: word(c.model), ...Object.fromEntries(USED_KINDS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) });
+    // The parts are parts: a cache's share is within the input, reasoning within the output.
+    if ((c.cache_read ?? 0) + (c.cache_write ?? 0) > c.input || (c.reasoning ?? 0) > c.output) return null;
+    counts.push({ model: modelName(c.model), ...Object.fromEntries(USED_KINDS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) });
   }
   return { covers: u.covers, counts };
 }

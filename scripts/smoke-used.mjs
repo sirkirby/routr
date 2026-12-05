@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
 import { start } from "../src/lib/processes.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
+import { modelName, usedOf } from "../src/lib/ledger.mjs";
 import { usedBy } from "../src/lib/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
@@ -50,7 +51,7 @@ const TURNS = {
 };
 
 // By kind, for each model the stream named (Codex names none): what the two do not both have counts as different.
-const same = (stream, read) => stream.length === read.length && stream.every((s) => { const r = read.find((x) => (x.model ?? null) === (s.model ?? null)); return r && ["input", "cache_read", "cache_write", "output"].every((k) => (s[k] ?? null) === (r[k] ?? null)); });
+const same = (stream, read) => stream.length === read.length && stream.every((s) => { const r = read.find((x) => (x.model ?? null) === modelName(s.model)); return r && ["input", "cache_read", "cache_write", "output"].every((k) => (s[k] ?? null) === (r[k] ?? null)); });
 let failed = false;
 for (const kind of KINDS.filter((k) => HARNESSES[k].session?.used)) {
   const label = HARNESSES[kind].label, why = await notReady(kind);
@@ -63,7 +64,8 @@ for (const kind of KINDS.filter((k) => HARNESSES[k].session?.used)) {
     const ok = !used.missing && same(turn.counts, used.counts);
     failed ||= !ok;
     console.log(`${label}: ${ok ? "ok" : "FAILED"}: the read ${used.missing ? `has no count (${used.missing})` : ok ? "equals the stream" : "differs from the stream"}; covers ${used.covers ?? "nothing"}`);
-    if (!ok && !used.missing) console.log(`  stream ${JSON.stringify(turn.counts)}\n  read   ${JSON.stringify(used.counts)}`);
+    // Printed as a row would keep them: numbers, and a model's name only when it is a plain word.
+    if (!ok && !used.missing) console.log(`  stream ${JSON.stringify(usedOf({ covers: used.covers, counts: turn.counts })?.counts ?? "not a count a row would keep")}\n  read   ${JSON.stringify(used.counts)}`);
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }
 process.exit(failed ? 1 : 0);
