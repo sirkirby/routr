@@ -11,7 +11,7 @@ A short history of what changed in each routr release, one line per change. Each
 - `routr launch --ledger <file>` writes a run's row to another ledger, for a trial or a test, and that worker's later commands follow it. `routr record --launch` for it takes the same `--ledger`, and refuses to write that launch's judgement anywhere else while its worker is there. (#213)
 - The launch share and `routr board` read launches from the ledger. The separate 7-day launch history is no longer written or read, so the share starts counting again on upgrade and `routr board` shows no unjudged launch made before it. (#213)
 - `routr cleanup --worker` says when the run it finishes has no verdict yet, with the record step; it does not refuse. (#213)
-- A run's row holds what its worker's harness says the session used: `routr cleanup --worker` asks Claude Code or Codex itself, with no model call, and keeps the token counts by kind (or the reason there are none) in `observed.used`. It adds about a second to cleanup; `ROUTR_NO_USED_READ=1` turns it off. (#PRNUM)
+- A run's row holds what its worker's harness says the session used: `routr cleanup --worker` asks Claude Code or Codex itself, with no model call, and keeps the token counts by kind (or the reason there are none) in `observed.used`. It adds about a second to cleanup; `ROUTR_NO_USED_READ=1` turns it off. (#214)
 
 ## v0.19.0 — 2026-12-04
 
