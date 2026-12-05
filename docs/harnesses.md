@@ -725,6 +725,8 @@ stream gave and against the sum of its session file. Method and numbers are rout
 | Finished headless turns | equal to the stream's last `modelUsage` and to the file's sum, a subagent on another model included | equal to the stream's last total and to the file's, for parent and subagent threads |
 | A turn routr stopped (SIGTERM while a tool ran) | the read has it; the stream ended with no `result` | the read has it; the stream had sent no count |
 | A worker in a Herdr app tab, after cleanup | the read has it, and is above the file's sum (2,980 / 84,840 / 215,478 / 861 against 6 / 84,351 / 131,127 / 812: input, cache write, cache read, output) | equal to the file's |
+| A worker in a herdr 0.9.5 pane, after cleanup (the pull request's code, private session) | the read has it, under the session id launch started it with | not asked: routr keeps no session id for it |
+| Asked right after cleanup ended the worker's tab | a count in 5 of 5 | a count in 5 of 5 |
 | While the worker's harness still runs | answers with an empty `modelUsage` | refused: "already has an active writer" |
 | A session it does not know | answers in words, not a result | the resume is refused |
 | `/cost` in place of `/usage` | the same `modelUsage` | |
