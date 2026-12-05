@@ -1,0 +1,230 @@
+// What a harness says a finished session used (used.mjs), and the row that keeps it. No harness is started: `exec`
+// stands in for the processes module's run and answers what each harness was measured to answer (p72, 2026-12-04).
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../src/lib/ledger.mjs";
+import { closeRun, openRun } from "../src/lib/observed.mjs";
+import { telemetryRows } from "../src/lib/telemetry.mjs";
+import { claudeProjectFolders } from "../src/lib/usage.mjs";
+import { codexQuiet, usedBy } from "../src/lib/used.mjs";
+import { cfg, scratch } from "./helpers.mjs";
+
+const SESSION = "e2c9a304-de4c-4384-983c-bde9067a68e2", THREAD = "01a24401-eea9-7772-8533-abdadf81b6b1";
+const signedIn = async () => null, on = { env: {}, ready: signedIn };
+const claude = { kind: "claude", name: "w1" }, codex = { kind: "codex", name: "w2" };
+const result = (over = {}) => JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, result: "words routr never keeps", ...over });
+const modelUsage = { "claude-sonnet-5-5": { inputTokens: 8, outputTokens: 154, cacheReadInputTokens: 148868, cacheCreationInputTokens: 50440, costUSD: 0.2, thinkingTokens: 12 },
+  "claude-haiku-5-5": { inputTokens: 2, outputTokens: 5, cacheReadInputTokens: 0, cacheCreationInputTokens: 37413 } };
+const answering = (out, calls = []) => async (cmd, args, opts) => { calls.push({ cmd, args, opts, cwdThere: opts?.cwd ? existsSync(opts.cwd) : null }); return typeof out === "function" ? out(cmd, args, opts) : out; };
+
+test("Claude Code is asked its own /usage on the session resumed as an unsaved fork, in a private folder, and its total by model is kept as whole numbers", async () => {
+  const calls = [], tmp = scratch("used-claude");
+  const used = await usedBy(claude, { session: SESSION }, { ...on, tmp, exec: answering(result({ modelUsage }), calls) });
+  expect(used).toEqual({ covers: "session", counts: [
+    { model: "claude-sonnet-5-5", input: 8 + 148868 + 50440, cache_read: 148868, cache_write: 50440, output: 154, reasoning: 12 },
+    { model: "claude-haiku-5-5", input: 2 + 0 + 37413, cache_read: 0, cache_write: 37413, output: 5 }] });
+  expect(calls).toHaveLength(1);
+  const { cmd, args, opts, cwdThere } = calls[0];
+  expect(cmd).toBe("claude");
+  expect(args.slice(0, 2)).toEqual(["-p", "/usage"]);
+  for (const a of ["--no-session-persistence", "--fork-session", "--strict-mcp-config"]) expect(args).toContain(a);
+  expect(args[args.indexOf("--resume") + 1]).toBe(SESSION);
+  expect(args.join(" ")).toContain("disableAllHooks");
+  // Its own folder under the temp folder, there while Claude ran and gone after.
+  expect(opts.cwd.startsWith(tmp)).toBe(true);
+  expect(cwdThere).toBe(true);
+  expect(readdirSync(tmp)).toEqual([]);
+});
+
+test("what Claude Code leaves for the private folder is removed from the config folder it ran with, not from the default one", async () => {
+  const config = scratch("used-claude-env"), tmp = scratch("used-claude-env-tmp"), before = process.env.CLAUDE_CONFIG_DIR, left = [];
+  process.env.CLAUDE_CONFIG_DIR = config;
+  // As Claude Code does: an empty `memory` folder under its projects folder, named after the folder it ran in.
+  const exec = async (cmd, args, opts) => { for (const f of claudeProjectFolders(opts.cwd, join(config, "projects"))) { mkdirSync(join(f, "memory"), { recursive: true }); left.push(f); } return result({ modelUsage }); };
+  try { expect((await usedBy(claude, { session: SESSION }, { ...on, tmp, exec })).covers).toBe("session"); }
+  finally { if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before; }
+  expect(left.length).toBeGreaterThan(0);
+  expect(left.filter((f) => existsSync(f))).toEqual([]);
+  expect(readdirSync(tmp)).toEqual([]);
+});
+
+test("a Claude Code answer with no count, a turn run, a failure or anything that is not its result is a fixed reason, never zero", async () => {
+  const ask = (out) => usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-no"), exec: answering(out) });
+  expect(await ask(result({ modelUsage: {} }))).toEqual({ missing: "no_count" });           // its harness still runs: nothing restored
+  expect(await ask(result({ modelUsage, num_turns: 1 }))).toEqual({ missing: "shadowed" }); // something ran a turn in /usage's place
+  expect(await ask(result({ modelUsage, is_error: true }))).toEqual({ missing: "refused" });
+  expect(await ask("No conversation found with session ID: " + SESSION)).toEqual({ missing: "refused" });
+  expect(await ask(null)).toEqual({ missing: "no_answer" });
+  expect(await ask(result({}))).toEqual({ missing: "invalid" });
+  expect(await ask(result({ modelUsage: { m: { inputTokens: 1.5, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } }))).toEqual({ missing: "invalid" });
+  expect(await ask(result({ modelUsage: { m: { inputTokens: -1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } } }))).toEqual({ missing: "invalid" });
+  // A model named as anything but a plain word is not kept; its count is.
+  expect(await ask(result({ modelUsage: { "a model/with a path": { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } })))
+    .toEqual({ covers: "session", counts: [{ model: null, input: 8, cache_read: 3, cache_write: 4, output: 2 }] });
+});
+
+test("a command of the person's own in /usage's place is never run: Claude Code is not asked", async () => {
+  const calls = [], config = scratch("used-claude-config"), before = process.env.CLAUDE_CONFIG_DIR;
+  mkdirSync(join(config, "skills", "usage"), { recursive: true });
+  process.env.CLAUDE_CONFIG_DIR = config;
+  try { expect(await usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-shadow"), exec: answering(result({ modelUsage }), calls) })).toEqual({ missing: "shadowed" }); }
+  finally { if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before; }
+  expect(calls).toEqual([]);
+});
+
+const line = (o) => JSON.stringify(o) + "\n";
+const total = { totalTokens: 98742, inputTokens: 98692, cachedInputTokens: 69760, cacheWriteInputTokens: 0, outputTokens: 50, reasoningOutputTokens: 0 };
+const count = (threadId, t = total) => line({ method: "thread/tokenUsage/updated", params: { threadId, turnId: "t1", tokenUsage: { total: t, last: t, modelContextWindow: 1 } } });
+const reply = (id, ok = true) => line(ok ? { id, result: { thread: { id: THREAD } } } : { id, error: { code: -32600, message: "no rollout found for thread id" } });
+
+// What `exec` was handed, kept so a test can ask its `until` afterwards: an assertion inside `exec` would be caught by
+// the read, which never throws.
+const codexRun = (out) => { const calls = []; return { calls, exec: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return typeof out === "function" ? out(opts) : out; } }; };
+const askCodex = async (out, w = codex) => { const r = codexRun(out); return { used: await usedBy(w, { session: THREAD }, { ...on, exec: r.exec }), calls: r.calls }; };
+
+test("Codex's app-server is asked to resume the thread with no turns in its reply, and the total it sends again is kept", async () => {
+  // As measured: the resume's reply, the count, then the reply to the read that follows it. Another thread's count is not this one's.
+  const out = line({ id: 1, result: {} }) + line({ method: "thread/status/changed", params: {} }) + count("01a24402-72be-7003-a2a7-1f442d57e5b2", { ...total, inputTokens: 1 }) + reply(2) + count(THREAD) + reply(3) + line({ method: "account/updated" });
+  const { used, calls } = await askCodex(out);
+  expect(used).toEqual({ covers: "thread", counts: [{ model: null, input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] });
+  expect([calls[0].cmd, calls[0].args[0]]).toEqual(["codex", "app-server"]);
+  // The person's apps, plugins and hooks are off for the read, as Claude Code's hooks and MCP servers are.
+  expect(calls[0].args.join(" ")).toContain("--disable apps --disable plugins --disable hooks");
+  const sent = calls[0].opts.input.trim().split("\n").map((l) => JSON.parse(l));
+  expect(sent.map((m) => m.method)).toEqual(["initialize", "initialized", "thread/resume", "thread/read"]);
+  expect(sent[2].params).toEqual({ threadId: THREAD, excludeTurns: true });
+  // Its wait is over once both replies are in, and at once at a refused resume; never on half a line or one reply.
+  const done = async (text) => { let seen; await usedBy(codex, { session: THREAD }, { ...on, exec: async (c, a, o) => { seen = o.until(text); return null; } }); return seen; };
+  expect(await done(out)).toBe(true);
+  expect(await done(reply(2))).toBe(false);
+  expect(await done(reply(2) + count(THREAD).slice(0, 40))).toBe(false);
+  expect(await done(reply(3))).toBe(false);
+  expect(await done(line({ id: 1, result: {} }) + reply(2, false))).toBe(true);
+});
+
+test("Codex's answer is the same however its output is cut, and a count is kept only with both replies in for this thread", async () => {
+  const whole = reply(2) + count(THREAD) + reply(3), want = { covers: "thread", counts: [{ model: null, input: 98692, cache_read: 69760, cache_write: 0, output: 50, reasoning: 0 }] };
+  // Fed in pieces of every size, as a pipe may deliver it: `until` sees the output grow, and the answer does not change.
+  for (const size of [1, 7, 64, whole.length]) {
+    const fed = async (opts) => { for (let n = size; n < whole.length; n += size) opts.until(whole.slice(0, n)); opts.until(whole); return whole; };
+    expect((await askCodex(fed)).used).toEqual(want);
+  }
+  // The count is the one sent before both replies are in: one after them is not this exchange's, in one piece or many.
+  expect((await askCodex(reply(3) + reply(2) + count(THREAD))).used).toEqual({ missing: "no_count" });
+  expect((await askCodex(reply(2) + count(THREAD) + line({ id: 3, error: { code: -32600, message: "thread not loaded" } }))).used).toEqual({ missing: "refused" }); // the read after it failed
+  expect((await askCodex(reply(2) + count(THREAD))).used).toEqual({ missing: "no_answer" });          // it ended before the read was answered
+  expect((await askCodex(reply(2) + count(THREAD) + reply(3).trimEnd())).used).toEqual({ missing: "no_answer" }); // a last line never finished
+  expect((await askCodex(line({ id: 1, result: {} }))).used).toEqual({ missing: "no_answer" });
+  expect((await askCodex(null)).used).toEqual({ missing: "no_answer" });
+  // A resume answered for another thread, or refused, is not this session's.
+  expect((await askCodex(line({ id: 2, result: { thread: { id: "01a24402-72be-7003-a2a7-1f442d57e5b2" } } }) + count(THREAD) + reply(3))).used).toEqual({ missing: "refused" });
+  expect((await askCodex(line({ id: 1, result: {} }) + reply(2, false))).used).toEqual({ missing: "refused" });
+  expect((await askCodex(reply(2) + reply(3))).used).toEqual({ missing: "no_count" });
+});
+
+test("a total that is not whole numbers that add up is no count: a part above its whole, a kind that is there and wrong", async () => {
+  const bad = async (t) => (await askCodex(reply(2) + count(THREAD, t) + reply(3))).used;
+  expect(await bad({ ...total, inputTokens: "many" })).toEqual({ missing: "invalid" });
+  expect(await bad({ ...total, reasoningOutputTokens: -1 })).toEqual({ missing: "invalid" });      // there, and not a count: never dropped quietly
+  expect(await bad({ totalTokens: 15, inputTokens: 0, cachedInputTokens: 5, outputTokens: 0 })).toEqual({ missing: "invalid" });
+  expect(await bad({ ...total, totalTokens: total.totalTokens + 1 })).toEqual({ missing: "invalid" });
+  expect(await bad({ ...total, reasoningOutputTokens: total.outputTokens + 1 })).toEqual({ missing: "invalid" });
+  // A kind Codex leaves out is absent, not wrong.
+  expect(await bad({ inputTokens: 10, cachedInputTokens: 4, outputTokens: 2 })).toEqual({ covers: "thread", counts: [{ model: null, input: 10, cache_read: 4, output: 2 }] });
+  expect(await bad({ inputTokens: 10, cachedInputTokens: 4, outputTokens: 2, reasoningOutputTokens: null })).toEqual({ covers: "thread", counts: [{ model: null, input: 10, cache_read: 4, output: 2 }] });
+  // What a row would not keep is never called a count: a sum past a whole number a program holds exactly, or more models than a row keeps.
+  const big = Number.MAX_SAFE_INTEGER - 1;
+  const claudeSays = (modelUsage) => usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-row"), exec: answering(result({ modelUsage })) });
+  expect(await claudeSays({ m: { inputTokens: big, outputTokens: 1, cacheReadInputTokens: big, cacheCreationInputTokens: 0 } })).toEqual({ missing: "invalid" });
+  expect(await claudeSays(Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`m${i}`, { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 }])))).toEqual({ missing: "invalid" });
+  const claudeBad = (v) => usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-claude-bad"), exec: answering(result({ modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, ...v } } })) });
+  expect(await claudeBad({ thinkingTokens: "some" })).toEqual({ missing: "invalid" });
+  expect(await claudeBad({ thinkingTokens: 3 })).toEqual({ missing: "invalid" });                    // above the output it is part of
+  expect(await claudeBad({ thinkingTokens: 2 })).toEqual({ covers: "session", counts: [{ model: "m", input: 1, cache_read: 0, cache_write: 0, output: 2, reasoning: 2 }] });
+});
+
+test("Codex's read turns off each MCP server the person's config names in a table of its own, in the folder the worker's Codex used", async () => {
+  const folder = join(scratch("used-quiet"), "codex-home");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "config.toml"), 'model = "x"\n[mcp_servers.docs]\ncommand = "a"\n  [mcp_servers.my_tool-2.env]\nK = "v"\n[mcp_servers.docs.env]\n[mcp_servers."quoted name"]\n[other.mcp_servers.no]\n');
+  expect(codexQuiet(folder)).toEqual(["--disable", "apps", "--disable", "plugins", "--disable", "hooks", "-c", "mcp_servers.docs.enabled=false", "-c", "mcp_servers.my_tool-2.enabled=false"]);
+  expect(codexQuiet(join(folder, "none"))).toEqual(["--disable", "apps", "--disable", "plugins", "--disable", "hooks"]); // no config to read: the features still go off
+  const r = codexRun(reply(2) + count(THREAD) + reply(3));
+  await usedBy({ kind: "codex", name: "w4", config: { CODEX_HOME: folder } }, { session: THREAD }, { ...on, exec: r.exec });
+  expect(r.calls[0].args.slice(-4)).toEqual(["-c", "mcp_servers.docs.enabled=false", "-c", "mcp_servers.my_tool-2.enabled=false"]);
+  // With no folder of the worker's own, it is the one this command's environment names.
+  const mine = codexRun(reply(2) + count(THREAD) + reply(3));
+  await usedBy(codex, { session: THREAD }, { env: { CODEX_HOME: folder }, ready: signedIn, exec: mine.exec });
+  expect(mine.calls[0].args).toContain("mcp_servers.docs.enabled=false");
+});
+
+test("the harness is asked where the worker's own ran: its extra account, or the folder its launch saved, for the sign-in check and the read alike", async () => {
+  const folder = join(scratch("used-place"), "codex-home"), asked = [];
+  const w = { kind: "codex", name: "w3", config: { CODEX_HOME: folder, HOME: "/not/a/config/location" } };
+  const r = codexRun(reply(2) + count(THREAD) + reply(3));
+  const used = await usedBy(w, { session: THREAD }, { env: {}, ready: async (place) => { asked.push(place); return null; }, exec: r.exec });
+  expect(used.covers).toBe("thread");
+  expect(asked[0]).toMatchObject({ kind: "codex", dir: folder, env: { CODEX_HOME: folder } });
+  expect(r.calls[0].opts.account).toEqual({ CODEX_HOME: folder });
+  // With neither, it is this command's own environment: the gate is asked by the harness's name, and nothing is laid over.
+  const plain = codexRun(reply(2) + count(THREAD) + reply(3)), gate = [];
+  await usedBy(codex, { session: THREAD }, { env: {}, ready: async (place) => { gate.push(place); return null; }, exec: plain.exec });
+  expect(gate).toEqual(["codex"]);
+  expect("account" in plain.calls[0].opts).toBe(false);
+});
+
+test("nothing is asked without a read for the harness, a session routr can prove, a sign-in, or with the switch set", async () => {
+  const calls = [], exec = answering(result({ modelUsage }), calls);
+  expect(await usedBy({ kind: "cursor", name: "w" }, { session: SESSION }, { ...on, exec })).toEqual({ missing: "no_reader" });
+  expect(await usedBy({ kind: "nothing", name: "w" }, { session: SESSION }, { ...on, exec })).toEqual({ missing: "no_reader" });
+  expect(await usedBy(claude, { missing: "not_found" }, { ...on, exec })).toEqual({ missing: "no_session" });
+  expect(await usedBy(claude, null, { ...on, exec })).toEqual({ missing: "no_session" });           // a pane worker
+  expect(await usedBy(claude, { session: "not an id; rm -rf" }, { ...on, exec })).toEqual({ missing: "no_session" });
+  expect(await usedBy(claude, { session: SESSION }, { env: {}, ready: async () => "claude is not signed in", exec })).toEqual({ missing: "signed_out" });
+  expect(await usedBy(claude, { session: SESSION }, { env: { ROUTR_NO_USED_READ: "1" }, ready: signedIn, exec })).toBe(undefined);
+  expect(await usedBy(claude, { session: SESSION }, { ...on, tmp: scratch("used-throws"), exec: async () => { throw new Error("spawn failed"); } })).toEqual({ missing: "no_answer" });
+  expect(calls).toEqual([]);
+  // Every reason a read gives is one the row keeps.
+  for (const why of ["no_reader", "no_session", "signed_out", "shadowed", "no_answer", "refused", "no_count", "invalid"]) expect(USED_MISSING).toContain(why);
+});
+
+const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "r5", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900,
+  level: "standard", sure: true, between: null, work_type: "implement", high_risk: false, facts: {} };
+const T0 = Date.parse("2026-12-04T10:01:00.000Z");
+const fields = () => ({ launch_id: randomUUID(), project: "acme", subscription: "claude", model: "worker-model", effort: "medium", backend: "headless", name: "w1", at: T0 });
+
+test("the closing line keeps what the harness said the run used, the run read back has it, and telemetry sends none of it", () => {
+  const home = scratch("used-row"), dir = join(home, "w1"), ledger = join(home, "ledger.jsonl");
+  mkdirSync(dir);
+  const opened = openRun(advice, fields(), { ledger, dir });
+  appendRow(judgeEntry(opened, { verdict: "done", check: "pass", rounds: 1 }), ledger);
+  const before = JSON.stringify(telemetryRows(read(ledger), cfg()));
+  const used = { covers: "session", counts: [{ model: "claude-sonnet-5-5", input: 199316, cache_read: 148868, cache_write: 50440, output: 154 }] };
+  const closed = closeRun(dir, { end: "cleaned_up", at: T0 + 9000, used });
+  expect(closed.observed.used).toEqual(used);
+  expect(latestRuns(read(ledger))[0].observed.used).toEqual(used);
+  expect(JSON.stringify(telemetryRows(read(ledger), cfg()))).toBe(before);
+  // A run closed with no entry (an older routr, the switch) simply has none.
+  const dir2 = join(home, "w2"); mkdirSync(dir2);
+  openRun(advice, { ...fields(), name: "w2" }, { ledger, dir: dir2 });
+  expect("used" in closeRun(dir2, { end: "cleaned_up", at: T0 + 9000 }).observed).toBe(false);
+});
+
+test("a row keeps a count only as whole numbers by kind with a plain model word, or a reason it knows: nothing else of a harness's answer", () => {
+  expect(usedOf({ covers: "thread", counts: [{ input: 5, output: 1, cache_read: 2, note: "text from outside", cwd: "/somewhere" }], result: "words" })).toEqual({ covers: "thread", counts: [{ model: null, input: 5, cache_read: 2, output: 1 }] });
+  expect(usedOf({ covers: "session", counts: [{ model: "C:\\models\\x", input: 5, output: 1 }] }).counts[0].model).toBe(null);
+  expect(usedOf({ missing: "no_count", counts: [{ input: 1, output: 1 }] })).toEqual({ missing: "no_count" });
+  for (const bad of [null, "text", { missing: "because I said so" }, { covers: "everything", counts: [{ input: 1, output: 1 }] }, { covers: "thread", counts: [] }, { covers: "thread", counts: [{ input: 1 }] },
+    { covers: "thread", counts: [{ input: 1, output: 1.5 }] }, { covers: "thread", counts: [{ input: 1, output: 1, reasoning: "lots" }] }, { covers: "thread", counts: Array.from({ length: 65 }, () => ({ input: 1, output: 1 })) }])
+    expect(usedOf(bad)).toBe(null);
+  expect("used" in observedOf({ backend: "headless", used: { missing: "made up" } })).toBe(false);
+  // A part is within its whole, and a model's name holds no path, in a row as in a read.
+  expect(usedOf({ covers: "thread", counts: [{ input: 5, cache_read: 4, cache_write: 2, output: 1 }] })).toBe(null);
+  expect(usedOf({ covers: "thread", counts: [{ input: 5, output: 1, reasoning: 2 }] })).toBe(null);
+  for (const name of ["private/project", "C:private.txt", "a..b", "us.model-v1:0", "with space"]) expect(usedOf({ covers: "session", counts: [{ model: name, input: 5, output: 1 }] }).counts[0].model).toBe(null);
+  expect(modelName("gpt-6.2-sol")).toBe("gpt-6.2-sol");
+  expect(modelName("claude-sonnet-5-5")).toBe("claude-sonnet-5-5");
+
+});

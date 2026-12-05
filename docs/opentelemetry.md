@@ -255,7 +255,8 @@ routr sees only the instructions it hands them. A pane or terminal `launch` whos
 CLIENT child `invoke_agent {gen_ai.agent.name}`. It starts when routr hands the instruction over (submits a pane's
 prompt, opens a terminal with its task, or sends a terminal its message) and ends when the command has its answer.
 It carries the worker's repository, branch, cwd and worktree. A lead follows a pane worker through herdr itself, so
-routr never sees those later instructions. Cleanup reads no conversation; it links to the launch.
+routr never sees those later instructions. Cleanup's span names no conversation and carries no token count: what cleanup asks a worker's harness about its
+session goes to the local ledger only, and the span links to the launch.
 
 Every `invoke_agent` span carries the worker's own session id as `gen_ai.conversation.id`, or omits it and says why
 in `routr.conversation.missing`. The id is only ever one routr can prove belongs to that worker, never one matched by
@@ -321,7 +322,7 @@ worker model is in anonymous telemetry, rather than validated against a model re
 model and a provider-recognized model **named in its reply** are distinct; routr never echoes the request as
 `gen_ai.response.model`. Unknown token counts are omitted, never fabricated as zero. Observed input and output
 counts may be zero; cache and reasoning detail counts are emitted only when positive. Turn counts are accepted
-only from already-classified adapter events; routr parses no additional harness text for token usage. Current
+only from already-classified adapter events; routr parses no additional harness text for a span's token usage. Current
 adapters expose no classified token counts, so their turn spans omit usage. Cache counts are part of
 input and reasoning counts part of output; no total token attribute is emitted.
 

@@ -15,6 +15,7 @@ delete process.env.HERDR_ENV;
 for (const k of ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"]) delete process.env[k];
 process.env.ROUTR_NO_REFRESH = "1"; // no detached usage refresh, and nothing written to the real cache
 process.env.ROUTR_NO_UPDATE = "1";  // no release lookup, and no detached updater
+process.env.ROUTR_NO_USED_READ = "1"; // no harness asked what a session used when a test cleans a worker up
 
 // Every folder a test makes is inside one scratch folder, removed when the run ends however a test ended, and nothing
 // is written into test/. Every CLI a test spawns sees a scratch home, never the maintainer's own (its config, ledger,

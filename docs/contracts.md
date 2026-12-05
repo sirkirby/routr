@@ -961,6 +961,43 @@ Inputs:
   loss that no later counted send follows: that end is then the run's, with its own time. A worker stopped and then
   resumed by a send did not end at the stop, so its row ends at cleanup. A row that already has a closing line gets
   no other. A dry run or refusal appends nothing.
+- That closing line also holds `observed.used`: what the worker's harness says its session used. When the run's
+  row is still open, `cleanup --worker` asks the harness itself, after its own checks say the worker's harness has
+  ended and before the folder goes, and a `used` step says that it asked or why there is no count. It is
+  `{ covers, counts }` or `{ missing }`:
+  - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
+    included) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
+    counted).
+  - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
+    null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
+    `cache_read` and `cache_write` (the parts of the input a cache served or stored), `output` (all output),
+    `reasoning` (the part of the output spent reasoning). A kind the harness did not give is absent. They are
+    counts, never a price, and counts from different harnesses or models do not add up to a cost.
+  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this harness: Cursor,
+    Antigravity, Kiro), `no_session` (routr holds no session id it can prove is this worker's: a pane
+    worker, a terminal worker whose session was not found, a headless worker whose harness never named one), `signed_out` (the harness's sign-in check did not say it is signed in: signed
+    out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
+    `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
+    not see ran in its place and took a turn, which is not counted), `no_answer` (the harness did not answer in
+    time, could not be started, ended before it had answered, or routr could not make the folder it runs in or use the
+    worker's account folder here),
+    `refused` (it answered with an error, or not for this session: one it does not know, one another process still
+    writes), `no_count` (it answered for the session with no count: Claude Code has none while that session's
+    harness still runs; Codex sent none before its two replies were in), `invalid` (what it gave is not a count the
+    row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, or more models
+    than a row holds).
+  The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
+  servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
+  app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
+  to resume the thread, with no turn. Neither writes to the session, and neither calls a model
+  unless something of your own stands in for `/usage` that the check by name cannot see. The harness is run where
+  the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
+  command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex; a sign-in check with no
+  recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
+  nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
+  all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
+  `--worktree`, `--path`, and a launch that takes an ended worker's name) ask no harness: the row says
+  `no_session`, or `no_reader`.
 - Successful `--worker` removal of a linked run that awaits judgement (a launch with a task and no judgement yet) adds
   warning `run_unjudged` ("this run has no verdict yet") and a `kind: "do"` step with the short record template,
   including its custom ledger if supplied. A worker left ready without a task has nothing to judge and gets neither.
@@ -1488,6 +1525,7 @@ takes the place of its earlier judgement.
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
 | `unread` | True when closing found observation notes it could not read, or a damaged line among them. The row then gives no count of rounds. |
 | `followed` | True when the worker has a run folder routr notes in (every worker with a record). Absent for a pane launch that wrote no record. |
+| `used` | What the worker's harness said its session used, on the closing line: `{ covers, counts }` or `{ missing }` ("cleanup", above). Absent when the read is turned off or the row was closed by an earlier routr. |
 
 
 An observation line in the run folder holds a time and kind (`sent`, `turn`, `ended` or `dropped`), plus
@@ -1630,6 +1668,7 @@ Shared fields that are new to a command are listed as added.
 | Advice and worker choice, `outcome`, `subagents` | judgement line with the same `run_id` and `launch_id`; no `observed` | record can judge or revise without overwriting observations |
 | `outcome.attempts_from` | added to judgements for a launch row | `given`, `counted` or null: where the judgement's `attempts` came from. No later line changes either |
 | `observed.truncated`, `observed.unread` | observation flags | either flag makes the row's round count unknown |
+| `observed.used` | added to closing lines | what the worker's harness said its session used, or why there is no count |
 
 ### cleanup (each mode)
 

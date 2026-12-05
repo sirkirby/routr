@@ -81,7 +81,9 @@ a failure.
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
-  when routr opened it: "Workers in a herdr pane", below.
+  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code or Codex worker
+  that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
+  row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
   for a pane worker from inside herdr. In herdr-core (the Herdr app) they also refuse while a live terminal of the core
@@ -152,10 +154,54 @@ one more window, with the same reserve arithmetic.
 
 How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
+## What a run used
+
+When `routr cleanup --worker` finishes a Claude Code or Codex worker that ran in a tab or headless, and its run has a
+row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
+kind; `docs/contracts.md` has the fields). Besides the sign-in check, which may run the harness's status command
+when no recent answer is kept, this is the one thing cleanup starts a harness for. A `used` step in its answer says
+that it asked, or why there is no count.
+
+- **What runs.** For Claude Code, its own `/usage` on the worker's session, resumed as a fork that is not saved
+  (`--resume <session> --fork-session --no-session-persistence`), with your hooks and MCP servers off, in a private
+  folder routr makes under the system temp folder and removes after when it is empty and still the one it made, as
+  its usage reading does. For Codex, a new
+  `codex app-server` asked to resume the worker's thread with no turns in its reply; routr reads the one count it
+  sends and stops it. A resume would start every MCP server that thread uses, so for this run routr turns off
+  Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
+  (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. Neither writes to the worker's session, and neither calls a model, unless something of your
+  own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
+  turn counted is not kept).
+- **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
+  its launch saved for a terminal worker, else in the environment cleanup itself runs in.
+- **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
+  worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
+  count, or refused, where that was measured), only when the harness's sign-in check says it is signed
+  in (an answer kept from the last 6 hours counts, so one read may follow a sign-out; neither read opens a
+  sign-in), and only when the run's row is still open. A dry run or a refused cleanup asks nothing. routr cuts the
+  read at 12 s for Claude Code and 8 s for Codex; a sign-in check with no recent answer can add its own wait. A
+  read that fails never fails cleanup.
+- **What is kept.** Whole numbers, and each model's name when it is a plain word. Nothing else of the answer: not
+  its text, not a path, not a cost figure. It stays in your ledger; telemetry and OpenTelemetry export send none of
+  it.
+- **What it is not asked.** With a command or skill of your own named `usage` in Claude Code's folder, `/usage`
+  would run that instead and spend, so routr does not ask and the row says `shadowed`.
+- **What can be left behind.** A Claude Code read that timed out can leave one empty folder in Claude Code's
+  projects folder, as a timed-out usage reading can: routr removes it only after Claude Code has exited normally.
+- **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
+  internal calls included. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
+  not counted. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
+  its harness is not asked, by `cleanup --worker` or by the other ways its record goes. Cursor, Antigravity and
+  Kiro workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
+  tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the
+  one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
+- **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, and the row
+  has no `used` entry.
+
 ## Signed in, not just installed
 
 A harness is used only once its own status command says it is signed in. One that is not gets no model list, no usage
-read, no refresh, and no launch, because asking it anything else can open its sign-in in your browser. routr never
+read, no refresh, no launch, and no read of what a run used (its row says `signed_out`), because asking it anything else can open its sign-in in your browser. routr never
 starts a harness's sign-in on its own; it says what to run. The one place it runs one is guided setup, at a terminal,
 for an extra account the person is adding there, or one in its list that is not signed in and for which they choose
 "Sign in now": it asks first, runs the harness's own sign-in command with the
@@ -235,7 +281,7 @@ so one you copy into another folder makes routr treat that folder as its own.
 ## What routr writes
 
 The binary is self-contained: the files under `skills/` and the dash page are embedded at build time, and it does not depend on a
-repository checkout at run time. It reads your harness state read-only (usage sources, settings, model lists) and
+repository checkout at run time. It reads your harness state read-only (usage sources, settings, model lists and, through the harness itself, what a finished worker's session used) and
 writes only:
 
 - under `~/.config/routr` (`config.json` written whole, where a link to it points), `~/.cache/routr`, `~/.local/share/routr` (the worktrees routr makes for headless and terminal workers, in its `worktrees`)
@@ -269,6 +315,8 @@ writes only:
   because herdr and the Herdr app give state and turn readings without end times. Headless turn ends come from
   turns the holder saw end (`by: "holder"`);
 - the closing line for a run, once, when a checked removal discards its folder, before the observations are lost.
+  It also holds what the worker's harness said its session used, as numbers, or the reason there is none ("What a
+  run used", below).
   A stop routr made, or a loss a wait found, is noted in the folder with its time and is the run's end when no
   counted send came after it; a worker a send resumed after a stop did not end there, and its row ends at the
   removal. A stop writes no ledger line, so a stopped worker's row has no end until its folder is removed. The
@@ -351,7 +399,7 @@ It never restarts the script that happened to import routr.
 
 routr runs on macOS, Linux and Windows. It starts every process directly, never through `sh`, and with no Unix-only
 paths. The binary does not load a `.env` or `bunfig.toml` from the folder you run it in, so routr does not use a
-project's `.env` itself or pass it to the harness commands it runs (sign-in status and usage reads). Variables already
+project's `.env` itself or pass it to the harness commands it runs (sign-in status, usage reads and the read of what a session used). Variables already
 in its environment, exported in your shell, still reach them. A worker that `routr launch` starts in a herdr pane runs
 in that pane's own shell, which loads what that shell is set up to load. A headless worker is started directly, with
 routr's own environment (so no project `.env` either). A worker in a herdr-core terminal is started directly by routr's
@@ -659,7 +707,7 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
   hold a trace context from another session. So every pane launch makes gets all three names: the value routr passes,
   or an empty value for each one it does not pass, absent or withheld. OpenTelemetry treats an empty carrier as
   absent, so a worker in such a pane gets exactly routr's context, or none.
-- **Not for harness reads.** routr's own reads of a harness (sign-in status, usage, model lists) and its private herdr
+- **Not for harness reads.** routr's own reads of a harness (sign-in status, usage, model lists, what a session used) and its private herdr
   session get no carrier: they are not workers. Every detached routr job also starts with the trace carriers,
   lead-session variables and herdr pane variables removed; background usage refreshes emit no spans. Headless holders emit completed turn spans only when export permits them.
 - **Limits.** routr passes a carrier only when every character is printable ASCII or a tab, and it is at most 512

@@ -329,6 +329,43 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 //   followed: true when the worker has a run folder routr notes in (every worker with a record). Without one, routr
 //     delivers it no later message, so the launch's line is all there is to see.
 // Rounds as the lead judged are `outcome.attempts`; rounds of the whole run are roundsOf, from a closed row.
+// What the harness said the run used (used.mjs), as a row keeps it: `{ covers, counts }`, each count whole numbers by
+// kind with the model the harness named (or null), or `{ missing }` with why there is none. Anything else is no entry.
+// What a count covers. `session`: every model call of the session, its subagents' and the harness's own included
+// (Claude Code). `thread`: the worker's own thread; a subagent's thread is not in it (Codex).
+export const USED_COVERS = Object.freeze(["session", "thread"]);
+// Why a run has no count:
+//   no_reader: routr has no read for its harness. no_session: routr holds no session id it can prove is this worker's.
+//   signed_out: its harness is not signed in now, so it is not asked. shadowed: a command of the person's own stands
+//   in for Claude Code's `/usage`, so it is not asked (it would run a turn). no_answer: the harness did not answer in
+//   time, or could not be started. refused: it answered, and not with this session (one it does not know, one another
+//   process still writes, an error). no_count: it answered for the session and gave no count (Claude Code restores a
+//   total only once the session's harness has ended). invalid: what it gave is not whole numbers in the shape measured.
+export const USED_MISSING = Object.freeze(["no_reader", "no_session", "signed_out", "shadowed", "no_answer", "refused", "no_count", "invalid"]);
+// The kinds, as routr's OpenTelemetry attributes already name them: `input` is all input, `cache_read` and
+// `cache_write` the parts of it a cache served or stored; `output` is all output, `reasoning` the part of it spent
+// reasoning. A kind the harness did not give is absent.
+export const USED_KINDS = Object.freeze(["input", "cache_read", "cache_write", "output", "reasoning"]);
+const USED_MAX = 64; // counts a row keeps: one a model
+const whole = (v) => Number.isSafeInteger(v) && v >= 0;
+// A model's name as a count keeps it: letters, digits, dots, hyphens, underscores and `@`, nothing a path or a drive
+// could be written with, or null. The one rule for the read, the row and anything that prints a count.
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,127}$/;
+export const modelName = (v) => (typeof v === "string" && MODEL_NAME.test(v) && !v.includes("..") ? v : null);
+export function usedOf(u) {
+  if (!isObject(u)) return null;
+  if (USED_MISSING.includes(u.missing)) return { missing: u.missing };
+  if (!USED_COVERS.includes(u.covers) || !Array.isArray(u.counts) || !u.counts.length || u.counts.length > USED_MAX) return null;
+  const counts = [];
+  for (const c of u.counts) {
+    if (!isObject(c) || !whole(c.input) || !whole(c.output)) return null;
+    if (USED_KINDS.some((k) => c[k] !== undefined && !whole(c[k]))) return null;
+    // The parts are parts: a cache's share is within the input, reasoning within the output.
+    if ((c.cache_read ?? 0) + (c.cache_write ?? 0) > c.input || (c.reasoning ?? 0) > c.output) return null;
+    counts.push({ model: modelName(c.model), ...Object.fromEntries(USED_KINDS.filter((k) => c[k] !== undefined).map((k) => [k, c[k]])) });
+  }
+  return { covers: u.covers, counts };
+}
 export function observedOf(o) {
   if (!isObject(o)) return null;
   const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
@@ -337,7 +374,8 @@ export function observedOf(o) {
   return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
     sends: sends.slice(0, OBSERVED_MAX), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
-    ...(o.unread === true ? { unread: true } : {}), ...(o.followed === true ? { followed: true } : {}) };
+    ...(o.unread === true ? { unread: true } : {}), ...(o.followed === true ? { followed: true } : {}),
+    ...(usedOf(o.used) ? { used: usedOf(o.used) } : {}) };
 }
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered). Null when the row holds
 // no observation, or when its lists were cut at their bound or its notes could not be read: the count is then not known.

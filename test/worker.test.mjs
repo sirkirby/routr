@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
 import { watchCommand } from "../src/lib/watch.mjs";
 import { workers } from "../src/lib/worker.mjs";
+import { openRun } from "../src/lib/observed.mjs";
 import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { CLOSING } from "../src/lib/wording.mjs";
 import { takeLock, releaseFileLock, lockIsStale } from "../src/lib/state-files.mjs";
@@ -175,6 +176,35 @@ test("watch follows one worker until its record is gone or another worker has it
 });
 
 const cleanupOut = () => ({ ok: false, headline: "", unavailable: [], warnings: [], next: [], steps: [], ran: [] });
+test("finish asks the worker's harness what its session used once the backend has ended it, says so as a step, and the run's closing line keeps the answer", async () => {
+  const root = scratch("worker-used"), { dir } = worker(root), ledger = join(root, "ledger.jsonl"), session = "e2c9a304-de4c-4384-983c-bde9067a68e2";
+  const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "r5", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900, level: "standard", sure: true, between: null, work_type: "implement", high_risk: false, facts: {} };
+  openRun(advice, { launch_id: "5a39c503-ca3b-4ea9-9850-eb11c703d5a3", project: "acme", subscription: "claude", model: "m", effort: null, backend: "headless", name: "w1", at: Date.parse("2026-12-04T10:01:00.000Z") }, { ledger, dir });
+  const order = [], f = fake(), adapter = { ...f.adapter, end: async (me, o) => { order.push(`end ${o.dryRun}`); return null; }, session: async () => { order.push("session"); return { session }; } };
+  const exec = async (cmd, args) => { order.push(`${cmd} ${args[args.indexOf("--resume") + 1]}`); return JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } }); };
+  const on = { root, adapters: { headless: adapter }, ready: async () => null, usedRead: { exec, tmp: scratch("worker-used-tmp") } };
+  const closing = () => readFileSync(ledger, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => !e.chose);
+  // A dry run asks nothing; neither does a cleanup under the switch, whose row then has no entry at all.
+  await workers({ ...on, env: {} }).finish("w1", { dryRun: true }, cleanupOut());
+  expect(order).toEqual(["end true"]);
+  const removed = await workers({ ...on, env: {} }).finish("w1", {}, cleanupOut());
+  expect(order).toEqual(["end true", "end false", "session", `claude ${session}`]);   // ended first, asked before the folder goes
+  expect([removed.ok, removed.state, existsSync(dir)]).toEqual([true, "removed", false]);
+  expect(removed.steps.find((x) => x.step === "used")).toEqual({ step: "used", ok: true, detail: "Asked Claude Code what its session used" });
+  expect(closing()).toHaveLength(1);
+  expect(closing()[0].observed.used).toEqual({ covers: "session", counts: [{ model: "m", input: 8, cache_read: 3, cache_write: 4, output: 2 }] });
+  // A reason in place of a count is said the same way; with the switch set there is no step, no call and no entry.
+  const { dir: dir2 } = worker(root, "w2");
+  openRun(advice, { launch_id: "55f4ce08-f8b9-4541-bace-c2e7d10baac7", project: "acme", subscription: "claude", model: "m", effort: null, backend: "headless", name: "w2", at: Date.now() }, { ledger, dir: dir2 });
+  const none = await workers({ ...on, env: {}, adapters: { headless: { ...f.adapter, session: async () => ({ missing: "not_found" }) } } }).finish("w2", {}, cleanupOut());
+  expect(none.steps.find((x) => x.step === "used").detail).toBe("No count of what its session used (no_session)");
+  expect(closing()[1].observed.used).toEqual({ missing: "no_session" });
+  const { dir: dir3 } = worker(root, "w3"), before = order.length;
+  openRun(advice, { launch_id: "ef4594ad-a026-4bdf-8fca-002ad5617cc4", project: "acme", subscription: "claude", model: "m", effort: null, backend: "headless", name: "w3", at: Date.now() }, { ledger, dir: dir3 });
+  const off = await workers({ ...on, env: { ROUTR_NO_USED_READ: "1" } }).finish("w3", {}, cleanupOut());
+  expect([off.state, off.steps.some((x) => x.step === "used"), order.length - before, "used" in closing()[2].observed]).toEqual(["removed", false, 2, false]);
+});
+
 test("finish removes a worker's run folder only after its backend says nothing of it runs, and a dry run removes nothing", async () => {
   const root = scratch("worker-finish"), { dir, record } = worker(root);
   const held = fake({ held: { why: "w1 is still running", next: [{ why: "wait" }] } });
