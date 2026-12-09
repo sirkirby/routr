@@ -5,13 +5,22 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- A run has a ledger row from the moment its launch starts a worker, with its advice and the worker chosen, whether or not the lead records it. When the worker is cleaned up, routr adds what it saw: each later message it delivered, each turn's end, and how and when the run ended. (#213)
-- `routr record --launch <launch_id>` judges that row and needs only `--verdict` and `--check`: the advice, account, model and effort are the launch's. When you give no `--attempts` or `--seconds`, routr fills in the rounds it counted and the time since the launch. A launch from before this version, or one whose row could not be written, is recorded with the full form as before. (#213)
+## v0.20.0 — 2026-12-09
+
+[Full notes](docs/releases/v0.20.0.md)
+
+- A launch that hands a worker its task, or leaves it ready, writes the run's ledger row, with its advice and the worker chosen, whether or not the lead records it. When the worker is cleaned up, routr adds what it saw: the later messages it delivered, the turn ends it saw, and how and when the run ended. (#213)
+- `routr record --launch <launch_id>` judges that row and needs only `--verdict` and `--check`: the advice, account, model and effort are the launch's. When you give no `--attempts` or `--seconds`, routr fills in the rounds it counted and the seconds since the launch, for a row its launch wrote. A launch with no row (one made before this version and not yet recorded, or one whose row could not be written) is recorded with the full form as before. (#213)
+- For a launch that has a row, `routr record` refuses a `--subscription`, `--model`, `--effort` or `--project` that contradicts a value the row holds, where 0.19.0 recorded them as passed. `record` also refuses a `--level` that is not a level, and a flag that takes a value left as the last word. (#213)
 - `routr assess`, `board`, `top` and `dash` count rates over judged runs and say how many launches with a task still await judgement. (#213)
-- `routr launch --ledger <file>` writes a run's row to another ledger, for a trial or a test, and that worker's later commands follow it. `routr record --launch` for it takes the same `--ledger`, and refuses to write that launch's judgement anywhere else while its worker is there. (#213)
-- The launch share and `routr board` read launches from the ledger. The separate 7-day launch history is no longer written or read, so the share starts counting again on upgrade and `routr board` shows no unjudged launch made before it. (#213)
-- `routr cleanup --worker` says when the run it finishes has no verdict yet, with the record step; it does not refuse. (#213)
+- `routr launch --ledger <file>` writes a run's row to another ledger, for a trial or a test, and that worker's later commands follow it. `routr record --launch` for it takes the same `--ledger`, and refuses to write that launch's judgement anywhere else while its worker's run folder says where the row is. (#213)
+- The launch share and `routr board` read launches from the ledger. The separate 7-day launch history is no longer written or read, so the share starts counting again on upgrade and `routr board` shows no unjudged launch made before it. A run recorded before the upgrade keeps its judgement on the board, without the worker's name, where it ran and its launch time. (#213)
+- Telemetry and `routr share` take only the latest judgement of a run a launch opened, and `routr share` writes no file for a ledger with launch rows and no judged run with advice. OpenTelemetry export's warning codes gain `run_unjudged` and `attempts_unknown` and lose `launch_history_unreadable`, and a record span carries the rounds and seconds routr filled in. (#213)
+- A first `routr record` of a run without `--launch` writes a row of its own and leaves the launch's row awaiting judgement: keep the `--launch` that launch's template gives. A launch given no `--effort` has none in its row unless its model id carries one, where 0.19.0's `record --effort default` could write the configured default. (#213)
+- For scripts: `launch` answers with `run_id`, and `record`, `board` and `dash --json` with `unjudged`; `record`'s revision template after `--launch` is the short form, and `advice_unchecked` is warned only when no row was found by `--launch` and no task file was given; with an unreadable ledger, `board`'s launch counts are null and `assess` says its counts are unknown. (#213)
+- `routr cleanup --worker` says when the run it finishes has a task and no verdict yet, with the record step; it does not refuse. (#213)
 - A run's row holds what its worker's harness says the session used: `routr cleanup --worker` asks Claude Code or Codex itself and keeps the token counts by kind, or the reason there are none, in `observed.used`. It asks for a worker in a tab or headless whose run's row is still open, and can add a few seconds to cleanup; `ROUTR_NO_USED_READ=1` turns it off. A worker in a herdr pane has no count. (#214)
+- With `CLAUDE_CONFIG_DIR` set, a usage reading of the Claude Code account in that folder removes its own empty folder from that folder's `projects`, where it looked in `~/.claude/projects`. (#214)
 
 ## v0.19.0 — 2026-12-04
 
