@@ -263,14 +263,14 @@ in `routr.conversation.missing`. The id is only ever one routr can prove belongs
 time, folder or branch:
 
 - Claude Code and Cursor that routr starts (pane and terminal): routr gives it a new UUIDv4 before it starts, with
-  `--session-id` for Claude Code and `-s` for Cursor. A pane worker's is named on its span only: its record keeps
+  `--session-id` for Claude Code and `-s` for Cursor. A pane worker's is on its span and in the command `launch` shows it started with (`start`); its record keeps
   none, so `workers` shows no session for it.
 - Codex and Antigravity (terminal): a terminal worker's first message points at its prompt file, named for that
   launch's own worker record, so no other worker's first message is the same. routr finds the one session whose
   record holds exactly that message and started after the worker's runner (two such sessions name neither):
   Codex's rollout (its `session_meta` id) and Antigravity's conversation transcript (the conversation id it is filed under).
-- Codex and Antigravity (pane), and an agent of any harness that was already running in the pane a launch adopts:
-  herdr's `agent_session` from the harness's hook, of kind `id`.
+- Codex and Antigravity (pane), and a Claude Code or Cursor agent that was already running in the pane a launch
+  adopts: herdr's `agent_session` from the harness's hook, of kind `id`.
 - Headless: the id the harness names in its own stream, as before.
 - Kiro in a pane or terminal: none (`no_source`).
 

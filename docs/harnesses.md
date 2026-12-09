@@ -794,12 +794,13 @@ before this describe the older CLI where they name Cursor; what was measured aga
 | | Agent host 2.0.9 |
 |---|---|
 | `cursor-agent create-chat` | gone: not a subcommand. A terminal worker started by routr v0.20.0 ran its task with no session id (`not_assigned`) |
-| `-s <uuid>` | starts a new conversation under that id, with a screen (1 run in a tab, 1 routr terminal worker) and headless (3 runs): the session's folder had that name. Its guide: "Create a **new** session with this **UUID** (errors if invalid UUID or already in use ...)" |
+| `-s <uuid>` | starts a new conversation under that id, with a screen (1 run in a tab, 1 routr terminal worker, 1 routr pane worker) and headless (3 runs): the session's folder had that name. Its guide: "Create a **new** session with this **UUID** (errors if invalid UUID or already in use ...)" |
 | `cursor-agent models` | `  - <id>` a line, the default as `  * <id> (default)`; 57 ids, model families. `--model <family>-high` was taken (1 run), and an id it does not know was refused by name, with the ids it takes, effort endings included, in the refusal |
 | `cursor-agent status` | still answers, as another name for `whoami` (its `--help` lists only `whoami`): `Logged in as` when signed in; in a home folder with no sign-in, `Not logged in`, exit 0. routr's sign-in check reads those words |
 | `--yolo`, `--trust`, `--model`, `--resume`, `-p --output-format stream-json`, the prompt on stdin | as before. The stream's `result` now has the turn's `usage` (`inputTokens` not from a cache, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` when above 0) |
 | `--model` and the account's default model | unchanged after `--model <another id>` headless and in a tab (1 run each): `models` named the same default and no config file was written |
 | A headless turn's processes | a daemon (a `/bin/sh` wrapper and `node`) in a process group of its own, the person's MCP servers under it, each shell command in another group. All gone within 2 s of SIGTERM to the harness's group (1 run) and of SIGKILL (1 run), and at a normal exit. The process ended 0.45 to 0.75 s after its `result` line (3 runs) |
+| A routr pane worker (herdr 0.9.5, a private herdr session, `routr launch --subscription cursor` from a pane of it, 1 run) | the UUID in the command `launch` showed (`start.argv`, after `-s`) was the name of a session folder Cursor made, and `cursor-agent usage` answered for that id; herdr named the agent `cursor` and its state `idle`, `routr wait` saw its turn end, and `cleanup --worker` closed the pane. herdr's `agent_session` for it was empty. OpenTelemetry export was off, so no span's id was compared |
 | Status to herdr-core | reported: `hc get` had `reported: true` and `status` `{ app: "grok", state: "done" }` (1 routr terminal worker, 1 plain `hc run`) |
 
 What a session used, asked of `cursor-agent usage <session id>` (its guide: "Print ... persisted token and cost
@@ -811,9 +812,9 @@ usage for a session. Use this instead of reading session files"):
 | Its numbers | `inputTokens` includes cache reads and writes (35,689 where the stream gave 28,009 and 7,680 read; 50,554 where it gave 4 and 50,550 written); `totalTokens` was input plus output, the cache parts within the input and reasoning within the output, in each of the 9 counts of 8 sessions |
 | Against the stream | equal for a headless turn on the default model (`bun run smoke:used`, 1 run). A session started with `<family>-high` or `<family>-low` is counted under the family's id |
 | Two turns on two models, the second a `--resume` in a new process | the total was the sum, and `modelUsage` had both models |
-| One subagent (same model) | its one model call was in the parent session's total (18,674 of 129,294 input), as a turn entry of its own, and the total equalled the stream's. Asked by the subagent's own session id: `No usage recorded for session`, exit 1 |
+| One subagent (same model) | its one model call was in the parent session's total (18,674 of 129,294 input), as a turn entry of its own, and the total equalled the stream's. Asked by the subagent's own session id: the same `No usage recorded` line as a stopped turn's, exit 1 |
 | A session in a tab | the same count while the tab was open and after it was ended |
-| A session whose only turn was stopped while a shell command ran (SIGTERM, and SIGKILL, to the harness's group) | `No usage recorded for session`, exit 1 (2 sessions): the row says `no_count` |
+| A session whose only turn was stopped while a shell command ran (SIGTERM, and SIGKILL, to the harness's group) | `Error: No usage recorded for session '<id>'.` as the one line of its error output, nothing on its output, exit 1 (2 sessions): the row says `no_count` |
 | Through routr | a terminal worker and a headless worker, each cleaned up: the row's count equalled the command's |
 | Time, processes, model calls, the session's files | 0.2 s; no other process seen; none; unchanged (4 reads in place on lab-made sessions, 6 on copies) |
 | In a home folder of its own (`GROK_HOME`) with no sign-in | answered the same, and wrote its log file and guide there. A session is known only in the home folder it was kept in, and routr asks in cleanup's own environment |

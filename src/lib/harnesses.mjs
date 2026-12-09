@@ -252,7 +252,7 @@ export const HARNESSES = {
     // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
     // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
     // not listed, and an id it does not know is refused by name.
-    models: async () => modelsInCursorList(await run("cursor-agent", ["models"], { timeoutMs: 20000 })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
+    models: async () => modelsInCursorList(await run("cursor-agent", ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
     suggested: { hardest_work: "standard", reserve: 0.1 },
     // `check`: `routr usage cursor` reads it now; `fields` are what that answer's `reading` keeps, `used` its headline.
     usage: { source: "cursor /usage", check: gated("cursor", async (o) => (await import("./cursor-usage.mjs")).cursorUsage(o)), reading: async (raw, at) => (await import("./cursor-usage.mjs")).cursorReading(raw, at),

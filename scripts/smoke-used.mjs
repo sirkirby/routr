@@ -56,7 +56,7 @@ const TURNS = {
     const named = randomUUID(); let session = null;
     const c = start(HARNESSES.cursor.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.cursor.permissions, HARNESSES.cursor.session.flag, named], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
     let model = null, usage = null;
-    const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") { model = e.model ?? null; session = e.session_id === named ? named : null; } if (e.type === "result") { usage = e.usage ?? null; resolve(); } }));
+    const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") { model = e.model ?? null; session = e.session_id === named ? named : null; } if (e.type === "result") { usage = session && e.session_id === named ? e.usage ?? null : null; resolve(); } }));
     c.stdin.end(TASK);
     const how = await within(done); if (how === "timeout") c.kill(); await ended(c);
     const u = usage && typeof usage === "object" ? usage : null;

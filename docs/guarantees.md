@@ -181,8 +181,9 @@ that it asked, or why there is no count.
   four of the five Codex configs tried. A worker whose permissions you change in its tab was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
   its launch saved for a terminal worker, else in the environment cleanup itself runs in. Cursor keeps its sessions
-  in its home folder (`GROK_HOME`, which routr neither saves nor sets): it is asked in cleanup's own environment, so a
-  worker whose Cursor ran with another home folder is a session it does not know, and the row says `refused`.
+  in its home folder (`GROK_HOME`, which routr neither saves nor sets): it is asked in cleanup's own environment, with that environment's sign-in and its sessions. A
+  worker whose Cursor ran with another home folder is then a session it does not know (the row says `refused`), or is
+  not asked at all where that environment has no sign-in (`signed_out`).
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
   worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
   count, or refused, where that was measured), only when the harness's sign-in check says it is signed

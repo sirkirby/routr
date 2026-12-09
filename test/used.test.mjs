@@ -193,7 +193,7 @@ test("Cursor is asked its own usage command for the session, and its total by mo
   expect(used).toEqual({ covers: "session", counts: [
     { model: "model-a", input: 35689, cache_read: 7680, cache_write: 0, output: 963, reasoning: 960 },
     { model: "model-b", input: 50554, cache_read: 0, cache_write: 50550, output: 6, reasoning: 0 }] });
-  expect(calls.map((c) => [c.cmd, c.args, c.opts.separate])).toEqual([["cursor-agent", ["usage", SESSION], true]]);
+  expect(calls.map((c) => [c.cmd, c.args, c.opts.separate, c.opts.maxBytes > 0])).toEqual([["cursor-agent", ["usage", SESSION], true, true]]);
   expect(JSON.stringify(used)).not.toContain("never keeps");
 });
 
@@ -202,8 +202,11 @@ test("a Cursor answer that is not this session's count is a fixed reason, never 
   // In words on its error output, exit 1, nothing on its output: a session it does not know; one with no usage recorded.
   expect(await asked({ code: 1, out: "", err: `Error: Session '${SESSION}' not found.\n` })).toEqual({ missing: "refused" });
   expect(await asked({ code: 1, out: "", err: `Error: No usage recorded for session '${SESSION}'.\n` })).toEqual({ missing: "no_count" });
-  // The sentence about another session is not this one's answer, and neither is a count for another session.
+  // The sentence about another session is not this one's answer, nor is the sentence quoted inside another error or
+  // beside another exit code; and neither is a count for another session.
   expect(await asked({ code: 1, out: "", err: `Error: No usage recorded for session '${THREAD}'.\n` })).toEqual({ missing: "refused" });
+  expect(await asked({ code: 1, out: "", err: `Error: store unreadable while reporting "Error: No usage recorded for session '${SESSION}'."\n` })).toEqual({ missing: "refused" });
+  expect(await asked({ code: 2, out: "", err: `Error: No usage recorded for session '${SESSION}'.\n` })).toEqual({ missing: "refused" });
   expect(await asked(cursorAnswer(cursorModels, { sessionId: THREAD }))).toEqual({ missing: "refused" });
   // It did not answer in time, could not start, was ended by a signal, or ended well having said nothing.
   expect(await asked(null)).toEqual({ missing: "no_answer" });
@@ -213,7 +216,7 @@ test("a Cursor answer that is not this session's count is a fixed reason, never 
   expect(await usedBy(cursor, { session: SESSION }, { ...on, ask: async () => { throw new Error("spawn failed"); } })).toEqual({ missing: "no_answer" });
   // Not its JSON, no session named, no total by model.
   expect(await asked({ code: 0, out: "Usage limits are managed by your team.\n", err: "" })).toEqual({ missing: "invalid" });
-  expect(await asked(cursorAnswer(cursorModels, { sessionId: undefined }))).toEqual({ missing: "invalid" });
+  for (const sessionId of [undefined, "", "not an id", 7]) expect(await asked(cursorAnswer(cursorModels, { sessionId }))).toEqual({ missing: "invalid" });
   expect(await asked(cursorAnswer(null))).toEqual({ missing: "invalid" });
   // Nothing counted: no model, or a model with no tokens. Never a row of zeros.
   expect(await asked(cursorAnswer({}))).toEqual({ missing: "no_count" });
@@ -223,6 +226,9 @@ test("a Cursor answer that is not this session's count is a fixed reason, never 
     expect(await asked(cursorAnswer(cursorModels, { session }))).toEqual({ missing: "invalid" });
   expect(await asked(cursorAnswer({}, { session: { inputTokens: 10, totalTokens: 10 } }))).toEqual({ missing: "invalid" });
   expect(await asked(cursorAnswer({ "model-a": cursorModels["model-a"] }, { session: cursorTotal(cursorModels) }))).toEqual({ missing: "invalid" });
+  // Two models whose sum is past what a number holds exactly: a total one short of it would compare equal.
+  const big = (n) => ({ inputTokens: n, outputTokens: 0, cachedReadTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0, totalTokens: n });
+  expect(await asked(cursorAnswer({ "model-a": big(Number.MAX_SAFE_INTEGER), "model-b": big(2) }, { session: { inputTokens: Number.MAX_SAFE_INTEGER + 1, totalTokens: Number.MAX_SAFE_INTEGER + 1 } }))).toEqual({ missing: "invalid" });
   // Numbers that do not add up, a part above its whole, a kind that is there and wrong.
   const one = cursorModels["model-a"];
   for (const bad of [{ totalTokens: 1 }, { totalTokens: undefined }, { totalTokens: null }, { cachedReadTokens: 40000 }, { reasoningTokens: 964 }, { inputTokens: 1.5 }, { outputTokens: "963" }, { cacheCreationTokens: undefined }, { reasoningTokens: -1 }])

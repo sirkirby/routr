@@ -979,7 +979,7 @@ Inputs:
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
     not see ran in its place and took a turn, which is not counted), `no_answer` (the harness did not answer in
-    time, could not be started, ended before it had answered, or routr could not make the folder it runs in or use the
+    time, could not be started, ended before it had answered, answered with more than routr reads (Cursor: 16 MiB), or routr could not make the folder it runs in or use the
     worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes, an answer that names another session), `no_count` (it answered for the session with no count: Claude Code has none while that session's
@@ -997,7 +997,7 @@ Inputs:
   used"). The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
   command's own environment; Cursor always in this command's own, where a session kept under another home folder
-  (`GROK_HOME`) is one it does not know (`refused`). The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
+  (`GROK_HOME`) is one it does not know (`refused`, or `signed_out` where this one has no sign-in). The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
   nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
   all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,

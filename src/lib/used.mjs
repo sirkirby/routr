@@ -150,29 +150,31 @@ export function cursorCounts(modelUsage) {
   }
   return counts;
 }
-// Each read measured took 0.2 s.
-const CURSOR_TIMEOUT_MS = 8000;
+// Each read measured took 0.2 s. Its answer holds every turn of the session beside the total, so it grows with the
+// session: one past the size limit is no answer.
+const CURSOR_TIMEOUT_MS = 8000, CURSOR_MAX_BYTES = 16 * 1024 * 1024;
 // The kinds its session total and each model's have in common.
 const CURSOR_KINDS = ["inputTokens", "cachedReadTokens", "cacheCreationTokens", "outputTokens", "reasoningTokens", "totalTokens"];
 async function cursorUsed(w, session, { ask = probe }) {
-  const got = await ask(HARNESSES.cursor.executable, ["usage", session], { timeoutMs: CURSOR_TIMEOUT_MS, separate: true });
-  // Not started, cut at the time limit, ended by a signal, or ended well having said nothing: no answer.
+  const got = await ask(HARNESSES.cursor.executable, ["usage", session], { timeoutMs: CURSOR_TIMEOUT_MS, separate: true, maxBytes: CURSOR_MAX_BYTES });
+  // Not started, cut at the time or size limit, ended by a signal, or ended well having said nothing: no answer.
   if (!isObject(got) || !Number.isInteger(got.code)) return missing("no_answer");
   // It answers a session it does not know, and one it recorded no usage for, in words on its error output, with
-  // exit 1 and nothing on its output. The second is told by its own sentence naming this session; any other is a
-  // refusal.
-  if (got.code !== 0) return missing(String(got.err ?? "").includes(`No usage recorded for session '${session}'`) ? "no_count" : "refused");
+  // exit 1 and nothing on its output. The second is told by its own sentence for this session, whole and alone on a
+  // line as it was measured; anything else is a refusal.
+  if (got.code !== 0) return missing(got.code === 1 && String(got.err ?? "").split("\n").some((l) => l.trim() === `Error: No usage recorded for session '${session}'.`) ? "no_count" : "refused");
   if (!String(got.out ?? "").trim()) return missing("no_answer");
   let o = null; try { o = JSON.parse(got.out); } catch {}
   if (!isObject(o)) return missing("invalid");
-  if (o.sessionId !== session) return missing(typeof o.sessionId === "string" ? "refused" : "invalid"); // an answer for another session
+  if (o.sessionId !== session) return missing(sessionId(o.sessionId) ? "refused" : "invalid"); // an answer for another session; one that names none is not an answer
   if (!isObject(o.session) || !isObject(o.session.modelUsage)) return missing("invalid");
   const counts = cursorCounts(o.session.modelUsage);
   if (!counts) return missing("invalid");
   // The session's own total is its models' added (so it was in each of the 8 sessions measured): models that add up
   // to less, or to more, are part of an answer, which is never kept as the session's count.
+  // A sum past what a number holds exactly is not compared: it could equal a total it is not.
   const added = (k) => Object.values(o.session.modelUsage).reduce((n, v) => n + (v[k] ?? 0), 0);
-  if (!CURSOR_KINDS.every((k) => (k === "reasoningTokens" && !given(o.session[k]) ? added(k) === 0 : o.session[k] === added(k)))) return missing("invalid");
+  if (!CURSOR_KINDS.every((k) => whole(added(k)) && (k === "reasoningTokens" && !given(o.session[k]) ? added(k) === 0 : o.session[k] === added(k)))) return missing("invalid");
   // A session with nothing counted has no count: never a row of zeros.
   return counts.some((c) => c.input > 0 || c.output > 0) ? { covers: "session", counts } : missing("no_count");
 }
