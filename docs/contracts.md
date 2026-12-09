@@ -990,7 +990,10 @@ Inputs:
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
   to resume the thread, with no turn. Neither writes to the session, and neither calls a model
-  unless something of your own stands in for `/usage` that the check by name cannot see. The harness is run where
+  unless something of your own stands in for `/usage` that the check by name cannot see. For Codex that is what was
+  measured on threads with full permissions, which routr asks for whenever it starts a Codex worker; resumed, a
+  thread that ran in a sandbox had one line added to its session file by Codex (`docs/guarantees.md`, "What a run
+  used"). The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
   command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
