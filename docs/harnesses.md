@@ -331,7 +331,9 @@ the command exited 1 with empty stdout and stderr beginning `Error: Not signed i
 
 According to the vendor guide quoted in p74, `grok usage` without a session ID gets plan usage from the background
 service. A service too old to report it exits 1. A deployment that meters its own turns prints
-`Usage limits are managed by your team.` as text and exits 0.
+`Usage limits are managed by your team.` as text and exits 0, and where the CLI does not go through its
+background service the command says it cannot show the plan's usage there and exits 1. routr reports each as a
+failed read; neither was met.
 
 The probe covered only `weekly`, `status: "ok"`, `partialFailure: null`, and `payAsYouGo.mode: "unlimited"`.
 Other periods, statuses, partial failures and payment modes, and Linux and Windows, were unmeasured.

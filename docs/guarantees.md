@@ -115,8 +115,8 @@ routr never has to own a harness feature (a statusline slot, a hook) to get its 
   config folder are checked without reading contents; either blocks the read with `command_shadowed`.
   A reply with positive `num_turns` is refused as a reading, though that turn is already spent and later calls
   would repeat it. Only those named locations are checked; plugin and managed skills are not measured.
-- Claude, Codex, Cursor and Antigravity are read in the call, alongside the decision model. Cursor runs
-  `cursor-agent usage --json` once with a 15-second deadline.
+- Claude, Codex, Cursor and Antigravity are read in the call, alongside the decision model. For Cursor routr runs
+  `cursor-agent usage --json` once, and cuts it at 15 s.
 - Kiro's `/usage` and session cleanup take longer. When the last try is over 4 hours old, or an older routr tried
   and got no reading, a call claims a refresh and starts a detached `routr usage --background` with its own
   `--config`. The call says a fresh reading is being taken and carries on. This refresh runs from a source checkout

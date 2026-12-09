@@ -408,6 +408,9 @@ export async function readAgy({ exec = run } = {}) {
   return failedUsage("agy", "agy /usage", code);
 }
 
+// Cursor: `usage --json` prints the plan's usage and exits, with no agent turn (1.8 to 4.1 s, 3 reads, 2026-12-09,
+// agent host 2.0.9: docs/harnesses.md). One window, named by its period; a period routr has not seen is `unknown`,
+// with no length. Anything else it prints (a sign-in error, text where a team manages the limits) is a failed read.
 export const CURSOR_USAGE_SOURCE = "cursor-agent usage";
 export async function readCursor({ exec = probe, nowSec } = {}) {
   const pool = "cursor", source = CURSOR_USAGE_SOURCE;
@@ -419,7 +422,7 @@ export async function readCursor({ exec = probe, nowSec } = {}) {
   let data;
   try { data = JSON.parse(reply.out); }
   catch { return failedUsage(pool, source, "invalid_response"); }
-  if (data?.status !== "ok" || !Number.isFinite(data.usedPercent)) return failedUsage(pool, source, "invalid_response");
+  if (data?.status !== "ok" || !Number.isFinite(data.usedPercent) || data.usedPercent < 0) return failedUsage(pool, source, "invalid_response");
   const weekly = data.period === "weekly";
   const reset = typeof data.resetsAt === "string" ? Date.parse(data.resetsAt) / 1000 : NaN;
   const ts = nowSec ?? now();

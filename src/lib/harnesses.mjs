@@ -245,7 +245,7 @@ export const HARNESSES = {
     suggested: { hardest_work: "standard", reserve: 0.1 },
     usage: { source: CURSOR_USAGE_SOURCE, read: readCursor, windows: ["weekly"],
       byHand: (n = "cursor") => `run \`cursor-agent usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
-      readHelp: "Cursor reads plan usage with cursor-agent usage --json." } },
+      readHelp: "Cursor's is read from its own `cursor-agent usage --json`." } },
   // Skills: measured 2026-10-05 on agy 1.2.17: asked to list its skills, it named one placed in ~/.gemini/config/skills
   // and none of those in ~/.gemini/antigravity-cli/skills (the folder its web docs name) or ~/.agents/skills (it reads
   // only a workspace's .agents/skills). Its bundled guide and its binary name ~/.gemini/config/skills too.

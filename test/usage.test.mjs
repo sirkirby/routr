@@ -324,7 +324,7 @@ test("Cursor classifies empty replies, signed-out replies, timeouts and invalid 
     [cursorReply("fixture-non-json"), "invalid_response"],
     [cursorReply("Usage limits are managed by your team."), "invalid_response"],
     [cursorReply(JSON.stringify({ ...CURSOR_JSON, status: "pending" })), "invalid_response"],
-    ...[undefined, null, "8", false, {}].map((usedPercent) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent })), "invalid_response"]),
+    ...[undefined, null, "8", false, {}, -1].map((usedPercent) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent })), "invalid_response"]),
     [cursorReply(valid.replace(String(CURSOR_JSON.usedPercent), "1e999")), "invalid_response"],
   ]) {
     const row = await readCursor({ exec: async () => reply });
