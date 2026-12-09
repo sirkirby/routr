@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Cursor usage is read live through `cursor-agent usage --json`, with the weekly reset time when reported. `routr usage cursor` shows the standard subscription view (#NNN)
+- Cursor usage is read live through `cursor-agent usage --json`, with the weekly reset time when reported. `routr usage cursor` shows the standard subscription view (#218)
 
 - The guarantees and the contract no longer say without condition that asking Codex what a session used writes nothing to it: that was measured on threads with full permissions, which routr asks for whenever it starts a Codex worker, and a thread that ran in a sandbox got one line from Codex under most configs tried. They also say why a Codex count adds no subagent thread (#216)
 
