@@ -12,7 +12,7 @@
 //     and is not in its parent's total. A thread another process still writes is refused.
 //     Subagent threads are not added (p73, 2026-12-09, 42 of them): Codex sent a count for 25, none for the 15 that
 //     began as forks of their parent's history, and refused 2. The rollout was unchanged for threads with full
-//     permissions (2 copied under five configs, 15 in place), which routr asks for at every Codex start; resuming a
+//     permissions (2 copied under five configs, 15 in place), which routr asks for whenever it starts a Codex worker; resuming a
 //     sandboxed thread made Codex add a settings line under four of the five.
 // Both equalled the stream and the file to the token for finished headless turns; a stopped turn was only in the read
 // and the file; and for a Claude Code session in a tab the read was above the file, which has no row for the

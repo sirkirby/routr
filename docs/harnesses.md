@@ -758,7 +758,7 @@ Method and numbers are routr-lab's p73.
 |---|---|
 | The thread's own count after its resume | equal to the rollout's in 20 of 20 |
 | Naming a finished thread's subagent threads | `thread/read` with `includeTurns` gave every one and no other in 20 of 20, as `subAgentActivity` items with an `agentThreadId`; `thread/turns/list` with full items and `thread/items/list` gave the same in the 5 sessions they were tried on. The summary view of `thread/turns/list`, and `thread/list` asked for subagent kinds or for those ids, gave none |
-| `thread/resume` on a subagent thread before its parent (a separate probe: 3 of the threads, a new app-server each, three ways each) | refused, 9 of 9: "cannot resume an unloaded multi-agent v2 sub-agent through its parent; resume the parent first, or use thread/read to inspect it" |
+| `thread/resume` on a subagent thread before its parent (a separate probe: three of the threads, three variants a thread, a new app-server a variant) | refused, 9 of 9: "cannot resume an unloaded multi-agent v2 sub-agent through its parent; resume the parent first, or use thread/read to inspect it" |
 | After the parent's resume, in the same app-server: a subagent thread that is not a fork | 25 of 27 sent a count equal to the rollout's. 2 were refused with the message above; the parent's items showed them `started` and `completed`, as they showed 19 that answered |
 | The same, for a subagent thread that began as a fork of its parent's history | resumed, and sent no count: 15 of 15 |
 | `thread/read` on a subagent thread | answered and named its parent; no reply in the schema carries a token count |
