@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- The guarantees now say when Codex adds a line to a session routr asks about its use (a thread that ran in a sandbox, which no Codex worker routr starts is), and why a Codex count adds no subagent thread (#216)
+
 ## v0.20.0 — 2026-12-09
 
 [Full notes](docs/releases/v0.20.0.md)
