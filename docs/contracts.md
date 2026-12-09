@@ -341,7 +341,8 @@ again; in `doctor --json` each signed-in harness so affected carries `usage_stal
 to try again), and one that is configured and on adds it to `next_steps`. How to read it by hand stays in `next` too. A metered seat (by its harness, or the
 user's `billing`) is ranked as unknown capacity, and gets no such line; nor does a reader that never read
 anything (already `unknown` in `unavailable`). A fresh `usage <name>` read that works clears it; one that fails again
-keeps it.
+keeps it. It needs an older reading to have an age: Cursor and Antigravity, read in the call with nothing standing
+in for them, never get the line, and their failed read is a `usage` entry in `unavailable` on every call instead.
 
 **Reading usage by hand.** A `next` step gives the harness's command and a `--headroom <name>=<share left>`
 template. The fixed failure `code` and `why` are in `unavailable`.

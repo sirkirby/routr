@@ -94,14 +94,23 @@ itself. "Did not answer its sign-in check" means the command is missing from PAT
 
 ## Cursor's usage is "unknown"
 
-Run `routr usage cursor` and check `unavailable` for the failure code. Routr reads live plan usage with
-`cursor-agent usage --json`. If that command gives you a numeric `usedPercent` and routr cannot read it, pass
-`--headroom cursor=<share left>` using `1 - usedPercent/100` (for example, 0.9 or 90% when 10% is used).
+routr reads Cursor's plan usage with `cursor-agent usage --json`, in each call. When that fails, the `usage` entry
+for Cursor in `unavailable` has the code, on `dispatch`, `usage` and `doctor` (`routr usage cursor` narrows the view
+to it, once Cursor is in your settings). Run `cursor-agent usage --json` yourself:
+
+- It prints JSON with a numeric `usedPercent`: pass `--headroom cursor=<share left>`, which is `1 - usedPercent/100`
+  (0.9 or 90% when 10% is used), until routr reads it again.
+- It prints a sentence and no JSON (a team that manages its own limits), or the JSON says part of it failed: routr
+  has no number to read. Pass `--headroom` from what your team's page shows, or leave Cursor unknown.
+- It does not know `usage` or `--json`: the Cursor CLI installed is older than the one routr reads. Update it
+  (`cursor-agent update`).
 
 ## "<name>'s usage has not been read for N h"
 
 `routr dispatch` and `routr usage` warn this when a subscription's usage reader worked before, has not produced a
-reading for a day or more, and failed its last try; `routr doctor` lists it too. Routing then has unknown
+reading for a day or more, and failed its last try; `routr doctor` lists it too. It is said of a source with an
+older reading standing in (Kiro, Claude Code, Codex); a failed Cursor or Antigravity read is in `unavailable` on
+every call instead. Routing then has unknown
 capacity. A harness update can change what routr reads. Run the command in `next`, `routr usage <name>`: it reads now and its `unavailable` entry says why a reading
 fails. Until it reads again, pass `--headroom <name>=<share left>` yourself (0.9 or 90%).
 

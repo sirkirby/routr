@@ -306,11 +306,19 @@ test("Cursor reads plan usage once as JSON and projects just the weekly window",
 });
 
 test("Cursor buckets alternate periods as unknown and leaves unreadable reset times null", async () => {
-  for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"]]) {
+  // A reset time not after the reading is none too: the reading is not taken for a window that already reset.
+  for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"], new Date((cursorNow - 60) * 1000).toISOString(), new Date(cursorNow * 1000).toISOString()]) {
     const row = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, period: "constructor", usedPercent: 0, resetsAt })) });
     expect(row.windows).toEqual([{ name: "unknown", usedPct: 0, windowMin: 0, resetsAt: null }]);
     expect(row.headroom).toBe(1);
   }
+});
+
+test("a Cursor reading over 100% is 100%, with no room, and one whose reset has passed keeps its number", async () => {
+  const over = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 130 })) });
+  expect([over.windows[0].usedPct, over.headroom]).toEqual([100, 0]);
+  const lagging = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 95, resetsAt: new Date((cursorNow - 60) * 1000).toISOString() })) });
+  expect([lagging.windows[0].usedPct, lagging.windows[0].resetsAt, Math.round(lagging.headroom * 100)]).toEqual([95, null, 5]);
 });
 
 test("Cursor classifies empty replies, signed-out replies, timeouts and invalid answers", async () => {
@@ -324,6 +332,8 @@ test("Cursor classifies empty replies, signed-out replies, timeouts and invalid 
     [cursorReply("fixture-non-json"), "invalid_response"],
     [cursorReply("Usage limits are managed by your team."), "invalid_response"],
     [cursorReply(JSON.stringify({ ...CURSOR_JSON, status: "pending" })), "invalid_response"],
+    // An answer that says part of it failed is not a reading: which part is not known.
+    ...["plan", { code: "x" }, 1, false].map((partialFailure) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, partialFailure })), "invalid_response"]),
     ...[undefined, null, "8", false, {}, -1].map((usedPercent) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent })), "invalid_response"]),
     [cursorReply(valid.replace(String(CURSOR_JSON.usedPercent), "1e999")), "invalid_response"],
   ]) {

@@ -88,7 +88,7 @@ Before launch, state the advised and chosen level, model, effort and account wit
 Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
 effort explicitly in the launch.
 
-Routr reads usage for each subscription. `routr usage` shows the ranked view without a brief, and
+routr reads usage for each subscription itself; you pass nothing. `routr usage` shows the ranked view without a brief, and
 `routr usage <subscription>` narrows it to one account. Cursor is read in the call. Kiro's reading is refreshed
 in the background about once per working session, and `age_sec` shows how old it is. Run `routr usage kiro` to
 refresh Kiro immediately if you have reason to think it moved.

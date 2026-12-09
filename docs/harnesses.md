@@ -298,9 +298,11 @@ Plugin skills and other harnesses' `/usage` are not measured.
 - **Antigravity:** `agy -p /usage --output-format json`, answered without an agent turn (0 tokens, about 2 s), in
   each call. About one call in six hung (measured), so routr waits 4 s, then 5 s once more, and reports two hangs as
   a failure. It reports two pools; only the one named for Gemini, the subscription's own, counts.
-- **Cursor:** `cursor-agent usage --json`, once per live read with a 15-second timeout. Routr uses the
-  finite `usedPercent` in an `ok` response and reads `resetsAt` when it parses as a time. The weekly
-  window is 10080 minutes. Other periods use `unknown` with no known duration.
+- **Cursor:** `cursor-agent usage --json`, once in each call, cut at 15 s. routr takes the `usedPercent` of an
+  answer whose `status` is `ok` and whose `partialFailure` is null (over 100 is 100), and `resetsAt` when it is a
+  time after the reading. A `weekly` period is a window of 10080 minutes; any other is `unknown` with no length.
+  `payAsYouGo` is not read: what Cursor does past 100% with it on was not measured. Nothing older stands in when the
+  read fails.
 - **Kiro:** `kiro-cli chat --output-format stream-json /usage` in the system temp folder (0 credits, about 10 s),
   then Kiro's own `--delete-session` removes the empty session it leaves (about 8 s; it prints "Deleted" and exits 0
   even for an id it never had). In the background (below).
@@ -329,14 +331,22 @@ is redacted.
 The three runs took 4.06 s, 1.82 s and 2.05 s, with no CLI process left and no model call. In a signed-out home
 the command exited 1 with empty stdout and stderr beginning `Error: Not signed in.`.
 
-According to the vendor guide quoted in p74, `grok usage` without a session ID gets plan usage from the background
-service. A service too old to report it exits 1. A deployment that meters its own turns prints
+One run changed these files under `~/.grok` and none under `~/.cursor` (checked against a marker file, 2 runs): `logs/unified.jsonl`, a lock and a host file under `runtime/`, and under
+`agent-host/` a `daemon-<pid>.sock.lock`, a daemon log and `statsig-bootstrap.json`, and
+`managed-skills/.sync-manifest.json`. So the command starts Cursor's background service to answer, in the person's
+real home folder; the screen reader it replaces ran on a private copy of `~/.cursor/cli-config.json`, which this
+command did not touch.
+
+The vendor's guide installed with the CLI (`~/.grok/docs/user-guide`, read 2026-12-09) says `grok usage` without a
+session ID gets plan usage from the background service. A service too old to report it exits 1. A deployment that meters its own turns prints
 `Usage limits are managed by your team.` as text and exits 0, and where the CLI does not go through its
 background service the command says it cannot show the plan's usage there and exits 1. routr reports each as a
 failed read; neither was met.
 
 The probe covered only `weekly`, `status: "ok"`, `partialFailure: null`, and `payAsYouGo.mode: "unlimited"`.
-Other periods, statuses, partial failures and payment modes, and Linux and Windows, were unmeasured.
+Other periods, statuses, partial failures and payment modes, and Linux and Windows, were unmeasured. So was the
+older Cursor CLI (2026.10.22 and before), which this reader does not support: what it does with `usage --json` is
+not known.
 
 ## Claude Code's usage, read through its CLI (measured 2026-10-05, Claude Code 2.1.289, macOS, Max plan)
 
