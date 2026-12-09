@@ -171,10 +171,10 @@ that it asked, or why there is no count.
   Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
   (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. Neither writes to the worker's session, and neither calls a model, unless something of your
   own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
-  turn counted is not kept). For Codex that holds for a thread with full permissions, which is how routr starts
-  every Codex worker: resumed, a thread that ran in a sandbox had one line added to its session file by Codex,
-  recording the permissions the resume applied. Whether a worker whose permissions you change in its tab becomes
-  such a thread was not measured.
+  turn counted is not kept). For Codex, "does not write" is what was measured on threads with full permissions,
+  which routr asks for whenever it starts a Codex worker (`docs/harnesses.md`). A thread that ran in a sandbox was
+  different: resumed, Codex added one line to its session file, recording the permissions the resume applied, under
+  four of the five Codex configs tried. A worker whose permissions you change in its tab was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
   its launch saved for a terminal worker, else in the environment cleanup itself runs in.
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
