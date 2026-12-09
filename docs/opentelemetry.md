@@ -423,7 +423,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `gen_ai.usage.cache_write.input_tokens` | `int` | Observed positive integer cache-write input tokens, part of input count. |
 | `gen_ai.usage.reasoning.output_tokens` | `int` | Observed positive integer reasoning output tokens, part of output count. |
 | `routr.usage.state` | `string` | `excluded`, `kept`, `given`, `live` or `unknown`. |
-| `routr.usage.source` | `string` | `claude /usage`, `app-server`, `cursor /usage`, `agy /usage`, `kiro /usage`, `sign-in check`, `given by caller`, `none`, `statusline`, `session log`; unknown becomes `other`. |
+| `routr.usage.source` | `string` | `claude /usage`, `app-server`, `cursor-agent usage`, `agy /usage`, `kiro /usage`, `sign-in check`, `given by caller`, `none`, `statusline`, `session log`; unknown becomes `other`. |
 | `routr.launch.state` | `string` | Classified launch outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
 | `routr.send.state` | `string` | Classified send outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
 | `routr.wait.state` | `string` | Classified wait outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
@@ -447,12 +447,12 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 ### Span error codes
 
 <!-- span-errors -->
-`no_key`, `secrets_unreadable`, `key_refused`, `model_missing`, `model_unsupported`, `timeout`, `unreachable`, `provider_error`, `invalid_response`, `daily_allowance`, `declined`, `internal_error`, `attempt_unknown`, `read_failed`, `no_response`, `command_shadowed`, `private_folder`, `source_missing`, `not_read_yet`, `cmd_path`, `unreadable`, `refused`, `failed`, `not_started`, `no_finish`, `stopped`, `_OTHER`
+`no_key`, `secrets_unreadable`, `key_refused`, `model_missing`, `model_unsupported`, `timeout`, `unreachable`, `provider_error`, `invalid_response`, `daily_allowance`, `declined`, `internal_error`, `attempt_unknown`, `read_failed`, `no_response`, `command_shadowed`, `private_folder`, `source_missing`, `not_read_yet`, `unreadable`, `refused`, `failed`, `not_started`, `no_finish`, `stopped`, `_OTHER`
 <!-- /span-errors -->
 
 Decision codes describe missing/refused keys, unreadable secrets, missing/unsupported models, allowance, a declined question, timeout,
 reachability, provider status, invalid response and internal errors. Usage codes describe missing/unreadable
-sources, no response, a user command shadowing usage, private-folder and cmd-path failures. `unreadable` covers required files, `refused` a refused
+sources, no response, a user command shadowing usage, and failures making a private folder. `unreadable` covers required files, `refused` a refused
 operation, `failed` a classified command or turn failure, `not_started` a harness that did not start,
 `no_finish` a harness that ended without a turn result, `stopped` a stopped turn, and `_OTHER` any unclassified error. Codes contain no error text.
 
@@ -579,7 +579,7 @@ headroom observations.
 | Attribute | Type | Values |
 |---|---|---|
 | `routr.subscription` | `string` | Harness registry name: `claude`, `codex`, `cursor`, `agy`, `kiro`. |
-| `routr.usage.window` | `string` | `five_hour`, `seven_day`, `spend_limit`, `primary`, `secondary`, `monthly_cap`, `included`, `monthly_credits`, `5h`, `weekly`. No observation is queued for `unknown` or any unrecognized window; unrelated buckets must not share a stream. |
+| `routr.usage.window` | `string` | `five_hour`, `seven_day`, `spend_limit`, `primary`, `secondary`, `monthly_cap`, `monthly_credits`, `5h`, `weekly`. No observation is queued for `unknown` or any unrecognized window; unrelated buckets must not share a stream. Cursor uses `weekly` for its recognized plan window. |
 
 Commands queue each numeric window of a live reading as only `{ subscription, window, value, time }`, with `time`
 the source reading's Unix milliseconds, except that a window inferred empty after its reset is stamped at the

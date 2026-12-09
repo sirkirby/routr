@@ -62,7 +62,7 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
   const target = decisionTarget(config);
   let answered = false;
   let advice = { level: config.fallback_level, sure: false, facts: {}, notes: [] };
-  // Each source's newest reading, read while the decision model answers; a slow source (Cursor's screen) is served from
+  // Each source's newest reading, read while the decision model answers; a slow source (Kiro) is served from
   // what routr keeps and refreshed in the background.
   const names = enabledSubscriptions(config);
   const usageP = mode === "dispatch" ? Promise.resolve().then(() => usageSpans((observe) => read(names, given, { observe }))).then(rowsOf)
@@ -269,7 +269,7 @@ export function shareCommand({ ledger = LEDGER_PATH(), out }, config = null, { e
 }
 
 // `routr usage [<subscription>]`: what routr sees of each subscription's usage and how dispatch would rank it, with no
-// brief. Named, a harness with a `check` (Cursor) prints its raw reading instead, for a person to verify. Fails open.
+// brief. Named, a harness with a `check` (Kiro) prints its raw reading instead, for a person to verify. Fails open.
 const hasCandidates = (r) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
 // `readings`: the usage-readings module (its named read and background job), reading `sources`; `read` as for
 // dispatch, with `mayRefresh`.

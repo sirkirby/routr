@@ -15,7 +15,7 @@ const id = herdrId;
 const terminalId = (s) => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
 const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
 export function processFailure(tool, args, code, missing = false) {
-  const command = (args[0] === "--session" ? args.slice(2) : args).slice(0, 2).join(" ");
+  const command = args.slice(0, 2).join(" ");
   const call = `${tool} ${command}`;
   const why = missing ? "herdr is not installed or not on PATH (herdr_unreachable)." : code.endsWith("unreachable") ? `${call} did not answer (${code}).`
     : code.endsWith("invalid_response") ? `${call} returned an answer routr cannot read (${code}).`
@@ -23,7 +23,6 @@ export function processFailure(tool, args, code, missing = false) {
   return { ok: false, code, why, ...(missing ? { missing: true, next: [doNext("Install herdr or put its executable on PATH, then retry this command")] } : {}) };
 }
 export const processError = (r) => Object.assign(new Error(r.why), { code: r.code, timedOut: r.data?.error?.code === "timeout" });
-const QUIET = new Set(["pane run", "pane send-text", "pane send-keys"]);
 export function herdrResult(args, r) {
   if (r?.ok !== true) {
     const raw = r?.data?.error?.code;
@@ -34,12 +33,9 @@ export function herdrResult(args, r) {
   const invalid = () => ({ ...processFailure("herdr", args, "herdr_invalid_response"), data: {} });
   let data = r.data;
   if (data?.error || data?.ok === false) return herdrResult(args, { ok: false, data });
-  // Private sessions prefix their commands. Validate the actual command in exactly the same way.
-  const a = args[0] === "--session" ? args.slice(2) : args;
-  const key = a.slice(0, 2).join(" "), v = data?.result;
-  // Typing into a pane answers nothing on success from herdr 0.9.5 (measured 2026-10-22: `pane run`, `pane send-text`
-  // and `pane send-keys` exit 0 with no output; older herdr printed a JSON result). Exit 0 is the answer then.
-  if ((data == null || data === "") && QUIET.has(key)) return { ok: true, data: { result: {} } };
+  const key = args.slice(0, 2).join(" "), v = data?.result;
+  // `pane run` answers with empty stdout on success in herdr 0.9.5. Older herdr printed a JSON result.
+  if ((data == null || data === "") && key === "pane run") return { ok: true, data: { result: {} } };
   if ((data == null || data === "") && key !== "pane read") return { ...processFailure("herdr", args, "herdr_unreachable"), data: {} };
   if ((!data || typeof data !== "object" || Array.isArray(data)) && key !== "pane read") return invalid();
   if (key === "pane get") {
@@ -83,9 +79,9 @@ export function herdrResult(args, r) {
   } else if (key === "pane layout") {
     if (!Array.isArray(v?.layout?.panes) || v.layout.panes.some((p) => !id(p?.pane_id) || !Number.isFinite(p.rect?.width) || !Number.isFinite(p.rect?.height))) return invalid();
     data = { result: { layout: { panes: v.layout.panes.map((p) => ({ pane_id: p.pane_id, rect: { width: p.rect.width, height: p.rect.height } })) } } };
-  } else if (key === "worktree create" || key === "workspace create") {
-    if (!id(v?.root_pane?.pane_id) || (key === "worktree create" && !absolutePath(v?.worktree?.path))) return invalid();
-    data = { result: { root_pane: { pane_id: v.root_pane.pane_id }, ...(key === "worktree create" ? { worktree: { path: v.worktree.path } } : {}),
+  } else if (key === "worktree create") {
+    if (!id(v?.root_pane?.pane_id) || !absolutePath(v?.worktree?.path)) return invalid();
+    data = { result: { root_pane: { pane_id: v.root_pane.pane_id }, worktree: { path: v.worktree.path },
       ...(id(v.workspace?.workspace_id) ? { workspace: { workspace_id: v.workspace.workspace_id } } : {}) } };
   } else if (key === "worktree list") {
     const source = v?.source?.source_checkout_path ?? v?.source?.repo_root;
@@ -102,9 +98,6 @@ export function herdrResult(args, r) {
   } else if (key === "agent prompt" || key === "agent wait") {
     // Only lifecycle values are permitted to escape a prompt/wait answer.
     data = { result: { ...(v?.state != null ? { state: agentState(v.state) } : {}) } };
-  } else if (key === "session list") {
-    if (!Array.isArray(data?.sessions) || data.sessions.some((s) => !id(s?.name))) return invalid();
-    data = { sessions: data.sessions.map((s) => ({ name: s.name, ...(absolutePath(s.session_dir) ? { session_dir: s.session_dir } : {}) })) };
   } else if (key !== "pane read") data = { result: {} }; // successful actions carry no free text
   return { ok: true, data };
 }

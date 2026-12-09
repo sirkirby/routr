@@ -8,7 +8,6 @@ import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src
 import { fileStore, memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/lib/usage.mjs";
 import { parseKiroUsage, kiroReading, kiroUsage } from "../src/lib/kiro-usage.mjs";
-import { cursorReading } from "../src/lib/cursor-usage.mjs";
 import { usageFailure } from "../src/lib/usage-failure.mjs";
 import { briefSha, toEntry } from "../src/lib/ledger.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
@@ -32,7 +31,7 @@ const dispatchUsage = (row) => adviseCommand("dispatch", marker, { config: cfg({
 test("failed background refreshes leave fresh snapshots available; older and unknown readings say what was used", async () => {
   const T = 1800000000;
   for (const [name, toReading, good] of [
-    ["cursor", cursorReading, { included_used_pct: 40 }],
+    ["agy", (_raw, at) => ({ source: "agy /usage", takenAt: at, windows: [{ name: "weekly", usedPct: 40 }] }), {}],
     ["kiro", kiroReading, { credits_used: 20, credits_limit: 50, used_pct: 40 }],
   ]) {
     const clock = { t: T, now: () => clock.t };
@@ -128,7 +127,7 @@ test("aggregate usage rejection and synchronous throws name every unread enabled
     const r = await adviseCommand("dispatch", marker, { config: cfg() }, {}, { askFn: reading, read });
     expect(r.fallback).toBeUndefined(); expect(r.headline).not.toContain("no reading");
     expect(r.unavailable).toEqual(["claude", "codex", "cursor"].map((subscription) => ({ part: "usage", subscription,
-      source: { claude: "claude /usage", codex: "app-server", cursor: "cursor /usage" }[subscription], ...usageFailure("read_failed"), reading: "unknown" })));
+      source: { claude: "claude /usage", codex: "app-server", cursor: "cursor-agent usage" }[subscription], ...usageFailure("read_failed"), reading: "unknown" })));
     expect(r.subscriptions.ranked).toHaveLength(3); clean(r);
   }
   const malformed = await adviseCommand("dispatch", marker, { config: cfg() }, {}, { askFn: reading, read: async () => null });
@@ -153,7 +152,7 @@ test("a subscription excluded by the user's work-level setting is not reported a
 test("one source's failed read is isolated, structured at the reader, and never includes its output", async () => {
   const read = liveRead({
     codex: { source: "app-server", speed: "inline", read: () => { throw new Error(marker); } },
-    cursor: { source: "cursor /usage", speed: "inline", read: () => summarize({ pool: "cursor", source: "cursor /usage", windows: [{ usedPct: 10 }] }) },
+    cursor: { source: "cursor-agent usage", speed: "inline", read: () => summarize({ pool: "cursor", source: "cursor-agent usage", windows: [{ usedPct: 10 }] }) },
   });
   const config = cfg({ subscriptions: { codex: cfg().subscriptions.codex, cursor: cfg().subscriptions.cursor } });
   const r = await adviseCommand("dispatch", marker, { config }, {}, { askFn: reading, read });
@@ -164,17 +163,17 @@ test("one source's failed read is isolated, structured at the reader, and never 
 test("CLI distinguishes failed reads, stale snapshots with age, valid metered unknown capacity, and exclusions", () => {
   const home = scratch("unavailable-cli"), dir = join(home, ".config/routr"), cache = join(home, ".cache/routr");
   mkdirSync(dir, { recursive: true }); mkdirSync(cache, { recursive: true });
-  const snapshot = join(cache, "usage", "cursor.json"), ts = Date.now() / 1000 - 90000;
+  const snapshot = join(cache, "usage", "kiro.json"), ts = Date.now() / 1000 - 90000;
   mkdirSync(join(cache, "usage"), { recursive: true });
-  // What routr keeps of Cursor (usage-readings.mjs): its reading, read `age` seconds ago.
-  const keep = (age) => { const at = Date.now() / 1000 - age; writeFileSync(snapshot, JSON.stringify({ reading: { ...cursorReading({ included_used_pct: 40 }, at), trustedUntil: at + 86400 }, attempt: { at, by: null, outcome: "ok" } })); };
-  const subscriptions = Object.fromEntries(["codex", "cursor", "kiro", "agy"].map((n) => [n, { hardest_work: "strong", enabled: n !== "agy" }]));
+  // What routr keeps of Kiro (usage-readings.mjs): its reading, read `age` seconds ago.
+  const keep = (age) => { const at = Date.now() / 1000 - age; writeFileSync(snapshot, JSON.stringify({ reading: { ...kiroReading({ credits_used: 20, credits_limit: 50, used_pct: 40 }, at), trustedUntil: at + 86400 }, attempt: { at, by: null, outcome: "ok" } })); };
+  const subscriptions = Object.fromEntries(["codex", "kiro", "agy", "claude"].map((n) => [n, { hardest_work: "strong", enabled: n !== "claude" }]));
   writeFileSync(join(dir, "config.json"), JSON.stringify({ subscriptions, auto_update: false }));
   // A kept "not signed in" is asked again (signin.mjs), and so is a kept "signed in" whose usage read gave no number
   // (Codex's status also says how it is paid for: usage-readings.mjs), so the codex on this PATH answers as `answers` says.
   const run = (scenario, signedIn = true, answers = signedIn) => {
     fakeExecutable(home, "codex", answers ? "console.log('Logged in using ChatGPT'); process.exit(0);" : "console.log('Not logged in'); process.exit(1);");
-    writeFileSync(join(cache, "signed-in.json"), JSON.stringify(Object.fromEntries(["codex", "cursor", "kiro"].map((n) => [n, { state: n === "codex" && !signedIn ? "no" : "yes", ts: Date.now() / 1000 }]))));
+    writeFileSync(join(cache, "signed-in.json"), JSON.stringify(Object.fromEntries(["codex", "kiro", "agy"].map((n) => [n, { state: n === "codex" && !signedIn ? "no" : "yes", ts: Date.now() / 1000 }]))));
     const p = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/provider-fetch.mjs"), "--preload", join(import.meta.dir, "fixtures/usage-sources.mjs"), SCRIPT, "dispatch", marker], {
       env: cliEnv(home, { PATH: home, TYPESAFE_API_KEY: KEY_MARKER, ROUTR_TEST_PROVIDER: "typesafe", ROUTR_TEST_REPLY: "valid", ROUTR_TEST_USAGE: scenario }), stdin: "ignore",
     });
@@ -183,10 +182,10 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   keep(Date.now() / 1000 - ts);
   const r = run("four_cases");
   expect(r.unavailable).toEqual([{ part: "usage", subscription: "codex", source: "app-server", ...usageFailure("read_failed"), reading: "unknown" }]);
-  expect(r.subscriptions.ranked.find((r) => r.subscription === "cursor")).toMatchObject({ usage: "unknown" });
-  expect(r.subscriptions.ranked.find((r) => r.subscription === "cursor").age_sec).toBeGreaterThanOrEqual(90000);
-  expect(r.subscriptions.ranked.find((r) => r.subscription === "kiro")).toMatchObject({ class: "metered", usable: null, headroom: null, usage: "metered" });
-  expect(r.subscriptions.excluded).toContainEqual({ subscription: "agy", why: expect.stringContaining("off") });
+  expect(r.subscriptions.ranked.find((r) => r.subscription === "kiro")).toMatchObject({ usage: "unknown" });
+  expect(r.subscriptions.ranked.find((r) => r.subscription === "kiro").age_sec).toBeGreaterThanOrEqual(90000);
+  expect(r.subscriptions.ranked.find((r) => r.subscription === "agy")).toMatchObject({ class: "metered", usable: null, headroom: null, usage: "metered" });
+  expect(r.subscriptions.excluded).toContainEqual({ subscription: "claude", why: expect.stringContaining("off") });
   const signedOut = run("four_cases", false);
   expect(signedOut.unavailable).toEqual([]);
   expect(signedOut.subscriptions.excluded).toContainEqual({ subscription: "codex", why: expect.stringContaining("not signed in") });
@@ -195,22 +194,22 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   expect(lapsed.unavailable).toEqual([]);
   expect(lapsed.subscriptions.excluded).toContainEqual({ subscription: "codex", why: expect.stringContaining("not signed in") });
   const failed = run("snapshot_failure", false);
-  expect(failed.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor /usage", ...usageFailure("invalid_response"), reading: "unknown" }]);
+  expect(failed.unavailable).toEqual([{ part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("invalid_response"), reading: "unknown" }]);
   const saved = readFileSync(snapshot, "utf8"); clean(saved);
   expect(JSON.parse(saved).attempt).toMatchObject({ outcome: "failed", code: "invalid_response" }); expect(saved).not.toContain("error");
   keep(0);
   const fresh = run("snapshot_failure", false);
   expect(fresh.unavailable).toEqual([]);
-  expect(fresh.subscriptions.ranked.find((r) => r.subscription === "cursor")).toMatchObject({ usage: "live", age_sec: 0 });
+  expect(fresh.subscriptions.ranked.find((r) => r.subscription === "kiro")).toMatchObject({ usage: "live", age_sec: 0 });
   keep(18000);
   const kept = run("snapshot_failure", false), age = kept.unavailable[0].age_sec;
   expect(age).toBeGreaterThanOrEqual(18000);
-  expect(kept.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor /usage", ...usageFailure("invalid_response"), reading: "kept", reading_source: "cursor snapshot", age_sec: age }]);
+  expect(kept.unavailable).toEqual([{ part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("invalid_response"), reading: "kept", reading_source: "kiro snapshot", age_sec: age }]);
 });
 
 test("a slow source's kept try and its named read share codes, redact raw failures, and forget a failure after success", async () => {
   for (const [name, toReading, good] of [
-    ["cursor", cursorReading, { included_used_pct: 20 }],
+    ["agy", (_raw, at) => ({ source: "agy /usage", takenAt: at, windows: [{ name: "weekly", usedPct: 20 }] }), {}],
     ["kiro", kiroReading, { credits_used: 10, credits_limit: 50, used_pct: 20 }],
   ]) {
     const nowSec = 1800000000, store = memoryStore(), clock = { now: () => nowSec }, later = { now: () => nowSec + 1 };
@@ -237,7 +236,7 @@ test("a slow source's kept try and its named read share codes, redact raw failur
 
 test("kept entries that cannot be read have codes too; a missing first reading is not a failed source", async () => {
   const dir = scratch("kept-files"), store = fileStore(dir, { legacy: null }), nowSec = Date.now() / 1000;
-  for (const [name, window] of [["cursor", "included"], ["kiro", "monthly_credits"]]) {
+  for (const [name, window] of [["agy", "weekly"], ["kiro", "monthly_credits"]]) {
     const file = join(dir, `${name}.json`);
     const read = async () => (await readingsWith({ [name]: slowReader(`${name} /usage`, () => null, []) }, { now: () => nowSec }, store).live([name], { mayRefresh: [] }))[0].row;
     expect((await read()).failure).toBeUndefined();
@@ -253,23 +252,23 @@ test("kept entries that cannot be read have codes too; a missing first reading i
   }
 });
 
-test("a signed-in Cursor whose kept entry cannot be read says invalid_response, with its recovery step, on every path that may refresh it", async () => {
+test("a signed-in Kiro whose kept entry cannot be read says invalid_response, with its recovery step, on every path that may refresh it", async () => {
   const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = scratch("unreadable-paths");
   process.env.HOME = process.env.USERPROFILE = home;
   try {
     const cache = join(home, ".cache/routr");
     mkdirSync(join(cache, "usage"), { recursive: true });
-    writeFileSync(join(cache, "signed-in.json"), JSON.stringify({ cursor: { ts: Date.now() / 1000, state: "yes" } }));
-    writeFileSync(join(cache, "usage/cursor.json"), `{ ${marker}`);
-    const config = cfg({ subscriptions: { cursor: { hardest_work: "strong", reserve: 0 } } });
-    const entry = { part: "usage", subscription: "cursor", source: "cursor /usage", ...usageFailure("invalid_response"), reading: "unknown" };
+    writeFileSync(join(cache, "signed-in.json"), JSON.stringify({ kiro: { ts: Date.now() / 1000, state: "yes" } }));
+    writeFileSync(join(cache, "usage/kiro.json"), `{ ${marker}`);
+    const config = cfg({ subscriptions: { kiro: { hardest_work: "strong", reserve: 0 } } });
+    const entry = { part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("invalid_response"), reading: "unknown" };
     // Each may claim a refresh (its mark lands beside the entry); each, and the next after it, still says why.
     for (const [path, run] of [["usage", () => usageCommand([], config)], ["usage --level", () => usageCommand(["--level", "basic"], config)],
       ["dispatch", () => adviseCommand("dispatch", marker, { config }, {}, { askFn: reading })]]) {
       for (let i = 0; i < 2; i++) {
         const r = await run();
         expect([path, i, r.unavailable]).toEqual([path, i, [entry]]);
-        expect([path, i, r.next.some((n) => n.template === "--headroom cursor=<share left>")]).toEqual([path, i, true]);
+        expect([path, i, r.next.some((n) => n.template === "--headroom kiro=<share left>")]).toEqual([path, i, true]);
         clean(r);
       }
     }

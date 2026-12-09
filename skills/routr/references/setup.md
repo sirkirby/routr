@@ -98,10 +98,8 @@ it, since it needs a terminal. It is also where a person adds a second Claude Co
 
 ## 4. Usage
 
-Nothing to set up: routr reads each harness's usage itself, through the harness's own command. Two things to know:
-
-- On Windows, reading Cursor's usage needs the terminal `herdr` installed.
-- Do not suggest replacing a statusline the user already has. `routr statusline` is there for a user who wants one.
+Nothing to set up: routr reads each harness's usage itself, through the harness's own command.
+Do not suggest replacing a statusline the user already has. `routr statusline` is there for a user who wants one.
 
 ## 5. Seeing workers
 

@@ -94,7 +94,7 @@ test("the commands docs/contracts.md covers are the table's commands with a cont
 
 test("the advice commands docs/guarantees.md names are the table's advice commands", () => {
   const page = readFileSync(join(import.meta.dir, "../docs/guarantees.md"), "utf8");
-  // The list is the parenthesis after "The advice commands", each a command name with any words after it ("usage with no name").
+  // The list is the parenthesis after "The advice commands", each a command name with any words after it.
   const named = page.slice(page.indexOf("The advice commands (") + "The advice commands (".length).split(")")[0].match(/`[a-z]+[^`]*`/g).map((w) => w.slice(1, -1).split(" ")[0]);
   expect([...new Set(named)].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].advice).sort());
 });
@@ -630,7 +630,7 @@ test("help, --version, the command table and statusline load none of the harness
     for (const [, rel] of readFileSync(file, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+\.mjs)";/gm)) reach(join(dirname(file), rel), seen);
     return seen;
   };
-  const heavy = ["cursor-usage.mjs", "kiro-usage.mjs", "scratch-terminal.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
+  const heavy = ["kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
   for (const start of ["lib/help.mjs", "lib/command-table.mjs", "lib/command-line.mjs", "lib/statusline.mjs", "lib/harnesses.mjs"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);

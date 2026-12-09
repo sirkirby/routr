@@ -1,6 +1,4 @@
-// herdr, as routr uses it: the transport, reading a pane, the shell at a pane's prompt, and what gets typed into that
-// shell. `launch` (the user's panes) and `terminal` (a private session) both build on it, so neither imports the other
-// and an advice command that reads Cursor's usage never loads the launcher.
+// The herdr process transport and the pane and shell helpers used by the worker commands.
 import { stripVTControlCharacters } from "node:util";
 import { callHerdr } from "./process-boundary.mjs";
 import { CARRIERS, FORWARDED } from "./worker-env.mjs";
@@ -50,7 +48,7 @@ export function shellFamily(name) {
   return "posix";
 }
 
-// What gets typed into a pane's shell, in that shell's own syntax (launch, and Cursor's usage read). A harness with a
+// What gets typed into a pane's shell, in that shell's own syntax (launch). A harness with a
 // private config folder (the registry's `privateConfig`: Cursor) gets it for the life of the process, named to it by
 // `variable`. On a POSIX shell one command starts the harness and removes the folder when it exits, however it exits
 // (`privateStart`). On Windows, herdr sees only the shell in a pane's foreground, so a Cursor started that way is never
@@ -174,13 +172,11 @@ function transport(args, timeout, { via = start } = {}) {
 export const promptReadArgs = (pane) => ["pane", "read", pane, "--source", "recent-unwrapped", "--lines", "40"];
 
 // A pane as routr reads and types into it, through `call` (one herdr command, which throws on failure): its screen,
-// its recent lines unwrapped (promptReadArgs), its processes, and keys. launch drives the user's panes with it,
-// scratch-terminal.mjs its private session's.
+// its recent lines unwrapped (promptReadArgs), and its processes. Launch drives the user's panes with it.
 export const paneView = (call, pane) => ({
   read: async () => paneText((await call(["pane", "read", pane, "--source", "visible"])).data),
   unwrapped: async () => paneText((await call(promptReadArgs(pane))).data),
   info: async () => (await call(["pane", "process-info", "--pane", pane])).data.result.process_info,
-  keys: (...keys) => call(["pane", "send-keys", pane, ...keys]),
 });
 
 // A new pane, in `cwd`: beside the caller's (`--current`), or beside `pane` (a worktree's root pane, which launch then
@@ -265,12 +261,6 @@ const wrappedOnScreen = (rows, line) => {
   return false;
 };
 
-// True when the shell is the only thing running in the pane: a command typed into it has exited, or never started.
-export async function shellAlone(pane) {
-  const info = await processesWhileWaiting(pane);
-  return info != null && (info.foreground_processes ?? []).every((p) => p.pid === info.shell_pid);
-}
-
 // A time budget for a sequence of herdr calls: `remaining(minimum)` is what is left, and throws `message` when less
 // than minimum (default 1 ms) remains. A wait can stop before giving herdr a timeout too short to answer.
 export function deadline(timeout, now, message) {
@@ -286,7 +276,7 @@ export function deadline(timeout, now, message) {
 // stops the wait and is returned with the screen: routr answers no question, the orchestrator reads it and decides.
 // (A dotenv plugin's "Source it?" was once answered here; the next plugin would have needed its own rule. The standard
 // signal would be the shell's own prompt marks, OSC 133, which herdr parses but does not expose yet.)
-// `pane` is { read(): screen text, unwrapped(): its lines unwrapped, info(): herdr's process_info, keys(...keys) }.
+// `pane` is { read(): screen text, unwrapped(): its lines unwrapped, info(): herdr's process_info }.
 // Something else running in the pane is
 // waited out (new shells and directory hooks run short commands), unless `refuseBusy` (a pane adopted from the caller).
 // `cwd`, when given, must be where the shell is. Returns { ok: true, name, cwd } or { ok: false, why, text }.

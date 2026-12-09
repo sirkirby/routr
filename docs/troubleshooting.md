@@ -94,20 +94,15 @@ itself. "Did not answer its sign-in check" means the command is missing from PAT
 
 ## Cursor's usage is "unknown"
 
-Cursor shows usage only in its own `/usage` screen. routr reads it in a terminal of its own in the background (nothing
-opens on your screen; on Windows herdr has to be installed, for a private session), about once per working session, and at once after an update when
-the last try got no reading, and keeps the reading in
-`~/.cache/routr/usage/cursor.json`. Until the first reading lands (after an upgrade to this version, too: earlier
-versions' readings are not carried over), or when reading fails, Cursor is `unknown` and the
-row's `note` says why. Run `routr usage cursor` to read it now and see any error; if it cannot be read at all, pass
-`--headroom cursor=<share left>` yourself (0.9 or 90%) (the by-hand step in `next` says how to read the screen).
+Run `routr usage cursor` and check `unavailable` for the failure code. Routr reads live plan usage with
+`cursor-agent usage --json`. If that command gives you a numeric `usedPercent` and routr cannot read it, pass
+`--headroom cursor=<share left>` using `1 - usedPercent/100` (for example, 0.9 or 90% when 10% is used).
 
 ## "<name>'s usage has not been read for N h"
 
 `routr dispatch` and `routr usage` warn this when a subscription's usage reader worked before, has not produced a
 reading for a day or more, and failed its last try; `routr doctor` lists it too. Routing then has unknown
-capacity. The usual cause is an update of that harness or of herdr that changed what routr reads (herdr 0.9.5 did, for
-Cursor). Run the command in `next`, `routr usage <name>`: it reads now and its `unavailable` entry says why a reading
+capacity. A harness update can change what routr reads. Run the command in `next`, `routr usage <name>`: it reads now and its `unavailable` entry says why a reading
 fails. Until it reads again, pass `--headroom <name>=<share left>` yourself (0.9 or 90%).
 
 ## Kiro's usage is "unknown"

@@ -652,7 +652,7 @@ test("doctor gives each extra account a line of its own, and its own step when i
   writeFileSync(join(log, "rollout.jsonl"), JSON.stringify({ timestamp: new Date(Date.now() - 30 * 3600000).toISOString(), payload: { rate_limits: { primary: {} } } }) + "\n");
   const config = configFile({ codex: sub({ accounts: { b: CODEX_B, stopped } }) });
   const doctor = (...more) => Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--config", config, ...more], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) }).stdout.toString();
-  const doc = JSON.parse(doctor("--json")), stale = "codex-stopped's usage has not been read for 30 h, and its last try failed (no_response), so remaining capacity is unknown: an update of codex or herdr may have changed what routr reads. Try reading codex-stopped's usage again: routr usage codex-stopped";
+  const doc = JSON.parse(doctor("--json")), stale = "codex-stopped's usage has not been read for 30 h, and its last try failed (no_response), so remaining capacity is unknown: an update of codex may have changed what routr reads. Try reading codex-stopped's usage again: routr usage codex-stopped";
   expect([doc.accounts["codex-b"].usage_stale, doc.accounts["codex-stopped"].usage_stale]).toEqual([undefined, stale]);
   expect(doc.next_steps).toContain(stale);
   expect(doctor()).toContain("ok codex-b codex account · usage none: ");

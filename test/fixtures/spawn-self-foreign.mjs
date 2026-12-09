@@ -13,6 +13,6 @@ const spawn = spyOn(processes, "start").mockImplementation((cmd, args, opts) => 
   calls.push({ cmd, args, opts: { ...opts, env } }); return child;
 });
 try {
-  for (const args of [["--otel-sender", "--config", "fixture-home/config.json"], ["usage", "cursor", "--background"], ["update", "--background"], ["workers", "--hold", "fixture"]]) processes.spawnSelf(args);
+  for (const args of [["--otel-sender", "--config", "fixture-home/config.json"], ["usage", "--background", "--claim", "fixture-claim"], ["update", "--background"], ["workers", "--hold", "fixture"]]) processes.spawnSelf(args);
   console.log(JSON.stringify({ calls, standalone: processes.standalone(), executable: process.execPath }));
 } finally { spawn.mockRestore(); }

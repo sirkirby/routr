@@ -2,8 +2,8 @@
 // doctor, setup) reads the sources fast enough to read in the call and serves the rest from what routr keeps; a read
 // that must not wait (board, and so top) serves only what routr keeps and calls no harness. Either may claim a refresh
 // of what is due and start one detached `routr usage --background --claim <token>` for all it claimed, and never waits
-// on it: the refresh job alone reads a slow source (Cursor's screen, Kiro's /usage) in the background. A person's named
-// read (`routr usage cursor`) reads it now.
+// on it: the refresh job alone reads a slow source (Kiro's /usage) in the background. A person's named
+// read (`routr usage kiro`) reads it now.
 //
 // What it hides: where readings are kept (one file and one lock per source key, under routr's cache folder), when a
 // refresh is due (CLOCKS), how a refresh is claimed so that callers at the same moment start one between them, and how
@@ -30,15 +30,13 @@ import { isVersion, newer, ROUTR_VERSION } from "./version.mjs";
 
 // Every clock of the kept readings, in seconds, each named for what it means.
 export const CLOCKS = Object.freeze({
-  // A source read in the call (Claude, Codex, Antigravity): every live read keeps what it read, so a kept reading is
+  // A source read in the call (Claude, Codex, Cursor, Antigravity): every live read keeps what it read, so a kept reading is
   // older than this only when no live read ran; the next read that must not wait then claims a refresh.
   inlineRefreshSec: 10 * 60,
-  // A source too slow to read in the call (Cursor's screen: 4 to 5 s; Kiro's /usage: ~10 s and ~8 s more to delete the
-  // session it leaves, measured 2026-09-25/26) is refreshed about once per working session. Both are monthly pools and
-  // burn slowly, so a reading hours old routes the same (the maintainer's call, 2026-09-25).
+  // Kiro's /usage took about 10 s plus about 8 s for cleanup (2026-09-25/26). Its monthly pool is refreshed
+  // about once per working session (the maintainer's call, 2026-09-25).
   backgroundRefreshSec: 4 * 3600,
-  // A slow source's reading not refreshed for a day is not used: refreshes are failing, and the plan may have reset
-  // since (Cursor's screen shows no reset time). Past it, remaining capacity is unknown and the note says so.
+  // A slow source's reading is trusted for a day. If refreshes keep failing, the plan may have reset since the last read.
   backgroundTrustSec: 24 * 3600,
   // The claim lock is held only to check and set a key's mark, or to put a reading: a few file operations. One older
   // than this was abandoned mid-way.
@@ -165,7 +163,7 @@ function sweepLegacy(dir) {
   return done;
 }
 
-// One file per key, `<dir>/<key>.json` (owner-only), each with its own lock, so a 90 s Cursor refresh never writes over
+// One file per key, `<dir>/<key>.json` (owner-only), each with its own lock, so a Kiro refresh never writes over
 // a dispatch's Claude reading. The lock protocol is state-files': the folder made first (on a new machine there is none,
 // and a lock cannot be taken in it), then the lock, then the check and the write only while the lock is still this
 // caller's. A command tries once (a busy key's put is bookkeeping, dropped); `wait` (the refresh job, a person's named
@@ -448,7 +446,7 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
       return { served, refreshing: started.size > 0 };
     },
 
-    // A person's named read of a slow source (`routr usage cursor`): read now, awaited, and kept; it claims nothing.
+    // A person's named read of a slow source (`routr usage kiro`): read now, awaited, and kept; it claims nothing.
     // Its reader's own gate leaves a harness that is not signed in unread. Answers the reader's raw reading (`{ ok: true,
     // ... }`), a classified failure (`{ ok: false, code, why, note? }`), or `{ ok: false, excluded: true, why }`. Every
     // try is recorded.

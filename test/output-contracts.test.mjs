@@ -65,7 +65,7 @@ test("whole worker-command outputs discard terminal text and hc prose", async ()
   for (const output of outputs) expect(JSON.stringify(output)).not.toContain(MARK);
 });
 
-test("known herdr error codes stay out of whole launch, cleanup and cursor usage outputs", () => {
+test("known herdr error codes stay out of whole launch and cleanup outputs", () => {
   // Unknown markers are discarded immediately; these real codes survive internally for lifecycle decisions.
   const codes = ["agent_not_found", "agent_not_running", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "timeout"];
   const home = scratch("known-herdr-errors"), bin = join(home, "bin"), calls = join(home, "calls.jsonl");
@@ -75,15 +75,12 @@ test("known herdr error codes stay out of whole launch, cleanup and cursor usage
 appendFileSync(process.env.FAKE_CALLS, JSON.stringify(process.argv.slice(2)) + '\\n');
 console.error(JSON.stringify({ error: { code: process.env.FAKE_CODE, message: ${JSON.stringify(MARK)} } })); process.exit(1);`);
   fakeExecutable(bin, "claude", `console.log('{"loggedIn":true}');`);
-  fakeExecutable(bin, "cursor-agent", `console.log('Logged in as local@example.invalid');`);
   const env = cliEnv(home, { PATH: bin + delimiter + dirname(process.execPath), HERDR_ENV: "1", FAKE_CALLS: calls });
   const outputs = [];
   for (const code of codes) {
     for (const [command, args, op, exitCode] of [
       ["launch", [...base, "--cwd", home, "--direction", "right"], ["pane", "split"], 1],
       ["cleanup", ["--pane", "w1:p9"], ["pane", "list"], 1],
-      // Only Windows reads Cursor through herdr. Elsewhere it does not call herdr at all (usage.test.mjs).
-      ...(process.platform === "win32" ? [["usage", ["cursor"], ["session", "list"], 0]] : []),
     ]) {
       writeFileSync(calls, "");
       const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { env: { ...env, FAKE_CODE: code }, stdin: "ignore" });
@@ -101,10 +98,11 @@ console.error(JSON.stringify({ error: { code: process.env.FAKE_CODE, message: ${
 
 test("typing into a pane is a success when herdr answers exit 0 with nothing, as 0.9.5 does; other commands still need an answer", async () => {
   const quiet = async () => ({ ok: true, data: "" }); // what transport makes of exit 0 and empty stdout
-  for (const args of [["pane", "run", "w1:p1", "echo hi"], ["pane", "send-text", "w1:p1", "x"], ["pane", "send-keys", "w1:p1", "enter"], ["--session", "s", "pane", "run", "w1:p1", "x"]]) {
+  {
+    const args = ["pane", "run", "w1:p1", "echo hi"];
     expect([args.join(" "), await callHerdr(quiet, args, 10)]).toEqual([args.join(" "), { ok: true, data: { result: {} } }]);
   }
-  for (const args of [["pane", "split", "w1:p1"], ["workspace", "create"], ["agent", "start", "w", "--kind", "claude"], ["pane", "close", "w1:p1"]]) {
+  for (const args of [["pane", "split", "w1:p1"], ["agent", "start", "w", "--kind", "claude"], ["pane", "close", "w1:p1"]]) {
     expect([args.join(" "), (await callHerdr(quiet, args, 10)).code]).toEqual([args.join(" "), "herdr_unreachable"]);
   }
   // A failure is still a failure, and an empty answer to a failed exit is not taken as success.
@@ -287,11 +285,14 @@ test("instructions live in next for every capacity view and advice situation", a
     if (situation === "unconfigured") config.subscriptions = {};
     const read = async () => situation === "internal" ? null : [{ ...live("cursor", situation === "reserve" ? 0.1 : 0.8), ...(situation === "failed" ? { headroom: null, failure: usageFailure("read_failed") } : {}) }];
     for (const words of [[], ["--level", "strong"], ["cursor"]]) {
-      const r = await usageCommand(words, config, {}, { read, sources: { cursor: { check: async () => ({ ok: situation !== "failed", ...usageFailure("read_failed") }) } } });
-      const explanations = JSON.stringify({ note: r.subscriptions.note, rows: r.subscriptions.ranked, warnings: r.warnings });
+      const r = await usageCommand(words, config, {}, { read });
+      const explanations = JSON.stringify({ note: r.subscriptions?.note, rows: r.subscriptions?.ranked, warnings: r.warnings });
       expect(explanations).not.toMatch(/Hold the work|Tell the user|Read capacity yourself|By hand:|Choose a suitable/);
       if (situation === "reserve") expect(r.next[0].why).toContain("Hold the work");
-      if (situation === "unconfigured") expect(doText(r)).toContain("Tell the user");
+      if (situation === "unconfigured") {
+        if (words[0] === "cursor") expect(r.error).toContain("not a configured subscription");
+        else expect(doText(r)).toContain("Tell the user");
+      }
       if (situation === "failed") expect(r.next.some((n) => n.template === "--headroom cursor=<share left>")).toBe(true);
       if (situation === "internal") expect(doText(r)).toContain("Read capacity yourself");
       if (situation === "ordinary" && !words.length) expect(r.next).toEqual([]);
@@ -339,7 +340,12 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
   executable("claude", `console.log('{"loggedIn":true}');`);
   executable("codex", `console.log('Not logged in'); process.exit(1);`);
   executable("agy", `console.log('Please sign in'); process.exit(1);`);
-  executable("cursor-agent", `console.log('Logged in as local@example.invalid');`);
+  executable("cursor-agent", `const a = process.argv.slice(2);
+if (a[0] === 'status') console.log('Logged in as fixture');
+else if (a.join(' ') === 'usage --json') {
+  console.error(${JSON.stringify(MARK)});
+  console.log(process.env.FAKE_MODE === 'cursor-invalid' ? ${JSON.stringify(MARK)} : JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 42, plan: ${JSON.stringify(MARK)}, payAsYouGo: { mode: ${JSON.stringify(MARK)} } }));
+} else process.exit(1);`);
   executable("kiro-cli", `const a = process.argv.slice(2); console.log(a[0] === 'whoami' ? '{"email":"local@example.invalid"}' : JSON.stringify({ type: 'runFinished', data: { finalText: 'Estimated Usage | resets on 2026-11-01 | KIRO FREE\\nCredits (20 of 50 covered in plan), 40.0%' } }));`);
   // Each covered command's own fields, from the command table: a command the contract covers is invoked here, every one.
   const fields = Object.fromEntries(Object.entries(COMMANDS).filter(([, c]) => c.contract?.fields).map(([n, c]) => [n, c.contract.fields]));
@@ -366,9 +372,14 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
   for (const args of [[], ["--level", "strong"], ...["claude", "codex", "agy", "cursor", "kiro"].map((n) => [n])]) {
     const { r } = invoke("usage", args);
     expect(r.level).toBe(args[0] === "--level" ? "strong" : "basic");
-    if (args[0] === "cursor") { expect(r.ok).toBe(false); expect(r.unavailable.some((u) => u.subscription === "cursor")).toBe(true); }
+    if (args[0] === "cursor") {
+      expect(r).toMatchObject({ ok: true, unavailable: [], subscriptions: { ranked: [{ subscription: "cursor", usage: "live", windows: [{ window: "weekly", used_pct: 42 }] }] } });
+      expect(r).not.toHaveProperty("reading");
+    }
     if (args[0] === "kiro") expect(r.reading).toMatchObject({ credits_used: 20, credits_limit: 50, used_pct: 40 });
   }
+  const cursorInvalid = invoke("usage", ["cursor"], "cursor-invalid").r;
+  expect(cursorInvalid).toMatchObject({ ok: true, unavailable: [{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "invalid_response" }] });
   // board: a run recorded to the default ledger with the private marker as its note and a cause detail; neither the
   // note nor the lead's tag reaches board, top or dash.
   invoke("record", ["--advice", f.advice, "--subscription", "claude", "--model", "model", "--effort", "default", "--task-file", f.task, "--verdict", "done", "--check", "pass", "--note", MARK, "--cause", "review", "--cause-detail", TAG_MARK]);
@@ -440,8 +451,8 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
 }, 60000); // dozens of CLI runs: the Windows CI job takes about 5 s, past bun's default limit
 
-test("classification preserves plain private-session pane reads and discards successful action prose", async () => {
-  const r = await callHerdr(async () => ({ ok: true, data: MARK }), ["--session", "routr-scratch-1-abc", "pane", "read", "w1:p1"], 10);
+test("classification preserves plain pane reads and discards successful action prose", async () => {
+  const r = await callHerdr(async () => ({ ok: true, data: MARK }), ["pane", "read", "w1:p1"], 10);
   expect(r).toEqual({ ok: true, data: MARK });
   for (const a of [["agent", "start"], ["agent", "rename"], ["worktree", "remove"], ["pane", "close"]]) {
     const r = await callHerdr(async () => herdrOK({ message: MARK, stderr: MARK }), a, 10);
@@ -470,15 +481,15 @@ test("worktree creation and removal failures keep markers out, including list an
 });
 
 test("named fresh failures retain cached readings and Kiro cleanup facts, signed-out readers start nothing", async () => {
-  const config = cfg(), read = async () => [{ ...live("cursor", 0.7), source: "cursor snapshot", ageSec: 100 }];
-  const r = await usageCommand(["cursor"], config, {}, { read, sources: { cursor: { source: "cursor /usage", check: async () => ({ ok: false, ...usageFailure("read_failed") }) } } });
-  expect(r.ok).toBe(false); expect(r.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor /usage", ...usageFailure("read_failed"), reading: "kept", reading_source: "cursor snapshot", age_sec: 100 }]);
+  const config = cfg({ subscriptions: { kiro: { hardest_work: "strong" } } }), read = async () => [{ ...live("kiro", 0.7), source: "kiro snapshot", ageSec: 100 }];
+  const r = await usageCommand(["kiro"], config, {}, { read, sources: { kiro: { source: "kiro /usage", check: async () => ({ ok: false, ...usageFailure("read_failed") }) } } });
+  expect(r.ok).toBe(false); expect(r.unavailable).toEqual([{ part: "usage", subscription: "kiro", source: "kiro /usage", ...usageFailure("read_failed"), reading: "kept", reading_source: "kiro snapshot", age_sec: 100 }]);
   for (const ok of [true, false]) {
     const r = await usageCommand(["kiro"], cfg({ subscriptions: {} }), {}, { read: async () => [], sources: { kiro: { check: async () => ({ ok, used_pct: 40, note: "Kiro kept an empty usage session; inspect its saved sessions to remove it." }) } } });
     expect(r.warnings).toContain("Kiro kept an empty usage session"); expect(doText(r)).toContain("Inspect Kiro's saved sessions"); expect(r.warnings.join(" ")).not.toContain("inspect");
   }
-  const signedOut = await usageCommand(["cursor"], config, {}, { read: async () => { throw new Error("should not read"); }, sources: { cursor: { check: async () => ({ ok: false, excluded: true, why: "not signed in: run cursor-agent login" }) } } });
-  expect(signedOut.unavailable).toEqual([]); expect(signedOut.subscriptions.excluded).toEqual([{ subscription: "cursor", why: "not signed in: run cursor-agent login" }]);
+  const signedOut = await usageCommand(["kiro"], config, {}, { read: async () => { throw new Error("should not read"); }, sources: { kiro: { check: async () => ({ ok: false, excluded: true, why: "not signed in: run kiro-cli login" }) } } });
+  expect(signedOut.unavailable).toEqual([]); expect(signedOut.subscriptions.excluded).toEqual([{ subscription: "kiro", why: "not signed in: run kiro-cli login" }]);
 });
 
 test("commands that load config carry its warnings on success and refusal", async () => {

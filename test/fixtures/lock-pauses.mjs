@@ -49,29 +49,29 @@ if (mode === "guard" || mode === "claim") {
   out.lock = record(file)?.token ?? null;
 } else if (mode === "mark") {
   const { fileStore, usageReadings } = await import("../../src/lib/usage-readings.mjs");
-  const entry = join(dir, "cursor.json"), lock = `${entry}.lock`, T = 1_800_000_000;
+  const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Once the claimer has its lock, its next write by name is the first step toward its mark: there another call takes
   // the lock over and its refresh lands a complete reading.
   let locked = false;
   hook((op, p) => (op === "open" || op === "link") && p === lock, () => { locked = true; });
   hook((op, p) => locked && op === "write" && typeof p === "string" && p !== "undefined" && !p.endsWith(".lock"), () => {
     out.taken = takeLock(lock, () => true);
-    fs.writeFileSync(entry, JSON.stringify({ reading: { source: "cursor /usage", takenAt: T + 100, windows: [{ name: "included", usedPct: 70 }] }, attempt: { at: T + 100, by: "0.0.0-dev", outcome: "ok" } }));
+    fs.writeFileSync(entry, JSON.stringify({ reading: { source: "kiro /usage", takenAt: T + 100, windows: [{ name: "monthly_credits", usedPct: 70 }] }, attempt: { at: T + 100, by: "0.0.0-dev", outcome: "ok" } }));
   });
   let started = 0;
-  const readers = { cursor: { source: "cursor /usage", speed: "background", check: async () => ({ ok: false }), reading: () => null } };
-  usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["cursor"]);
+  const readers = { kiro: { source: "kiro /usage", speed: "background", check: async () => ({ ok: false }), reading: () => null } };
+  usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["kiro"]);
   out.started = started; out.entry = record(entry);
 } else if (mode === "spawn") {
   const { fileStore, usageReadings } = await import("../../src/lib/usage-readings.mjs");
-  const entry = join(dir, "cursor.json"), lock = `${entry}.lock`, T = 1_800_000_000;
+  const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Its mark has landed and the mark's guard is gone: as it goes to start the refresh (publishing the guard again),
   // paused past the lock's age, another caller takes the lock over.
   hook((op, p) => op === "renamed" && p === entry, () => { out.marked = record(entry)?.attempt?.pending === true; });
   hook((op, p) => out.marked && (op === "write" || op === "link") && p.startsWith(`${lock}.takeover`), () => { out.taken = takeLock(lock, () => true); });
   let started = 0;
-  const readers = { cursor: { source: "cursor /usage", speed: "background", check: async () => ({ ok: false }), reading: () => null } };
-  const kept = usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["cursor"]);
+  const readers = { kiro: { source: "kiro /usage", speed: "background", check: async () => ({ ok: false }), reading: () => null } };
+  const kept = usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["kiro"]);
   out.started = started; out.refreshing = kept.refreshing; out.note = kept.served[0].row.note;
 }
 console.log(JSON.stringify(out));

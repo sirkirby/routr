@@ -9,8 +9,8 @@ const wait = new Int32Array(new SharedArrayBuffer(4));
 for (let i = 0; i < 2000 && !existsSync(join(dir, "go")); i++) Atomics.wait(wait, 0, 0, 5);
 const readers = {
   claude: { source: "claude /usage", speed: "inline", read: async () => null },
-  cursor: { source: "cursor /usage", speed: "background", check: async () => null, reading: () => null },
+  kiro: { source: "kiro /usage", speed: "background", check: async () => null, reading: () => null },
 };
 const readings = usageReadings({ configPath: configPath || null, store: fileStore(join(dir, "usage"), { legacy: null }), clock: { now: () => 1_800_000_000 },
   starter: { start: (argv) => { appendFileSync(starts, `${JSON.stringify(argv)}\n`); return true; } }, readers, signIn: { kept: () => null, why: () => "" } });
-console.log(JSON.stringify(readings.kept(["claude", "cursor"]).refreshing));
+console.log(JSON.stringify(readings.kept(["claude", "kiro"]).refreshing));

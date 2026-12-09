@@ -56,7 +56,7 @@ _Avoid_: help table (help is one of its readers)
 **Usage reading**:
 One subscription's usage as its harness reported it: its windows, class and note, when it was taken, and how long its
 source lets it be used. routr keeps the last good one of each subscription, so a command that must not wait (board)
-serves it aged to now. Every command is served it as a row, the shape it ranks. A kept Cursor or Kiro reading is
+serves it aged to now. Every command is served it as a row, the shape it ranks. A kept Kiro reading is
 named `<name> snapshot` where output says where a reading came from.
 _Avoid_: cache entry
 

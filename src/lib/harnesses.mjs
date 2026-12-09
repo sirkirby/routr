@@ -84,11 +84,9 @@
 //     answer into the reading routr keeps (usage-readings.mjs keeps it and refreshes it in the background). `byHand(name)`: how a person reads its
 //     usage when routr cannot (said with a failed read, and as a next step). `windows`: the names of the windows its
 //     reader produces, the only ones OpenTelemetry export sends. `readHelp`, `checkHelp`: what help says of how it is
-//     read, and of what `check` does. `needsHerdrOn`: the platforms where its reader needs herdr, which doctor asks for.
+//     read, and of what `check` does.
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
-//     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Cursor's and Kiro's readers bring herdr's terminal
-//     with them, so they load when first read: help, --version, and every command that reads no
-//     usage stay light. (Literal import paths, so the compiled binary still bundles them.)
+//     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
 import { warning } from "./warnings.mjs";
 import { chmodSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
@@ -96,7 +94,7 @@ import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
 import { envGet } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
-import { NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, summarize } from "./usage.mjs";
+import { CURSOR_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readCursor, summarize } from "./usage.mjs";
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
@@ -245,13 +243,9 @@ export const HARNESSES = {
     auth: { check: ["status"], signedIn: (out) => /\bLogged in as\b/.test(out) && !/\bNot logged in\b/.test(out), signIn: "run `cursor-agent login`" },
     models: () => lines("cursor-agent", ["models"], /^\s*([a-z0-9][\w.-]+) - /i),
     suggested: { hardest_work: "standard", reserve: 0.1 },
-    // `check`: `routr usage cursor` reads it now; `fields` are what that answer's `reading` keeps, `used` its headline.
-    usage: { source: "cursor /usage", check: gated("cursor", async (o) => (await import("./cursor-usage.mjs")).cursorUsage(o)), reading: async (raw, at) => (await import("./cursor-usage.mjs")).cursorReading(raw, at),
-      fields: ["plan", "included_used_pct", "auto_used_pct", "api_used_pct", "headroom"], used: (r) => `Included ${r.included_used_pct}% used`, windows: ["included"],
-      byHand: (n = "cursor") => `run \`cursor-agent\`, type /usage, read "Included N% used", and pass --headroom ${n}=<1 - N/100>`,
-      checkHelp: "takes a fresh reading of Cursor's own /usage screen now, in a terminal of routr's own (a private herdr session on Windows)",
-      // Its /usage screen opens in routr's own terminal on macOS and Linux, and in a private herdr session on Windows.
-      needsHerdrOn: ["win32"] } },
+    usage: { source: CURSOR_USAGE_SOURCE, read: readCursor, windows: ["weekly"],
+      byHand: (n = "cursor") => `run \`cursor-agent usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
+      readHelp: "Cursor reads plan usage with cursor-agent usage --json." } },
   // Skills: measured 2026-10-05 on agy 1.2.17: asked to list its skills, it named one placed in ~/.gemini/config/skills
   // and none of those in ~/.gemini/antigravity-cli/skills (the folder its web docs name) or ~/.agents/skills (it reads
   // only a workspace's .agents/skills). Its bundled guide and its binary name ~/.gemini/config/skills too.

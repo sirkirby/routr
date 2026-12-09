@@ -135,7 +135,7 @@ test("usage level CLI fails open and keeps headroom overrides and default behavi
   expect(r.subscriptions.candidates).toEqual({ normal: [], fallback: [] });
   for (const words of [["--level"], ["--level", "nope"], ["--level", "basic", "--level", "strong"], ["cursor", "--level", "standard"], ["--level", "strong", "--background"]])
     expect(invoke(...words).ok).toBe(false);
-  // Global option parsing must not swallow --level before usage validates it. Otherwise these reach Cursor/Kiro's
+  // Global option parsing must not swallow --level before usage validates it. Otherwise these reach Kiro's
   // named refresh or hide a duplicate. Assert the validation error, not merely a harness failing to start.
   for (const words of [
     ["cursor", "--headroom", "--level"], ["kiro", "--config", "--level"],

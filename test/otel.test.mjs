@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import * as otel from "../src/lib/otel.mjs";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 import { ROUTR_VERSION } from "../src/lib/version.mjs";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/lib/state-files.mjs";
 import { carryOut, uninstall } from "../src/lib/uninstall.mjs";
@@ -507,19 +507,28 @@ test("uninstall checks for a sender again under its lock before removing files",
 test("saved header values stay out of every command's whole output, queued batches, ledger and telemetry rows", () => {
   const f = install(), marker = "PRIVATE_OTEL_HEADER_MARKER_917d", config = join(f.home, ".config/routr/config.json"), ledger = join(f.home, "ledger.jsonl"), advice = join(f.home, "advice.json");
   mkdirSync(join(f.home, ".config/routr"), { recursive: true });
-  writeFileSync(config, JSON.stringify({ ...f.config, subscriptions: {}, telemetry: false, auto_update: false }));
+  const briefMarker = "PRIVATE_BRIEF_MARKER_917d";
+  writeFileSync(config, JSON.stringify({ ...f.config, subscriptions: { cursor: { hardest_work: "standard" } }, telemetry: false, auto_update: false }));
+  fakeExecutable(f.home, "cursor-agent", `const a = process.argv.slice(2);
+if (a[0] === 'status') console.log('Logged in as fixture');
+else if (a.join(' ') === 'usage --json') {
+  console.error(${JSON.stringify(briefMarker)});
+  console.log(JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 13, plan: ${JSON.stringify(marker)} }));
+} else process.exit(1);`);
   writeSecrets({ ROUTR_OTEL_HEADERS: `authorization=${marker}` }, join(f.home, ".config/routr/env"));
   writeFileSync(advice, JSON.stringify({ id: "safe-advice", brief_sha: briefSha("safe task"), mode: "dispatch", level: "standard", facts: {} }));
   const cases = [
     ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
-    ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"],
+    ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "cursor"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"]
   ];
   expect(new Set(cases.map((a) => a[0])).size).toBe(Object.keys(COMMANDS).length);
   for (const args of cases) {
     const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker }), stdin: Buffer.from(`authorization=${marker}\n`) });
-    expect(result.stdout.toString() + result.stderr.toString()).not.toContain(marker);
+    const stdout = result.stdout.toString(), stderr = result.stderr.toString();
+    for (const secret of [marker, briefMarker]) expect(stdout + stderr).not.toContain(secret);
+    if (args[0] === "usage") expect(JSON.parse(stdout).subscriptions.ranked).toContainEqual(expect.objectContaining({ subscription: "cursor", usage: "live" }));
   }
   expect(readFileSync(ledger, "utf8")).not.toContain(marker);
   expect(JSON.stringify(telemetryRows(readLedger(ledger), "test-install"))).not.toContain(marker);
