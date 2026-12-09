@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Cursor's CLI is now Grok Build's agent host, which has no `create-chat`: a Cursor worker in a tab or a pane starts under a session id routr gives it (`-s`), so its session is known again. `routr doctor` and `routr setup` read its new model list; an id with an effort ending that the list leaves out is still taken. `routr cleanup --worker` asks Cursor what a worker's session used, for a worker in a tab or headless, and keeps the token counts in the run's row (#NNN)
+- Cursor's CLI is now Grok Build's agent host, which has no `create-chat`: a Cursor worker in a tab or a pane starts under a session id routr gives it (`-s`), so its session is known again. `routr doctor` and `routr setup` read its new model list; an id with an effort ending that the list leaves out is still taken. `routr cleanup --worker` asks Cursor what a worker's session used, for a worker in a tab or headless, and keeps the token counts in the run's row (#217)
 - The guarantees and the contract no longer say without condition that asking Codex what a session used writes nothing to it: that was measured on threads with full permissions, which routr asks for whenever it starts a Codex worker, and a thread that ran in a sandbox got one line from Codex under most configs tried. They also say why a Codex count adds no subagent thread (#216)
 
 ## v0.20.0 — 2026-12-09
