@@ -180,7 +180,9 @@ that it asked, or why there is no count.
   different: resumed, Codex added one line to its session file, recording the permissions the resume applied, under
   four of the five Codex configs tried. A worker whose permissions you change in its tab was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
-  its launch saved for a terminal worker, else in the environment cleanup itself runs in.
+  its launch saved for a terminal worker, else in the environment cleanup itself runs in. Cursor keeps its sessions
+  in its home folder (`GROK_HOME`, which routr neither saves nor sets): it is asked in cleanup's own environment, so a
+  worker whose Cursor ran with another home folder is a session it does not know, and the row says `refused`.
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
   worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
   count, or refused, where that was measured), only when the harness's sign-in check says it is signed
@@ -521,7 +523,8 @@ instead (next section). What a headless worker means on your machine:
   and records that group before the task goes in. It exits once the harness has. On macOS and Linux, `stop` sends
   SIGTERM to that group, then SIGKILL to the group two seconds later if the harness itself has not exited, and waits
   up to six seconds for it. Claude ends its tool commands, which run in groups of their own, on SIGTERM; they can
-  survive a SIGKILL of Claude, and routr cannot see those (measured). How Codex's, Cursor's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
+  survive a SIGKILL of Claude, and routr cannot see those (measured). Cursor's daemon and a shell command of its turn, in groups of their own, ended
+  with it on SIGTERM and on SIGKILL, in the one run of each measured (`docs/harnesses.md`). How Codex's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
   is not measured. Once the harness has gone, anything still in its group is not signalled again (its id may be
   another group's by then). On stop, and before it resumes with a queued message, routr looks at the group again for
   up to two seconds, as something of a harness may still be exiting just after it closes (measured with Cursor: under

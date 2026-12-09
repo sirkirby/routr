@@ -608,7 +608,8 @@ Measured 2026-10-25 against each harness's own record (Stage 2 probes):
 Each environment source is checked against its harness's format. When none matches, `--lead-session` can supply a
 known UUIDv4/UUIDv7 or a strict 16–64 character lowercase hex id; routr never invents one. Herdr's `agent_session`
 comes from harness hooks: Claude, Codex and Cursor at session start, Antigravity at first invocation, Kiro never.
-The value can lag or be null (Codex was null in the probe). A traced pane launch waits up to 20 seconds for a
+The value can lag or be null (Codex was null in the probe). A traced pane launch of a worker whose id routr did not
+give (Codex, Antigravity, an agent already running that it adopts) waits up to 20 seconds for a
 format-checked non-null value of kind `id`, for the `invoke_agent` span of the task the worker took; cleanup reads
 none. A pane/terminal match establishes terminal continuity only: shell
 respawn can retain that terminal id and restore allocates a new one. It does not prove agent or conversation
@@ -617,8 +618,9 @@ continuity.
 ## A worker's own session id
 
 What routr names as a pane or terminal worker's session, only ever an id it can prove is that worker's. Measured
-2026-11-20 on macOS with one terminal worker each (Claude Code 2.1.329, codex-cli 0.169.0, cursor-agent 2026.11.19,
-agy 1.5.13), each id checked against the harness's own files:
+2026-11-20 on macOS with one terminal worker each (Claude Code 2.1.329, codex-cli 0.169.0, agy 1.5.13), each id
+checked against the harness's own files; Cursor's row is from 2026-12-09 (agent host 2.0.9), its runs under "Cursor
+as Grok Build's agent host", below:
 
 | Harness | How routr knows it | Checked against |
 |---|---|---|
@@ -794,6 +796,7 @@ before this describe the older CLI where they name Cursor; what was measured aga
 | `cursor-agent create-chat` | gone: not a subcommand. A terminal worker started by routr v0.20.0 ran its task with no session id (`not_assigned`) |
 | `-s <uuid>` | starts a new conversation under that id, with a screen (1 run in a tab, 1 routr terminal worker) and headless (3 runs): the session's folder had that name. Its guide: "Create a **new** session with this **UUID** (errors if invalid UUID or already in use ...)" |
 | `cursor-agent models` | `  - <id>` a line, the default as `  * <id> (default)`; 57 ids, model families. `--model <family>-high` was taken (1 run), and an id it does not know was refused by name, with the ids it takes, effort endings included, in the refusal |
+| `cursor-agent status` | still answers, as another name for `whoami` (its `--help` lists only `whoami`): `Logged in as` when signed in; in a home folder with no sign-in, `Not logged in`, exit 0. routr's sign-in check reads those words |
 | `--yolo`, `--trust`, `--model`, `--resume`, `-p --output-format stream-json`, the prompt on stdin | as before. The stream's `result` now has the turn's `usage` (`inputTokens` not from a cache, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` when above 0) |
 | `--model` and the account's default model | unchanged after `--model <another id>` headless and in a tab (1 run each): `models` named the same default and no config file was written |
 | A headless turn's processes | a daemon (a `/bin/sh` wrapper and `node`) in a process group of its own, the person's MCP servers under it, each shell command in another group. All gone within 2 s of SIGTERM to the harness's group (1 run) and of SIGKILL (1 run), and at a normal exit. The process ended 0.45 to 0.75 s after its `result` line (3 runs) |
@@ -813,7 +816,7 @@ usage for a session. Use this instead of reading session files"):
 | A session whose only turn was stopped while a shell command ran (SIGTERM, and SIGKILL, to the harness's group) | `No usage recorded for session`, exit 1 (2 sessions): the row says `no_count` |
 | Through routr | a terminal worker and a headless worker, each cleaned up: the row's count equalled the command's |
 | Time, processes, model calls, the session's files | 0.2 s; no other process seen; none; unchanged (4 reads in place on lab-made sessions, 6 on copies) |
-| In a home folder of its own (`GROK_HOME`) with no sign-in | answered the same, and wrote its log file and guide there |
+| In a home folder of its own (`GROK_HOME`) with no sign-in | answered the same, and wrote its log file and guide there. A session is known only in the home folder it was kept in, and routr asks in cleanup's own environment |
 | A session it does not know | `Error: Session '<id>' not found.` on its error output, exit 1 |
 
 Not measured: Linux and Windows; the older Cursor CLI; a machine where the CLI is only `grok`; a turn

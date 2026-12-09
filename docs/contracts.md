@@ -982,10 +982,10 @@ Inputs:
     time, could not be started, ended before it had answered, or routr could not make the folder it runs in or use the
     worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
-    writes), `no_count` (it answered for the session with no count: Claude Code has none while that session's
+    writes, an answer that names another session), `no_count` (it answered for the session with no count: Claude Code has none while that session's
     harness still runs; Codex sent none before its two replies were in; Cursor said it recorded no usage for it), `invalid` (what it gave is not a count the
-    row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, or more models
-    than a row holds).
+    row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, more models
+    than a row holds, or for Cursor models that do not add up to the session's own total).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
@@ -996,7 +996,8 @@ Inputs:
   thread that ran in a sandbox had one line added to its session file by Codex (`docs/guarantees.md`, "What a run
   used"). The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
-  command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
+  command's own environment; Cursor always in this command's own, where a session kept under another home folder
+  (`GROK_HOME`) is one it does not know (`refused`). The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
   nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
   all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,

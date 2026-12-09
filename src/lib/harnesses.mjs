@@ -108,6 +108,10 @@ const tomlText = (s) => (/['\x00-\x08\x0a-\x1f\x7f]/.test(s) ? tomlString(s) : `
 export const effortsInHelp = (help) => { const m = String(help ?? "").match(/--effort\b[^(]*\((?:e\.g\.\s*)?([a-z]+(?:,\s*[a-z]+)+)\)/i); return m ? m[1].split(/,\s*/) : null; };
 // The aliases a help text names for --model: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')", as
 // Claude Code prints it (2.1.283, 2026-09-26). The flag's description runs until the next flag.
+// Cursor's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
+// line is an id (its heading, a line of the older `<id> - <name>` list, a sentence that begins with a dash).
+const CURSOR_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
+export const modelsInCursorList = (text) => String(text ?? "").split("\n").map((l) => l.match(CURSOR_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
 export const modelsInHelp = (help) => {
   const at = String(help ?? "").indexOf("--model <");
   if (at < 0) return null;
@@ -248,7 +252,7 @@ export const HARNESSES = {
     // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
     // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
     // not listed, and an id it does not know is refused by name.
-    models: () => lines("cursor-agent", ["models"], /^\s*[-*]\s+([a-z0-9][\w.-]*)(?:\s+\(default\))?\s*$/i), openList: "takes a listed id with an effort ending such as -high, which it does not list",
+    models: async () => modelsInCursorList(await run("cursor-agent", ["models"], { timeoutMs: 20000 })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
     suggested: { hardest_work: "standard", reserve: 0.1 },
     // `check`: `routr usage cursor` reads it now; `fields` are what that answer's `reading` keeps, `used` its headline.
     usage: { source: "cursor /usage", check: gated("cursor", async (o) => (await import("./cursor-usage.mjs")).cursorUsage(o)), reading: async (raw, at) => (await import("./cursor-usage.mjs")).cursorReading(raw, at),

@@ -137,14 +137,14 @@ async function codexUsed(w, session, { exec = run, place, env = process.env }) {
 
 // Cursor's `modelUsage`: one count a model. Its input includes what a cache served and stored, its output what was
 // spent reasoning, and its own total is the two added (so it was in each of the 9 counts measured). One that
-// does not add up is not a count.
+// does not add up, or has no total to add up to, is not a count.
 export function cursorCounts(modelUsage) {
   const counts = [];
   for (const [model, v] of Object.entries(modelUsage)) {
-    if (!isObject(v) || ![v.inputTokens, v.cachedReadTokens, v.cacheCreationTokens, v.outputTokens].every(whole)) return null;
-    if ([v.reasoningTokens, v.totalTokens].some((x) => given(x) && !whole(x))) return null;
+    if (!isObject(v) || ![v.inputTokens, v.cachedReadTokens, v.cacheCreationTokens, v.outputTokens, v.totalTokens].every(whole)) return null;
+    if (given(v.reasoningTokens) && !whole(v.reasoningTokens)) return null;
     if (v.cachedReadTokens + v.cacheCreationTokens > v.inputTokens || (v.reasoningTokens ?? 0) > v.outputTokens) return null;
-    if (given(v.totalTokens) && v.totalTokens !== v.inputTokens + v.outputTokens) return null;
+    if (v.totalTokens !== v.inputTokens + v.outputTokens) return null;
     counts.push({ model: modelName(model), input: v.inputTokens, cache_read: v.cachedReadTokens, cache_write: v.cacheCreationTokens,
       output: v.outputTokens, ...(given(v.reasoningTokens) ? { reasoning: v.reasoningTokens } : {}) });
   }
@@ -152,16 +152,29 @@ export function cursorCounts(modelUsage) {
 }
 // Each read measured took 0.2 s.
 const CURSOR_TIMEOUT_MS = 8000;
+// The kinds its session total and each model's have in common.
+const CURSOR_KINDS = ["inputTokens", "cachedReadTokens", "cacheCreationTokens", "outputTokens", "reasoningTokens", "totalTokens"];
 async function cursorUsed(w, session, { ask = probe }) {
   const got = await ask(HARNESSES.cursor.executable, ["usage", session], { timeoutMs: CURSOR_TIMEOUT_MS, separate: true });
-  if (!isObject(got)) return missing("no_answer");
+  // Not started, cut at the time limit, ended by a signal, or ended well having said nothing: no answer.
+  if (!isObject(got) || !Number.isInteger(got.code)) return missing("no_answer");
   // It answers a session it does not know, and one it recorded no usage for, in words on its error output, with
-  // exit 1 and nothing on its output. The second is told by its own sentence; any other is a refusal.
-  if (got.code !== 0 || !String(got.out ?? "").trim()) return missing(/\bNo usage recorded\b/.test(String(got.err ?? "")) ? "no_count" : "refused");
+  // exit 1 and nothing on its output. The second is told by its own sentence naming this session; any other is a
+  // refusal.
+  if (got.code !== 0) return missing(String(got.err ?? "").includes(`No usage recorded for session '${session}'`) ? "no_count" : "refused");
+  if (!String(got.out ?? "").trim()) return missing("no_answer");
   let o = null; try { o = JSON.parse(got.out); } catch {}
-  if (!isObject(o) || o.sessionId !== session || !isObject(o.session) || !isObject(o.session.modelUsage)) return missing("invalid");
+  if (!isObject(o)) return missing("invalid");
+  if (o.sessionId !== session) return missing(typeof o.sessionId === "string" ? "refused" : "invalid"); // an answer for another session
+  if (!isObject(o.session) || !isObject(o.session.modelUsage)) return missing("invalid");
   const counts = cursorCounts(o.session.modelUsage);
-  return !counts ? missing("invalid") : counts.length ? { covers: "session", counts } : missing("no_count");
+  if (!counts) return missing("invalid");
+  // The session's own total is its models' added (so it was in each of the 8 sessions measured): models that add up
+  // to less, or to more, are part of an answer, which is never kept as the session's count.
+  const added = (k) => Object.values(o.session.modelUsage).reduce((n, v) => n + (v[k] ?? 0), 0);
+  if (!CURSOR_KINDS.every((k) => (k === "reasoningTokens" && !given(o.session[k]) ? added(k) === 0 : o.session[k] === added(k)))) return missing("invalid");
+  // A session with nothing counted has no count: never a row of zeros.
+  return counts.some((c) => c.input > 0 || c.output > 0) ? { covers: "session", counts } : missing("no_count");
 }
 const READERS = { claude: claudeUsed, codex: codexUsed, cursor: cursorUsed };
 

@@ -50,17 +50,19 @@ const TURNS = {
   },
   // Its stream's total is the turn's, with input not from a cache apart, under the model its first line names: on
   // its default model that is the name the read uses (a model started by an id with an effort ending is counted under
-  // the id without it).
+  // the id without it). The session is the one routr names with the registry's flag, as for a worker in a tab or a
+  // pane, and it counts only when the stream's first line names the same one, which is the id a headless worker has.
   async cursor(cwd) {
-    const session = randomUUID();
-    const c = start(HARNESSES.cursor.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.cursor.permissions, "-s", session], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
+    const named = randomUUID(); let session = null;
+    const c = start(HARNESSES.cursor.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.cursor.permissions, HARNESSES.cursor.session.flag, named], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
     let model = null, usage = null;
-    const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") model = e.model ?? null; if (e.type === "result") { usage = e.usage ?? null; resolve(); } }));
+    const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") { model = e.model ?? null; session = e.session_id === named ? named : null; } if (e.type === "result") { usage = e.usage ?? null; resolve(); } }));
     c.stdin.end(TASK);
     const how = await within(done); if (how === "timeout") c.kill(); await ended(c);
     const u = usage && typeof usage === "object" ? usage : null;
-    const counts = u && model && cursorCounts({ [model]: { inputTokens: u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens, cachedReadTokens: u.cacheReadTokens, cacheCreationTokens: u.cacheWriteTokens,
-      outputTokens: u.outputTokens, reasoningTokens: u.reasoningTokens ?? 0 } }); // its stream leaves out a reasoning count of 0; the read gives it
+    const input = u && u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+    const counts = u && model && cursorCounts({ [model]: { inputTokens: input, cachedReadTokens: u.cacheReadTokens, cacheCreationTokens: u.cacheWriteTokens,
+      outputTokens: u.outputTokens, reasoningTokens: u.reasoningTokens ?? 0, totalTokens: input + u.outputTokens } }); // its stream leaves out a reasoning count of 0; the read gives it
     return { session, counts };
   },
 };

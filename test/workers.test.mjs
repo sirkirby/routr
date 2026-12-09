@@ -211,7 +211,7 @@ const FAKE_CURSOR = `
 const fs = require("node:fs"), path = require("node:path");
 const a = process.argv.slice(2);
 if (a[0] === "status") { console.log("\\u2713 Logged in as user@example.com"); process.exit(0); }
-if (a[0] === "models") { console.log("grok-4.7-medium-fast - Grok"); process.exit(0); }
+if (a[0] === "models") { console.log("Available models:\\n  * default (default)\\n  - grok-4.7-medium-fast"); process.exit(0); }
 if (!a.includes("-p")) process.exit(0);
 if (process.env.FAKE_ARGV) fs.appendFileSync(process.env.FAKE_ARGV, JSON.stringify(["cursor-agent", ...a]) + "\\n");
 const dir = process.env.CURSOR_CONFIG_DIR;

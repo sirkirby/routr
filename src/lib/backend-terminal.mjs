@@ -266,7 +266,7 @@ export async function runWorker(dir, id, { env = process.env, begin = start, say
   const notStarted = (code) => { record({ ended_at: now(), not_started: code }); say(`routr: ${HARNESSES[w.kind]?.label ?? w.kind} did not start (${code})`); return 127; };
   let child;
   try {
-    const planned = planOf(w, dir), first = firstMessage(promptFile(dir, w.id)), adapter = terminalPlan(planned, first).env;
+    const planned = planOf(w, dir), first = firstMessage(promptFile(dir, w.id));
     // The id it starts under, where routr gives it one: recorded before it starts, for launch, workers and send to
     // name (worker-session.mjs).
     const given = await assignSession(w.kind);

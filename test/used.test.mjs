@@ -181,8 +181,11 @@ test("the harness is asked where the worker's own ran: its extra account, or the
 const cursor = { kind: "cursor", name: "w3" };
 const cursorModels = { "model-a": { inputTokens: 35689, outputTokens: 963, cachedReadTokens: 7680, cacheCreationTokens: 0, reasoningTokens: 960, totalTokens: 36652, modelCalls: 1 },
   "model-b": { inputTokens: 50554, outputTokens: 6, cachedReadTokens: 0, cacheCreationTokens: 50550, reasoningTokens: 0, totalTokens: 50560, modelCalls: 1 } };
-const cursorAnswer = (modelUsage = cursorModels, over = {}) => ({ code: 0, err: "", out: JSON.stringify({ sessionId: SESSION, updatedAt: "2026-12-09T22:07:30.442579+00:00",
-  session: { inputTokens: 86243, outputTokens: 969, totalTokens: 87212, modelCalls: 2, turnCount: 2, primaryModelId: "model-b", modelUsage }, turns: [{ turnNumber: 1, text: "words routr never keeps" }], ...over }) });
+// Its session total: its models' added, as it was in each session measured.
+const cursorTotal = (m) => Object.fromEntries(["inputTokens", "outputTokens", "cachedReadTokens", "cacheCreationTokens", "reasoningTokens", "totalTokens"]
+  .map((k) => [k, Object.values(m && typeof m === "object" ? m : {}).reduce((n, v) => n + (Number(v?.[k]) || 0), 0)]));
+const cursorAnswer = (modelUsage = cursorModels, { session: _session, ...top } = {}, over = { session: _session }) => ({ code: 0, err: "", out: JSON.stringify({ sessionId: SESSION, updatedAt: "2026-12-09T22:07:30.442579+00:00",
+  session: { ...cursorTotal(modelUsage), modelCalls: 2, turnCount: 2, primaryModelId: "model-b", modelUsage, ...over.session }, turns: [{ turnNumber: 1, text: "words routr never keeps" }], ...top }) });
 
 test("Cursor is asked its own usage command for the session, and its total by model is kept as whole numbers", async () => {
   const calls = [];
@@ -199,23 +202,35 @@ test("a Cursor answer that is not this session's count is a fixed reason, never 
   // In words on its error output, exit 1, nothing on its output: a session it does not know; one with no usage recorded.
   expect(await asked({ code: 1, out: "", err: `Error: Session '${SESSION}' not found.\n` })).toEqual({ missing: "refused" });
   expect(await asked({ code: 1, out: "", err: `Error: No usage recorded for session '${SESSION}'.\n` })).toEqual({ missing: "no_count" });
-  expect(await asked({ code: 0, out: "  \n", err: "" })).toEqual({ missing: "refused" });
-  // It did not answer in time, or could not start.
+  // The sentence about another session is not this one's answer, and neither is a count for another session.
+  expect(await asked({ code: 1, out: "", err: `Error: No usage recorded for session '${THREAD}'.\n` })).toEqual({ missing: "refused" });
+  expect(await asked(cursorAnswer(cursorModels, { sessionId: THREAD }))).toEqual({ missing: "refused" });
+  // It did not answer in time, could not start, was ended by a signal, or ended well having said nothing.
   expect(await asked(null)).toEqual({ missing: "no_answer" });
+  expect(await asked({ code: null, out: "", err: "" })).toEqual({ missing: "no_answer" });
+  expect(await asked({ code: null, out: cursorAnswer().out, err: "" })).toEqual({ missing: "no_answer" });
+  expect(await asked({ code: 0, out: "  \n", err: "" })).toEqual({ missing: "no_answer" });
   expect(await usedBy(cursor, { session: SESSION }, { ...on, ask: async () => { throw new Error("spawn failed"); } })).toEqual({ missing: "no_answer" });
-  // Not its JSON, another session's, no total by model, or none in it.
+  // Not its JSON, no session named, no total by model.
   expect(await asked({ code: 0, out: "Usage limits are managed by your team.\n", err: "" })).toEqual({ missing: "invalid" });
-  expect(await asked(cursorAnswer(cursorModels, { sessionId: THREAD }))).toEqual({ missing: "invalid" });
+  expect(await asked(cursorAnswer(cursorModels, { sessionId: undefined }))).toEqual({ missing: "invalid" });
   expect(await asked(cursorAnswer(null))).toEqual({ missing: "invalid" });
+  // Nothing counted: no model, or a model with no tokens. Never a row of zeros.
   expect(await asked(cursorAnswer({}))).toEqual({ missing: "no_count" });
+  expect(await asked(cursorAnswer({ "model-a": { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cacheCreationTokens: 0, reasoningTokens: 0, totalTokens: 0, modelCalls: 0 } }))).toEqual({ missing: "no_count" });
+  // Part of an answer: models that do not add up to the session's own total, or a session total with no model under it.
+  for (const session of [{ inputTokens: 86244 }, { outputTokens: 1000 }, { totalTokens: 87213 }, { cachedReadTokens: 0 }, { reasoningTokens: 961 }, { inputTokens: undefined }, { totalTokens: null }])
+    expect(await asked(cursorAnswer(cursorModels, { session }))).toEqual({ missing: "invalid" });
+  expect(await asked(cursorAnswer({}, { session: { inputTokens: 10, totalTokens: 10 } }))).toEqual({ missing: "invalid" });
+  expect(await asked(cursorAnswer({ "model-a": cursorModels["model-a"] }, { session: cursorTotal(cursorModels) }))).toEqual({ missing: "invalid" });
   // Numbers that do not add up, a part above its whole, a kind that is there and wrong.
   const one = cursorModels["model-a"];
-  for (const bad of [{ totalTokens: 1 }, { cachedReadTokens: 40000 }, { reasoningTokens: 964 }, { inputTokens: 1.5 }, { outputTokens: "963" }, { cacheCreationTokens: undefined }, { reasoningTokens: -1 }])
+  for (const bad of [{ totalTokens: 1 }, { totalTokens: undefined }, { totalTokens: null }, { cachedReadTokens: 40000 }, { reasoningTokens: 964 }, { inputTokens: 1.5 }, { outputTokens: "963" }, { cacheCreationTokens: undefined }, { reasoningTokens: -1 }])
     expect(await asked(cursorAnswer({ "model-a": { ...one, ...bad } }))).toEqual({ missing: "invalid" });
   expect(await asked(cursorAnswer({ "model-a": "963" }))).toEqual({ missing: "invalid" });
   // A kind it may leave out is absent, and a model name that is not a plain word is not kept.
-  const { reasoningTokens, totalTokens, ...bare } = one;
-  expect(await asked(cursorAnswer({ "../x": bare }))).toEqual({ covers: "session", counts: [{ model: null, input: 35689, cache_read: 7680, cache_write: 0, output: 963 }] });
+  const bare = { ...one }; delete bare.reasoningTokens;
+  expect(await asked(cursorAnswer({ "../x": bare }, { session: { reasoningTokens: undefined } }))).toEqual({ covers: "session", counts: [{ model: null, input: 35689, cache_read: 7680, cache_write: 0, output: 963 }] });
 });
 
 test("nothing is asked without a read for the harness, a session routr can prove, a sign-in, or with the switch set", async () => {
