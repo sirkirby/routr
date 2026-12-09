@@ -171,7 +171,10 @@ that it asked, or why there is no count.
   Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
   (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. Neither writes to the worker's session, and neither calls a model, unless something of your
   own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
-  turn counted is not kept).
+  turn counted is not kept). For Codex that holds for a thread with full permissions, which is how routr starts
+  every Codex worker: resumed, a thread that ran in a sandbox had one line added to its session file by Codex,
+  recording the permissions the resume applied. Whether a worker whose permissions you change in its tab becomes
+  such a thread was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
   its launch saved for a terminal worker, else in the environment cleanup itself runs in.
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
@@ -190,7 +193,8 @@ that it asked, or why there is no count.
   projects folder, as a timed-out usage reading can: routr removes it only after Claude Code has exited normally.
 - **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
   internal calls included. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
-  not counted. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
+  not counted. Codex gave a count for some finished subagent threads and none for others (`docs/harnesses.md`), so
+  routr adds none. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
   its harness is not asked, by `cleanup --worker` or by the other ways its record goes. Cursor, Antigravity and
   Kiro workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
   tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the

@@ -10,6 +10,9 @@
 //   - Codex: a new app-server with the person's apps, plugins, hooks and MCP servers off, `thread/resume` with
 //     `excludeTurns`: it sends the thread's last `thread/tokenUsage/updated` again. About 1 s, no turn, the rollout unchanged. A subagent is a thread of its own
 //     and is not in its parent's total. A thread another process still writes is refused.
+//     Subagent threads are not added (p73, 2026-12-09, 42 of them): Codex sent a count for 25, none for the 15 that
+//     began as forks of their parent's history, and refused 2. The rollout stays unchanged for a thread with full
+//     permissions, which every worker routr starts has; resuming a sandboxed thread made Codex add a settings line.
 // Both equalled the stream and the file to the token for finished headless turns; a stopped turn was only in the read
 // and the file; and for a Claude Code session in a tab the read was above the file, which has no row for the
 // harness's internal calls. What only one run showed is in docs/harnesses.md, not a rule here.

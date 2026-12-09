@@ -747,3 +747,37 @@ Not measured: Linux, Windows, an extra account's folder, a harness ended by SIGK
 Kiro. Codex's `inputTokens` was never below `cachedInputTokens`, and input plus output was always the total, in the
 295 rollouts on that machine.
 
+## Codex subagent threads, and what a resume writes (2026-12-09, macOS)
+
+codex-cli 0.174.0, one account, no model call: sessions already finished on that machine (20 with subagent threads,
+42 such threads, 41 of them made by 0.172.0) were read through a new `codex app-server` started as routr's read
+starts it. Each count was set against the last total in the thread's rollout, read for this measurement only.
+Method and numbers are routr-lab's p73.
+
+| | Result |
+|---|---|
+| The thread's own count after its resume | equal to the rollout's in 20 of 20 |
+| Naming a finished thread's subagent threads | `thread/read` with `includeTurns` gave every one and no other in 20 of 20, as `subAgentActivity` items with an `agentThreadId`; `thread/turns/list` with full items and `thread/items/list` gave the same in the 5 sessions they were tried on. The summary view of `thread/turns/list`, and `thread/list` asked for subagent kinds or for those ids, gave none |
+| `thread/resume` on a subagent thread before its parent | refused: "cannot resume an unloaded multi-agent v2 sub-agent through its parent; resume the parent first, or use thread/read to inspect it" |
+| After the parent's resume, in the same app-server: a subagent thread that is not a fork | 25 of 27 sent a count equal to the rollout's. 2 were refused with the message above; the parent's items showed them `started` and `completed`, as they showed 19 that answered |
+| The same, for a subagent thread that began as a fork of its parent's history | resumed, and sent no count: 15 of 15 |
+| `thread/read` on a subagent thread | answered and named its parent; no reply in the schema carries a token count |
+| How much they hold | of 113 sessions there that were routr workers', 14 had subagent threads (31 threads), which held 5% to 31% of the session's tokens, 11% at the median. The 24 that sent a count held 44% of those threads' tokens |
+
+So routr adds no subagent thread to a Codex count: a sum would leave out some of them and look whole.
+
+What a resume wrote, in a copy of one session a case under a throwaway `CODEX_HOME` with its own `config.toml` and
+no sign-in, with the exchange routr's read runs (every resume answered with a count equal to the rollout's):
+
+| Thread | Config: full access | none | read-only | workspace-write, ask on request | full access, another model and effort |
+|---|---|---|---|---|---|
+| Made through the app-server with full access, as a headless worker's is | nothing | nothing | nothing | nothing | nothing |
+| A routr worker's, made in a terminal with `--yolo` | nothing | nothing | nothing | nothing | nothing |
+| Made by `codex exec` in a sandbox | one line | one line | one line | nothing | one line |
+
+The line is a `thread_settings_applied` record of the permissions the resume applied, added to the thread's rollout
+and to each of its forked subagents' rollouts. Where the config was the machine's own (full access), 15 sessions
+with full access did not change and 5 sandboxed ones got the line.
+
+Not measured: Linux, Windows, a thread whose permissions were changed in its terminal after it started, why a
+full-access thread is left alone under a stricter config, and which subagent threads a parent's resume loads.
