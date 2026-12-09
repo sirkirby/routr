@@ -966,15 +966,15 @@ Inputs:
   ended and before the folder goes, and a `used` step says that it asked or why there is no count. It is
   `{ covers, counts }` or `{ missing }`:
   - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
-    included) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
+    included; Cursor: the session by model, a subagent's call included in the one run measured) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
     counted).
   - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
     null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
     `cache_read` and `cache_write` (the parts of the input a cache served or stored), `output` (all output),
     `reasoning` (the part of the output spent reasoning). A kind the harness did not give is absent. They are
     counts, never a price, and counts from different harnesses or models do not add up to a cost.
-  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this harness: Cursor,
-    Antigravity, Kiro), `no_session` (routr holds no session id it can prove is this worker's: a pane
+  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this harness: Antigravity,
+    Kiro), `no_session` (routr holds no session id it can prove is this worker's: a pane
     worker, a terminal worker whose session was not found, a headless worker whose harness never named one), `signed_out` (the harness's sign-in check did not say it is signed in: signed
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
@@ -983,19 +983,20 @@ Inputs:
     worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes), `no_count` (it answered for the session with no count: Claude Code has none while that session's
-    harness still runs; Codex sent none before its two replies were in), `invalid` (what it gave is not a count the
+    harness still runs; Codex sent none before its two replies were in; Cursor said it recorded no usage for it), `invalid` (what it gave is not a count the
     row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, or more models
     than a row holds).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
-  to resume the thread, with no turn. Neither writes to the session, and neither calls a model
-  unless something of your own stands in for `/usage` that the check by name cannot see. For Codex that is what was
+  to resume the thread, with no turn; and for Cursor its own `cursor-agent usage <session id>`. None writes to the
+  session, and none calls a model
+  unless something of your own stands in for Claude Code's `/usage` that the check by name cannot see. For Codex that is what was
   measured on threads with full permissions, which routr asks for whenever it starts a Codex worker; resumed, a
   thread that ran in a sandbox had one line added to its session file by Codex (`docs/guarantees.md`, "What a run
   used"). The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
-  command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex; a sign-in check with no
+  command's own environment. The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
   nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
   all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
@@ -1242,12 +1243,12 @@ A worker in a herdr-core terminal gets a row of its record and of where its term
 `terminal`, `session`, `session_missing` when `session` is null, and `state`.
 
 `session` is the harness's own session id for this worker, only one routr can prove is its own: the id its runner
-gave it as it started (Claude Code's `--session-id`; Cursor's `create-chat`, then `--resume`), or the one its
+gave it as it started (Claude Code's `--session-id`, Cursor's `-s`), or the one its
 harness's record holds for its first message, which names its prompt file, named for this launch's record (Codex's
 rollout, Antigravity's conversation transcript); two sessions holding it name neither. A found id is kept in the run
 folder for that record. It stays the id the worker started with, even when the harness later moves to a new session (`/clear`).
-`session_missing` is a fixed code: `no_source` (Kiro keeps none routr can prove), `not_assigned` (Cursor's
-`create-chat` gave none), or `not_found` (the harness has not written it yet; routr looks again on each read). The
+`session_missing` is a fixed code: `no_source` (Kiro keeps none routr can prove), `not_assigned` (its harness
+takes its id from routr, and its runner has recorded none), or `not_found` (the harness has not written it yet; routr looks again on each read). The
 states:
 
 - `in_terminal`: live and labelled with the record's id; `status` is its harness's status word, or null. `next` has its

@@ -331,8 +331,8 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 // Rounds as the lead judged are `outcome.attempts`; rounds of the whole run are roundsOf, from a closed row.
 // What the harness said the run used (used.mjs), as a row keeps it: `{ covers, counts }`, each count whole numbers by
 // kind with the model the harness named (or null), or `{ missing }` with why there is none. Anything else is no entry.
-// What a count covers. `session`: every model call of the session, its subagents' and the harness's own included
-// (Claude Code). `thread`: the worker's own thread; a subagent's thread is not in it (Codex).
+// What a count covers. `session`: every model call of the session, its subagents' included (Claude Code, with the
+// harness's own calls; Cursor). `thread`: the worker's own thread; a subagent's thread is not in it (Codex).
 export const USED_COVERS = Object.freeze(["session", "thread"]);
 // Why a run has no count:
 //   no_reader: routr has no read for its harness. no_session: routr holds no session id it can prove is this worker's.

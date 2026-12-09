@@ -45,7 +45,7 @@ model. routr spreads the work across what you have, and starts each piece at the
 5. **Record.** Launch attempts to open the run's row in a local ledger with its advice and worker choice. After
    checking the result, give the verdict and check using launch's record template. If the ledger append succeeded,
    the template selects the row with `--launch <launch_id>` and routr can supply observed rounds and elapsed time.
-   Cleanup adds what routr saw of the run, how it ended and, for a Claude Code or Codex worker in a tab or
+   Cleanup adds what routr saw of the run, how it ended and, for a Claude Code, Codex or Cursor worker in a tab or
    headless, the token counts that harness reports for the session, or why there are none. `routr assess` shows verified acceptance, reasons for extra work and how
    many launches with a task still await judgement.
 

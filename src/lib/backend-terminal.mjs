@@ -253,7 +253,7 @@ export const runRecord = (name, dir = runDir(name)) => readJsonFile(join(dir, RU
 // HOME is the core's, so this process cannot find that folder from a name. Reads the record, builds the environment, starts the harness on this terminal, waits, records its exit, exits with its
 // code. Says only fixed lines of its own, on stderr: the screen is the person's. `begin` starts the process (the
 // processes module's start); a test passes a fake.
-export async function runWorker(dir, id, { env = process.env, begin = start, ask, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() } = {}) {
+export async function runWorker(dir, id, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() } = {}) {
   const w = readRecordAt(dir);
   if (w?.backend !== "terminal" || w.id !== id) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
   let account; try { account = workerAccount(w)?.env; } catch (e) { say(`routr: ${e.message}; nothing was started`); return 2; }
@@ -267,9 +267,9 @@ export async function runWorker(dir, id, { env = process.env, begin = start, ask
   let child;
   try {
     const planned = planOf(w, dir), first = firstMessage(promptFile(dir, w.id)), adapter = terminalPlan(planned, first).env;
-    // The id it starts under, where routr gives it one: asked for in the environment and folder it runs in, and recorded
-    // before it starts, for launch, workers and send to name (worker-session.mjs). Without one it still starts.
-    const given = await assignSession(w.kind, { cwd: w.cwd, env: terminalEnv({ carriers: w.carriers, config: w.config, adapter, account }, env), ask });
+    // The id it starts under, where routr gives it one: recorded before it starts, for launch, workers and send to
+    // name (worker-session.mjs).
+    const given = await assignSession(w.kind);
     if (given) { Object.assign(began, given.session ? { session: given.session } : { missing: given.missing }); record({}); }
     const p = terminalPlan({ ...planned, session: given?.session }, first);
     // The terminal is the harness's: on Windows a hidden start would take its console from it.

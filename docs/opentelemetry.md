@@ -262,14 +262,13 @@ Every `invoke_agent` span carries the worker's own session id as `gen_ai.convers
 in `routr.conversation.missing`. The id is only ever one routr can prove belongs to that worker, never one matched by
 time, folder or branch:
 
-- Claude Code (pane and terminal): routr gives it a new UUIDv4 with `--session-id` before it starts.
-- Cursor (terminal): the worker's runner asks `cursor-agent create-chat` for a chat in the worker's own environment and
-  folder, and starts it with `--resume <id>`.
+- Claude Code and Cursor (pane and terminal): routr gives it a new UUIDv4 before it starts, with `--session-id` for
+  Claude Code and `-s` for Cursor.
 - Codex and Antigravity (terminal): a terminal worker's first message points at its prompt file, named for that
   launch's own worker record, so no other worker's first message is the same. routr finds the one session whose
   record holds exactly that message and started after the worker's runner (two such sessions name neither):
   Codex's rollout (its `session_meta` id) and Antigravity's conversation transcript (the conversation id it is filed under).
-- Codex, Cursor and Antigravity (pane): herdr's `agent_session` from the harness's hook, of kind `id`.
+- Codex and Antigravity (pane): herdr's `agent_session` from the harness's hook, of kind `id`.
 - Headless: the id the harness names in its own stream, as before.
 - Kiro in a pane or terminal: none (`no_source`).
 
@@ -386,7 +385,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.launch.id` | `string` | UUIDv4 identifying a sampled launch: when the launch counts, the launch's `launch_id`, as its answer, its run's ledger row and its `record --launch` carry it (a pane launch stopped at a question has this id in its trace and the launch index, with `launch_id` null and no row). A recovery rerun has its own and links to the launch it finishes. |
 | `gen_ai.agent.name` | `string` | Worker name matching `[a-z][a-z0-9_-]{0,31}`; invalid names omitted. |
 | `gen_ai.conversation.id` | `string` | On commands, the lead's session id: measured environment source before explicit flag, validated as UUIDv4, UUIDv7 or 16–64 lowercase hex characters. On a worker's `invoke_agent`, the worker's own session id (above), validated the same way. Omitted when unknown, with `routr.conversation.missing` on an `invoke_agent`. |
-| `routr.conversation.missing` | `string` | On an `invoke_agent` span without `gen_ai.conversation.id`: `no_source` (its harness keeps no id routr can prove is this worker's: Kiro in a pane or terminal), `not_assigned` (Cursor's `create-chat` gave none), `not_found` (the harness's record, herdr's report or a headless harness's stream had not named it). Unknown becomes `other`. |
+| `routr.conversation.missing` | `string` | On an `invoke_agent` span without `gen_ai.conversation.id`: `no_source` (its harness keeps no id routr can prove is this worker's: Kiro in a pane or terminal), `not_assigned` (its harness takes its id from routr, and its record holds none), `not_found` (the harness's record, herdr's report or a headless harness's stream had not named it). Unknown becomes `other`. |
 | `routr.model` | `string` | Worker model, 1–48 characters matching `[A-Za-z0-9][A-Za-z0-9.:[\]-]*`, without 17 consecutive alphanumerics; invalid becomes `other`. |
 | `routr.turn` | `int` | Headless turn number, starting at 1. |
 | `routr.turn.outcome` | `string` | `finished`, `failed`, `not_started`, `no_finish`, `stopped`; unknown becomes `other`. |
