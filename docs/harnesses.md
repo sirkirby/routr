@@ -933,11 +933,12 @@ session folder Grok Build made for a lab session.
 | headless, `--model composer-2.5 --effort high` (a model with no levels) | the turn ran, with "Composer 2.5 has no effort levels; ignoring" printed before it |
 | through routr headless, `routr launch --subscription grok --model grok-4.7 --effort low` | the worker did its task; the session's effort was `low`; the run's row holds `effort: low`, `effort_from: given` |
 | through routr headless, a level the model does not take (`claude-haiku-5-5`, `minimal`) | `launch` answered `prompted`; `wait` then answered `failed`, the turn `no_finish`, with no report |
-| through routr in a Herdr tab, the same level and model | the screen showed the refusal's sentence, then ran the task with "Claude Haiku 5.5 (high)" in its status line; `wait` saw the turn end as usual |
+| through routr in a herdr 0.9.5 pane, `--model grok-4.7 --effort low` | started with `--effort low` before `-s <id>`; the worker did its task; the session's effort was `low`; the row holds `effort: low` |
+| through routr in a Herdr tab, the same level and model as the refused headless run | the screen showed the refusal's sentence, then ran the task with "Claude Haiku 5.5 (high)" in its status line; `wait` saw the turn end as usual |
 
 No `config.toml` was in `~/.grok` after these runs, so the flag saved no default there.
 
-Not measured: the flag in a herdr pane; any model beyond the four named here; a per-model level id other than the
+Not measured: a level the model does not take in a herdr pane (the tab's result is expected, not seen); any model beyond the four named here; a per-model level id other than the
 canonical words its guide lists (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`); Windows and Linux; the
 session's `reasoning_effort` option its guide describes for the Agent Client Protocol, which could list a model's
 levels.
