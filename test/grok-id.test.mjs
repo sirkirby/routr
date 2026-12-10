@@ -87,16 +87,18 @@ test("a settings name that is no harness is still taken where it is typed", () =
   expect(JSON.parse(readFileSync(ledger, "utf8")).chose.subscription).toBe("foo");
 });
 
-test("a --force rebuild that drops the renamed entry says it removed it", () => {
-  const home = scratch("grok-settings-force"), path = join(home, "config.json");
-  writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions: { cursor: oldEntry } }));
-  // No harness is on this PATH, so the rebuild keeps no entry.
-  const forced = answer(home, "setup", "--json", "--config", path, "--yes", "--force");
-  expect(forced.ok).toBe(true);
-  expect(forced.did.join(" ")).toContain("subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)");
-  expect(forced.did.join(" ")).not.toContain("renamed");
-  expect(JSON.parse(readFileSync(path, "utf8")).subscriptions).toEqual({});
-  expect(JSON.parse(readFileSync(`${path}.bak`, "utf8")).subscriptions).toEqual({ cursor: oldEntry });
+test("a --force rebuild that drops the renamed entry says it removed it, with the old key alone or both", () => {
+  for (const both of [false, true]) {
+    const home = scratch("grok-settings-force"), path = join(home, "config.json"), subscriptions = { cursor: oldEntry, ...(both ? { grok: currentEntry } : {}) };
+    writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions }));
+    // No harness is on this PATH, so the rebuild keeps no entry.
+    const forced = answer(home, "setup", "--json", "--config", path, "--yes", "--force");
+    expect(forced.ok).toBe(true);
+    expect(forced.did.join(" ")).toContain("subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)");
+    expect(forced.did.join(" ")).not.toMatch(/renamed|is used/);
+    expect(JSON.parse(readFileSync(path, "utf8")).subscriptions).toEqual({});
+    expect(JSON.parse(readFileSync(`${path}.bak`, "utf8")).subscriptions).toEqual(subscriptions);
+  }
 });
 
 test("the board, launch shares, review and telemetry read mixed ledger generations as one subscription", async () => {
