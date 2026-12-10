@@ -59,7 +59,12 @@ test("Kiro's effort: auto passes no flag (the model decides, nothing remembered)
 test("agy rejects separate effort, even when it agrees with the model suffix", () => {
   for (const effort of ["low", "high"]) expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort, cwd: "/work" })).toThrow("omit --effort");
   expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low" })).toThrow("--add-dir");
-  expect(() => plan({ kind: "grok", model: "composer-2.5", effort: "low" })).toThrow("routr passes Grok Build no separate effort");
+  // Grok Build takes one, beside an id that may end in one: routr checks no level, since no command of its lists them.
+  const withEffort = plan({ kind: "grok", model: "grok-4.7", effort: "low" });
+  expect(withEffort.argv).toEqual(["--yolo", "--trust", "--model", "grok-4.7", "--effort", "low"]);
+  expect(withEffort.warnings.join(" ")).toContain("routr did not check low for grok-4.7");
+  expect(plan({ kind: "grok", model: "grok-4.7-high" }).warnings).toEqual([]);
+  expect(plan({ kind: "grok", model: "grok-4.7-high" }).argv).toEqual(["--yolo", "--trust", "--model", "grok-4.7-high"]);
 });
 
 test("a model is required except when only planning; unknown kinds are rejected", () => {

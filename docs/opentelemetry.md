@@ -538,6 +538,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `subscription_unconfigured` | Subscription is not configured. |
 | `model_required` | Plan needs a model. |
 | `kiro_effort_default` | Kiro remembers effort. |
+| `effort_unchecked` | Effort level not checked. |
 | `carrier_withheld` | Carrier exceeds forwarding limits. |
 | `launch_parent_replaced` | Inherited parent replaced by launch span. |
 | `carriers_not_passed` | Launch passed no carriers to an existing or adopted pane. |

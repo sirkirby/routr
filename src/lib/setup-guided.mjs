@@ -109,6 +109,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     },
     effort: async (n) => {
       if (!TAKES_EFFORT.includes(of(n))) return "skip";
+      // A harness with no list of its levels (Grok Build) is asked in words: routr can check only that it is a word,
+      // and the harness refuses a level its model does not take. An empty answer keeps what is set, none included.
+      if (!H(n).efforts) {
+        const v = await ui.text({ message: `${label(n)}: everyday effort ${ui.style.dim(`(one word, a level its model takes, such as medium: ${H(n).label} lists none, and refuses one the model does not take; empty keeps it as it is)`)}`,
+          initial: draft[n].default_effort ?? "", parse: (t) => { const s = t.trim().toLowerCase(); if (s && !/^[a-z]+$/.test(s)) throw new Error("a level is one word, such as medium"); return s; } });
+        if (typeof v === "string" && v) draft[n].default_effort = v;
+        return v;
+      }
       const levels = await efforts(of(n), draft[n].default_model);
       if (!levels?.length) return "skip";
       const now = levels.includes(draft[n].default_effort) ? draft[n].default_effort : levels.includes("medium") ? "medium" : levels[0];
