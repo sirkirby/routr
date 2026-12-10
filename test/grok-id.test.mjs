@@ -26,17 +26,31 @@ test("setup reads the old Grok Build key without writing and migrates it when it
     expect(shown.subscriptions.grok).toMatchObject({ default_model: grok.default_model, hardest_work: grok.hardest_work, reserve: grok.reserve });
     expect(shown.subscriptions).not.toHaveProperty("cursor");
     expect(shown.notes).toEqual([expect.stringContaining(both ? "subscriptions.grok is used and subscriptions.cursor is left out" : "subscriptions.cursor is read as subscriptions.grok")]);
-    expect(shown.notes[0]).toContain("next routr setup change");
-    expect(setup("--yes").ok).toBe(true);
+    expect(shown.notes[0]).toContain("routr setup --yes");
     expect(readFileSync(path, "utf8")).toBe(bytes);
     expect(existsSync(`${path}.bak`)).toBe(false);
     const saved = setup("--yes", "--reserve", "claude=25%");
     expect(saved.ok).toBe(true);
-    expect(saved.did.join(" ")).toContain(both ? "removed subscriptions.cursor (using subscriptions.grok)" : "renamed subscriptions.cursor to subscriptions.grok");
+    expect(saved.did.join(" ")).toContain(both ? "subscriptions.cursor removed (subscriptions.grok is used)" : "subscriptions.cursor renamed to subscriptions.grok");
     expect(readFileSync(`${path}.bak`, "utf8")).toBe(bytes);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...original, subscriptions: { claude: { ...claude, reserve: 0.25 }, grok } });
     expect(setup("--show").notes ?? []).toEqual([]);
   }
+});
+
+test("a setup run with nothing else to change renames the old Grok Build key", () => {
+  const home = scratch("grok-settings-plain"), path = join(home, "config.json");
+  const original = { telemetry: false, auto_update: false, subscriptions: { cursor: oldEntry } }, bytes = JSON.stringify(original);
+  writeFileSync(path, bytes);
+  const saved = answer(home, "setup", "--json", "--config", path, "--yes");
+  expect(saved.ok).toBe(true);
+  expect(saved.did.join(" ")).toContain("subscriptions.cursor renamed to subscriptions.grok");
+  expect(readFileSync(`${path}.bak`, "utf8")).toBe(bytes);
+  expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ ...original, subscriptions: { grok: oldEntry } });
+  // Nothing left to rename: a second run keeps the file.
+  const again = readFileSync(path, "utf8");
+  expect(answer(home, "setup", "--json", "--config", path, "--yes").ok).toBe(true);
+  expect(readFileSync(path, "utf8")).toBe(again);
 });
 
 test("typed former ids receive the ordinary refusals", () => {
@@ -111,7 +125,8 @@ test("recording with pre-upgrade advice writes current headroom keys", () => {
 
 test("source keeps only the deliberate uses of the old Grok Build spelling", () => {
   const allowed = {
-    "src/lib/harnesses.mjs": ['formerly: ["cursor"]'],
+    "src/lib/harness-ids.mjs": ["//   cursor: Grok Build's id until the Cursor CLI became Grok Build", 'const FORMER = { cursor: "grok" }'],
+    "src/lib/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]'],
     "src/lib/dash.html": ["cursor: pointer"],
     "src/lib/herdr.mjs": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
     "src/lib/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],

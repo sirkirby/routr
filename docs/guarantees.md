@@ -104,15 +104,25 @@ the skill; a run in progress keeps its binary. It follows your `update_channel` 
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
 
-## Grok Build's subscription id
+## A harness whose name in routr changed
 
-Grok Build's routr id is `grok`. When reading settings, routr uses `subscriptions.cursor` as
-`subscriptions.grok` and notes the rename. If both keys are present, routr uses the `grok` entry and notes
-that it left out the old one. The next setup change that saves settings writes only the current key.
+Grok Build's name in routr is `grok`; it was `cursor` while the harness was the Cursor CLI. What was written under
+the old name is still read, and only the settings file is ever rewritten for it:
 
-routr reads existing ledger rows and worker records with the current id without rewriting those files.
-The old usage reading expires under the cache rules above. Commands that take a typed subscription name or
-use it in a flag, such as `--subscription`, `--headroom` or setup's `--model`, refuse the old name.
+- **Settings.** A `subscriptions.cursor` entry is read as `subscriptions.grok`, with a note that says so. If both
+  keys are present, the `grok` entry is used and the note says the old one is left out. Reading never writes. Any
+  `routr setup` run that reaches the settings file writes the entry under `grok` only, keeps the old file as
+  `config.json.bak`, and says what it renamed or removed.
+- **The ledger.** A row that names the subscription `cursor`, in its choice or in its usage readings, is read as
+  `grok` by every command that reads the ledger, `routr share` and telemetry included. The ledger file is not
+  rewritten.
+- **A worker's record.** A worker launched under the old name is listed, waited on, sent to, stopped and cleaned up
+  as a Grok Build worker. Its record is not rewritten for that.
+- **Advice saved to a file** before the update is read the same way by `launch` and `record`.
+- **A kept usage reading** under the old name is not read. Its file, `usage/cursor.json` under routr's cache
+  folder, is removed under the rule for the files earlier versions kept there (the top of this page).
+- **A name typed into a command** is not read this way. `--subscription cursor` and setup's `cursor=…` flags are
+  refused like any name routr does not know, and `--headroom cursor=…` is ignored with a warning.
 
 ## Usage readings
 
@@ -322,7 +332,7 @@ writes only:
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
   if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
-  configured share. The share counts launches with a ledger row, including Grok Build launches recorded under its former id. Ledger writes are
+  configured share. On upgrade, the launch share starts with the first new launch row. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;

@@ -135,7 +135,7 @@ async function codexUsed(w, session, { exec = run, place, env = process.env }) {
   return count ? { covers: "thread", counts: [count] } : missing("invalid");
 }
 
-// Grok's `modelUsage`: one count a model. Its input includes what a cache served and stored, its output what was
+// Grok Build's `modelUsage`: one count a model. Its input includes what a cache served and stored, its output what was
 // spent reasoning, and its own total is the two added (so it was in each of the 9 counts measured). One that
 // does not add up, or has no total to add up to, is not a count.
 export function grokCounts(modelUsage) {
@@ -184,7 +184,7 @@ const READERS = { claude: claudeUsed, codex: codexUsed, grok: grokUsed };
 // worker's own, as its backend holds it (`{ session }` or `{ missing }`, or null for a worker with none).
 // Asked only of a harness that is signed in, where the worker's harness kept its sign-in (placeOf), and only once
 // that worker's harness has ended: a harness still running answers with no count or refuses. Never throws. Seams:
-// `exec` the processes module's run and `ask` its probe (Grok's read, which needs the exit code), `ready` the
+// `exec` the processes module's run and `ask` its probe (Grok Build's read, which needs the exit code), `ready` the
 // sign-in gate, `tmp` the folder for Claude Code's private one.
 // With ROUTR_NO_USED_READ=1 nothing is asked and there is no entry at all (undefined): a person's own switch, and what
 // tests run under (test/setup.mjs), so a cleanup in a test starts no harness.

@@ -217,9 +217,9 @@ covers the rest.
 Everything in the config is a preference of yours. Nothing in it describes a model's ability or price, so nothing
 goes stale when models change.
 
-Use `--subscription grok` for Grok Build and `subscriptions.grok` in the config. routr starts it with the
-`grok` command. If you already have `subscriptions.cursor`, routr reads it as `subscriptions.grok` and renames
-the key the next time `routr setup` saves a change.
+Grok Build's subscription is named `grok`, in the config and in `--subscription grok`, and routr runs it with the
+command `grok`; the older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported. Settings written
+when the subscription was named `cursor` are read as `grok`, and `routr setup --yes` renames the key.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
@@ -253,8 +253,8 @@ is your `billing` setting, because Claude shows nothing to tell a seat with no q
 (your setting also wins over what routr detected). A metered seat without a window gets
 no headroom number and is a normal or fallback candidate by your setting. With two or more normal metered seats with room,
 a launch share (asked in `routr setup`, or `routr setup --share claude=3 --share codex=1`) tells the agent how you
-want launches split between them. When at least one of those accounts has a share set, the split counts launches
-in the default ledger, including Grok Build rows written under its former id.
+want launches split between them. When at least one of those accounts has a share set, the split reads the default
+ledger and starts counting again after upgrade.
 A cap the vendor enforces is read as one
 more window (Codex member limits observed under and at the limit, 2026-11-03).
 Claude Enterprise budgets are not visible to routr; the vendor enforces them.

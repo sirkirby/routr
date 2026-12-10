@@ -35,7 +35,7 @@ export const FILES = {
     "references/harnesses.md": harnesses, "references/setup.md": setup, "references/settings.md": settingsGuide },
   "routr-orchestrate": { "SKILL.md": orchestrateMd, "agents/openai.yaml": orchestrateYaml },
 };
-// Harnesses that read their own skills folder rather than the shared one (`skills` in the registry). Codex and Grok
+// Harnesses that read their own skills folder rather than the shared one (`skills` in the registry). Codex and Grok Build
 // read ~/.agents/skills.
 const LINKED = Object.fromEntries(KINDS.filter((n) => HARNESSES[n].skills).map((n) => [HARNESSES[n].label, HARNESSES[n].skills]));
 

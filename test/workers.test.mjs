@@ -804,7 +804,8 @@ test("a saved Cursor worker can be listed, waited on, stopped, resumed and clean
   const l = w.launch(name, w.task(`${BRIEF} HOLD`), [], undefined, "grok");
   expect(l).toMatchObject({ ok: true, state: "prompted", kind: "grok" });
   const path = join(w.runDir(name), "worker.json");
-  const saved = JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), kind: "cursor", subscription: "cursor" });
+  // As an older routr wrote it: the harness under its former id, and no subscription (it never had an extra account).
+  const saved = JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), kind: "cursor" });
   writeFileSync(path, saved);
   expect(w.run(["workers", "--name", name]).workers).toMatchObject([{ name, kind: "grok" }]);
   expect(w.run(["wait", "--name", name, "--timeout", "0"]).workers).toMatchObject([{ name, kind: "grok" }]);

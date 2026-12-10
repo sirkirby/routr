@@ -1,10 +1,11 @@
 // A worker's record: its name rule, the one constructor both launches build it with, the one check every reader reads
 // it through, and where records are kept under a state root (recordStore). Nothing here knows how a worker runs; a
-// backend's own state stays with that backend. The registry supplies current harness ids.
+// backend's own state stays with that backend. Imports only node:, the state files and the former harness ids (which
+// import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { currentHarnessId } from "./harnesses.mjs";
+import { currentHarnessId } from "./harness-ids.mjs";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "./state-files.mjs";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.

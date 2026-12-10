@@ -39,7 +39,7 @@ const FIELDS = {
   skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
   noEffort: [false, plain(str)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
-  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrKind: [false, plain(str)], formerly: [false, plain(strs)],
+  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrAlso: [false, plain(strs)],
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
   core: [false, strict({ interactive: plain(strs), permissions: plain(strs), trust: plain(fn), startup: plain(str) })],
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
@@ -75,7 +75,7 @@ test("every harness declares every field routr reads from it, in the shape routr
 
 test("the grok subscription names Grok Build and exports its xAI provider id", () => {
   expect(HARNESSES.grok).toMatchObject({ label: "Grok Build", shortLabel: "Grok Build", installAs: "Grok Build (grok)",
-    executable: "grok", app: "grok", herdrKind: "grok", otelProvider: "x_ai", list: "grok models",
+    executable: "grok", app: "grok", herdrAlso: ["cursor"], otelProvider: "x_ai", list: "grok models",
     auth: { check: ["whoami", "--format", "json"], signIn: "run `grok login`" }, usage: { source: "grok usage" } });
 });
 

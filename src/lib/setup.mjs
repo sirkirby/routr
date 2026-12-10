@@ -352,7 +352,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
 
   // 1. The config. An existing file is kept; harnesses found since then are added (turned off when the person left
   // them unticked), and each choice or flag is applied; nothing else is touched.
-  const fresh = found.filter((n) => !config?.subscriptions?.[n] && !renamed.some(({ id }) => id === n));
+  const fresh = found.filter((n) => !config?.subscriptions?.[n]);
   const suggest = (n) => HARNESSES[n]?.suggested ?? { hardest_work: SUB_DEFAULTS.hardest_work, reserve: SUB_DEFAULTS.reserve };
   // A subscription written before setup asked gets the suggestion for whichever of hardest_work and reserve it lacks,
   // and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to the
@@ -379,7 +379,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     }
     // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
     for (const [n, s] of Object.entries(current)) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
-    for (const { id } of renamed) config.subscriptions[id] = current[id];
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
   // Then every choice onto its subscription, new or old; what changed on an old one is said.
@@ -470,10 +469,11 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
     delete sub[key]; changed.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
-  if (!r.config.exists || args.includes("--force") || fresh.length || changed.length || (renamed.length && choices?.telemetry !== undefined)) {
-    changed.push(...renamed.map(({ name, id, collision }) => collision
-      ? `removed subscriptions.${name} (using subscriptions.${id})`
-      : `renamed subscriptions.${name} to subscriptions.${id}`));
+  // A key under a harness's former id (config's readSubscriptions) is written under its current one, by any setup run.
+  changed.push(...renamed.map(({ name, id, collision }) => collision
+    ? `subscriptions.${name} removed (subscriptions.${id} is used)`
+    : `subscriptions.${name} renamed to subscriptions.${id}`));
+  if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
     if (changed.length) did.push(`changed ${changed.join(", ")}`);

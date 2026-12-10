@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { briefSha } from "./ledger.mjs";
 import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.mjs";
 import { folderSha } from "./state-files.mjs";
-import { currentHarnessId } from "./harnesses.mjs";
+import { currentHarnessId } from "./harness-ids.mjs";
 
 // Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;
 // Set-Content -Encoding utf8 writes a UTF-8 BOM. A BOM-less UTF-16 file of text starts with an ASCII character

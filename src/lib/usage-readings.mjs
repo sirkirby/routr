@@ -22,7 +22,8 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join, resolve } from "node:path";
 import { CACHE_DIR, ensureParent, lockIsStale, lockToken, olderThan, releaseFileLock, takeLock, whileLockOwned, writeJsonAtomic } from "./state-files.mjs";
 import { spawnSelf } from "./processes.mjs";
-import { accountOf, currentHarnessId, HARNESSES, KINDS, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "./harnesses.mjs";
+import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "./harnesses.mjs";
+import { currentHarnessId, formerHarnessIds } from "./harness-ids.mjs";
 import { keptSignIn } from "./signin.mjs";
 import { failedUsage, servedRow, summarize } from "./usage.mjs";
 import { usageFailure } from "./usage-failure.mjs";
@@ -30,7 +31,7 @@ import { isVersion, newer, ROUTR_VERSION } from "./version.mjs";
 
 // Every clock of the kept readings, in seconds, each named for what it means.
 export const CLOCKS = Object.freeze({
-  // A source read in the call (Claude, Codex, Grok, Antigravity): every live read keeps what it read, so a kept reading is
+  // A source read in the call (Claude, Codex, Grok Build, Antigravity): every live read keeps what it read, so a kept reading is
   // older than this only when no live read ran; the next read that must not wait then claims a refresh.
   inlineRefreshSec: 10 * 60,
   // Kiro's /usage took about 10 s plus about 8 s for cleanup (2026-09-25/26). Its monthly pool is refreshed
@@ -136,11 +137,11 @@ export function due(entry, periodSec, nowSec, version = ROUTR_VERSION, { slow = 
 
 // routr's own files from before this store, under its cache folder, each with the rule its old owner used to call its
 // lock abandoned (the snapshot's 120 s; the cache mark's 30 s, or a dead owner), or none (never locked). No reading is
-// carried over: Grok and Kiro read "no reading yet" until the first refresh lands. An older routr writes some of them
+// carried over: Grok Build and Kiro read "no reading yet" until the first refresh lands. An older routr writes some of them
 // with no lock at all (the kept readings, a foreground snapshot read), so a lock alone cannot say one is unused: only a
 // file unchanged for LEGACY_IDLE_MS is. While an older routr is in use it rewrites its files, and they never get that
 // old; once nothing old runs, they age out and a later write removes them.
-const OLD_KEYS = KINDS.flatMap((id) => HARNESSES[id].formerly ?? []);
+const OLD_KEYS = formerHarnessIds();
 const snapshotLockStale = (file) => olderThan(120_000)(file);
 const LEGACY = [
   ...OLD_KEYS.map((key) => ({ file: `${key}-usage.json`, stale: snapshotLockStale })),

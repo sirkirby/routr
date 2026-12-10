@@ -8,7 +8,8 @@ import { fallbackAdvice } from "./output.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { currentHarnessId, HARNESSES } from "./harnesses.mjs";
+import { HARNESSES } from "./harnesses.mjs";
+import { currentHarnessId } from "./harness-ids.mjs";
 import { LEVELS, questions } from "./questions.mjs";
 import { isProvider } from "./providers.mjs";
 import { DATA_DIR, ensureParent } from "./state-files.mjs";
@@ -98,7 +99,7 @@ export function parseReportSubagents(reportText) {
 // the task it sends the same way, so the two can be compared.
 export const briefSha = (text) => createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 12);
 
-// The effort a run actually had, when the lead wrote none, "none" or "default". Grok and Antigravity carry it in the
+// The effort a run actually had, when the lead wrote none, "none" or "default". Grok Build and Antigravity carry it in the
 // model id (grok-4.7-high); for a harness that takes it separately, "default" is the user's configured default_effort.
 // In the maintainer's ledger (2026-09-26), 13 of 44 rows said "default", "none" or nothing, all on Cursor and
 // Antigravity, and the model id gave the effort every time. `effort_from` says where it came from (local ledger and
@@ -342,7 +343,7 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 // What the harness said the run used (used.mjs), as a row keeps it: `{ covers, counts }`, each count whole numbers by
 // kind with the model the harness named (or null), or `{ missing }` with why there is none. Anything else is no entry.
 // What a count covers. `session`: the harness's total for the session (Claude Code: every model call, its subagents'
-// and the harness's own included; Grok: its total by model, which held the one subagent call measured). `thread`:
+// and the harness's own included; Grok Build: its total by model, which held the one subagent call measured). `thread`:
 // the worker's own thread; a subagent's thread is not in it (Codex).
 export const USED_COVERS = Object.freeze(["session", "thread"]);
 // Why a run has no count:

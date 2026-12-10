@@ -297,7 +297,7 @@ sets ERROR (code 2) and a classified `error.type`; retries or an earlier failed 
 recovered by a backup do not mark the recovered operation as failed. No exception or provider wording is exported.
 Decision providers are `typesafe`, `cloudflare`, `openai` and `ollama`, describing the platform routr contacted, not the
 model's author. Worker invocation spans use Claude Code `anthropic`, Codex `openai`, Grok Build `x_ai`,
-Antigravity `gcp.gen_ai` and Kiro `kiro` as routr's best knowledge of the platform.
+Antigravity `gcp.gen_ai` and Kiro `kiro` as routr's best knowledge of the platform, rather than the model's author.
 Rows exported before the Grok Build id change can carry `cursor`, as can trace and log batches encoded before the upgrade.
 CLIENT is routr's reading of “invocation over a remote service” for a separate local process speaking the harness's
 protocol; it is not an upstream measurement of local IPC.

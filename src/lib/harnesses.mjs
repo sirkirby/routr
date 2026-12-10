@@ -5,9 +5,8 @@
 //     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").
 //   app: the name it gives itself in program status, which herdr-core shows.
-//   herdrKind: herdr's kind for agent start and agent get, when it differs from routr's id. The id is also accepted
-//     when reading agent get, since herdr can call the same program by either name.
-//   formerly: previous routr ids. Read these from stored data, never as names typed into a command.
+//   herdrAlso: other kinds herdr's agent get gives it besides routr's id, which is the kind routr starts it as (herdr
+//     0.9.5 calls Grok Build started by its `cursor-agent` link `cursor`).
 //   skills: the skills folder it reads, when not the shared ~/.agents/skills (routr's skills are linked there on
 //     install, when the folder above it exists: that harness is set up on this machine).
 //   permissions, model, effort: its permissive flags and model/effort syntax. effortValue(level): the value passed
@@ -241,7 +240,7 @@ export const HARNESSES = {
     // Its rate limits' primary and secondary, a member's monthly cap, and a spend control's stop (codexSnapshot).
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
-  grok: { label: "Grok Build", executable: GROK, app: "grok", herdrKind: "grok", formerly: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
+  grok: { label: "Grok Build", executable: GROK, app: "grok", herdrAlso: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
     permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "grok" },
@@ -319,7 +318,6 @@ export const HARNESSES = {
       left: { warning: () => warning("kiro_session_left", "Kiro kept an empty usage session"), next: "Inspect Kiro's saved sessions to remove the empty usage session" } } },
 };
 export const KINDS = Object.keys(HARNESSES);
-export const currentHarnessId = (name) => KINDS.find((id) => HARNESSES[id].formerly?.includes(name)) ?? name;
 // An extra account of a harness: the subscription `name`, on `kind`, signed in from `dir`. `{ name, kind, dir, env }`:
 // `dir` is the folder as a full path. `env` is what every process routr starts for it gets over its own environment
 // (the worker-environment module's accountEnv): the harness's folder variable naming `dir`, or null, which removes
@@ -344,8 +342,7 @@ export const accountOf = (name, config) => { const s = config?.subscriptions?.[n
 // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
 // whoever sends it. A record without `subscription` is of a harness's own entry.
 export const savedAccount = (a) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[HARNESSES[a.kind].folder.variable] === null } : {});
-export const workerAccount = (w) => (typeof w?.subscription === "string" && (w.subscription !== w.kind || w.config_dir != null)
-  ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
+export const workerAccount = (w) => (typeof w?.subscription === "string" ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
 // The source key of a login: what its sign-in answer and its usage reading are kept under. The harness's name for its
 // default folder, as before there were accounts, and the harness with a fingerprint of the folder for any other, so
 // two logins never share an answer, and a name pointed at another folder starts with none. `named`: the variable names

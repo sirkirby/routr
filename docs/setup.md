@@ -38,7 +38,8 @@ questions; you run it with `--yes` and the choices you settled with the user. `r
 command. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
 installed since) and leaves the rest alone.
 
-Put the `grok` command on PATH to use Grok Build. Its subscription is `grok`.
+For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`. The
+older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported.
 
 ## 2. Decision models
 
@@ -118,12 +119,12 @@ It writes `~/.config/routr/config.json` for the harnesses found, and nothing of 
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
-from every account; those old keys do nothing. Reading settings leaves the file alone. routr reads
-`subscriptions.cursor` as `subscriptions.grok` and renames the key the next time setup saves a change. If both keys
-are present, the `grok` entry wins and setup removes the old key when it saves. Every write keeps the old file as
+from every account; those old keys do nothing. Reading settings leaves the file alone. A `subscriptions.cursor` entry, Grok Build's
+name in routr before it was `grok`, is read as `subscriptions.grok`, with a note; any `routr setup` run that reaches
+the file, `routr setup --yes` included, renames the key and says so. If both keys are present, the `grok` entry is used
+and setup removes the old key. Every write keeps the old file as
 `config.json.bak`. `--force` rebuilds it from the suggestions, keeping telemetry, updates and channel, the decision
-models, which subscriptions are off, account use, billing and launch share, and any entry saved under a renamed key
-in that write. **To change a setting later**, run
+models, which subscriptions are off, and account use, billing and launch share. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.

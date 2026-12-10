@@ -35,7 +35,7 @@ export const usualShell = () => (process.platform === "win32" ? "powershell" : "
 const accountLine = (shell, fish, name, dir) => (dir === null ? SHELLS[shell].unset(name) : SHELLS[shell].set(name, dir, fish));
 // A new pane gets the checked carriers and the plan's subagent fallbacks.
 export const paneEnvOf = (o, out, env, p) => paneEnv({ pane: o.pane, found: launchCarriers(env), plan: p.env }, out);
-export const paneStartArgs = (o, p, pane, timeout) => ["agent", "start", o.name, "--kind", HARNESSES[o.kind].herdrKind ?? o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
+export const paneStartArgs = (o, p, pane, timeout) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
 export const panePromptArgs = (prompt, pane, timeout) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];
 

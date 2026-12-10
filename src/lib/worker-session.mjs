@@ -20,7 +20,7 @@ export const MISSING = Object.freeze(["no_source", "not_assigned", "not_found"])
 export const sessionSource = (kind) => (Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].session ?? null : null);
 
 // For an `assign` harness, the id it is to start under: a fresh UUIDv4, which its `flag` names to it (Claude Code's
-// `--session-id`, Grok's `-s`: each starts a new conversation under it). Null for any other harness.
+// `--session-id`, Grok Build's `-s`: each starts a new conversation under it). Null for any other harness.
 export async function assignSession(kind) {
   return sessionSource(kind)?.assign === "uuid" ? { session: randomUUID() } : null;
 }
