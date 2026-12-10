@@ -1034,7 +1034,8 @@ private herdr session, launched by routr into a pane it split; one run each unle
   or another's (one run each): herdr went on naming the id routr gave, which is why routr drops that id from its
   records at such a launch.
 
-Not measured: a `/resume` or a fork in the pane; a pane moved to another workspace, or herdr restarted, between
+Not measured: a `/resume` or a fork in the pane; a worker's session resumed by hand in a second pane while the
+first still runs (whether both then write one session, and what herdr names for each); a pane moved to another workspace, or herdr restarted, between
 cleanup's look and its close; a harness the person quit and started again in the pane's shell;
 how long herdr's report can lag a change; a pane whose shell names another config folder than cleanup's (the
 harness is asked in cleanup's own, or the worker's account's); Codex and Antigravity panes; Windows and Linux.

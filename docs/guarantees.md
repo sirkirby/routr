@@ -251,7 +251,9 @@ the `used` step says the count was kept, not asked.
   a pane worker's record goes ask nothing. An Antigravity worker in a pane or a
   tab has none either: routr reads no output of it there. Kiro
   workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
-  tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the
+  tab leaves the session routr knows, and the count is of that session. A person who resumes a worker's session
+  by hand somewhere else works in that same session: what is done there, by them or by a worker a launch adopts
+  there, is in its count, and routr does not see it. A Codex terminal worker's session is the
   one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
 - **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, an Antigravity worker's kept total is left out, and the row
   has no `used` entry.
