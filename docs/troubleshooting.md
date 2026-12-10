@@ -103,7 +103,7 @@ to it, once Grok Build is in your settings), and `routr doctor` says why on Grok
 - It prints a sentence and no JSON (a team that manages its own limits), or the JSON says part of it failed: routr
   has no number to read. Pass `--headroom` from what your team's page shows, or leave Grok Build unknown.
 - The command is missing or does not know `usage --json`: install or update Grok Build and put `grok` on PATH.
-  Routr runs `grok`. Older Cursor CLI versions are unsupported.
+  routr runs `grok`; the older Cursor CLI is not supported.
 
 ## "<name>'s usage has not been read for N h"
 

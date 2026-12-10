@@ -59,7 +59,7 @@ test("Kiro's effort: auto passes no flag (the model decides, nothing remembered)
 test("agy rejects separate effort, even when it agrees with the model suffix", () => {
   for (const effort of ["low", "high"]) expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort, cwd: "/work" })).toThrow("omit --effort");
   expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low" })).toThrow("--add-dir");
-  expect(() => plan({ kind: "cursor", model: "composer-2.5", effort: "low" })).toThrow("no separate --effort");
+  expect(() => plan({ kind: "cursor", model: "composer-2.5", effort: "low" })).toThrow("routr passes Grok Build no separate effort");
 });
 
 test("a model is required except when only planning; unknown kinds are rejected", () => {

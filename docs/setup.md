@@ -24,9 +24,6 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 ## 1. Check
 
-Install Grok Build with `grok` on PATH. Routr runs that command. The older Cursor CLI (`cursor-agent` before
-it became Grok Build) is unsupported.
-
     routr doctor
 
 It changes nothing. It reports which harnesses are installed and signed in, which have a live usage source, whether
@@ -40,6 +37,9 @@ do next. `routr setup` does the writing (step 3). A person can run it alone in a
 questions; you run it with `--yes` and the choices you settled with the user. `routr doctor --fix` is the same
 command. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
 installed since) and leaves the rest alone.
+
+For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is still named
+`cursor` in routr's settings. The older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported.
 
 ## 2. Decision models
 

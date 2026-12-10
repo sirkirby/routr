@@ -219,7 +219,7 @@ from it; today it copies herdr's values as they come and interpolates them. Each
 | agent state (`herdr.state`, `herdr.explained`, and the state named in `why`) | `agent get`'s status, `agent explain`'s state, a prompt's outcome | one of the lifecycle states routr handles: `idle`, `working`, `blocked`, `done` | `unknown`, said as "a state routr does not know"; treated as not ready, as an unreported state is today |
 | matched rule (`herdr.rule`) | `agent explain`'s matched rule id | lowercase letters, digits and `_`, starting with a letter, at most 64 characters (`trust_directory`, `live_blocked_form`, `osc_title_idle`) | left out, as when herdr matched none |
 | rules version (`herdr.rules`) | `agent explain`'s manifest version | a dotted date and serial, `YYYY.MM.DD.N` (`2026.10.01.1`) | left out |
-| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | a known agent kind. Both `grok` and `cursor` are reported as `cursor` | "another agent" |
+| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | one of routr's harness kinds; herdr's `grok` and `cursor` are both routr's `cursor` (Grok Build) | "another agent" |
 | agent folder (in `why`: "works in …") | `agent get`'s working folder | an absolute path of at most 512 characters with no control characters | "a folder herdr does not report", as today when none is given |
 | readiness | `agent get`'s interactive-ready flag | `true`, `false` or absent | absent |
 | terminal id (a pane worker's identity; never printed) | `pane get`, `pane list` and `agent get`'s `terminal_id` | a letter or digit, then letters, digits, `:`, `_` or `-`, at most 128 characters | absent: launch writes no record, and a worker is not matched |
@@ -554,7 +554,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
 
-In a pane whose shell is cmd, a folder launch would type there (the `--cwd` of a `--pane` or an extra account’s folder) that holds `%` or `!` is refused before anything is typed: `ok: false`, `state: "failed"`, and the fixed
+In a pane whose shell is cmd, a folder launch would type there (the `--cwd` of a `--pane`, an extra account's folder) that holds `%` or `!` is refused before anything is typed: `ok: false`, `state: "failed"`, and the fixed
 `error` "A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use
 a folder whose path has neither, or a pane running PowerShell." A pane launch split is closed; a `--pane` is kept.
 In a PowerShell or cmd pane, a harness command (as herdr's `agent start` types it) holding a typographic quote (‘ ’ ‚ ‛),

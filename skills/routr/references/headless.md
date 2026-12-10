@@ -10,9 +10,11 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 
 - **Follow it from any terminal.** Tell the user a worker can be followed with `routr watch --name <name>` in a terminal
   of their own: it shows state, tools and report paths, never the worker's text, and closing it stops nothing.
-- **Worktrees as in herdr.** Watch each harness’s first turn closely. Headless launch refuses `--pane` and
-  `--direction`. Headless Codex runs without `--dangerously-bypass-hook-trust`. Hooks the user has not trusted do
-  not run.
+- **Every harness, worktrees as in herdr.** A headless Kiro worker has run only against a
+  fake and a direct probe of its protocol, not yet end to end through routr: watch its first turn closely. A headless
+  Grok Build worker has run through routr on macOS only. `--pane` and `--direction` are refused outside
+  herdr. A headless Codex runs without `--dangerously-bypass-hook-trust`: hooks the user has not trusted in Codex do
+  not run, unlike in a pane.
   `--worktree <branch>` (with `--base` and `--copy`) works as in step 3 (`launch.md`): routr makes the git worktree itself, under
   `~/.local/share/routr/worktrees`, and the worker runs there. The branch must be new: an existing branch, or a
   worktree folder already there, is refused. The rule is the same too: every worker gets its own worktree, read-only
@@ -60,9 +62,10 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 - **Background commands.** A Claude worker that left a command running in the background may start another turn by
   itself when that command ends. `wait` reports that turn like any other. Codex's, Grok Build's, Antigravity's and Kiro's background
   commands are not tracked: routr closes their input once a turn ends (Grok Build's as soon as its task is in; its process
-  ends with its turn). `wait` reports any turn the harness starts on its own. A command left in its process group
-  blocks `send` and cleanup (see "Lost"). If the group stays busy after the bounded wait, corrections queued behind
-  that turn end as `not_started`. Send them again once the group is empty.
+  ends with its turn). Whether any of them starts a turn by itself, or what happens to a command still running, is
+  not known; `wait` reports such a turn like any other, and a command left in its process group blocks `send` and
+  cleanup (see "Lost"). When the group is still busy about two seconds after its process ends, corrections queued
+  behind that turn end as `not_started`: send them again once the group is empty.
 - **Look at it.** `routr workers` shows each worker's state, turn, seconds since it last did something, its last
   tool, and its latest report path, never its text. Taking a worker over interactively is not built yet: do not open
   its session with `claude --resume`, `codex resume`, `agy --conversation`, `grok --resume <session>` or Kiro's own resume (`kiro-cli chat --resume`; whether it opens an ACP session is not measured) while routr may resume it (a `send` would start a second

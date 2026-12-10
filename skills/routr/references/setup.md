@@ -19,8 +19,6 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 ## 1. Check
 
-To use Grok Build, install it with `grok` on PATH. Routr runs `grok`. Older Cursor CLI versions are unsupported.
-
     routr doctor
 
 It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each
@@ -30,6 +28,8 @@ of what to do next.
 - **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
   sign-in; routr does only in its guided screen, when the person chooses to there.
+- **Grok Build is the command `grok`**, which must be on PATH; its subscription is still named `cursor`. The older
+  Cursor CLI is not supported.
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
   is set. `routr doctor --fix` is the same command.

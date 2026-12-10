@@ -281,8 +281,7 @@ worker (Claude Code's `/clear`, Codex's `/new`), later spans still name the firs
 
 Command spans of `dispatch`, `subagent`, `launch` and `send` carry the lead's id as `gen_ai.conversation.id`: the
 command runs in the lead's conversation. A worker's own conversation is only ever on an `invoke_agent` span below
-it. Routr checks the recorded Claude Code, Codex, Cursor CLI and Antigravity environment sources first. The Cursor CLI source
-has yet to be measured on Grok Build. If none is
+it. routr checks the measured Claude Code, Codex, Grok Build and Antigravity environment sources first. If none is
 valid, `--lead-session` on `dispatch`, `subagent` or `launch` can supply a known UUIDv4, UUIDv7 or lowercase
 hexadecimal id of 16–64 characters; `send` reads only the environment.
 In inline advice, only a valid id is consumed; otherwise the flag and following words stay in the brief with a

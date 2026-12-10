@@ -3,8 +3,7 @@
 ![routr: the lead agent in your terminal hands work, through routr, to workers on the other AI subscriptions you pay for](assets/routr-banner.png)
 
 routr lets one coding agent run a team of others across the AI subscriptions you already pay for: Claude Code,
-Codex, Grok Build, Antigravity, and Kiro. Routr runs Grok Build as `grok`. Its subscription id `cursor` is
-routr’s own identifier and stays the same when the product name changes.
+Codex, Grok Build, Antigravity, and Kiro.
 
 **It uses what is already on your machine.** The workers are the harness CLIs you have installed and logged in to,
 started in [herdr](https://github.com/herdrdev/herdr) panes (routr is named after it), in tabs of the Herdr app, or,
@@ -204,8 +203,10 @@ routr installs beside the routr skill:
 
 In Codex it is `$routr-orchestrate <your plan>`. The session becomes the routr orchestrator: the agent loads the routr
 skill, runs `routr doctor`, and hands out every piece through routr. It is meant for you to type, not for an agent to
-pick by itself: it carries `disable-model-invocation: true` (Claude Code) and Codex's
-`allow_implicit_invocation: false`. You can also use a plain
+pick by itself: it carries `disable-model-invocation: true` (Claude Code, Grok Build) and Codex's
+`allow_implicit_invocation: false`. Measured by asking each harness to list the skills available to it (2026-10-05;
+Grok Build 2026-12-10): Claude Code, Codex, Grok Build and Antigravity left it out of the list, and Kiro, which
+documents no such setting, listed it, so there its description is the only guard. Anywhere, the same works as a plain
 prompt: "You're an orchestrator; use routr to manage the following work: …".
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
@@ -215,6 +216,10 @@ covers the rest.
 
 Everything in the config is a preference of yours. Nothing in it describes a model's ability or price, so nothing
 goes stale when models change.
+
+Grok Build's subscription is named `cursor`, in the config and in `--subscription cursor`: the id is routr's own, kept
+from when the harness was the Cursor CLI. routr runs it with the command `grok`; the older Cursor CLI
+(`cursor-agent` before it became Grok Build) is not supported.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
@@ -260,7 +265,7 @@ Claude Enterprise budgets are not visible to routr; the vendor enforces them.
 routr reads from a brief are decisive and came out the same on 107 of 108 repeat readings; the level is right on 28 to 29 of
 36 real worker tasks (Jev 1.14 and 1.13; and on 53 to 54 of 68 short labelled briefs, where 1.13 runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and the older Cursor CLI followed
 the skill when the launch prompt named it. Claude Code, Codex, Antigravity and the older Cursor CLI ran the full
-headless loop on a one-file task. Kiro’s protocol was checked directly, and Grok Build’s probes are in the
+headless loop on a one-file task. Kiro's protocol was checked directly, and Grok Build's probes are in the
 [harness record](docs/harnesses.md#grok-build-sessions-models-and-usage-2026-12-09-macos). End-to-end runs with a real
 lead delivered verified work across subscriptions. routr does not estimate
 or manage context; harnesses own that.

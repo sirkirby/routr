@@ -139,7 +139,7 @@ covers harness reads and headless turns. Herdr clients keep their environment to
 |---|---|---|
 | Claude Code | `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_SSE_PORT` | Measured child session inheritance, 2026-10-21 to 2026-10-22; Claude Code 2.1.306 to 2.1.308 |
 | Codex | `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_TOOL_CALL_ID`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED` | codex-rs source; installed 0.164.0 binary disassembly sets sandbox child environment (`seatbelt`, network-disabled `1`); 2026-10-24 |
-| Older Cursor CLI (historical) | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24 |
+| Grok Build, by the names of the Cursor CLI it replaced | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24. Grok Build's agent host 2.0.9 still set the first three and `AGENT_TRANSCRIPTS` in a headless turn's shell (2026-12-10), beside names of its own that routr leaves: below |
 | Antigravity | `ANTIGRAVITY_CONVERSATION_ID` | Installed binary, agy 1.4.7; 2026-10-24 |
 | Kiro | `KIRO_SESSION_ID` | Installed binary, kiro-cli 2.34.0; 2026-10-24 |
 | herdr-core terminals | `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SCOPE`. `HC_SESSION`, which chooses a core, is kept | Seen in a Herdr app terminal, hc 0.1.17; 2026-11-03 |
@@ -248,7 +248,7 @@ the only guard. routr adds none in the text. The pair of `disable-model-invocati
 |---|---|---|---|
 | Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
 | Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation: false` (explicit `$name` still works, https://learn.chatgpt.com/docs/build-skills) |
-| Grok Build | routr installs to `~/.agents/skills` | Skill invocation and visibility have not been rechecked | Unmeasured |
+| Grok Build | `~/.agents/skills` (its bundled guide: it reads `~/.grok`, `~/.agents`, `~/.claude` and `~/.cursor`) | `/routr-orchestrate <plan>` (its guide: each skill is a slash command; not typed in this record) | documented field: `disable-model-invocation: true` (its bundled guide: "only your slash command runs the skill"); measured, below |
 | Older Cursor CLI (historical) | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page describes the editor, not `cursor-agent`) |
 | Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
 | Antigravity | `~/.gemini/config/skills` (linked when `~/.gemini/config` exists). Measured, see below | `/routr-orchestrate` (its docs: a skill becomes a slash command in the TUI) | its docs list only `name` and `description` (https://antigravity.google/docs/skills), but measured: agy 1.2.17 left `routr-orchestrate` out of its model's skill list (undocumented, so it may change) |
@@ -263,7 +263,8 @@ Model visibility, measured the same day by asking each harness (print mode, no t
 it, with both skills installed: `routr-orchestrate` was absent from Claude Code's, Codex's and the older Cursor CLI's (`cursor-agent`)
 lists and present in Kiro's, as the guards above say; Antigravity (once linked into `~/.gemini/config/skills`) listed
 `routr` and not `routr-orchestrate`, so it honours `disable-model-invocation` without documenting it. `routr` was present
-in every list. Matt Pocock's user-only
+in every list. Grok Build, asked the same way on 2026-12-10 (agent host 2.0.9, headless, no tool call), listed `routr`
+and not `routr-orchestrate`, both installed in `~/.agents/skills` and linked in `~/.claude/skills`. Matt Pocock's user-only
 skills behaved the same way (absent from Codex's list, present in Kiro's).
 
 Where `/routr-orchestrate` is missing, the user can say the same in a prompt: "You're an orchestrator; use routr to
@@ -650,7 +651,7 @@ Measured 2026-10-25 against each harness's own record (Stage 2 probes):
 |---|---|---|
 | Claude Code | `CLAUDE_CODE_SESSION_ID` | UUIDv4 from Claude Code's own session record |
 | Codex 0.164.0 | `CODEX_THREAD_ID` | UUIDv7, equal to `session_meta.payload.id` in its rollout file: Codex's session id |
-| Older Cursor CLI 2026.10.22 | `CURSOR_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
+| Grok Build | `CURSOR_CONVERSATION_ID` | UUIDv4, equal to its conversation id (Cursor CLI 2026.10.22); on agent host 2.0.9, in a headless turn's shell, equal to the session id given with `-s`, as was `GROK_SESSION_ID` (2026-12-10, one run) |
 | Antigravity 1.4.7 | `ANTIGRAVITY_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
 | Kiro | none measured | Known explicit `--lead-session` only; ambient `KIRO_SESSION_ID` is not an admitted source |
 
@@ -890,5 +891,15 @@ copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`) still does. Its usage 
   API-key sign-in was not measured. The status alias still worked and was omitted from help.
 - A new install has no `~/.cursor` folder. The two runs with a different `--model` in the December 9 record
   left `~/.cursor/cli-config.json` unchanged on the upgraded Mac. Grok Build kept its files under `~/.grok`.
-- The older CLI’s long-lived worker-server was absent. The December 9 record describes the daemon Grok Build started
+- The older CLI's long-lived worker-server was absent. The December 9 record describes the daemon Grok Build started
   and what happened when the harness exited.
+- A headless turn's shell command had `GROK_SESSION_ID` and `CURSOR_CONVERSATION_ID`, both equal to the session id
+  given with `-s`, and `GROK_AGENT`, `CURSOR_AGENT`, `CURSOR_REQUEST_ID` and `AGENT_TRANSCRIPTS`, beside other
+  names starting `GROK_AGENT_HOST_`, `GROK_HOST_SERVER_`, `GROK_PERMISSION_` and `GROK_SANDBOX_` (names only were
+  read). A headless run started with `GROK_SESSION_ID`, `CURSOR_CONVERSATION_ID`, `GROK_AGENT` and `CURSOR_AGENT`
+  set as a lead's would be, and no `-s`, named a session of its own, not that id (one run). routr removes the
+  Cursor names from what it starts and leaves the `GROK_` ones.
+- `--effort` is in the CLI's help. Given a level a model does not take, it refused before any model call (exit 1)
+  and named the levels: none for `composer-2.5`; low, medium, high, xhigh and max for `claude-haiku-5-5`; low,
+  medium, high and xhigh for `grok-4.7`; none, minimal, low, medium, high, xhigh and max for `grok-4.7-high`. `grok
+  models` takes no `--json`, and no command lists a model's levels. routr passes no `--effort`.

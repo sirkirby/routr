@@ -30,11 +30,12 @@
 // `agent_message_chunk` updates. A second prompt while one runs is refused ("Prompt already in progress"), so a message
 // sent mid-turn waits in the holder and goes in as the next turn, in the same process. Closing stdin ends it (exit 0,
 // 154 ms); `session/load` continues the session in a new process, after replaying its history as updates.
-// The older Cursor CLI, measured as p41 (2026-10-22, version 2026.10.22): its headless stream reads
-// its prompt from stdin to the end, so a turn is a process: the task is written and the input closed. Its stream is
-// Claude-like (`system/init` with the session, `assistant` messages, `tool_call` started/completed, `result`), but
-// `result.result` joins every assistant message of the turn, so the report is the last one. `--resume <session>`
-// continues it in a new process with its context. It runs on a private copy of its config, as in a pane.
+// Grok Build, first measured on the Cursor CLI it replaced as p41 (2026-10-22) and again on its agent host 2.0.9 as
+// p74 (2026-12-09: the same flags and event types): `-p --output-format stream-json` reads its prompt from stdin to
+// the end, so a turn is a process: the task is written and the input closed. Its stream is Claude-like (`system/init`
+// with the session, `assistant` messages, `tool_call` started/completed, `result`), but `result.result` joins every
+// assistant message of the turn, so the report is the last one. `--resume <session>` continues it in a new process
+// with its context.
 // Worker text reaches one place, the report file of each turn (owner-only, removed by cleanup); only its path leaves
 // routr. Nothing else of the harness's output is kept: its stderr is not read, and a tool is shown by a fixed name.
 import { workerTracing } from "./traces.mjs";

@@ -213,8 +213,8 @@ that it asked, or why there is no count.
 
 ## Signed in, not just installed
 
-A harness is used only once its own status command says it is signed in. Grok Build’s check is
-`grok whoami --format json`. The answer must confirm `isAuthenticated: true`. A signed-out harness gets no model list, no usage
+A harness is used only once its own status command says it is signed in. Grok Build's check is
+`grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no model list, no usage
 read, no refresh, no launch, and no read of what a run used (its row says `signed_out`), because asking it anything else can open its sign-in in your browser. routr never
 starts a harness's sign-in on its own; it says what to run. The one place it runs one is guided setup, at a terminal,
 for an extra account the person is adding there, or one in its list that is not signed in and for which they choose
@@ -412,9 +412,9 @@ It never restarts the script that happened to import routr.
 routr runs on macOS, Linux and Windows. It starts every process directly, never through `sh`, and with no Unix-only
 paths. The binary does not load a `.env` or `bunfig.toml` from the folder you run it in, so routr does not use a
 project's `.env` itself or pass it to the harness commands it runs (sign-in status, usage reads and the read of what a session used). Variables already
-in its environment, exported in your shell, still reach them. For a new pane worker, routr asks `herdr agent start` to start the harness in the pane’s shell.
-The shell loads its usual startup files. Routr types a directory change or an extra account’s folder into the
-shell when the launch calls for one. A headless worker is started directly, with
+in its environment, exported in your shell, still reach them. A worker that `routr launch` starts in a herdr pane runs
+in that pane's own shell, which loads what that shell is set up to load: herdr's `agent start` types the harness's
+command there, and routr types a folder change or an extra account's folder first when the launch calls for one. A headless worker is started directly, with
 routr's own environment (so no project `.env` either). A worker in a herdr-core terminal is started directly by routr's
 runner, with the environment "Workers in a herdr-core terminal" sets out. All process starts use shared platform defaults, which hide
 the console on Windows and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
@@ -506,10 +506,12 @@ instead (next section). What a headless worker means on your machine:
   and records that group before the task goes in. It exits once the harness has. On macOS and Linux, `stop` sends
   SIGTERM to that group, then SIGKILL to the group two seconds later if the harness itself has not exited, and waits
   up to six seconds for it. Claude ends its tool commands, which run in groups of their own, on SIGTERM; they can
-  survive a SIGKILL of Claude, and routr cannot see those (measured). The measurements for Grok Build’s daemon and tool processes are in `docs/harnesses.md`. Once the harness has gone, anything still in its group is not signalled again (its id may be
+  survive a SIGKILL of Claude, and routr cannot see those (measured). Grok Build's daemon and a shell command of its turn, in groups of their own, ended
+  with it on SIGTERM and on SIGKILL, in the one run of each measured (`docs/harnesses.md`). How Codex's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
+  is not measured. Once the harness has gone, anything still in its group is not signalled again (its id may be
   another group's by then). On stop, and before it resumes with a queued message, routr looks at the group again for
-  up to two seconds while the group’s processes finish exiting. If any remain, stop says `still_exiting`. Routr keeps
-  the group recorded and refuses to resume or clean up until it is empty. On Windows it runs `taskkill /T /F` on the harness, or ends the harness alone if that fails. A
+  up to two seconds, as something of a harness may still be exiting just after it closes. Anything left then: stop says `still_exiting`, and the group stays recorded, so resuming and cleanup refuse
+  until it is empty. On Windows it runs `taskkill /T /F` on the harness, or ends the harness alone if that fails. A
   command that detaches itself is not seen. Limit: once a recorded group has emptied, an unrelated process group
   given the same id later blocks that worker's resume and cleanup until it ends.
 - **What it cannot see.** If the holder itself is killed, its Claude keeps working until its next output fails
@@ -535,7 +537,7 @@ wait`, `routr send` and `routr stop`, which use herdr's own commands; its screen
 answered, with herdr (`herdr agent read`, `herdr agent send-keys`). The record, the turn count and the checks below
 are tested against a simulated herdr, and the path was run with a real harness on macOS (`docs/harnesses.md`, "What
 routr reads from herdr about a pane worker"). Windows is not measured, and of the harnesses only Claude Code was run
-through all these commands in one pane run. What that means on your machine:
+through all of these commands in a pane. What that means on your machine:
 
 - **Its record.** A launch that opened a pane and left it, started a harness in a pane, or sent it a task writes a
   worker record in a run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings,
@@ -546,8 +548,8 @@ through all these commands in one pane run. What that means on your machine:
   by its pane, with herdr, as every pane worker was before.
 - **Whose pane it is.** The worker is that terminal, in that herdr session. Before `wait`, `send`, `stop`, `workers`
   or `cleanup --worker` does anything, it asks herdr for the agent in the recorded pane (`agent get`) and compares the
-  terminal id. Routr asks herdr to start Grok Build with kind `grok`, and accepts `grok` and `cursor` as the
-  same harness when herdr names the agent. When the terminal id differs or no agent is there, it finds the terminal in herdr's pane list: in another pane, the
+  terminal id. herdr names an agent by the command it runs, so routr starts Grok Build there as herdr's kind `grok`, and takes
+  an agent herdr names `grok` or `cursor` as that harness. When the terminal id differs or no agent is there, it finds the terminal in herdr's pane list: in another pane, the
   worker is followed there; in none, the worker is gone, and routr touches no pane. A command run outside herdr, or
   in a herdr session with another socket path, is told the worker cannot be seen from there, and does nothing. A pane
   now running another harness is not acted on, nor an agent herdr names no terminal for. herdr not answering is never

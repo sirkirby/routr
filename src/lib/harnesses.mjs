@@ -238,7 +238,9 @@ export const HARNESSES = {
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
     permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "cursor" },
-    noEffort: `${GROK} has no separate --effort flag; choose a model id with the desired effort`,
+    // It has an effort flag now (its help; the levels differ by model and no command lists them, 2026-12-10); routr
+    // passes none yet, and an id with an effort ending is still taken.
+    noEffort: "routr passes Grok Build no separate effort; choose a model id that ends in the effort, such as -high",
     // Grok Build 2.0.9 on macOS (2026-12-10): exits 0 on both sides and reports isAuthenticated as a JSON boolean.
     auth: { check: ["whoami", "--format", "json"], signedIn: grokSignedIn,
       signIn: `run \`${GROK} login\`` },
