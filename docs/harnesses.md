@@ -953,6 +953,14 @@ The overlay, with no `--effort`:
 | headless, `GROK_CONFIG` inline with `low`, `--model grok-4.7-high` | exit 0, ran at `high`: the id's ending won over the overlay |
 | headless, `GROK_CONFIG` inline with `low`, `--model composer-2.5` | exit 0; no effort recorded for the session |
 
+Through routr, `routr launch --subscription grok --model grok-4.7 --effort low`, in Grok Build's real home:
+
+| Where | What happened |
+|---|---|
+| headless, two turns (a `routr send` between them) | both turns finished; the session's effort was `low`; the start's arguments held no effort; no `config.toml` afterwards |
+| a Herdr tab | the status line read "Grok 4.7 (low)"; the session's effort was `low`; no `config.toml` afterwards |
+| a herdr 0.9.5 pane, the effort on the pane's split | the worker did its task; the session's effort was `low`; no `config.toml` afterwards |
+
 Not measured: any model beyond the four named here; a per-model level id other than the canonical words its guide
 lists (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`); Windows and Linux; a managed or `requirements.toml`
 setting above the overlay, which its guide says wins; the session's `reasoning_effort` option its guide describes for
