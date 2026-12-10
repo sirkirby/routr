@@ -649,7 +649,9 @@ Also `worker` `{ name, backend: "pane", run, pane }` once the pane worker's reco
 A pane launch's worker record. A launch that opened a pane and left it there, started a harness in its pane, or sent
 it a task (also when it then stops at `needs_input` or fails) writes the worker's record in a run folder under its
 name: its settings, `pane`, `pane_terminal`, `pane_opened` (true unless the pane was named with `--pane`),
-`herdr_socket` (the launch's `HERDR_SOCKET_PATH`, when set), and the worktree it made; never the task. The terminal is
+`herdr_socket` (the launch's `HERDR_SOCKET_PATH`, when set), `pane_session` (the session id this launch started the
+harness under, where it typed the start command of a harness that takes one from routr; an agent it adopted gives
+none, but for the one case below), and the worktree it made; never the task. The terminal is
 what `herdr pane get <pane>` names, asked once the pane is known and before anything is started or sent there, and
 again as the record is written: both are in `ran`, and a pane whose terminal differs between the two is not recorded
 as the worker. Beside the record `pane.json` holds the worker's turn count: a turn is owed when herdr saw the agent
@@ -677,7 +679,17 @@ still there; finish it with routr cleanup --worker <name>, or choose another --n
 is gone or whose harness has ended while the worktree launch made for it is still on disk. A pane worker's record gives way, and is replaced by this launch's, when herdr
 shows its terminal in no pane or no agent in its pane and it has no worktree left, or when this launch names the pane its terminal is in
 (`--pane`): the new record then keeps that one's `pane_opened` and worktree, and the old record stays until the new
-one is written. So does the record of a pane worker whose launch stopped at a question before any task was
+one is written. It keeps that one's `pane_session` only where it adopts the agent that launch started and that launch's
+`pane.json` says it stopped at a question with no task handed over: routr started one run in that session (what a
+person typed into the pane meanwhile is in the session, and in its count). A
+launch that adopts an agent in any other case starts a second run in a session that already holds turns, so before
+it sends anything it takes `pane_session` out of every pane worker's record that names the terminal herdr named
+for that agent, under whatever name: those rows then say `no_session`. Where herdr named no terminal for the
+agent, every pane worker's record loses it. The launch sends its task only once every worker's record has been
+looked at: one that cannot be read ("the record of worker <name> could not be read, so launch cannot tell whether
+the agent in this pane is that worker's; nothing was sent. Look at it with routr workers --name <name>") or whose
+lock another routr command holds fails the launch with nothing sent, and records it had already rewritten stay
+without their id. So does the record of a pane worker whose launch stopped at a question before any task was
 submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
 launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
 grown past the one a wait noted, and its harness sits idle, has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
@@ -978,7 +990,7 @@ Inputs:
     counts, never a price, and counts from different harnesses or models do not add up to a cost.
   - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this worker: Kiro, and Antigravity in a pane or a
     tab, where routr reads no output of it), `no_session` (routr holds no session id it can prove is this worker's: a pane
-    worker, a terminal worker whose session was not found, a headless worker whose harness never named one), `signed_out` (the harness's sign-in check did not say it is signed in: signed
+    worker, but for the one case under "A pane worker" below, a terminal worker whose session was not found, a headless worker whose harness never named one), `signed_out` (the harness's sign-in check did not say it is signed in: signed
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
     not see ran in its place and took a turn, which is not counted), `no_answer` (the harness did not answer in
@@ -995,6 +1007,16 @@ Inputs:
     than a row holds, for Grok Build models that do not add up to the session's own total, or for Antigravity a total
     that does not add up, is below one an earlier turn of the worker gave, or was said of another conversation than
     the worker's).
+  A pane worker is asked only when three things hold. Its record holds `pane_session`, the session id its launch
+  started the harness under (see "A pane launch's worker record": Claude Code and Grok Build take one from routr;
+  no record keeps one for a session a second run was started in). Cleanup looks while the agent is still there,
+  before it closes the pane or removes the worktree, and herdr names that same id as the session of the agent in
+  the worker's terminal (`pane get`'s `agent_session`). And this cleanup then closes the pane itself (state
+  `closed`), or removes the worktree whose workspace holds it (state `removed`).
+  Otherwise the row says `no_session` and nothing is asked: herdr names another session (the conversation was
+  cleared or started again in the pane) or none (Grok Build gives herdr none) or does not answer, the pane was one
+  routr did not open and leaves open, the harness had ended there, the pane was gone or went before the close, the
+  worktree was already gone, or the record holds no id.
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
@@ -1011,7 +1033,8 @@ Inputs:
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
   nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, an Antigravity worker's kept total is left out, there is no
   `used` step, and the row has no `used` at all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
-  `--worktree`, `--path`, and a launch that takes an ended worker's name) ask no harness: the row says
+  `--worktree`, `--path`, a launch that takes an ended worker's name, and a launch whose record replaces an earlier
+  one's) ask no harness: the row says
   `no_session`, or `no_reader`.
 - Successful `--worker` removal of a linked run that awaits judgement (a launch with a task and no judgement yet) adds
   warning `run_unjudged` ("this run has no verdict yet") and a `kind: "do"` step with the short record template,

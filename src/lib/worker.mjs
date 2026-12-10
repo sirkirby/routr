@@ -32,7 +32,7 @@ export const ADAPTERS = { headless, terminal, pane };
 // The states of a send the worker took (every backend's words for it).
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
-const sessionOf = async (adapter, me) => { try { return (await adapter.session?.(me)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
+const sessionOf = async (adapter, me, done) => { try { return (await adapter.session?.(me, done)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
 const adapterFor = (adapters, record) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend] : adapters.headless);
 
 export class Refused extends Error {
@@ -200,9 +200,12 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           const seen = (await handle(name, again).look())?.view.state ?? "gone";
           if (!expect.states?.includes(seen)) return refuse(`${name} is ${seen} now, not ${expect.states?.join(" or ")}`, runNext("Look at it.", ["routr", "workers", "--name", name]));
         }
-        const adapter = it.adapter, me = it.me;
+        // On the record as it is now, under the lock: what a launch took from it while cleanup waited (the session id
+        // of an agent it adopted) is not acted on.
+        const { adapter, me } = actor(name, again);
         const held = await adapter.end(me, { dryRun, out, assertOwned }, ctx);
         if (held) return refuse(held.why, held.next);
+        let worktree; // what removing its worktree answered, for a backend whose worker ends with it (a pane's)
         if (w.worktree) {
           const { cleanup, worktreesFromGit } = await import("./cleanup.mjs");
           // The worktree at that path must still be this worker's: on its branch. One put there since is someone else's.
@@ -229,6 +232,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (!["removed", "absent", "planned"].includes(r.state)) return refuse(r.state === "failed" ? `its worktree could not be checked (${r.error})` : why ?? r.headline, r.next);
           // git lists no worktree there, yet a folder is: whose it is cannot be told, so it and the worker's record stay.
           if (r.state === "absent" && existsSync(w.worktree.path)) return refuse(`git lists no worktree at ${w.worktree.path}, yet a folder is there: routr cannot tell it is the one launch made`, doNext(`Look at ${w.worktree.path}; remove it yourself if nothing in it is needed, then run cleanup again.`));
+          worktree = r.state;
           out.worktree = r.worktree ?? { path: w.worktree.path, branch: w.worktree.branch };
           if (r.branch) out.branch = r.branch;
           for (const s of r.steps) out.steps.push(s);
@@ -241,7 +245,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         // What its harness says the session used, for a run that has a row still open: asked now, with the worker's
         // harness ended above and its folder (which may hold its session id) still there.
         const turns = adapter.keptTurns?.(me);
-        const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me), { ...usedRead, ready, env, ...(turns ? { turns } : {}) }) : undefined;
+        const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me, { worktree }), { ...usedRead, ready, env, ...(turns ? { turns } : {}) }) : undefined;
         if (used) step("used", true, used.missing ? `No count of what its session used (${used.missing})` : usedStep(w));
         assertOwned();
         removeRunFolder(dir, { turns: adapter.observedTurns?.(dir), used });

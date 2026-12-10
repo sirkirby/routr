@@ -18,10 +18,11 @@ import { join } from "node:path";
 import { runHerdr } from "./herdr.mjs";
 import { callHerdr } from "./process-boundary.mjs";
 import { sentAs } from "./backend-headless.mjs";
-import { HARNESSES } from "./harnesses.mjs";
+import { HARNESSES, savedAccount } from "./harnesses.mjs";
+import { sessionId } from "./trace-context.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { folderId, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
-import { newRecord, recordStore } from "./worker-record.mjs";
+import { amend, newRecord, recordStore } from "./worker-record.mjs";
 import { ownedBy, reserve } from "./worker-start.mjs";
 import { STARTUP_INPUT } from "./launch-answer.mjs";
 import { removeRunFolder } from "./observed.mjs";
@@ -116,6 +117,17 @@ async function observePane(w, { run, env = process.env, ms = 5000, ran } = {}) {
   return { state: "in_pane", pane, status: agent.agent_status ?? "unknown", seq: agent.state_change_seq ?? null };
 }
 const seeing = (me, ctx, more = {}) => observePane(me.record, { run: ctx.herdr, env: ctx.env, ...more });
+
+// Whether the pane is still in the conversation its launch started: herdr's own report of the session of the agent in
+// the worker's terminal (its harness's hook), set against the id launch gave. Measured (p76, 2026-12-10, herdr 0.9.5,
+// Claude Code): the report is that id from the start, and another one once the conversation was cleared in the pane,
+// when the id launch gave names a finished conversation whose count leaves out everything after. No report (Grok
+// Build gives herdr none), another id, or another terminal in the pane by now: not proved, and the id is not used.
+async function provedSession(w, pane, ctx) {
+  if (!w.pane_session) return null;
+  const got = await call(ctx.herdr, ["pane", "get", pane], 5000), p = got.ok ? got.data?.result?.pane : null;
+  return p?.terminal_id === w.pane_terminal && p.agent_session?.kind === "id" && p.agent_session.value === w.pane_session ? w.pane_session : null;
+}
 
 const base = (w, pane) => ({ name: w.name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, backend: "pane", pane });
 // What to do about a pane routr cannot speak for.
@@ -236,7 +248,9 @@ export const pane = {
     if (w.worktree) {
       const home = await inWorktreeWorkspace(w, seen.pane, ctx);
       if (home == null) return { why: `herdr did not say which workspace pane ${seen.pane} is in, so whether it goes with ${w.name}'s worktree is not known`, next: lookAgain(w) };
-      if (home) { step("pane", true, `Pane ${seen.pane} goes with its worktree`); return null; }
+      // Its conversation is looked at now, while there is an agent to report one; it counts only once the worktree's
+      // removal has closed the pane (`session`, below).
+      if (home) { if (!dryRun && seen.state === "in_pane") { me.session = await provedSession(w, seen.pane, ctx); me.withWorktree = true; } step("pane", true, `Pane ${seen.pane} goes with its worktree`); return null; }
       // Outside it, in a pane routr may not close: removing the worktree would leave the harness running in a folder
       // that is gone, with no record of it.
       if (!w.pane_opened) return { why: `${w.name}'s pane, ${seen.pane}, is outside its worktree's workspace and routr did not open it, so removing the worktree would leave it running`,
@@ -245,14 +259,23 @@ export const pane = {
     if (!w.pane_opened) { step("pane", true, `Left pane ${seen.pane}, which routr did not open`); out.next.push(doNext(`Pane ${seen.pane} is as it was: close it yourself if nothing else is in it.`, templateCommand(["herdr", "pane", "close", seen.pane]))); return null; }
     // Closed as `cleanup --pane` closes any pane: never while a command runs in its shell (a harness that ended leaves
     // one, and someone may have used it since), with its last look right before the close.
+    // The last look at whose conversation it is comes before the close: after it there is no agent to report one.
+    const proved = !dryRun && seen.state === "in_pane" ? await provedSession(w, seen.pane, ctx) : null;
     const { cleanup } = await import("./cleanup.mjs");
     const r = await cleanup(["--pane", seen.pane, ...(dryRun ? ["--dry-run"] : [])], { ...(ctx.herdr ? { run: ctx.herdr } : {}), env: herdrEnv(ctx.env), assertOwned, ownWorker: w.id, ownTerminal: w.pane_terminal });
     out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
     if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x) => x.step === "refused")?.detail ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
     step(r.state === "planned" ? "plan" : "pane", true, r.state === "planned" ? `Would close pane ${seen.pane}` : r.state === "absent" ? `${w.name}'s pane is gone` : `Closed pane ${seen.pane}`);
+    // Only a pane this cleanup closed: one that went between the look and the close may have been moved, its harness
+    // still running.
+    if (r.state === "closed") me.session = proved;
     return null;
   },
   release: () => {},
+  // The worker's own session, for the read of what it used: only one this cleanup proved a moment ago (provedSession)
+  // and whose pane it then closed, itself or with the worktree it removed (`worktree`: what that removal answered).
+  // A pane left open, one already gone, an adopted agent, a cleared conversation: none, and the row says so.
+  session: (me, { worktree } = {}) => (me.session && (!me.withWorktree || worktree === "removed") ? { session: me.session } : null),
 };
 
 // ---- launch --------------------------------------------------------------------------------------------------------
@@ -270,7 +293,9 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   if (found.absent && !existsSync(store.runDir(o.name))) return take(null);
   if (found.worker?.backend !== "pane") throw exists;
   const w = found.worker, seen = await observePane(w, { run, env, ran });
-  if (["in_pane", "finished"].includes(seen.state) && o.pane === seen.pane) return { prior: w, dir: null, token: null };
+  // `unstarted`: that launch handed over no task (it stopped at a question), so this one finishes it and is the
+  // same run of the same session. Read now: the earlier run folder is gone by the time the new record is written.
+  if (["in_pane", "finished"].includes(seen.state) && o.pane === seen.pane) { const t = turnsOf(store.runDir(o.name)); return { prior: w, dir: null, token: null, unstarted: Boolean(t.startup && untasked(t)) }; }
   // A launch that stopped at a startup question before any task was submitted (its turn file says so, written by that
   // launch: an unreadable or older file says nothing), carried on by a fresh launch into the same folder: launch's own
   // next step where the pane cannot be reused (an extra account). Only while nothing has happened since: its harness
@@ -299,10 +324,40 @@ export async function paneTerminal(pane, { run, ran } = {}) {
   return got.ok ? got.data.result.pane.terminal_id ?? null : null;
 }
 
+// An agent a launch adopts goes on in the session it has, which from then on holds that launch's turns too. So no
+// worker's record keeps that session as its own to ask about: every record that names the agent's terminal loses the
+// id (its row then says no_session), but `keep`'s. Called before anything is sent, and it answers only once every
+// record has been looked at: one that cannot be read, or rewritten (its lock is held), stops the launch there, since
+// a record left with its id would let cleanup count this run as that worker's. Each way it errs loses a count and
+// never adds to one: with no terminal named (herdr gave none), every pane worker's record loses its id; a record of
+// another herdr session that happens to name the same terminal loses its own; records rewritten before a later one
+// stopped the launch stay rewritten.
+export async function sharePaneSession(terminal, { keep = null } = {}) {
+  const store = recordStore();
+  const unread = (n) => new Error(`the record of worker ${n} could not be read, so launch cannot tell whether the agent in this pane is that worker's; nothing was sent. Look at it with routr workers --name ${n}`);
+  for (const n of store.names()) {
+    if (n === keep) continue;
+    const found = store.read(n), w = found.worker;
+    if (found.unreadable) throw unread(n);
+    if (w?.backend !== "pane" || !w.pane_session || (terminal && w.pane_terminal !== terminal)) continue;
+    await store.lock(n, async (assertOwned) => {
+      const again = store.read(n), now = again.worker;
+      if (again.unreadable) throw unread(n);
+      if (now?.id !== w.id || !now.pane_session) return;
+      const rest = { ...now }; delete rest.pane_session;
+      assertOwned(); store.write(store.runDir(n), amend(rest, {}));
+    });
+  }
+}
+
 // What launch put in a pane, written down as a worker: once it opened the pane, started a harness there or handed a
 // task over. `claimed`: what claimPaneName answered. `terminal`: what paneTerminal answered before the launch acted.
 // Never fails the launch: a worker with no record is followed by its pane, with herdr, and launch says so.
-export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null } = {}) {
+// `session`: the id this launch started the harness under (an `assign` harness it started itself, never an agent it
+// adopted). A launch that adopts the agent its own earlier launch started, where that one handed over no task
+// (`claimed.unstarted`), keeps the id that one started it under: one run, one session. No other launch keeps an
+// earlier id: a session that held an earlier run's turns is not this run's alone.
+export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null, session = null } = {}) {
   const byPane = (why) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
     const now = await paneTerminal(out.pane, { run, ran: out.ran });
@@ -339,8 +394,10 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
       // notes is overwritten here.
       const startup = out.state === "needs_input" && !submitted;
       if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}), ...(submitted && !took ? { uncertain: true } : {}) })) throw new Error("turn count not written");
-      store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...(o.account ? { subscription: o.subscription } : {}), ...(worktree ? { worktree } : {}) },
-        { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}) }));
+      const started = sessionId(session) ?? (outcome.adopted && claimed?.unstarted ? sessionId(earlier?.pane_session) : null) ?? null;
+      // Its account as every backend keeps one, so that what cleanup asks its harness is asked where the worker ran.
+      store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}) },
+        { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
     out.worker = { name: o.name, backend: "pane", run: dir, pane: out.pane };

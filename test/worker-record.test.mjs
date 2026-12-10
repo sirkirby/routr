@@ -40,6 +40,12 @@ test("a record is checked strictly when it is built: a missing field, a wrong ki
   expect(() => newRecord(common, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: "yes" })).toThrow("(pane_opened)");
   expect(newRecord(common, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true, herdr_socket: "/tmp/h.sock" })).toMatchObject({ pane: "w1:p2", pane_terminal: "term_a", pane_opened: true, herdr_socket: "/tmp/h.sock" });
   expect(() => newRecord(common, { backend: "headless", pane: "w1:p2" })).toThrow("(pane)");
+  // The session a pane launch started its harness under: a session id, or absent.
+  const pane = { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true };
+  expect(newRecord(common, { ...pane, pane_session: "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f" }).pane_session).toBe("3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f");
+  expect(newRecord(common, pane)).not.toHaveProperty("pane_session");
+  expect(() => newRecord(common, { ...pane, pane_session: 5 })).toThrow("(pane_session)");
+  expect(() => newRecord(common, { backend: "headless", pane_session: "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f" })).toThrow("(pane_session)");
   expect(() => newRecord(common, { backend: "headless", terminal_name: "w1" })).toThrow("(terminal_name)");
   expect(() => newRecord(common, { backend: "terminal" })).toThrow("terminal_name, config");
   expect(() => amend(newRecord(common, { backend: "terminal", terminal_name: "w1", config: {} }), { terminal: 7 })).toThrow("(terminal)");

@@ -349,7 +349,8 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 // the worker's own thread; a subagent's thread is not in it (Codex; Antigravity, whose word is conversation).
 export const USED_COVERS = Object.freeze(["session", "thread"]);
 // Why a run has no count:
-//   no_reader: routr has no read for its harness. no_session: routr holds no session id it can prove is this worker's.
+//   no_reader: routr has no read for its harness. no_session: routr holds no session id it can prove is this worker's
+//   (a pane worker's is proved against herdr's report at cleanup, backend-pane-worker.mjs).
 //   signed_out: its harness is not signed in now, so it is not asked. shadowed: a command of the person's own stands
 //   in for Claude Code's `/usage`, so it is not asked (it would run a turn). no_answer: the harness did not answer in
 //   time, or could not be started. refused: it answered, and not with this session (one it does not know, one another

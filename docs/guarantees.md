@@ -82,7 +82,7 @@ a failure.
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
   when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Grok Build
-  worker that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
+  worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
@@ -179,7 +179,9 @@ How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
 ## What a run used
 
-When `routr cleanup --worker` finishes a Claude Code, Codex or Grok Build worker that ran in a tab or headless, and its
+When `routr cleanup --worker` finishes a Claude Code, Codex or Grok Build worker that ran in a tab or headless, or a
+Claude Code worker in a pane it closes whose session herdr still names as the one routr started ("What the count
+leaves out", below), and its
 run has a row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
 kind; `docs/contracts.md` has the fields). Besides the sign-in check, which may run the harness's status command
 when no recent answer is kept, this is the one thing cleanup starts a harness for. A `used` step in its answer says
@@ -235,13 +237,23 @@ the `used` step says the count was kept, not asked.
   a conversation of its own, which is not counted (`docs/harnesses.md`). When any turn of that worker did not
   finish (stopped, failed or lost), or finished with no usage in its output, there is no count: the total kept
   before such a turn leaves it out, and whether a later total holds what it used is not known, so routr does not
-  pass one off as the run's. A message that never started a turn, because Antigravity could not be started or was
-  never handed it, is not such a turn. The same when a total was said of another conversation than the worker's, or is
-  below an earlier one. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
-  its harness is not asked, by `cleanup --worker` or by the other ways its record goes. An Antigravity worker in a
+  pass one off as the run's. The same when a total was said of another conversation than the worker's, or is
+  below an earlier one. A message that never started a turn, because Antigravity could not be started or was
+  never handed it, is not a turn that did not finish. A pane worker has a count only where routr can prove whose
+  session it asks about: its launch started the harness under a session id routr gave, no later launch gave that
+  agent a second run, herdr names that same id for the agent in the worker's terminal when cleanup looks, before
+  it closes the pane or removes the worktree, and cleanup itself then closes the pane or removes the worktree whose
+  workspace holds it. That is a Claude Code worker in a pane routr opened. A
+  conversation cleared or started again in the pane has another id by then, and the id routr gave would answer
+  with a count that leaves out everything after (`docs/harnesses.md`): no count. Neither for a pane routr did not
+  open, which it leaves open with its harness running; for a pane already gone, gone before cleanup could close it,
+  or whose harness had ended; for an agent a launch adopted, or a worker whose agent another launch adopted; or for Grok Build and Codex, for which herdr names no session routr gave. The other ways
+  a pane worker's record goes ask nothing. An Antigravity worker in a pane or a
   tab has none either: routr reads no output of it there. Kiro
   workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
-  tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the
+  tab leaves the session routr knows, and the count is of that session. A person who resumes a worker's session
+  by hand somewhere else works in that same session: what is done there, by them or by a worker a launch adopts
+  there, is in its count, and routr does not see it. A Codex terminal worker's session is the
   one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
 - **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, an Antigravity worker's kept total is left out, and the row
   has no `used` entry.
@@ -586,7 +598,7 @@ through all of these commands in a pane. What that means on your machine:
   worker record in a run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings,
   the pane's id, herdr's id for the terminal in that pane (`pane get`'s `terminal_id`, read before anything is started
   there and again as the record is written), whether routr opened the pane, the herdr session's socket path
-  (`HERDR_SOCKET_PATH`, when set), and a worktree launch made. Never the brief. When herdr gives no terminal id, gives
+  (`HERDR_SOCKET_PATH`, when set), the session id launch started the harness under (Claude Code, Grok Build), and a worktree launch made. Never the brief. When herdr gives no terminal id, gives
   another the second time, or the folder cannot be made, launch writes no record and says so: that worker is followed
   by its pane, with herdr, as every pane worker was before.
 - **Whose pane it is.** The worker is that terminal, in that herdr session. Before `wait`, `send`, `stop`, `workers`
@@ -633,8 +645,12 @@ through all of these commands in a pane. What that means on your machine:
   when it leaves no record; it is refused while the name is another worker's. A pane
   worker's record gives way only when herdr shows its terminal gone or its harness ended and no worktree launch made
   for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
-  the pane it runs in (`--pane`, finishing a launch that stopped at a question): that launch keeps what the earlier one
-  recorded about who opened the pane and its worktree. A worker whose launch stopped at a question before any task
+  the pane it runs in (`--pane`: finishing a launch that stopped at a question, or giving its agent a new run): that launch keeps what the earlier one
+  recorded about who opened the pane and its worktree, and the session id that one started the harness under only
+  where that launch had handed over no task. A launch that adopts an agent in any other case takes that id out of
+  every pane worker's record naming the agent's terminal (every pane worker's record, where herdr names no terminal
+  for the agent), and sends its task only once it has: a session two runs worked in is neither's to be counted by.
+  A record it cannot read, or whose lock another command holds, stops that launch with nothing sent. A worker whose launch stopped at a question before any task
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
   while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close.

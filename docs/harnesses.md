@@ -1011,3 +1011,31 @@ turn's total; a process killed mid-turn (routr's stop), which leaves no `result`
 turns; whether calls Antigravity makes for itself are in the total; agy versions between 1.4.5 and 1.5.28 (routr
 reads a `result` without `usage` as no count); a worker in a pane or a tab, where routr reads no stream; Windows and
 Linux.
+
+## A pane worker's session, as herdr reports it (2026-12-10, macOS, herdr 0.9.5; routr-lab p76)
+
+What `cleanup --worker` relies on to ask a pane worker's harness what its session used. One small worker each, in a
+private herdr session, launched by routr into a pane it split; one run each unless said.
+
+| | Claude Code (haiku) | Claude Code, `/clear` typed into the pane after its first turn | Grok Build |
+|---|---|---|---|
+| `pane get`'s `agent_session` for the worker's pane | the id routr gave (`--session-id`), after its first turn (6 runs) and before any turn (2) | another id after `/clear`, and still that one after a turn sent then (2 runs) | none (2 runs) |
+| Asked what the id routr gave used, harness still running | no count (6 runs) | a count: the first conversation's, without the turn after `/clear` (2 runs) | a count, as of then (2 runs) |
+| Asked the same once `cleanup --worker` had closed the pane | the count, 0.6 s after cleanup began and the same at 3, 6 and 11 s | the first conversation's count | the count |
+
+- The id routr gives a pane's harness is not proof by itself: after a `/clear` it names a finished conversation
+  that answers with a count, while the worker goes on under another session.
+- herdr's report follows the pane's conversation, so the id routr gave, named by herdr at cleanup's last look, is
+  that proof. Grok Build gives herdr nothing to report.
+- Through routr with that rule: a Claude Code worker's row held its count (a plain launch; a `--worktree` launch,
+  whose pane went with the worktree; a launch that stopped at Claude Code's folder question and was finished by a
+  second launch into its pane, which kept the first one's id). A worker whose conversation was cleared, and a Grok
+  Build worker, had `no_session`. So had a worker whose agent a second launch gave another run, under its own name
+  or another's (one run each): herdr went on naming the id routr gave, which is why routr drops that id from its
+  records at such a launch.
+
+Not measured: a `/resume` or a fork in the pane; a worker's session resumed by hand in a second pane while the
+first still runs (whether both then write one session, and what herdr names for each); a pane moved to another workspace, or herdr restarted, between
+cleanup's look and its close; a harness the person quit and started again in the pane's shell;
+how long herdr's report can lag a change; a pane whose shell names another config folder than cleanup's (the
+harness is asked in cleanup's own, or the worker's account's); Codex and Antigravity panes; Windows and Linux.
