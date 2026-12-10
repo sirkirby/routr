@@ -90,7 +90,7 @@ Without a decision model routr still answers, but only with the fallback level.
 ## 3. Config
 
 Use the setup flags. For each subscription, settle their everyday model there
-(doctor prints each harness's live list; Claude Code's is its aliases, and its help says it also takes a model's full name), the hardest work they will send it (`basic`, `standard`, or `strong`; say
+(doctor prints each harness's live list; Claude Code's is its aliases, and its help says it also takes a model's full name; Cursor's names model families, and it also takes one with an effort ending such as `-high`), the hardest work they will send it (`basic`, `standard`, or `strong`; say
 what each means, below), and the reserve: the share routr holds back from workers, so the orchestrator and anything they run outside routr
 still have room (0% holds nothing back). Also settle account use: `normal` for everyday work, including funded
 enterprise usage, or `fallback` when normal accounts cannot suitably take the work. Offer setup's work-level and
@@ -134,7 +134,8 @@ the command that fixes it.
     prints (routr keeps no model list of its own). Claude Code lists only its aliases, and its help says it also takes a
     model's full name, so for Claude an id off the list is kept as typed. The orchestrator starts from it and moves up or down with the
     work. Doctor warns when the harness no longer offers it. It cannot check a Claude id off the alias list: if Claude
-    Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Kiro's are
+    Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Cursor's list leaves out
+    the ids with an effort ending, so a Cursor id off the list is kept as typed and not checked either. Kiro's are
     suggested as `auto` and `auto`: Kiro's own router, with effort left to the model (no `--effort` is passed, so
     nothing is saved to the user's Kiro settings).
   - Missing usage means room unknown (`usable: null`), still offered; a failed read is listed in `unavailable`.
@@ -212,7 +213,7 @@ can be combined with the others in one run.
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works) |
+| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Cursor also takes a listed id with an effort ending such as `-high`) |
 | change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model) |
 | change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard`, or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |

@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
-import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand } from "../src/lib/processes.mjs";
+import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/lib/processes.mjs";
 import { realPath } from "../src/lib/state-files.mjs";
 import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
 
@@ -398,9 +398,23 @@ test("a harness answer is bounded: more output than maxBytes is no answer, and t
   const t = Date.now();
   expect(await run(process.execPath, ["-e", flood], { timeoutMs: 15000, maxBytes: 4096 })).toBeNull();
   expect(Date.now() - t).toBeLessThan(10000);
-  // Prints its answer and stays (Cursor's create-chat in a fresh config folder): taken at its first line.
+  // Prints its answer and stays (an app server that keeps running after it): taken at its first line.
   const lingers = "process.stdout.write('8d997247-4335-4a7b-8a2e-d883ab27799f\\n'); setTimeout(() => {}, 60000);";
   expect(await run(process.execPath, ["-e", lingers], { timeoutMs: 15000, maxBytes: 4096, until: (s) => s.includes("\n") })).toBe("8d997247-4335-4a7b-8a2e-d883ab27799f\n");
   // Counted in bytes: 3000 two-byte characters are 6000 bytes, over a 4096 cap.
   expect(await run(process.execPath, ["-e", "process.stdout.write('é'.repeat(3000))"], { timeoutMs: 15000, maxBytes: 4096 })).toBeNull();
 }, 20000);
+
+test("probe with a size limit gives no answer to more output than it, on either stream, and the whole answer under it", async () => {
+  const flood = (stream) => ["-e", `process.${stream}.write("x".repeat(200000)); setTimeout(() => {}, 20000);`];
+  for (const stream of ["stdout", "stderr"]) {
+    const t0 = Date.now();
+    expect(await probe(process.execPath, flood(stream), { separate: true, maxBytes: 100000, timeoutMs: 15000 })).toBe(null);
+    expect(Date.now() - t0).toBeLessThan(10000); // stopped at the limit, not waited out
+  }
+  const small = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(2000)); process.stderr.write("why");`], { separate: true, maxBytes: 100000 });
+  expect([small.code, small.out.length, small.err]).toEqual([0, 2000, "why"]);
+  // With no limit given, as before: everything it says.
+  const all = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(200000));`], { separate: true });
+  expect([all.code, all.out.length]).toEqual([0, 200000]);
+});

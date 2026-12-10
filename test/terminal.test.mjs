@@ -371,15 +371,14 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   expect(r.start.env).toMatchObject({ TRACEPARENT: "<forwarded>", CODEX_HOME: "<forwarded>", CURSOR_CONFIG_DIR: "<forwarded>" });
   expect(JSON.stringify(r)).not.toContain("/lead/codex");
   const started = [], child = new EventEmitter(); child.pid = 77;
-  // Its chat is asked of Cursor first, in the folder and environment it is about to run in.
-  const asked = [], ask = async (cmd, args, o) => { asked.push([cmd, args, o.cwd, o.env.CURSOR_CONFIG_DIR, o.env.PATH]); return `${V4}\n`; };
-  const running = runWorker("w1", { env: CORE, ask, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
+  const running = runWorker("w1", { env: CORE, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
   await new Promise((ok) => setTimeout(ok, 0));
-  expect(asked).toEqual([["cursor-agent", ["create-chat"], r.cwd, join(runDir("w1"), "cursor-config"), "/core/bin"]]);
-  expect(runRecord("w1").value.session).toBe(V4);
+  // The id it starts under is routr's own, recorded before it starts and named to it by its flag.
+  const given = runRecord("w1").value.session;
+  expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   const [exe, argv, opts] = started[0];
   expect(exe).toBe("cursor-agent");
-  expect(argv).toEqual(["--yolo", "--trust", "--model", "m", "--resume", V4, firstMessage(promptFile(runDir("w1"), recordOf().id))]);
+  expect(argv).toEqual(["--yolo", "--trust", "--model", "m", "-s", given, firstMessage(promptFile(runDir("w1"), recordOf().id))]);
   expect(JSON.stringify(argv)).not.toContain("only the worker");
   expect([opts.stdio, opts.cwd, opts.visible]).toEqual(["inherit", r.cwd, true]);
   expect(opts.env.CURSOR_CONFIG_DIR).toBe(join(runDir("w1"), "cursor-config"));

@@ -16,7 +16,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--h
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name). To have no everyday model, the guided screen has "leave it to the lead agent" |
+| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name, and Cursor a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model |
 | change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard` or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
@@ -47,8 +47,8 @@ Every value is the user's preference. None describes a model.
   expensive and hard to notice.
 - **`default_model` and `default_effort`:** the user's everyday model on that harness. The lead starts from it and
   moves up or down with the work. With none set, the lead picks from the harness's list each time. doctor warns when
-  a harness no longer lists the model; it cannot check a Claude Code model given by its full name, or an extra
-  account's.
+  a harness no longer lists the model; it cannot check a Claude Code model given by its full name, a Cursor id (its list leaves out the ids
+  with an effort ending, so one off the list is kept as typed), or an extra account's.
 - **`use`:** `normal` or `fallback`; unset means normal. Normal accounts are considered first for the work. A
   fallback account is considered when none of them suitably takes it.
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal

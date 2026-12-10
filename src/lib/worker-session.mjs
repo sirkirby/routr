@@ -8,30 +8,21 @@ import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { HARNESSES } from "./harnesses.mjs";
-import { run } from "./processes.mjs";
 import { home } from "./state-files.mjs";
 import { sessionId } from "./trace-context.mjs";
 import { savedConfigLocations } from "./worker-env.mjs";
 
 // Why a worker's id is not known, as a fixed code: what `routr workers` and an `invoke_agent` span say.
 //   no_source: its harness keeps no id routr can prove is this worker's (Kiro; an agent a `--pane` rerun adopted).
-//   not_assigned: routr asked the harness for one before it started, and got none (Cursor's `create-chat`).
+//   not_assigned: its harness takes an id from routr, and this worker's record holds none (it started without one).
 //   not_found: the harness's record (or herdr's report, in a pane) did not name it yet when routr looked.
 export const MISSING = Object.freeze(["no_source", "not_assigned", "not_found"]);
 export const sessionSource = (kind) => (Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].session ?? null : null);
 
-// For an `assign` harness, the id it is to start under, asked for in the environment and folder it will run in (Cursor
-// keeps a chat with its config): `{ session }`, or `{ missing: "not_assigned" }`. Null for any other harness.
-export async function assignSession(kind, { cwd, env, ask = run } = {}) {
-  const how = sessionSource(kind)?.assign;
-  if (how === "uuid") return { session: randomUUID() };
-  if (how !== "create-chat") return null;
-  // Measured 2026-11-20, cursor-agent 2026.11.19: prints one UUIDv4 line within a second, and starts no model turn. In a
-  // config folder it has not run in (a worker's private one, every launch) it then stays running for over a minute, so
-  // its first line is its answer and it is stopped then. The chat is kept in that folder (`chats/`).
-  const out = await ask(HARNESSES[kind].executable, ["create-chat"], { cwd, env, timeoutMs: 15000, maxBytes: 4096, until: (text) => text.includes("\n") });
-  const id = typeof out === "string" ? sessionId(out.trim()) : null;
-  return id ? { session: id } : { missing: "not_assigned" };
+// For an `assign` harness, the id it is to start under: a fresh UUIDv4, which its `flag` names to it (Claude Code's
+// `--session-id`, Cursor's `-s`: each starts a new conversation under it). Null for any other harness.
+export async function assignSession(kind) {
+  return sessionSource(kind)?.assign === "uuid" ? { session: randomUUID() } : null;
 }
 
 // At most this much of a record is read: what a session holds before its first message (Codex's instructions) is tens of
