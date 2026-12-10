@@ -2,15 +2,13 @@
 // it hands on (which it takes, the transport limits), and the environments of a harness read (none of them, nor the
 // lead's session), a headless turn, a terminal worker's runner and a pane worker (the checked ones, the adapter's own
 // keys winning), and of routr's own herdr calls.
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, rmSync } from "node:fs";
 import { displayCommand } from "../src/lib/next.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
 import { CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
-import * as processes from "../src/lib/processes.mjs";
 import { probe, run } from "../src/lib/processes.mjs";
-import { openTerminal } from "../src/lib/scratch-terminal.mjs";
 import { runHerdr } from "../src/lib/herdr.mjs";
 import { CONFIG_ENV, LEAD_ENV } from "./helpers.mjs";
 
@@ -150,7 +148,7 @@ test("the runner's environment: the core's, without a lead's identity, its own t
   expect(win).toEqual({ HC_TERMINAL_ID: "t9", CODEX_HOME: "/a" });
 });
 
-// ---- harness reads, routr's own jobs, and the private herdr server ----------------------------------------------------
+// ---- harness reads and routr's own jobs ----------------------------------------------------
 test("a harness never takes itself for the lead's core terminal, and HC_SESSION, which chooses a core, stays", () => {
   const kept = harnessEnv({ HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "/s", HC_SCOPE: "x", HC_SESSION: "mine" });
   expect(kept).toEqual({ HC_SESSION: "mine" });
@@ -184,32 +182,6 @@ test("run and probe remove every harness's lead session names, in either case, w
     expect(harnessEnv(env)).toEqual(CONFIG_ENV);
   } finally {
     names.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
-  }
-});
-
-test("the private herdr server removes every lead session name before its shells inherit them and keeps herdr's settings", async () => {
-  const env = { ...LEAD_ENV, ...Object.fromEntries(Object.entries(LEAD_ENV).map(([k, v]) => [k.toLowerCase(), v])), ...CONFIG_ENV };
-  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]])), starts = [];
-  Object.assign(process.env, env);
-  const spawn = spyOn(processes, "start").mockImplementation((cmd, args, opts) => {
-    starts.push({ cmd, args, opts, env: { ...(opts.env ?? process.env) } });
-    return Object.assign(new EventEmitter(), { unref() {} });
-  });
-  let terminal;
-  try {
-    terminal = await openTerminal({ cwd: "/work", remaining: () => 1000, sleep: async () => {}, run: async (args) => {
-      if (args[0] === "session" && args[1] === "list") return { ok: true, data: { sessions: [] } };
-      return { ok: true, data: { result: args.includes("create") ? { root_pane: { pane_id: "w1:p1" } } : { workspaces: [] } } };
-    } });
-    expect(starts).toHaveLength(1);
-    expect(starts[0].cmd).toBe("herdr");
-    expect(starts[0].args).toEqual(["--session", expect.stringMatching(/^routr-scratch-/), "server"]);
-    for (const k of Object.keys(env).filter((k) => !Object.hasOwn(CONFIG_ENV, k))) expect(starts[0].env).not.toHaveProperty(k);
-    expect(starts[0].env).toMatchObject(CONFIG_ENV);
-    await terminal.close();
-  } finally {
-    await terminal?.close(); spawn.mockRestore();
-    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
 });
 

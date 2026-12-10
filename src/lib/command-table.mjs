@@ -34,9 +34,6 @@ import { NAME_RULE } from "./worker-record.mjs";
 const having = (test) => KINDS.filter((n) => test(HARNESSES[n]));
 const labels = (kinds, key = "label") => kinds.map((n) => HARNESSES[n][key]);
 const FRESH = having((h) => h.usage.check);
-// Help is one text for every platform, so a reader that needs herdr names the platforms where it does.
-const PLATFORMS = { win32: "Windows", darwin: "macOS", linux: "Linux" };
-const NEEDS_HERDR = having((h) => h.usage.needsHerdrOn?.length).map((n) => `${n} needs herdr installed on ${list(HARNESSES[n].usage.needsHerdrOn.map((p) => PLATFORMS[p] ?? p), "and")}`).join("; ");
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
 const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
@@ -88,7 +85,7 @@ export const COMMANDS = {
     name: "usage",
     contract: { fields: ["level", "subscriptions", "subscription", "reading"] },
     description: `what routr sees of each subscription's usage and how dispatch ranks it; most_room prefers a normal account with a positive number, otherwise the largest positive number; changes nothing of yours. ${USAGE_HELP}`,
-    args: [{ name: "[<subscription>]", description: `only this one; for ${list(FRESH, "or")}, read its /usage now${NEEDS_HERDR ? ` (${NEEDS_HERDR})` : ""}`, required: false }],
+    args: [{ name: "[<subscription>]", description: `only this one; for ${list(FRESH, "or")}, read its /usage now`, required: false }],
     flags: [
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
       { name: "--headroom", arg: "<subscription>=<share>", description: "usage you read yourself, as for dispatch (0.9 or 90%)", required: false, repeatable: true },
@@ -407,7 +404,7 @@ export const COMMANDS = {
   board: {
     name: "board",
     contract: { fields: ["project", "level", "subscriptions", "decisions", "outcomes"] },
-    description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Cursor and Kiro), launch decisions and judgements from the ledger, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
+    description: "what only routr knows, for a folder's project: each account's room as usage ranks it (from routr's kept readings: no harness is called, and a detached usage read is started for those that are due: over 10 minutes old, 4 hours for Kiro), launch decisions and judgements from the ledger, and the last 7 days' counts. Never the ledger's notes; changes nothing of yours. `routr top` draws it for a person",
     flags: [
       { name: "--cwd", arg: "<folder>", description: "the project to show, by the git repository that folder is in (a worktree counts as its repository); omitted, every project on this machine", required: false, guard: true },
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },

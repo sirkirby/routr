@@ -60,9 +60,7 @@ Names that mean one thing everywhere:
 because that would spend. A print reply with positive `num_turns` is also refused with this code.
 
 Codes are the fixed lists routr already has (the decision-model failure codes, the usage failure codes) plus
-`unreadable` for a file, a model list, a pane or a worktree. Cursor's usage read on Windows adds `cmd_path`: the private
-session's shell is cmd and the temporary folder's path holds `%` or `!`, so nothing is typed; its `why` says to set
-TEMP to a folder without them, or make PowerShell the shell herdr opens.
+`unreadable` for a file, a model list, a pane or a worktree.
 
 `where`, on `dispatch`, `launch`, `wait` and `workers`, and in `doctor`'s report: where the lead runs, by the rule
 launch picks a worker's backend with, so a lead does not test its own environment. `{ execution, lead, workers, wait,
@@ -124,6 +122,7 @@ request to judge missing readings applies only to true fallback or unavailable u
 - `doctor` JSON has `core`: `path`, where `hc` was found on PATH or null, and `inside_terminal`, true when
   `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
+- `doctor` reads Cursor's usage in the call through its CLI.
 - `doctor` JSON has `accounts` when the config has an extra account, on or off: by name,
   `harness`, `signed_in`, `sign_in` when not (naming its folder when it is signed out), `usage` and `usage_stale`,
   each checked afresh with its folder. One whose harness is not on this machine is there too, never asked: `harness`,
@@ -242,13 +241,10 @@ The rule, as #82 made it for the decision-model providers:
   `herdr_refused` (herdr answered with an error), `herdr_invalid_response` (an answer without what routr asked for),
   `git_unreachable`, `git_refused` (a nonzero exit), `git_invalid_response`. herdr's own error code may choose among
   routr's codes (as launch already treats `agent_not_running` and `timeout` apart) but is never printed.
-- While launch or Cursor's usage read on Windows waits for a shell prompt, an unreadable `pane process-info` answer is waited
-  out within the command's deadline. The shell wait's deadline error names unreadable processes only when the last
-  process look could not be read (Cursor still returns its fixed `read_failed` usage failure). Before either shell
-  readiness read, less than 50 ms left ends the wait with its deadline error; a herdr timeout during those reads
-  also becomes that error if the deadline has passed. Earlier timeouts, other unreachable calls and refusals still
-  stop immediately. Cursor also keeps waiting for its UI when the process read is unreadable; cleanup still refuses
-  an unreadable pane.
+- While launch waits for a shell prompt, it retries an unreadable `pane process-info` answer within its deadline.
+  The deadline error names unreadable processes when the last process read failed. With less than 50 ms left, the
+  wait ends with its deadline error, as it does after a herdr timeout that passed the deadline. Earlier timeouts,
+  other unreachable calls and refusals stop immediately. Cleanup refuses an unreadable pane.
 - A missing herdr executable retains `herdr_unreachable`, says herdr is not installed or not on PATH, and adds
   an installation/PATH step in `next`. Other unreachable calls say they did not answer.
 - `headline`, `warnings`, `steps[].detail`, `error`, `unavailable[].why` and `why` anywhere are built from those
@@ -281,7 +277,7 @@ plain, with `--level`, or named):
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup has not been run" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
-| a ranked row's note "… By hand: run `cursor-agent`, …" | "the last try failed: …; remaining capacity is unknown" | "Read Cursor's usage by hand: …, and pass --headroom cursor=<share left>", with that row's `usage` entry |
+| a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `cursor-agent usage --json`, read `usedPercent`, and pass `--headroom cursor=<share left>`, with that row's `usage` entry |
 | a Claude row's note "… set `billing: \"metered\"` for claude in the config" | reworded as the remedy: "a seat with no quota is set with `billing: \"metered\"`" | (none: the user's setting) |
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
 | decision-model `why` ("Try again; if it keeps timing out, check the decision provider") | kept: the recovery action that makes the read work again, as #85 set | (the lead's step is the fallback's "judge the level yourself") |
@@ -340,18 +336,17 @@ Nothing is wrong with the call when they appear, and the lead reads them to choo
 moves to `subscriptions.note`, the same place as in `dispatch`.
 
 **A reader that stopped working.** When a subscription's last reading is over a day old and its last try failed,
-`dispatch` and `usage` add a `warnings` line saying so (its age and the failure's code, and that room is unknown: a harness or herdr update may have changed what routr reads) and a `next` step to try `routr usage <name>`
+`dispatch` and `usage` add a `warnings` line saying so (its age and the failure's code, and that room is unknown: a harness update may have changed what routr reads) and a `next` step to try `routr usage <name>`
 again; in `doctor --json` each signed-in harness so affected carries `usage_stale` (that warning and the command
 to try again), and one that is configured and on adds it to `next_steps`. How to read it by hand stays in `next` too. A metered seat (by its harness, or the
 user's `billing`) is ranked as unknown capacity, and gets no such line; nor does a reader that never read
 anything (already `unknown` in `unavailable`). A fresh `usage <name>` read that works clears it; one that fails again
-keeps it.
+keeps it. It needs an older reading to have an age: Cursor and Antigravity, read in the call with nothing standing
+in for them, never get the line, and their failed read is a `usage` entry in `unavailable` of every `dispatch` and `usage`
+instead (`doctor` says why on the harness's usage line; `board` and `top` read nothing live).
 
-**The named readers' `read_yourself`.** Moved into `next`, as a `do` step whose template is the `--headroom` flag to
-pass (`--headroom cursor=<share left>`), and whose `why` says how to read the harness's screen by hand. It is an
-instruction, and instructions are `next` entries. (Today it never reaches the output: the fresh-reading path rebuilds a
-failed reading from its code alone and drops it, so the troubleshooting page's promise is unmet.) The failure itself
-(`code`, `why`, at the top level today) becomes a `usage` entry in `unavailable`.
+**Reading usage by hand.** A `next` step gives the harness's command and a `--headroom <name>=<share left>`
+template. The fixed failure `code` and `why` are in `unavailable`.
 
 **Kiro's cleanup note.** Moved into `warnings`. "Kiro kept an empty usage session" is something routr left behind and
 could not remove, which the lead should know about and may act on; it explains no number, so it is not a `note`.
@@ -1349,7 +1344,7 @@ Inputs:
   starter marked on each subscription it reads: without it, or once a newer claim has taken a subscription, the job
   reads nothing of it, and it keeps each reading as it lands). Refused (with `error`) for an unknown flag, `--claim`
   without `--background`, a name with `--background`, a
-  second name, a bad `--level`, or a name that is not configured (except `cursor` and `kiro`, which can be read
+  second name, a bad `--level`, or a name that is not configured (except `kiro`, which can be read
   unconfigured).
 
 `ok`:
@@ -1358,21 +1353,20 @@ Inputs:
 |---|---|
 | no name, or `--level`: the view made | true, also when some readings failed (each has a `usage` entry in `unavailable`; ranked `usage` is `live`/`given` with a number, `metered` or `unknown` without one) or a subscription is excluded |
 | the ranking itself failed | false, no `error`; `unavailable` holds routr's `internal_error` entry |
-| named `claude`, `codex`, `agy` or an extra account | as no name, for that one subscription: these are read on every call, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
-| named `cursor` or `kiro`: a fresh reading taken and kept | true |
-| named `cursor` or `kiro`: the reading failed | false, no `error`; a `usage` entry in `unavailable` (with the last good reading `kept`, when there is one) and a `next` step to read it by hand |
-| named `cursor` or `kiro`: not signed in | false, no `error`; it is in `subscriptions.excluded` with its `why` (the sign-in command), and nothing is read |
+| named `claude`, `codex`, `agy`, `cursor` or an extra account | as no name, for that one subscription: these are read on every call, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
+| named `kiro`: a fresh reading taken and kept | true |
+| named `kiro`: the reading failed | false, no `error`; a `usage` entry in `unavailable` (with the last good reading `kept`, when there is one) and a `next` step to read it by hand |
+| named `kiro`: not signed in | false, no `error`; it is in `subscriptions.excluded` with its `why` (the sign-in command), and nothing is read |
 | refused input | false, with `error` |
 
 `headline`: `routr: <name> has the most usable headroom for <level> work (normal first); normal: …, fallback: …`, or `routr: every
-subscription that takes <level> work is at its reserve`, adding `; N readings unavailable`. Named `cursor` or `kiro`:
-`routr: Cursor, Included 40% used, read now` or `routr: no fresh Cursor reading (<code>)`. An unranked view names
+subscription that takes <level> work is at its reserve`, adding `; N readings unavailable`. Named `kiro`:
+`routr: Kiro, 40% used, read now` or `routr: no fresh Kiro reading (<code>)`. An unranked view names
 each actual exclusion (turned off, not configured, or not signed in) and its remedy; a fresh reading can succeed while
 the subscription remains unranked. The headline includes that fact.
 
 Shared fields: all six. `warnings`: config and input warnings; a reader that stopped working ("A reader that stopped
-working", above); Kiro's leftover usage session; a named `cursor` or
-`kiro` that is not configured, so not ranked (also named in `subscriptions.excluded`). `next`, each step only in its situation ("Explanation or instruction"),
+working", above); Kiro's leftover usage session; a named `kiro` that is not configured, so not ranked (also named in `subscriptions.excluded`). `next`, each step only in its situation ("Explanation or instruction"),
 for plain usage, `--level` and a named subscription alike:
 
 - every subscription that takes the level is at its reserve: hold the work or ask the user (first);
@@ -1381,7 +1375,7 @@ for plain usage, `--level` and a named subscription alike:
 - no subscription is configured: tell the user routr is not set up (`routr setup`), and ask which subscription to use
   meanwhile;
 - a reading failed, live or cached (a `usage` entry in `unavailable`), for a harness with a by-hand way: read it by hand
-  and pass `--headroom <name>=<share left>` (named `cursor` and `kiro` too; an extra account's step names its folder);
+  and pass `--headroom <name>=<share left>` (an extra account's step names its folder);
 - the ranking failed (routr's `internal_error` entry): read capacity yourself before choosing an account;
 - a reader that stopped working: try it again with `routr usage <name>` (run);
 - named `kiro`, when Kiro kept an empty usage session: remove it from Kiro's saved sessions;
@@ -1391,9 +1385,9 @@ for plain usage, `--level` and a named subscription alike:
 `[]` only when none of these applies: a plain view with nothing at its reserve and every reading made.
 
 Own fields: `level`; `subscriptions` (the same object as `dispatch`'s; for a named subscription, its row alone, with no `share` or `share_due`);
-named only: `subscription`; named `cursor` or `kiro` with a fresh reading: `reading`, the harness's own numbers for a
-person to check against its screen (Cursor `{ plan, included_used_pct, auto_used_pct, api_used_pct, headroom }`; Kiro
-`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
+named only: `subscription`; named `kiro` with a fresh reading: `reading`, the harness's own numbers for a
+person to check against its CLI output (`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
+Cursor reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.
 
 ## board
 
@@ -1409,10 +1403,11 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   `hardest_work`.
 - `subscriptions`: exactly `usage`'s ranking, from each subscription's last good reading kept by any live read
   (`dispatch`, `usage`, `doctor`, `setup`), aged to now: `age_sec` says how old, and a window that has reset since
-  counts as reset. A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
+  counts as reset. A reading a day old or more is too old to use: its room is unknown, with its age and a note
+  saying so, and no failed read (no read has replaced it; board cannot say why). A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
   subscription with no kept reading has a `usage` entry in `unavailable` with code `not_read_yet`. When a
-  subscription is due (Claude, Codex, Antigravity: its kept reading missing or over 10 minutes old, with no try in that
-  time; Cursor and Kiro: no try in 4 hours, or the last an older routr's that got no reading), board claims it and starts one detached `routr usage --background` for all it claimed (at most one per
+  subscription is due (Claude, Codex, Cursor and Antigravity: its kept reading missing or over 10 minutes old, with no
+  try in that time; Kiro: no try in 4 hours, or the last an older routr's that got no reading), board claims it and starts one detached `routr usage --background` for all it claimed (at most one per
   subscription per period, however many callers) and does not wait. A note says a fresh reading is being taken only
   when this call started it. Null, with an `internal_error` usage entry, when routr could not rank.
 - `decisions`: at most 50 entries in scope, newest first by the later of launch time or latest judgement time.
@@ -1446,7 +1441,7 @@ the board's count awaiting judgement.
 - In a terminal: the alternate screen, board read again every 5 seconds and drawn to the terminal's size: Room and
   Decisions one above the other, side by side from 120 columns. Keys: up/down (or j/k) pick a decision, Enter opens
   its detail (board's fields for it), Esc closes it, `a` switches between the project and every project, `u` starts
-  one detached `routr usage` (with the `--config` given) and draws again when it ends, `q`, Esc or Ctrl+C quits with
+  one detached `routr usage` (with the `--config` given) to refresh live readers such as Cursor and draws again when it ends, `q`, Esc or Ctrl+C quits with
   exit 0. Raw mode and the screen are restored on quit, SIGINT, SIGTERM and SIGHUP (exit 0), and when the screen
   cannot be drawn (a line on stderr, exit 1). Lines are cut to the terminal's columns, wide characters counted as two.
   Unicode and colour by the rules setup's prompts use; text from the user's records is drawn without control characters.
@@ -1692,7 +1687,7 @@ Shared fields that are new to a command are listed as added.
 | `headline`, `unavailable` | added | shared fields; `unavailable` names a pane or worktree cleanup could not read |
 | `error` | added (`failed`) | today the reason is only a step's `detail` |
 
-### usage: no name, `--level`, and named `claude`, `codex`, `agy`
+### usage: no name, `--level`, and named `claude`, `codex`, `agy`, `cursor`
 
 | previous field | destination | reason |
 |---|---|---|
@@ -1711,14 +1706,13 @@ Shared fields that are new to a command are listed as added.
 | `headline`, `unavailable`, `warnings`, `next` | added | shared fields; usage failures were only in row notes |
 | `subscription` (named) | added | names the subscription asked for |
 
-### usage: named `cursor` and `kiro`
+### usage: named `kiro`
 
 | previous field | destination | reason |
 |---|---|---|
 | `ok` | kept | follows the fresh reading |
 | `subscription` | kept | |
 | `plan`, `headroom` | moved to `reading` | the harness's own numbers, kept apart from routr's ranked row |
-| Cursor: `included_used_pct`, `auto_used_pct`, `api_used_pct` | moved to `reading` | as above |
 | Kiro: `credits_used`, `credits_limit`, `used_pct`, `resets_at`, `unrecognized_lines` | moved to `reading` | as above |
 | `code`, `why` (failed reading) | moved to an `unavailable` entry (`part: "usage"`, `subscription`, `source`, `code`, `why`, `reading`) | what routr could not read, in the shared shape |
 | `read_yourself` | moved to a `next` `do` step (template `--headroom <name>=<share left>`) | an instruction; today it is dropped before output |
@@ -1815,8 +1809,7 @@ Tests:
 - Usage `level` always present: `test/routing-quality.test.mjs:70`, `test/routing-quality.test.mjs:73`,
   `test/routing-quality.test.mjs:127`.
 - Usage's ranking failure as `error` text: `test/routing-quality.test.mjs:95`, `test/usage.test.mjs:586`.
-- Named `cursor`/`kiro` output shape: `test/usage.test.mjs:445` (`excluded: true`, `why`), `test/usage.test.mjs:584`
-  (a check result returned as is).
+- Named usage output shape and recovery: the CLI output-contract tests for Cursor and the named fresh-read tests for Kiro.
 - A launch dry run without matching advice succeeding with a warning (now `ok: false` with `error`):
   `test/handoff.test.mjs:46`, `test/handoff.test.mjs:47`, `test/handoff.test.mjs:177`.
 - `--trust` accepted (now an unknown option): `test/launch.test.mjs:195`, `test/launch.test.mjs:196`.
@@ -1846,11 +1839,8 @@ Source lines (not prose; for the implementing change):
   `src/lib/launch.mjs:426`, `src/lib/launch.mjs:456` (a failed start's whole answer in a step's detail),
   `src/lib/launch.mjs:460`, `src/lib/launch.mjs:480` (the failure's message in a step's detail).
 
-Internal reader results are not command output. The Cursor and Kiro readers may keep `read_yourself`, their numbers
-and `subscription` in their own results, and their tests (`test/usage.test.mjs:379`, `:399`, `:408`, `:432`, `:463`,
-`:468`, `:469`, `:477`, `:485`, `:514`, `:527`) do not change: the command layer builds `reading`, the `unavailable`
-entry and the by-hand step. Only the tests of `routr usage cursor|kiro`'s own output (`test/usage.test.mjs:445`,
-`test/usage.test.mjs:584`) change.
+The Kiro reader's internal result supplies numbers to the named usage view. The command builds `reading`,
+`unavailable`, and the by-hand step. Cursor's CLI output is projected into a ranked usage window and fixed failure codes.
 
 ## Implementation checks
 
@@ -1863,7 +1853,7 @@ The change that implements this page does all of this in one pull request:
     `would_run`.
   - A whole-output marker test for herdr and git text: a fake herdr that puts a marker in its error message, its
     error code and its JSON answer, and in a pane's process names, and a fake git that puts it in stderr and stdout,
-    driven through every failure path of `launch` and `cleanup` (and named `usage cursor` as Windows runs it, driving herdr). The
+    driven through every failure path of `launch` and `cleanup`. The
     marker appears nowhere in the printed JSON except `screen` before a task was sent, and never after.
   - Structured herdr values: a fake herdr that answers with the marker as an agent state, a rule id, a rules version,
     an agent kind and a working folder, and with values just outside each shape (an uppercase rule, a relative

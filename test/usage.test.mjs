@@ -1,11 +1,11 @@
-// usage readers: Claude's statusline, Codex, Cursor's screen, Kiro's /usage, billing from the sign-in answer, and `routr usage`
+// usage readers: Claude's statusline, Codex, Cursor's plan usage, Kiro's /usage, billing from the sign-in answer, and `routr usage`
 import { expect, test } from "bun:test";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { usageFailure } from "../src/lib/usage-failure.mjs";
 import { rankSubscriptions } from "../src/lib/pick.mjs";
 import { tmpdir } from "node:os";
-import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, summarize } from "../src/lib/usage.mjs";
+import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readCursor, summarize } from "../src/lib/usage.mjs";
 import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/lib/kiro-usage.mjs";
 import { HARNESSES } from "../src/lib/harnesses.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
@@ -13,9 +13,7 @@ import { signInHint } from "../src/lib/signin.mjs";
 import { olderThan, takeLock } from "../src/lib/state-files.mjs";
 import { usageCommand } from "./contract.mjs";
 import { snapshotFrom } from "../src/lib/statusline.mjs";
-import { CURSOR_BY_HAND, parseCursorUsage, cursorUsage } from "../src/lib/cursor-usage.mjs";
-import { ownTerminal } from "../src/lib/scratch-terminal.mjs";
-import { cfg, cliEnv, fakeExecutable, herdrError, herdrOK, live, metered, none, NOW, scratch, SCRIPT, shellInfo, win } from "./helpers.mjs";
+import { cfg, cliEnv, live, metered, none, NOW, scratch, SCRIPT, win } from "./helpers.mjs";
 // Recorded 2026-09-22 from `codex app-server` (`account/rateLimits/read`, CLI 0.155.1), identifiers removed: a ChatGPT
 // Enterprise seat on flexible pricing, and a Pro login. Member-limit replies were recorded on 2026-11-03 (0.166.0).
 // The usage-readings module over fake `readers` (by harness), every harness signed in unless `signIn` says otherwise.
@@ -291,225 +289,70 @@ test("metered capacity stays unknown while use defaults to normal", () => {
   expect(rankSubscriptions("strong", [live("claude", 0.6), { ...metered("codex"), windows: [win(40, 100, null)], headroom: 0.6, class: "metered" }], cfg()).ranked[0]).toMatchObject({ subscription: "codex", class: "metered", usable: 0.4 }); // a cap is a number: ranked by it; unknown length holds the full reserve
 });
 
-const CURSOR_USAGE_PANEL = ` Usage • Pro
- Monthly plan and on-demand usage
- Category        Current             Usage
- Included        3% used             ████░░░░
-   Auto          3% used             ████░░░░
-   API           1% used             █░░░░░░░
- On-Demand       Disabled            ————————
- View in dashboard: cursor.com/dashboard?tab=usage
- Esc to close
-  Cursor Grok 4.6 High · 8.7%`;
+const CURSOR_JSON = {
+  status: "ok", plan: "fixture-plan", period: "weekly", usedPercent: 5.980498374864572,
+  resetsAt: "2026-12-12T15:18:04Z", payAsYouGo: { mode: "unlimited", usedCents: 0 }, partialFailure: null,
+};
+const cursorNow = Date.UTC(2026, 11, 9) / 1000;
+const cursorReply = (out) => ({ code: 0, out, err: "fixture-stderr" });
 
-test("parseCursorUsage reads Included, Auto, API, and the plan, and ignores the footer meter", () => {
-  expect(parseCursorUsage(CURSOR_USAGE_PANEL)).toEqual({
-    plan: "Pro", included_used_pct: 3, auto_used_pct: 3, api_used_pct: 1,
-  });
-  expect(parseCursorUsage(" Usage • Pro                                                                     Resets Oct 9\n Included        4% used").plan).toBe("Pro");
+test("Cursor reads plan usage once as JSON and projects just the weekly window", async () => {
+  const calls = [];
+  const row = await readCursor({ nowSec: cursorNow, exec: async (...args) => { calls.push(args); return cursorReply(JSON.stringify(CURSOR_JSON)); } });
+  expect(calls).toEqual([["cursor-agent", ["usage", "--json"], { timeoutMs: 15000, separate: true }]]);
+  expect(row).toEqual({ pool: "cursor", source: "cursor-agent usage", class: "included", takenAt: cursorNow, ageSec: 0,
+    headroom: 1 - CURSOR_JSON.usedPercent / 100, note: undefined,
+    windows: [{ name: "weekly", usedPct: CURSOR_JSON.usedPercent, windowMin: 10080, resetsAt: Date.parse(CURSOR_JSON.resetsAt) / 1000 }] });
 });
 
-test("parseCursorUsage accepts a panel that only has the Included line", () => {
-  expect(parseCursorUsage("Included        3% used             ████░░░░")).toEqual({
-    plan: null, included_used_pct: 3, auto_used_pct: null, api_used_pct: null,
-  });
-});
-
-test("parseCursorUsage returns null for the footer context meter alone", () => {
-  expect(parseCursorUsage("  Cursor Grok 4.6 High · 8.7%")).toBeNull();
-});
-
-test("parseCursorUsage returns null for empty text", () => {
-  expect(parseCursorUsage("")).toBeNull();
-  expect(parseCursorUsage("   \n  ")).toBeNull();
-});
-
-const CURSOR_UI = "  Cursor Agent\n  Grok 4.6 High\n  /tmp";
-
-// A fake herdr for the Cursor read: a private session that starts on the third look, a shell at its prompt (routr
-// answers no shell question; the session starts in the temp folder), then Cursor and its /usage panel. Every pane command must go to the private session, never a split.
-// Stale sessions: one left by a routr that is gone (pid 99) is removed; one whose routr is alive (pid 7) is not.
-const CU_TMP = scratch("cu");
-
-
-function fakeCursorUsage({ delayPanel = false, neverDraws = false, cursorRuns = true, failCreate = false, spawnFails = false, sessions = null, shellAsks = null, reply = () => undefined } = {}) {
-  let stage = "shell", ticks = 0, extraEnter = false, up = 0;
-  const calls = [], started = [], privateDirs = [];
-  const tmp = CU_TMP, cursorConfig = join(tmp, "real-cli-config.json");
-  writeFileSync(cursorConfig, '{"model":"mine"}');
-  // The private herdr session is Windows' way: every platform tests it here.
-  const deps = {
-    platform: "win32", tmp, cursorConfig, now: () => ticks, sleep: async (ms) => { ticks += ms; },
-    terminal: { pid: 4242, alive: (pid) => pid === 7 || pid === 8, age: (dir) => (dir === "/old" ? 11 * 60 * 1000 : 1000),
-      start: (name, failed) => { started.push(name); if (spawnFails) failed(Object.assign(new Error("spawn herdr EACCES"), { code: "EACCES" })); } },
-    run: async (all) => {
-      calls.push(all);
-      if (all[0] === "session" && all[1] === "list") return { ok: true, data: { sessions: sessions ?? [{ name: "default" }, { name: "routr-scratch-99-abc123" }, { name: "routr-scratch-7-def456", session_dir: "/new" }] } };
-      if (all[0] === "session") return herdrOK({});
-      expect(all.slice(0, 2)).toEqual(["--session", started[0]]);
-      const a = all.slice(2);
-      const override = reply(a);
-      if (override !== undefined) return override;
-      if (a[0] === "workspace" && a[1] === "list") return ++up < 3 ? herdrError("server_not_running") : herdrOK({ workspaces: [] });
-      if (a[0] === "workspace" && a[1] === "create") {
-        expect(a).toEqual(["workspace", "create", "--cwd", tmp, "--no-focus"]);
-        return failCreate ? herdrError("boom") : herdrOK({ root_pane: { pane_id: "w1:p1" } });
-      }
-      if (a[1] === "read") {
-        if (stage === "shell") return herdrOK({ text: shellAsks ?? "chris % " });
-        if (neverDraws) return herdrOK({ text: "chris % " });
-        if (stage === "usage") return herdrOK({ text: delayPanel && !extraEnter ? CURSOR_UI : CURSOR_USAGE_PANEL });
-        return herdrOK({ text: CURSOR_UI });
-      }
-      if (a[1] === "process-info") return stage === "starting" && cursorRuns ? shellInfo([{ pid: 1 }, { pid: 2 }]) : shellInfo();
-      if (a[1] === "send-keys") {
-        if (stage === "shell") throw new Error("routr typed into the shell: it answers no shell question");
-        if (a[3] === "enter" && stage === "starting") stage = "usage";
-        else if (a[3] === "enter") extraEnter = true;
-        return herdrOK({});
-      }
-      if (a[1] === "send-text") { expect(a.slice(3)).toEqual(["/usage"]); return herdrOK({}); }
-      if (a[1] === "run") {
-        // Cursor runs on a private copy of its config, never the user's own (it writes to it as it runs).
-        const dir = a[3].match(/CURSOR_CONFIG_DIR=([^'"\s]+)/)?.[1]; // quoted on Windows (a drive letter and backslashes)
-        expect(a[2]).toBe("w1:p1");
-        expect(a[3]).toContain("cursor-agent");
-        expect(a[3]).toContain("--trust");
-        expect(readFileSync(join(dir, "cli-config.json"), "utf8")).toBe('{"model":"mine"}');
-        privateDirs.push(dir); stage = "starting"; return herdrOK({});
-      }
-      throw new Error(`Unexpected command ${all.join(" ")}`);
-    },
-  };
-  const sessionCalls = () => calls.filter((a) => a[0] === "session").map((a) => a.slice(1, 3).join(" "));
-  return { calls, started, deps, sessionCalls, privateDirs, tmp };
-}
-
-test("cursorUsage reads /usage in a private herdr session, removes it, and removes one a dead routr left", async () => {
-  const f = fakeCursorUsage();
-  const r = await cursorUsage(f.deps);
-  expect(r).toEqual({ ok: true, subscription: "cursor", plan: "Pro", included_used_pct: 3, auto_used_pct: 3, api_used_pct: 1, headroom: 0.97 });
-  expect(f.started).toHaveLength(1);
-  expect(f.started[0]).toMatch(/^routr-scratch-4242-[0-9a-f]{6}$/);
-  expect(f.calls.filter((a) => a[3] === "send-keys" && a[5] === "enter")).toHaveLength(1);
-  expect(f.calls.some((a) => a.includes("split"))).toBe(false); // never the user's own session
-  expect(f.sessionCalls()).toEqual(["list --json", "stop routr-scratch-99-abc123", "delete routr-scratch-99-abc123", `stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-  expect(f.privateDirs).toHaveLength(1);
-  expect(existsSync(f.privateDirs[0])).toBe(false); // the private config is removed with the read
-});
-
-test("cursorUsage sends a second enter if the panel is slow, and still removes the session", async () => {
-  const f = fakeCursorUsage({ delayPanel: true });
-  expect((await cursorUsage(f.deps)).ok).toBe(true);
-  expect(f.calls.filter((a) => a[3] === "send-keys" && a[5] === "enter").length).toBeGreaterThanOrEqual(2);
-  expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-});
-
-test("Cursor usage waits through unreadable shell processes before starting Cursor", async () => {
-  let polls = 0;
-  const f = fakeCursorUsage({ reply: (a) => {
-    if (a[1] === "process-info" && ++polls <= 3) return herdrOK({ process_info: {} });
-    if (a[1] === "run") expect(polls).toBe(5);
-  } });
-  expect(await cursorUsage(f.deps)).toMatchObject({ ok: true, included_used_pct: 3 });
-  expect(f.calls.some((a) => a[3] === "run")).toBe(true);
-});
-
-test("Cursor usage waits until its deadline when shell processes stay unreadable and types nothing", async () => {
-  const f = fakeCursorUsage({ reply: (a) => a[1] === "process-info" ? herdrOK({ process_info: {} }) : undefined });
-  expect(await cursorUsage({ ...f.deps, timeout: 2000 })).toMatchObject({ ok: false, ...usageFailure("read_failed"), read_yourself: CURSOR_BY_HAND });
-  expect(f.deps.now()).toBe(2000);
-  expect(f.calls.some((a) => ["run", "send-text", "send-keys"].includes(a[3]))).toBe(false);
-  expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-});
-
-test("Cursor shell readiness still stops immediately when herdr is unreachable, refuses, or loses the pane", async () => {
-  for (const code of ["server_not_running", "boom", "pane_not_found"]) {
-    const f = fakeCursorUsage({ reply: (a) => a[1] === "process-info" ? herdrError(code) : undefined });
-    expect(await cursorUsage(f.deps)).toMatchObject({ ok: false, ...usageFailure("read_failed") });
-    expect(f.deps.now()).toBe(400); // only the private server's startup wait
-    expect(f.calls.some((a) => ["run", "send-text", "send-keys"].includes(a[3]))).toBe(false);
-    expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
+test("Cursor buckets alternate periods as unknown and leaves unreadable reset times null", async () => {
+  // A reset time not after the reading is none too: the reading is not taken for a window that already reset.
+  for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"], new Date((cursorNow - 60) * 1000).toISOString(), new Date(cursorNow * 1000).toISOString()]) {
+    const row = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, period: "constructor", usedPercent: 0, resetsAt })) });
+    expect(row.windows).toEqual([{ name: "unknown", usedPct: 0, windowMin: 0, resetsAt: null }]);
+    expect(row.headroom).toBe(1);
   }
 });
 
-test("Cursor usage keeps waiting for its UI when shellAlone cannot read processes", async () => {
-  let started = false, unreadable = 0;
-  const f = fakeCursorUsage({ reply: (a) => {
-    if (a[1] === "run") started = true;
-    if (started && a[1] === "read" && f.deps.now() < 5000) return herdrOK({ text: "chris % " });
-    if (started && a[1] === "process-info" && ++unreadable <= 3) return herdrOK({ process_info: {} });
-  } });
-  expect(await cursorUsage(f.deps)).toMatchObject({ ok: true, included_used_pct: 3 });
-  expect(unreadable).toBeGreaterThanOrEqual(3);
-  expect(f.deps.now()).toBeGreaterThanOrEqual(5000);
+test("a Cursor reading over 100% is 100%, with no room, and one whose reset has passed keeps its number", async () => {
+  const over = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 130 })) });
+  expect([over.windows[0].usedPct, over.headroom]).toEqual([100, 0]);
+  const lagging = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 95, resetsAt: new Date((cursorNow - 60) * 1000).toISOString() })) });
+  expect([lagging.windows[0].usedPct, lagging.windows[0].resetsAt, Math.round(lagging.headroom * 100)]).toEqual([95, null, 5]);
 });
 
-test("cursorUsage removes the session when Cursor never draws or the session fails half way", async () => {
-  for (const opts of [{ neverDraws: true }, { failCreate: true }, { spawnFails: true }]) {
-    const f = fakeCursorUsage(opts);
-    const r = await cursorUsage({ ...f.deps, timeout: 1000 });
-    expect(r).toMatchObject({ ok: false, read_yourself: CURSOR_BY_HAND });
-    expect(r).toMatchObject(usageFailure("read_failed"));
-    expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
+test("Cursor classifies empty replies, signed-out replies, timeouts and invalid answers", async () => {
+  const valid = JSON.stringify(CURSOR_JSON);
+  for (const [reply, code] of [
+    [cursorReply(""), "no_response"],
+    [cursorReply("  \n"), "no_response"],
+    [{ code: 1, out: "", err: "Error: Not signed in." }, "read_failed"],
+    [{ code: 1, out: valid }, "read_failed"],
+    [null, "read_failed"], // the process wrapper returns null when its timeout fires
+    [cursorReply("fixture-non-json"), "invalid_response"],
+    [cursorReply("Usage limits are managed by your team."), "invalid_response"],
+    [cursorReply(JSON.stringify({ ...CURSOR_JSON, status: "pending" })), "invalid_response"],
+    // An answer that says part of it failed is not a reading: which part is not known.
+    ...["plan", { code: "x" }, 1, false].map((partialFailure) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, partialFailure })), "invalid_response"]),
+    ...[undefined, null, "8", false, {}, -1].map((usedPercent) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent })), "invalid_response"]),
+    [cursorReply(valid.replace(String(CURSOR_JSON.usedPercent), "1e999")), "invalid_response"],
+  ]) {
+    const row = await readCursor({ exec: async () => reply });
+    expect(row).toEqual({ pool: "cursor", source: "cursor-agent usage", ageSec: null, windows: [], headroom: null,
+      class: "unknown", note: usageFailure(code).why, failure: usageFailure(code), takenAt: null });
   }
-});
-
-test("a question the private session's shell asks is not answered: the read stops, Cursor never starts, the session goes", async () => {
-  const f = fakeCursorUsage({ shellAsks: "found '.env' file. Source it? ([y]es/[N]o/[a]lways/n[e]ver)" });
-  const r = await cursorUsage({ ...f.deps, timeout: 5000 });
-  expect(r).toMatchObject({ ok: false, read_yourself: CURSOR_BY_HAND });
-  expect(f.calls.some((a) => ["send-keys", "run"].includes(a[3]))).toBe(false); // no key, no cursor-agent
-  expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-});
-
-test("a cmd shell is never typed a temporary folder that holds % or !: the read says why and what to do, and the session goes", async () => {
-  for (const name of ["cu-100%", "cu-bang!"]) {
-    const f = fakeCursorUsage();
-    const tmp = scratch(name);
-    const run = (all) => all[3] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, name: "cmd.exe", cwd: tmp }] } })
-      : all[3] === "create" ? herdrOK({ root_pane: { pane_id: "w1:p1" } }) : f.deps.run(all);
-    const r = await cursorUsage({ ...f.deps, tmp, run });
-    expect(r).toEqual({ ok: false, ...usageFailure("cmd_path"), read_yourself: CURSOR_BY_HAND });
-    expect(r.why).toBe("The usage read's shell is cmd, which expands % and ! even inside quotes, and the temporary folder's path holds one. Set TEMP to a folder whose path has neither, or make PowerShell the shell herdr opens.");
-    expect(f.calls.some((a) => ["run", "send-text", "send-keys"].includes(a[3]))).toBe(false);
-    expect(readdirSync(tmp)).toEqual([]); // the private folder goes with the read
-    expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-  }
-});
-
-test("cursor-agent missing is said in seconds, not at the 90 s timeout", async () => {
-  const f = fakeCursorUsage({ neverDraws: true, cursorRuns: false });
-  const r = await cursorUsage(f.deps); // the default 90 s budget
-  expect(r).toMatchObject(usageFailure("no_response"));
-  expect(f.deps.now()).toBeLessThan(10000);
-  expect(f.sessionCalls().slice(-2)).toEqual([`stop ${f.started[0]}`, `delete ${f.started[0]}`]);
-});
-
-test("a stale private session is removed even when its pid now belongs to something else", async () => {
-  const f = fakeCursorUsage({ sessions: [{ name: "routr-scratch-8-aaa111", session_dir: "/old" }, { name: "routr-scratch-7-bbb222", session_dir: "/new" }] });
-  expect((await cursorUsage(f.deps)).ok).toBe(true);
-  expect(f.sessionCalls().slice(1, 3)).toEqual(["stop routr-scratch-8-aaa111", "delete routr-scratch-8-aaa111"]);
-  expect(f.sessionCalls().some((c) => c.includes("bbb222"))).toBe(false);
-});
-
-test("cursorUsage without herdr fails open, says how to read it by hand, and starts nothing", async () => {
-  const started = [];
-  const r = await cursorUsage({ run: async () => { throw Object.assign(new Error("spawn herdr ENOENT"), { code: "ENOENT" }); }, terminal: { start: (n) => started.push(n) } });
-  expect(r).toMatchObject({ ok: false, read_yourself: CURSOR_BY_HAND });
-  expect(r).toMatchObject(usageFailure("read_failed"));
-  expect(started).toEqual([]);
 });
 
 test("usage cursor with no Cursor to ask says so, starts nothing, prints JSON and exits 0", () => {
   const home = scratch("home"); // it keeps what it read: never in the real cache
+  mkdirSync(join(home, ".config/routr"), { recursive: true });
+  writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { cursor: {} }, auto_update: false }));
   const cleanEnv = cliEnv(home, { PATH: "" }); // no cursor-agent and no herdr
   delete cleanEnv.HERDR_ENV;
   const res = Bun.spawnSync([process.execPath, SCRIPT, "usage", "cursor"], { env: cleanEnv });
   expect(res.exitCode).toBe(0);
   const out = JSON.parse(res.stdout.toString());
-  expect(out).toMatchObject({ ok: false, subscriptions: { excluded: [{ subscription: "cursor", why: expect.stringContaining("`cursor-agent` did not answer its sign-in check (not installed, or it hung)") }] } });
-  expect(JSON.parse(readFileSync(join(home, ".cache/routr/usage/cursor.json"), "utf8"))).toMatchObject({ reading: null, attempt: { outcome: "excluded" } });
+  expect(out).toMatchObject({ ok: true, subscriptions: { excluded: [{ subscription: "cursor", why: expect.stringContaining("`cursor-agent` did not answer its sign-in check (not installed, or it hung)") }] } });
   expect(JSON.parse(readFileSync(join(home, ".cache/routr/signed-in.json"), "utf8")).cursor.state).toBe("no answer");
 });
 
@@ -568,7 +411,7 @@ test("the background refresh job takes its claim from the command line, and noth
   expect(seen).toEqual(["fixture-token"]);
 });
 
-test("routr usage ranks what it sees without a brief, and a name narrows it or opens the harness's screen", async () => {
+test("routr usage ranks what it sees without a brief, and a name narrows the view", async () => {
   const c = cfg();
   const read = async (names, given) => names.map((n) => (n === "cursor" && given.cursor != null ? { pool: n, source: "given by caller", given: true, ageSec: 0, windows: [], headroom: given.cursor } : n === "claude" ? live("claude", 0.6) : none(n)));
   const all = await usageCommand([], c, {}, { read });
@@ -582,7 +425,10 @@ test("routr usage ranks what it sees without a brief, and a name narrows it or o
   expect((await usageCommand(["--json"], c, {}, { read })).ok).toBe(true); // doctor's flag: the output is JSON already
   expect((await usageCommand(["claude", "--json"], c, {}, { read })).subscriptions.ranked.map((x) => x.subscription)).toEqual(["claude"]);
   expect((await usageCommand(["--bogus"], c, {}, { read })).error).toContain("unknown: --bogus");
-  expect(await usageCommand(["cursor"], c, {}, { read, sources: { cursor: { check: async () => ({ ok: true, opened: true }) } } })).toMatchObject({ ok: true, reading: {}, subscription: "cursor" });
+  const cursor = await usageCommand(["cursor"], c, {}, { read });
+  expect(cursor).toMatchObject({ ok: true, subscription: "cursor", subscriptions: { ranked: [{ subscription: "cursor" }] } });
+  expect(cursor).not.toHaveProperty("reading");
+  expect((await usageCommand(["cursor"], cfg({ subscriptions: {} }), {}, { read })).error).toContain("not a configured subscription");
   const broken = await usageCommand([], c, {}, { read: async () => { throw new Error("gone"); } });
   expect(broken).toMatchObject({ ok: false, unavailable: [{ code: "internal_error" }] });
 });
@@ -884,15 +730,15 @@ test("routr usage leaves a turned-off subscription out, says how to turn it on, 
 test("a reader whose last reading is over a day old and whose last try failed is a warning; a fresh, never-read or signed-out one is not", async () => {
   const { staleReaders, READER_STOPPED_SEC } = await import("../src/lib/usage-failure.mjs");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: ageH == null ? null : NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
-  const warned = staleReaders([row("cursor", 89), row("kiro", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
-  expect(warned).toEqual([{ pool: "cursor", warning: "cursor's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of cursor or herdr may have changed what routr reads" }]);
+  const warned = staleReaders([row("kiro", 89), row("cursor", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
+  expect(warned).toEqual([{ pool: "kiro", warning: "kiro's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of kiro may have changed what routr reads" }]);
   expect(READER_STOPPED_SEC).toBe(86400);
   // In a command's output; how to read it by hand stays in `next`.
-  const config = cfg({ subscriptions: { cursor: {}, kiro: {} } });
-  const r = await usageCommand([], config, {}, { read: async () => [row("cursor", 89), row("kiro", 2)] });
+  const config = cfg({ subscriptions: { kiro: {}, cursor: {} } });
+  const r = await usageCommand([], config, {}, { read: async () => [row("kiro", 89), row("cursor", 2)] });
   expect(r.warnings).toEqual([warned[0].warning]);
   // A fresh read that just worked clears its own warning.
-  const ok = await usageCommand(["cursor"], config, {}, { read: async () => [row("cursor", 89)], sources: { cursor: { source: "cursor /usage", check: async () => ({ ok: true, included_used_pct: 2 }) } } });
+  const ok = await usageCommand(["kiro"], config, {}, { read: async () => [row("kiro", 89)], sources: { kiro: { source: "kiro /usage", check: async () => ({ ok: true, used_pct: 2 }) } } });
   expect(ok.warnings).toEqual([]);
 });
 
@@ -900,12 +746,12 @@ test("the stale warning leaves metered seats out, keeps itself after a failed re
   const { staleReaders } = await import("../src/lib/usage-failure.mjs");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
   expect(staleReaders([row("codex", 30, { class: "metered" }), row("claude", 30)], { subscriptions: { claude: { billing: "metered" } } })).toEqual([]);
-  const config = cfg({ subscriptions: { cursor: {} } });
-  const failedAgain = await usageCommand(["cursor"], config, {}, { read: async () => [row("cursor", 89)], sources: { cursor: { source: "cursor /usage", check: async () => ({ ok: false, ...usageFailure("read_failed") }) } } });
-  expect(failedAgain.warnings.map((w) => w.startsWith("cursor's usage has not been read for 89 h, and its last try failed (read_failed)"))).toEqual([true]);
-  const plain = await usageCommand([], config, {}, { read: async () => [row("cursor", 89)] });
+  const config = cfg({ subscriptions: { kiro: {} } });
+  const failedAgain = await usageCommand(["kiro"], config, {}, { read: async () => [row("kiro", 89)], sources: { kiro: { source: "kiro /usage", check: async () => ({ ok: false, ...usageFailure("read_failed") }) } } });
+  expect(failedAgain.warnings.map((w) => w.startsWith("kiro's usage has not been read for 89 h, and its last try failed (read_failed)"))).toEqual([true]);
+  const plain = await usageCommand([], config, {}, { read: async () => [row("kiro", 89)] });
   expect(plain.warnings.join(" ")).not.toMatch(/\brun\b|try again/i);
-  expect(plain.next.filter((n) => n.argv?.join(" ") === "routr usage cursor")).toHaveLength(1);
+  expect(plain.next.filter((n) => n.argv?.join(" ") === "routr usage kiro")).toHaveLength(1);
 });
 
 test("smoke:usage reads each subscription live, asks sign-in fresh, takes a metered seat as working, and fails on a reader's cleanup note", async () => {
@@ -943,7 +789,7 @@ test("every harness `routr usage <name>` reads now declares, in its registry ent
     expect(h.usage.fields).toContain("headroom");
     expect(typeof h.usage.used({})).toBe("string");
     if (h.usage.left) { expect(h.usage.left.warning()).toBeString(); expect(h.usage.left.next).toBeString(); }
-    expect(name).toBeOneOf(["cursor", "kiro"]); // a third one also needs its reading named in docs/contracts.md
+    expect(name).toBe("kiro"); // a third one also needs its reading named in docs/contracts.md
   }
 });
 
@@ -1023,77 +869,3 @@ test("a synthetic Codex spend-control stop overrides cap room while retaining it
   expect(row.windows).toEqual([{ name: "monthly_cap", usedPct: 100, windowMin: null, resetsAt }]);
   expect(codexSnapshot(limited(resetsAt, 71, { spendControlReached: true }), "session log", t, resetsAt + 1).headroom).toBe(1);
 });
-
-// macOS and Linux: routr's own terminal, a real one, around a fake Cursor that behaves as measured (p51): it draws, takes
-// /usage and Enter, shows its panel in control codes, and leaves its config folder's path where a test can see it.
-const FAKE_CURSOR_SCREEN = `
-const fs = require("node:fs");
-if (process.env.FAKE_SEEN) fs.writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ config: process.env.CURSOR_CONFIG_DIR, tty: process.stdin.isTTY === true, term: process.env.TERM, lead: process.env.HERDR_ENV ?? null, core: process.env.HC_TERMINAL_ID ?? null, cols: process.stdout.columns }));
-if (process.env.FAKE_DIES) process.exit(1);
-process.stdout.write("\\x1b[2J\\x1b[H\\x1b[1mCursor Agent\\x1b[0m\\r\\n");
-let got = "";
-process.stdin.on("data", (d) => { got += d; if (got.includes("/usage")) process.stdout.write("\\x1b[2J\\x1b[H Usage \\u2022 Pro\\r\\n Included   14% used\\r\\n Auto   10% used\\r\\n API   83% used\\r\\n"); });
-setInterval(() => {}, 1000);
-`;
-test.skipIf(process.platform === "win32")("on macOS and Linux Cursor's usage is read in routr's own terminal: a private config, no herdr, nothing left", async () => {
-  const dir = scratch("own-terminal"), seen = join(dir, "seen.json"), config = join(dir, "cli-config.json");
-  writeFileSync(config, '{"model":"mine"}');
-  fakeExecutable(dir, "cursor-agent", FAKE_CURSOR_SCREEN);
-  const lead = { HERDR_ENV: process.env.HERDR_ENV, HC_TERMINAL_ID: process.env.HC_TERMINAL_ID, FAKE_SEEN: process.env.FAKE_SEEN };
-  Object.assign(process.env, { HERDR_ENV: "1", HC_TERMINAL_ID: "t3", FAKE_SEEN: seen });
-  let run = 0;
-  try {
-    const opened = [];
-    const r = await cursorUsage({ tmp: dir, cursorConfig: config, platform: "darwin", run: async () => { run++; throw new Error("no herdr"); },
-      open: (cmd, args, o) => { opened.push({ cmd, args, o }); return ownTerminal(join(dir, cmd), args, o); } });
-    expect(r).toEqual({ ok: true, subscription: "cursor", plan: "Pro", included_used_pct: 14, auto_used_pct: 10, api_used_pct: 83, headroom: 0.86 });
-    expect(run).toBe(0);
-    expect(opened[0].args).toEqual(["--trust"]);
-    const child = JSON.parse(readFileSync(seen, "utf8"));
-    // A real terminal, on the private copy, without the lead's herdr or core.
-    expect(child).toMatchObject({ tty: true, term: "xterm-256color", lead: null, core: null, cols: 119 });
-    expect(child.config).toBe(opened[0].o.extraEnv.CURSOR_CONFIG_DIR);
-    expect(existsSync(child.config)).toBe(false);
-    expect(readFileSync(config, "utf8")).toBe('{"model":"mine"}');
-  } finally { for (const [k, v] of Object.entries(lead)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
-}, 20000);
-
-test.skipIf(process.platform === "win32")("in routr's own terminal, a cursor-agent that is missing, dies at once, or never answers is said, and nothing is left", async () => {
-  const dir = scratch("own-terminal-fails"), config = join(dir, "cli-config.json");
-  writeFileSync(config, "{}");
-  const dirs = () => readdirSync(dir).filter((f) => f.startsWith("routr-cursor-"));
-  const failed = { ok: false, code: "no_response" };
-  expect(await cursorUsage({ tmp: dir, cursorConfig: config, platform: "darwin", open: (_c, a, o) => ownTerminal(join(dir, "nothing-here"), a, o) })).toMatchObject(failed);
-  expect(dirs()).toEqual([]);
-  fakeExecutable(dir, "cursor-agent", FAKE_CURSOR_SCREEN);
-  const was = process.env.FAKE_DIES; process.env.FAKE_DIES = "1";
-  try { expect(await cursorUsage({ tmp: dir, cursorConfig: config, platform: "darwin", open: (c, a, o) => ownTerminal(join(dir, c), a, o) })).toMatchObject(failed); }
-  finally { if (was === undefined) delete process.env.FAKE_DIES; else process.env.FAKE_DIES = was; }
-  expect(dirs()).toEqual([]);
-  expect((await cursorUsage({ tmp: dir, platform: "darwin", cursorConfig: join(dir, "no-config"), open: () => { throw new Error("not reached"); } })).ok).toBe(false);
-  expect(dirs()).toEqual([]);
-}, 30000);
-
-test.skipIf(process.platform === "win32")("a read that times out in routr's own terminal leaves nothing of Cursor's running, even a helper that ignores the signal", async () => {
-  const dir = scratch("own-terminal-helper"), config = join(dir, "cli-config.json"), pidFile = join(dir, "helper.pid");
-  writeFileSync(config, "{}");
-  // Draws, starts a helper that ignores SIGTERM and SIGHUP, and never shows a usage panel.
-  fakeExecutable(dir, "cursor-agent", `
-const { spawn } = require("node:child_process");
-spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); process.on('SIGHUP', () => {}); require('node:fs').writeFileSync(process.env.FAKE_HELPER, String(process.pid)); setInterval(() => {}, 1000);"], { stdio: "ignore" });
-process.stdout.write("Cursor Agent\\r\\n"); setInterval(() => {}, 1000);`);
-  const was = process.env.FAKE_HELPER; process.env.FAKE_HELPER = pidFile;
-  let helper = null;
-  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-  try {
-    const r = await cursorUsage({ tmp: dir, cursorConfig: config, platform: "darwin", timeout: 4000, open: (c, a, o) => ownTerminal(join(dir, c), a, o) });
-    expect(r).toMatchObject({ ok: false, code: "read_failed" });
-    helper = Number(readFileSync(pidFile, "utf8"));
-    expect(alive(helper)).toBe(false);
-    expect(readdirSync(dir).filter((f) => f.startsWith("routr-cursor-"))).toEqual([]);
-  } finally {
-    if (was === undefined) delete process.env.FAKE_HELPER; else process.env.FAKE_HELPER = was;
-    if (helper && alive(helper)) process.kill(helper, "SIGKILL");
-  }
-}, 20000);
-

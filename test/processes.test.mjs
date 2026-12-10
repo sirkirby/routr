@@ -13,7 +13,7 @@ test("spawnSelf invoked by a foreign script starts routr's own entry for every b
     expect(r.exitCode).toBe(0);
     const result = JSON.parse(r.stdout.toString());
     expect(result.standalone).toBe(false); expect(result.calls).toHaveLength(4);
-    const commands = [["--otel-sender", "--config", "fixture-home/config.json"], ["usage", "cursor", "--background"], ["update", "--background"], ["workers", "--hold", "fixture"]];
+    const commands = [["--otel-sender", "--config", "fixture-home/config.json"], ["usage", "--background", "--claim", "fixture-claim"], ["update", "--background"], ["workers", "--hold", "fixture"]];
     for (const [i, call] of result.calls.entries()) {
       expect(call.cmd).toBe(process.execPath);
       expect(call.args).toEqual([resolve(import.meta.dir, "../src/routr.mjs"), ...commands[i]]);

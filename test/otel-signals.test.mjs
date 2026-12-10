@@ -186,9 +186,12 @@ test("event definitions and the warning table match the published schema exactly
 });
 
 test("a still-live numeric reading remains an observation when its refresh fails without becoming kept", async () => {
-  const f = install("http://127.0.0.1:4318"), row = summarize({ pool: "cursor", source: "cursor /usage", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "included", usedPct: 40 }], failure: { code: "no_response" } });
+  const f = install("http://127.0.0.1:4318"), row = summarize({ pool: "cursor", source: "cursor-agent usage", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "weekly", usedPct: 40 }], failure: { code: "no_response" } });
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [row]));
-  expect(readdirSync(join(f.root, "metrics"))).toHaveLength(1);
+  const metrics = join(f.root, "metrics"), files = readdirSync(metrics);
+  expect(files).toHaveLength(1);
+  expect(JSON.parse(readFileSync(join(metrics, files[0])))).toEqual({ subscription: "cursor", window: "weekly", value: 0.6, time: 1700000000000 });
+  expect(attrs(spansIn(f).find((s) => s.name === "routr usage cursor"))["routr.usage.source"]).toBe("cursor-agent usage");
   expect(logsIn(f).map((l) => l.eventName)).toEqual(["routr.usage.failed"]);
 });
 

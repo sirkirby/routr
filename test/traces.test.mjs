@@ -184,9 +184,9 @@ test("parallel usage child durations measure their own reading rather than the s
 });
 
 test("named usage includes its fresh read and admits recorded statusline source names", async () => {
-  const x = exporting(); x.config.subscriptions = { cursor: {} };
-  await usageCommand(["cursor"], x.config, {}, { env: {}, otel: x.otel, sources: { cursor: { source: "cursor /usage", check: async () => { await Bun.sleep(35); return { ok: true }; } } }, read: async () => [{ pool: "cursor", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] });
-  const child = x.spans().find((s) => s.name === "routr usage cursor");
+  const x = exporting(); x.config.subscriptions = { kiro: {} };
+  await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { await Bun.sleep(35); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] });
+  const child = x.spans().find((s) => s.name === "routr usage kiro");
   expect(Number(BigInt(child.endTimeUnixNano) - BigInt(child.startTimeUnixNano))).toBeGreaterThanOrEqual(30000000);
   expect(attrs(child)["routr.usage.source"]).toBe("statusline");
 });
@@ -839,8 +839,8 @@ test("span durations and their log times follow a monotonic clock when the wall 
       await commandTrace("record", { config: x.config, env: {}, otel: x.otel }, () => { at(); return { ok: true, warnings: [warning("prompt_uncertain", "local only")] }; }); shift = 0;
       await commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => decisionSpan(x.config, async () => { at(); return { provider: "jev", usage: {} }; })); shift = 0;
       await commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => usageSpans(async (observe) => [await observe(async () => { at(); return { pool: "codex", source: "app-server", ageSec: 0, windows: [], headroom: 0.5 }; })])); shift = 0;
-      x.config.subscriptions = { cursor: {} };
-      await usageCommand(["cursor"], x.config, {}, { env: {}, otel: x.otel, sources: { cursor: { source: "cursor /usage", check: async () => { at(); return { ok: true }; } } }, read: async () => [{ pool: "cursor", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] }); shift = 0;
+      x.config.subscriptions = { kiro: {} };
+      await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { at(); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] }); shift = 0;
       const turn = workerTurn(tracedWorker(x), 1, { env: {}, otel: x.otel });
       turn.state("idle", "working"); at(); turn.state("working", "waiting"); turn.end("finished", 1); shift = 0;
       // A message handed to a terminal worker after the clock jumped: its child stays inside the send span.
@@ -848,7 +848,7 @@ test("span durations and their log times follow a monotonic clock when the wall 
       const ended = realNow(), spans = x.spans();
       const send = spans.find((v) => v.name === "routr send"), handed = spans.find((v) => v.parentSpanId === send.spanId);
       expect([jump, BigInt(handed.startTimeUnixNano) >= BigInt(send.startTimeUnixNano) && BigInt(handed.endTimeUnixNano) <= BigInt(send.endTimeUnixNano)]).toEqual([jump, true]);
-      for (const name of ["routr record", "classify jev", "routr usage codex", "routr usage cursor", "invoke_agent fixture"]) {
+      for (const name of ["routr record", "classify jev", "routr usage codex", "routr usage kiro", "invoke_agent fixture"]) {
         const s = spans.find((v) => v.name.startsWith(name.split(" jev")[0]) && (name !== "classify jev" || v.name.startsWith("classify")));
         expect([jump, name, Boolean(s)]).toEqual([jump, name, true]);
         const start = ns(s.startTimeUnixNano), end = ns(s.endTimeUnixNano);

@@ -38,8 +38,8 @@ reads the briefs (TypeSafe's Jev by default, with a key from https://console.typ
 on their Cloudflare account; OpenAI's GPT-6 Luna, with a key from https://platform.openai.com/api-keys; or Clef Flash free on their machine through Ollama), its key if it needs one (they store it
 themselves with `routr key set`, so it never passes through you), and the config with `routr setup --yes --model <subscription>=<id> --reserve <subscription>=<share> --use <subscription>=normal ...`
 (a default model and effort, the hardest work, reserve and normal/fallback account use per subscription, settled with the user; change a setting by its flag, and for one of the few that have none follow
-`~/.agents/skills/routr/references/settings.md`), and, if they want workers in herdr panes, herdr and herdr's agent skill (the Herdr app needs neither, and shows
-workers in tabs; with neither, workers run headless; on Windows, reading Cursor's usage still needs herdr installed). A user who would rather choose on screen can run `routr setup`
+`~/.agents/skills/routr/references/settings.md`), and, if they want workers in herdr panes, herdr and herdr's agent skill (the Herdr app gives workers their own tabs).
+Workers run headless without either Herdr option. A user who would rather choose on screen can run `routr setup`
 in their own terminal instead.
 
 After updating an existing install, recommend `routr setup` to review settings. Read the

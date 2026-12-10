@@ -90,7 +90,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 |---|---|
 | `subagent "<brief>"` | A worker, a lead or any agent is about to spawn a subagent of its own harness: facts, level, worth-a-worker. The brief can also come from `--task-file <path>`. Work handed to another account goes through `dispatch`. |
 | `dispatch "<brief>"` | An orchestrator is about to launch a worker: the same, plus normal/fallback candidates and a capacity ranking. Give it the exact task the worker will get (`routr dispatch --task-file task.md`, saving stdout as `advice.json`); `launch --advice advice.json` requires a match. `--headroom <name>=0.9` (or `90%`) overrides a reading. |
-| `usage [cursor\|kiro]` | Each subscription's usage, candidates and capacity ranking, with no brief. `usage cursor` or `usage kiro` reads that one now. |
+| `usage [<subscription>]` | Each subscription's usage, candidates and capacity ranking, with no brief. A name narrows the view. `usage kiro` also refreshes Kiro now. |
 | `launch` | Start one worker in its own git worktree (`--base` starts it from another branch or commit), with the harness's flags and model syntax: in herdr, a pane nested under the repo, handling shell prompts and reporting startup questions (never answered), then readiness and the prompt; outside herdr, headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`; `--dry-run` shows the plan and returns `ok: false` with `error` when a real launch would refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
 | `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn or needs input, `send` gives it a message, `workers` shows each one's state, `stop` ends one. In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Cursor, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
 | `watch` | A person's view of one headless worker: state, tools and report paths as they change, never its text, until it is cleaned up. |
@@ -194,7 +194,7 @@ each account's room, recent launch decisions, judged outcomes and a seven-day co
 `routr dash` writes a page of this machine's default ledger and opens it in your browser. It charts judged runs
 and shows how many still await judgement.
 
-On Windows, Cursor's usage is still read through the terminal `herdr`, so it needs that installed. Sizing subagents needs none of these.
+Sizing subagents needs neither Herdr tool.
 
 To start an orchestration, open your lead agent (in the Herdr app for tabs, in herdr for panes) and type your plan after the `routr-orchestrate` skill, which
 routr installs beside the routr skill:
@@ -237,10 +237,11 @@ goes stale when models change.
 - `prefer`: your standing preference per kind of work, for example `"review": "strong"`.
 
 Usage is read live for Claude Code (from its own `/usage`, with your hooks and MCP servers off for that read; it
-costs no tokens for the built-in command), Codex, and Antigravity. A user command named `usage`
+costs no tokens for the built-in command), Codex, Cursor (with `cursor-agent usage --json`) and Antigravity. A user command named `usage`
 blocks the Claude print read because running it would spend. routr does not need Claude's statusline; if you run `routr statusline` there
-anyway, a snapshot under 5 minutes old is used instead of starting Claude. Cursor's and Kiro's are read in the background about once per working session, and at once after an update when the last try got no reading, since they take seconds. A seat with no quota reports no windows: measured on a
-ChatGPT Enterprise seat, which routr detects and calls `metered`; on Claude signed in with an API key, which
+anyway, a snapshot under 5 minutes old is used instead of starting Claude. Kiro's usage and session cleanup run
+in the background about once per working session, or at once after an update when the last try got no reading.
+A seat with no quota reports no windows: measured on a ChatGPT Enterprise seat, which routr detects and calls `metered`; on Claude signed in with an API key, which
 routr reads from `claude auth status` and calls `metered` too; and on a usage-based Claude Enterprise seat, whose
 `claude auth status` names the Enterprise plan, called `metered` only when its `/usage` answered with no windows (an
 Enterprise seat with a quota shows windows and is ranked on them). For any other Claude seat without windows the class

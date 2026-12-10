@@ -87,9 +87,9 @@ shape), and real values getting LOST (a value seen in real rows arriving as "oth
 
 ## Usage readers
 
-A reader reads a harness's own screen or answer, which an update of the harness or of herdr can change without a word
-(herdr 0.9.5 stopped answering when it types into a pane, and Cursor's reader failed for days). After changing a
-reader, and after updating a harness or herdr on a machine signed in to them: `bun run smoke:usage`. It takes a live
+A reader reads a harness's own answer, which an update of the harness can change without a word (Cursor's CLI
+changed its usage screen, and the reader of that screen failed until it was replaced). After changing a
+reader, and after updating a harness on a machine signed in to it: `bun run smoke:usage`. It takes a live
 reading from each subscription that is on and signed in, by its own path (no kept snapshot, no fallback), and fails
 when one cannot read. Each extra account is read after the harnesses, as its harness is, with its folder.
 

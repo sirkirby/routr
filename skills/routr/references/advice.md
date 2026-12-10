@@ -52,7 +52,7 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   accounts for when no normal candidate can suitably take it. Choose model/effort fit first, then compare capacity
   among suitable options. `most_room` is only a capacity observation. `ranked` lists usable headroom, marked `live`, `given`
   (you passed it in), `metered` (no window), or `unknown`. `age_sec` is how old the reading is, and `note` says what the harness showed beside
-  the number (Cursor: its Auto and API pools; Kiro: its plan and credits) or why room is unknown. A snapshot too
+  the number (Kiro: its plan and credits) or why room is unknown. A snapshot too
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
   unknown capacity is a valid reading. Under `windows` it shows each usage window as the harness reports it: percent
   used and hours until it resets. The user's reserve shrinks as a window nears its reset, because unused capacity

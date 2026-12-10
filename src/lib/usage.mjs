@@ -4,7 +4,7 @@
 // or `unknown` (nothing readable). Measured 2026-09-22 on a ChatGPT Enterprise seat: no windows at all, only
 // `credits.unlimited: true`, and a plan name of `business`. So the shape is the key, never the plan name.
 import { CLAUDE_SNAPSHOT, home } from "./state-files.mjs";
-import { run } from "./processes.mjs";
+import { probe, run } from "./processes.mjs";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ const now = () => Date.now() / 1000;
 
 // Where a reading came from in time travels as plain fields on the row a reader returns, so a spread keeps them:
 // `takenAt` (seconds, null when nothing was read), `trustedUntil` (seconds: its source's own limit on how long it may be
-// used, when it has one: a resetless Codex stop for 5 minutes, a Cursor or Kiro reading for a day) and `windowSince`
+// used, when it has one: a resetless Codex stop for 5 minutes, a Kiro reading for a day) and `windowSince`
 // (seconds, by window name: a window that reset since it was read starts at its reset, never back at the reading). They
 // are provenance, not command fields: the usage-readings module serves the row without them (`servedRow`), and
 // OpenTelemetry stamps a headroom observation with them, never with now.
@@ -240,7 +240,7 @@ export function parseClaudeUsage(text, nowSec = now()) {
 // How routr reads Claude's usage. The statusline snapshot costs nothing and is written on every Claude turn, so a
 // recent one is used as it is. Five minutes is a judgment, not a measurement: a working session renders far more
 // often than that, and a weekly window does not move much in five minutes. Otherwise Claude's own `/usage` is read in
-// the call, through its CLI, as Codex and Antigravity are: routr never needs to own Claude's single statusline slot.
+// the call, through its CLI, as Codex, Cursor and Antigravity are: routr never needs to own Claude's single statusline slot.
 export const CLAUDE_FRESH_SEC = 5 * 60;
 // Measured 2026-10-05 (2.1.289, macOS, load average 9 to 14 from other agents): 4.4 to 5.2 s wall with the user's
 // hooks and MCP servers off (5 reads), 6.8 to 8.8 s with them on (Claude reports ~2 s of that as its own). No hang in
@@ -406,4 +406,29 @@ export async function readAgy({ exec = run } = {}) {
     } catch {}
   }
   return failedUsage("agy", "agy /usage", code);
+}
+
+// Cursor: `usage --json` prints the plan's usage and exits, with no agent turn (1.8 to 4.1 s, 3 reads, 2026-12-09,
+// agent host 2.0.9: docs/harnesses.md). One window, named by its period; a period routr has not seen is `unknown`,
+// with no length. Anything else it prints (a sign-in error, text where a team manages the limits) is a failed read,
+// and so is an answer that says part of it failed (`partialFailure`, never met: which part is not known). A reading
+// over 100% is 100%, as Claude Code's is. A reset time not after the reading is no reset time: read now, the window
+// cannot have reset since, and the shared rule would otherwise count it as empty.
+export const CURSOR_USAGE_SOURCE = "cursor-agent usage";
+export async function readCursor({ exec = probe, nowSec } = {}) {
+  const pool = "cursor", source = CURSOR_USAGE_SOURCE;
+  let reply;
+  try { reply = await exec("cursor-agent", ["usage", "--json"], { timeoutMs: 15000, separate: true }); }
+  catch { return failedUsage(pool, source); }
+  if (reply?.code !== 0) return failedUsage(pool, source);
+  if (!reply.out?.trim()) return failedUsage(pool, source, "no_response");
+  let data;
+  try { data = JSON.parse(reply.out); }
+  catch { return failedUsage(pool, source, "invalid_response"); }
+  if (data?.status !== "ok" || !Number.isFinite(data.usedPercent) || data.usedPercent < 0 || data.partialFailure != null) return failedUsage(pool, source, "invalid_response");
+  const weekly = data.period === "weekly";
+  const reset = typeof data.resetsAt === "string" ? Date.parse(data.resetsAt) / 1000 : NaN;
+  const ts = nowSec ?? now();
+  return summarize({ pool, source, ts, nowSec: ts, windows: [{ name: weekly ? "weekly" : "unknown",
+    usedPct: Math.min(100, data.usedPercent), windowMin: weekly ? 10080 : 0, resetsAt: Number.isFinite(reset) && reset > ts ? reset : null }] });
 }

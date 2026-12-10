@@ -69,12 +69,7 @@ export const skillsStale = (r) => (r.from_source ? [] : mine(r).filter((k) => ba
 // Pane workers use herdr's skill, so a lead in herdr needs it whatever else is installed. With herdr-core and not in
 // herdr, it is optional: the app shows workers without it.
 const needsHerdrSkill = (r) => !r.herdr.skill && (!r.core?.path || r.herdr.inside_session);
-// The usage readers that need herdr on this platform, as a sentence names them ("Cursor's usage"), or null.
-const herdrUsage = (platform) => {
-  const names = KINDS.filter((n) => HARNESSES[n].usage.needsHerdrOn?.includes(platform)).map((n) => `${HARNESSES[n].label}'s`);
-  return names.length ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} usage` : null;
-};
-export function nextSteps(r, { platform = process.platform } = {}) {
+export function nextSteps(r) {
   const steps = [];
   // Every configured entry is tested independently; one working backup does not hide a broken first choice.
   for (const k of r.decision) {
@@ -110,12 +105,8 @@ export function nextSteps(r, { platform = process.platform } = {}) {
   if (r.telemetry?.needs_attention) steps.push("Telemetry is on but not sending: `routr telemetry status` says why (last_send, daily_send), and `routr telemetry send` sends now");
   if (r.otel?.queue_error) steps.push(r.otel.queue_error);
   if (r.update_available) steps.push(`Update to ${r.update_available}: routr update`);
-  // With herdr-core, the app shows workers without herdr or its skill. A reader that needs herdr on this platform (its
-  // `usage.needsHerdrOn`: Cursor's, on Windows) still reads through it.
-  const usageViaHerdr = herdrUsage(platform);
-  if (!r.herdr.path && !r.core?.path) steps.push(`For workers in herdr panes${usageViaHerdr ? `, and to read ${usageViaHerdr},` : ""} install herdr (https://herdr.dev), or for workers in tabs, the Herdr app (https://herdr.dev/download/). Without either, workers run headless`);
-  else if (!r.herdr.path && usageViaHerdr) steps.push(`To read ${usageViaHerdr}, install herdr (https://herdr.dev). The Herdr app does not need it otherwise`);
-  else if (needsHerdrSkill(r)) steps.push("Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g");
+  if (!r.herdr.path && !r.core?.path) steps.push("For workers in herdr panes install herdr (https://herdr.dev), or for workers in tabs, the Herdr app (https://herdr.dev/download/). Without either, workers run headless");
+  else if (r.herdr.path && needsHerdrSkill(r)) steps.push("Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g");
   return steps;
 }
 
@@ -264,7 +255,7 @@ const COLOUR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 export const paint = (code, s) => (COLOUR ? `\x1b[${code}m${s}\x1b[0m` : s);
 
 // `!!` (red) stops routr from working as intended; `--` (yellow) is optional or absent; `ok` (green) is fine.
-export function render(r, { platform = process.platform } = {}) {
+export function render(r) {
   const out = [];
   const mark = (state) => (state === true || state === "ok" ? paint(32, "ok ") : state === "need" ? paint("1;31", "!! ") : paint(33, "-- "));
   const line = (state, text) => out.push(mark(state) + (state === "need" ? paint(31, text) : text));
@@ -275,7 +266,7 @@ export function render(r, { platform = process.platform } = {}) {
   if (r.where && !(r.where.execution === "terminal" && !r.core?.path)) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
   if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : "herdr-core terminal, but `hc` is not on PATH: workers run headless with nothing to show them; `routr watch` still follows one");
   else if (r.core?.path) line(true, "herdr-core (installed; not inside its terminal): a lead in the Herdr app shows each worker in a tab of its own");
-  line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes${herdrUsage(platform) ? ` and ${herdrUsage(platform)}` : ""} need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : "Without it, workers run headless"}`}`);
+  line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : "Without it, workers run headless"}`}`);
   if (r.herdr.path && (r.herdr.skill || needsHerdrSkill(r))) line(r.herdr.skill, `herdr skill ${r.herdr.skill ? "installed" : "not found: the orchestrator guide uses it. Install with: npx skills add herdrdev/herdr --skill herdr -g"}`);
   const base = baseVersion(ROUTR_VERSION);
   // One line per skill and version: the folders routr's copies are in, and whether they match this routr; then any copy

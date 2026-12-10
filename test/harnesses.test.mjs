@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { HARNESSES, KINDS, privateConfigCopy, SOURCES, modelsInCursorList } from "../src/lib/harnesses.mjs";
-import { claudeSnapshot, codexSnapshot, readAgy } from "../src/lib/usage.mjs";
+import { claudeSnapshot, codexSnapshot, readAgy, readCursor } from "../src/lib/usage.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
 import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/lib/otel-schema.mjs";
@@ -28,12 +28,11 @@ const strict = (spec, required = []) => (o) => {
   return [...Object.entries(spec).flatMap(([k, check]) => (o[k] === undefined ? [] : check(o[k]).map((p) => (p ? `${k}.${p}` : k)))),
     ...Object.keys(o).filter((k) => !Object.hasOwn(spec, k)), ...need(o, required)];
 };
-const PLATFORMS = ["aix", "darwin", "freebsd", "linux", "openbsd", "sunos", "win32"];
 const USAGE = strict({ source: plain(str), read: plain(fn), byHand: plain(fn), windows: plain((v) => strs(v) && v.length > 0),
   check: plain(fn), reading: plain(fn), fields: plain(strs), used: plain(fn), checkHelp: plain(str), readHelp: plain(str),
   // What `routr usage <name>` says when a fresh read leaves something behind: its warning, and the step for it.
   left: strict({ warning: plain(fn), next: plain(str) }, ["warning", "next"]),
-  needsHerdrOn: plain((v) => strs(v) && v.every((p) => PLATFORMS.includes(p))), unexplainedNoWindows: plain(bool) }, ["source", "byHand", "windows"]);
+  unexplainedNoWindows: plain(bool) }, ["source", "byHand", "windows"]);
 const FIELDS = {
   label: [true, plain(str)], executable: [true, plain(str)], app: [true, plain(str)], installAs: [true, plain(str)], shortLabel: [true, plain(str)],
   otelProvider: [true, plain(str)], permissions: [true, plain(strs)], model: [true, plain(str)], models: [true, plain(fn)],
@@ -84,16 +83,15 @@ test("an entry missing a field routr reads only in some cases, or with a nested 
   const kiro = HARNESSES.kiro, cursor = HARNESSES.cursor;
   const without = (o, key) => { const c = { ...o }; delete c[key]; return c; };
   const broken = [
-    [{ ...cursor, usage: without(cursor.usage, "fields") }, "usage.fields"],
-    [{ ...cursor, usage: without(cursor.usage, "used") }, "usage.used"],
-    [{ ...cursor, usage: without(cursor.usage, "checkHelp") }, "usage.checkHelp"],
+    [{ ...kiro, usage: without(kiro.usage, "fields") }, "usage.fields"],
+    [{ ...kiro, usage: without(kiro.usage, "used") }, "usage.used"],
+    [{ ...kiro, usage: without(kiro.usage, "checkHelp") }, "usage.checkHelp"],
     [{ ...kiro, usage: { ...kiro.usage, left: {} } }, "usage.left.warning"],
     [{ ...kiro, usage: { ...kiro.usage, left: {} } }, "usage.left.next"],
     [{ ...kiro, usage: { ...kiro.usage, left: { warning: "text", next: "step" } } }, "usage.left.warning"],
     [{ ...kiro, usage: { ...kiro.usage, left: { warning: () => null } } }, "usage.left.next"],
     [{ ...kiro, usage: { ...kiro.usage, windows: [] } }, "usage.windows"],
     [{ ...kiro, usage: { ...kiro.usage, stray: 1 } }, "usage.stray"],
-    [{ ...cursor, usage: { ...cursor.usage, needsHerdrOn: ["windows"] } }, "usage.needsHerdrOn"],
     [{ ...kiro, core: { ...kiro.core, interactive: "chat" } }, "core.interactive"],
     [{ ...kiro, core: { ...kiro.core, permissions: "--trust-all-tools" } }, "core.permissions"],
     [{ ...kiro, core: { ...kiro.core, trust: ["--trust-workspace"] } }, "core.trust"],
@@ -136,15 +134,16 @@ test("each usage reader names only the windows its harness declares", async () =
   const groups = [{ name: "Gemini", buckets: ["5h", "weekly"].map((window) => ({ window, remaining_fraction: 0.5, reset_time: new Date((now + 600) * 1000).toISOString() })) }];
   const agy = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups } } }) });
   expect(names(agy)).toEqual(["5h", "weekly"]); declared("agy", names(agy));
-  // A slow source: its raw reading, kept by its own `reading`, and served as every command sees it.
-  const raws = { cursor: { ok: true, subscription: "cursor", plan: "Pro", included_used_pct: 10, auto_used_pct: null, api_used_pct: null, headroom: 0.9 },
-    kiro: { ok: true, subscription: "kiro", plan: "KIRO FREE", credits_used: 5, credits_limit: 50, used_pct: 10, resets_at: now + 86400, unrecognized_lines: 0, headroom: 0.9 } };
-  for (const kind of ["cursor", "kiro"]) {
-    const reading = await HARNESSES[kind].usage.reading(raws[kind], now);
-    const [row] = usageReadings({ configPath: null, store: memoryStore({ entries: { [kind]: { reading } } }), clock: { now: () => now }, signIn: { kept: () => null, why: () => "" } })
-      .kept([kind], { mayRefresh: [] }).served.map((s) => s.row);
-    expect(row.windows.length).toBeGreaterThan(0); declared(kind, names(row));
-  }
+  const cursor = await readCursor({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"weekly","usedPercent":10}' }) });
+  expect(names(cursor)).toEqual(["weekly"]); declared("cursor", names(cursor));
+  const unknown = await readCursor({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"monthly","usedPercent":10}' }) });
+  expect(names(unknown)).toEqual(["unknown"]);
+  // Kiro's raw reading is kept by its registry entry and served as every command sees it.
+  const raw = { credits_used: 5, credits_limit: 50, used_pct: 10, resets_at: now + 86400 };
+  const reading = await HARNESSES.kiro.usage.reading(raw, now);
+  const [row] = usageReadings({ configPath: null, store: memoryStore({ entries: { kiro: { reading } } }), clock: { now: () => now }, signIn: { kept: () => null, why: () => "" } })
+    .kept(["kiro"], { mayRefresh: [] }).served.map((s) => s.row);
+  expect(names(row)).toEqual(["monthly_credits"]); declared("kiro", names(row));
 });
 
 test("a private config copy that fails throws its own error, even when its folder cannot be removed after", () => {

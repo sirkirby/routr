@@ -10,8 +10,6 @@ export const USAGE_FAILURES = Object.freeze({
   private_folder: "routr could not make a private folder for the usage read.",
   source_missing: "No usage reader is available for this subscription.",
   not_read_yet: "routr has kept no usage reading for this subscription yet; routr usage reads one, and routr board starts that in the background.",
-  // Launch says the same of a work folder (herdr's CMD_PATH); here the folder is the read's own, under TEMP.
-  cmd_path: "The usage read's shell is cmd, which expands % and ! even inside quotes, and the temporary folder's path holds one. Set TEMP to a folder whose path has neither, or make PowerShell the shell herdr opens.",
 });
 export const usageFailure = (code) => {
   code = typeof code === "string" && Object.hasOwn(USAGE_FAILURES, code) ? code : "read_failed";
@@ -31,4 +29,4 @@ export const READER_STOPPED_SEC = 24 * 3600;
 export const staleReaders = (rows, config = {}) => rows
   .filter((r) => r.failure && r.signedIn !== false && r.headroom == null && r.class !== "metered" && config.subscriptions?.[r.pool]?.billing !== "metered"
     && r.ageSec != null && r.ageSec >= READER_STOPPED_SEC)
-  .map((r) => ({ pool: r.pool, warning: warning("usage_stale", `${r.pool}'s usage has not been read for ${Math.round(r.ageSec / 3600)} h, and its last try failed (${r.failure.code}), so remaining capacity is unknown: an update of ${config.subscriptions?.[r.pool]?.harness ?? r.pool} or herdr may have changed what routr reads`) }));
+  .map((r) => ({ pool: r.pool, warning: warning("usage_stale", `${r.pool}'s usage has not been read for ${Math.round(r.ageSec / 3600)} h, and its last try failed (${r.failure.code}), so remaining capacity is unknown: an update of ${config.subscriptions?.[r.pool]?.harness ?? r.pool} may have changed what routr reads`) }));

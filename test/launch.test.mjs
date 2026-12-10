@@ -1236,7 +1236,8 @@ test("through the transport, typing into a pane succeeds on exit 0 with no outpu
     return c;
   };
   const call = (args, out, err, code) => runHerdr(args, 1000, { via: child(out, err, code) });
-  for (const a of [["pane", "run", "w1:p1", "echo hi"], ["pane", "send-text", "w1:p1", "x"], ["pane", "send-keys", "w1:p1", "enter"], ["--session", "s", "pane", "run", "w1:p1", "x"]]) {
+  {
+    const a = ["pane", "run", "w1:p1", "echo hi"];
     expect([a.join(" "), await call(a, "", "", 0)]).toEqual([a.join(" "), { ok: true, data: { result: {} } }]);
     expect([a.join(" "), await call(a, '{"id":"cli:pane:run","result":{}}', "", 0)]).toEqual([a.join(" "), { ok: true, data: { result: {} } }]);
     expect([a.join(" "), (await call(a, "", "error: no such pane", 1)).ok]).toEqual([a.join(" "), false]);

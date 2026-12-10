@@ -33,16 +33,16 @@ const situations = [
   {
     name: "a fresh-read failure stays unavailable when ranking excludes its subscription",
     input: ["strong", [failed("cursor")], config({ cursor: subscription({ hardest_work: "basic" }) }), null,
-      { unavailable: [{ part: "usage", subscription: "cursor", source: "cursor /usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
+      { unavailable: [{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
     check: (view) => {
-      expect(view.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor /usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
+      expect(view.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
     },
   },
   {
     name: "a reader that stopped working is said once, with one retry, and the warning leaves trying again to next",
     input: ["basic", [failed("cursor", 89 * 3600)], config({ cursor: subscription() }), null],
     check: (view) => {
-      expect(view.stale).toEqual([{ pool: "cursor", warning: "cursor's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of cursor or herdr may have changed what routr reads",
+      expect(view.stale).toEqual([{ pool: "cursor", warning: "cursor's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of cursor may have changed what routr reads",
         retry: expect.objectContaining({ kind: "run", argv: ["routr", "usage", "cursor"] }) }]);
       expect(view.stale[0].warning).not.toMatch(/\brun\b|try again/i);
       expect(view.next.filter((n) => n.argv?.join(" ") === "routr usage cursor")).toEqual([]);

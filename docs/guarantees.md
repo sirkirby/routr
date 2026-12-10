@@ -5,7 +5,7 @@ tests; where a limit remains, it is stated. A change to one updates this page an
 
 ## Commands that advise, and commands that act
 
-The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, `usage` with no name) change nothing of
+The advice commands (`subagent`, `dispatch`, `check`, `doctor`, `assess`, and `usage` but for `usage kiro`) change nothing of
 yours (`doctor --fix` is `setup` under another name). What they do besides answering:
 
 - read your harnesses in the foreground, through each harness's own CLI (its status command, Claude's `/usage`);
@@ -29,7 +29,7 @@ reading and its headline names the model that answered; only no answer starts wi
 (null in a fallback ledger row); `unavailable` is output only, never stored in the ledger or sent in telemetry.
 
 `record`, `setup`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
-`launch`, `cleanup`, `send`, `stop`, `usage cursor`, and `usage kiro` act, and each says what it did. Their read-only forms
+`launch`, `cleanup`, `send`, `stop`, and `usage kiro` act, and each says what it did. Their read-only forms
 (`telemetry status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns it has reported in the worker's own run folder.
 
@@ -92,9 +92,6 @@ a failure.
   whether anything runs in a worktree's folder. `warnings` says which.
 - Once git has removed a worktree in routr's own worktrees folder, cleanup removes that repository's folder there if
   it is now empty (`rmdir`, which takes only an empty folder); the next launch's worktree makes it again.
-- `usage cursor` starts Cursor in a terminal of its own, on macOS and Linux with no herdr or hc, on Windows in a private
-  headless herdr session it makes and removes, never your own. It ends what it started, except on macOS and Linux a
-  process that left Cursor's process group, which it cannot see. It keeps the reading in `~/.cache/routr`.
 - `usage kiro` runs Kiro's own `/usage` in the system temp folder, deletes the empty session that leaves with Kiro's
   own `--delete-session`, and keeps the reading in `~/.cache/routr`.
 
@@ -118,23 +115,27 @@ routr never has to own a harness feature (a statusline slot, a hook) to get its 
   config folder are checked without reading contents; either blocks the read with `command_shadowed`.
   A reply with positive `num_turns` is refused as a reading, though that turn is already spent and later calls
   would repeat it. Only those named locations are checked; plugin and managed skills are not measured.
-- Claude, Codex and Antigravity are read in the call (1 to 9 s, beside the decision model).
-- Cursor's own screen takes seconds more and starts Cursor, and Kiro's `/usage` takes about 10 s plus its cleanup, so
-  their readings are kept: when the last try is over 4 hours old, or an older routr made it and got no reading (an
-  update reads again at once, even beside a fresh reading), a call claims it, starts a detached `routr usage
-  --background` with its own `--config` to refresh it, says a fresh reading is being taken, and carries on without
-  waiting (unlike the updater, also from a source checkout: it swaps nothing). Callers at the same moment claim each
-  subscription once between them.
+- Claude, Codex, Cursor and Antigravity are read in the call, alongside the decision model. For Cursor routr runs
+  `cursor-agent usage --json` once, and cuts it at 15 s. The command runs in your own Cursor home folder
+  (`~/.grok`), where it writes Cursor's own log, lock, runtime and background-service files; where that was
+  measured it left no process and changed nothing under `~/.cursor` (`docs/harnesses.md`).
+- Kiro's `/usage` and session cleanup take longer. When the last try is over 4 hours old, or an older routr tried
+  and got no reading, a call claims a refresh and starts a detached `routr usage --background` with its own
+  `--config`. The call says a fresh reading is being taken and carries on. This refresh runs from a source checkout
+  too. Concurrent callers claim each subscription once between them.
 
 Failed usage reads have fixed codes and sentences at the reader boundary and in the kept readings; harness
 output and exception text are never copied into their diagnostics. A failed refresh keeps the last good reading
 and notes the failed attempt. A fresh usable reading stays available. When a failed source leaves unknown
-capacity or a kept older reading, `unavailable` says which; a kept reading names its source and age. Cursor's and
-Kiro's kept readings are fresh for the four-hour refresh interval, local statusline/session-log readings for five
-minutes. A Cursor or Kiro reading at least a day old is too old to use: its age is shown with unknown
+capacity or a kept older reading, `unavailable` says which. A kept reading names its source and age. Kiro's kept
+readings are fresh for four hours, and local statusline and session-log readings for five minutes. A Kiro reading at least a day old expires, and so does any source's reading where it is served with no live read (`board`, `top`): its age is shown with unknown
 capacity, and age alone is not a failure. A source whose last reading is a day old or more and whose last try
 failed is also said in `warnings` of `dispatch` and `usage`, with a step to read it again, and `doctor` lists it; a
-metered seat, which has no reading to make, is not. Metered accounts without known capacity are valid readings. Accounts
+metered seat, which has no reading to make, is not. That warning is for a source with an older reading standing in
+(Kiro's kept one, Claude Code's snapshot, Codex's session log). Cursor and Antigravity have none: a read of theirs
+that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor`
+says why on that harness's usage line. `board` and `top` call no harness: they show the last reading with its age,
+and no failed try. Metered accounts without known capacity are valid readings. Accounts
 left out by settings or sign-in status stay in `excluded`, outside the failed readings.
 
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from
@@ -374,10 +375,10 @@ writes only:
 - a file at a path you name for that command (`share --out`, `dash --out`, a `--ledger` or `--config` you give);
 - the files `launch --copy` copies into a worker's worktree, in a pane or headless, never through a link and never
   over a file the worktree has (which `cleanup` removes again only while they are unchanged);
-- temporary files it removes: the private herdr session `usage cursor` makes on Windows, the empty Kiro session `usage kiro`
+- temporary files it removes: the empty Kiro session `usage kiro`
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder), and the private
-  copy of Cursor's config, in the system temp folder, that `usage cursor` and a Cursor pane launch run on (the pane's
+  copy of Cursor's config, in the system temp folder, that a Cursor pane launch runs on (the pane's
   shell removes the launch copy when Cursor exits; a launch that failed after Cursor started keeps it and says so).
 
 One exception: `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
@@ -417,7 +418,7 @@ in that pane's own shell, which loads what that shell is set up to load. A headl
 routr's own environment (so no project `.env` either). A worker in a herdr-core terminal is started directly by routr's
 runner, with the environment "Workers in a herdr-core terminal" sets out. All process starts use shared platform defaults, which hide
 the console on Windows and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
-Harness reads, headless turns and the private herdr server each supply the shared environment filter, which removes
+Harness reads and headless turns use the shared environment filter, which removes
 herdr's pane variables, herdr-core's terminal variables, the harness lead session names in the
 [harness record](harnesses.md#rules-that-hold-for-every-harness) and the trace-context
 carriers, preserving sign-in, provider and configuration settings; a headless turn then gets back only the carriers
@@ -719,8 +720,7 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
   hold a trace context from another session. So every pane launch makes gets all three names: the value routr passes,
   or an empty value for each one it does not pass, absent or withheld. OpenTelemetry treats an empty carrier as
   absent, so a worker in such a pane gets exactly routr's context, or none.
-- **Not for harness reads.** routr's own reads of a harness (sign-in status, usage, model lists, what a session used) and its private herdr
-  session get no carrier: they are not workers. Every detached routr job also starts with the trace carriers,
+- **Not for harness reads.** routr's own reads of a harness (sign-in status, usage, model lists, what a session used) get no carrier. Every detached routr job also starts with the trace carriers,
   lead-session variables and herdr pane variables removed; background usage refreshes emit no spans. Headless holders emit completed turn spans only when export permits them.
 - **Limits.** routr passes a carrier only when every character is printable ASCII or a tab, and it is at most 512
   bytes (`TRACEPARENT`, `TRACESTATE`) or 8192 (`BAGGAGE`). This is routr's own limit on what it hands on, not the W3C

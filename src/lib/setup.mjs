@@ -487,7 +487,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     } else skipped.push(choices ? "telemetry is off: routr telemetry on shares anonymous outcomes (docs/telemetry.md)" : "telemetry is off. Ask the user whether to share anonymous outcomes (docs/telemetry.md); if they say yes: routr telemetry on");
   }
 
-  // Looked at again, not reused: this second look is what starts the first background usage reading (Cursor, Kiro)
+  // Looked at again, not reused: this second look is what starts the first background usage reading (Kiro)
   // for a subscription setup just configured, so a new install has a reading before its first dispatch.
   const after = await look({ configPath: path, quiet: true });
   const result = { ok: true, did, skipped, config: path, next_steps: after.next_steps, ...failure() };

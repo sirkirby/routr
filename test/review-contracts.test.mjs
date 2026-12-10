@@ -28,7 +28,7 @@ test("unranked views explain actual exclusions and never lower basic", async () 
     const r = await usageCommand(words, c, {}, { read: async () => [] });
     expect(r.subscriptions.note).toContain("turned off"); expect(r.headline).toContain("turned off"); expect(text(r)).not.toContain("lower level"); expect(text(r)).toContain("eligible subscription");
   }
-  const signedOut = await usageCommand(["cursor"], cfg(), {}, { sources: { cursor: { check: async () => ({ ok: false, excluded: true, why: "not signed in: run cursor-agent login" }) } }, read: async () => [] });
+  const signedOut = await usageCommand(["cursor"], cfg(), {}, { read: async () => [{ pool: "cursor", signedIn: false, note: "not signed in: run cursor-agent login" }] });
   expect(signedOut.subscriptions.note).toContain("not signed in"); expect(text(signedOut)).not.toContain("lower level");
   const unconfigured = await usageCommand(["kiro"], c, {}, { sources: { kiro: { check: async () => ({ ok: true, used_pct: 40 }) } }, read: async () => [] });
   expect(unconfigured.subscriptions.note).toContain("kiro is not configured"); expect(text(unconfigured)).not.toContain("lower level");
