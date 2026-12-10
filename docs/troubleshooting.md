@@ -95,10 +95,10 @@ itself. "Did not answer its sign-in check" means the command is missing from PAT
 ## Grok Build's usage is "unknown"
 
 routr reads Grok Build's plan usage with `grok usage --json`, in each call. When that fails, the `usage` entry
-for Grok Build in `unavailable` has the code, on `dispatch` and `usage` (`routr usage cursor` narrows the view
+for Grok Build in `unavailable` has the code, on `dispatch` and `usage` (`routr usage grok` narrows the view
 to it, once Grok Build is in your settings), and `routr doctor` says why on Grok Build's usage line. Run `grok usage --json` yourself:
 
-- It prints JSON with a numeric `usedPercent`: pass `--headroom cursor=<share left>`, which is `1 - usedPercent/100`
+- It prints JSON with a numeric `usedPercent`: pass `--headroom grok=<share left>`, which is `1 - usedPercent/100`
   (0.9 or 90% when 10% is used), until routr reads it again.
 - It prints a sentence and no JSON (a team that manages its own limits), or the JSON says part of it failed: routr
   has no number to read. Pass `--headroom` from what your team's page shows, or leave Grok Build unknown.

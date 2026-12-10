@@ -264,7 +264,7 @@ test("usable advice table applies to record with and without a task and to real 
 
 test("every launch record template can be followed, with explicit, default and adopted efforts", async () => {
   const f = adviceFixture();
-  for (const [kind, model] of [["claude", "sonnet"], ["codex", "model"], ["cursor", "grok-4.7-high"], ["agy", "gemini-3.8-flash-low"], ["kiro", "auto"]]) {
+  for (const [kind, model] of [["claude", "sonnet"], ["codex", "model"], ["grok", "grok-4.7-high"], ["agy", "gemini-3.8-flash-low"], ["kiro", "auto"]]) {
     for (const effort of [undefined, ...(["claude", "codex", "kiro"].includes(kind) ? ["high"] : [])]) for (const adopted of [false, true]) {
       const r = await launch(["--subscription", kind, "--name", "worker", "--model", model, "--advice", f.advice, "--task-file", f.task, "--dry-run", ...(effort ? ["--effort", effort] : []), ...(adopted ? ["--pane", "w1:p9"] : [])]);
       const template = r.next.find((n) => n.template?.startsWith("routr record ")).template;
@@ -278,22 +278,22 @@ test("every launch record template can be followed, with explicit, default and a
 });
 
 test("instructions live in next for every capacity view and advice situation", async () => {
-  const c = cfg({ subscriptions: { cursor: { hardest_work: "strong", reserve: 0.2 } } });
+  const c = cfg({ subscriptions: { grok: { hardest_work: "strong", reserve: 0.2 } } });
   for (const situation of ["reserve", "level", "unconfigured", "failed", "internal", "ordinary"]) {
     const config = structuredClone(c);
-    if (situation === "level") config.subscriptions.cursor.hardest_work = "basic";
+    if (situation === "level") config.subscriptions.grok.hardest_work = "basic";
     if (situation === "unconfigured") config.subscriptions = {};
-    const read = async () => situation === "internal" ? null : [{ ...live("cursor", situation === "reserve" ? 0.1 : 0.8), ...(situation === "failed" ? { headroom: null, failure: usageFailure("read_failed") } : {}) }];
-    for (const words of [[], ["--level", "strong"], ["cursor"]]) {
+    const read = async () => situation === "internal" ? null : [{ ...live("grok", situation === "reserve" ? 0.1 : 0.8), ...(situation === "failed" ? { headroom: null, failure: usageFailure("read_failed") } : {}) }];
+    for (const words of [[], ["--level", "strong"], ["grok"]]) {
       const r = await usageCommand(words, config, {}, { read });
       const explanations = JSON.stringify({ note: r.subscriptions?.note, rows: r.subscriptions?.ranked, warnings: r.warnings });
       expect(explanations).not.toMatch(/Hold the work|Tell the user|Read capacity yourself|By hand:|Choose a suitable/);
       if (situation === "reserve") expect(r.next[0].why).toContain("Hold the work");
       if (situation === "unconfigured") {
-        if (words[0] === "cursor") expect(r.error).toContain("not a configured subscription");
+        if (words[0] === "grok") expect(r.error).toContain("not a configured subscription");
         else expect(doText(r)).toContain("Tell the user");
       }
-      if (situation === "failed") expect(r.next.some((n) => n.template === "--headroom cursor=<share left>")).toBe(true);
+      if (situation === "failed") expect(r.next.some((n) => n.template === "--headroom grok=<share left>")).toBe(true);
       if (situation === "internal") expect(doText(r)).toContain("Read capacity yourself");
       if (situation === "ordinary" && !words.length) expect(r.next).toEqual([]);
     }
@@ -313,7 +313,7 @@ test("source CLI outputs match the field maps in a throwaway home with fake herd
   for (const dir of [bin, join(repo, ".git"), worker, join(f.dir, ".config/routr")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(worker, ".git"), `gitdir: ${join(repo, ".git/worktrees/worker")}\n`);
   const config = join(f.dir, ".config/routr/config.json");
-  writeFileSync(config, JSON.stringify({ ...cfg({ subscriptions: Object.fromEntries(["claude", "codex", "agy", "cursor", "kiro"].map((n) => [n, { hardest_work: "strong", reserve: 0 }])) }), auto_update: false }));
+  writeFileSync(config, JSON.stringify({ ...cfg({ subscriptions: Object.fromEntries(["claude", "codex", "agy", "grok", "kiro"].map((n) => [n, { hardest_work: "strong", reserve: 0 }])) }), auto_update: false }));
   const executable = (name, code) => fakeExecutable(bin, name, code);
   executable("herdr", `import { existsSync, writeFileSync } from 'node:fs';
 const a = process.argv.slice(2), mode = process.env.FAKE_MODE, mark = ${JSON.stringify(MARK)};
@@ -343,7 +343,7 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
 if (a.join(' ') === 'whoami --format json') console.log(JSON.stringify({ isAuthenticated: true, userInfo: { marker: ${JSON.stringify(MARK)} } }));
 else if (a.join(' ') === 'usage --json') {
   console.error(${JSON.stringify(MARK)});
-  console.log(process.env.FAKE_MODE === 'cursor-invalid' ? ${JSON.stringify(MARK)} : JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 42, plan: ${JSON.stringify(MARK)}, payAsYouGo: { mode: ${JSON.stringify(MARK)} } }));
+  console.log(process.env.FAKE_MODE === 'grok-invalid' ? ${JSON.stringify(MARK)} : JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 42, plan: ${JSON.stringify(MARK)}, payAsYouGo: { mode: ${JSON.stringify(MARK)} } }));
 } else process.exit(1);`);
   executable("kiro-cli", `const a = process.argv.slice(2); console.log(a[0] === 'whoami' ? '{"email":"local@example.invalid"}' : JSON.stringify({ type: 'runFinished', data: { finalText: 'Estimated Usage | resets on 2026-11-01 | KIRO FREE\\nCredits (20 of 50 covered in plan), 40.0%' } }));`);
   // Each covered command's own fields, from the command table: a command the contract covers is invoked here, every one.
@@ -368,17 +368,17 @@ else if (a.join(' ') === 'usage --json') {
   }
   expect(invoke("check").r.error).toContain("--brief");
   expect(invoke("check", ["--brief", f.task, "--report", f.task]).r.ok).toBe(false);
-  for (const args of [[], ["--level", "strong"], ...["claude", "codex", "agy", "cursor", "kiro"].map((n) => [n])]) {
+  for (const args of [[], ["--level", "strong"], ...["claude", "codex", "agy", "grok", "kiro"].map((n) => [n])]) {
     const { r } = invoke("usage", args);
     expect(r.level).toBe(args[0] === "--level" ? "strong" : "basic");
-    if (args[0] === "cursor") {
-      expect(r).toMatchObject({ ok: true, unavailable: [], subscriptions: { ranked: [{ subscription: "cursor", usage: "live", windows: [{ window: "weekly", used_pct: 42 }] }] } });
+    if (args[0] === "grok") {
+      expect(r).toMatchObject({ ok: true, unavailable: [], subscriptions: { ranked: [{ subscription: "grok", usage: "live", windows: [{ window: "weekly", used_pct: 42 }] }] } });
       expect(r).not.toHaveProperty("reading");
     }
     if (args[0] === "kiro") expect(r.reading).toMatchObject({ credits_used: 20, credits_limit: 50, used_pct: 40 });
   }
-  const cursorInvalid = invoke("usage", ["cursor"], "cursor-invalid").r;
-  expect(cursorInvalid).toMatchObject({ ok: true, unavailable: [{ part: "usage", subscription: "cursor", source: "grok usage", code: "invalid_response" }] });
+  const grokInvalid = invoke("usage", ["grok"], "grok-invalid").r;
+  expect(grokInvalid).toMatchObject({ ok: true, unavailable: [{ part: "usage", subscription: "grok", source: "grok usage", code: "invalid_response" }] });
   // board: a run recorded to the default ledger with the private marker as its note and a cause detail; neither the
   // note nor the lead's tag reaches board, top or dash.
   invoke("record", ["--advice", f.advice, "--subscription", "claude", "--model", "model", "--effort", "default", "--task-file", f.task, "--verdict", "done", "--check", "pass", "--note", MARK, "--cause", "review", "--cause-detail", TAG_MARK]);

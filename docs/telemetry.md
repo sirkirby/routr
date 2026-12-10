@@ -50,6 +50,9 @@ to the send, and no later line changes a judgement. A failed send is retried the
 | `subagents` | `[{ advised: "basic", model: "…" }]` | the level advised and the model used for each subagent |
 | `row_key` | 32 hex characters | a hash of your install id and the row, so a resend is harmless |
 
+The subscription value in `chose` is `claude`, `codex`, `grok`, `agy` or `kiro`. Old Grok Build ledger rows
+with `cursor` are sent as `grok`.
+
 Attempts are a legacy activity count, not a quality measure. This format still sends `1` when attempts are unknown;
 the local ledger preserves unknown as null. Extra tries can include launch trouble, scope changes or successful
 review follow-ups. For runs recorded with the full form and no launch observations, revisions still have separate telemetry rows. Local `run_id`, `outcome.causes` and `outcome.cause_details` are excluded

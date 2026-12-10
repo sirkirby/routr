@@ -38,8 +38,8 @@ questions; you run it with `--yes` and the choices you settled with the user. `r
 command. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
 installed since) and leaves the rest alone.
 
-For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is still named
-`cursor` in routr's settings. The older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported.
+For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`. The
+older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported.
 
 ## 2. Decision models
 
@@ -98,7 +98,7 @@ still have room (0% holds nothing back). Also settle account use: `normal` for e
 enterprise usage, or `fallback` when normal accounts cannot suitably take the work. Offer setup's work-level and
 reserve suggestions. Existing choices stand until the user changes them. Then run:
 
-    routr setup --yes --model claude=<id> --hardest cursor=standard --reserve claude=25% --use codex=normal ...
+    routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
 A person can instead run `routr setup` alone in a terminal: it is a guided screen. The first time it asks which
 subscriptions routr may use, then each one's model (from the harness's live list, typed to filter; for Claude Code a full model name that is not
@@ -119,13 +119,17 @@ It writes `~/.config/routr/config.json` for the harnesses found, and nothing of 
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
-from every account; those old keys do nothing. Reading settings leaves the file alone. Every write keeps the old file as `config.json.bak`. `--force` rebuilds it from the suggestions, keeping
-telemetry, updates and channel, the decision models, which subscriptions are off, and account use, billing and launch share. **To change a setting later**, run
-setup with just that flag, for example `routr setup --yes --hardest cursor=strong`. Unset `use` means normal, whatever the reading. Every value is
+from every account; those old keys do nothing. Reading settings leaves the file alone. A `subscriptions.cursor` entry, Grok Build's
+name in routr before it was `grok`, is read as `subscriptions.grok`, with a note; any `routr setup` run that reaches
+the file, `routr setup --yes` included, renames the key and says so. If both keys are present, the `grok` entry is used
+and setup removes the old key. Every write keeps the old file as
+`config.json.bak`. `--force` rebuilds it from the suggestions, keeping telemetry, updates and channel, the decision
+models, which subscriptions are off, and account use, billing and launch share. **To change a setting later**, run
+setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.
 
-- `subscriptions`: one entry per subscription the orchestrator may launch on, named `claude`, `codex`, `cursor`, `agy`, `kiro`.
+- `subscriptions`: one entry per subscription the orchestrator may launch on, named `claude`, `codex`, `grok`, `agy`, `kiro`.
   - `reserve`: the share of that subscription routr never hands to workers, so the orchestrator and anything the user
     runs outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model
@@ -214,9 +218,9 @@ can be combined with the others in one run.
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
+| change the everyday model on a subscription | `routr setup --yes --model grok=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
 | change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model) |
-| change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard`, or `strong`) |
+| change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard`, or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |
 | use it again | `routr setup --yes --enable agy` |

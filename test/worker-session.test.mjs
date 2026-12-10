@@ -62,8 +62,8 @@ test("Antigravity: the conversation whose own transcript starts with this worker
 
 test("a worker's id: what its runner assigned, else found, else why not; a found one is waited for only when asked", async () => {
   expect(await workerSession({ kind: "claude" }, { assigned: { session: V4 } })).toEqual({ session: V4 });
-  expect(await workerSession({ kind: "cursor" }, { assigned: { session: V4 } })).toEqual({ session: V4 });
-  for (const kind of ["claude", "cursor"]) expect(await workerSession({ kind }, { assigned: null })).toEqual({ missing: "not_assigned" });
+  expect(await workerSession({ kind: "grok" }, { assigned: { session: V4 } })).toEqual({ session: V4 });
+  for (const kind of ["claude", "grok"]) expect(await workerSession({ kind }, { assigned: null })).toEqual({ missing: "not_assigned" });
   expect(await workerSession({ kind: "kiro" }, {})).toEqual({ missing: "no_source" });
   await withHome(async () => {
     let t = 0, slept = 0;
@@ -74,8 +74,8 @@ test("a worker's id: what its runner assigned, else found, else why not; a found
   });
 });
 
-test("assigning: a fresh UUIDv4 for Claude Code and for Cursor, nothing for the others", async () => {
-  for (const kind of ["claude", "cursor"]) {
+test("assigning: a fresh UUIDv4 for Claude Code and for Grok, nothing for the others", async () => {
+  for (const kind of ["claude", "grok"]) {
     const a = await assignSession(kind);
     expect(a.session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect((await assignSession(kind)).session).not.toBe(a.session);
@@ -86,8 +86,8 @@ test("assigning: a fresh UUIDv4 for Claude Code and for Cursor, nothing for the 
 test("the assigned id is the harness's own flag, before the first message; no other harness takes one", () => {
   const p = terminalPlan({ kind: "claude", model: "m", cwd: "/w", session: V4 }, "go");
   expect(p.argv.slice(-3)).toEqual(["--session-id", V4, "go"]);
-  expect(terminalPlan({ kind: "cursor", model: "m", cwd: "/w", session: V4 }, "go").argv.slice(-3)).toEqual(["-s", V4, "go"]);
+  expect(terminalPlan({ kind: "grok", model: "m", cwd: "/w", session: V4 }, "go").argv.slice(-3)).toEqual(["-s", V4, "go"]);
   for (const kind of ["codex", "kiro"]) expect(plan({ kind, model: "m", cwd: "/w", session: V4 }).argv).not.toContain(V4);
   expect(plan({ kind: "claude", model: "m", cwd: "/w" }).argv).not.toContain("--session-id");
-  expect(plan({ kind: "cursor", model: "m", cwd: "/w" }).argv).not.toContain("-s");
+  expect(plan({ kind: "grok", model: "m", cwd: "/w" }).argv).not.toContain("-s");
 });

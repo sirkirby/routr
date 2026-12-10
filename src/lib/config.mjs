@@ -6,6 +6,7 @@ import { LEVELS } from "./questions.mjs";
 import { HARDEST, NO_CONFIG, RESERVE } from "./wording.mjs";
 import { CONFIG_DIR, configDirOf, realOr } from "./state-files.mjs";
 import { HARNESSES } from "./harnesses.mjs";
+import { currentHarnessId } from "./harness-ids.mjs";
 import { SUBSCRIPTION } from "./ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "./providers.mjs";
 import { otelSwitch } from "./otel-settings.mjs";
@@ -99,6 +100,21 @@ function settingsOf(s, name, where, notes, base = null) {
   };
 }
 
+// The file's subscriptions with an entry under a harness's former id read as its current one, in the file's order and
+// whole, so setup writes it back as given; `renamed` says which. Where the file has both, the current one is used
+// (`collision`) and the old one is left out.
+export function readSubscriptions(raw) {
+  const renamed = [], given = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const subscriptions = Object.fromEntries(Object.entries(given).flatMap(([name, settings]) => {
+    const id = currentHarnessId(name);
+    if (id === name) return [[name, settings]];
+    const collision = Object.hasOwn(given, id);
+    renamed.push({ name, id, collision });
+    return collision ? [] : [[id, settings]];
+  }));
+  return { subscriptions, renamed };
+}
+
 // Never throws: a missing or broken config means defaults plus a note, so the router still answers.
 export function loadConfig(path = CONFIG_PATH()) {
   const notes = [];
@@ -130,8 +146,15 @@ export function loadConfig(path = CONFIG_PATH()) {
     else notes.push(warning("config_otel", `OpenTelemetry export is off: ${setting.why_off}; set an endpoint with routr setup --otel-endpoint <url>`));
   }
   for (const [k, v] of Object.entries(raw.prefer ?? DEFAULTS.prefer)) isLevel(v) ? (config.prefer[k] = v) : notes.push(warning("config_prefer", `prefer.${k}: "${v}" is not a level, ignored`));
-  for (const [name, s] of Object.entries(raw.subscriptions ?? {})) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
-  for (const [name, { own, target, ...rec }] of Object.entries(accounts(raw.subscriptions ?? {}, notes))) config.subscriptions[name] = { ...settingsOf(own, name, target, notes, config.subscriptions[rec.harness]), ...rec };
+  const { subscriptions, renamed } = readSubscriptions(raw.subscriptions);
+  for (const { name, id, collision } of renamed) {
+    const old = `subscriptions.${name}`, now = `subscriptions.${id}`;
+    notes.push(warning("config_renamed", collision
+      ? `${now} is used and ${old} is left out: routr setup --yes removes ${old}, or delete it by hand`
+      : `${old} is read as ${now}: routr setup --yes renames the key, or rename it by hand`));
+  }
+  for (const [name, s] of Object.entries(subscriptions)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
+  for (const [name, { own, target, ...rec }] of Object.entries(accounts(subscriptions, notes))) config.subscriptions[name] = { ...settingsOf(own, name, target, notes, config.subscriptions[rec.harness]), ...rec };
   return { config, notes };
 }
 

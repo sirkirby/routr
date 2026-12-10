@@ -256,9 +256,9 @@ test("setup rotates consent on every explicit endpoint, off removes only the set
 test("guided setup offers a person export with skip as the default and validates the endpoint", async () => {
   for (const on of [false, true]) {
     const questions = [], ui = { style: { dim: (s) => s }, glyphs: { arrow: "→" }, line() {}, note() {},
-      multiselect: async () => ["cursor"], search: async () => "", select: async (q) => q.initial,
+      multiselect: async () => ["grok"], search: async () => "", select: async (q) => q.initial,
       confirm: async (q) => { questions.push(q); return on; }, text: async (q) => q.parse("http://localhost:4318/prefix/") };
-    const result = await guided({ ui, r: { harnesses: { cursor: { installed: true, signed_in: true } } }, config: null, efforts: async () => null });
+    const result = await guided({ ui, r: { harnesses: { grok: { installed: true, signed_in: true } } }, config: null, efforts: async () => null });
     expect(questions).toContainEqual(expect.objectContaining({ message: "Export OpenTelemetry to your own endpoint?", initial: false }));
     expect(result.otelEndpoint).toBe(on ? "http://localhost:4318/prefix" : undefined);
   }
@@ -508,7 +508,7 @@ test("saved header values stay out of every command's whole output, queued batch
   const f = install(), marker = "PRIVATE_OTEL_HEADER_MARKER_917d", config = join(f.home, ".config/routr/config.json"), ledger = join(f.home, "ledger.jsonl"), advice = join(f.home, "advice.json");
   mkdirSync(join(f.home, ".config/routr"), { recursive: true });
   const briefMarker = "PRIVATE_BRIEF_MARKER_917d";
-  writeFileSync(config, JSON.stringify({ ...f.config, subscriptions: { cursor: { hardest_work: "standard" } }, telemetry: false, auto_update: false }));
+  writeFileSync(config, JSON.stringify({ ...f.config, subscriptions: { grok: { hardest_work: "standard" } }, telemetry: false, auto_update: false }));
   fakeExecutable(f.home, "grok", `const a = process.argv.slice(2);
 if (a.join(' ') === 'whoami --format json') console.log(JSON.stringify({ isAuthenticated: true, userInfo: { marker: ${JSON.stringify(marker)} } }));
 else if (a.join(' ') === 'usage --json') {
@@ -519,7 +519,7 @@ else if (a.join(' ') === 'usage --json') {
   writeFileSync(advice, JSON.stringify({ id: "safe-advice", brief_sha: briefSha("safe task"), mode: "dispatch", level: "standard", facts: {} }));
   const cases = [
     ["dispatch", "safe task"], ["subagent", "safe task"], ["check", "--brief", advice, "--report", advice], ["doctor", "--json"], ["doctor"], ["setup", "--show"],
-    ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "cursor"],
+    ["key", "set", "otel-headers"], ["launch", "--dry-run"], ["cleanup", "--dry-run"], ["workers"], ["wait", "--timeout", "1ms"], ["send"], ["stop"], ["watch"], ["usage"], ["usage", "grok"],
     ["record", "--advice", advice, "--ledger", ledger, "--subscription", "codex", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass"],
     ["assess", "--ledger", ledger], ["board"], ["top"], ["dash", "--no-open"], ["share", "--ledger", ledger, "--out", join(f.home, "share.jsonl")], ["telemetry", "status"], ["feedback"], ["skill", "install", "--dry-run"], ["uninstall", "--dry-run", "--json"], ["update", "--help"], ["statusline"]
   ];
@@ -528,7 +528,7 @@ else if (a.join(' ') === 'usage --json') {
     const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(f.home, { PATH: f.home, ROUTR_OTEL_HEADERS: marker }), stdin: Buffer.from(`authorization=${marker}\n`) });
     const stdout = result.stdout.toString(), stderr = result.stderr.toString();
     for (const secret of [marker, briefMarker]) expect(stdout + stderr).not.toContain(secret);
-    if (args[0] === "usage") expect(JSON.parse(stdout).subscriptions.ranked).toContainEqual(expect.objectContaining({ subscription: "cursor", usage: "live" }));
+    if (args[0] === "usage") expect(JSON.parse(stdout).subscriptions.ranked).toContainEqual(expect.objectContaining({ subscription: "grok", usage: "live" }));
   }
   expect(readFileSync(ledger, "utf8")).not.toContain(marker);
   expect(JSON.stringify(telemetryRows(readLedger(ledger), "test-install"))).not.toContain(marker);

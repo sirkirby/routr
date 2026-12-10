@@ -6,7 +6,7 @@ that the implementation changed together. In those migration notes, "today" mean
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
 `wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, and
-`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `cursor`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
+`usage` (no name, `--level`, and each named reader: `claude`, `codex`, `agy`, `grok`, `kiro`). Setup, doctor and key output for decision models is covered below; other maintenance commands are not covered.
 The command table that drives help text marks these same commands; a test holds the two lists equal and runs every
 covered command's whole output through the field-map and no-private-text checks.
 
@@ -219,7 +219,7 @@ from it; today it copies herdr's values as they come and interpolates them. Each
 | agent state (`herdr.state`, `herdr.explained`, and the state named in `why`) | `agent get`'s status, `agent explain`'s state, a prompt's outcome | one of the lifecycle states routr handles: `idle`, `working`, `blocked`, `done` | `unknown`, said as "a state routr does not know"; treated as not ready, as an unreported state is today |
 | matched rule (`herdr.rule`) | `agent explain`'s matched rule id | lowercase letters, digits and `_`, starting with a letter, at most 64 characters (`trust_directory`, `live_blocked_form`, `osc_title_idle`) | left out, as when herdr matched none |
 | rules version (`herdr.rules`) | `agent explain`'s manifest version | a dotted date and serial, `YYYY.MM.DD.N` (`2026.10.01.1`) | left out |
-| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | one of routr's harness kinds; herdr's `grok` and `cursor` are both routr's `cursor` (Grok Build) | "another agent" |
+| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | one of routr's harness kinds; herdr's `grok` and `cursor` are both routr's `grok` (Grok Build) | "another agent" |
 | agent folder (in `why`: "works in …") | `agent get`'s working folder | an absolute path of at most 512 characters with no control characters | "a folder herdr does not report", as today when none is given |
 | readiness | `agent get`'s interactive-ready flag | `true`, `false` or absent | absent |
 | terminal id (a pane worker's identity; never printed) | `pane get`, `pane list` and `agent get`'s `terminal_id` | a letter or digit, then letters, digits, `:`, `_` or `-`, at most 128 characters | absent: launch writes no record, and a worker is not matched |
@@ -257,7 +257,7 @@ The rule, as #82 made it for the decision-model providers:
 
 A field other than `next` may explain: what is true (of the brief, a number, a setting, the ranking), why, and what
 would change it. When it names a remedy, it is the fix for the entry it sits in, phrased as what fixes it ("turned off
-in your settings: routr setup --enable cursor", "the local server is not running: start it"), so the lead knows the
+in your settings: routr setup --enable grok", "the local server is not running: start it"), so the lead knows the
 cause without being asked to act; the lead does not turn a subscription on or change a setting unasked. An
 instruction, something the lead should do now in this run because of this answer (choose, start at, go higher, hold
 the work, ask or tell the user, fix the brief, read by hand, review, inspect), is a `next` step, added only in the
@@ -277,7 +277,7 @@ plain, with `--level`, or named):
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup has not been run" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
-| a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom cursor=<share left>`, with that row's `usage` entry |
+| a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom grok=<share left>`, with that row's `usage` entry |
 | a Claude row's note "… set `billing: \"metered\"` for claude in the config" | reworded as the remedy: "a seat with no quota is set with `billing: \"metered\"`" | (none: the user's setting) |
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
 | decision-model `why` ("Try again; if it keeps timing out, check the decision provider") | kept: the recovery action that makes the read work again, as #85 set | (the lead's step is the fallback's "judge the level yourself") |
@@ -684,7 +684,7 @@ list`) are in `ran`.
 Outside herdr and herdr-core (`HERDR_ENV` is not `1`, and `HC_TERMINAL_ID` is not set), a real launch starts a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker instead of a pane. A dry run
 plans the pane launch as before: it does not check the environment.
 
-- Required, beyond launch's own: `--subscription claude`, `codex`, `cursor`, `agy` or `kiro`, a task (`--task-file` or `--task`, at most 3 MB with launch's
+- Required, beyond launch's own: `--subscription claude`, `codex`, `grok`, `agy` or `kiro`, a task (`--task-file` or `--task`, at most 3 MB with launch's
   wrapping) with its matching `--advice`. Refused (with `error`, `state: "failed"`), before a run folder is written or a
   holder or worker started: `--pane` or `--direction`; no task; a task too large; a lead's sandbox it can
   see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a name whose run folder exists; a home whose socket path would be too long;
@@ -794,6 +794,7 @@ record work with no launch row.
 - If the selected ledger has no row for `--launch` and a run folder still links that launch to a different ledger,
   record refuses and names that ledger. Otherwise use the full form: give `--advice <file>` or pipe advice on stdin,
   and give `--subscription`, `--model` and `--effort`. This covers pre-upgrade launches and failed launch appends.
+  `--subscription` takes a current harness id or an extra account's name.
   A short call that cannot find the row says which launch and ledger it checked and asks for those inputs. A
   successful full-form record with an unmatched `--launch` creates a new row and always warns `launch_not_found`.
   The full form also applies without `--launch`.
@@ -1316,7 +1317,7 @@ The unnamed capacity view reads the default ledger for the launch share only und
 Inputs:
 
 - Required: none.
-- Used when given: one subscription name (`claude`, `codex`, `agy`, `cursor`, `kiro`, or an extra account's name,
+- Used when given: one subscription name (`claude`, `codex`, `agy`, `grok`, `kiro`, or an extra account's name,
   `<harness>-<name>`); `--level <basic|standard|strong>`
   (once, unnamed only, without `--background`); `--config`; `--headroom` (repeatable); `--json` (accepted, changes
   nothing); `--background` (routr's own refresh job, which no one reads, unnamed) with `--claim <token>` (the claim its
@@ -1332,7 +1333,7 @@ Inputs:
 |---|---|
 | no name, or `--level`: the view made | true, also when some readings failed (each has a `usage` entry in `unavailable`; ranked `usage` is `live`/`given` with a number, `metered` or `unknown` without one) or a subscription is excluded |
 | the ranking itself failed | false, no `error`; `unavailable` holds routr's `internal_error` entry |
-| named `claude`, `codex`, `agy`, `cursor` or an extra account | as no name, for that one subscription: these are read on every call, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
+| named `claude`, `codex`, `agy`, `grok` or an extra account | as no name, for that one subscription: these are read on every call, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
 | named `kiro`: a fresh reading taken and kept | true |
 | named `kiro`: the reading failed | false, no `error`; a `usage` entry in `unavailable` (with the last good reading `kept`, when there is one) and a `next` step to read it by hand |
 | named `kiro`: not signed in | false, no `error`; it is in `subscriptions.excluded` with its `why` (the sign-in command), and nothing is read |
@@ -1666,7 +1667,7 @@ Shared fields that are new to a command are listed as added.
 | `headline`, `unavailable` | added | shared fields; `unavailable` names a pane or worktree cleanup could not read |
 | `error` | added (`failed`) | today the reason is only a step's `detail` |
 
-### usage: no name, `--level`, and named `claude`, `codex`, `agy`, `cursor`
+### usage: no name, `--level`, and named `claude`, `codex`, `agy`, `grok`
 
 | previous field | destination | reason |
 |---|---|---|

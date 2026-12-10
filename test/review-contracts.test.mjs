@@ -28,7 +28,7 @@ test("unranked views explain actual exclusions and never lower basic", async () 
     const r = await usageCommand(words, c, {}, { read: async () => [] });
     expect(r.subscriptions.note).toContain("turned off"); expect(r.headline).toContain("turned off"); expect(text(r)).not.toContain("lower level"); expect(text(r)).toContain("eligible subscription");
   }
-  const signedOut = await usageCommand(["cursor"], cfg(), {}, { read: async () => [{ pool: "cursor", signedIn: false, note: "not signed in: run grok login" }] });
+  const signedOut = await usageCommand(["grok"], cfg(), {}, { read: async () => [{ pool: "grok", signedIn: false, note: "not signed in: run grok login" }] });
   expect(signedOut.subscriptions.note).toContain("not signed in"); expect(text(signedOut)).not.toContain("lower level");
   const unconfigured = await usageCommand(["kiro"], c, {}, { sources: { kiro: { check: async () => ({ ok: true, used_pct: 40 }) } }, read: async () => [] });
   expect(unconfigured.subscriptions.note).toContain("kiro is not configured"); expect(text(unconfigured)).not.toContain("lower level");
@@ -54,7 +54,7 @@ test("failed refs are unreadable, dirty and untracked refusals offer git status"
 });
 
 test("every moved sentence is rejected in explanatory strings of every output", () => {
-  const sentences = ["Fix the brief first: add a check.", "Start at strong; go higher if a fact calls for it.", "You can: you know the codebase.", "Settle these from the codebase.", "Go with strong unless the work is plainly rote.", "Do not go below standard, and review the result.", "Choose a suitable model and effort from normal candidates first.", "every account is at its reserve: hold the work or ask the user", "choose a lower level", "Tell them, and ask which subscription to use meanwhile", "By hand: run grok", "Read Grok Build's usage by hand", "pass --headroom cursor=0.5", "set `billing: \"metered\"` for claude", "Read capacity yourself before choosing an account.", "Pane p was left alive; inspect it before closing or retrying.", "Prompt may have been submitted; inspect the pane before retrying.", "Could not rename it: address it by its pane.", "check the model's /effort panel", "Plan only: choose --model before launching.", "Omit --task-file only for an inline task; say so in --note.", "If this task came from a file, revise this row with --run-id and --task-file."];
+  const sentences = ["Fix the brief first: add a check.", "Start at strong; go higher if a fact calls for it.", "You can: you know the codebase.", "Settle these from the codebase.", "Go with strong unless the work is plainly rote.", "Do not go below standard, and review the result.", "Choose a suitable model and effort from normal candidates first.", "every account is at its reserve: hold the work or ask the user", "choose a lower level", "Tell them, and ask which subscription to use meanwhile", "By hand: run grok", "Read Grok Build's usage by hand", "pass --headroom grok=0.5", "set `billing: \"metered\"` for claude", "Read capacity yourself before choosing an account.", "Pane p was left alive; inspect it before closing or retrying.", "Prompt may have been submitted; inspect the pane before retrying.", "Could not rename it: address it by its pane.", "check the model's /effort panel", "Plan only: choose --model before launching.", "Omit --task-file only for an inline task; say so in --note.", "If this task came from a file, revise this row with --run-id and --task-file."];
   for (const mode of ["dispatch", "subagent", "launch", "check", "record", "cleanup", "usage"]) for (const sentence of sentences) for (const key of ["notes", "note", "why", "warnings"]) {
     const r = { mode, [key]: ["notes", "warnings"].includes(key) ? [sentence.toUpperCase()] : sentence.toLowerCase() };
     expect(() => noMovedInstructions(r)).toThrow();
@@ -106,7 +106,7 @@ test("review inputs through the source CLI show corrected headlines, reasons and
   for (const dir of [bin, noHerdr, join(repo, ".git"), worker, join(f.dir, ".config/routr"), join(f.dir, ".cache/routr")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(worker, ".git"), `gitdir: ${join(repo, ".git/worktrees/worker")}\n`);
   const config = join(f.dir, ".config/routr/config.json"), stage = join(f.dir, "stage"), signed = join(f.dir, ".cache/routr/signed-in.json");
-  const setup = (subscriptions = { claude: cfg().subscriptions.claude, cursor: cfg().subscriptions.cursor }) => writeFileSync(config, JSON.stringify({ ...cfg({ subscriptions }), auto_update: false }));
+  const setup = (subscriptions = { claude: cfg().subscriptions.claude, grok: cfg().subscriptions.grok }) => writeFileSync(config, JSON.stringify({ ...cfg({ subscriptions }), auto_update: false }));
   const executable = fakeExecutable;
   for (const where of [bin, noHerdr]) executable(where, "claude", `console.log('{"loggedIn":true}');`);
   executable(bin, "grok", `console.log('{"isAuthenticated":false}');`);
@@ -148,7 +148,7 @@ else yes({});`);
   setup();
   const unconfigured = invoke("usage", ["kiro"]).out;
   expect(unconfigured.headline).toContain("kiro is not configured"); expect(unconfigured.subscriptions.note).not.toContain("no configured subscription takes");
-  const signedOut = invoke("usage", ["cursor"]).out;
+  const signedOut = invoke("usage", ["grok"]).out;
   expect(signedOut.subscriptions.note).toContain("not signed in"); expect(text(signedOut)).not.toContain("lower level");
   const dry = invoke("launch", ["--subscription", "claude", "--name", "worker", "--dry-run"]);
   expect(dry.code).toBe(1); expect(dry.out.error).toContain("--model is required"); expect(dry.out.would_run.length).toBeGreaterThan(0);

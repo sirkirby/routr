@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadConfig } from "../src/lib/config.mjs";
 import { accountOf, HARNESSES, notReady, signIn, signInWhy, withBilling } from "../src/lib/harnesses.mjs";
-import { readAgy, readClaude, readCodexLive, readCursor } from "../src/lib/usage.mjs";
+import { readAgy, readClaude, readCodexLive, readGrok } from "../src/lib/usage.mjs";
 import { kiroUsage } from "../src/lib/kiro-usage.mjs";
 
 const LIVE = {
   claude: (account) => readClaude({ account, quiet: HARNESSES.claude.quiet, file: join(tmpdir(), "routr-smoke-no-snapshot.json") }),
   codex: (account) => readCodexLive({ account, fallback: () => null }),
-  cursor: () => readCursor(),
+  grok: () => readGrok(),
   kiro: () => kiroUsage(),
   agy: () => readAgy(),
 };

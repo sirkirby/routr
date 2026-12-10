@@ -1,11 +1,11 @@
-// usage readers: Claude's statusline, Codex, Cursor's plan usage, Kiro's /usage, billing from the sign-in answer, and `routr usage`
+// usage readers: Claude's statusline, Codex, Grok's plan usage, Kiro's /usage, billing from the sign-in answer, and `routr usage`
 import { expect, test } from "bun:test";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { usageFailure } from "../src/lib/usage-failure.mjs";
 import { rankSubscriptions } from "../src/lib/pick.mjs";
 import { tmpdir } from "node:os";
-import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readCursor, summarize } from "../src/lib/usage.mjs";
+import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/lib/usage.mjs";
 import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/lib/kiro-usage.mjs";
 import { HARNESSES } from "../src/lib/harnesses.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
@@ -282,78 +282,78 @@ test("metered capacity stays unknown while use defaults to normal", () => {
   expect(w.ranked.map((x) => [x.subscription, x.usable, x.usage])).toEqual([["claude", 0.35, "live"], ["codex", null, "metered"]]);
   expect(w.candidates).toEqual({ normal: ["claude", "codex"], fallback: [] });
   expect(rankSubscriptions("strong", [metered("codex")], cfg({ subscriptions: { codex: cfg().subscriptions.codex } })).note).toContain("remaining capacity is unknown");
-  const g = cfg(); g.subscriptions.cursor.billing = "metered";                                  // a number the caller read wins over the class
-  expect(rankSubscriptions("basic", [{ pool: "cursor", source: "given by caller", given: true, ageSec: 0, windows: [], headroom: 0.9 }], g).ranked[0]).toMatchObject({ class: "included", usable: 0.8, usage: "given" });
+  const g = cfg(); g.subscriptions.grok.billing = "metered";                                  // a number the caller read wins over the class
+  expect(rankSubscriptions("basic", [{ pool: "grok", source: "given by caller", given: true, ageSec: 0, windows: [], headroom: 0.9 }], g).ranked[0]).toMatchObject({ class: "included", usable: 0.8, usage: "given" });
   const b = cfg(); b.subscriptions.claude.billing = "metered";                                   // the reader sees nothing; the user knows
   expect(rankSubscriptions("strong", [none("claude"), live("codex", 0.5)], b).ranked.map((x) => [x.subscription, x.class])).toEqual([["codex", "included"], ["claude", "metered"]]);
   expect(rankSubscriptions("strong", [live("claude", 0.6), { ...metered("codex"), windows: [win(40, 100, null)], headroom: 0.6, class: "metered" }], cfg()).ranked[0]).toMatchObject({ subscription: "codex", class: "metered", usable: 0.4 }); // a cap is a number: ranked by it; unknown length holds the full reserve
 });
 
-const CURSOR_JSON = {
+const GROK_JSON = {
   status: "ok", plan: "fixture-plan", period: "weekly", usedPercent: 5.980498374864572,
   resetsAt: "2026-12-12T15:18:04Z", payAsYouGo: { mode: "unlimited", usedCents: 0 }, partialFailure: null,
 };
-const cursorNow = Date.UTC(2026, 11, 9) / 1000;
-const cursorReply = (out) => ({ code: 0, out, err: "fixture-stderr" });
+const grokNow = Date.UTC(2026, 11, 9) / 1000;
+const grokReply = (out) => ({ code: 0, out, err: "fixture-stderr" });
 
-test("Cursor reads plan usage once as JSON and projects just the weekly window", async () => {
+test("Grok reads plan usage once as JSON and projects just the weekly window", async () => {
   const calls = [];
-  const row = await readCursor({ nowSec: cursorNow, exec: async (...args) => { calls.push(args); return cursorReply(JSON.stringify(CURSOR_JSON)); } });
+  const row = await readGrok({ nowSec: grokNow, exec: async (...args) => { calls.push(args); return grokReply(JSON.stringify(GROK_JSON)); } });
   expect(calls).toEqual([["grok", ["usage", "--json"], { timeoutMs: 15000, separate: true }]]);
-  expect(row).toEqual({ pool: "cursor", source: "grok usage", class: "included", takenAt: cursorNow, ageSec: 0,
-    headroom: 1 - CURSOR_JSON.usedPercent / 100, note: undefined,
-    windows: [{ name: "weekly", usedPct: CURSOR_JSON.usedPercent, windowMin: 10080, resetsAt: Date.parse(CURSOR_JSON.resetsAt) / 1000 }] });
+  expect(row).toEqual({ pool: "grok", source: "grok usage", class: "included", takenAt: grokNow, ageSec: 0,
+    headroom: 1 - GROK_JSON.usedPercent / 100, note: undefined,
+    windows: [{ name: "weekly", usedPct: GROK_JSON.usedPercent, windowMin: 10080, resetsAt: Date.parse(GROK_JSON.resetsAt) / 1000 }] });
 });
 
-test("Cursor buckets alternate periods as unknown and leaves unreadable reset times null", async () => {
+test("Grok buckets alternate periods as unknown and leaves unreadable reset times null", async () => {
   // A reset time not after the reading is none too: the reading is not taken for a window that already reset.
-  for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"], new Date((cursorNow - 60) * 1000).toISOString(), new Date(cursorNow * 1000).toISOString()]) {
-    const row = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, period: "constructor", usedPercent: 0, resetsAt })) });
+  for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"], new Date((grokNow - 60) * 1000).toISOString(), new Date(grokNow * 1000).toISOString()]) {
+    const row = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, period: "constructor", usedPercent: 0, resetsAt })) });
     expect(row.windows).toEqual([{ name: "unknown", usedPct: 0, windowMin: 0, resetsAt: null }]);
     expect(row.headroom).toBe(1);
   }
 });
 
-test("a Cursor reading over 100% is 100%, with no room, and one whose reset has passed keeps its number", async () => {
-  const over = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 130 })) });
+test("a Grok reading over 100% is 100%, with no room, and one whose reset has passed keeps its number", async () => {
+  const over = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, usedPercent: 130 })) });
   expect([over.windows[0].usedPct, over.headroom]).toEqual([100, 0]);
-  const lagging = await readCursor({ nowSec: cursorNow, exec: async () => cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent: 95, resetsAt: new Date((cursorNow - 60) * 1000).toISOString() })) });
+  const lagging = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, usedPercent: 95, resetsAt: new Date((grokNow - 60) * 1000).toISOString() })) });
   expect([lagging.windows[0].usedPct, lagging.windows[0].resetsAt, Math.round(lagging.headroom * 100)]).toEqual([95, null, 5]);
 });
 
-test("Cursor classifies empty replies, signed-out replies, timeouts and invalid answers", async () => {
-  const valid = JSON.stringify(CURSOR_JSON);
+test("Grok classifies empty replies, signed-out replies, timeouts and invalid answers", async () => {
+  const valid = JSON.stringify(GROK_JSON);
   for (const [reply, code] of [
-    [cursorReply(""), "no_response"],
-    [cursorReply("  \n"), "no_response"],
+    [grokReply(""), "no_response"],
+    [grokReply("  \n"), "no_response"],
     [{ code: 1, out: "", err: "Error: Not signed in." }, "read_failed"],
     [{ code: 1, out: valid }, "read_failed"],
     [null, "read_failed"], // the process wrapper returns null when its timeout fires
-    [cursorReply("fixture-non-json"), "invalid_response"],
-    [cursorReply("Usage limits are managed by your team."), "invalid_response"],
-    [cursorReply(JSON.stringify({ ...CURSOR_JSON, status: "pending" })), "invalid_response"],
+    [grokReply("fixture-non-json"), "invalid_response"],
+    [grokReply("Usage limits are managed by your team."), "invalid_response"],
+    [grokReply(JSON.stringify({ ...GROK_JSON, status: "pending" })), "invalid_response"],
     // An answer that says part of it failed is not a reading: which part is not known.
-    ...["plan", { code: "x" }, 1, false].map((partialFailure) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, partialFailure })), "invalid_response"]),
-    ...[undefined, null, "8", false, {}, -1].map((usedPercent) => [cursorReply(JSON.stringify({ ...CURSOR_JSON, usedPercent })), "invalid_response"]),
-    [cursorReply(valid.replace(String(CURSOR_JSON.usedPercent), "1e999")), "invalid_response"],
+    ...["plan", { code: "x" }, 1, false].map((partialFailure) => [grokReply(JSON.stringify({ ...GROK_JSON, partialFailure })), "invalid_response"]),
+    ...[undefined, null, "8", false, {}, -1].map((usedPercent) => [grokReply(JSON.stringify({ ...GROK_JSON, usedPercent })), "invalid_response"]),
+    [grokReply(valid.replace(String(GROK_JSON.usedPercent), "1e999")), "invalid_response"],
   ]) {
-    const row = await readCursor({ exec: async () => reply });
-    expect(row).toEqual({ pool: "cursor", source: "grok usage", ageSec: null, windows: [], headroom: null,
+    const row = await readGrok({ exec: async () => reply });
+    expect(row).toEqual({ pool: "grok", source: "grok usage", ageSec: null, windows: [], headroom: null,
       class: "unknown", note: usageFailure(code).why, failure: usageFailure(code), takenAt: null });
   }
 });
 
-test("usage cursor with no Cursor to ask says so, starts nothing, prints JSON and exits 0", () => {
+test("usage grok with no Grok to ask says so, starts nothing, prints JSON and exits 0", () => {
   const home = scratch("home"); // it keeps what it read: never in the real cache
   mkdirSync(join(home, ".config/routr"), { recursive: true });
-  writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { cursor: {} }, auto_update: false }));
+  writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { grok: {} }, auto_update: false }));
   const cleanEnv = cliEnv(home, { PATH: "" }); // no grok and no herdr
   delete cleanEnv.HERDR_ENV;
-  const res = Bun.spawnSync([process.execPath, SCRIPT, "usage", "cursor"], { env: cleanEnv });
+  const res = Bun.spawnSync([process.execPath, SCRIPT, "usage", "grok"], { env: cleanEnv });
   expect(res.exitCode).toBe(0);
   const out = JSON.parse(res.stdout.toString());
-  expect(out).toMatchObject({ ok: true, subscriptions: { excluded: [{ subscription: "cursor", why: expect.stringContaining("`grok` did not answer its sign-in check (not installed, or it hung)") }] } });
-  expect(JSON.parse(readFileSync(join(home, ".cache/routr/signed-in.json"), "utf8")).cursor.state).toBe("no answer");
+  expect(out).toMatchObject({ ok: true, subscriptions: { excluded: [{ subscription: "grok", why: expect.stringContaining("`grok` did not answer its sign-in check (not installed, or it hung)") }] } });
+  expect(JSON.parse(readFileSync(join(home, ".cache/routr/signed-in.json"), "utf8")).grok.state).toBe("no answer");
 });
 
 const KIRO_USAGE = "Estimated Usage | resets on 2026-10-01 | KIRO FREE\nCredits (0.00 of 50 covered in plan), 0.0%\nManage your plan at https://app.kiro.dev/account/usage\n";
@@ -404,7 +404,7 @@ test("the background refresh job takes its claim from the command line, and noth
   const readings = { refreshClaimed: async (token) => { seen.push(token); }, readNow: async () => { throw new Error("must not read"); } };
   const r = await usageCommand(["--background", "--claim", "fixture-token"], c, {}, { readings, read: async () => { throw new Error("must not rank"); } });
   expect([r.ok, seen]).toEqual([true, ["fixture-token"]]);
-  for (const [words, why] of [[["--claim", "fixture-token"], "--claim"], [["cursor", "--background", "--claim", "x"], "takes no subscription"], [["--background", "--claim"], "--claim"]]) {
+  for (const [words, why] of [[["--claim", "fixture-token"], "--claim"], [["grok", "--background", "--claim", "x"], "takes no subscription"], [["--background", "--claim"], "--claim"]]) {
     const refused = await usageCommand(words, c, {}, { readings });
     expect([refused.ok, refused.error]).toEqual([false, expect.stringContaining(why)]);
   }
@@ -413,22 +413,22 @@ test("the background refresh job takes its claim from the command line, and noth
 
 test("routr usage ranks what it sees without a brief, and a name narrows the view", async () => {
   const c = cfg();
-  const read = async (names, given) => names.map((n) => (n === "cursor" && given.cursor != null ? { pool: n, source: "given by caller", given: true, ageSec: 0, windows: [], headroom: given.cursor } : n === "claude" ? live("claude", 0.6) : none(n)));
+  const read = async (names, given) => names.map((n) => (n === "grok" && given.grok != null ? { pool: n, source: "given by caller", given: true, ageSec: 0, windows: [], headroom: given.grok } : n === "claude" ? live("claude", 0.6) : none(n)));
   const all = await usageCommand([], c, {}, { read });
   expect(all.ok).toBe(true);
   expect(all.subscriptions.ranked.map((x) => x.subscription).sort()).toEqual(Object.keys(c.subscriptions).sort());
   expect(all.subscriptions.ranked.every((x) => x.hardest_work)).toBe(true);
-  expect((await usageCommand([], c, { cursor: 0.4 }, { read })).subscriptions.ranked.find((x) => x.subscription === "cursor").usage).toBe("given");
+  expect((await usageCommand([], c, { grok: 0.4 }, { read })).subscriptions.ranked.find((x) => x.subscription === "grok").usage).toBe("given");
   expect((await usageCommand(["claude"], c, {}, { read })).subscriptions.ranked.map((x) => x.subscription)).toEqual(["claude"]);
   expect((await usageCommand(["nope"], c, {}, { read })).error).toContain("not a configured subscription");
   expect((await usageCommand(["claude", "x"], c, {}, { read })).ok).toBe(false);
   expect((await usageCommand(["--json"], c, {}, { read })).ok).toBe(true); // doctor's flag: the output is JSON already
   expect((await usageCommand(["claude", "--json"], c, {}, { read })).subscriptions.ranked.map((x) => x.subscription)).toEqual(["claude"]);
   expect((await usageCommand(["--bogus"], c, {}, { read })).error).toContain("unknown: --bogus");
-  const cursor = await usageCommand(["cursor"], c, {}, { read });
-  expect(cursor).toMatchObject({ ok: true, subscription: "cursor", subscriptions: { ranked: [{ subscription: "cursor" }] } });
-  expect(cursor).not.toHaveProperty("reading");
-  expect((await usageCommand(["cursor"], cfg({ subscriptions: {} }), {}, { read })).error).toContain("not a configured subscription");
+  const grok = await usageCommand(["grok"], c, {}, { read });
+  expect(grok).toMatchObject({ ok: true, subscription: "grok", subscriptions: { ranked: [{ subscription: "grok" }] } });
+  expect(grok).not.toHaveProperty("reading");
+  expect((await usageCommand(["grok"], cfg({ subscriptions: {} }), {}, { read })).error).toContain("not a configured subscription");
   const broken = await usageCommand([], c, {}, { read: async () => { throw new Error("gone"); } });
   expect(broken).toMatchObject({ ok: false, unavailable: [{ code: "internal_error" }] });
 });
@@ -437,7 +437,7 @@ test("routr usage ranks what it sees without a brief, and a name narrows the vie
 const STATUS = {
   claude: { yes: ['{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}', 0], no: ['{\n  "loggedIn": false,\n  "authMethod": "none"\n}', 1] },
   codex: { yes: ["Logged in using ChatGPT\n", 0], no: ["Not logged in\n", 1] },
-  cursor: { yes: ['{"status":"authenticated","isAuthenticated":true,"userInfo":{}}', 0], no: ['{"status":"unauthenticated","isAuthenticated":false,"message":"Not logged in"}', 0] }, // exit 0 both ways
+  grok: { yes: ['{"status":"authenticated","isAuthenticated":true,"userInfo":{}}', 0], no: ['{"status":"unauthenticated","isAuthenticated":false,"message":"Not logged in"}', 0] }, // exit 0 both ways
   agy: { yes: ["Fetching available models...\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\n", 0], no: ["Fetching available models...\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\n", 1] },
   kiro: { yes: ['{"accountType":"SocialGitHub","email":"someone@example.com"}\n', 0], no: ['{"account":null}\n', 1] },
 };
@@ -450,7 +450,7 @@ test("every harness says whether it is signed in, read from its own status text,
   }
 });
 test("Grok Build requires a JSON boolean confirming sign-in", () => {
-  const { signedIn } = HARNESSES.cursor.auth;
+  const { signedIn } = HARNESSES.grok.auth;
   expect(signedIn('warning from stderr\n{"isAuthenticated":true}\n')).toBe(true);
   expect(signedIn('{\n  "status": "authenticated",\n  "isAuthenticated": true\n}\nnote: a line after it')).toBe(true); // spread over lines
   expect(signedIn('[warn] a notice [1]\n{"isAuthenticated":true}\n[info] done')).toBe(true); // brackets in a diagnostic are not JSON around it
@@ -719,35 +719,35 @@ test("the fresh status check is a sign-in check: signed out or no answer now lea
 });
 test("a harness that is not signed in is never read, and dispatch leaves it out and says how to sign in", async () => {
   const reads = [];
-  const readers = { codex: inline(async () => { reads.push("codex"); return live("codex", 0.8); }), cursor: inline(async () => { reads.push("cursor"); return live("cursor", 0.9); }) };
-  const signIn = { ...signedInPort, state: async (k) => ({ state: k === "cursor" ? "no" : "yes", billing: null }), why: () => "not signed in: grok login" };
-  const usage = await liveRows(readers, ["codex", "cursor"], {}, signIn);
+  const readers = { codex: inline(async () => { reads.push("codex"); return live("codex", 0.8); }), grok: inline(async () => { reads.push("grok"); return live("grok", 0.9); }) };
+  const signIn = { ...signedInPort, state: async (k) => ({ state: k === "grok" ? "no" : "yes", billing: null }), why: () => "not signed in: grok login" };
+  const usage = await liveRows(readers, ["codex", "grok"], {}, signIn);
   expect(reads).toEqual(["codex"]);
-  expect(usage.find((u) => u.pool === "cursor")).toMatchObject({ signedIn: false, headroom: null, note: "not signed in: grok login" });
+  expect(usage.find((u) => u.pool === "grok")).toMatchObject({ signedIn: false, headroom: null, note: "not signed in: grok login" });
   const r = rankSubscriptions("basic", usage, cfg());
-  expect(r.ranked.map((x) => x.subscription)).not.toContain("cursor");
-  expect(r.excluded).toContainEqual({ subscription: "cursor", why: "not signed in: grok login" });
+  expect(r.ranked.map((x) => x.subscription)).not.toContain("grok");
+  expect(r.excluded).toContainEqual({ subscription: "grok", why: "not signed in: grok login" });
 });
 test("routr usage leaves a turned-off subscription out, says how to turn it on, and never reads it", async () => {
   const read = [];
-  const config = cfg({ subscriptions: { codex: { enabled: true, hardest_work: "strong", reserve: 0.2 }, cursor: { enabled: false, hardest_work: "standard", reserve: 0.1 } } });
+  const config = cfg({ subscriptions: { codex: { enabled: true, hardest_work: "strong", reserve: 0.2 }, grok: { enabled: false, hardest_work: "standard", reserve: 0.1 } } });
   const r = await usageCommand([], config, {}, { read: async (names) => { read.push(...names); return names.map((n) => live(n, 0.9)); } });
   expect(read).toEqual(["codex"]);
   expect(r.subscriptions.ranked.map((x) => x.subscription)).toEqual(["codex"]);
-  expect(r.subscriptions.excluded).toEqual([{ subscription: "cursor", why: "turned off in your settings: routr setup --enable cursor" }]);
+  expect(r.subscriptions.excluded).toEqual([{ subscription: "grok", why: "turned off in your settings: routr setup --enable grok" }]);
 });
 
-// From the herdr 0.9.5 change of 2026-10-22: Cursor's reader failed on every try for 89 h, and ranking quietly ran on the
+// From the herdr 0.9.5 change of 2026-10-22: Grok's reader failed on every try for 89 h, and ranking quietly ran on the
 // unknown capacity. A reader that worked once and has failed for over a day is now said in `warnings`.
 test("a reader whose last reading is over a day old and whose last try failed is a warning; a fresh, never-read or signed-out one is not", async () => {
   const { staleReaders, READER_STOPPED_SEC } = await import("../src/lib/usage-failure.mjs");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: ageH == null ? null : NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
-  const warned = staleReaders([row("kiro", 89), row("cursor", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
+  const warned = staleReaders([row("kiro", 89), row("grok", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
   expect(warned).toEqual([{ pool: "kiro", warning: "kiro's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of kiro may have changed what routr reads" }]);
   expect(READER_STOPPED_SEC).toBe(86400);
   // In a command's output; how to read it by hand stays in `next`.
-  const config = cfg({ subscriptions: { kiro: {}, cursor: {} } });
-  const r = await usageCommand([], config, {}, { read: async () => [row("kiro", 89), row("cursor", 2)] });
+  const config = cfg({ subscriptions: { kiro: {}, grok: {} } });
+  const r = await usageCommand([], config, {}, { read: async () => [row("kiro", 89), row("grok", 2)] });
   expect(r.warnings).toEqual([warned[0].warning]);
   // A fresh read that just worked clears its own warning.
   const ok = await usageCommand(["kiro"], config, {}, { read: async () => [row("kiro", 89)], sources: { kiro: { source: "kiro /usage", check: async () => ({ ok: true, used_pct: 2 }) } } });
@@ -769,19 +769,19 @@ test("the stale warning leaves metered seats out, keeps itself after a failed re
 test("smoke:usage reads each subscription live, asks sign-in fresh, takes a metered seat as working, and fails on a reader's cleanup note", async () => {
   const { smokeUsage } = await import("../scripts/smoke-usage.mjs");
   const lines = [], asked = [];
-  const config = { subscriptions: { claude: {}, codex: {}, cursor: {}, kiro: {}, agy: { enabled: false } } };
+  const config = { subscriptions: { claude: {}, codex: {}, grok: {}, kiro: {}, agy: { enabled: false } } };
   const live = {
     claude: async () => summarize({ pool: "claude", source: "claude /usage", nowSec: NOW }), // no windows: metered, by its sign-in
     codex: async () => summarize({ pool: "codex", source: "app-server", ts: NOW, nowSec: NOW, windows: [{ usedPct: 10 }] }),
-    cursor: async () => ({ ok: false, code: "read_failed" }),
+    grok: async () => ({ ok: false, code: "read_failed" }),
     kiro: async () => ({ ok: true, headroom: 0.9, note: "Kiro kept an empty usage session; inspect its saved sessions to remove it." }),
     agy: async () => { throw new Error("turned off: never read"); },
   };
   const ready = async (name, o) => { asked.push([name, o?.fresh]); return null; };
   const billing = async (name) => ({ billing: name === "claude" ? { billing: "metered", why: "an API key" } : null, not: null });
   const failed = await smokeUsage({ config, live, ready, billing, log: (l) => lines.push(l.replace(/ \([^)]*, [\d.]+ s\)$/, "")) });
-  expect(asked).toEqual([["claude", true], ["codex", true], ["cursor", true], ["kiro", true]]);
-  expect(lines).toEqual(["claude: ok: metered", "codex: ok: 90% left", "cursor: FAILED (read_failed)", "kiro: FAILED (cleanup: Kiro kept an empty usage session; inspect its saved sessions to remove it.)", "agy: turned off, not read"]);
+  expect(asked).toEqual([["claude", true], ["codex", true], ["grok", true], ["kiro", true]]);
+  expect(lines).toEqual(["claude: ok: metered", "codex: ok: 90% left", "grok: FAILED (read_failed)", "kiro: FAILED (cleanup: Kiro kept an empty usage session; inspect its saved sessions to remove it.)", "agy: turned off, not read"]);
   expect(failed).toBe(2);
   // A read that failed is a failure on a metered seat too, whether its sign-in or the user's billing says metered.
   const metered = [];

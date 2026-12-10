@@ -1,10 +1,11 @@
 // A worker's record: its name rule, the one constructor both launches build it with, the one check every reader reads
 // it through, and where records are kept under a state root (recordStore). Nothing here knows how a worker runs; a
-// backend's own state stays with that backend. Imports only node: and the state files: help reads NAME_RULE while it
-// loads, and nothing else may come with it.
+// backend's own state stays with that backend. Imports only node:, the state files and the former harness ids (which
+// import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { currentHarnessId } from "./harness-ids.mjs";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "./state-files.mjs";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
@@ -68,7 +69,9 @@ export const amend = (record, patch) => built({ ...record, ...patch });
 // it has always been: a record that names no backend is headless, as every record written before terminal workers is.
 // Anything else is null: another shape, not routr's.
 export const checkRecord = (value, name) => (value?.format === FORMAT && typeof value.name === "string" && value.name === name && WORKER_NAME.test(name)
-  ? { ...value, backend: value.backend ?? "headless" } : null);
+  ? { ...value, backend: value.backend ?? "headless",
+    ...(Object.hasOwn(value, "kind") ? { kind: currentHarnessId(value.kind) } : {}),
+    ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
 export const readRecordAt = (dir) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
 // A worker file that is there and cannot be read, said to a person: the file, the code, and that it may pass.

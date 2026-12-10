@@ -5,7 +5,7 @@ import { doNext } from "./next.mjs";
 import { HARNESSES, KINDS } from "./harnesses.mjs";
 import { sessionId } from "./trace-context.mjs";
 const kindOf = (name) => typeof name === "string"
-  ? KINDS.find((kind) => name === kind || name === HARNESSES[kind].herdrKind) ?? "another agent"
+  ? KINDS.find((kind) => name === kind || HARNESSES[kind].herdrAlso?.includes(name)) ?? "another agent"
   : "another agent";
 const states = new Set(["idle", "working", "blocked", "done"]);
 export const agentState = (s) => states.has(s) ? s : "unknown";

@@ -442,31 +442,52 @@ test("the file store's entries are owner-only, and unreadable ones are said with
 // ---- routr's old files ----------------------------------------------------------------------------------------------
 const LEGACY_FILES = ["cursor-usage.json", "kiro-usage.json", "usage-readings.json", "usage-refresh.json"];
 const ageFile = (file, sec) => { const t = new Date(Date.now() - sec * 1000); utimesSync(file, t, t); };
+
+test("a reading under the old Grok Build key is ignored and swept after inactivity and lock release", () => {
+  const dir = scratch("old-usage-key"), store = fileStore(dir, { legacy: null });
+  const old = join(dir, "cursor.json"), lock = `${old}.lock`, reading = { source: "grok usage", takenAt: T, windows: [] };
+  writeFileSync(old, JSON.stringify({ reading, attempt: { pending: true, token: "old-claim", at: T, by: V } }));
+  writeFileSync(join(dir, "unrelated.json"), "{}");
+  expect(store.get("grok")).toEqual({});
+  expect(store.claimed("old-claim")).toEqual([]);
+  expect(store.put("claude", reading)).toBe(true);
+  expect(existsSync(old)).toBe(true);
+  ageFile(old, 2 * 86400);
+  expect(takeLock(lock, () => false)).toBe(true);
+  expect(store.put("grok", { ...reading, takenAt: T + 1 })).toBe(true);
+  expect(store.get("grok").entry.reading.takenAt).toBe(T + 1);
+  expect(existsSync(old)).toBe(true);
+  expect(existsSync(lock)).toBe(true);
+  releaseFileLock(lock);
+  expect(store.put("claude", reading)).toBe(true);
+  expect(existsSync(old)).toBe(false);
+  expect(existsSync(join(dir, "unrelated.json"))).toBe(true);
+});
 test("an old lock whose file is already gone goes too once abandoned, never while held", async () => {
   const cache = join(scratch("legacy-lock"), ".cache/routr"), dir = join(cache, "usage");
   mkdirSync(cache, { recursive: true });
-  const kiroLock = join(cache, "kiro-usage.json.lock"), cursorLock = join(cache, "cursor-usage.json.lock");
+  const kiroLock = join(cache, "kiro-usage.json.lock"), grokLock = join(cache, "cursor-usage.json.lock");
   writeFileSync(kiroLock, JSON.stringify({ pid: process.pid, token: "dead" })); ageFile(kiroLock, 3600); // abandoned
-  writeFileSync(cursorLock, JSON.stringify({ pid: process.pid, token: "older-routr" })); ageFile(cursorLock, 60); // held
+  writeFileSync(grokLock, JSON.stringify({ pid: process.pid, token: "older-routr" })); ageFile(grokLock, 60); // held
   fileStore(dir, { legacy: cache }).put("claude", { source: "claude /usage", takenAt: T, windows: [] }, undefined);
-  expect([existsSync(kiroLock), existsSync(cursorLock)]).toEqual([false, true]);
+  expect([existsSync(kiroLock), existsSync(grokLock)]).toEqual([false, true]);
 });
 
 test("routr's old files go only once no older routr can be using them: over a day unchanged, with their lock absent or abandoned", async () => {
   const cache = join(scratch("legacy"), ".cache/routr"), dir = join(cache, "usage"), DAY = 24 * 3600;
   mkdirSync(cache, { recursive: true });
   for (const f of [...LEGACY_FILES, "claude-usage.json", "signed-in.json"]) writeFileSync(join(cache, f), "{}");
-  // Cursor's snapshot is two days old, but an older routr refreshing it right now holds its lock (taken a minute ago,
+  // Grok's snapshot is two days old, but an older routr refreshing it right now holds its lock (taken a minute ago,
   // under its 120 s rule). Kiro's is two days old, with a lock a refresh that died long ago left. The kept readings,
   // written with no lock, are two days old. The cache mark was written a minute ago: an older routr is still running.
-  const cursorLock = join(cache, "cursor-usage.json.lock"), kiroLock = join(cache, "kiro-usage.json.lock");
+  const grokLock = join(cache, "cursor-usage.json.lock"), kiroLock = join(cache, "kiro-usage.json.lock");
   for (const f of ["cursor-usage.json", "kiro-usage.json", "usage-readings.json"]) ageFile(join(cache, f), 2 * DAY);
   ageFile(join(cache, "usage-refresh.json"), 60);
-  writeFileSync(cursorLock, JSON.stringify({ pid: process.pid, token: "older-routr" })); ageFile(cursorLock, 60);
+  writeFileSync(grokLock, JSON.stringify({ pid: process.pid, token: "older-routr" })); ageFile(grokLock, 60);
   writeFileSync(kiroLock, JSON.stringify({ pid: process.pid, token: "dead" })); ageFile(kiroLock, 3600);
   const store = fileStore(dir, { legacy: cache });
   // Reading removes nothing, and neither does a write that cannot land.
-  store.get("cursor");
+  store.get("grok");
   const blocked = fileStore(join(cache, "signed-in.json", "usage"), { legacy: cache });
   expect(blocked.put("claude", { source: "claude /usage", takenAt: T, windows: [] }, undefined)).toBe(false);
   expect(LEGACY_FILES.every((f) => existsSync(join(cache, f)))).toBe(true);
@@ -474,9 +495,9 @@ test("routr's old files go only once no older routr can be using them: over a da
   // keeps its file.
   store.put("claude", { source: "claude /usage", takenAt: T, windows: [] }, undefined);
   expect(readdirSync(cache).sort()).toEqual(["claude-usage.json", "cursor-usage.json", "cursor-usage.json.lock", "signed-in.json", "usage", "usage-refresh.json"]);
-  expect(JSON.parse(readFileSync(cursorLock, "utf8")).token).toBe("older-routr"); // never removed or taken over while held
+  expect(JSON.parse(readFileSync(grokLock, "utf8")).token).toBe("older-routr"); // never removed or taken over while held
   // That older routr stops: its lock is abandoned (past 120 s) and the mark ages out; a later write removes them.
-  ageFile(cursorLock, 121);
+  ageFile(grokLock, 121);
   store.put("claude", { source: "claude /usage", takenAt: T + 1, windows: [] }, undefined);
   expect(readdirSync(cache).sort()).toEqual(["claude-usage.json", "signed-in.json", "usage", "usage-refresh.json"]);
   ageFile(join(cache, "usage-refresh.json"), DAY + 60);
@@ -571,16 +592,16 @@ test("a claim records its try beside an unreadable entry: doctor's read keeps sa
 });
 
 test("a reading served with no live read is too old to use after a day, whatever its source: never a window that reset shown as empty", async () => {
-  // A source read in the call, with nothing older standing in (Cursor, Antigravity): 90% used, its week ending in 2 days.
-  const weekly = (nowSec) => summarize({ pool: "cursor", source: "grok usage", ts: T, windows: [{ name: "weekly", usedPct: 90, windowMin: 10080, resetsAt: T + 2 * 86400 }], nowSec });
-  const { r, clock } = make({ readers: { cursor: inline("grok usage", weekly) } });
-  expect(rowsOf(await r.live(["cursor"]))[0].headroom).toBeCloseTo(0.1);
+  // A source read in the call, with nothing older standing in (Grok, Antigravity): 90% used, its week ending in 2 days.
+  const weekly = (nowSec) => summarize({ pool: "grok", source: "grok usage", ts: T, windows: [{ name: "weekly", usedPct: 90, windowMin: 10080, resetsAt: T + 2 * 86400 }], nowSec });
+  const { r, clock } = make({ readers: { grok: inline("grok usage", weekly) } });
+  expect(rowsOf(await r.live(["grok"]))[0].headroom).toBeCloseTo(0.1);
   clock.advance(3600);
-  const hourOld = rowsOf(r.kept(["cursor"], { mayRefresh: [] }).served)[0];
+  const hourOld = rowsOf(r.kept(["grok"], { mayRefresh: [] }).served)[0];
   expect([Math.round(hourOld.headroom * 100), hourOld.ageSec]).toEqual([10, 3600]);
   // Five days on, every refresh having failed: its week has reset, and it is unknown, with its age, not 100% room.
   clock.advance(5 * 86400 - 3600);
-  const old = rowsOf(r.kept(["cursor"], { mayRefresh: [] }).served)[0];
+  const old = rowsOf(r.kept(["grok"], { mayRefresh: [] }).served)[0];
   expect([old.headroom, old.windows, old.ageSec]).toEqual([null, [], 5 * 86400]);
   expect(old.note).toContain("too old to use");
   expect(old.failure).toBe(undefined); // age alone is not a failed read
@@ -588,8 +609,8 @@ test("a reading served with no live read is too old to use after a day, whatever
   // A kept reading with windows and no time it was taken has no age to trust; one with no windows says nothing that ages.
   const windows = [{ name: "weekly", usedPct: 10, windowMin: 10080, resetsAt: null }];
   for (const takenAt of [null, 0]) {
-    const undated = make({ store: memoryStore({ entries: { cursor: { reading: { source: "grok usage", takenAt, windows } } } }), readers: { cursor: inline("grok usage", weekly) } });
-    expect(rowsOf(undated.r.kept(["cursor"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: null, windows: [] });
+    const undated = make({ store: memoryStore({ entries: { grok: { reading: { source: "grok usage", takenAt, windows } } } }), readers: { grok: inline("grok usage", weekly) } });
+    expect(rowsOf(undated.r.kept(["grok"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: null, windows: [] });
   }
   const none = make({ store: memoryStore({ entries: { claude: { reading: { source: "claude /usage", takenAt: null, windows: [], class: "metered" } } } }), readers: { claude: inline("claude /usage", claude(10)) } });
   expect(rowsOf(none.r.kept(["claude"], { mayRefresh: [] }).served)[0].note ?? "").not.toContain("too old");

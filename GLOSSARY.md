@@ -22,6 +22,11 @@ session's subscription and has no ledger row)
 A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Grok Build, Antigravity or Kiro.
 _Avoid_: tool, provider (a provider is where a decision model runs)
 
+**Harness id**:
+routr's name for a harness in settings, command arguments and records: `claude`, `codex`, `grok`, `agy`, `kiro`. It
+is routr's own, and need not follow the harness's product name or its command. An id a harness had before is read
+from what was stored under it and refused where it is typed.
+
 **Login**:
 A harness and the folder it signs in from: what one sign-in answer and one usage reading belong to. A harness's own
 entry is the login of the folder the environment names, or of its default folder.

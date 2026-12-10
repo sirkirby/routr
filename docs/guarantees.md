@@ -12,7 +12,7 @@ yours (`doctor --fix` is `setup` under another name). What they do besides answe
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
   when it was tried, and a failure's code, never a brief). Once one of these is written, routr removes the files
-  earlier versions kept there (`cursor-usage.json`, `kiro-usage.json`, `usage-readings.json`, `usage-refresh.json`),
+  earlier versions kept there (`cursor-usage.json`, `kiro-usage.json`, `usage-readings.json`, `usage-refresh.json` and `usage/cursor.json`),
   each only when no older routr can be using it: its last change more than 24 hours ago, and its lock, where it has
   one, absent or abandoned. A stale lock is removed only together with its file. While an older routr is in use it
   rewrites its files, so they never reach that age; once nothing old runs, they age out and a later write removes
@@ -103,6 +103,28 @@ says when an update is waiting). The updater verifies the release checksum, swap
 the skill; a run in progress keeps its binary. It follows your `update_channel` (stable, or beta: also `-beta.N` and
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
+
+## A harness whose name in routr changed
+
+Grok Build's name in routr is `grok`; it was `cursor` while the harness was the Cursor CLI. What was written under
+the old name is still read, and only the settings file is ever rewritten for it:
+
+- **Settings.** A `subscriptions.cursor` entry is read as `subscriptions.grok`, with a note that says so. If both
+  keys are present, the `grok` entry is used and the note says the old one is left out. Reading never writes. Any
+  `routr setup` run that reaches the settings file writes the entry under `grok` only, keeps the old file as
+  `config.json.bak`, and says what it renamed or removed. A `--force` rebuild keeps of it what it keeps of any
+  entry, and none of it when Grok Build is not found on the machine.
+- **The ledger.** A row that names the subscription `cursor`, in its choice or in its usage readings, is read as
+  `grok` by every command that reads the ledger, `routr share` and telemetry included. The ledger file is not
+  rewritten.
+- **A worker's record.** A worker launched under the old name is listed, waited on, sent to, stopped and cleaned up
+  as a Grok Build worker. Its record is not rewritten for that.
+- **Advice saved to a file** before the update is read the same way by `launch` and `record`.
+- **A kept usage reading** under the old name is not read. Its file, `usage/cursor.json` under routr's cache
+  folder, is removed under the rule for the files earlier versions kept there (the top of this page).
+- **A name typed into a command** is not read this way. `--subscription cursor` and setup's `cursor=…` flags are
+  refused like any name routr does not know. `record --subscription cursor` is refused with the same words, so no
+  new row is written under the old name, and `--headroom cursor=…` is ignored with a warning.
 
 ## Usage readings
 
@@ -439,7 +461,7 @@ display only, with prompt lengths instead of prompt text.
 
 ## Headless workers
 
-Outside herdr, `routr launch --subscription claude`, `codex`, `cursor`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
+Outside herdr, `routr launch --subscription claude`, `codex`, `grok`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
 stream-json mode, Codex's app-server, Grok Build's `-p` stream-json mode (one process a turn), Antigravity's `--print` stream-json mode, or Kiro's ACP mode, on your sign-in, held by one routr process of its own (its holder).
 `--pane` and `--direction` are refused outside herdr. In a herdr-core terminal launch runs the harness interactively
 instead (next section). What a headless worker means on your machine:

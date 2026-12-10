@@ -13,7 +13,7 @@ import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
 import { start } from "../src/lib/processes.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
 import { usedOf } from "../src/lib/ledger.mjs";
-import { claudeCounts, codexCount, cursorCounts, usedBy } from "../src/lib/used.mjs";
+import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/lib/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
 const TURN_MS = 120000;
@@ -52,16 +52,16 @@ const TURNS = {
   // its default model that is the name the read uses (a model started by an id with an effort ending is counted under
   // the id without it). The session is the one routr names with the registry's flag, as for a worker in a tab or a
   // pane, and it counts only when the stream's first line names the same one, which is the id a headless worker has.
-  async cursor(cwd) {
+  async grok(cwd) {
     const named = randomUUID(); let session = null;
-    const c = start(HARNESSES.cursor.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.cursor.permissions, HARNESSES.cursor.session.flag, named], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
+    const c = start(HARNESSES.grok.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.grok.permissions, HARNESSES.grok.session.flag, named], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
     let model = null, usage = null;
     const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") { model = e.model ?? null; session = e.session_id === named ? named : null; } if (e.type === "result") { usage = session && e.session_id === named ? e.usage ?? null : null; resolve(); } }));
     c.stdin.end(TASK);
     const how = await within(done); if (how === "timeout") c.kill(); await ended(c);
     const u = usage && typeof usage === "object" ? usage : null;
     const input = u && u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
-    const counts = u && model && cursorCounts({ [model]: { inputTokens: input, cachedReadTokens: u.cacheReadTokens, cacheCreationTokens: u.cacheWriteTokens,
+    const counts = u && model && grokCounts({ [model]: { inputTokens: input, cachedReadTokens: u.cacheReadTokens, cacheCreationTokens: u.cacheWriteTokens,
       outputTokens: u.outputTokens, reasoningTokens: u.reasoningTokens ?? 0, totalTokens: input + u.outputTokens } }); // its stream leaves out a reasoning count of 0; the read gives it
     return { session, counts };
   },

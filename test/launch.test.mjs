@@ -39,7 +39,7 @@ test("launch plans use each harness's measured permissions and model syntax", ()
     .toEqual(["--dangerously-skip-permissions", "--model", "sonnet", "--effort", "medium"]);
   expect(plan({ kind: "codex", model: "gpt-5.6-sol", effort: "high" }).argv)
     .toEqual(["--yolo", "--dangerously-bypass-hook-trust", "-c", "check_for_update_on_startup=false", "-m", "gpt-5.6-sol", "-c", "model_reasoning_effort=high"]);
-  expect(plan({ kind: "cursor", model: "composer-2.5" }))
+  expect(plan({ kind: "grok", model: "composer-2.5" }))
     .toMatchObject({ executable: "grok", argv: ["--yolo", "--trust", "--model", "composer-2.5"], env: {} });
   expect(plan({ kind: "agy", model: "gemini-3.8-flash-low", cwd: "/work" }).argv)
     .toEqual(["--dangerously-skip-permissions", "--add-dir", "/work", "--model", "gemini-3.8-flash-low"]);
@@ -59,13 +59,13 @@ test("Kiro's effort: auto passes no flag (the model decides, nothing remembered)
 test("agy rejects separate effort, even when it agrees with the model suffix", () => {
   for (const effort of ["low", "high"]) expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort, cwd: "/work" })).toThrow("omit --effort");
   expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low" })).toThrow("--add-dir");
-  expect(() => plan({ kind: "cursor", model: "composer-2.5", effort: "low" })).toThrow("routr passes Grok Build no separate effort");
+  expect(() => plan({ kind: "grok", model: "composer-2.5", effort: "low" })).toThrow("routr passes Grok Build no separate effort");
 });
 
 test("a model is required except when only planning; unknown kinds are rejected", () => {
   expect(() => plan({ kind: "claude" })).toThrow("--model is required");
   expect(plan({ kind: "claude", dryRun: true }).warnings).toHaveLength(1);
-  expect(() => plan({ kind: "toString", model: "x" })).toThrow("--subscription must be claude, codex, cursor, agy, or kiro");
+  expect(() => plan({ kind: "toString", model: "x" })).toThrow("--subscription must be claude, codex, grok, agy, or kiro");
 });
 
 test("launch prompt preserves the required opening, task with verification, and closing verbatim", () => {
@@ -169,7 +169,7 @@ test("subagent flags use the same argument validation as model and effort, with 
 test("all four launch choices refuse PowerShell's complete quote set before any harness, pane or worktree call", async () => {
   // PowerShell CharTraits.cs IsSingleQuote/IsDoubleQuote: U+201F is deliberately absent.
   const quotes = ["'", '\"', ...Array.from({ length: 7 }, (_, i) => String.fromCodePoint(0x2018 + i))];
-  for (const kind of ["claude", "codex", "cursor", "agy", "kiro"]) for (const flag of ["--model", "--effort", "--subagent-model", "--subagent-effort"]) for (const q of quotes) for (const dry of [[], ["--dry-run"]]) {
+  for (const kind of ["claude", "codex", "grok", "agy", "kiro"]) for (const flag of ["--model", "--effort", "--subagent-model", "--subagent-effort"]) for (const q of quotes) for (const dry of [[], ["--dry-run"]]) {
     const calls = [], no = async () => { calls.push("called"); throw new Error("must not call"); };
     const args = ["--subscription", kind, "--name", "quote", "--worktree", "unused", ...(flag === "--model" ? [] : ["--model", "worker"]), flag, `child${q}s-model`, ...dry];
     for (const env of [{}, { HERDR_ENV: "1", SHELL: "zsh" }, { HERDR_ENV: "1", SHELL: "powershell.exe" }, { HERDR_ENV: "1", SHELL: "cmd.exe" }]) {
@@ -181,7 +181,7 @@ test("all four launch choices refuse PowerShell's complete quote set before any 
 });
 
 test("registry subagent defaults are optional and independent, identical on pane and headless commands", () => {
-  for (const kind of ["claude", "codex", "cursor", "agy", "kiro"]) {
+  for (const kind of ["claude", "codex", "grok", "agy", "kiro"]) {
     const base = { kind, model: "worker-model", cwd: "/work" };
     const absent = plan(base), absentHeadless = headlessArgv(base);
     expect(JSON.stringify([absent, absentHeadless])).not.toContain("SUBAGENT");
@@ -207,7 +207,7 @@ test("registry subagent defaults are optional and independent, identical on pane
 });
 
 test("unsupported subagent defaults refuse before any harness, pane or worktree call, even on dry runs", async () => {
-  for (const kind of ["cursor", "agy", "kiro"]) for (const env of [{ HERDR_ENV: "1" }, {}]) for (const flag of ["--subagent-model", "--subagent-effort"]) for (const dry of [[], ["--dry-run"]]) {
+  for (const kind of ["grok", "agy", "kiro"]) for (const env of [{ HERDR_ENV: "1" }, {}]) for (const flag of ["--subagent-model", "--subagent-effort"]) for (const dry of [[], ["--dry-run"]]) {
     const calls = [], no = async () => { calls.push("called"); throw new Error("must not call"); };
     const r = await launch(["--subscription", kind, "--name", "defaults", "--model", "worker", "--worktree", "unused", flag, "child", ...dry], { env, run: no, ready: no, models: no, spawn: no });
     expect(r.ok).toBe(false); expect(r.error).toContain(kind); expect(r.error).toContain("has no setting for all subagents");
@@ -248,7 +248,7 @@ function fakeHerdr({ kind = "claude", trust = null, notReady = false, foreground
       if (a[1] === "wait") { if (stage === "trust") return { ok: false, data: { error: { code: "agent_not_ready", message: "blocked during startup" } } }; if (!stuck) stage = "ready"; return ok({}); }
       // As herdr: a pane with no agent in it yet has none to get.
       if (a[1] === "get" && stage === "shell") return { ok: false, data: { error: { code: "agent_not_found", message: "no agent" } } };
-      if (a[1] === "get") return ok({ agent: { agent: kind === "cursor" ? "grok" : kind, agent_status: stage === "ready" ? "idle" : stage === "trust" ? "blocked" : "unknown", interactive_ready: stage === "ready" } });
+      if (a[1] === "get") return ok({ agent: { agent: kind, agent_status: stage === "ready" ? "idle" : stage === "trust" ? "blocked" : "unknown", interactive_ready: stage === "ready" } });
       if (a[1] === "explain") return { ok: true, data: { agent: kind, state: "blocked", matched_rule: { id: "live_blocked_form" }, manifest_version: "2026.09.11.1" } };
       if (a[1] === "prompt") { expect(stage).toBe("ready"); expect(a).toContain("--wait"); return ok({}); }
       throw new Error(`Unexpected command ${a.join(" ")}`);
@@ -260,7 +260,7 @@ function fakeHerdr({ kind = "claude", trust = null, notReady = false, foreground
 const launchArgs = ["--subscription", "claude", "--name", "worker", "--model", "sonnet"];
 
 test("pane launches apply the registry defaults and dry runs show them", async () => {
-  for (const kind of ["claude", "codex", "cursor", "agy", "kiro"]) {
+  for (const kind of ["claude", "codex", "grok", "agy", "kiro"]) {
     const base = ["--subscription", kind, "--name", "worker", "--model", "worker-model"];
     const cases = [[], ...(["claude", "codex"].includes(kind) ? [["--subagent-model", "child"], ["--subagent-effort", "low"], ["--subagent-model", "child", "--subagent-effort", "low"]] : [])];
     for (const flags of cases) {
@@ -289,7 +289,7 @@ test("pane launches apply the registry defaults and dry runs show them", async (
       }
       // A harness routr gives a session id (Claude Code, Grok Build) starts under a fresh one each launch, named by its
       // own flag, which a dry run shows only as a placeholder.
-      const flag = { claude: "--session-id", cursor: "-s" }[kind], given = flag ? r.start.argv[r.start.argv.indexOf(flag) + 1] : null;
+      const flag = { claude: "--session-id", grok: "-s" }[kind], given = flag ? r.start.argv[r.start.argv.indexOf(flag) + 1] : null;
       if (flag) { expect(r.start.argv).toContain(flag); expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); }
       expect(dry.start.argv).toEqual(r.start.argv.map((a) => (flag && a === given ? "<session id>" : a)));
     }
@@ -549,7 +549,7 @@ test("startup timeout fails without ever prompting or closing the pane", async (
 });
 
 test("dry runs perform no transport calls, for any pane harness", async () => {
-  for (const [kind, model] of [["claude", "sonnet"], ["codex", "gpt-5.6-sol"], ["cursor", "composer-2.5"], ["agy", "gemini-3.8-flash-low"]]) {
+  for (const [kind, model] of [["claude", "sonnet"], ["codex", "gpt-5.6-sol"], ["grok", "composer-2.5"], ["agy", "gemini-3.8-flash-low"]]) {
     const r = await launch(["--subscription", kind, "--name", "t", "--model", model, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
     expect(r).toMatchObject({ ok: true, state: "planned", pane: null, ran: [] });
     expect(r.would_run.length).toBeGreaterThan(0);
@@ -798,12 +798,12 @@ test("--pane adopts only an idle agent of the kind asked for, in --cwd; anything
   const u = await launch(args, unnamed.deps);
   expect(u.state).toBe("prompted");
   expect(instructions(u)).toContain("Address this worker by its pane, w1:p9");
-  // An existing Grok Build agent can be adopted by the cursor subscription.
-  const cursor = fakeHerdr({ kind: "cursor", reply: taking((a) => (a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "grok", agent_status: "idle", cwd: here } }) : a[1] === "rename" ? herdrError("name_taken") : undefined)) });
-  const c = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--pane", "w1:p9", "--cwd", here, "--task", "Task"], cursor.deps);
+  // An existing Grok Build agent can be adopted by the grok subscription.
+  const grok = fakeHerdr({ kind: "grok", reply: taking((a) => (a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "grok", agent_status: "idle", cwd: here } }) : a[1] === "rename" ? herdrError("name_taken") : undefined)) });
+  const c = await launch(["--subscription", "grok", "--name", "worker", "--model", "composer-2.5", "--pane", "w1:p9", "--cwd", here, "--task", "Task"], grok.deps);
   expect(c.state).toBe("prompted");
-  expect(cursor.calls.filter((a) => a[1] === "rename")).toHaveLength(1);
-  expect(cursor.calls.some((a) => a[1] === "start")).toBe(false);
+  expect(grok.calls.filter((a) => a[1] === "rename")).toHaveLength(1);
+  expect(grok.calls.some((a) => a[1] === "start")).toBe(false);
 });
 
 // Seen 2026-10-05 (Codex, herdr rules 2026.10.01.1): the orchestrator answered Codex's folder trust and followed `next` at
@@ -1119,9 +1119,9 @@ test("failure before start closes only newly created panes and reports cleanup f
   }
 });
 
-test("a cursor pane launch asks herdr to start Grok Build and accepts the grok agent it reports", async () => {
-  const f = fakeHerdr({ kind: "cursor" });
-  const args = ["--subscription", "cursor", "--name", "worker", "--model", "fixture-model", "--task", "Task"];
+test("a grok pane launch asks herdr to start Grok Build and accepts the grok agent it reports", async () => {
+  const f = fakeHerdr({ kind: "grok" });
+  const args = ["--subscription", "grok", "--name", "worker", "--model", "fixture-model", "--task", "Task"];
   const dry = await launch([...args, "--dry-run"], f.deps);
   expect(dry.would_run.find((line) => line.includes("agent start"))).toContain("--kind grok");
   const r = await launch(args, f.deps);
@@ -1693,8 +1693,8 @@ test("a worktree launch opens the worker's pane itself: split of the root pane i
   expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]);
   noCarrierValue(r);
   expect(typed(f.calls)).not.toMatch(/CARRIER_MARK|TRACEPARENT|TRACESTATE|BAGGAGE/);
-  const c = worktreeHerdr(path, { kind: "cursor" });
-  const cr = await launch(["--subscription", "cursor", "--name", "worker", "--model", "fixture-model", "--cwd", repo, "--worktree", "c"], c.deps);
+  const c = worktreeHerdr(path, { kind: "grok" });
+  const cr = await launch(["--subscription", "grok", "--name", "worker", "--model", "fixture-model", "--cwd", repo, "--worktree", "c"], c.deps);
   expect(cr).toMatchObject({ ok: true, pane: "w5:p2" });
   expect(c.calls.find((a) => a[1] === "start").slice(0, 7)).toEqual(["agent", "start", "worker", "--kind", "grok", "--pane", "w5:p2"]);
   expect(c.calls.slice(3).filter((a) => a.includes("w5:p1"))).toEqual([]);

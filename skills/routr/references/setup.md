@@ -28,8 +28,8 @@ of what to do next.
 - **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a
   sign-in; routr does only in its guided screen, when the person chooses to there.
-- **Grok Build is the command `grok`**, which must be on PATH; its subscription is still named `cursor`. The older
-  Cursor CLI is not supported.
+- **Grok Build is the command `grok`**, which must be on PATH; its subscription is `grok`. The older Cursor CLI is
+  not supported.
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
   is set. `routr doctor --fix` is the same command.
@@ -87,7 +87,7 @@ For each subscription, settle with the user:
 
 Offer setup's own suggestions for the work level and the reserve. Then run it with what they chose:
 
-    routr setup --yes --model claude=<id> --hardest cursor=standard --reserve claude=25% --use codex=normal ...
+    routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
 It writes `~/.config/routr/config.json` and none of a harness's own settings, and a write over an existing file
 keeps the old one as `config.json.bak`. Pass only the flags the user agreed to. Every value is the user's

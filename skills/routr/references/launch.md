@@ -27,7 +27,7 @@ object describing what it did.
         --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
         [--rules-file <path>] --advice <file> [--dry-run]
 
-`--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `cursor`, `agy`, `kiro`) or an extra
+`--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `grok`, `agy`, `kiro`) or an extra
 account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
 keeps its own shell's environment, so the worker would run on another account.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a

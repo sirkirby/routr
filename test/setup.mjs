@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 // A stub herdr goes first on PATH, so a test that reaches past its fake is refused instead of driving the maintainer's
-// own herdr (a wrong argument once opened four real Cursor panes there, 2026-09-25). Windows looks a command up by
+// own herdr (a wrong argument once opened four real Grok panes there, 2026-09-25). Windows looks a command up by
 // PATHEXT and skips the extensionless stub, so there the folders holding herdr leave PATH.
 // The same for herdr-core's hc and the app's herdr-app.
 const withoutHerdr = (path) => process.platform !== "win32" ? path

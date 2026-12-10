@@ -173,6 +173,17 @@ test("usage has per-subscription children and orchestration commands emit only c
   }
 });
 
+test("dispatch emits Grok Build candidates under the current subscription id", async () => {
+  const x = exporting();
+  x.config.subscriptions = { grok: { hardest_work: "strong", reserve: 0 } };
+  const r = await adviseCommand("dispatch", "fixture task", { config: x.config }, {}, {
+    env: {}, otel: x.otel, askFn: async () => { throw new Error("fixture offline"); },
+    read: async () => [{ pool: "grok", source: "grok usage", headroom: 0.8, windows: [], ageSec: 0 }],
+  });
+  expect(r.subscriptions.candidates.normal).toEqual(["grok"]);
+  expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["routr.candidates"]).toEqual(["grok"]);
+});
+
 test("parallel usage child durations measure their own reading rather than the slowest subscription", async () => {
   const x = exporting(); x.config.subscriptions = { claude: {}, codex: {} };
   // Far apart: Windows timers tick about every 15 ms, and a busy CI runner adds more (a 40 ms gap failed there twice).
@@ -489,7 +500,7 @@ test("detached background usage emits no spans through the CLI or module command
   const x = exporting({ TRACEPARENT: parent });
   writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
   const env = cliEnv(x.home, { PATH: x.home, TRACEPARENT: parent, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-  for (const words of [["--background"], ["cursor", "--background", "--level", "basic"]]) {
+  for (const words of [["--background"], ["grok", "--background", "--level", "basic"]]) {
     const r = Bun.spawnSync([process.execPath, SCRIPT, "usage", ...words, "--config", x.otel.configPath], { env });
     expect(r.exitCode).toBe(0); expect(x.batches()).toEqual([]);
   }

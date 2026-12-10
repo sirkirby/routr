@@ -13,7 +13,7 @@ test("commands queue only fresh numeric windows with the original reading time a
     withBilling("claude", fresh, { billing: "metered", why: "PRIVATE_BILLING_MARKER" }),
     { ...fresh, kept: { source: "statusline" } }, { ...fresh, given: true },
     summarize({ pool: "codex", source: "app-server", ts: 1700000001, cls: "metered" }),
-    summarize({ pool: "cursor", source: "none" }),
+    summarize({ pool: "grok", source: "none" }),
   ]));
   const files = readdirSync(join(f.root, "metrics")); expect(files).toHaveLength(1);
   expect(JSON.parse(readFileSync(join(f.root, "metrics", files[0])))).toEqual({ subscription: "claude", window: "five_hour", value: 0.75, time: 1700000000000 });
@@ -186,13 +186,24 @@ test("event definitions and the warning table match the published schema exactly
 });
 
 test("a still-live numeric reading remains an observation when its refresh fails without becoming kept", async () => {
-  const f = install("http://127.0.0.1:4318"), row = summarize({ pool: "cursor", source: "grok usage", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "weekly", usedPct: 40 }], failure: { code: "no_response" } });
+  const f = install("http://127.0.0.1:4318"), row = summarize({ pool: "grok", source: "grok usage", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "weekly", usedPct: 40 }], failure: { code: "no_response" } });
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [row]));
   const metrics = join(f.root, "metrics"), files = readdirSync(metrics);
   expect(files).toHaveLength(1);
-  expect(JSON.parse(readFileSync(join(metrics, files[0])))).toEqual({ subscription: "cursor", window: "weekly", value: 0.6, time: 1700000000000 });
-  expect(attrs(spansIn(f).find((s) => s.name === "routr usage cursor"))["routr.usage.source"]).toBe("grok usage");
-  expect(logsIn(f).map((l) => l.eventName)).toEqual(["routr.usage.failed"]);
+  expect(JSON.parse(readFileSync(join(metrics, files[0])))).toEqual({ subscription: "grok", window: "weekly", value: 0.6, time: 1700000000000 });
+  expect(attrs(spansIn(f).find((s) => s.name === "routr usage grok"))["routr.usage.source"]).toBe("grok usage");
+  expect(logsIn(f).map((l) => [l.eventName, attrs(l)["routr.subscription"]])).toEqual([["routr.usage.failed", "grok"]]);
+});
+
+test("an old queued Grok Build headroom observation exports under the current id", async () => {
+  await receiver(async (endpoint, requests) => {
+    const f = install(endpoint);
+    f.queue.queue("metrics", { subscription: "cursor", window: "weekly", value: 0.7, time: 1700000000000 });
+    await otel.sendOtel(f.opts);
+    expect(points(requests)).toEqual([expect.objectContaining({ asDouble: 0.7, attributes: expect.arrayContaining([
+      { key: "routr.subscription", value: { stringValue: "grok" } },
+    ]) })]);
+  });
 });
 
 import { adviseCommand, parseHeadroom } from "../src/lib/commands.mjs";

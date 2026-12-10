@@ -6,7 +6,7 @@ import { KINDS, HARNESSES } from "../src/lib/harnesses.mjs";
 const decoded = (s) => Object.fromEntries(s.slice("\x1b]7501;".length, -2).split(":").map((f) => f.split("=", 2)));
 test("a worker's state reads as program status, in core's encoding, under its harness's own name", () => {
   for (const [state, status] of [["starting", "working"], ["working", "working"], ["waiting", "working"], ["idle", "done"], ["stopped", "idle"], ["failed", "error"], ["no_task", "error"], ["lost", "error"], ["unreachable", "error"]]) {
-    const s = statusReport({ name: "w1", kind: "cursor", state });
+    const s = statusReport({ name: "w1", kind: "grok", state });
     expect(s.startsWith("\x1b]7501;")).toBe(true);
     expect(s.endsWith("\x1b\\")).toBe(true);
     expect(decoded(s).state).toBe(status);
@@ -14,7 +14,7 @@ test("a worker's state reads as program status, in core's encoding, under its ha
     expect(Buffer.from(s.split("title=")[1].slice(0, -2), "base64").toString()).toBe("w1");
   }
   // It may be running: the last report stands.
-  expect(statusReport({ name: "w1", kind: "cursor", state: "unreadable" })).toBeNull();
+  expect(statusReport({ name: "w1", kind: "grok", state: "unreadable" })).toBeNull();
   for (const k of KINDS) expect(typeof HARNESSES[k].app).toBe("string");
 });
 

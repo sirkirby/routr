@@ -135,10 +135,10 @@ async function codexUsed(w, session, { exec = run, place, env = process.env }) {
   return count ? { covers: "thread", counts: [count] } : missing("invalid");
 }
 
-// Cursor's `modelUsage`: one count a model. Its input includes what a cache served and stored, its output what was
+// Grok Build's `modelUsage`: one count a model. Its input includes what a cache served and stored, its output what was
 // spent reasoning, and its own total is the two added (so it was in each of the 9 counts measured). One that
 // does not add up, or has no total to add up to, is not a count.
-export function cursorCounts(modelUsage) {
+export function grokCounts(modelUsage) {
   const counts = [];
   for (const [model, v] of Object.entries(modelUsage)) {
     if (!isObject(v) || ![v.inputTokens, v.cachedReadTokens, v.cacheCreationTokens, v.outputTokens, v.totalTokens].every(whole)) return null;
@@ -152,11 +152,11 @@ export function cursorCounts(modelUsage) {
 }
 // Each read measured took 0.2 s. Its answer holds every turn of the session beside the total, so it grows with the
 // session: one past the size limit is no answer.
-const CURSOR_TIMEOUT_MS = 8000, CURSOR_MAX_BYTES = 16 * 1024 * 1024;
+const GROK_TIMEOUT_MS = 8000, GROK_MAX_BYTES = 16 * 1024 * 1024;
 // The kinds its session total and each model's have in common.
-const CURSOR_KINDS = ["inputTokens", "cachedReadTokens", "cacheCreationTokens", "outputTokens", "reasoningTokens", "totalTokens"];
-async function cursorUsed(w, session, { ask = probe }) {
-  const got = await ask(HARNESSES.cursor.executable, ["usage", session], { timeoutMs: CURSOR_TIMEOUT_MS, separate: true, maxBytes: CURSOR_MAX_BYTES });
+const GROK_KINDS = ["inputTokens", "cachedReadTokens", "cacheCreationTokens", "outputTokens", "reasoningTokens", "totalTokens"];
+async function grokUsed(w, session, { ask = probe }) {
+  const got = await ask(HARNESSES.grok.executable, ["usage", session], { timeoutMs: GROK_TIMEOUT_MS, separate: true, maxBytes: GROK_MAX_BYTES });
   // Not started, cut at the time or size limit, ended by a signal, or ended well having said nothing: no answer.
   if (!isObject(got) || !Number.isInteger(got.code)) return missing("no_answer");
   // It answers a session it does not know, and one it recorded no usage for, in words on its error output, with
@@ -168,23 +168,23 @@ async function cursorUsed(w, session, { ask = probe }) {
   if (!isObject(o)) return missing("invalid");
   if (o.sessionId !== session) return missing(sessionId(o.sessionId) ? "refused" : "invalid"); // an answer for another session; one that names none is not an answer
   if (!isObject(o.session) || !isObject(o.session.modelUsage)) return missing("invalid");
-  const counts = cursorCounts(o.session.modelUsage);
+  const counts = grokCounts(o.session.modelUsage);
   if (!counts) return missing("invalid");
   // The session's own total is its models' added (so it was in each of the 8 sessions measured): models that add up
   // to less, or to more, are part of an answer, which is never kept as the session's count.
   // A sum past what a number holds exactly is not compared: it could equal a total it is not.
   const added = (k) => Object.values(o.session.modelUsage).reduce((n, v) => n + (v[k] ?? 0), 0);
-  if (!CURSOR_KINDS.every((k) => whole(added(k)) && (k === "reasoningTokens" && !given(o.session[k]) ? added(k) === 0 : o.session[k] === added(k)))) return missing("invalid");
+  if (!GROK_KINDS.every((k) => whole(added(k)) && (k === "reasoningTokens" && !given(o.session[k]) ? added(k) === 0 : o.session[k] === added(k)))) return missing("invalid");
   // A session with nothing counted has no count: never a row of zeros.
   return counts.some((c) => c.input > 0 || c.output > 0) ? { covers: "session", counts } : missing("no_count");
 }
-const READERS = { claude: claudeUsed, codex: codexUsed, cursor: cursorUsed };
+const READERS = { claude: claudeUsed, codex: codexUsed, grok: grokUsed };
 
 // What the harness says the worker's session used: `{ covers, counts }`, or `{ missing }` with why not. `session`: the
 // worker's own, as its backend holds it (`{ session }` or `{ missing }`, or null for a worker with none).
 // Asked only of a harness that is signed in, where the worker's harness kept its sign-in (placeOf), and only once
 // that worker's harness has ended: a harness still running answers with no count or refuses. Never throws. Seams:
-// `exec` the processes module's run and `ask` its probe (Cursor's read, which needs the exit code), `ready` the
+// `exec` the processes module's run and `ask` its probe (Grok Build's read, which needs the exit code), `ready` the
 // sign-in gate, `tmp` the folder for Claude Code's private one.
 // With ROUTR_NO_USED_READ=1 nothing is asked and there is no entry at all (undefined): a person's own switch, and what
 // tests run under (test/setup.mjs), so a cleanup in a test starts no harness.

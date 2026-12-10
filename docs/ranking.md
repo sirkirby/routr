@@ -19,7 +19,7 @@ a brief; `routr usage --level standard` refreshes eligibility when the lead choo
 
 Run `routr setup` to review these choices, or change one directly:
 
-    routr setup --yes --hardest cursor=strong
+    routr setup --yes --hardest grok=strong
     routr setup --yes --reserve claude=30%
     routr setup --yes --use codex=fallback
     routr setup --yes --share claude=2 --share codex=1

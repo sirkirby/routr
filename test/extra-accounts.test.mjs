@@ -100,15 +100,15 @@ const CORE = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE:
 test("the config gives a subscription its accounts and folders, expanding them into rows and leaving out invalid ones", () => {
   delete process.env.CLAUDE_CONFIG_DIR; delete process.env.CODEX_HOME;
   const subscriptions = { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work", "Bad Name": "~/bad", rel: "claude-rel" } }), codex: sub({ accounts: { b: resolve("/srv/codex-b") } }),
-    cursor: sub({ accounts: { team: "~/cursor-team" } }), agy: sub({ accounts: { team: "~/agy-team" } }), kiro: sub({ accounts: "~/kiro-team" }), plain: sub(), "codex-b": sub() };
+    grok: sub({ accounts: { team: "~/grok-team" } }), agy: sub({ accounts: { team: "~/agy-team" } }), kiro: sub({ accounts: "~/kiro-team" }), plain: sub(), "codex-b": sub() };
   const { config, notes } = loadConfig(configFile(subscriptions));
-  expect(Object.keys(config.subscriptions)).toEqual(["claude", "codex", "cursor", "agy", "kiro", "plain", "codex-b", "claude-team", "claude-work"]);
+  expect(Object.keys(config.subscriptions)).toEqual(["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b", "claude-team", "claude-work"]);
   expect(config.subscriptions["claude-team"]).toMatchObject({ harness: "claude", config_dir: join(home(), "claude-team"), hardest_work: "strong", reserve: 0.1 });
   expect(config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", config_dir: join(home(), ".claude-work") });
-  for (const n of ["claude", "codex", "cursor", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "billing", "use", "share"]);
+  for (const n of ["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "billing", "use", "share"]);
   expect(notes).toEqual(["subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
     'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/', "subscriptions.codex.accounts.b: codex-b is already used by another subscription",
-    "subscriptions.cursor.accounts.team: Grok Build has no folder setting routr knows",
+    "subscriptions.grok.accounts.team: Grok Build has no folder setting routr knows",
     "subscriptions.agy.accounts.team: Antigravity has no folder setting routr knows",
     "subscriptions.kiro.accounts: accounts must be an object of <name>: <folder>"].map((note) => `${note}, so it is left out`));
   const before = loadConfig(configFile({ claude: sub(), codex: sub(), plain: sub() }));
@@ -507,18 +507,18 @@ test("a subscription name of the user's own never leaves the machine: telemetry 
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [reading]));
   const queued = existsSync(f.root) ? (await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: f.root, onlyFiles: true }))).map((p) => readFileSync(join(f.root, p), "utf8")).join("\n") : "";
   expect(queued).not.toContain("claude-team");
-  const config = { subscriptions: { claude: sub({ default_effort: "high", accounts: { team: "~/claude-team" } }), cursor: sub() } };
+  const config = { subscriptions: { claude: sub({ default_effort: "high", accounts: { team: "~/claude-team" } }), grok: sub() } };
   const loaded = loadConfig(configFile(config.subscriptions)).config;
   expect(resolveEffort({ subscription: "claude-team", model: "m", effort: "default" }, loaded)).toEqual({ effort: "high", effort_from: "config default" });
-  expect(resolveEffort({ subscription: "cursor", model: "grok-4.7-medium-fast", effort: null }, loaded)).toEqual({ effort: "medium", effort_from: "model id" });
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-medium-fast", effort: null }, loaded)).toEqual({ effort: "medium", effort_from: "model id" });
 });
 
 test("setup --force rebuilds the settings and keeps accounts", async () => {
   const { setup } = await import("../src/lib/setup.mjs");
   const path = join(scratch("accounts-setup"), "config.json");
-  const before = { subscriptions: { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work" } }), codex: sub({ default_model: "m", accounts: { b: "~/codex-b" } }), cursor: sub() } };
+  const before = { subscriptions: { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work" } }), codex: sub({ default_model: "m", accounts: { b: "~/codex-b" } }), grok: sub() } };
   writeFileSync(path, JSON.stringify(before));
-  const inspect = async () => ({ harnesses: Object.fromEntries(["claude", "codex", "cursor", "agy", "kiro"].map((n) => [n, { installed: n === "claude", signed_in: n === "claude", models: [], usage_class: "included" }])),
+  const inspect = async () => ({ harnesses: Object.fromEntries(["claude", "codex", "grok", "agy", "kiro"].map((n) => [n, { installed: n === "claude", signed_in: n === "claude", models: [], usage_class: "included" }])),
     config: { path, exists: true, subscriptions: Object.keys(before.subscriptions), off: [], notes: [], problems: [] }, decision: [{ works: true }], herdr: { path: "/bin/herdr", inside_session: true, skill: true }, core: { path: null },
     skill: [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }],
     auto_update: { on: false, why_off: "running from source", channel: "stable" }, next_steps: [] });
@@ -622,7 +622,7 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   // Not signed in from that folder: refused with the command to run, and nothing written. routr never signs in.
   expect((await run(["--account", `claude-out=${OUT}`])).error).toBe(`--account claude-out=…: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${OUT}, then routr setup --account claude-out=${OUT} again`);
   expect([asked, saved().accounts]).toEqual([[{ CLAUDE_CONFIG_DIR: OUT }], undefined]);
-  for (const [flags, why] of [[["--account", "cursor-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
+  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
     [["--reserve", "claude-work=0.1"], "claude-work is not an account in your config; add it first: routr setup --account claude-work=<folder>"], [["--disable", "claude-nope"], "claude-nope is not an account in your config"]])
     expect((await run(flags)).error).toContain(why);
   // Added as its folder alone: its harness's settings. A setting given with it, or later, is its own.

@@ -57,9 +57,9 @@ model. routr spreads the work across what you have, and starts each piece at the
     worker     worth a worker
     facts      names_location no · approach_open yes · cause_unknown yes · cross_cutting no
                concurrency_or_data unclear · hard_to_reverse no · states_check yes · standalone yes
-    candidates normal: agy, claude, codex, cursor · fallback: none
+    candidates normal: agy, claude, codex, grok · fallback: none
     ranked     agy     0.86 usable   weekly 3% used, resets in 164 h · 5-hour 12% used, resets in 1 h
-               cursor  0.82 usable   (given by the caller)
+               grok    0.82 usable   (given by the caller)
                codex   0.36 usable   weekly 50% used, resets in 116 h
                claude  0.35 usable   weekly 61% used, resets in 28 h · 5-hour 36% used, resets in 2 h
 
@@ -217,9 +217,9 @@ covers the rest.
 Everything in the config is a preference of yours. Nothing in it describes a model's ability or price, so nothing
 goes stale when models change.
 
-Grok Build's subscription is named `cursor`, in the config and in `--subscription cursor`: the id is routr's own, kept
-from when the harness was the Cursor CLI. routr runs it with the command `grok`; the older Cursor CLI
-(`cursor-agent` before it became Grok Build) is not supported.
+Grok Build's subscription is named `grok`, in the config and in `--subscription grok`, and routr runs it with the
+command `grok`; the older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported. Settings written
+when the subscription was named `cursor` are read as `grok`, and `routr setup --yes` renames the key.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand

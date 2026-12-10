@@ -8,7 +8,7 @@ import { delimiter, dirname, join } from "node:path";
 import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/lib/channel.mjs";
 import { prepareOtel } from "../src/lib/otel.mjs";
 import { TRACE_ATTRIBUTES } from "../src/lib/traces.mjs";
-import { ADAPTERS, agyReader, codexReader, cursorReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/lib/headless.mjs";
+import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/lib/headless.mjs";
 import { workers } from "../src/lib/worker.mjs";
 import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { unmakeWorktree } from "../src/lib/worktree.mjs";
@@ -202,11 +202,11 @@ process.stdin.on("data", (d) => { buf += d; let i; while ((i = buf.indexOf("\\n"
 } });
 process.stdin.on("end", () => { ended = true; if (!busy) process.exit(0); });
 `;
-// Cursor's -p stream-json, as measured (p41): it reads its prompt to EOF, then system/init (the session), user,
+// Grok's -p stream-json, as measured (p41): it reads its prompt to EOF, then system/init (the session), user,
 // assistant messages, tool_call started/completed, and a result whose `result` joins every assistant message; it exits
 // after. --resume continues a session.
 // HOLD, FAIL as above.
-const FAKE_CURSOR = `
+const FAKE_GROK = `
 const fs = require("node:fs");
 const a = process.argv.slice(2);
 if (a.join(" ") === "whoami --format json") { console.log('{"isAuthenticated":true}'); process.exit(0); }
@@ -227,7 +227,7 @@ process.stdin.on("end", async () => {
   out({ type: "tool_call", subtype: "started", call_id: "c", tool_call: { shellToolCall: { args: { command: "an argument" } } }, session_id: sid });
   if (text.includes("HOLD")) for (let i = 0; i < 400 && !fs.existsSync(process.env.FAKE_GATE); i++) await sleep(50);
   out({ type: "tool_call", subtype: "completed", call_id: "c", tool_call: { shellToolCall: {} }, session_id: sid });
-  const tag = (text.match(/TAG-\\w+/) ?? ["none"])[0], final = "VERDICT: done\\nSUMMARY: cursor " + tag;
+  const tag = (text.match(/TAG-\\w+/) ?? ["none"])[0], final = "VERDICT: done\\nSUMMARY: grok " + tag;
   out({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: final }] }, session_id: sid });
   out({ type: "result", subtype: "success", is_error: text.includes("FAIL"), result: "Let me look first." + final, session_id: sid });
   // Something in its group may still be exiting just after it closes (TRAIL: a child that outlives it by 300 ms).
@@ -250,7 +250,7 @@ function world(over = {}) {
   fakeExecutable(bin, "codex", recordEnv + FAKE_CODEX);
   fakeExecutable(bin, "agy", recordEnv + FAKE_AGY);
   fakeExecutable(bin, "kiro-cli", recordEnv + FAKE_KIRO);
-  fakeExecutable(bin, "grok", recordEnv + FAKE_CURSOR);
+  fakeExecutable(bin, "grok", recordEnv + FAKE_GROK);
   const gate = join(home, "gate"), linger = join(home, "linger");
   // git's own folder too: launch --worktree and cleanup run it, as they would for a person.
   const env = cliEnv(home, { PATH: [bin, dirname(process.execPath), dirname(Bun.which("git") ?? "git")].join(delimiter), FAKE_ARGV: join(home, "argv.jsonl"), FAKE_RPC: join(home, "rpc.jsonl"), FAKE_ANSWERS: join(home, "answers.jsonl"), FAKE_EOF: join(home, "eof.jsonl"), FAKE_GATE: gate, FAKE_LINGER: linger, ...over });
@@ -317,7 +317,7 @@ function world(over = {}) {
   };
   const task = (text, name = "task.md") => { const f = join(inputs, name); writeFileSync(f, text); return f; };
   const advise = (file) => { const a = join(home, `${file.split(/[\\/]/).pop()}.advice.json`); writeFileSync(a, JSON.stringify(run(["dispatch", "--task-file", file]))); return a; };
-  const launchW = (name, file, more = [], extra, kind = "claude", model) => run(["launch", "--subscription", kind, "--name", name, "--model", model ?? { codex: "gpt-6-luna", agy: "gemini-3.8-flash-low", kiro: "auto", cursor: "grok-4.7-medium-fast" }[kind] ?? "haiku", "--task-file", file, "--advice", advise(file), ...more], extra);
+  const launchW = (name, file, more = [], extra, kind = "claude", model) => run(["launch", "--subscription", kind, "--name", name, "--model", model ?? { codex: "gpt-6-luna", agy: "gemini-3.8-flash-low", kiro: "auto", grok: "grok-4.7-medium-fast" }[kind] ?? "haiku", "--task-file", file, "--advice", advise(file), ...more], extra);
   const runDir = (name) => join(home, ".local", "state", "routr", "workers", name);
   const state = (n) => { try { return JSON.parse(readFileSync(join(runDir(n), "state.json"), "utf8")); } catch { return {}; } };
   const settled = (n) => until(() => !["working", "waiting", "starting"].includes(state(n).state));
@@ -777,8 +777,8 @@ test("Kiro's ACP output as routr reads it: replies, its own requests, fixed tool
 
 test("a headless Grok Build worker resumes queued corrections in order", async () => {
   const w = world();
-  const l = w.launch("u1", w.task(`${BRIEF} HOLD TRAIL`), [], undefined, "cursor");
-  expect([l.ok, l.state, l.headline, l.worker.session]).toEqual([true, "prompted", "routr: u1 (cursor) took its task, running headless", "680aee64-2595-41b4-8d06-f7bfd483dab9"]);
+  const l = w.launch("u1", w.task(`${BRIEF} HOLD TRAIL`), [], undefined, "grok");
+  expect([l.ok, l.state, l.headline, l.worker.session]).toEqual([true, "prompted", "routr: u1 (grok) took its task, running headless", "680aee64-2595-41b4-8d06-f7bfd483dab9"]);
   expect(l.start.argv).toEqual(["-p", "--output-format", "stream-json", "--yolo", "--trust", "--model", "grok-4.7-medium-fast"]);
   expect(await until(() => w.state("u1").last_tool === "shell")).toBe(true);
   // Mid-turn: the holder keeps both messages; each runs as a turn of its own, resuming the session, in order.
@@ -790,13 +790,34 @@ test("a headless Grok Build worker resumes queued corrections in order", async (
   expect(await until(() => w.state("u1").turns?.length === 3 && w.state("u1").turns.every((t) => t.outcome === "finished"), 20000)).toBe(true);
   await w.settled("u1");
   expect(w.state("u1").turns.map((t) => t.delivered)).toEqual([0, 1, 1]);
-  expect(w.state("u1").turns.map((t) => readFileSync(t.report, "utf8"))).toEqual(["VERDICT: done\nSUMMARY: cursor none", "VERDICT: done\nSUMMARY: cursor TAG-first", "VERDICT: done\nSUMMARY: cursor TAG-second"]);
+  expect(w.state("u1").turns.map((t) => readFileSync(t.report, "utf8"))).toEqual(["VERDICT: done\nSUMMARY: grok none", "VERDICT: done\nSUMMARY: grok TAG-first", "VERDICT: done\nSUMMARY: grok TAG-second"]);
   const runs = readFileSync(join(w.home, "argv.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter((x) => x[0] === "grok");
   expect(runs.map((x) => x.includes("--resume") ? x[x.indexOf("--resume") + 1] : null)).toEqual([null, "680aee64-2595-41b4-8d06-f7bfd483dab9", "680aee64-2595-41b4-8d06-f7bfd483dab9"]);
   for (const o of w.outputs) for (const m of ["PRIVATE-BRIEF", "PRIVATE-SEND"]) expect([m, o.includes(m)]).toEqual([m, false]);
   noBriefInFiles(w);
   expect(w.run(["workers", "--name", "u1"]).workers[0].harness_group).toBeUndefined();
   expect(w.run(["cleanup", "--worker", "u1"]).state).toBe("removed");
+}, 60000);
+
+test("a saved Cursor worker can be listed, waited on, stopped, resumed and cleaned up as Grok Build", async () => {
+  const w = world(), name = "old-id";
+  const l = w.launch(name, w.task(`${BRIEF} HOLD`), [], undefined, "grok");
+  expect(l).toMatchObject({ ok: true, state: "prompted", kind: "grok" });
+  const path = join(w.runDir(name), "worker.json");
+  // As an older routr wrote it: the harness under its former id, and no subscription (it never had an extra account).
+  const saved = JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), kind: "cursor" });
+  writeFileSync(path, saved);
+  expect(w.run(["workers", "--name", name]).workers).toMatchObject([{ name, kind: "grok" }]);
+  expect(w.run(["wait", "--name", name, "--timeout", "0"]).workers).toMatchObject([{ name, kind: "grok" }]);
+  expect(w.run(["stop", "--name", name]).state).toBe("stopped");
+  expect(await w.settled(name)).toBe(true);
+  expect(w.run(["send", "--name", name, "--task", `${SENT} TAG-resumed`])).toMatchObject({ ok: true, state: "resumed" });
+  const waited = w.run(["wait", "--name", name, "--timeout", "10s"]);
+  expect(waited.workers).toMatchObject([{ name, kind: "grok", session: l.worker.session }]);
+  expect(w.state(name).turns.at(-1).outcome).toBe("finished");
+  expect(readFileSync(w.state(name).turns.at(-1).report, "utf8")).toContain("TAG-resumed");
+  expect(readFileSync(path, "utf8")).toBe(saved);
+  expect(await removedOnce(w, name)).toBe(true);
 }, 60000);
 
 // cleanup --worker until it removes the worker, never once more after (until asks its check again at the end).
@@ -806,7 +827,7 @@ test("a Grok Build turn that leaves a command in its group blocks cleanup and dr
   if (!POSIX) return; // process groups: macOS and Linux
   const w = world();
   afterAll(() => { try { process.kill(Number(readFileSync(w.linger, "utf8")), "SIGKILL"); } catch {} });
-  expect(w.launch("u5", w.task(`${BRIEF} HOLD LINGER`), [], undefined, "cursor").state).toBe("prompted");
+  expect(w.launch("u5", w.task(`${BRIEF} HOLD LINGER`), [], undefined, "grok").state).toBe("prompted");
   expect(w.run(["send", "--name", "u5", "--task", `${SENT} TAG-late`]).state).toBe("queued");
   w.release();
   // Its turn ends and Grok Build exits; the holder looks at the group for up to 2 s, with the message still kept.
@@ -821,8 +842,8 @@ test("a Grok Build turn that leaves a command in its group blocks cleanup and dr
   expect(await removedOnce(w, "u5")).toBe(true);
 }, 60000);
 
-test("Cursor's stream as routr reads it: the session, fixed tool names, the last assistant message as the report", () => {
-  const read = cursorReader(), j = (o) => read(JSON.stringify(o));
+test("Grok's stream as routr reads it: the session, fixed tool names, the last assistant message as the report", () => {
+  const read = grokReader(), j = (o) => read(JSON.stringify(o));
   expect(j({ type: "system", subtype: "init", session_id: "680aee64-2595-41b4-8d06-f7bfd483dab9" })).toEqual({ turn: true, session: "680aee64-2595-41b4-8d06-f7bfd483dab9" });
   expect(j({ type: "assistant", message: { content: [{ type: "text", text: "Looking." }] } })).toEqual({ activity: true });
   for (const [k, tool] of [["shellToolCall", "shell"], ["mcpToolCall", "mcp"], ["somethingNewToolCall", "other"]]) expect(j({ type: "tool_call", subtype: "started", tool_call: { [k]: {} } })).toEqual({ tool });
@@ -1290,12 +1311,12 @@ test("every headless adapter removes every lead session name on its initial and 
       const rows = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
       const turns = rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : argv.includes("-p"));
       expect(turns).toHaveLength(2);
-      if (kind === "cursor") expect(rows.some(({ argv }) => argv.join(" ") === "whoami --format json")).toBe(true);
+      if (kind === "grok") expect(rows.some(({ argv }) => argv.join(" ") === "whoami --format json")).toBe(true);
       for (const row of rows) {
         const { env } = row;
         for (const k of Object.keys(LEAD_ENV)) { expect(env).not.toHaveProperty(k); expect(env).not.toHaveProperty(k.toLowerCase()); }
         const config = { ...CONFIG_ENV };
-        // Cursor deliberately replaces the config location for its worker, while every other setting passes intact.
+        // Grok deliberately replaces the config location for its worker, while every other setting passes intact.
         expect(env).toEqual(config);
       }
     } finally { w.run(["stop", "--name", "env"]); w.run(["cleanup", "--worker", "env"]); }
@@ -1328,7 +1349,7 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
     w.env.FAKE_ENV = log; w.env.FAKE_TRACE_RPC = "1";
     try {
       // HOLD: a message sent mid-turn goes to the running harness (or, for a harness that queues, its next turn in the
-      // same process; Cursor's a new process of its own).
+      // same process; Grok's a new process of its own).
       const l = w.launch("tc", w.task(`${BRIEF} HOLD`), [], undefined, kind);
       expect([kind, l.state, l.error]).toEqual([kind, "prompted", undefined]);
       expect([kind, l.start.env]).toEqual([kind, { TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" }]);
@@ -1463,7 +1484,7 @@ test("every adapter gets the causing process span and the current turn through i
       expect([kind, l.state, l.error]).toEqual([kind, "prompted", undefined]);
       expect(w.run(["send", "--name", "channels", "--task", SENT]).ok).toBe(true);
       w.release(); expect(await w.settled("channels")).toBe(true);
-      const beforeResume = ["agy", "kiro", "cursor"].includes(kind) ? 2 : 1;
+      const beforeResume = ["agy", "kiro", "grok"].includes(kind) ? 2 : 1;
       expect(w.spans().filter((s) => s.name === "invoke_agent channels")).toHaveLength(beforeResume);
       expect(w.run(["send", "--name", "channels", "--task", SENT], { TRACEPARENT: "bad-sender", BAGGAGE: "sender=PRIVATE" }).ok).toBe(true);
       expect(await w.settled("channels")).toBe(true);
@@ -1471,14 +1492,14 @@ test("every adapter gets the causing process span and the current turn through i
       expect(turns).toHaveLength(beforeResume + 1);
       for (const [i, t] of turns.entries()) {
         expect(t).toMatchObject({ traceId: launched.traceId, parentSpanId: launched.spanId, kind: 3 });
-        expect(wireAttrs(t)).toMatchObject({ "routr.turn": i + 1, "routr.turn.outcome": "finished", "routr.turn.messages": i === 0 && beforeResume === 1 ? 2 : 1, "gen_ai.provider.name": { claude: "anthropic", codex: "openai", cursor: "cursor", agy: "gcp.gen_ai", kiro: "kiro" }[kind] });
+        expect(wireAttrs(t)).toMatchObject({ "routr.kind": kind, "routr.turn": i + 1, "routr.turn.outcome": "finished", "routr.turn.messages": i === 0 && beforeResume === 1 ? 2 : 1, "gen_ai.provider.name": { claude: "anthropic", codex: "openai", grok: "x_ai", agy: "gcp.gen_ai", kiro: "kiro" }[kind] });
         expect(t.status).toBeUndefined(); expect(wireAttrs(t)).not.toHaveProperty("gen_ai.request.model");
       }
       const processes = turnsOf(kind, readFileSync(w.env.FAKE_ENV, "utf8").trim().split("\n").map(JSON.parse));
-      expect([kind, processes.map((p) => p.argv)]).toEqual([kind, Array.from({ length: kind === "cursor" ? 3 : 2 }, () => expect.any(Array))]);
-      expect(carriersIn(processes[0].env)).toEqual({ ...inherited, TRACEPARENT: spanCarrier(kind === "cursor" ? turns[0] : launched) });
+      expect([kind, processes.map((p) => p.argv)]).toEqual([kind, Array.from({ length: kind === "grok" ? 3 : 2 }, () => expect.any(Array))]);
+      expect(carriersIn(processes[0].env)).toEqual({ ...inherited, TRACEPARENT: spanCarrier(kind === "grok" ? turns[0] : launched) });
       expect(carriersIn(processes.at(-1).env)).toEqual({ ...inherited, TRACEPARENT: spanCarrier(turns.at(-1)) });
-      if (kind === "cursor") expect(processes.map((p) => p.env.TRACEPARENT)).toEqual(turns.map(spanCarrier));
+      if (kind === "grok") expect(processes.map((p) => p.env.TRACEPARENT)).toEqual(turns.map(spanCarrier));
       const rpc = existsSync(join(w.home, "rpc.jsonl")) ? readFileSync(join(w.home, "rpc.jsonl"), "utf8").trim().split("\n").map(JSON.parse) : [];
       if (kind === "codex") {
         const starts = rpc.filter((r) => r.method === "turn/start");

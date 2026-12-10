@@ -42,7 +42,7 @@ test("Esc goes back one step and Ctrl+C cancels, and closing restores the termin
   expect(await t.ui.select({ message: "m", options })).toBe(CANCEL);
   t.ui.close();
   expect(t.raw).toEqual([true, false]); // raw mode on for the prompts, off at the end
-  expect(t.rawOutput().endsWith("\x1b[?25h")).toBe(true); // the cursor shown again
+  expect(t.rawOutput().endsWith("\x1b[?25h")).toBe(true); // the grok shown again
 });
 
 test("multiselect: Space toggles, a toggles all, and a required choice says so until one is made", async () => {

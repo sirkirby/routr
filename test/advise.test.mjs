@@ -42,9 +42,9 @@ test("gaps in the brief are flagged for fixing before it is sent", () => {
 });
 
 test("the user's default model is passed through, and caller-read headroom is used", () => {
-  const c = cfg(); c.subscriptions.cursor = { ...c.subscriptions.cursor, default_model: "some-model", default_effort: "low" };
-  const r = rankSubscriptions("basic", [live("claude", 0.3), { pool: "cursor", source: "given by caller", given: true, ageSec: 0, windows: [], headroom: 0.97 }], c);
-  expect(r.ranked[0]).toMatchObject({ subscription: "cursor", usable: 0.87, usage: "given", your_default: "some-model @ low" });
+  const c = cfg(); c.subscriptions.grok = { ...c.subscriptions.grok, default_model: "some-model", default_effort: "low" };
+  const r = rankSubscriptions("basic", [live("claude", 0.3), { pool: "grok", source: "given by caller", given: true, ageSec: 0, windows: [], headroom: 0.97 }], c);
+  expect(r.ranked[0]).toMatchObject({ subscription: "grok", usable: 0.87, usage: "given", your_default: "some-model @ low" });
 });
 
 test("high risk is called out", () => {
@@ -53,14 +53,14 @@ test("high risk is called out", () => {
 });
 
 test("ranks by usable headroom after reserves; unknown room stays null", () => {
-  const r = rankSubscriptions("basic", [live("claude", 0.6), live("codex", 0.5), none("cursor")], cfg());
-  expect(r.ranked.map((x) => x.subscription)).toEqual(["claude", "codex", "cursor"]); // numeric room before unknown
+  const r = rankSubscriptions("basic", [live("claude", 0.6), live("codex", 0.5), none("grok")], cfg());
+  expect(r.ranked.map((x) => x.subscription)).toEqual(["claude", "codex", "grok"]); // numeric room before unknown
   expect(r.ranked[2]).toMatchObject({ usage: "unknown", usable: null }); expect(r.most_room).toBe("claude");
 });
 
 test("a subscription is never offered work harder than the user allows", () => {
-  const r = rankSubscriptions("strong", [live("claude", 0.3), live("codex", 0.35), none("cursor")], cfg());
-  expect(r.most_room).toBe("codex"); expect(r.excluded[0].subscription).toBe("cursor");
+  const r = rankSubscriptions("strong", [live("claude", 0.3), live("codex", 0.35), none("grok")], cfg());
+  expect(r.most_room).toBe("codex"); expect(r.excluded[0].subscription).toBe("grok");
 });
 
 test("never offers a reserve: all at reserve means no suggestion", () => {
@@ -116,10 +116,10 @@ test("a torn level reads as the more likely of the two (r5)", () => {
 test("dispatch and subagent answer from a function: the decision model's reading, the ranking, and the user's fallback when it is down", async () => {
   const { adviseCommand } = await import("./contract.mjs");
   const jev = async () => ({ provider: "typesafe", model: "jev-test", latencyMs: 12.4, answers: fact(ans(1.1, 0.9), {}) });
-  const read = async (names) => names.map((n) => live(n, n === "cursor" ? 0.9 : 0.3));
+  const read = async (names) => names.map((n) => live(n, n === "grok" ? 0.9 : 0.3));
   const d = await adviseCommand("dispatch", "Fix the parser", { config: cfg(), notes: [] }, {}, { askFn: jev, read });
   expect(d).toMatchObject({ mode: "dispatch", level: "standard", provider: "typesafe", decision_model: "jev-test", ms: 12, brief_chars: 14 });
-  expect(d.subscriptions.most_room).toBe("cursor");
+  expect(d.subscriptions.most_room).toBe("grok");
   expect(d.next.map((n) => n.why).join(" ")).toContain("Quality first:");
   expect(d.next.map((n) => n.why).join(" ")).toContain("routr usage --level <chosen>");
   expect(JSON.stringify(d)).not.toContain("Fix the parser"); // the brief itself is never in the output

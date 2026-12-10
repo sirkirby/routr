@@ -68,14 +68,14 @@ test("each harness's differences in a core terminal are data: its flags, and how
   const argv = (kind) => terminalPlan({ kind, model: "m", cwd: "/w" }, "the pointer").argv;
   expect(argv("claude")).toEqual(["--dangerously-skip-permissions", "--model", "m", "the pointer"]);
   expect(argv("codex")).toEqual(["--no-daemon", "--yolo", "--dangerously-bypass-hook-trust", "-c", "check_for_update_on_startup=false", "-c", "projects={'/w'={trust_level=\"trusted\"}}", "-m", "m", "the pointer"]);
-  expect(argv("cursor")).toEqual(["--yolo", "--trust", "--model", "m", "the pointer"]);
+  expect(argv("grok")).toEqual(["--yolo", "--trust", "--model", "m", "the pointer"]);
   expect(argv("agy")).toEqual(["--dangerously-skip-permissions", "--add-dir", "/w", "--model", "m", "-i", "the pointer"]);
   expect(argv("kiro")).toEqual(["--v3", "chat", "--trust-all-tools", "--trust-workspace", "--model", "m", "the pointer"]);
   // What differs in a core terminal is data: a pane starts Codex without its flag, and Kiro on V2, and only Kiro's headless
   // start is neither (below). Every other harness starts the same in both.
   expect(plan({ kind: "codex", model: "m" }).argv).not.toContain("--no-daemon");
   expect(plan({ kind: "kiro", model: "m" }).argv).toEqual(["--v2", "chat", "--trust-tools=*", "--model", "m"]);
-  for (const kind of ["claude", "cursor"]) expect(argv(kind).slice(0, -1)).toEqual(plan({ kind, model: "m" }).argv);
+  for (const kind of ["claude", "grok"]) expect(argv(kind).slice(0, -1)).toEqual(plan({ kind, model: "m" }).argv);
   // Its V3 screen ignores --trust-tools (kiro-cli 3.0.0). Folder trust for this run only goes to a start with a screen
   // where the harness has a flag for it, never to a headless start, and names the worker's own folder.
   expect(argv("kiro")).not.toContain("--trust-tools=*");
@@ -335,10 +335,10 @@ const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAU
   TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
 
 test("a harness starts where the terminal is, on its stdio, with a caller and a core whose environments differ; what launch saved holds no key", async () => {
-  const f = fixture("cursor", { env: CALLER, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
+  const f = fixture("grok", { env: CALLER, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
   expect(r.state).toBe("prompted");
   const record = readFileSync(join(runDir("w1"), "worker.json"), "utf8");
-  // The older Cursor CLI's config folder is not a config location any more: neither saved, shown nor passed on.
+  // The older Grok CLI's config folder is not a config location any more: neither saved, shown nor passed on.
   for (const leak of ["lead-key", "lead-token", "SOME_LEAD_SETTING", "/lead/bin", "lead.sock", "lead-scope", "/lead/cursor", "CURSOR_CONFIG_DIR"]) expect(record).not.toContain(leak);
   expect(r.start.env).not.toHaveProperty("CURSOR_CONFIG_DIR");
   expect(JSON.parse(record).config.CODEX_HOME).toBe("/lead/codex");
@@ -911,14 +911,14 @@ test("a terminal worker that has reported no status for 20 seconds since its run
 
 test("Grok Build terminal workers use the usual prompt and wait follows their status", async () => {
   const reading = { status: { app: "grok", state: "done" }, turn: 1, reported: true };
-  const f = fixture("cursor", { hc: fakeHc({ sees: [reading] }) });
+  const f = fixture("grok", { hc: fakeHc({ sees: [reading] }) });
   const r = await f.go();
   expect(r).toMatchObject({ ok: true, state: "prompted", start: { executable: "grok" } });
   expect(r.next).toContainEqual(expect.objectContaining({ argv: ["routr", "wait", "--name", "w1"] }));
   const prompt = readFileSync(promptFile(runDir("w1"), recordOf().id), "utf8");
   expect(prompt).not.toContain("hc send");
   const waited = await waitCommand(["--timeout", "1ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [reading] }).run });
-  expect(waited.workers).toMatchObject([{ name: "w1", kind: "cursor", state: "idle", turn: 1 }]);
+  expect(waited.workers).toMatchObject([{ name: "w1", kind: "grok", state: "idle", turn: 1 }]);
 });
 
 // The CLI opens its command's trace before launch() runs (routr.mjs), with no id of launch's: launch takes that trace's

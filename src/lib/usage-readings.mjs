@@ -23,6 +23,7 @@ import { join, resolve } from "node:path";
 import { CACHE_DIR, ensureParent, lockIsStale, lockToken, olderThan, releaseFileLock, takeLock, whileLockOwned, writeJsonAtomic } from "./state-files.mjs";
 import { spawnSelf } from "./processes.mjs";
 import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "./harnesses.mjs";
+import { currentHarnessId, formerHarnessIds } from "./harness-ids.mjs";
 import { keptSignIn } from "./signin.mjs";
 import { failedUsage, servedRow, summarize } from "./usage.mjs";
 import { usageFailure } from "./usage-failure.mjs";
@@ -30,7 +31,7 @@ import { isVersion, newer, ROUTR_VERSION } from "./version.mjs";
 
 // Every clock of the kept readings, in seconds, each named for what it means.
 export const CLOCKS = Object.freeze({
-  // A source read in the call (Claude, Codex, Cursor, Antigravity): every live read keeps what it read, so a kept reading is
+  // A source read in the call (Claude, Codex, Grok Build, Antigravity): every live read keeps what it read, so a kept reading is
   // older than this only when no live read ran; the next read that must not wait then claims a refresh.
   inlineRefreshSec: 10 * 60,
   // Kiro's /usage took about 10 s plus about 8 s for cleanup (2026-09-25/26). Its monthly pool is refreshed
@@ -136,12 +137,15 @@ export function due(entry, periodSec, nowSec, version = ROUTR_VERSION, { slow = 
 
 // routr's own files from before this store, under its cache folder, each with the rule its old owner used to call its
 // lock abandoned (the snapshot's 120 s; the cache mark's 30 s, or a dead owner), or none (never locked). No reading is
-// carried over: Cursor and Kiro read "no reading yet" until the first refresh lands. An older routr writes some of them
+// carried over: Grok Build and Kiro read "no reading yet" until the first refresh lands. An older routr writes some of them
 // with no lock at all (the kept readings, a foreground snapshot read), so a lock alone cannot say one is unused: only a
 // file unchanged for LEGACY_IDLE_MS is. While an older routr is in use it rewrites its files, and they never get that
 // old; once nothing old runs, they age out and a later write removes them.
+const OLD_KEYS = formerHarnessIds();
+const snapshotLockStale = (file) => olderThan(120_000)(file);
 const LEGACY = [
-  { file: "cursor-usage.json", stale: (f) => olderThan(120_000)(f) }, { file: "kiro-usage.json", stale: (f) => olderThan(120_000)(f) },
+  ...OLD_KEYS.map((key) => ({ file: `${key}-usage.json`, stale: snapshotLockStale })),
+  { file: "kiro-usage.json", stale: snapshotLockStale },
   { file: "usage-refresh.json", stale: (f) => olderThan(30_000)(f) || lockIsStale(f) }, { file: "usage-readings.json" },
 ];
 const LEGACY_IDLE_MS = 24 * 3600 * 1000;
@@ -149,9 +153,9 @@ const pause = new Int32Array(new SharedArrayBuffer(4));
 // Removes what of LEGACY no older routr can be using: a file only once it is over a day unchanged and its lock (where it
 // has one) is absent or abandoned, taken while the file goes, so a stale lock goes only with its file; a held lock
 // keeps both. True when nothing is left to try.
-function sweepLegacy(dir) {
+function sweepLegacy(dir, entries) {
   let done = true;
-  for (const { file, stale } of LEGACY) {
+  for (const { file, stale } of entries) {
     const data = join(dir, file), lock = `${data}.lock`;
     try {
       // A lock its file has outlived (the file went, the lock stayed): taken by its old rule when abandoned, then let go,
@@ -175,21 +179,23 @@ function sweepLegacy(dir) {
 // read) tries for about a second.
 export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR(), lockAgeSec = CLOCKS.claimLockSec } = {}) {
   const fileOf = (key) => join(dir, `${encodeURIComponent(key)}.json`);
+  const stale = (f) => olderThan(lockAgeSec * 1000)(f) || lockIsStale(f);
+  const retired = OLD_KEYS.map((key) => ({ file: `${encodeURIComponent(key)}.json`, stale }));
   const read = (file) => {
     try { return got(cleanEntry(JSON.parse(readFileSync(file, "utf8")))); }
     catch (e) { return e?.code === "ENOENT" ? {} : { failure: e instanceof SyntaxError ? "invalid_response" : "read_failed" }; }
   };
-  let swept = !legacy;
+  let swept = !legacy, sweptKeys = false;
   // The old files go only after this store's own write has landed, and are tried again on later writes until gone.
   const write = (file, entry) => {
     writeJsonAtomic(file, entry, { mode: 0o600 });
-    if (!swept) swept = sweepLegacy(legacy);
+    if (!swept) swept = sweepLegacy(legacy, LEGACY);
+    if (!sweptKeys) sweptKeys = sweepLegacy(dir, retired);
   };
   // The key's lock, taken (`{ file, lock, token }`) or null: its folder made first, so a new machine can take one.
   const hold = (key, wait) => {
     const file = fileOf(key), lock = `${file}.lock`;
     try { ensureParent(lock); } catch { return null; }
-    const stale = (f) => olderThan(lockAgeSec * 1000)(f) || lockIsStale(f);
     let taken = takeLock(lock, stale);
     for (let i = 0; !taken && wait && i < 100; i++) { Atomics.wait(pause, 0, 0, 10); taken = takeLock(lock, stale); }
     return taken ? { key, file, lock, token: lockToken(lock) } : null;
@@ -231,7 +237,7 @@ export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR
     claimed: (token) => {
       let names = []; try { names = readdirSync(dir).filter((f) => f.endsWith(".json")); } catch {}
       return names.map((f) => { try { return decodeURIComponent(f.slice(0, -5)); } catch { return null; } })
-        .filter((k) => k != null)
+        .filter((k) => k != null && currentHarnessId(harnessOf(k)) === harnessOf(k))
         .filter((k) => { const a = read(fileOf(k)).entry?.attempt; return a?.pending === true && a.token === token; });
     },
   };
