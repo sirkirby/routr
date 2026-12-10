@@ -569,3 +569,20 @@ test("a claim records its try beside an unreadable entry: doctor's read keeps sa
   await r.refreshClaimed(tokenOf(starter.calls[0]));
   expect((await doctorRead(r)).failure).toEqual(usageFailure("no_response"));
 });
+
+test("a reading served with no live read is too old to use after a day, whatever its source: never a window that reset shown as empty", async () => {
+  // A source read in the call, with nothing older standing in (Cursor, Antigravity): 90% used, its week ending in 2 days.
+  const weekly = (nowSec) => summarize({ pool: "cursor", source: "cursor-agent usage", ts: T, windows: [{ name: "weekly", usedPct: 90, windowMin: 10080, resetsAt: T + 2 * 86400 }], nowSec });
+  const { r, clock } = make({ readers: { cursor: inline("cursor-agent usage", weekly) } });
+  expect(rowsOf(await r.live(["cursor"]))[0].headroom).toBeCloseTo(0.1);
+  clock.advance(3600);
+  const hourOld = rowsOf(r.kept(["cursor"], { mayRefresh: [] }).served)[0];
+  expect([Math.round(hourOld.headroom * 100), hourOld.ageSec]).toEqual([10, 3600]);
+  // Five days on, every refresh having failed: its week has reset, and it is unknown, with its age, not 100% room.
+  clock.advance(5 * 86400 - 3600);
+  const old = rowsOf(r.kept(["cursor"], { mayRefresh: [] }).served)[0];
+  expect([old.headroom, old.windows, old.ageSec]).toEqual([null, [], 5 * 86400]);
+  expect(old.note).toContain("too old to use");
+  expect(old.failure).toBe(undefined); // age alone is not a failed read
+  expect(CLOCKS.backgroundTrustSec).toBe(86400);
+});

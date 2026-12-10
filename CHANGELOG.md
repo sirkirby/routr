@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Cursor's usage is read in the call from `cursor-agent usage --json`, with its weekly reset time, on the CLI Cursor became (Grok Build's agent host); its usage screen is no longer read, and nothing needs herdr on Windows to read usage. `routr usage cursor` is now the standard view narrowed to Cursor: it has no `reading` field, a failed read is `ok: true` with a `usage` entry in `unavailable`, and it is refused when Cursor is not in your settings (#218)
+- Cursor's usage is read in the call from `cursor-agent usage --json`, with its weekly reset time, on the CLI Cursor became (Grok Build's agent host); its usage screen is no longer read, and nothing needs herdr on Windows to read usage. `routr usage cursor` is now the standard view narrowed to Cursor: it has no `reading` field, a failed read is `ok: true` with a `usage` entry in `unavailable`, and it is refused when Cursor is not in your settings. `routr board` and `routr top` show a reading no read has replaced for a day as unknown room with its age, for every harness, where a reading read in the call was shown at any age (#218)
 
 - The guarantees and the contract no longer say without condition that asking Codex what a session used writes nothing to it: that was measured on threads with full permissions, which routr asks for whenever it starts a Codex worker, and a thread that ran in a sandbox got one line from Codex under most configs tried. They also say why a Codex count adds no subagent thread (#216)
 

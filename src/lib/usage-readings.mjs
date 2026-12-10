@@ -36,12 +36,15 @@ export const CLOCKS = Object.freeze({
   // Kiro's /usage took about 10 s plus about 8 s for cleanup (2026-09-25/26). Its monthly pool is refreshed
   // about once per working session (the maintainer's call, 2026-09-25).
   backgroundRefreshSec: 4 * 3600,
-  // A slow source's reading is trusted for a day. If refreshes keep failing, the plan may have reset since the last read.
+  // A kept reading is trusted for a day: a slow source's wherever it is served, and any source's where it is served
+  // with no live read (board, top). If refreshes keep failing, the plan may have reset since the last read.
   backgroundTrustSec: 24 * 3600,
   // The claim lock is held only to check and set a key's mark, or to put a reading: a few file operations. One older
   // than this was abandoned mid-way.
   claimLockSec: 30,
 });
+// How long a kept reading with no limit of its own may be served without a live read.
+const keptUntil = (takenAt) => (Number.isFinite(takenAt) && takenAt > 0 ? takenAt + CLOCKS.backgroundTrustSec : undefined);
 
 export const harnessOf = (key) => String(key).split("~")[0];
 const BEING_TAKEN = "a fresh reading is being taken in the background";
@@ -428,7 +431,9 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
     // What is kept for `keys`, each made again now, with no harness called and no status check run: synchronous, and
     // never waits. A kept "not signed in" answer leaves a harness out; one with nothing kept is `not_read_yet`. Billing
     // settles from the kept sign-in answer. Due keys are claimed and one refresh started; `refreshing` says it started.
-    // A kept reading never carries a failed try: that a reader stopped working is a live read's to say.
+    // A kept reading never carries a failed try: that a reader stopped working is a live read's to say. So one that
+    // no read has replaced for a day is too old to use, whatever its source: its refreshes are failing, or nothing
+    // has read it, and a window that reset since would otherwise show as empty for as long as that lasts.
     kept(keys, { mayRefresh = keys } = {}) {
       const started = claimDue(keys.filter((k) => mayRefresh.includes(k)));
       const served = keys.map((key) => {
@@ -440,7 +445,7 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
           const r = safe(() => get(key).entry?.reading, null);
           if (!r) return serve(key, failedUsage(key, sourceOf(key), "not_read_yet"), answer?.billing);
           const note = background(key) && started.has(key) ? [r.note, BEING_TAKEN].filter(Boolean).join("; ") : r.note;
-          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil, nowSec: now() }), answer?.billing, { kept: true });
+          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil ?? keptUntil(r.takenAt), nowSec: now() }), answer?.billing, { kept: true });
         } catch { return servedRow(failedUsage(key, sourceOf(key)), key); }
       });
       return { served, refreshing: started.size > 0 };

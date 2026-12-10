@@ -342,7 +342,8 @@ to try again), and one that is configured and on adds it to `next_steps`. How to
 user's `billing`) is ranked as unknown capacity, and gets no such line; nor does a reader that never read
 anything (already `unknown` in `unavailable`). A fresh `usage <name>` read that works clears it; one that fails again
 keeps it. It needs an older reading to have an age: Cursor and Antigravity, read in the call with nothing standing
-in for them, never get the line, and their failed read is a `usage` entry in `unavailable` on every call instead.
+in for them, never get the line, and their failed read is a `usage` entry in `unavailable` of every `dispatch` and `usage`
+instead (`doctor` says why on the harness's usage line; `board` and `top` read nothing live).
 
 **Reading usage by hand.** A `next` step gives the harness's command and a `--headroom <name>=<share left>`
 template. The fixed failure `code` and `why` are in `unavailable`.
@@ -1400,7 +1401,8 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   `hardest_work`.
 - `subscriptions`: exactly `usage`'s ranking, from each subscription's last good reading kept by any live read
   (`dispatch`, `usage`, `doctor`, `setup`), aged to now: `age_sec` says how old, and a window that has reset since
-  counts as reset. A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
+  counts as reset. A reading a day old or more is too old to use: its room is unknown, with its age and a note
+  saying so, and no failed read (no read has replaced it; board cannot say why). A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
   subscription with no kept reading has a `usage` entry in `unavailable` with code `not_read_yet`. When a
   subscription is due (Claude, Codex, Cursor and Antigravity: its kept reading missing or over 10 minutes old, with no
   try in that time; Kiro: no try in 4 hours, or the last an older routr's that got no reading), board claims it and starts one detached `routr usage --background` for all it claimed (at most one per

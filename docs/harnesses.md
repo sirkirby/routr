@@ -331,10 +331,11 @@ is redacted.
 The three runs took 4.06 s, 1.82 s and 2.05 s, with no CLI process left and no model call. In a signed-out home
 the command exited 1 with empty stdout and stderr beginning `Error: Not signed in.`.
 
-One run changed these files under `~/.grok` and none under `~/.cursor` (checked against a marker file, 2 runs): `logs/unified.jsonl`, a lock and a host file under `runtime/`, and under
+Each of 2 runs, checked against a marker file made just before it, changed these files under `~/.grok` and none
+under `~/.cursor`: `logs/unified.jsonl`, a lock and a host file under `runtime/`, and under
 `agent-host/` a `daemon-<pid>.sock.lock`, a daemon log and `statsig-bootstrap.json`, and
-`managed-skills/.sync-manifest.json`. So the command starts Cursor's background service to answer, in the person's
-real home folder; the screen reader it replaces ran on a private copy of `~/.cursor/cli-config.json`, which this
+`managed-skills/.sync-manifest.json`. So the command writes in the person's real home folder, and the daemon lock and log suggest it starts Cursor's
+background service to answer (no such process was looked for while it ran; none was left after); the screen reader it replaces ran on a private copy of `~/.cursor/cli-config.json`, which this
 command did not touch.
 
 The vendor's guide installed with the CLI (`~/.grok/docs/user-guide`, read 2026-12-09) says `grok usage` without a

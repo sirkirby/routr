@@ -117,9 +117,8 @@ routr never has to own a harness feature (a statusline slot, a hook) to get its 
   would repeat it. Only those named locations are checked; plugin and managed skills are not measured.
 - Claude, Codex, Cursor and Antigravity are read in the call, alongside the decision model. For Cursor routr runs
   `cursor-agent usage --json` once, and cuts it at 15 s. The command runs in your own Cursor home folder
-  (`~/.grok`), where it writes Cursor's own log, lock and runtime files and starts Cursor's background service for
-  as long as it answers; where that was measured it left no process and changed nothing under `~/.cursor`
-  (`docs/harnesses.md`).
+  (`~/.grok`), where it writes Cursor's own log, lock, runtime and background-service files; where that was
+  measured it left no process and changed nothing under `~/.cursor` (`docs/harnesses.md`).
 - Kiro's `/usage` and session cleanup take longer. When the last try is over 4 hours old, or an older routr tried
   and got no reading, a call claims a refresh and starts a detached `routr usage --background` with its own
   `--config`. The call says a fresh reading is being taken and carries on. This refresh runs from a source checkout
@@ -129,12 +128,14 @@ Failed usage reads have fixed codes and sentences at the reader boundary and in 
 output and exception text are never copied into their diagnostics. A failed refresh keeps the last good reading
 and notes the failed attempt. A fresh usable reading stays available. When a failed source leaves unknown
 capacity or a kept older reading, `unavailable` says which. A kept reading names its source and age. Kiro's kept
-readings are fresh for four hours, and local statusline and session-log readings for five minutes. A Kiro reading at least a day old expires: its age is shown with unknown
+readings are fresh for four hours, and local statusline and session-log readings for five minutes. A Kiro reading at least a day old expires, and so does any source's reading where it is served with no live read (`board`, `top`): its age is shown with unknown
 capacity, and age alone is not a failure. A source whose last reading is a day old or more and whose last try
 failed is also said in `warnings` of `dispatch` and `usage`, with a step to read it again, and `doctor` lists it; a
 metered seat, which has no reading to make, is not. That warning is for a source with an older reading standing in
 (Kiro's kept one, Claude Code's snapshot, Codex's session log). Cursor and Antigravity have none: a read of theirs
-that fails is in `unavailable` on every call, with its code, from the first failure. Metered accounts without known capacity are valid readings. Accounts
+that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor`
+says why on that harness's usage line. `board` and `top` call no harness: they show the last reading with its age,
+and no failed try. Metered accounts without known capacity are valid readings. Accounts
 left out by settings or sign-in status stay in `excluded`, outside the failed readings.
 
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from

@@ -95,8 +95,8 @@ itself. "Did not answer its sign-in check" means the command is missing from PAT
 ## Cursor's usage is "unknown"
 
 routr reads Cursor's plan usage with `cursor-agent usage --json`, in each call. When that fails, the `usage` entry
-for Cursor in `unavailable` has the code, on `dispatch`, `usage` and `doctor` (`routr usage cursor` narrows the view
-to it, once Cursor is in your settings). Run `cursor-agent usage --json` yourself:
+for Cursor in `unavailable` has the code, on `dispatch` and `usage` (`routr usage cursor` narrows the view
+to it, once Cursor is in your settings), and `routr doctor` says why on Cursor's usage line. Run `cursor-agent usage --json` yourself:
 
 - It prints JSON with a numeric `usedPercent`: pass `--headroom cursor=<share left>`, which is `1 - usedPercent/100`
   (0.9 or 90% when 10% is used), until routr reads it again.
@@ -109,8 +109,8 @@ to it, once Cursor is in your settings). Run `cursor-agent usage --json` yoursel
 
 `routr dispatch` and `routr usage` warn this when a subscription's usage reader worked before, has not produced a
 reading for a day or more, and failed its last try; `routr doctor` lists it too. It is said of a source with an
-older reading standing in (Kiro, Claude Code, Codex); a failed Cursor or Antigravity read is in `unavailable` on
-every call instead. Routing then has unknown
+older reading standing in (Kiro, Claude Code, Codex); a failed Cursor or Antigravity read is in `unavailable` of
+every `dispatch` and `usage` instead. Routing then has unknown
 capacity. A harness update can change what routr reads. Run the command in `next`, `routr usage <name>`: it reads now and its `unavailable` entry says why a reading
 fails. Until it reads again, pass `--headroom <name>=<share left>` yourself (0.9 or 90%).
 
