@@ -60,8 +60,8 @@
 //   promptFlag: the flag before a first message given as an argument, where it is not a plain
 //     positional (Antigravity's `-i`; measured 2026-11-03 for all five).
 //   session: how routr knows a pane or terminal worker's own conversation (worker-session.mjs). `assign`: routr gives it
-//     its session id before it starts, and `flag` names that id to it: a fresh UUID for Claude Code (`--session-id`), the
-//     one Cursor's own `create-chat` answers (`--resume`). `find`: the harness's own record of the worker's first message,
+//     its session id before it starts, and `flag` names that id to it: a fresh UUID, for Claude Code (`--session-id`) and
+//     Cursor (`-s`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:
 //     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md. `used`: the read that asks it what a
 //     finished session used, for the run's row (used.mjs); none: routr has no such read for it yet.
@@ -106,6 +106,10 @@ const tomlText = (s) => (/['\x00-\x08\x0a-\x1f\x7f]/.test(s) ? tomlString(s) : `
 export const effortsInHelp = (help) => { const m = String(help ?? "").match(/--effort\b[^(]*\((?:e\.g\.\s*)?([a-z]+(?:,\s*[a-z]+)+)\)/i); return m ? m[1].split(/,\s*/) : null; };
 // The aliases a help text names for --model: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')", as
 // Claude Code prints it (2.1.283, 2026-09-26). The flag's description runs until the next flag.
+// Cursor's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
+// line is an id (its heading, a line of the older `<id> - <name>` list, a sentence that begins with a dash).
+const CURSOR_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
+export const modelsInCursorList = (text) => String(text ?? "").split("\n").map((l) => l.match(CURSOR_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
 export const modelsInHelp = (help) => {
   const at = String(help ?? "").indexOf("--model <");
   if (at < 0) return null;
@@ -226,7 +230,9 @@ export const HARNESSES = {
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
   cursor: { label: "Cursor", executable: "cursor-agent", app: "cursor", installAs: "Cursor (cursor-agent)", shortLabel: "Cursor", noStatus: true, otelProvider: "cursor",
-    permissions: ["--yolo", "--trust"], model: "--model", list: "cursor-agent models", session: { assign: "create-chat", flag: "--resume" },
+    // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
+    // `cursor-agent usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
+    permissions: ["--yolo", "--trust"], model: "--model", list: "cursor-agent models", session: { assign: "uuid", flag: "-s", used: "cursor" },
     noEffort: "cursor has no separate --effort flag; choose a model id with the desired effort",
     // Seen 2026-09-25: it rewrote cli-config.json (its default model) and added a project folder for the working directory.
     privateConfig: { file: ".cursor/cli-config.json", variable: "CURSOR_CONFIG_DIR" },
@@ -241,7 +247,10 @@ export const HARNESSES = {
       left: (cwd) => warning("cursor_helper_left", `Cursor's own worker-server for ${cwd} may still be running, as after a cursor-agent run there: it is Cursor's, and routr leaves it`) },
     // "✓ Logged in as <email>" / "Not logged in", and exit 0 BOTH ways: only the text tells.
     auth: { check: ["status"], signedIn: (out) => /\bLogged in as\b/.test(out) && !/\bNot logged in\b/.test(out), signIn: "run `cursor-agent login`" },
-    models: () => lines("cursor-agent", ["models"], /^\s*([a-z0-9][\w.-]+) - /i),
+    // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
+    // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
+    // not listed, and an id it does not know is refused by name.
+    models: async () => modelsInCursorList(await run("cursor-agent", ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
     suggested: { hardest_work: "standard", reserve: 0.1 },
     usage: { source: CURSOR_USAGE_SOURCE, read: readCursor, windows: ["weekly"],
       byHand: (n = "cursor") => `run \`cursor-agent usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,

@@ -1,7 +1,7 @@
 // Live check, on THIS machine, of the read that asks a harness what a finished session used (used.mjs): one small
 // headless turn on each harness that has such a read and is signed in, then the read, set against the total the
 // harness's own stream gave for that turn. They must be equal by kind: that is what proves the read on the installed
-// version. Run after changing the read, and after updating Claude Code or Codex (CONTRIBUTING.md):
+// version. Run after changing the read, and after updating Claude Code, Codex or Cursor (CONTRIBUTING.md):
 //   bun run smoke:used
 // It spends one short turn on each harness, on its default model, and leaves that one session in the harness's own
 // history (the read needs a saved session). Writes nothing of routr's. Exits 1 when a read is missing or differs.
@@ -13,7 +13,7 @@ import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
 import { start } from "../src/lib/processes.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
 import { usedOf } from "../src/lib/ledger.mjs";
-import { claudeCounts, codexCount, usedBy } from "../src/lib/used.mjs";
+import { claudeCounts, codexCount, cursorCounts, usedBy } from "../src/lib/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
 const TURN_MS = 120000;
@@ -46,6 +46,23 @@ const TURNS = {
     send({ id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } });
     const how = await within(done); c.stdin.end(); if (how === "timeout") c.kill(); await ended(c);
     const one = total && codexCount(total), counts = one && [one];
+    return { session, counts };
+  },
+  // Its stream's total is the turn's, with input not from a cache apart, under the model its first line names: on
+  // its default model that is the name the read uses (a model started by an id with an effort ending is counted under
+  // the id without it). The session is the one routr names with the registry's flag, as for a worker in a tab or a
+  // pane, and it counts only when the stream's first line names the same one, which is the id a headless worker has.
+  async cursor(cwd) {
+    const named = randomUUID(); let session = null;
+    const c = start(HARNESSES.cursor.executable, ["-p", "--output-format", "stream-json", ...HARNESSES.cursor.permissions, HARNESSES.cursor.session.flag, named], { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
+    let model = null, usage = null;
+    const done = new Promise((resolve) => lines(c, (e) => { if (e.type === "system" && e.subtype === "init") { model = e.model ?? null; session = e.session_id === named ? named : null; } if (e.type === "result") { usage = session && e.session_id === named ? e.usage ?? null : null; resolve(); } }));
+    c.stdin.end(TASK);
+    const how = await within(done); if (how === "timeout") c.kill(); await ended(c);
+    const u = usage && typeof usage === "object" ? usage : null;
+    const input = u && u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+    const counts = u && model && cursorCounts({ [model]: { inputTokens: input, cachedReadTokens: u.cacheReadTokens, cacheCreationTokens: u.cacheWriteTokens,
+      outputTokens: u.outputTokens, reasoningTokens: u.reasoningTokens ?? 0, totalTokens: input + u.outputTokens } }); // its stream leaves out a reasoning count of 0; the read gives it
     return { session, counts };
   },
 };

@@ -288,10 +288,11 @@ test("pane launches apply the registry defaults and dry runs show them", async (
           expect(dry.start.argv.includes(arg)).toBe(has);
         }
       }
-      // Claude Code starts under a fresh session id each launch, which a dry run shows only as a placeholder.
-      const given = r.start.argv[r.start.argv.indexOf("--session-id") + 1];
-      if (kind === "claude") expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      expect(dry.start.argv).toEqual(r.start.argv.map((a) => (kind === "claude" && a === given ? "<session id>" : a)));
+      // A harness routr gives a session id (Claude Code, Cursor) starts under a fresh one each launch, named by its
+      // own flag, which a dry run shows only as a placeholder.
+      const flag = { claude: "--session-id", cursor: "-s" }[kind], given = flag ? r.start.argv[r.start.argv.indexOf(flag) + 1] : null;
+      if (flag) { expect(r.start.argv).toContain(flag); expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); }
+      expect(dry.start.argv).toEqual(r.start.argv.map((a) => (flag && a === given ? "<session id>" : a)));
       // Fake panes do not run Cursor's exit trap.
       if (kind === "cursor") rmSync(r.start.env.CURSOR_CONFIG_DIR, { recursive: true, force: true });
     }

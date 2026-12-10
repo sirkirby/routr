@@ -37,7 +37,7 @@ sign-in.
 |---|---|---|---|
 | Claude Code (`claude`) | `claude --help` names its aliases | an alias, or a model's full name | a level |
 | Codex (`codex`) | `codex debug models` | an id | a level |
-| Cursor (`cursor`) | `cursor-agent models` | an id, with the effort in it | leave it off: routr refuses one |
+| Cursor (`cursor`) | `cursor-agent models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
 | Antigravity (`agy`) | `agy models` | an id, with the effort in it | leave it off: routr refuses one |
 | Kiro (`kiro`) | `kiro-cli chat --list-models` | an id, or `auto` for Kiro's own router | `--effort auto` passes none; a level only on models that offer levels |
 
@@ -64,7 +64,6 @@ sign-in.
   report to your terminal: watch for it there, and read its terminal when nothing has come (`herdr-app.md`).
 - **In a pane a long task can sit pasted and unsent in its input box.** That can come back as `needs_input`. Press Enter
   only once you have read the pane and seen the paste still unsent.
-- **Its own usage figure leaves out its subagents' tokens.**
 - **Another vendor's model inside Cursor draws on a separate usage pool from Cursor's own.** Weigh that when you
   choose a subagent's model.
 

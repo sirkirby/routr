@@ -81,8 +81,8 @@ a failure.
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
-  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code or Codex worker
-  that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
+  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Cursor
+  worker that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
   list`, `git worktree remove`, never `--force`). They do not close a herdr workspace open on that worktree: run cleanup
@@ -157,8 +157,8 @@ How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
 ## What a run used
 
-When `routr cleanup --worker` finishes a Claude Code or Codex worker that ran in a tab or headless, and its run has a
-row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
+When `routr cleanup --worker` finishes a Claude Code, Codex or Cursor worker that ran in a tab or headless, and its
+run has a row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
 kind; `docs/contracts.md` has the fields). Besides the sign-in check, which may run the harness's status command
 when no recent answer is kept, this is the one thing cleanup starts a harness for. A `used` step in its answer says
 that it asked, or why there is no count.
@@ -170,20 +170,27 @@ that it asked, or why there is no count.
   `codex app-server` asked to resume the worker's thread with no turns in its reply; routr reads the one count it
   sends and stops it. A resume would start every MCP server that thread uses, so for this run routr turns off
   Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
-  (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. Neither writes to the worker's session, and neither calls a model, unless something of your
-  own stands in for `/usage` that routr's check by name cannot see (the row then says `shadowed`, and what that
-  turn counted is not kept). For Codex, "does not write" is what was measured on threads with full permissions,
+  (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. For
+  Cursor, its own `cursor-agent usage <session id>`, which prints the session's counts and exits; where that was
+  measured it started no other process, your MCP servers included. None of the three writes to
+  the worker's session, and none calls a model, unless something of your
+  own stands in for Claude Code's `/usage` that routr's check by name cannot see (the row then says `shadowed`, and
+  what that turn counted is not kept). For Cursor that is what was measured: none of a session's files changed, and
+  in a home folder of its own the command added to Cursor's log file there (`docs/harnesses.md`). For Codex, "does not write" is what was measured on threads with full permissions,
   which routr asks for whenever it starts a Codex worker (`docs/harnesses.md`). A thread that ran in a sandbox was
   different: resumed, Codex added one line to its session file, recording the permissions the resume applied, under
   four of the five Codex configs tried. A worker whose permissions you change in its tab was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
-  its launch saved for a terminal worker, else in the environment cleanup itself runs in.
+  its launch saved for a terminal worker, else in the environment cleanup itself runs in. Cursor keeps its sessions
+  in its home folder (`GROK_HOME`, which routr neither saves nor sets): it is asked in cleanup's own environment, with that environment's sign-in and its sessions. A
+  worker whose Cursor ran with another home folder is then a session it does not know (the row says `refused`), or is
+  not asked at all where that environment has no sign-in (`signed_out`).
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
   worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
   count, or refused, where that was measured), only when the harness's sign-in check says it is signed
-  in (an answer kept from the last 6 hours counts, so one read may follow a sign-out; neither read opens a
+  in (an answer kept from the last 6 hours counts, so one read may follow a sign-out; no read opens a
   sign-in), and only when the run's row is still open. A dry run or a refused cleanup asks nothing. routr cuts the
-  read at 12 s for Claude Code and 8 s for Codex; a sign-in check with no recent answer can add its own wait. A
+  read at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no recent answer can add its own wait. A
   read that fails never fails cleanup.
 - **What is kept.** Whole numbers, and each model's name when it is a plain word. Nothing else of the answer: not
   its text, not a path, not a cost figure. It stays in your ledger; telemetry and OpenTelemetry export send none of
@@ -193,11 +200,12 @@ that it asked, or why there is no count.
 - **What can be left behind.** A Claude Code read that timed out can leave one empty folder in Claude Code's
   projects folder, as a timed-out usage reading can: routr removes it only after Claude Code has exited normally.
 - **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
-  internal calls included. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
+  internal calls included. Cursor's covers the session by model; in the one run measured, a subagent's model call
+  was in its parent session's count, and a session whose only turn was stopped mid-command had no count. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
   not counted. Codex gave a count for some finished subagent threads and none for others (`docs/harnesses.md`), so
   routr adds none. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
-  its harness is not asked, by `cleanup --worker` or by the other ways its record goes. Cursor, Antigravity and
-  Kiro workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
+  its harness is not asked, by `cleanup --worker` or by the other ways its record goes. Antigravity and Kiro
+  workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
   tab leaves the session routr knows, and the count is of that session. A Codex terminal worker's session is the
   one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
 - **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, and the row
@@ -517,7 +525,8 @@ instead (next section). What a headless worker means on your machine:
   and records that group before the task goes in. It exits once the harness has. On macOS and Linux, `stop` sends
   SIGTERM to that group, then SIGKILL to the group two seconds later if the harness itself has not exited, and waits
   up to six seconds for it. Claude ends its tool commands, which run in groups of their own, on SIGTERM; they can
-  survive a SIGKILL of Claude, and routr cannot see those (measured). How Codex's, Cursor's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
+  survive a SIGKILL of Claude, and routr cannot see those (measured). Cursor's daemon and a shell command of its turn, in groups of their own, ended
+  with it on SIGTERM and on SIGKILL, in the one run of each measured (`docs/harnesses.md`). How Codex's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
   is not measured. Once the harness has gone, anything still in its group is not signalled again (its id may be
   another group's by then). On stop, and before it resumes with a queued message, routr looks at the group again for
   up to two seconds, as something of a harness may still be exiting just after it closes (measured with Cursor: under
@@ -652,9 +661,8 @@ Windows is not measured. What that means on your machine:
   `run.json` beside the record (its own pid, the harness's, the times, the exit code or signal, the record's id, the
   session id it gave the harness, nothing of its text), and exits with its code. It starts one harness per worker, and
   refuses a second start. Status goes from the harness to core directly.
-- **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`. For Cursor it runs
-  `cursor-agent create-chat` once, in the worker's own folder and environment, which makes an empty chat in the worker's
-  private Cursor config folder, and passes its id with `--resume`. For Codex and Antigravity routr reads the harness's
+- **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`, and for Cursor
+  with `-s`: each starts a new conversation under that id. For Codex and Antigravity routr reads the harness's
   own session files to find the one session holding the worker's first message (a Codex rollout's head, at most 2 MB of
   each written since the runner started; Antigravity's transcripts' first lines), and keeps only that id, in
   `session.json` in the run folder. Of what it reads there, only that session id is ever shown (`session`) or exported

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { HARNESSES, KINDS, privateConfigCopy, SOURCES } from "../src/lib/harnesses.mjs";
+import { HARNESSES, KINDS, privateConfigCopy, SOURCES, modelsInCursorList } from "../src/lib/harnesses.mjs";
 import { claudeSnapshot, codexSnapshot, readAgy, readCursor } from "../src/lib/usage.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
@@ -51,8 +51,8 @@ const FIELDS = {
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
   // How routr knows a pane or terminal worker's own session (worker-session.mjs): given it at start, by the harness's flag, or found.
   // `used`: the read that asks it what a finished session used (used.mjs).
-  session: [false, (v) => (obj(v) && (v.assign ? ["uuid", "create-chat"].includes(v.assign) && typeof v.flag === "string" && v.find === undefined : ["codex", "agy"].includes(v.find) && v.flag === undefined)
-    && (v.used === undefined || ["claude", "codex"].includes(v.used)) && Object.keys(v).every((k) => ["assign", "flag", "find", "used"].includes(k)) ? [] : [""])],
+  session: [false, (v) => (obj(v) && (v.assign ? v.assign === "uuid" && typeof v.flag === "string" && v.find === undefined : ["codex", "agy"].includes(v.find) && v.flag === undefined)
+    && (v.used === undefined || ["claude", "codex", "cursor"].includes(v.used)) && Object.keys(v).every((k) => ["assign", "flag", "find", "used"].includes(k)) ? [] : [""])],
   folder: [false, strict({ variable: plain((v) => typeof v === "string" && /^[A-Z_][A-Z0-9_]*$/.test(v)), default: plain(str), unnamed: plain(bool), firstRun: plain(bool) }, ["variable", "default"])],
 };
 // What one entry gets wrong, as `field` or `field.nested` paths; [] when it is whole. A field read only when another is
@@ -154,4 +154,17 @@ test("a private config copy that fails throws its own error, even when its folde
   // The pane's policy (the file system's own error), and a removal that fails: the copy's error is still the one thrown.
   const stuck = () => privateConfigCopy("cursor", join(root, "b"), { from, failed: (e) => e, remove: () => { throw new Error("EBUSY"); } });
   expect(stuck).toThrow(/ENOENT/);
+});
+
+test("Cursor's model list is read from its `- <id>` lines and its starred default, and nothing else on a line is an id", () => {
+  // Its list as agent host 2.0.9 prints it (2026-12-09), cut to a few lines.
+  const list = "You are logged in with cursor.com.\n\nDefault model: model-a.7\n\nAvailable models:\n  - default\n  * model-a.7 (default)\n  - model-a.6\n  - other_model-2p5-fast\n";
+  expect(modelsInCursorList(list)).toEqual(["default", "model-a.7", "model-a.6", "other_model-2p5-fast"]);
+  // The older `<id> - <name>` list, an empty answer and no answer hold none it reads: doctor then shows no list.
+  expect(modelsInCursorList("model-a - Model A\nmodel-b - Model B (default)\n")).toEqual([]);
+  for (const none of ["", null, undefined]) expect(modelsInCursorList(none)).toEqual([]);
+  // A sentence that begins with a dash, a star with no default, a dash with one, an id too long to be one, two words.
+  for (const line of ["  - update available (default)", "  * model-a.7", "  - model-a.7 (default)", `  - ${"m".repeat(129)}`, "  - model a", "- ", "  -model-a", "  - ../x"]) expect(modelsInCursorList(`${line}\n`)).toEqual([]);
+  // The list is open: an id with an effort ending is taken by the harness and is not on it.
+  expect(typeof HARNESSES.cursor.openList).toBe("string");
 });

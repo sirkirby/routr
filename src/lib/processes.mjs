@@ -261,17 +261,19 @@ export function run(cmd, args, { input, timeoutMs = 8000, until, cwd, env, statu
 // harness's status check, which answers on either stream (measured 2026-09-26: Codex on stderr, Kiro on stdout,
 // Antigravity and Cursor on both). Resolves null when it does not answer in time or cannot start; never throws.
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
-// `account`: as start takes it.
-export function probe(cmd, args, { timeoutMs = 15000, cwd, separate = false, account } = {}) {
+// `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
+// null, and the process stopped (as run's).
+export function probe(cmd, args, { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity } = {}) {
   return new Promise((resolve) => {
-    let out = "", err = "", done = false, exited = false, child;
+    let out = "", err = "", bytes = 0, done = false, exited = false, child;
+    const over = (d) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
     const finish = (v) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
     try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
-    child.stdout.on("data", (d) => { out += d; });
-    child.stderr.on("data", (d) => { if (separate) err += d; else out += d; });
+    child.stdout.on("data", (d) => { if (done || over(d)) return; out += d; });
+    child.stderr.on("data", (d) => { if (done || over(d)) return; if (separate) err += d; else out += d; });
     child.on("close", (code) => finish(separate ? { out, err, code } : { out, code }));
   });
 }
