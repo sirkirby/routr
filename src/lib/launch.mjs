@@ -200,13 +200,14 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
         const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger : arg)) : args;
         outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
           claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
-          paned: async (pane, adopted) => {
+          paned: async (pane, adoptedTerminal, adopted) => {
             terminal = await paneTerminal(pane, { run, ran: out.ran });
             // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
-            if (adopted && terminal && adopted !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
+            if (adoptedTerminal && terminal && adoptedTerminal !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
             // Its session is about to hold this run's turns too: no record keeps it as one worker's alone, but for
-            // this worker's own earlier launch that handed over no task.
-            if (adopted && terminal) await sharePaneSession(terminal, { keep: claimed?.unstarted ? o.name : null });
+            // this worker's own earlier launch that handed over no task. By the terminal herdr named for the agent
+            // when launch judged it, so a `pane get` that does not answer leaves no record its id.
+            if (adopted) await sharePaneSession(adoptedTerminal ?? terminal, { keep: claimed?.unstarted ? o.name : null });
           } });
         // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
         // lead named where the start failed, which is as the lead had it.

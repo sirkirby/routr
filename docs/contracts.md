@@ -679,12 +679,17 @@ still there; finish it with routr cleanup --worker <name>, or choose another --n
 is gone or whose harness has ended while the worktree launch made for it is still on disk. A pane worker's record gives way, and is replaced by this launch's, when herdr
 shows its terminal in no pane or no agent in its pane and it has no worktree left, or when this launch names the pane its terminal is in
 (`--pane`): the new record then keeps that one's `pane_opened` and worktree, and the old record stays until the new
-one is written. It keeps that one's `pane_session` only where it adopts the agent that launch started and that launch
-handed over no task (it stopped at a question, noted in `pane.json`): the two are one run of one session. A
+one is written. It keeps that one's `pane_session` only where it adopts the agent that launch started and that launch's
+`pane.json` says it stopped at a question with no task handed over: routr started one run in that session (what a
+person typed into the pane meanwhile is in the session, and in its count). A
 launch that adopts an agent in any other case starts a second run in a session that already holds turns, so before
-it sends anything it takes `pane_session` out of every pane worker's record that names the agent's terminal, under
-whatever name: those rows then say `no_session`. A record that cannot be rewritten then (its lock is held) fails the
-launch with nothing sent. So does the record of a pane worker whose launch stopped at a question before any task was
+it sends anything it takes `pane_session` out of every pane worker's record that names the terminal herdr named
+for that agent, under whatever name: those rows then say `no_session`. Where herdr named no terminal for the
+agent, every pane worker's record loses it. The launch sends its task only once every worker's record has been
+looked at: one that cannot be read ("the record of worker <name> could not be read, so launch cannot tell whether
+the agent in this pane is that worker's; nothing was sent. Look at it with routr workers --name <name>") or whose
+lock another routr command holds fails the launch with nothing sent, and records it had already rewritten stay
+without their id. So does the record of a pane worker whose launch stopped at a question before any task was
 submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
 launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
 grown past the one a wait noted, and its harness sits idle, has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree

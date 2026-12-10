@@ -326,15 +326,23 @@ export async function paneTerminal(pane, { run, ran } = {}) {
 
 // An agent a launch adopts goes on in the session it has, which from then on holds that launch's turns too. So no
 // worker's record keeps that session as its own to ask about: every record that names the agent's terminal loses the
-// id (its row then says no_session), but `keep`'s. Before anything is sent; a record that cannot be rewritten stops
-// the launch there.
+// id (its row then says no_session), but `keep`'s. Called before anything is sent, and it answers only once every
+// record has been looked at: one that cannot be read, or rewritten (its lock is held), stops the launch there, since
+// a record left with its id would let cleanup count this run as that worker's. Each way it errs loses a count and
+// never adds to one: with no terminal named (herdr gave none), every pane worker's record loses its id; a record of
+// another herdr session that happens to name the same terminal loses its own; records rewritten before a later one
+// stopped the launch stay rewritten.
 export async function sharePaneSession(terminal, { keep = null } = {}) {
   const store = recordStore();
+  const unread = (n) => new Error(`the record of worker ${n} could not be read, so launch cannot tell whether the agent in this pane is that worker's; nothing was sent. Look at it with routr workers --name ${n}`);
   for (const n of store.names()) {
-    const w = n === keep ? null : store.read(n).worker;
-    if (w?.backend !== "pane" || w.pane_terminal !== terminal || !w.pane_session) continue;
+    if (n === keep) continue;
+    const found = store.read(n), w = found.worker;
+    if (found.unreadable) throw unread(n);
+    if (w?.backend !== "pane" || !w.pane_session || (terminal && w.pane_terminal !== terminal)) continue;
     await store.lock(n, async (assertOwned) => {
-      const now = store.read(n).worker;
+      const again = store.read(n), now = again.worker;
+      if (again.unreadable) throw unread(n);
       if (now?.id !== w.id || !now.pane_session) return;
       const rest = { ...now }; delete rest.pane_session;
       assertOwned(); store.write(store.runDir(n), amend(rest, {}));

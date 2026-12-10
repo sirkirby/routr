@@ -646,8 +646,9 @@ through all of these commands in a pane. What that means on your machine:
   the pane it runs in (`--pane`: finishing a launch that stopped at a question, or giving its agent a new run): that launch keeps what the earlier one
   recorded about who opened the pane and its worktree, and the session id that one started the harness under only
   where that launch had handed over no task. A launch that adopts an agent in any other case takes that id out of
-  every pane worker's record naming the agent's terminal, before it sends anything: a session two runs worked in is
-  neither's to be counted by. A worker whose launch stopped at a question before any task
+  every pane worker's record naming the agent's terminal (every pane worker's record, where herdr names no terminal
+  for the agent), and sends its task only once it has: a session two runs worked in is neither's to be counted by.
+  A record it cannot read, or whose lock another command holds, stops that launch with nothing sent. A worker whose launch stopped at a question before any task
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
   while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close.

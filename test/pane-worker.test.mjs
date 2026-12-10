@@ -9,7 +9,7 @@ import { herdrResult } from "../src/lib/process-boundary.mjs";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
 import { watchCommand } from "../src/lib/watch.mjs";
 import { workers as workersOf } from "../src/lib/worker.mjs";
-import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
+import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { folderId } from "../src/lib/state-files.mjs";
 import { appendRow, judgeEntry, read, runOfLaunch } from "../src/lib/ledger.mjs";
 import { newLaunchId } from "../src/lib/launch-identity.mjs";
@@ -73,14 +73,18 @@ test("a pane worker's row holds what its session used only when herdr names, at 
   const answer = JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } });
   // One worker, finished: what herdr was asked, in order, with the harness's read among it; the row's entry; the step.
   // `look`: what herdr's answer to the look at the pane's session becomes (given herdr's own answer and the simulator).
-  const finish = async ({ worker = {}, pane = {}, gone = false, dryRun = false, env = ENV, look = null } = {}) => {
+  // `meanwhile`: done to the worker while cleanup waits for its lock, which the test holds until then.
+  const finish = async ({ worker = {}, pane = {}, gone = false, dryRun = false, env = ENV, look = null, meanwhile = null } = {}) => {
     const idle = { agent: "claude", agent_status: "idle", state_change_seq: 11 };
     const herdr = herdrSim(gone ? [] : [{ pane_id: "w1:p2", terminal_id: "term_a", agent: idle, ...pane }]), order = herdr.calls;
     const w = paneWorker({ owed: false, session: GIVEN, ...worker }), { run } = linkedRow(w);
     const exec = async (cmd, args) => { order.push([cmd, args[args.indexOf("--resume") + 1]]); return answer; };
     const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], steps: [], ran: [] };
     const asked = async (a) => { const got = await herdr.run(a); return look && a[0] === "pane" && a[1] === "get" ? look(got, herdr) : got; };
-    const r = await workersOf({ herdr: asked, env, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
+    const go = () => workersOf({ herdr: asked, env, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
+    let waiting;
+    if (meanwhile) await recordStore().lock("w1", async () => { waiting = go(); await new Promise((done) => setTimeout(done, 300)); meanwhile(w); });
+    const r = await (waiting ?? go());
     return { r, words: order.map((a) => a.slice(0, 2).join(" ")), used: run().observed?.used, step: r.steps.find((s) => s.step === "used")?.detail, asked: order.filter((a) => a[0] === "claude").map((a) => a[1]) };
   };
   // Proved: herdr named the id launch gave for the agent in the worker's terminal, then routr closed the pane, then asked.
@@ -99,6 +103,10 @@ test("a pane worker's row holds what its session used only when herdr names, at 
     const not = await finish(given);
     expect([why, not.r.state, not.asked, not.used, not.step]).toEqual([why, "removed", [], { missing: "no_session" }, "No count of what its session used (no_session)"]);
   }
+  // A launch that adopted its agent took the id from its record while cleanup waited for the worker's lock: cleanup
+  // acts on the record as it is under the lock, never on the one it read before.
+  const taken = await finish({ pane: { session: GIVEN }, meanwhile: ({ dir, record }) => { const rest = { ...record }; delete rest.pane_session; recordStore().write(dir, amend(rest, {})); } });
+  expect([taken.r.state, taken.asked, taken.used]).toEqual(["removed", [], { missing: "no_session" }]);
   // The look itself: herdr does not answer it, or names another terminal in the pane than the worker's.
   const silent = await finish({ pane: { session: GIVEN }, look: () => null });
   expect([silent.r.state, silent.asked, silent.used]).toEqual(["removed", [], { missing: "no_session" }]);

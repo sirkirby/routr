@@ -8,6 +8,7 @@ import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } fro
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/lib/herdr.mjs";
 import { briefSha, launchesWithin, read } from "../src/lib/ledger.mjs";
 import { rowLink } from "../src/lib/observed.mjs";
+import { recordStore } from "../src/lib/worker-record.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
 import { displayCommand, templateCommand } from "../src/lib/next.mjs";
 import { EventEmitter } from "node:events";
@@ -1959,6 +1960,7 @@ test("a session that held an earlier run's turns is no worker's to ask about: a 
   };
   const idleIn = (pane, seen = {}) => fakeHerdr({ reply: (a) => {
     if (a[0] === "agent" && a[1] === "get" && a[2] === pane) return herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: `term_${pane.replace(":", "")}` } });
+    if (seen.silent && a[0] === "pane" && a[1] === "get") return herdrError("timeout");
     if (a[1] === "prompt") { if (seen.name) seen.atPrompt = workerFile(seen.name).pane_session ?? null; return herdrOK({}); }
     return undefined;
   } });
@@ -1976,17 +1978,41 @@ test("a session that held an earlier run's turns is no worker's to ask about: a 
   const rest = { ...a }; delete rest.pane_session;
   expect(workerFile("piece-s2")).toEqual(rest);
   expect(workerFile("piece-s3")).not.toHaveProperty("pane_session");
-  // A harness started anew in the shell an earlier launch's harness left: this launch's own id, never the earlier one.
+  // herdr does not say which terminal the pane holds: the id still goes, by the terminal it named for the agent.
+  earlier("piece-s6", "w6:p6", { turns: 1, owed: false, sent: true, seq: 4 });
+  const blind = { name: "piece-s6", silent: true };
+  expect(await relaunch([...named("piece-s7"), "--pane", "w6:p6", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p6", blind)))).toMatchObject({ ok: true, state: "prompted" });
+  expect([blind.atPrompt, "pane_session" in workerFile("piece-s6")]).toEqual([null, false]);
+  // A record that cannot be read, or whose lock another command holds, may be that agent's worker: nothing is sent.
+  const sent = (f) => f.calls.some((a) => a[1] === "prompt");
+  earlier("piece-s8", "w6:p8", { turns: 1, owed: false, sent: true, seq: 4 });
+  mkdirSync(join(root, "piece-bad"), { recursive: true }); writeFileSync(join(root, "piece-bad", "worker.json"), "{ not json");
+  const unread = idleIn("w6:p8"), refused = await relaunch([...named("piece-s9"), "--pane", "w6:p8", "--cwd", here, "--task", "Task"], inSession(unread));
+  expect([refused.ok, refused.state, sent(unread)]).toEqual([false, "failed", false]);
+  expect(refused.error).toContain("the record of worker piece-bad could not be read");
+  expect(refused.error).toContain("nothing was sent");
+  rmSync(join(root, "piece-bad"), { recursive: true, force: true });
+  const held = idleIn("w6:p8");
+  const locked = await recordStore().lock("piece-s8", () => relaunch([...named("piece-s9"), "--pane", "w6:p8", "--cwd", here, "--task", "Task"], inSession(held)));
+  expect([locked.ok, locked.state, sent(held), workerFile("piece-s8").pane_session]).toEqual([false, "failed", false, S1]);
+  expect(locked.error).toContain("the worker lock for piece-s8 is held by another routr command");
+  // A harness started anew in the shell an earlier launch's harness left: this launch's own id, never the earlier
+  // one; and none where the harness takes none from routr.
   earlier("piece-s4", "w6:p4", { turns: 0, owed: false, sent: false, seq: null, startup: true });
   const fresh = await relaunch([...named("piece-s4"), "--pane", "w6:p4", "--cwd", here, "--task", "Task"], inSession(fakeHerdr()));
   expect(fresh).toMatchObject({ ok: true, state: "prompted" });
   expect(workerFile("piece-s4").pane_session).toBe(fresh.start.argv[fresh.start.argv.indexOf("--session-id") + 1]);
   expect(workerFile("piece-s4").pane_session).not.toBe(S1);
+  earlier("piece-s10", "w6:p10", { turns: 0, owed: false, sent: false, seq: null, startup: true });
+  expect(await relaunch(["--subscription", "codex", "--name", "piece-s10", "--model", "gpt-6-luna", "--pane", "w6:p10", "--cwd", here, "--task", "Task"], inSession(fakeHerdr({ kind: "codex" })))).toMatchObject({ ok: true, state: "prompted" });
+  expect(workerFile("piece-s10")).toMatchObject({ kind: "codex", pane: "w6:p10" });
+  expect(workerFile("piece-s10")).not.toHaveProperty("pane_session");
   // A kept id that is not a session id is not carried on.
   earlier("piece-s5", "w6:p5", { turns: 0, owed: false, sent: false, seq: null, startup: true }, { pane_session: "not an id" });
   await relaunch([...named("piece-s5"), "--pane", "w6:p5", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p5")));
   expect(workerFile("piece-s5")).not.toHaveProperty("pane_session");
-});
+}, 30000); // the held lock is waited on for 5 s before the launch gives up
+
 
 test("what a pane launch notes of its task: taken (a turn is owed), submitted and not seen taken, or not submitted at all", async () => {
   // It asks a question right after taking its task: herdr saw it take it.

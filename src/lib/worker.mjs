@@ -200,7 +200,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           const seen = (await handle(name, again).look())?.view.state ?? "gone";
           if (!expect.states?.includes(seen)) return refuse(`${name} is ${seen} now, not ${expect.states?.join(" or ")}`, runNext("Look at it.", ["routr", "workers", "--name", name]));
         }
-        const adapter = it.adapter, me = it.me;
+        // On the record as it is now, under the lock: what a launch took from it while cleanup waited (the session id
+        // of an agent it adopted) is not acted on.
+        const { adapter, me } = actor(name, again);
         const held = await adapter.end(me, { dryRun, out, assertOwned }, ctx);
         if (held) return refuse(held.why, held.next);
         let worktree; // what removing its worktree answered, for a backend whose worker ends with it (a pane's)

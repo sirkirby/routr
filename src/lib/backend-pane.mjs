@@ -269,7 +269,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     cleanupArgs ??= ["routr", "cleanup", "--pane", out.pane];
     // The pane is known and nothing has been started or sent there yet. For an agent adopted there, the terminal
     // herdr named when launch judged it is the one the task must go to.
-    await paned?.(out.pane, adoptedTerminal);
+    await paned?.(out.pane, adoptedTerminal, adopted);
     // Every folder this launch will type into a cmd shell is checked as soon as the shell is known, so a refusal comes
     // before anything is typed, not between a `cd` and the variable.
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
