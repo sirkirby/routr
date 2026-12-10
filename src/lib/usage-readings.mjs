@@ -43,8 +43,10 @@ export const CLOCKS = Object.freeze({
   // than this was abandoned mid-way.
   claimLockSec: 30,
 });
-// How long a kept reading with no limit of its own may be served without a live read.
-const keptUntil = (takenAt) => (Number.isFinite(takenAt) && takenAt > 0 ? takenAt + CLOCKS.backgroundTrustSec : undefined);
+// How long a kept reading with no limit of its own may be served without a live read. One with windows and no time it
+// was taken (a damaged file: no reader keeps one) has no age to trust, so it is past its limit already; one with no
+// windows (a seat that reports none) says nothing that ages.
+const keptUntil = (r) => (Number.isFinite(r.takenAt) && r.takenAt > 0 ? r.takenAt + CLOCKS.backgroundTrustSec : r.windows?.length ? 0 : undefined);
 
 export const harnessOf = (key) => String(key).split("~")[0];
 const BEING_TAKEN = "a fresh reading is being taken in the background";
@@ -445,7 +447,7 @@ export function usageReadings({ configPath, config: caller = null, store, clock,
           const r = safe(() => get(key).entry?.reading, null);
           if (!r) return serve(key, failedUsage(key, sourceOf(key), "not_read_yet"), answer?.billing);
           const note = background(key) && started.has(key) ? [r.note, BEING_TAKEN].filter(Boolean).join("; ") : r.note;
-          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil ?? keptUntil(r.takenAt), nowSec: now() }), answer?.billing, { kept: true });
+          return serve(key, summarize({ pool: key, source: r.source ?? sourceOf(key), ts: r.takenAt, windows: r.windows, note, cls: r.class, reason: r.reason, until: r.trustedUntil ?? keptUntil(r), nowSec: now() }), answer?.billing, { kept: true });
         } catch { return servedRow(failedUsage(key, sourceOf(key)), key); }
       });
       return { served, refreshing: started.size > 0 };

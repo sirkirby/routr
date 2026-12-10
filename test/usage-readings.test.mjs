@@ -585,4 +585,12 @@ test("a reading served with no live read is too old to use after a day, whatever
   expect(old.note).toContain("too old to use");
   expect(old.failure).toBe(undefined); // age alone is not a failed read
   expect(CLOCKS.backgroundTrustSec).toBe(86400);
+  // A kept reading with windows and no time it was taken has no age to trust; one with no windows says nothing that ages.
+  const windows = [{ name: "weekly", usedPct: 10, windowMin: 10080, resetsAt: null }];
+  for (const takenAt of [null, 0]) {
+    const undated = make({ store: memoryStore({ entries: { cursor: { reading: { source: "cursor-agent usage", takenAt, windows } } } }), readers: { cursor: inline("cursor-agent usage", weekly) } });
+    expect(rowsOf(undated.r.kept(["cursor"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: null, windows: [] });
+  }
+  const none = make({ store: memoryStore({ entries: { claude: { reading: { source: "claude /usage", takenAt: null, windows: [], class: "metered" } } } }), readers: { claude: inline("claude /usage", claude(10)) } });
+  expect(rowsOf(none.r.kept(["claude"], { mayRefresh: [] }).served)[0].note ?? "").not.toContain("too old");
 });
