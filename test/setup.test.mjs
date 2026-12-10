@@ -1078,3 +1078,29 @@ test("a skill is filled beside its place and renamed in: a failure leaves the ol
   expect(readFileSync(join(dest, "SKILL.md"), "utf8")).toBe("two");
   expect(readdirSync(dir)).toEqual(["routr"]);
 });
+
+test("a model id that ends in an effort is its effort: setup keeps no everyday effort beside it, by flag or on the guided screen", async () => {
+  const grok = (more) => ({ telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "grok-4.7", ...more } } });
+  const run = (args, config) => runSetup({ config, args: ["--yes", ...args], found: ["grok"] });
+  // A new setup with such a model: no starting effort beside it.
+  const first = await run(["--model", "grok=grok-4.7-high"]);
+  expect(first.saved.subscriptions.grok.default_model).toBe("grok-4.7-high");
+  expect(first.saved.subscriptions.grok).not.toHaveProperty("default_effort");
+  // Changing to one: the effort that was set goes, and setup says so.
+  const moved = await run(["--model", "grok=grok-4.7-high"], grok({ default_effort: "medium" }));
+  expect(moved.saved.subscriptions.grok).toEqual({ hardest_work: "standard", reserve: 0.1, default_model: "grok-4.7-high" });
+  expect(moved.r.did.join(" ")).toContain("grok.default_effort");
+  // An effort beside one is refused, given with the model or onto the one saved, and nothing is written.
+  for (const [args, config] of [[["--model", "grok=grok-4.7-high", "--effort", "grok=low"], grok({})], [["--effort", "grok=low"], grok({ default_model: "grok-4.7-high" })]]) {
+    const refused = await run(args, config);
+    expect(refused.r).toMatchObject({ ok: false, error: "--effort grok=…: grok-4.7-high already ends in an effort (high); leave --effort off, or choose the id without the ending" });
+    expect(refused.saved ?? config).toEqual(config);
+  }
+  // A plain id takes a level, unchecked: Grok Build lists none.
+  expect((await run(["--effort", "grok=low"], grok({}))).saved.subscriptions.grok.default_effort).toBe("low");
+  // Guided: with such a model the effort is not asked, and none is saved.
+  const x = await runSetup({ config: grok({ default_model: "grok-4.7-high" }), found: ["grok"], answers: ["", "", "2", "6", "2", "7"] });
+  expect(x.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toEqual([]);
+  expect(x.asked.join("\n")).toContain("Everyday effort (high, from the model id)");
+  expect((x.saved ?? grok({ default_model: "grok-4.7-high" })).subscriptions.grok).not.toHaveProperty("default_effort");
+});

@@ -36,8 +36,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
 - `--model` is required: never let a harness pick its own default, which may be its largest model. Effort goes in
   `--effort` where the harness takes it separately. On Antigravity the model id already carries it, and routr says so
   instead of passing a flag Antigravity refuses when it disagrees with the id. On Grok Build routr passes the level
-  without checking it, since Grok Build lists none, and warns (its section of the harness notes says what to look
-  for). On Kiro, `--effort auto` (its suggested default,
+  without checking it, since Grok Build lists none, and warns; it refuses one beside a model id that ends in an
+  effort (its section of the harness notes says what to look for). On Kiro, `--effort auto` (its suggested default,
   with `--model auto`) passes no flag and leaves effort to the model; a level is passed, but Kiro remembers it as
   the user's default for that model, and a model without effort ignores it. Kiro also runs its default on a model id
   it does not know, without a word: launch checks the id against Kiro's own list (`kiro-cli chat --list-models`)

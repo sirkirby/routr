@@ -130,10 +130,13 @@ export const launchCarrierWarnings = (found) => found.withheld.map((n) => found.
 const PASSED_NONE = (names) => `This launch passed none of ${names.join(", ")} to the worker: an existing pane keeps the environment its shell, or the agent already running there, started with, and routr never types a carrier into a shell`;
 // Like carriers, fallback environment enters only a pane we create, never an assignment in an existing shell;
 // a --pane retry keeps the environment that its original split supplied and applies nothing again.
-const paneFallbacks = (pane, out, fallbackEnv) => {
+// The same holds for an effort a harness takes from its environment (`effortNames`, the plan's names for it).
+const paneFallbacks = (pane, out, fallbackEnv, effortNames = []) => {
   if (!pane) return fallbackEnv;
-  for (const k of Object.keys(fallbackEnv)) delete out.start.env[k];
-  if (Object.keys(fallbackEnv).length) out.warnings.push(warning("subagent_fallback_not_passed", "This launch passed no subagent environment fallback to the existing pane; its shell or agent keeps the environment it started with, including any fallback from the original split on a retry."));
+  const names = Object.keys(fallbackEnv);
+  for (const k of names) delete out.start.env[k];
+  if (names.some((k) => !effortNames.includes(k))) out.warnings.push(warning("subagent_fallback_not_passed", "This launch passed no subagent environment fallback to the existing pane; its shell or agent keeps the environment it started with, including any fallback from the original split on a retry."));
+  if (names.some((k) => effortNames.includes(k))) out.warnings.push(warning("effort_not_passed", "This launch passed no effort to the existing pane: this harness takes its effort from its environment, and an existing pane keeps the environment its shell, or the agent already running there, started with."));
   return {};
 };
 // The carriers this launch hands on: a pane it splits (beside the caller, or in a worktree) gets the ones within
@@ -152,9 +155,9 @@ const paneCarriers = (pane, out, found) => {
   return {};
 };
 // A pane worker's environment, for the split that makes its pane: `carried`, the carriers (`found`, as traces'
-// launchCarriers gives them), and `extraEnv`, its subagent fallbacks. Both are empty for an existing pane (launch
+// launchCarriers gives them), and `extraEnv`, its subagent fallbacks and an effort it takes from its environment. Both are empty for an existing pane (launch
 // --pane), while `fallbacks` is always what the plan had to give. Updates the answer's warnings and marks carriers
 // shown in `out.start.env` as FORWARDED.
-export const paneEnv = ({ pane, found, plan }, out) => {
-  return { carried: paneCarriers(pane, out, found), extraEnv: paneFallbacks(pane, out, plan), fallbacks: plan };
+export const paneEnv = ({ pane, found, plan, effortNames }, out) => {
+  return { carried: paneCarriers(pane, out, found), extraEnv: paneFallbacks(pane, out, plan, effortNames), fallbacks: plan };
 };

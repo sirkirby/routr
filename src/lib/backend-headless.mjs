@@ -13,7 +13,7 @@ import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.mjs";
 import { newRecord, recordStore, unreadableWhy } from "./worker-record.mjs";
 import { planWorktree } from "./worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
-import { HARNESSES, savedAccount, subagentDefaults, workerAccount } from "./harnesses.mjs";
+import { HARNESSES, savedAccount, startEnv, workerAccount } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext } from "./next.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "./worker-env.mjs";
@@ -77,7 +77,6 @@ export async function launchHeadless(o, out, ctx) {
 async function startWorker(o, out, { prompt, env, settings, ready, spawn, checkListed = async () => {} }) {
   const step = (s, ok, detail) => out.steps.push({ step: s, ok, detail });
   const defaults = { kind: o.kind, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
-  const subagents = subagentDefaults(defaults);
   if (!HEADLESS_KINDS.includes(o.kind)) throw new Error(`outside herdr, routr launch starts ${andList(HEADLESS_KINDS.map((k) => HARNESSES[k].label))} workers only; run the lead inside herdr for a ${HARNESSES[o.kind].label} worker`);
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (size(prompt) > MESSAGE_MAX) throw new Error(TOO_BIG);
@@ -99,7 +98,7 @@ async function startWorker(o, out, { prompt, env, settings, ready, spawn, checkL
     // An extra account is saved with the worker too (savedAccount), and its variable shown: every turn runs on it.
     const found = launchCarriers(env), launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
-    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...accountShownEnv(o.account?.env), ...subagents.env, ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
+    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
     recordStore().write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || null, subagent_effort: o["subagent-effort"] || null, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" }));

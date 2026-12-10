@@ -3,7 +3,7 @@
 // `--yes` run uses, and the two can never disagree. Nothing is written here; the review screen comes before any write.
 // First run: which subscriptions routr may use, then one screen of settings for each. Run again: a summary of what is
 // set and a menu to change one thing (aws configure's "Enter keeps the current value"), or to walk everything.
-import { accountName, HARNESSES, TAKES_EFFORT } from "./harnesses.mjs";
+import { accountName, effortInModel, HARNESSES, TAKES_EFFORT } from "./harnesses.mjs";
 import { configDirOf } from "./state-files.mjs";
 import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
@@ -104,15 +104,18 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         // shown: the same rule setup applies to --model, so what is shown is what is saved.
         const levels = v && TAKES_EFFORT.includes(of(n)) && draft[n].default_effort ? await efforts(of(n), v) : null;
         if (levels?.length && !levels.includes(draft[n].default_effort)) draft[n].default_effort = levels.includes("medium") ? "medium" : levels[0];
+        // An id that ends in an effort is that effort: no everyday effort is kept beside it, and none is asked.
+        if (effortInModel(of(n), v) && draft[n].default_effort != null) draft[n].default_effort = null;
       }
       return v;
     },
     effort: async (n) => {
-      if (!TAKES_EFFORT.includes(of(n))) return "skip";
+      if (!TAKES_EFFORT.includes(of(n)) || effortInModel(of(n), draft[n].default_model)) return "skip";
       // A harness with no list of its levels (Grok Build) is asked in words: routr can check only that it is a word,
-      // and the harness refuses a level its model does not take. An empty answer keeps what is set, none included.
+      // and what the harness does with a level its model does not take shows when a worker starts. An empty answer
+      // keeps what is set, none included.
       if (!H(n).efforts) {
-        const v = await ui.text({ message: `${label(n)}: everyday effort ${ui.style.dim(`(one word, a level its model takes, such as medium: ${H(n).label} lists none, and refuses one the model does not take; empty keeps it as it is)`)}`,
+        const v = await ui.text({ message: `${label(n)}: everyday effort ${ui.style.dim(`(one word, a level its model takes, such as medium: ${H(n).label} lists none, so routr cannot check it; empty keeps it as it is)`)}`,
           initial: draft[n].default_effort ?? "", parse: (t) => { const s = t.trim().toLowerCase(); if (s && !/^[a-z]+$/.test(s)) throw new Error("a level is one word, such as medium"); return s; } });
         if (typeof v === "string" && v) draft[n].default_effort = v;
         return v;
@@ -446,7 +449,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         if (!signedIn(n)) { ui.line(`${label(n)}: ${signInOf(n)}, then change its settings here.`, { dim: true }); continue; }
         let f = "model";
         for (;;) {
-          const now = { model: draft[n].default_model || "left to the lead agent", effort: draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
+          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
           f = await ui.select({ message: `${label(n)}: which setting?`, initial: f, options: [
             ...fieldsOf(n).map((k) => ({ value: k, label: FIELDS[k], hint: now[k] })),
             ...(isAccount(n) ? [{ value: "remove", label: "Remove this account from routr", hint: "its folder and sign-in stay as they are" }] : []),

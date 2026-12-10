@@ -142,8 +142,9 @@ the command that fixes it.
     Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Grok Build's list leaves out
     the ids with an effort ending, so a Grok Build id off the list is kept as typed and not checked either. Nor is a
     Grok Build effort: no command of its lists a model's levels, so setup takes any one word, the guided screen asks
-    for it in words where it offers a list for the others, and a level the model does not take shows only when a
-    worker starts. Kiro's are
+    for it in words where it offers a list for the others, and a level the model does not take shows only on a
+    worker's screen. A Grok Build id that ends in an effort is the model at that effort: setup keeps no everyday
+    effort beside it, removes the one set when the model changes to such an id, and refuses `--effort` for it. Kiro's are
     suggested as `auto` and `auto`: Kiro's own router, with effort left to the model (no `--effort` is passed, so
     nothing is saved to the user's Kiro settings).
   - Missing usage means room unknown (`usable: null`), still offered; a failed read is listed in `unavailable`.
@@ -222,7 +223,7 @@ can be combined with the others in one run.
 | The user wants to… | Run |
 |---|---|
 | change the everyday model on a subscription | `routr setup --yes --model grok=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
-| change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model; a Grok Build level is saved unchecked, since Grok Build lists none) |
+| change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model; a Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort) |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard`, or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |

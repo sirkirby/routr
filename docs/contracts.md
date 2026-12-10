@@ -282,7 +282,7 @@ plain, with `--level`, or named):
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
 | decision-model `why` ("Try again; if it keeps timing out, check the decision provider") | kept: the recovery action that makes the read work again, as #85 set | (the lead's step is the fallback's "judge the level yourself") |
 | launch warnings "Pane w1:p2 was left alive; inspect it …", "Prompt may have been submitted; inspect the pane …", "Could not rename …: address it by its pane" | the fact, alone | "Inspect pane w1:p2 before closing it or retrying", "Address this worker by its pane, w1:p2" |
-| launch's harness notes ("… check the model's /effort panel") and "Plan only: choose --model before launching." | "Kiro remembers --effort as the user's default for this model"; "Grok Build lists no effort levels, so routr did not check high for this model" | "Check the model's /effort panel in the pane"; "Choose --model before launching" |
+| launch's harness notes ("… check the model's /effort panel") and "Plan only: choose --model before launching." | "Kiro remembers --effort as the user's default for this model"; "Grok Build lists no effort levels, so routr did not check high for this model"; "This launch passed no effort to the existing pane" | "Check the model's /effort panel in the pane"; "Read the worker's screen once it has started" (Grok Build with an effort and a screen); "Choose --model before launching" |
 | record warning "… Omit --task-file only for an inline task, or to revise …; say so in --note." | "The advice was not checked against a task." | "If this task came from a file, revise this row with --run-id and --task-file; otherwise say why in --note" |
 | `needs_input.note` (how a harness stops asking at startup) | kept: it says what makes the harness stop asking | (the step is `next`'s answer-then-continue) |
 
@@ -534,6 +534,17 @@ original agent. Model and effort fallback values are not added to the ledger, te
 warning codes use the existing OpenTelemetry `routr.warning.code` field, including `subagent_effort_version` and
 `subagent_fallback_not_passed`; the displayed warning text stays local.
 
+`--effort` for Grok Build travels the same way, and never as Grok Build's own `--effort` flag, which with a screen
+saves the level and the model as the user's defaults. The worker receives `GROK_CONFIG`, Grok Build's JSON overlay
+on its settings for one process, holding `models.default_reasoning_effort` and nothing else; it replaces a
+`GROK_CONFIG` of the user's own for that worker. It is in `start.env` with its value, on a new pane's split, in a
+tab's and in every headless turn's environment, and `start.argv` holds no effort. routr checks no level, since Grok
+Build lists none: warning `effort_unchecked` says so, and for a worker with a screen `next` adds reading that screen,
+which shows the effort in force. An existing `--pane` gets none: `start.env` lists none and warning
+`effort_not_passed` says the pane keeps the environment it started with. A model id that ends in an effort is refused
+beside `--effort` with `error`, before any harness, pane or worktree call and on dry runs: the ending is the effort
+Grok Build runs at.
+
 `state`: `planned`, `ready`, `prompted`, `needs_input`, `failed`.
 
 A launch ending `prompted` or `ready`, or a herdr-core terminal launch ending `needs_input`, gets a
@@ -606,7 +617,7 @@ sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed:
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
-config warnings (a setting it could not use), harness notes (an effort the harness remembers, or one routr could not check), a skipped `--copy`, a pane left behind, a prompt
+config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld or not passed (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
 the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
@@ -713,7 +724,7 @@ plans the pane launch as before: it does not check the environment.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "headless", run, session }` (`run`:
   the run folder; `session`: the harness's session id (Codex: its thread id; Antigravity: its conversation id; Kiro: its ACP session id), or null).
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
-  model and effort go in the protocol, subagent defaults in TOML string config overrides; Antigravity: with the worker's folder in `--add-dir`; Kiro: `acp` with `--trust-tools=*`, its model and effort; Grok Build: `-p --output-format stream-json` with the pane's flags, and `--resume <session>` on each later turn); it is set once the worker's folder is known: a launch
+  model and effort go in the protocol, subagent defaults in TOML string config overrides; Antigravity: with the worker's folder in `--add-dir`; Kiro: `acp` with `--trust-tools=*`, its model and effort; Grok Build: `-p --output-format stream-json` with the pane's flags, its effort in its environment as in a pane, and `--resume <session>` on each later turn); it is set once the worker's folder is known: a launch
   refused before that shows the pane command planned first, not the headless one. `ran` displays it. `start.env`
   lists each trace-context carrier passed, as `"<forwarded>"`, plus any Claude Code subagent defaults given. The carriers within
   routr's limits (as for a pane launch, with the same warning for one withheld) are saved with the worker and given to
@@ -825,8 +836,8 @@ record work with no launch row.
   when that interval cannot be determined.
   In the full form, omitted attempts and seconds stay null, and `--effort default` can resolve to the
   configured default for a harness that takes effort separately or an effort word in a model id for one that
-  does not; for Grok Build, which takes an effort and whose ids may end in one, the id's ending comes first and the
-  configured default after it, and `none` is a level given. `chose.effort_from` says where the value came from. A launch's row holds the effort launch passed, or the
+  does not; for Grok Build, which takes an effort and whose ids may end in one, the id's ending is the effort
+  whatever was given beside it, then the one given, then the configured default, and `none` is a level given. `chose.effort_from` says where the value came from. A launch's row holds the effort launch passed, or the
   one its model id carries, and null with neither (what the harness then ran at is the harness's own: the configured
   default is not passed and not recorded). An `--effort` given to `record --launch` is compared with the row only
   when the row holds one.

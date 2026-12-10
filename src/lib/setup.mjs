@@ -10,7 +10,7 @@ import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
-import { accountAt, accountName, accountSkillFolder, accountSkillFolders, HARNESSES, signIn, signInWhy } from "./harnesses.mjs";
+import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, signIn, signInWhy } from "./harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
@@ -245,12 +245,17 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
+  // A model id that ends in an effort is that effort (the registry's `effortInModel`): an everyday effort beside it
+  // would be passed over the ending at launch, so the pair is refused.
+  const carries = (n, model) => { const e = effortInModel(of(n), model); return e ? { ok: false, error: `--effort ${n}=…: ${model} already ends in an effort (${e}); leave --effort off, or choose the id without the ending` } : null; };
   for (const [n, level] of Object.entries(efforts)) {
     if (!HARNESSES[of(n)].effort) return { ok: false, error: `--effort ${n}=…: ${HARNESSES[of(n)].noEffort}` };
     if (isAccount(n)) { const own = current[of(n)]?.accounts?.[accountName(n).short], // its own model, none included (null), else its harness's
       model = models[n] !== undefined ? models[n] : own && typeof own === "object" && own.default_model !== undefined ? own.default_model : models[of(n)] ?? current[of(n)]?.default_model, levels = await levelsOf(of(n), model);
+      if (carries(n, model)) return carries(n, model);
       if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[of(n)].label} takes ${levels.join(", ")}${model ? ` for ${model}` : ""}` }; continue; }
     if (!found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `--effort ${n}=…: ${n} is not configured and ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
+    if (carries(n, models[n] ?? current[n]?.default_model)) return carries(n, models[n] ?? current[n]?.default_model);
     const levels = found.includes(n) ? await levelsOf(n, models[n] ?? current[n]?.default_model) : null;
     if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[n].label} takes ${levels.join(", ")}${models[n] ?? current[n]?.default_model ? ` for ${models[n] ?? current[n]?.default_model}` : ""}` };
   }
@@ -427,6 +432,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, s] of Object.entries(settings)) for (const k of PAIR) if (s[k] !== undefined) put(n, k, s[k]);
   for (const [n, id] of Object.entries(models)) put(n, "default_model", id);
   for (const [n, level] of Object.entries(efforts)) put(n, "default_effort", level);
+  // A new model that ends in an effort is that effort: the everyday effort beside it goes (the starter's too), and said.
+  for (const [n, id] of Object.entries(models)) if (id && effortInModel(of(n), id) && (entryOf(n)?.default_effort != null || (isAccount(n) && config.subscriptions[of(n)]?.default_effort != null))) put(n, "default_effort", null);
   // A new model may not take the effort already set: it is reset to one it takes (medium where it can), and said.
   for (const [n, id] of Object.entries(models)) {
     const sub = entryOf(n);

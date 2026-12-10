@@ -124,6 +124,9 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // A harness that keeps an explicit effort as the user's default (Kiro): the lead checks the effort in force.
     const h = HARNESSES[o.kind];
     if (h.remembersEffort && o.effort && o.effort !== h.autoEffort) out.next.push(doNext(`Check the model’s ${h.remembersEffort} panel in the pane`));
+    // A harness that takes an effort and lists no levels (Grok Build): routr checked none, and only a worker's screen
+    // shows the effort in force.
+    if (h.effort && !h.efforts && o.effort && backend !== "headless") out.next.push(doNext("Read the worker’s screen once it has started: it shows the effort in force, and nothing else says when the model did not take yours"));
     const task = o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task;
     if (task != null && !task.trim()) throw new Error("The task must not be empty");
     const rules = o["rules-file"] != null ? readFileSync(resolve(o["rules-file"]), "utf8") : null;

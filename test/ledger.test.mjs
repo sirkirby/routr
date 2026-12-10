@@ -468,8 +468,9 @@ test("record keeps the effort a run actually had: from the model id on Antigravi
   expect(resolveEffort({ subscription: "grok", model: "cursor-grok-4.6-high-fast", effort: "default" }, config)).toEqual({ effort: "high", effort_from: "model id" }); // A qualifier after it
   // Grok Build takes an effort beside an id that may end in one: a level given is the run's (the flag wins over the
   // ending, "none" included, which is one of its levels); with none given, the ending, then the configured default.
-  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "low" }, withGrok)).toEqual({ effort: "low", effort_from: "given" });
-  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "none" }, withGrok)).toEqual({ effort: "none", effort_from: "given" });
+  // A Grok Build id's ending is the effort it runs at, whatever was given beside it.
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "low" }, withGrok)).toEqual({ effort: "high", effort_from: "model id" });
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7", effort: "none" }, withGrok)).toEqual({ effort: "none", effort_from: "given" });
   expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high" }, withGrok)).toEqual({ effort: "high", effort_from: "model id" });
   expect(resolveEffort({ subscription: "grok", model: "grok-4.7", effort: "default" }, withGrok)).toEqual({ effort: "medium", effort_from: "config default" });
   expect(resolveEffort({ subscription: "grok", model: "composer-2.5", effort: "default" }, config)).toEqual({ effort: "default", effort_from: "given" }); // no effort in the id: kept as written

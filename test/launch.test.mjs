@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { plan } from "../src/lib/harnesses.mjs";
+import { plan, startEnv, terminalPlan } from "../src/lib/harnesses.mjs";
 import { headlessArgv } from "../src/lib/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/lib/herdr.mjs";
@@ -59,12 +59,44 @@ test("Kiro's effort: auto passes no flag (the model decides, nothing remembered)
 test("agy rejects separate effort, even when it agrees with the model suffix", () => {
   for (const effort of ["low", "high"]) expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low", effort, cwd: "/work" })).toThrow("omit --effort");
   expect(() => plan({ kind: "agy", model: "gemini-3.8-flash-low" })).toThrow("--add-dir");
-  // Grok Build takes one, beside an id that may end in one: routr checks no level, since no command of its lists them.
+});
+
+const GROK_LOW = { GROK_CONFIG: '{"models":{"default_reasoning_effort":"low"}}' };
+test("Grok Build gets its effort in its environment and never by its flag, in a pane, a tab and on every headless turn", async () => {
+  // Its flag saves the level as the user's default when it has a screen; routr checks no level, since no command lists them.
   const withEffort = plan({ kind: "grok", model: "grok-4.7", effort: "low" });
-  expect(withEffort.argv).toEqual(["--yolo", "--trust", "--model", "grok-4.7", "--effort", "low"]);
+  expect(withEffort.argv).toEqual(["--yolo", "--trust", "--model", "grok-4.7"]);
+  expect(withEffort.env).toEqual(GROK_LOW);
   expect(withEffort.warnings.join(" ")).toContain("routr did not check low for grok-4.7");
-  expect(plan({ kind: "grok", model: "grok-4.7-high" }).warnings).toEqual([]);
-  expect(plan({ kind: "grok", model: "grok-4.7-high" }).argv).toEqual(["--yolo", "--trust", "--model", "grok-4.7-high"]);
+  const tab = terminalPlan({ kind: "grok", model: "grok-4.7", effort: "low" }, "first message");
+  expect(tab.env).toEqual(GROK_LOW); expect(tab.argv).not.toContain("--effort");
+  for (const session of [undefined, "0e0e0e0e-0000-4000-8000-000000000000"]) {
+    const argv = headlessArgv({ kind: "grok", model: "grok-4.7", effort: "low", session });
+    expect(argv.filter((a) => a === "--effort" || a === "low")).toEqual([]);
+    expect(argv.includes("--resume")).toBe(Boolean(session));
+  }
+  expect(startEnv({ kind: "grok", effort: "low" })).toEqual(GROK_LOW);
+  // No effort, no setting: with none given, and with an id that ends in one, beside which an effort is refused.
+  for (const model of ["grok-4.7", "grok-4.7-high"]) expect(plan({ kind: "grok", model })).toMatchObject({ argv: ["--yolo", "--trust", "--model", model], env: {}, warnings: [] });
+  expect(() => plan({ kind: "grok", model: "grok-4.7-high", effort: "low" })).toThrow("grok-4.7-high already ends in an effort: leave --effort off");
+  expect(() => headlessArgv({ kind: "grok", model: "grok-4.7-high", effort: "low" })).toThrow("already ends in an effort");
+  // The harnesses that take theirs as an argument are given nothing for it in the environment.
+  for (const kind of ["claude", "codex", "kiro"]) expect(startEnv({ kind, effort: "high" })).toEqual({});
+  // A pane routr splits gets it with the split; an existing pane gets none, and launch says so. Either way launch
+  // says it checked no level, and to read the screen for the effort in force.
+  const f = fakeHerdr({ kind: "grok" }), args = ["--subscription", "grok", "--name", "worker", "--model", "grok-4.7", "--effort", "low"];
+  const fresh = await launch(args, f.deps);
+  expect([fresh.state, fresh.error]).toEqual(["ready", undefined]);
+  expect(fresh.start.env).toMatchObject(GROK_LOW); expect(fresh.start.argv).not.toContain("--effort");
+  expect(f.calls.find((a) => a[1] === "split").join(" ")).toContain(`GROK_CONFIG=${GROK_LOW.GROK_CONFIG}`);
+  expect(fresh.warnings.join(" ")).toContain("routr did not check low");
+  expect(fresh.next.map((n) => n.why).join(" ")).toContain("it shows the effort in force");
+  const g = fakeHerdr({ kind: "grok" }), existing = await launch([...args, "--pane", "w1:p9"], g.deps);
+  expect([existing.state, existing.error]).toEqual(["ready", undefined]);
+  expect(existing.start.env).toEqual({});
+  expect(existing.warnings.join(" ")).toContain("passed no effort to the existing pane");
+  expect(existing.warnings.join(" ")).not.toContain("subagent environment fallback");
+  expect(g.calls.flat().join(" ")).not.toContain("GROK_CONFIG");
 });
 
 test("a model is required except when only planning; unknown kinds are rejected", () => {

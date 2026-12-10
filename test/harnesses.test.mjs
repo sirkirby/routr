@@ -36,7 +36,7 @@ const FIELDS = {
   auth: [true, strict({ check: plain(strs), login: plain(strs), signedIn: plain(fn), signIn: plain(str), billing: plain(fn) }, ["check", "signedIn", "signIn"])],
   suggested: [true, (s) => is(obj(s) && ["basic", "standard", "strong"].includes(s.hardest_work) && typeof s.reserve === "number")],
   usage: [true, USAGE],
-  skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
+  skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], effortEnv: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
   noEffort: [false, plain(str)], effortInId: [false, plain(bool)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
   efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrAlso: [false, plain(strs)],

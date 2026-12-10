@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "./backends.mjs";
 import { delimiter, join, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.mjs";
-import { accountOf, accountSkillFolders, HARNESSES, KINDS, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
+import { accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
 import { signInHint } from "./signin.mjs";
 import { usageReadings } from "./usage-readings.mjs";
 import { failureMessage, ping, secretsFor } from "./systemone.mjs";
@@ -48,7 +48,7 @@ const MODELS_SHOWN = 12;
 export function starterConfig(found, models = {}) {
   // No sure_at: it follows the decision model (providers.mjs) unless the person sets one.
   return { fallback_level: DEFAULTS.fallback_level, risk_above: DEFAULTS.risk_above, prefer: { ...DEFAULTS.prefer },
-    subscriptions: Object.fromEntries(found.map((n) => [n, { ...(TAKES_EFFORT.includes(n) ? { default_effort: "medium" } : {}), ...HARNESSES[n].suggested, ...(models[n] ? { default_model: models[n] } : {}) }])) };
+    subscriptions: Object.fromEntries(found.map((n) => [n, { ...(TAKES_EFFORT.includes(n) && !effortInModel(n, models[n]) ? { default_effort: "medium" } : {}), ...HARNESSES[n].suggested, ...(models[n] ? { default_model: models[n] } : {}) }])) };
 }
 
 // routr's own copies of its skills (an entry without a name is the routr skill; one not marked `ours: false` is routr's).

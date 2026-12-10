@@ -58,12 +58,16 @@ sign-in.
 
 - **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
   keeps the model it started with.
-- **`--effort` is passed as you give it, unchecked.** Grok Build has no list of the levels a model takes, so routr
-  cannot check one, and launch says so in a warning. Where the model does not take the level, a headless worker fails
-  at its start with no report, and a worker in a pane or a tab runs the task at the model's own effort and says so
-  only on its screen. So after a launch with `--effort`, read the worker's screen once, or on a headless worker's
-  failure at its start suspect the level first. A model id that ends in an effort already sets it: leave `--effort`
-  off with one, since the flag replaces the ending.
+- **`--effort` is passed unchecked.** Grok Build has no list of the levels a model takes, so routr cannot check
+  one, and launch says so in a warning. Where the model does not take the level, the worker runs at the model's own
+  effort and nothing says so: a worker's screen shows the effort in force, so read it once after a launch with
+  `--effort`; a headless worker shows it nowhere.
+- **A model id that ends in an effort is the model at that effort.** Launch refuses `--effort` beside one: leave it
+  off, or use the id without the ending.
+- **routr gives Grok Build its effort in the worker's environment (`GROK_CONFIG`), not by Grok Build's own
+  `--effort` flag,** because that flag, with a screen, saves the level and the model as the user's own defaults.
+  Do not add the flag by hand. An existing pane (`--pane`) keeps the environment it started with, so it gets no
+  effort, and launch says so.
 - **In a pane, whether a long task can sit pasted and unsent in its input box is not known:** the older Cursor CLI
   did that, and it came back as `needs_input`. Press Enter only once you have read the pane and seen the paste
   still unsent.
