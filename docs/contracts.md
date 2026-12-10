@@ -282,7 +282,7 @@ plain, with `--level`, or named):
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
 | decision-model `why` ("Try again; if it keeps timing out, check the decision provider") | kept: the recovery action that makes the read work again, as #85 set | (the lead's step is the fallback's "judge the level yourself") |
 | launch warnings "Pane w1:p2 was left alive; inspect it …", "Prompt may have been submitted; inspect the pane …", "Could not rename …: address it by its pane" | the fact, alone | "Inspect pane w1:p2 before closing it or retrying", "Address this worker by its pane, w1:p2" |
-| launch's harness notes ("… check the model's /effort panel") and "Plan only: choose --model before launching." | "Kiro remembers --effort as the user's default for this model" | "Check the model's /effort panel in the pane"; "Choose --model before launching" |
+| launch's harness notes ("… check the model's /effort panel") and "Plan only: choose --model before launching." | "Kiro remembers --effort as the user's default for this model"; "Grok Build lists no effort levels, so routr did not check high for this model" | "Check the model's /effort panel in the pane"; "Choose --model before launching" |
 | record warning "… Omit --task-file only for an inline task, or to revise …; say so in --note." | "The advice was not checked against a task." | "If this task came from a file, revise this row with --run-id and --task-file; otherwise say why in --note" |
 | `needs_input.note` (how a harness stops asking at startup) | kept: it says what makes the harness stop asking | (the step is `next`'s answer-then-continue) |
 
@@ -606,7 +606,7 @@ sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed:
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
-config warnings (a setting it could not use), harness notes (an effort the harness remembers), a skipped `--copy`, a pane left behind, a prompt
+config warnings (a setting it could not use), harness notes (an effort the harness remembers, or one routr could not check), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld or not passed (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
 the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
@@ -825,7 +825,8 @@ record work with no launch row.
   when that interval cannot be determined.
   In the full form, omitted attempts and seconds stay null, and `--effort default` can resolve to the
   configured default for a harness that takes effort separately or an effort word in a model id for one that
-  does not; `chose.effort_from` says where the value came from. A launch's row holds the effort launch passed, or the
+  does not; for Grok Build, which takes an effort and whose ids may end in one, the id's ending comes first and the
+  configured default after it, and `none` is a level given. `chose.effort_from` says where the value came from. A launch's row holds the effort launch passed, or the
   one its model id carries, and null with neither (what the harness then ran at is the harness's own: the configured
   default is not passed and not recorded). An `--effort` given to `record --launch` is compared with the row only
   when the row holds one.

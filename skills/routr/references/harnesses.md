@@ -36,7 +36,7 @@ sign-in.
 |---|---|---|---|
 | Claude Code (`claude`) | `claude --help` names its aliases | an alias, or a model's full name | a level |
 | Codex (`codex`) | `codex debug models` | an id | a level |
-| Grok Build (`grok`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
+| Grok Build (`grok`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | a level its model takes; routr cannot check it |
 | Antigravity (`agy`) | `agy models` | an id, with the effort in it | leave it off: routr refuses one |
 | Kiro (`kiro`) | `kiro-cli chat --list-models` | an id, or `auto` for Kiro's own router | `--effort auto` passes none; a level only on models that offer levels |
 
@@ -58,6 +58,12 @@ sign-in.
 
 - **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
   keeps the model it started with.
+- **`--effort` is passed as you give it, unchecked.** Grok Build has no list of the levels a model takes, so routr
+  cannot check one, and launch says so in a warning. Where the model does not take the level, a headless worker fails
+  at its start with no report, and a worker in a pane or a tab runs the task at the model's own effort and says so
+  only on its screen. So after a launch with `--effort`, read the worker's screen once, or on a headless worker's
+  failure at its start suspect the level first. A model id that ends in an effort already sets it: leave `--effort`
+  off with one, since the flag replaces the ending.
 - **In a pane, whether a long task can sit pasted and unsent in its input box is not known:** the older Cursor CLI
   did that, and it came back as `needs_input`. Press Enter only once you have read the pane and seen the paste
   still unsent.
