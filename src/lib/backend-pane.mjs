@@ -63,7 +63,7 @@ export function paneDryRunPlan(o, out, { env, p, prompt, shell = usualShell() })
 }
 
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
-// or a prompt was tried), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
+// or a prompt was tried), `started` (the start command was typed), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
 export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }) {
   const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
@@ -472,5 +472,5 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     if (createdPane && !out.ok) { out.warnings.push(warning("pane_left", `Pane ${out.pane} was left alive`)); if (out.state !== "needs_input") out.next.push(doNext(`Inspect pane ${out.pane} before closing it or retrying`)); }
     if (promptAttempted && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(doNext(`Inspect pane ${out.pane} before retrying`)); }
   }
-  return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane, refused: promptRefused };
+  return { attempted: startAttempted || promptAttempted, started: startAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane, refused: promptRefused };
 }

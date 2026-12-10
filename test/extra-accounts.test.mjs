@@ -385,6 +385,11 @@ test("a launch counts toward its own subscription, and a turned-off or signed-ou
   expect((await go("testy-out")).error).toContain(`not signed in: run \`testy login\` with TESTY_HOME set to ${OUT}`);
   expect((await go("testy-b")).state).toBe("prompted");
   expect(ledgerRows(ledger).map((r) => [r.chose.subscription, r.chose.model, r.chose.effort, r.project, r.observed.backend, r.observed.name])).toEqual([["testy-b", "model-a", null, basename(t.dir), "pane", "p1"]]);
+  // A pane worker's record keeps its account as every backend's does: what cleanup asks its harness is asked there.
+  const herdr = fakeHerdr(t.dir, "testy"), run = async (a) => (a[0] === "pane" && a[1] === "get" ? { ok: true, data: { result: { pane: { pane_id: a[2], terminal_id: "term_p" } } } } : herdr.run(a));
+  const kept = await launch(["--subscription", "testy-b", "--name", "p2", ...t.flags, "--direction", "right", "--ledger", join(scratch("accounts-kept"), "ledger.jsonl")], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c }), run });
+  expect(kept.state).toBe("prompted");
+  expect(JSON.parse(readFileSync(join(kept.worker.run, "worker.json"), "utf8"))).toMatchObject({ backend: "pane", subscription: "testy-b", config_dir: B, default_folder: false });
 });
 
 test("in the Herdr app, the worker's record keeps its account, and its runner starts the harness with it over the caller's and the core's, or refuses where the home folder's default is another folder", async () => {

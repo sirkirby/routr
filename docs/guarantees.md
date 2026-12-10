@@ -240,13 +240,14 @@ the `used` step says the count was kept, not asked.
   pass one off as the run's. The same when a total was said of another conversation than the worker's, or is
   below an earlier one. A message that never started a turn, because Antigravity could not be started or was
   never handed it, is not a turn that did not finish. A pane worker has a count only where routr can prove whose
-  session it asks about: its launch started the harness under a session id routr gave, herdr names that same id for
-  the agent in the worker's terminal at cleanup's last look before the pane goes, and cleanup itself closes the
-  pane or removes the worktree whose workspace holds it. That is a Claude Code worker in a pane routr opened. A
+  session it asks about: its launch started the harness under a session id routr gave, no later launch gave that
+  agent a second run, herdr names that same id for the agent in the worker's terminal when cleanup looks, before
+  it closes the pane or removes the worktree, and cleanup itself then closes the pane or removes the worktree whose
+  workspace holds it. That is a Claude Code worker in a pane routr opened. A
   conversation cleared or started again in the pane has another id by then, and the id routr gave would answer
   with a count that leaves out everything after (`docs/harnesses.md`): no count. Neither for a pane routr did not
-  open, which it leaves open with its harness running; for a pane already gone or whose harness had ended; for an
-  agent a launch adopted; or for Grok Build and Codex, for which herdr names no session routr gave. The other ways
+  open, which it leaves open with its harness running; for a pane already gone, gone before cleanup could close it,
+  or whose harness had ended; for an agent a launch adopted, or a worker whose agent another launch adopted; or for Grok Build and Codex, for which herdr names no session routr gave. The other ways
   a pane worker's record goes ask nothing. An Antigravity worker in a pane or a
   tab has none either: routr reads no output of it there. Kiro
   workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
@@ -642,8 +643,11 @@ through all of these commands in a pane. What that means on your machine:
   when it leaves no record; it is refused while the name is another worker's. A pane
   worker's record gives way only when herdr shows its terminal gone or its harness ended and no worktree launch made
   for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
-  the pane it runs in (`--pane`, finishing a launch that stopped at a question): that launch keeps what the earlier one
-  recorded about who opened the pane and its worktree. A worker whose launch stopped at a question before any task
+  the pane it runs in (`--pane`: finishing a launch that stopped at a question, or giving its agent a new run): that launch keeps what the earlier one
+  recorded about who opened the pane and its worktree, and the session id that one started the harness under only
+  where that launch had handed over no task. A launch that adopts an agent in any other case takes that id out of
+  every pane worker's record naming the agent's terminal, before it sends anything: a session two runs worked in is
+  neither's to be counted by. A worker whose launch stopped at a question before any task
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
   while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close.

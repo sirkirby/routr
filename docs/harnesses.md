@@ -1030,8 +1030,11 @@ private herdr session, launched by routr into a pane it split; one run each unle
 - Through routr with that rule: a Claude Code worker's row held its count (a plain launch; a `--worktree` launch,
   whose pane went with the worktree; a launch that stopped at Claude Code's folder question and was finished by a
   second launch into its pane, which kept the first one's id). A worker whose conversation was cleared, and a Grok
-  Build worker, had `no_session`.
+  Build worker, had `no_session`. So had a worker whose agent a second launch gave another run, under its own name
+  or another's (one run each): herdr went on naming the id routr gave, which is why routr drops that id from its
+  records at such a launch.
 
-Not measured: a `/resume` or a fork in the pane; a harness the person quit and started again in the pane's shell;
+Not measured: a `/resume` or a fork in the pane; a pane moved to another workspace, or herdr restarted, between
+cleanup's look and its close; a harness the person quit and started again in the pane's shell;
 how long herdr's report can lag a change; a pane whose shell names another config folder than cleanup's (the
 harness is asked in cleanup's own, or the worker's account's); Codex and Antigravity panes; Windows and Linux.

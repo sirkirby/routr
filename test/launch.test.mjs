@@ -1935,6 +1935,7 @@ test("a launch that finishes an earlier one in its own pane keeps what that laun
   const prior = { format: 1, id: "b".repeat(32), name: "piece-f", backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
     worktree, pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock", pane_session: "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f" };
   writeFileSync(join(dir, "worker.json"), JSON.stringify(prior));
+  writeFileSync(join(dir, "pane.json"), JSON.stringify({ turns: 0, owed: false, sent: false, seq: null, startup: true })); // that launch stopped at a question: no task handed over
   const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w5:p2" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: "term_w5p2" } }) : a[1] === "prompt" ? herdrOK({}) : undefined) });
   const r = await relaunch([...named("piece-f"), "--pane", "w5:p2", "--cwd", here, "--task", "Task"], inSession(f));
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w5:p2", worker: { name: "piece-f", backend: "pane" } });
@@ -1944,6 +1945,47 @@ test("a launch that finishes an earlier one in its own pane keeps what that laun
   expect(now).toMatchObject({ pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, worktree, pane_session: prior.pane_session });
   expect(workerFile("piece-f", "pane.json").owed).toBe(true);
   expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "piece-f"]);
+});
+
+test("a session that held an earlier run's turns is no worker's to ask about: a launch that adopts an agent takes the kept id from every record naming its terminal", async () => {
+  const here = process.cwd(), S1 = "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f", root = join(process.env.HOME, ".local/state/routr/workers");
+  const earlier = (name, pane, turns, over = {}) => {
+    mkdirSync(join(root, name), { recursive: true });
+    const w = { format: 1, id: "c".repeat(32), name, backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
+      pane, pane_terminal: `term_${pane.replace(":", "")}`, pane_opened: true, herdr_socket: "/tmp/herdr-a.sock", pane_session: S1, ...over };
+    writeFileSync(join(root, name, "worker.json"), JSON.stringify(w));
+    writeFileSync(join(root, name, "pane.json"), JSON.stringify(turns));
+    return w;
+  };
+  const idleIn = (pane, seen = {}) => fakeHerdr({ reply: (a) => {
+    if (a[0] === "agent" && a[1] === "get" && a[2] === pane) return herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: `term_${pane.replace(":", "")}` } });
+    if (a[1] === "prompt") { if (seen.name) seen.atPrompt = workerFile(seen.name).pane_session ?? null; return herdrOK({}); }
+    return undefined;
+  } });
+  // The same name, into its own pane, after turns: a new run in the old session. The new record keeps no id.
+  earlier("piece-s1", "w6:p2", { turns: 3, owed: false, sent: true, seq: 9 });
+  const again = await relaunch([...named("piece-s1"), "--pane", "w6:p2", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p2")));
+  expect(again).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-s1" } });
+  expect(workerFile("piece-s1")).toMatchObject({ pane: "w6:p2", pane_opened: true });
+  expect(workerFile("piece-s1")).not.toHaveProperty("pane_session");
+  // Another name, into a worker's pane: that worker's record loses the id before the task is sent, and keeps the rest.
+  const a = earlier("piece-s2", "w6:p3", { turns: 1, owed: false, sent: true, seq: 4 }), seen = { name: "piece-s2" };
+  const other = await relaunch([...named("piece-s3"), "--pane", "w6:p3", "--cwd", here, "--task", "Fix the parser. Verify with bun test."], inSession(idleIn("w6:p3", seen)));
+  expect(other).toMatchObject({ ok: true, state: "prompted", worker: { name: "piece-s3" } });
+  expect(seen.atPrompt).toBeNull();
+  const rest = { ...a }; delete rest.pane_session;
+  expect(workerFile("piece-s2")).toEqual(rest);
+  expect(workerFile("piece-s3")).not.toHaveProperty("pane_session");
+  // A harness started anew in the shell an earlier launch's harness left: this launch's own id, never the earlier one.
+  earlier("piece-s4", "w6:p4", { turns: 0, owed: false, sent: false, seq: null, startup: true });
+  const fresh = await relaunch([...named("piece-s4"), "--pane", "w6:p4", "--cwd", here, "--task", "Task"], inSession(fakeHerdr()));
+  expect(fresh).toMatchObject({ ok: true, state: "prompted" });
+  expect(workerFile("piece-s4").pane_session).toBe(fresh.start.argv[fresh.start.argv.indexOf("--session-id") + 1]);
+  expect(workerFile("piece-s4").pane_session).not.toBe(S1);
+  // A kept id that is not a session id is not carried on.
+  earlier("piece-s5", "w6:p5", { turns: 0, owed: false, sent: false, seq: null, startup: true }, { pane_session: "not an id" });
+  await relaunch([...named("piece-s5"), "--pane", "w6:p5", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p5")));
+  expect(workerFile("piece-s5")).not.toHaveProperty("pane_session");
 });
 
 test("what a pane launch notes of its task: taken (a turn is owed), submitted and not seen taken, or not submitted at all", async () => {

@@ -72,13 +72,15 @@ test("a pane worker's row holds what its session used only when herdr names, at 
   const GIVEN = "e2c9a304-de4c-4384-983c-bde9067a68e2", OTHER = "5a39c503-ca3b-4ea9-9850-eb11c703d5a3";
   const answer = JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } });
   // One worker, finished: what herdr was asked, in order, with the harness's read among it; the row's entry; the step.
-  const finish = async ({ worker = {}, pane = {}, gone = false, dryRun = false, env = ENV } = {}) => {
+  // `look`: what herdr's answer to the look at the pane's session becomes (given herdr's own answer and the simulator).
+  const finish = async ({ worker = {}, pane = {}, gone = false, dryRun = false, env = ENV, look = null } = {}) => {
     const idle = { agent: "claude", agent_status: "idle", state_change_seq: 11 };
     const herdr = herdrSim(gone ? [] : [{ pane_id: "w1:p2", terminal_id: "term_a", agent: idle, ...pane }]), order = herdr.calls;
     const w = paneWorker({ owed: false, session: GIVEN, ...worker }), { run } = linkedRow(w);
     const exec = async (cmd, args) => { order.push([cmd, args[args.indexOf("--resume") + 1]]); return answer; };
     const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], steps: [], ran: [] };
-    const r = await workersOf({ herdr: herdr.run, env, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
+    const asked = async (a) => { const got = await herdr.run(a); return look && a[0] === "pane" && a[1] === "get" ? look(got, herdr) : got; };
+    const r = await workersOf({ herdr: asked, env, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
     return { r, words: order.map((a) => a.slice(0, 2).join(" ")), used: run().observed?.used, step: r.steps.find((s) => s.step === "used")?.detail, asked: order.filter((a) => a[0] === "claude").map((a) => a[1]) };
   };
   // Proved: herdr named the id launch gave for the agent in the worker's terminal, then routr closed the pane, then asked.
@@ -97,6 +99,15 @@ test("a pane worker's row holds what its session used only when herdr names, at 
     const not = await finish(given);
     expect([why, not.r.state, not.asked, not.used, not.step]).toEqual([why, "removed", [], { missing: "no_session" }, "No count of what its session used (no_session)"]);
   }
+  // The look itself: herdr does not answer it, or names another terminal in the pane than the worker's.
+  const silent = await finish({ pane: { session: GIVEN }, look: () => null });
+  expect([silent.r.state, silent.asked, silent.used]).toEqual(["removed", [], { missing: "no_session" }]);
+  const changed = await finish({ pane: { session: GIVEN }, look: () => herdrOK({ pane: { pane_id: "w1:p2", terminal_id: "term_b", agent_session: { kind: "id", value: GIVEN } } }) });
+  expect([changed.r.state, changed.asked, changed.used]).toEqual(["removed", [], { missing: "no_session" }]);
+  // The pane goes between the look and the close (moved, or closed by someone): this cleanup closed nothing, so the
+  // harness may still run elsewhere. Not asked.
+  const went = await finish({ pane: { session: GIVEN }, look: (got, sim) => { sim.panes = []; return got; } });
+  expect([went.r.state, went.words.includes("pane close"), went.asked, went.used]).toEqual(["removed", false, [], { missing: "no_session" }]);
   // A pane routr did not open is left open, with its harness running: not asked, though herdr names the session.
   const left = await finish({ worker: { opened: false }, pane: { session: GIVEN } });
   expect([left.r.state, left.words.includes("pane close"), left.asked, left.used]).toEqual(["removed", false, [], { missing: "no_session" }]);
@@ -105,6 +116,39 @@ test("a pane worker's row holds what its session used only when herdr names, at 
   expect([dry.r.state, dry.asked, dry.words.includes("pane close")]).toEqual(["planned", [], false]);
   const off = await finish({ pane: { session: GIVEN }, env: { ...ENV, ROUTR_NO_USED_READ: "1" } });
   expect([off.r.state, off.asked, off.used, off.step]).toEqual(["removed", [], undefined, undefined]);
+});
+
+test("a worktree worker's pane goes with its worktree: its session is asked about only once that removal closed the pane", async () => {
+  const GIVEN = "e2c9a304-de4c-4384-983c-bde9067a68e2";
+  const answer = JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } });
+  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const finish = async ({ before = () => {}, dryRun = false } = {}) => {
+    const repo = realpathSync(scratch("used-repo")), path = join(realpathSync(scratch("used-trees")), "piece-u");
+    git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-u", path);
+    const w = paneWorker({ owed: false, session: GIVEN, pane: "w5:p2", cwd: path, worktree: { branch: "piece-u", path, source: repo, folder: folderId(path) } }), { run } = linkedRow(w);
+    const herdr = herdrSim([{ pane_id: "w5:p2", terminal_id: "term_a", workspace_id: "w5", session: GIVEN, agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]), order = herdr.calls;
+    herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-u", path, is_linked_worktree: true, open_workspace_id: "w5" }] };
+    herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
+    herdr.onRemove = () => git(repo, "worktree", "remove", path);
+    before({ repo, path, herdr });
+    const exec = async (cmd, args) => { order.push([cmd, args[args.indexOf("--resume") + 1]]); return answer; };
+    const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], steps: [], ran: [] };
+    const r = await workersOf({ herdr: herdr.run, env: ENV, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
+    return { r, words: order.map((a) => a.slice(0, 2).join(" ")), used: run().observed?.used, path };
+  };
+  // Removed through herdr, which closed its pane with it: looked at before, asked after.
+  const done = await finish();
+  expect([done.r.state, existsSync(done.path)]).toEqual(["removed", false]);
+  expect(done.words.indexOf("pane get")).toBeLessThan(done.words.indexOf("worktree remove"));
+  expect(done.words.indexOf("worktree remove")).toBeLessThan(done.words.indexOf(`claude ${GIVEN}`));
+  expect(done.used).toEqual({ covers: "session", counts: [{ model: "m", input: 8, cache_read: 3, cache_write: 4, output: 2 }] });
+  // The worktree was already gone (git and herdr list none), so this cleanup removed none and closed no pane: the
+  // harness may still run. Not asked.
+  const absent = await finish({ before: ({ repo, path, herdr }) => { git(repo, "worktree", "remove", path); herdr.worktrees = { ...herdr.worktrees, worktrees: herdr.worktrees.worktrees.slice(0, 1) }; } });
+  expect([absent.r.state, absent.words.includes("worktree remove"), absent.words.some((x) => x.startsWith("claude")), absent.used]).toEqual(["removed", false, false, { missing: "no_session" }]);
+  // A dry run looks at no session and asks nothing.
+  const dry = await finish({ dryRun: true });
+  expect([dry.r.state, dry.words.includes("pane get"), dry.words.some((x) => x.startsWith("claude"))]).toEqual(["planned", false, false]);
 });
 
 test("where the lead is, from the one rule, with the same two commands everywhere", () => {

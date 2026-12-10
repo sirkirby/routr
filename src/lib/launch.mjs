@@ -21,7 +21,7 @@ import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
 import { client } from "./hc.mjs";
 import { home } from "./state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
-import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName } from "./backend-pane-worker.mjs";
+import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "./backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "./processes.mjs";
 import { accountShownEnv } from "./worker-env.mjs";
 import { warning } from "./warnings.mjs";
@@ -204,11 +204,14 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
             terminal = await paneTerminal(pane, { run, ran: out.ran });
             // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
             if (adopted && terminal && adopted !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
+            // Its session is about to hold this run's turns too: no record keeps it as one worker's alone, but for
+            // this worker's own earlier launch that handed over no task.
+            if (adopted && terminal) await sharePaneSession(terminal, { keep: claimed?.unstarted ? o.name : null });
           } });
         // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
         // lead named where the start failed, which is as the lead had it.
         if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
-          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.adopted ? null : assigned });
+          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.started ? assigned : null });
           if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
         }
       } finally { if (!out.worker) releasePaneName(claimed); }
