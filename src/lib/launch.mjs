@@ -124,7 +124,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // exists: that pane keeps the environment it started with. The effort is checked as given (the plan above), then
     // dropped: the plan, the worker's record, the row and the answer hold none, and a warning says why.
     if (o.pane && Object.keys(p.env).some((k) => Object.hasOwn(HARNESSES[o.kind].effortEnv?.(o.effort ?? "") ?? {}, k))) {
-      out.warnings.push(warning("effort_not_passed", `This launch passed no effort to the existing pane: ${HARNESSES[o.kind].label} takes its effort from its environment, and an existing pane keeps the one its shell, or the agent already running there, started with (a pane routr split keeps what that split gave it). The row holds no effort.`));
+      out.warnings.push(warning("effort_not_passed", `This launch passed no effort to the existing pane: ${HARNESSES[o.kind].label} takes its effort from its environment, and an existing pane keeps the one its shell, or the agent already running there, started with (a pane routr split keeps what that split gave it). This launch records no effort.`));
       o.effort = undefined; out.effort = null; p = planFor(out.cwd);
     }
     Object.assign(out, { start: { executable: p.executable, argv: p.argv, env: { ...p.env, ...accountShownEnv(o.account?.env) } }, warnings: [...out.warnings, ...p.warnings.filter((w) => !w.startsWith("Plan only:"))] });
