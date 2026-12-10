@@ -453,9 +453,12 @@ test("Grok Build requires a JSON boolean confirming sign-in", () => {
   const { signedIn } = HARNESSES.cursor.auth;
   expect(signedIn('warning from stderr\n{"isAuthenticated":true}\n')).toBe(true);
   expect(signedIn('{\n  "status": "authenticated",\n  "isAuthenticated": true\n}\nnote: a line after it')).toBe(true); // spread over lines
+  expect(signedIn('[warn] a notice [1]\n{"isAuthenticated":true}\n[info] done')).toBe(true); // brackets in a diagnostic are not JSON around it
   for (const out of ['plain text "isAuthenticated": true', 'Logged in as a fixture', '[{"isAuthenticated":true},', '{"isAuthenticated":"true"}', '{"userInfo":{"isAuthenticated":true}}',
     '[{"isAuthenticated":true}]', '{"isAuthenticated":false,"isAuthenticated":true}', '{"isAuthenticated":true}\n{"isAuthenticated":false}',
-    '[\n{"isAuthenticated":true}\n]', '[1,\n{"isAuthenticated":true}\n]', '[\n{"isAuthenticated":true},\n', '{"answer":\n{"isAuthenticated":true}\n}', 'true', '"isAuthenticated"', ''])
+    '[\n{"isAuthenticated":true}\n]', '[1,\n{"isAuthenticated":true}\n]', '[\n{"isAuthenticated":true},\n', '{"answer":\n{"isAuthenticated":true}\n}', 'true', '"isAuthenticated"', '',
+    // a member of a larger value, whatever text shares its lines
+    '[1,\n{"isAuthenticated":true}\n,2]\nwarning', 'log: [\n{"isAuthenticated":true}\n] end', '{"a":\n{"isAuthenticated":true}\n,"b":1}\nnote', 'items: [\n{"isAuthenticated":true}\n'])
     expect(signedIn(out)).toBe(false);
 });
 test("Codex signed in with an API key counts as signed in", () => {

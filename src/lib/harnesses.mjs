@@ -166,17 +166,17 @@ export function claudeBilling(out) {
   return { billing: "metered", why: CLAUDE_KEY_WHY[auth] };
 }
 
-// The probe combines stdout and stderr. An object can have diagnostics on separate lines around it, and is the answer
-// only when it stands alone: text that is JSON as a whole is that value (an array holding the object is not an answer),
-// and a line of JSON punctuation beside the object says it is a piece of something larger.
+// The probe combines stdout and stderr, so the answer can have diagnostics on lines of their own around it. The answer
+// is the block from the first line that opens an object to the last line that closes one, read as one JSON object. It
+// counts only when it is not a member of a larger JSON value: in one, the character before the object is `[`, `,` or
+// `:`, and the one after it `,`, `]` or `}`, however the lines fall. Anything else is not a signed-in answer.
 function grokSignedIn(out) {
   const text = String(out ?? "");
   if (/"isAuthenticated"\s*:\s*false\b/.test(text)) return false;
-  try { const all = JSON.parse(text); return !!all && typeof all === "object" && !Array.isArray(all) && all.isAuthenticated === true; } catch { /* not one JSON value: look for the object among lines */ }
   const found = text.match(/^[ \t]*(\{[\s\S]*\})[ \t\r]*$/m);
   if (!found) return false;
-  const around = text.slice(0, found.index) + "\n" + text.slice(found.index + found[0].length);
-  return !/^[ \t]*[[\]{},:]+[ \t\r]*$/m.test(around) && authJson(found[1])?.isAuthenticated === true;
+  const before = text.slice(0, found.index).trimEnd().slice(-1), after = text.slice(found.index + found[0].length).trimStart()[0];
+  return !"[,:".includes(before || " ") && !",]}".includes(after ?? " ") && authJson(found[1])?.isAuthenticated === true;
 }
 
 export const HARNESSES = {
