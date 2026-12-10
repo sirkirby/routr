@@ -24,6 +24,7 @@ import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName } from "./backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "./processes.mjs";
 import { accountShownEnv } from "./worker-env.mjs";
+import { warning } from "./warnings.mjs";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files
 // around it, so it points at the installed skill (written by the installer or `routr skill install`).
@@ -118,7 +119,14 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     if (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" && !o.dryRun) assigned = randomUUID();
     const shownSession = assigned ?? (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" ? "<session id>" : undefined);
     const planFor = (cwd) => plan({ ...o, cwd, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"], session: shownSession });
-    const p = planFor(o.worktree ? "<worktree-path>" : out.cwd);
+    let p = planFor(o.worktree ? "<worktree-path>" : out.cwd);
+    // A harness that takes its effort from its environment (Grok Build) cannot be given one in a pane that already
+    // exists: that pane keeps the environment it started with. The effort is checked as given (the plan above), then
+    // dropped: the plan, the worker's record, the row and the answer hold none, and a warning says why.
+    if (o.pane && Object.keys(p.env).some((k) => Object.hasOwn(HARNESSES[o.kind].effortEnv?.(o.effort ?? "") ?? {}, k))) {
+      out.warnings.push(warning("effort_not_passed", `This launch passed no effort to the existing pane: ${HARNESSES[o.kind].label} takes its effort from its environment, and an existing pane keeps the one its shell, or the agent already running there, started with (a pane routr split keeps what that split gave it). The row holds no effort.`));
+      o.effort = undefined; out.effort = null; p = planFor(out.cwd);
+    }
     Object.assign(out, { start: { executable: p.executable, argv: p.argv, env: { ...p.env, ...accountShownEnv(o.account?.env) } }, warnings: [...out.warnings, ...p.warnings.filter((w) => !w.startsWith("Plan only:"))] });
     if (!o.model) out.next.push(doNext("Choose --model before launching"));
     // A harness that keeps an explicit effort as the user's default (Kiro): the lead checks the effort in force.

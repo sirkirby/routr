@@ -93,10 +93,19 @@ test("Grok Build gets its effort in its environment and never by its flag, in a 
   expect(fresh.next.map((n) => n.why).join(" ")).toContain("it shows the effort in force");
   const g = fakeHerdr({ kind: "grok" }), existing = await launch([...args, "--pane", "w1:p9"], g.deps);
   expect([existing.state, existing.error]).toEqual(["ready", undefined]);
-  expect(existing.start.env).toEqual({});
+  expect(existing.start.env).toEqual({}); expect(existing.effort).toBeNull();
   expect(existing.warnings.join(" ")).toContain("passed no effort to the existing pane");
-  expect(existing.warnings.join(" ")).not.toContain("subagent environment fallback");
+  // No effort went, so nothing is said about an unchecked level or about reading the screen for it, and the row holds none.
+  expect(existing.warnings.join(" ")).not.toMatch(/subagent environment fallback|did not check/);
+  expect(existing.next.map((n) => n.why).join(" ")).not.toContain("effort in force");
   expect(g.calls.flat().join(" ")).not.toContain("GROK_CONFIG");
+  const ledger = join(scratch("launch-grok-pane"), "ledger.jsonl");
+  const rowed = await launch([...args, "--pane", "w1:p9", "--task", "Fix the parser. Verify with bun test.", "--ledger", ledger], fakeHerdr({ kind: "grok" }).deps);
+  expect([rowed.state, rowed.effort]).toEqual(["prompted", null]);
+  expect(read(ledger)[0].chose).toMatchObject({ subscription: "grok", model: "grok-4.7", effort: null });
+  // The effort is still checked as given: beside an id that ends in one it is refused, existing pane or not.
+  const refused = await launch(["--subscription", "grok", "--name", "worker", "--model", "grok-4.7-high", "--effort", "low", "--pane", "w1:p9", "--dry-run"], fakeHerdr({ kind: "grok" }).deps);
+  expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("already ends in an effort") });
 });
 
 test("a model is required except when only planning; unknown kinds are rejected", () => {

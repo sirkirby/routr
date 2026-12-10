@@ -540,8 +540,9 @@ on its settings for one process, holding `models.default_reasoning_effort` and n
 `GROK_CONFIG` of the user's own for that worker. It is in `start.env` with its value, on a new pane's split, in a
 tab's and in every headless turn's environment, and `start.argv` holds no effort. routr checks no level, since Grok
 Build lists none: warning `effort_unchecked` says so, and for a worker with a screen `next` adds reading that screen,
-which shows the effort in force. An existing `--pane` gets none: `start.env` lists none and warning
-`effort_not_passed` says the pane keeps the environment it started with. A model id that ends in an effort is refused
+which shows the effort in force. An existing `--pane` gets none: the effort is checked as given and then dropped, so
+`effort` is null in the answer and in the run's row, `start.env` lists none, and warning `effort_not_passed` says the
+pane keeps the environment it started with. A model id that ends in an effort is refused
 beside `--effort` with `error`, before any harness, pane or worktree call and on dry runs: the ending is the effort
 Grok Build runs at.
 
