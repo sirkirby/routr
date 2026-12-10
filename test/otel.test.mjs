@@ -257,7 +257,7 @@ test("guided setup offers a person export with skip as the default and validates
   for (const on of [false, true]) {
     const questions = [], ui = { style: { dim: (s) => s }, glyphs: { arrow: "→" }, line() {}, note() {},
       multiselect: async () => ["grok"], search: async () => "", select: async (q) => q.initial,
-      confirm: async (q) => { questions.push(q); return on; }, text: async (q) => q.parse("http://localhost:4318/prefix/") };
+      confirm: async (q) => { questions.push(q); return on; }, text: async (q) => (q.message === "OpenTelemetry endpoint" ? q.parse("http://localhost:4318/prefix/") : q.initial) };
     const result = await guided({ ui, r: { harnesses: { grok: { installed: true, signed_in: true } } }, config: null, efforts: async () => null });
     expect(questions).toContainEqual(expect.objectContaining({ message: "Export OpenTelemetry to your own endpoint?", initial: false }));
     expect(result.otelEndpoint).toBe(on ? "http://localhost:4318/prefix" : undefined);

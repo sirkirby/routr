@@ -459,6 +459,14 @@ common-shell `command` only for the documented safe alphabet and an unquoted, no
 Unsafe template values become placeholders for the lead to fill, never expanding shell text. Execution history stays
 display only, with prompt lengths instead of prompt text.
 
+An effort for a Grok Build worker reaches it in its environment, and through no settings file: `GROK_CONFIG`,
+Grok Build's own overlay on its settings for one process, holding the effort alone. routr keeps the level with the
+worker's own record, to give the same one to each later turn. routr does not use Grok Build's
+`--effort` flag, because with a screen that flag saves the level and the session's model as your defaults in Grok
+Build's settings file. The overlay replaces a `GROK_CONFIG` of your own for that worker only; your Grok Build settings
+file is not read, written or made by routr. A pane that already exists gets no effort: launch says so, and the run's
+row holds none.
+
 ## Headless workers
 
 Outside herdr, `routr launch --subscription claude`, `codex`, `grok`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`

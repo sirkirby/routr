@@ -458,19 +458,26 @@ test("record --project labels the row, assess answers on an unreadable ledger, a
   expect(bad.stdout.toString()).toContain("could not read the ledger");
 }, 20000); // several CLI spawns: over 5 s when the machine is busy (seen with four test runs at once)
 
-test("record keeps the effort a run actually had: from the model id on Grok and Antigravity, from the config for \"default\"", async () => {
+test("record keeps the effort a run actually had: from the model id on Antigravity and a Grok Build id that ends in one, from the config for \"default\"", async () => {
   const { resolveEffort, toEntry } = await import("../src/lib/ledger.mjs");
-  const config = { subscriptions: { codex: { default_effort: "medium" }, claude: { default_effort: "high" } } };
+  const config = { subscriptions: { codex: { default_effort: "medium" }, claude: { default_effort: "high" } } }, withGrok = { subscriptions: { grok: { default_effort: "medium" } } };
   // As the ledger held them (2026-09-26): the lead wrote none or "default" on the harnesses whose ids carry the effort.
   expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "default" }, config)).toEqual({ effort: "high", effort_from: "model id" });
   expect(resolveEffort({ subscription: "agy", model: "gemini-3.8-flash-medium", effort: "none" }, config)).toEqual({ effort: "medium", effort_from: "model id" });
   expect(resolveEffort({ subscription: "agy", model: "gemini-3.8-flash-low" }, config)).toEqual({ effort: "low", effort_from: "model id" });
-  expect(resolveEffort({ subscription: "grok", model: "cursor-grok-4.6-high-fast", effort: "none" }, config)).toEqual({ effort: "high", effort_from: "model id" }); // A qualifier after it
+  expect(resolveEffort({ subscription: "grok", model: "cursor-grok-4.6-high-fast", effort: "default" }, config)).toEqual({ effort: "high", effort_from: "model id" }); // A qualifier after it
+  // Grok Build takes an effort beside an id that may end in one: a level given is the run's (the flag wins over the
+  // ending, "none" included, which is one of its levels); with none given, the ending, then the configured default.
+  // A Grok Build id's ending is the effort it runs at, whatever was given beside it.
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "low" }, withGrok)).toEqual({ effort: "high", effort_from: "model id" });
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7", effort: "none" }, withGrok)).toEqual({ effort: "none", effort_from: "given" });
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high" }, withGrok)).toEqual({ effort: "high", effort_from: "model id" });
+  expect(resolveEffort({ subscription: "grok", model: "grok-4.7", effort: "default" }, withGrok)).toEqual({ effort: "medium", effort_from: "config default" });
   expect(resolveEffort({ subscription: "grok", model: "composer-2.5", effort: "default" }, config)).toEqual({ effort: "default", effort_from: "given" }); // no effort in the id: kept as written
   expect(resolveEffort({ subscription: "codex", model: "gpt-6-sol", effort: "default" }, config)).toEqual({ effort: "medium", effort_from: "config default" });
   expect(resolveEffort({ subscription: "codex", model: "gpt-6-sol", effort: "none" }, config)).toEqual({ effort: "none", effort_from: "given" }); // a level Codex takes
   expect(resolveEffort({ subscription: "codex", model: "gpt-6-sol", effort: "high" }, config)).toEqual({ effort: "high", effort_from: "given" });
   expect(resolveEffort({ subscription: "kiro", model: "auto", effort: "default" }, {})).toEqual({ effort: "default", effort_from: "given" }); // nothing configured: kept
-  const e = toEntry({ id: "a", level: "basic", facts: {} }, { subscription: "grok", model: "grok-4.7-high", effort: "none", verdict: "done", check: "pass" }, config);
+  const e = toEntry({ id: "a", level: "basic", facts: {} }, { subscription: "grok", model: "grok-4.7-high", effort: "default", verdict: "done", check: "pass" }, config);
   expect(e.chose).toMatchObject({ effort: "high", effort_from: "model id" });
 });

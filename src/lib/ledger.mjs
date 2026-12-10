@@ -8,7 +8,7 @@ import { fallbackAdvice } from "./output.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { HARNESSES } from "./harnesses.mjs";
+import { effortInModel, HARNESSES } from "./harnesses.mjs";
 import { currentHarnessId } from "./harness-ids.mjs";
 import { LEVELS, questions } from "./questions.mjs";
 import { isProvider } from "./providers.mjs";
@@ -99,17 +99,19 @@ export function parseReportSubagents(reportText) {
 // the task it sends the same way, so the two can be compared.
 export const briefSha = (text) => createHash("sha256").update(String(text).trim()).digest("hex").slice(0, 12);
 
-// The effort a run actually had, when the lead wrote none, "none" or "default". Grok Build and Antigravity carry it in the
-// model id (grok-4.7-high); for a harness that takes it separately, "default" is the user's configured default_effort.
+// The effort a run actually had, when the lead wrote none, "none" or "default". Antigravity carries it in the model id,
+// and a Grok Build id may (grok-4.7-high: with no flag that is the run's effort, measured 2026-12-10); otherwise, for
+// a harness that takes it separately, "default" is the user's configured default_effort.
 // In the maintainer's ledger (2026-09-26), 13 of 44 rows said "default", "none" or nothing, all on Cursor and
 // Antigravity, and the model id gave the effort every time. `effort_from` says where it came from (local ledger and
 // opted-in OpenTelemetry; not anonymous telemetry).
-const IN_ID = /-(minimal|low|medium|high|xhigh|max)(?:-[a-z0-9]+)?$/; // one qualifier may follow: cursor-grok-4.6-high-fast
 export function resolveEffort({ subscription, model, effort }, config = null) {
-  const h = HARNESSES[config?.subscriptions?.[subscription]?.harness ?? subscription], unset = effort == null || effort === "" || /^(none|default)$/i.test(effort);
-  if (h && !h.effort && unset) { const m = String(model ?? "").match(IN_ID); if (m) return { effort: m[1], effort_from: "model id" }; }
+  // "none" is no effort where the harness takes none, and a level where it takes one (Codex's, Grok Build's).
+  const kind = config?.subscriptions?.[subscription]?.harness ?? subscription, h = HARNESSES[kind], blank = effort == null || effort === "" || /^default$/i.test(effort);
+  // Where a harness takes an effort and its ids may end in one (Grok Build), the ending is the effort it runs at.
+  if (h && (h.effortInId || blank || (!h.effort && /^none$/i.test(effort)))) { const carried = effortInModel(kind, model); if (carried) return { effort: carried, effort_from: "model id" }; }
   const configured = config?.subscriptions?.[subscription]?.default_effort;
-  if (h?.effort && (effort == null || effort === "" || /^default$/i.test(effort)) && configured) return { effort: configured, effort_from: "config default" };
+  if (h?.effort && blank && configured) return { effort: configured, effort_from: "config default" };
   return { effort: effort ?? null, effort_from: "given" };
 }
 

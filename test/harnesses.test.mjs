@@ -36,8 +36,8 @@ const FIELDS = {
   auth: [true, strict({ check: plain(strs), login: plain(strs), signedIn: plain(fn), signIn: plain(str), billing: plain(fn) }, ["check", "signedIn", "signIn"])],
   suggested: [true, (s) => is(obj(s) && ["basic", "standard", "strong"].includes(s.hardest_work) && typeof s.reserve === "number")],
   usage: [true, USAGE],
-  skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
-  noEffort: [false, plain(str)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
+  skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], effortEnv: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
+  noEffort: [false, plain(str)], effortInId: [false, plain(bool)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
   efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrAlso: [false, plain(strs)],
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
@@ -80,7 +80,7 @@ test("the grok subscription names Grok Build and exports its xAI provider id", (
 });
 
 test("an entry missing a field routr reads only in some cases, or with a nested field of the wrong shape, is caught", () => {
-  const kiro = HARNESSES.kiro, grok = HARNESSES.grok;
+  const kiro = HARNESSES.kiro;
   const without = (o, key) => { const c = { ...o }; delete c[key]; return c; };
   const broken = [
     [{ ...kiro, usage: without(kiro.usage, "fields") }, "usage.fields"],
@@ -102,8 +102,8 @@ test("an entry missing a field routr reads only in some cases, or with a nested 
     [without(kiro, "autoEffortMeans"), "autoEffortMeans"],
     [without(kiro, "shortLabel"), "shortLabel"],
     [{ ...HARNESSES.claude, openList: true }, "openList"],
-    [without(grok, "noEffort"), "noEffort"],
-    [{ ...grok, remembersEffort: "/effort" }, "effort"],
+    [without(HARNESSES.agy, "noEffort"), "noEffort"],
+    [{ ...HARNESSES.agy, remembersEffort: "/effort" }, "effort"],
   ];
   for (const [entry, path] of broken) expect([path, problems(entry)]).toEqual([path, expect.arrayContaining([path])]);
 });

@@ -225,10 +225,15 @@ const q = (asked, start) => asked.filter((x) => x.startsWith(start)).length;
 
 test("setup, new install: which subscriptions, then each one's settings, telemetry off by default, then save and exit", async () => {
   // grok then agy (the registry's order): model (Enter: leave it to the lead), hardest work, reserve; then telemetry; then Save and exit.
-  const x = await runSetup({ answers: ["", "", "3", "4", "", "", "", "", "", "n", ""] });
+  const x = await runSetup({ answers: ["", "", "", "3", "4", "", "", "", "", "", "n", ""] });
   expect(x.r.ok).toBe(true);
   expect(x.asked[0]).toMatch(/^Which subscriptions may routr hand work to\?/);
   expect(q(x.asked, "Grok Build: the hardest work routr may send there")).toBe(1);
+  // Grok Build lists no effort levels, so it is asked in words, with the starter as its answer; Antigravity takes none.
+  expect(q(x.asked, "Grok Build: everyday effort")).toBe(1);
+  expect(q(x.asked, "Antigravity: everyday effort")).toBe(0);
+  expect(x.saved.subscriptions.grok.default_effort).toBe("medium");
+  expect(x.saved.subscriptions.agy).not.toHaveProperty("default_effort");
   expect(q(x.asked, "Antigravity: reserve")).toBe(1);
   expect(q(x.asked, "Share anonymous outcomes once a day? [y/N]")).toBe(1);
   expect(q(x.asked, "Save your changes?")).toBe(1);
@@ -239,7 +244,7 @@ test("setup, new install: which subscriptions, then each one's settings, telemet
 });
 
 test("setup, new install: a harness left unticked is added turned off, with its settings, to turn on later", async () => {
-  const x = await runSetup({ answers: ["2", "", "", "", "", "", "n", ""] }); // choose Grok Build, confirm, model/hardest/reserve/use, telemetry, Save
+  const x = await runSetup({ answers: ["2", "", "", "", "", "", "", "n", ""] }); // choose Grok Build, confirm, model/effort/hardest/reserve/use, telemetry, Save
   expect(x.saved.subscriptions.agy).toMatchObject({ enabled: false, hardest_work: "standard", reserve: 0.1 });
   expect(x.saved.subscriptions.grok).toMatchObject({ enabled: true });
   expect(q(x.asked, "Antigravity:")).toBe(0); // nothing asked about one that is off
@@ -248,7 +253,7 @@ test("setup, new install: a harness left unticked is added turned off, with its 
 test("setup: a harness installed but not signed in is listed, greyed, with what to run, once per question, and cannot be chosen", async () => {
   // First run: Kiro is on the list with its sign-in; choosing it (3) says why and asks again; Enter keeps the two signed in.
   const said = [];
-  const x = await runSetup({ signedOut: ["kiro"], answers: ["3", "", "", "", "", "", "", "", "", "", "n", ""], print: (t) => said.push(t) });
+  const x = await runSetup({ signedOut: ["kiro"], answers: ["3", "", "", "", "", "", "", "", "", "", "", "n", ""], print: (t) => said.push(t) });
   expect(said.filter((t) => t.includes("Kiro: not signed in"))).toEqual(["  Kiro: not signed in: run `kiro-cli login`"]); // only as the reason a choice was refused
   const list = x.asked[0];
   expect(list).toContain("[-] Kiro (not signed in: run `kiro-cli login`)");
@@ -277,7 +282,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, use: "normal" }, kiro: { hardest_work: "standard", reserve: 0.1, enabled: false }, codex: { hardest_work: "strong", reserve: 0.2 } } };
   // Walk through everything (5th with telemetry answered): Kiro, off, is a greyed row; Codex, on, can be turned off; Enter
   // keeps things; only Grok Build's settings are walked; then Save (nothing changed, so none is offered: Exit).
-  const x = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["5", "", "", "", "", "", "7"] });
+  const x = await runSetup({ config, found: ["grok"], signedOut: ["kiro", "codex"], efforts, answers: ["5", "", "", "", "", "", "", "7"] });
   expect(x.left).toBe(0);
   const list = x.asked.find((a) => a.startsWith("Which subscriptions"));
   expect(list).toContain("[-] Kiro (not signed in: run `kiro-cli login`)");
@@ -308,9 +313,9 @@ test("one set up but signed out is never asked anything and is not turned on, an
 
 test("setup, run again: a menu to change one thing, then save and exit, and only that is written", async () => {
   const config = { subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 }, grok: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
-  // Change one subscription → Grok Build → Hardest work → strong; Back to the subscriptions (4th), Back to the menu (3rd);
-  // then Save and exit (8th), with no second question.
-  const x = await runSetup({ config, answers: ["", "", "2", "3", "5", "3", "8"] });
+  // Change one subscription → Grok Build → Hardest work (3rd, after model and effort) → strong; Back to the subscriptions
+  // (6th), Back to the menu (3rd); then Save and exit (8th), with no second question.
+  const x = await runSetup({ config, answers: ["", "", "3", "3", "6", "3", "8"] });
   expect(x.asked[0]).toMatch(/^What would you like to do\?/);
   expect(x.saved.subscriptions.grok).toEqual({ hardest_work: "strong", reserve: 0.1, default_model: "m" });
   expect(x.saved.subscriptions.agy).toEqual({ hardest_work: "standard", reserve: 0.1 });
@@ -726,13 +731,27 @@ test("an agent changing a setting through the real CLI: --show prints the settin
 test("setup, run again: a subscription's settings are a list you come back to after each change, never 'All of these'", async () => {
   const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
   // Grok Build → Hardest work → strong → (back on Grok Build's list) Reserve → 20% → Back → Back → Save and exit.
-  const x = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "3", "3", "3", "5", "2", "7"] });
+  const x = await runSetup({ config, found: ["grok"], answers: ["", "", "3", "3", "4", "3", "6", "2", "7"] });
   const lists = x.asked.filter((a) => a.startsWith("Grok Build: which setting?"));
   expect(lists).toHaveLength(3); // before the first change, after it, and after the second
   expect(lists[1]).toContain("Hardest work (strong)"); // the new value, shown on the list you come back to
   expect(lists.join("\n")).not.toContain("All of these");
   expect(lists[0]).toMatch(/\d\. Back/);
   expect(x.saved.subscriptions.grok).toMatchObject({ hardest_work: "strong", reserve: 0.2 });
+});
+
+test("setup, run again: a harness that lists no effort levels is asked for one in words, and an empty answer keeps none", async () => {
+  const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
+  // Grok Build → Everyday effort (2nd) → two words (asked again) → xhigh → Back → Back → Save and exit.
+  const x = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "x high", "XHigh", "6", "2", "7"] });
+  expect(x.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toHaveLength(2);
+  expect(x.saved.subscriptions.grok).toEqual({ hardest_work: "standard", reserve: 0.1, default_model: "m", default_effort: "xhigh" });
+  expect(x.r.did.join(" ")).toContain("grok.default_effort");
+  // Enter on the question with none set: none is set.
+  const kept = await runSetup({ config, found: ["grok"], answers: ["", "", "2", "", "6", "2", "7"] });
+  expect(kept.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toHaveLength(1);
+  expect((kept.saved ?? config).subscriptions.grok).toEqual(config.subscriptions.grok);
+  expect(kept.r.did.join(" ")).not.toContain("default_effort");
 });
 
 test("each finding stays fixed", async () => {
@@ -811,7 +830,7 @@ test("--share sets a launch weight, off removes it, --force keeps it, and --show
 test("guided setup offers normal use for unknown billing and fallback for an included account", async () => {
   const unknown = await runSetup({ found: ["claude"], usage: { claude: "unknown" }, answers: ["", "", "", "", "1", "n", ""] });
   expect(unknown.saved.subscriptions.claude.use).toBe("normal");
-  const included = await runSetup({ found: ["grok"], answers: ["", "", "", "", "2", "n", ""] });
+  const included = await runSetup({ found: ["grok"], answers: ["", "", "", "", "", "2", "n", ""] });
   expect(included.saved.subscriptions.grok.use).toBe("fallback");
 });
 
@@ -1058,4 +1077,30 @@ test("a skill is filled beside its place and renamed in: a failure leaves the ol
   staged(dest, (tmp) => { mkdirSync(tmp); writeFileSync(join(tmp, "SKILL.md"), "two"); });
   expect(readFileSync(join(dest, "SKILL.md"), "utf8")).toBe("two");
   expect(readdirSync(dir)).toEqual(["routr"]);
+});
+
+test("a model id that ends in an effort is its effort: setup keeps no everyday effort beside it, by flag or on the guided screen", async () => {
+  const grok = (more) => ({ telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "grok-4.7", ...more } } });
+  const run = (args, config) => runSetup({ config, args: ["--yes", ...args], found: ["grok"] });
+  // A new setup with such a model: no starting effort beside it.
+  const first = await run(["--model", "grok=grok-4.7-high"]);
+  expect(first.saved.subscriptions.grok.default_model).toBe("grok-4.7-high");
+  expect(first.saved.subscriptions.grok).not.toHaveProperty("default_effort");
+  // Changing to one: the effort that was set goes, and setup says so.
+  const moved = await run(["--model", "grok=grok-4.7-high"], grok({ default_effort: "medium" }));
+  expect(moved.saved.subscriptions.grok).toEqual({ hardest_work: "standard", reserve: 0.1, default_model: "grok-4.7-high" });
+  expect(moved.r.did.join(" ")).toContain("grok.default_effort");
+  // An effort beside one is refused, given with the model or onto the one saved, and nothing is written.
+  for (const [args, config] of [[["--model", "grok=grok-4.7-high", "--effort", "grok=low"], grok({})], [["--effort", "grok=low"], grok({ default_model: "grok-4.7-high" })]]) {
+    const refused = await run(args, config);
+    expect(refused.r).toMatchObject({ ok: false, error: "--effort grok=…: grok-4.7-high already ends in an effort (high); leave --effort off, or choose the id without the ending" });
+    expect(refused.saved ?? config).toEqual(config);
+  }
+  // A plain id takes a level, unchecked: Grok Build lists none.
+  expect((await run(["--effort", "grok=low"], grok({}))).saved.subscriptions.grok.default_effort).toBe("low");
+  // Guided: with such a model the effort is not asked, and none is saved.
+  const x = await runSetup({ config: grok({ default_model: "grok-4.7-high" }), found: ["grok"], answers: ["", "", "2", "6", "2", "7"] });
+  expect(x.asked.filter((a) => a.startsWith("Grok Build: everyday effort"))).toEqual([]);
+  expect(x.asked.join("\n")).toContain("Everyday effort (high, from the model id)");
+  expect((x.saved ?? grok({ default_model: "grok-4.7-high" })).subscriptions.grok).not.toHaveProperty("default_effort");
 });

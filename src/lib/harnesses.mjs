@@ -11,8 +11,9 @@
 //     install, when the folder above it exists: that harness is set up on this machine).
 //   permissions, model, effort: its permissive flags and model/effort syntax. effortValue(level): the value passed
 //     after `effort`, when not the level itself. autoEffort: the effort that means "the model's own default", passed
-//     as no flag at all, and autoEffortMeans what choosing it means, as setup says. noEffort: why a separate effort is refused. dirFlag: the flag naming the working directory,
-//     for a harness that ignores its current one. notes(model, effort): what launch tells the orchestrator about this start.
+//     as no flag at all, and autoEffortMeans what choosing it means, as setup says. noEffort: why a separate effort is
+//     refused. effortInId: beside `effort`, a model id may end in the effort, which the run has when no flag is passed.
+//     dirFlag: the flag naming the working directory, for a harness that ignores its current one. notes(model, effort): what launch tells the orchestrator about this start.
 //   remembersEffort: it keeps an explicit effort as the user's default for that model, so launch asks the lead to check
 //     the effort in force in this panel of its screen (Kiro's /effort: above its entry).
 //   otelProvider: its OpenTelemetry `gen_ai.provider.name` on a headless worker's turn (docs/opentelemetry.md): routr's
@@ -244,9 +245,15 @@ export const HARNESSES = {
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
     permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "grok" },
-    // It has an effort flag now (its help; the levels differ by model and no command lists them, 2026-12-10); routr
-    // passes none yet, and an id with an effort ending is still taken.
-    noEffort: "routr passes Grok Build no separate effort; choose a model id that ends in the effort, such as -high",
+    // Effort, and not by its `--effort` flag: with a screen that flag saved the level, and the session's model, as the
+    // user's defaults in ~/.grok/config.toml. Its guide gives a harness GROK_CONFIG, a JSON overlay on that file for one
+    // process, which wrote nothing, with a screen and headless, on a first turn and a resumed one. No command lists a
+    // model's levels, so there is no `efforts` here and routr checks none: a level the model does not take is passed
+    // over without a word, and the model runs at its own. An id with an effort ending is the model at that effort, and
+    // the ending wins over the overlay, so a start refuses an effort beside one (measured 2026-12-10, agent host 2.0.9:
+    // docs/harnesses.md).
+    effort: "GROK_CONFIG", effortEnv: (level) => ({ GROK_CONFIG: JSON.stringify({ models: { default_reasoning_effort: level } }) }), effortInId: true,
+    notes: (model, effort) => (effort ? [warning("effort_unchecked", `Grok Build lists no effort levels, so routr did not check ${effort} for ${model ?? "this model"}. Where the model does not take it, the worker runs at the model's own effort and nothing says so.`)] : []),
     // Grok Build 2.0.9 on macOS (2026-12-10): exits 0 on both sides and reports isAuthenticated as a JSON boolean.
     auth: { check: ["whoami", "--format", "json"], signedIn: grokSignedIn,
       signIn: `run \`${GROK} login\`` },
@@ -387,8 +394,13 @@ export const notReady = async (name, o) => { const { state } = await signIn(name
 function gated(name, read) { return async (o) => { const why = await notReady(name); return why ? { ok: false, excluded: true, why } : read(o); }; }
 const KIND_ERROR = `--subscription must be ${KINDS.slice(0, -1).join(", ")}, or ${KINDS.at(-1)}, or an extra account of one in your config (<harness>-<name>)`;
 export const kindError = () => new Error(KIND_ERROR);
-// The harnesses that take a reasoning effort of their own; Grok Build and Antigravity model ids carry it.
+// The harnesses that take a reasoning effort of their own. Antigravity's model ids carry it, and Grok Build's may.
 export const TAKES_EFFORT = KINDS.filter((n) => HARNESSES[n].effort);
+// The effort a model id ends in, where the harness's ids carry one: a harness with no effort flag (Antigravity), or
+// one whose ids may end in a level beside its flag (`effortInId`: Grok Build). One qualifier may follow the level
+// (`…-high-fast`). Such a model is its effort: setup keeps no everyday effort beside it, and record reads it from the id.
+const EFFORT_IN_ID = /-(minimal|low|medium|high|xhigh|max)(?:-[a-z0-9]+)?$/;
+export const effortInModel = (kind, model) => { const h = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind] : null; return h && (!h.effort || h.effortInId) ? String(model ?? "").match(EFFORT_IN_ID)?.[1] ?? null : null; };
 // Where routr's skills are installed: the shared folder, then each harness's own.
 export const SKILL_FOLDERS = [".agents/skills", ...KINDS.map((n) => HARNESSES[n].skills).filter(Boolean)];
 // The skills folder of each extra account whose harness reads skills from its own folder: the same place inside the
@@ -411,6 +423,10 @@ export function subagentDefaults({ kind, subagentModel, subagentEffort }) {
   if ((subagentModel || subagentEffort) && !h.subagents) throw new Error(`${h.label} (${kind}) has no setting for all subagents; --subagent-model and --subagent-effort are unsupported`);
   return { argv: [], env: {}, warnings: [], ...(h.subagents?.({ model: subagentModel, effort: subagentEffort }) ?? {}) };
 }
+// What a harness's start is given in its environment beside its arguments: its subagent fallbacks, and its effort where
+// the harness takes that from the environment (`effortEnv`). The same for a pane, a tab and every headless turn.
+export const startEnv = ({ kind, effort, subagentModel, subagentEffort }) => { const h = HARNESSES[kind];
+  return { ...subagentDefaults({ kind, subagentModel, subagentEffort }).env, ...(effort && effort !== h.autoEffort && h.effortEnv ? h.effortEnv(effort) : {}) }; };
 // `interactive: false`: the flags for a headless start, which has words of its own in place of `interactive`. `core`: as it
 // starts in a herdr-core terminal.
 // `session`: the id an `assign` harness starts its conversation under (worker-session.mjs); ignored by any other.
@@ -420,13 +436,14 @@ export function plan({ kind, model, effort, cwd, dryRun = false, subagentModel, 
   const subagents = subagentDefaults({ kind, subagentModel, subagentEffort });
   if (!model && !dryRun) throw new Error(MODEL_REQUIRED);
   if (effort && !h.effort) throw new Error(h.noEffort);
+  if (effort && effortInModel(kind, model)) throw new Error(`${model} already ends in an effort: leave --effort off, or use the id without the ending`);
   if (h.dirFlag && !cwd) throw new Error(`${kind} requires a directory for ${h.dirFlag}`);
   if (effort === h.autoEffort) effort = undefined;
   const start = core ? { ...h, ...h.core } : h;
   const argv = [...(interactive ? start.interactive ?? [] : []), ...start.permissions, ...(interactive && start.trust && cwd ? start.trust(cwd) : []), ...(h.dirFlag ? [h.dirFlag, cwd] : []), ...(model ? [h.model, model] : []),
-    ...(effort ? [h.effort, h.effortValue?.(effort) ?? effort] : []), ...(session && h.session?.flag ? [h.session.flag, session] : []), ...subagents.argv];
+    ...(effort && !h.effortEnv ? [h.effort, h.effortValue?.(effort) ?? effort] : []), ...(session && h.session?.flag ? [h.session.flag, session] : []), ...subagents.argv];
   return {
-    executable: h.executable, argv, env: subagents.env,
+    executable: h.executable, argv, env: startEnv({ kind, effort, subagentModel, subagentEffort }),
     warnings: [...(!model ? [warning("model_required", "Plan only: choose --model before launching.")] : []), ...(h.notes?.(model, effort) ?? []), ...subagents.warnings],
   };
 }

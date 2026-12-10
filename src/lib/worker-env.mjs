@@ -152,7 +152,7 @@ const paneCarriers = (pane, out, found) => {
   return {};
 };
 // A pane worker's environment, for the split that makes its pane: `carried`, the carriers (`found`, as traces'
-// launchCarriers gives them), and `extraEnv`, its subagent fallbacks. Both are empty for an existing pane (launch
+// launchCarriers gives them), and `extraEnv`, what its plan gives it there (subagent fallbacks, an effort). Both are empty for an existing pane (launch
 // --pane), while `fallbacks` is always what the plan had to give. Updates the answer's warnings and marks carriers
 // shown in `out.start.env` as FORWARDED.
 export const paneEnv = ({ pane, found, plan }, out) => {

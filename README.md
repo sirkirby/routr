@@ -223,7 +223,7 @@ when the subscription was named `cursor` are read as `grok`, and `routr setup --
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
-  it), `default_model` and `default_effort` (your everyday choice there, picked from the harness's live list; for Claude Code, whose help says it also takes a model's full name, setup accepts an id it does not list), and account use. Without a usable reading, capacity is unknown and the account stays offered. `--use <name>=normal` makes an account a candidate for everyday
+  it), `default_model` and `default_effort` (your everyday choice there, picked from the harness's live list; for Claude Code, whose help says it also takes a model's full name, setup accepts an id it does not list, and Grok Build lists no effort levels, so its effort is one word saved unchecked), and account use. Without a usable reading, capacity is unknown and the account stays offered. `--use <name>=normal` makes an account a candidate for everyday
   work; `=fallback` keeps it for when normal accounts cannot suitably take the task. This is independent of billing.
   Without `use`, every account is normal; readings never change this choice.
   `billing` names the kind when the harness cannot show it.

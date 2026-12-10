@@ -7,7 +7,7 @@ export const WARNING_CODES = Object.freeze({
   headroom_ignored: "Invalid headroom input ignored", lead_session_ignored: "Invalid lead session ignored", brief_flag: "Flag-like brief input",
   report_short: "Report is very short", advice_unchecked: "Advice not checked against a task", usage_stale: "Usage reader has stopped working",
   kiro_session_left: "Kiro kept an empty usage session", subscription_unconfigured: "Subscription is not configured",
-  model_required: "Plan needs a model", kiro_effort_default: "Kiro remembers effort",
+  model_required: "Plan needs a model", kiro_effort_default: "Kiro remembers effort", effort_unchecked: "Effort level not checked", effort_not_passed: "Existing pane keeps its effort",
   subagent_effort_version: "Vendor dates subagent effort to Claude Code 2.1.316",
   subagent_fallback_not_passed: "Existing pane or agent keeps its subagent fallback",
   carrier_withheld: "Carrier exceeds forwarding limits", launch_parent_replaced: "Inherited parent replaced by launch span",

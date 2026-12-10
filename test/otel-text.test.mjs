@@ -9,7 +9,7 @@ const schema = "https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.m
 
 for (const existing of [false, true]) test(`guided export consent describes current signals before asking (${existing ? "enabled exporter" : "first setup"})`, async () => {
   const lines = [], menu = ["otel", "done"];
-  const ui = { line: (s) => lines.push(s), note: () => {}, style: { dim: (s) => s }, glyphs: { arrow: "→" }, search: async () => "",
+  const ui = { line: (s) => lines.push(s), note: () => {}, style: { dim: (s) => s }, glyphs: { arrow: "→" }, search: async () => "", text: async (q) => q.initial,
     multiselect: async (q) => q.initial, select: async (q) => q.message === "What would you like to do?" ? menu.shift() : q.initial,
     confirm: async (q) => {
       if (q.message === "Export OpenTelemetry to your own endpoint?") {

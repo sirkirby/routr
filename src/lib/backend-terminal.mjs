@@ -16,7 +16,7 @@ import { sentAs } from "./backend-headless.mjs";
 import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "./worker-record.mjs";
 import { planWorktree } from "./worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
-import { HARNESSES, savedAccount, subagentDefaults, terminalPlan, workerAccount } from "./harnesses.mjs";
+import { HARNESSES, savedAccount, terminalPlan, workerAccount } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { launchFailed, STARTUP_INPUT } from "./launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "./hc.mjs";
@@ -154,7 +154,7 @@ export async function sessionNow(w, dir, { wait = 0, sleep, now } = {}) {
 }
 async function startTerminal(o, out, { prompt, env, settings, ready, checkListed, hc = client, self, sleep = pausing, now = () => Date.now() }, seen) {
   const step = (s, ok, detail) => out.steps.push({ step: s, ok, detail });
-  const h = HARNESSES[o.kind], defaults = { kind: o.kind, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
+  const h = HARNESSES[o.kind];
   // Every refusal comes before anything is written, hc's too: without the lead's terminal there is nowhere to open a tab.
   refuseInputs(o, prompt, WHERE);
   refuseSandbox(env);
@@ -179,7 +179,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
     // An id its runner assigns as the harness starts (worker-session.mjs) shows as a placeholder.
     shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
-    out.start = { executable: h.executable, argv: shown.argv, env: { ...subagentDefaults(defaults).env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
+    out.start = { executable: h.executable, argv: shown.argv, env: { ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });

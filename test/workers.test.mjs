@@ -245,7 +245,7 @@ function world(over = {}) {
   for (const d of [bin, work, inputs]) mkdirSync(d, { recursive: true });
   // The child's own entries, by the names it has them under: on Windows process.env[k] finds a variable under any case,
   // so looking each name up would record one variable under both its spellings.
-  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : [])])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
+  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : []), "GROK_CONFIG"])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
   fakeExecutable(bin, "claude", recordEnv + FAKE_CLAUDE);
   fakeExecutable(bin, "codex", recordEnv + FAKE_CODEX);
   fakeExecutable(bin, "agy", recordEnv + FAKE_AGY);
@@ -1340,6 +1340,30 @@ test.skipIf(!POSIX)("stop with group: true ends what a detached child started in
 // turn gets those, whoever starts the holder: detached holders inherit no carriers, and must read the launch's
 // carriers from worker.json, not the sender's.
 const LAUNCHED = { TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-CARRIER_HL_TP-01", TRACESTATE: "k=CARRIER_HL_TS,\tz=\"%PATH%\"", BAGGAGE: "a=CARRIER_HL_BG;p=1,b=c d!&'" };
+test("a headless Grok Build worker gets its effort in its environment on every turn, one a send starts included, and never in its arguments", async () => {
+  const overlay = '{"models":{"default_reasoning_effort":"low"}}';
+  const w = world(), log = join(w.home, "effort.jsonl"); w.env.FAKE_ENV = log; delete w.env.GROK_CONFIG;
+  try {
+    const l = w.launch("e1", w.task(BRIEF), ["--effort", "low"], undefined, "grok", "grok-4.7");
+    expect([l.state, l.error]).toEqual(["prompted", undefined]);
+    expect(l.start.env.GROK_CONFIG).toBe(overlay);
+    expect(w.run(["wait", "--name", "e1", "--timeout", "20000ms"]).state).toBe("finished");
+    expect(await w.settled("e1")).toBe(true);
+    expect(w.run(["send", "--name", "e1", "--task-file", w.task(SENT, "more.md")]).state).toBe("resumed");
+    expect(w.run(["wait", "--name", "e1", "--timeout", "20000ms"]).state).toBe("finished");
+    expect(await w.settled("e1")).toBe(true);
+    const turns = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter(({ argv }) => argv.includes("-p"));
+    expect(turns.map((t) => [t.env.GROK_CONFIG, t.argv.includes("--effort"), t.argv.includes("--resume")])).toEqual([[overlay, false, false], [overlay, false, true]]);
+    // With no effort given, a GROK_CONFIG of the person's own reaches the worker as it is.
+    w.env.GROK_CONFIG = '{"features":{}}';
+    const plain = w.launch("e2", w.task(BRIEF, "plain.md"), [], undefined, "grok", "grok-4.7");
+    expect([plain.state, plain.start.env.GROK_CONFIG]).toEqual(["prompted", undefined]);
+    expect(w.run(["wait", "--name", "e2", "--timeout", "20000ms"]).state).toBe("finished");
+    expect(await w.settled("e2")).toBe(true);
+    expect(readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter(({ argv }) => argv.includes("-p")).at(-1).env.GROK_CONFIG).toBe('{"features":{}}');
+  } finally { for (const n of ["e1", "e2"]) w.run(["cleanup", "--worker", n]); }
+}, 60000);
+
 const turnsOf = (kind, rows) => rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" && argv.includes("check_for_update_on_startup=false") : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : kind === "claude" ? argv.includes("--input-format") : argv.includes("-p") && argv.includes("--trust"));
 const carriersIn = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => /^(traceparent|tracestate|baggage)$/i.test(k)));
 

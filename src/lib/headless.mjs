@@ -44,7 +44,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "./channel.mjs";
 import { FORMAT, readWorker, runDir } from "./worker-record.mjs";
-import { HARNESSES, plan, subagentDefaults, workerAccount } from "./harnesses.mjs";
+import { HARNESSES, plan, startEnv, subagentDefaults, workerAccount } from "./harnesses.mjs";
 import { CARRIERS, savedCarriers, workerEnv } from "./worker-env.mjs";
 import { start, stop } from "./processes.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
@@ -368,7 +368,7 @@ export const ADAPTERS = {
     },
   },
   grok: {
-    // As in a pane: --yolo --trust and the model id (its effort in it), on the run folder's private config copy.
+    // As in a pane: --yolo --trust and the model id. Its effort is in its environment (startEnv), on every turn.
     argv: ({ model, effort, session }) => ["-p", "--output-format", "stream-json", ...plan({ kind: "grok", model, effort }).argv, ...(session ? ["--resume", session] : [])],
     processPerTurn: true,
     connect: (c) => {
@@ -514,7 +514,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
         const defaults = { kind: w.kind, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort };
         // Its extra account, as launch saved it: the same on every turn, whoever sends it.
         c = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, cwd: w.cwd }),
-          { cwd: w.cwd, env: workerEnv(processCarriers, subagentDefaults(defaults).env, process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
+          { cwd: w.cwd, env: workerEnv(processCarriers, startEnv({ ...defaults, effort: w.effort }), process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
       } catch { endTurn("not_started", null); answer({ code: "failed", why: "harness_not_started" }); return settle(); }
       child = c;
       // What it says, as events: bound to this process, and ignored once it has finished.

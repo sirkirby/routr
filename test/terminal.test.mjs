@@ -334,6 +334,21 @@ const CORE = { PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", CLAUDECO
 const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", CURSOR_CONFIG_DIR: "/lead/cursor", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
   TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
 
+test("a Grok Build worker in a tab is started with its effort in its environment, over one the core has, and never in its arguments", async () => {
+  const overlay = '{"models":{"default_reasoning_effort":"low"}}';
+  const f = fixture("grok", { extra: ["--effort", "low"], hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
+  expect([r.state, r.error]).toEqual(["prompted", undefined]);
+  expect(r.start.env.GROK_CONFIG).toBe(overlay); expect(r.start.argv).not.toContain("--effort");
+  expect(r.warnings.join(" ")).toContain("routr did not check low");
+  expect(noted(r)).toContain("it shows the effort in force");
+  const started = [], child = new EventEmitter(); child.pid = 78;
+  const running = runWorker("w1", { env: { ...CORE, GROK_CONFIG: '{"features":{}}' }, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
+  await new Promise((ok) => setTimeout(ok, 0));
+  const [exe, argv, opts] = started[0];
+  expect([exe, argv.includes("--effort"), argv.includes("low"), opts.env.GROK_CONFIG]).toEqual(["grok", false, false, overlay]);
+  child.emit("exit", 0, null); await running;
+});
+
 test("a harness starts where the terminal is, on its stdio, with a caller and a core whose environments differ; what launch saved holds no key", async () => {
   const f = fixture("grok", { env: CALLER, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
   expect(r.state).toBe("prompted");

@@ -36,7 +36,7 @@ sign-in.
 |---|---|---|---|
 | Claude Code (`claude`) | `claude --help` names its aliases | an alias, or a model's full name | a level |
 | Codex (`codex`) | `codex debug models` | an id | a level |
-| Grok Build (`grok`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
+| Grok Build (`grok`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | a level its model takes; routr cannot check it |
 | Antigravity (`agy`) | `agy models` | an id, with the effort in it | leave it off: routr refuses one |
 | Kiro (`kiro`) | `kiro-cli chat --list-models` | an id, or `auto` for Kiro's own router | `--effort auto` passes none; a level only on models that offer levels |
 
@@ -58,6 +58,16 @@ sign-in.
 
 - **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
   keeps the model it started with.
+- **`--effort` is passed unchecked.** Grok Build has no list of the levels a model takes, so routr cannot check
+  one, and launch says so in a warning. Where the model does not take the level, the worker runs at the model's own
+  effort and nothing says so: a worker's screen shows the effort in force, so read it once after a launch with
+  `--effort`; a headless worker shows it nowhere.
+- **A model id that ends in an effort is the model at that effort.** Launch refuses `--effort` beside one: leave it
+  off, or use the id without the ending.
+- **routr gives Grok Build its effort in the worker's environment (`GROK_CONFIG`), not by Grok Build's own
+  `--effort` flag,** because that flag, with a screen, saves the level and the model as the user's own defaults.
+  Do not add the flag by hand. An existing pane (`--pane`) keeps the environment it started with, so it gets no
+  effort, and launch says so.
 - **In a pane, whether a long task can sit pasted and unsent in its input box is not known:** the older Cursor CLI
   did that, and it came back as `needs_input`. Press Enter only once you have read the pane and seen the paste
   still unsent.
