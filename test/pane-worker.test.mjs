@@ -35,7 +35,8 @@ function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", agent: { a
     if (sim.down) return null;
     const key = a.slice(0, 2).join(" "), p = at(a[2]);
     if (key === "agent get") return !p ? herdrError("pane_not_found") : !p.agent ? herdrError("agent_not_found") : herdrOK({ agent: { ...p.agent, pane_id: p.pane_id, terminal_id: p.terminal_id, terminal_title: "the task's own words" } });
-    if (key === "pane get") return p ? herdrOK({ pane: { pane_id: p.pane_id, terminal_id: p.terminal_id } }) : herdrError("pane_not_found");
+    // `session`: what herdr reports of the agent's own session, from its harness's hook (absent: it reports none).
+    if (key === "pane get") return p ? herdrOK({ pane: { pane_id: p.pane_id, terminal_id: p.terminal_id, ...(p.session ? { agent_session: { kind: "id", value: p.session } } : {}) } }) : herdrError("pane_not_found");
     if (key === "pane list") return herdrOK({ panes: sim.panes.filter((x) => a[2] !== "--workspace" || x.workspace_id === a[3]).map((x) => ({ pane_id: x.pane_id, terminal_id: x.terminal_id, workspace_id: x.workspace_id ?? "w1", agent_status: x.agent?.agent_status ?? "unknown" })) });
     if (key === "agent prompt") { const r = sim.onPrompt?.(a); if (r) return r; sim.set("working", a[2]); return herdrOK({ state: "working" }); }
     if (key === "pane close") { sim.panes = sim.panes.filter((x) => x.pane_id !== a[2]); return herdrOK({}); }
@@ -48,10 +49,10 @@ function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", agent: { a
   return sim;
 }
 // A pane worker as launch records it: a task handed over (a turn owed) unless `owed` says otherwise.
-const paneWorker = ({ name = "w1", kind = "claude", owed = true, sent, seq = null, opened = true, pane = "w1:p2", terminal = "term_a", socket = SOCKET, cwd = process.env.HOME, worktree } = {}) => {
+const paneWorker = ({ name = "w1", kind = "claude", owed = true, sent, seq = null, opened = true, pane = "w1:p2", terminal = "term_a", socket = SOCKET, cwd = process.env.HOME, worktree, session } = {}) => {
   const store = recordStore(), dir = store.runDir(name);
   mkdirSync(dir, { recursive: true });
-  const record = newRecord({ name, kind, model: "m", cwd, ...(worktree ? { worktree } : {}) }, { backend: "pane", pane, pane_terminal: terminal, pane_opened: opened, ...(socket ? { herdr_socket: socket } : {}) });
+  const record = newRecord({ name, kind, model: "m", cwd, ...(worktree ? { worktree } : {}) }, { backend: "pane", pane, pane_terminal: terminal, pane_opened: opened, ...(socket ? { herdr_socket: socket } : {}), ...(session ? { pane_session: session } : {}) });
   store.write(dir, record);
   writeFileSync(join(dir, "pane.json"), JSON.stringify({ turns: 0, owed, sent: sent ?? owed, seq }));
   return { dir, record };
@@ -66,6 +67,45 @@ const opts = (herdr, env = ENV) => ({ workers: workersOf({ herdr: herdr.run, env
 const commands = (r) => r.next.map((n) => n.command ?? n.template);
 // A wait whose clock moves only when it pauses, with what herdr reads next at each pause.
 const waiting = (herdr, steps = [], env = ENV) => { let now = 0; return { ...opts(herdr, env), now: () => now, pause: async () => { now += 500; steps.shift()?.(); } }; };
+
+test("a pane worker's row holds what its session used only when herdr names, at cleanup's last look, the session launch started, and cleanup closes the pane", async () => {
+  const GIVEN = "e2c9a304-de4c-4384-983c-bde9067a68e2", OTHER = "5a39c503-ca3b-4ea9-9850-eb11c703d5a3";
+  const answer = JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } });
+  // One worker, finished: what herdr was asked, in order, with the harness's read among it; the row's entry; the step.
+  const finish = async ({ worker = {}, pane = {}, gone = false, dryRun = false, env = ENV } = {}) => {
+    const idle = { agent: "claude", agent_status: "idle", state_change_seq: 11 };
+    const herdr = herdrSim(gone ? [] : [{ pane_id: "w1:p2", terminal_id: "term_a", agent: idle, ...pane }]), order = herdr.calls;
+    const w = paneWorker({ owed: false, session: GIVEN, ...worker }), { run } = linkedRow(w);
+    const exec = async (cmd, args) => { order.push([cmd, args[args.indexOf("--resume") + 1]]); return answer; };
+    const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], steps: [], ran: [] };
+    const r = await workersOf({ herdr: herdr.run, env, ready: async () => null, usedRead: { exec, tmp: scratch("pane-used-tmp") } }).finish("w1", { dryRun }, out);
+    return { r, words: order.map((a) => a.slice(0, 2).join(" ")), used: run().observed?.used, step: r.steps.find((s) => s.step === "used")?.detail, asked: order.filter((a) => a[0] === "claude").map((a) => a[1]) };
+  };
+  // Proved: herdr named the id launch gave for the agent in the worker's terminal, then routr closed the pane, then asked.
+  const proved = await finish({ pane: { session: GIVEN } });
+  expect(proved.r).toMatchObject({ ok: true, state: "removed" });
+  expect(proved.words.slice(proved.words.lastIndexOf("pane get"))).toEqual(expect.arrayContaining(["pane get", "pane close", `claude ${GIVEN}`]));
+  expect(proved.words.lastIndexOf("pane get")).toBeLessThan(proved.words.indexOf("pane close"));
+  expect(proved.words.indexOf("pane close")).toBeLessThan(proved.words.indexOf(`claude ${GIVEN}`));
+  expect(proved.used).toEqual({ covers: "session", counts: [{ model: "m", input: 8, cache_read: 3, cache_write: 4, output: 2 }] });
+  expect(proved.step).toBe("Asked Claude Code what its session used");
+  // Not proved, and so not asked, whatever the record holds: the conversation was cleared in the pane (herdr names
+  // another session), herdr reports none, the harness has ended there, the pane is gone, or the launch gave no id
+  // (an adopted agent, a harness that takes none).
+  for (const [why, given] of [["another session", { pane: { session: OTHER } }], ["no report", {}], ["no agent", { pane: { agent: null, session: GIVEN } }], ["pane gone", { gone: true }],
+    ["no id kept", { worker: { session: undefined }, pane: { session: GIVEN } }]]) {
+    const not = await finish(given);
+    expect([why, not.r.state, not.asked, not.used, not.step]).toEqual([why, "removed", [], { missing: "no_session" }, "No count of what its session used (no_session)"]);
+  }
+  // A pane routr did not open is left open, with its harness running: not asked, though herdr names the session.
+  const left = await finish({ worker: { opened: false }, pane: { session: GIVEN } });
+  expect([left.r.state, left.words.includes("pane close"), left.asked, left.used]).toEqual(["removed", false, [], { missing: "no_session" }]);
+  // A dry run looks at nothing more and asks nothing; the switch leaves no entry and no step.
+  const dry = await finish({ pane: { session: GIVEN }, dryRun: true });
+  expect([dry.r.state, dry.asked, dry.words.includes("pane close")]).toEqual(["planned", [], false]);
+  const off = await finish({ pane: { session: GIVEN }, env: { ...ENV, ROUTR_NO_USED_READ: "1" } });
+  expect([off.r.state, off.asked, off.used, off.step]).toEqual(["removed", [], undefined, undefined]);
+});
 
 test("where the lead is, from the one rule, with the same two commands everywhere", () => {
   const pane = whereOf({ HERDR_ENV: "1", HC_TERMINAL_ID: "t3" }), tab = whereOf({ HC_TERMINAL_ID: "t3" }), none = whereOf({});

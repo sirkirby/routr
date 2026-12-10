@@ -208,7 +208,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
         // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
         // lead named where the start failed, which is as the lead had it.
         if (out.pane && (outcome.created || outcome.submitted || (outcome.attempted && out.state !== "failed"))) {
-          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null });
+          await recordPaneWorker(o, out, outcome, { run, env, claimed, terminal, repo: out.worktree ? resolve(o.cwd ?? ".") : null, session: outcome.adopted ? null : assigned });
           if (out.worker) outcome = { ...outcome, cleanup: ["routr", "cleanup", "--worker", o.name] };
         }
       } finally { if (!out.worker) releasePaneName(claimed); }
