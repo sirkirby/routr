@@ -112,7 +112,8 @@ the old name is still read, and only the settings file is ever rewritten for it:
 - **Settings.** A `subscriptions.cursor` entry is read as `subscriptions.grok`, with a note that says so. If both
   keys are present, the `grok` entry is used and the note says the old one is left out. Reading never writes. Any
   `routr setup` run that reaches the settings file writes the entry under `grok` only, keeps the old file as
-  `config.json.bak`, and says what it renamed or removed.
+  `config.json.bak`, and says what it renamed or removed. A `--force` rebuild keeps of it what it keeps of any
+  entry, and none of it when Grok Build is not found on the machine.
 - **The ledger.** A row that names the subscription `cursor`, in its choice or in its usage readings, is read as
   `grok` by every command that reads the ledger, `routr share` and telemetry included. The ledger file is not
   rewritten.
@@ -122,7 +123,8 @@ the old name is still read, and only the settings file is ever rewritten for it:
 - **A kept usage reading** under the old name is not read. Its file, `usage/cursor.json` under routr's cache
   folder, is removed under the rule for the files earlier versions kept there (the top of this page).
 - **A name typed into a command** is not read this way. `--subscription cursor` and setup's `cursor=…` flags are
-  refused like any name routr does not know, and `--headroom cursor=…` is ignored with a warning.
+  refused like any name routr does not know. `record --subscription cursor` is refused with the same words, so no
+  new row is written under the old name, and `--headroom cursor=…` is ignored with a warning.
 
 ## Usage readings
 

@@ -76,7 +76,7 @@ export const COMMANDS = {
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; only a valid id is consumed from inline advice; other words stay in the brief with a flag-like note; invalid file-based values are ignored with a fixed warning; never invent one", required: false },
       { name: "--task-file", arg: "<path>", description: "read the exact task from a file instead of inline text or stdin", required: false },
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
-      { name: "--headroom", arg: "<subscription>=<share>", description: `override a signed-in subscription's reading with the share left, 0.9 or 90%. Names: ${KINDS.join(", ")}, or an extra account's name`, required: false, repeatable: true },
+      { name: "--headroom", arg: "<subscription>=<share>", description: "override a reading with usage you read yourself: the share left, 0.9 or 90% (not for a harness that is not signed in)", required: false, repeatable: true },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
     run: async (ctx) => (await import("./command-line.mjs")).adviseOnBrief(ctx),

@@ -470,9 +470,10 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     delete sub[key]; changed.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
   // A key under a harness's former id (config's readSubscriptions) is written under its current one, by any setup run.
-  changed.push(...renamed.map(({ name, id, collision }) => collision
-    ? `subscriptions.${name} removed (subscriptions.${id} is used)`
-    : `subscriptions.${name} renamed to subscriptions.${id}`));
+  // A --force rebuild keeps an entry only for a harness found now, so the renamed one may be gone from what is written.
+  changed.push(...renamed.map(({ name, id, collision }) => collision ? `subscriptions.${name} removed (subscriptions.${id} is used)`
+    : config.subscriptions?.[id] ? `subscriptions.${name} renamed to subscriptions.${id}`
+    : `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`));
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.

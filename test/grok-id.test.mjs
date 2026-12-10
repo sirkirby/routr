@@ -60,16 +60,43 @@ test("typed former ids receive the ordinary refusals", () => {
   for (const name of ["cursor", "unknown"]) {
     const launch = answer(home, "launch", "--dry-run", "--name", "fixture", "--model", "fixture", "--subscription", name);
     expect(launch).toMatchObject({ ok: false, error: expect.stringContaining("must be claude, codex, grok, agy, or kiro") });
-    const record = run("record", "--subscription", name, "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass");
-    expect(record).toMatchObject({ ok: false, error: launch.error });
     for (const [flag, value] of [["model", "fixture"], ["hardest", "strong"], ["reserve", "25%"], ["effort", "low"], ["use", "fallback"], ["share", "2"]]) {
       expect(run("setup", "--yes", "--json", `--${flag}`, `${name}=${value}`))
         .toMatchObject({ ok: false, error: expect.stringContaining("grok") });
     }
-    const usage = run("usage", "--headroom", `${name}=0.8`);
-    expect(usage.warnings).toContain(`--headroom ${name}=0.8 is not <subscription>=<a share from 0 to 1, or a percent>: ignored`);
   }
+  // A row recorded under the former id would be read back as Grok Build's, and a reading given under it as nobody's:
+  // record refuses it with launch's words, and --headroom ignores it and says so.
+  const ledger = join(home, "ledger.jsonl");
+  const record = (name) => run("record", "--ledger", ledger, "--subscription", name, "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass");
+  expect(record("cursor")).toMatchObject({ ok: false, error: expect.stringContaining("must be claude, codex, grok, agy, or kiro") });
+  expect(existsSync(ledger)).toBe(false);
+  expect(run("usage", "--headroom", "cursor=0.8").warnings).toContain("--headroom cursor=0.8 is not <subscription>=<a share from 0 to 1, or a percent>: ignored");
   expect(existsSync(`${path}.bak`)).toBe(false);
+});
+
+test("a settings name that is no harness is still taken where it is typed", () => {
+  const home = scratch("grok-other-names"), path = join(home, "config.json"), ledger = join(home, "ledger.jsonl");
+  writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions: { foo: { hardest_work: "strong", reserve: 0 } } }));
+  const usage = answer(home, "usage", "--headroom", "foo=0.5", "--config", path);
+  expect(usage.warnings.join(" ")).not.toContain("--headroom");
+  expect(usage.subscriptions.ranked.find((r) => r.subscription === "foo")).toMatchObject({ usable: 0.5, usage: "given" });
+  const advice = join(home, "advice.json");
+  writeFileSync(advice, JSON.stringify({ id: "eaadd002", mode: "dispatch", brief_sha: "abcdef012345", level: "basic" }));
+  expect(answer(home, "record", "--config", path, "--advice", advice, "--ledger", ledger, "--subscription", "foo", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass")).toMatchObject({ ok: true });
+  expect(JSON.parse(readFileSync(ledger, "utf8")).chose.subscription).toBe("foo");
+});
+
+test("a --force rebuild that drops the renamed entry says it removed it", () => {
+  const home = scratch("grok-settings-force"), path = join(home, "config.json");
+  writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions: { cursor: oldEntry } }));
+  // No harness is on this PATH, so the rebuild keeps no entry.
+  const forced = answer(home, "setup", "--json", "--config", path, "--yes", "--force");
+  expect(forced.ok).toBe(true);
+  expect(forced.did.join(" ")).toContain("subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)");
+  expect(forced.did.join(" ")).not.toContain("renamed");
+  expect(JSON.parse(readFileSync(path, "utf8")).subscriptions).toEqual({});
+  expect(JSON.parse(readFileSync(`${path}.bak`, "utf8")).subscriptions).toEqual({ cursor: oldEntry });
 });
 
 test("the board, launch shares, review and telemetry read mixed ledger generations as one subscription", async () => {

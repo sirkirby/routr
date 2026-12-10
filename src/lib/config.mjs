@@ -149,7 +149,7 @@ export function loadConfig(path = CONFIG_PATH()) {
   const { subscriptions, renamed } = readSubscriptions(raw.subscriptions);
   for (const { name, id, collision } of renamed) {
     const old = `subscriptions.${name}`, now = `subscriptions.${id}`;
-    notes.push(warning("config_choice", collision
+    notes.push(warning("config_renamed", collision
       ? `${now} is used and ${old} is left out: routr setup --yes removes ${old}, or delete it by hand`
       : `${old} is read as ${now}: routr setup --yes renames the key, or rename it by hand`));
   }

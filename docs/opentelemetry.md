@@ -524,6 +524,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `config_hardest` | Missing or invalid hardest work. |
 | `config_reserve` | Missing or invalid reserve. |
 | `config_choice` | Invalid subscription choice. |
+| `config_renamed` | Subscription key under a former name. |
 | `config_enabled` | Invalid enabled setting. |
 | `config_repeat` | Invalid cause repeat window. |
 | `decision_dropped` | Invalid or duplicate decision entry dropped. |

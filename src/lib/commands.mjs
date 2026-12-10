@@ -24,14 +24,17 @@ import { ADVICE_STEPS, count } from "./wording.mjs";
 import { recentLaunches } from "./shares.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { enabledSubscriptions } from "./config.mjs";
-import { accountName, HARNESSES, kindError, SOURCES } from "./harnesses.mjs";
+import { HARNESSES, kindError, SOURCES } from "./harnesses.mjs";
+import { formerHarnessIds } from "./harness-ids.mjs";
 import { failedUsage, servedRow } from "./usage.mjs";
 import { usageReaders, usageReadings } from "./usage-readings.mjs";
 import { usageFailure } from "./usage-failure.mjs";
 import { capacityFailure, capacityView, emptyRanking } from "./capacity.mjs";
 
 const short = (e, n = 160) => e instanceof DecisionError ? e.message : String(e?.message ?? e).slice(0, n);
-const subscriptionName = (name) => Object.hasOwn(HARNESSES, name) || accountName(name) !== null;
+// A name a harness had before is stored data's, read as the current one, and never a name routr takes where it is
+// typed: a row recorded under it would be read back as the harness's.
+const formerName = (name) => formerHarnessIds().includes(name);
 
 // `--headroom claude=0.4` or `=40%`: usage the caller read itself. A value that cannot be read (empty, "%" alone, out
 // of 0..1, no name) is a note in the answer, never dropped without a word, and never read as 0.
@@ -40,7 +43,7 @@ export function parseHeadroom(values) {
   for (const h of values) {
     const [k0 = "", v = ""] = String(h ?? "").split("="), k = k0.trim(), t = v.trim(), num = t.endsWith("%") ? t.slice(0, -1).trim() : t;
     const x = num && /^[0-9.]+$/.test(num) ? Number(num) / (t.endsWith("%") ? 100 : 1) : NaN;
-    if (subscriptionName(k) && Number.isFinite(x) && x >= 0 && x <= 1) given[k] = x;
+    if (k && !formerName(k) && Number.isFinite(x) && x >= 0 && x <= 1) given[k] = x;
     else notes.push(warning("headroom_ignored", `--headroom ${h ?? ""} is not <subscription>=<a share from 0 to 1, or a percent>: ignored`));
   }
   return { given, notes };
@@ -184,7 +187,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (!run) for (const flag of required) if (!valid(flag)) return refusal("nothing recorded", launch_id ? fallback : `record requires --${flag}`, warnings);
     for (const flag of ["verdict", "check"]) if (!valid(flag)) throw new Error(`record requires --${flag}`);
     if (run) for (const flag of required) if (o[flag] != null && !valid(flag)) throw new Error(`--${flag} requires a value`);
-    if (o.subscription != null && !subscriptionName(o.subscription)) throw kindError();
+    if (formerName(o.subscription)) throw kindError();
     if (!run || o.advice != null) {
       try { advice = readAdvice(o.advice ?? 0); }
       catch (e) {
