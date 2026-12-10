@@ -19,6 +19,8 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 ## 1. Check
 
+To use Grok Build, install it with `grok` on PATH. Routr runs `grok`. Older Cursor CLI versions are unsupported.
+
     routr doctor
 
 It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each

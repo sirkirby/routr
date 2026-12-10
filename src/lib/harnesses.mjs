@@ -2,10 +2,11 @@
 // docs/harnesses.md). Launch flags are measured; see docs/harnesses.md. Every field below that the rest of
 // routr reads is checked on every entry by a test (FIELDS in test/harnesses.test.mjs), so a new harness missing one fails.
 //   label, executable: how it is named to a person, and the command that starts it. installAs: how the install hint
-//     names it ("Cursor (cursor-agent)": the command, where the name does not already say it). shortLabel: its name in a
+//     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").
-//   app: the name it gives itself in program status, which herdr-core shows (routr-lab p50; Cursor reports none, so
-//     "cursor", the name of its icon in the Herdr app).
+//   app: the name it gives itself in program status, which herdr-core shows.
+//   herdrKind: herdr's kind for agent start and agent get, when it differs from routr's id. The id is also accepted
+//     when reading agent get, since herdr can call the same program by either name.
 //   skills: the skills folder it reads, when not the shared ~/.agents/skills (routr's skills are linked there on
 //     install, when the folder above it exists: that harness is set up on this machine).
 //   permissions, model, effort: its permissive flags and model/effort syntax. effortValue(level): the value passed
@@ -14,11 +15,6 @@
 //     for a harness that ignores its current one. notes(model, effort): what launch tells the orchestrator about this start.
 //   remembersEffort: it keeps an explicit effort as the user's default for that model, so launch asks the lead to check
 //     the effort in force in this panel of its screen (Kiro's /effort: above its entry).
-//   privateConfig: it rewrites its own config as it runs, so every run of it (a worker's, or routr's own usage read)
-//     runs on a private copy: `file`, under home, copied into a folder of the run's own (privateConfigCopy) that
-//     `variable` names to it (configEnv), removed when the run ends. In a pane, the folder is typed into the pane's own
-//     shell, which removes it when the harness exits (herdr.mjs's SHELLS): on a POSIX shell the shell's own command
-//     starts it, not herdr's agent start, so herdr learns its name after.
 //   otelProvider: its OpenTelemetry `gen_ai.provider.name` on a headless worker's turn (docs/opentelemetry.md): routr's
 //     best knowledge of the platform it runs on, not the model's author.
 //   subagents({ model, effort }): optional defaults for unnamed subagent choices, as argv/env/warnings. Absent means
@@ -40,7 +36,7 @@
 //     `signedIn(out, code)` reads the answer (stdout and stderr together), `signIn` says how the user signs in.
 //     `login`, where it has `folder`: its own sign-in command, which guided setup runs in the person's terminal for an
 //     extra account they are adding or have listed, when they choose it, and routr runs nowhere else.
-//     Measured signed in and signed out, 2026-09-26; each parser matches the text both ways, not the exit code alone.
+//     Signed-in and signed-out answers were measured for each harness. The parser reads the answer, even when both cases exit 0.
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
 //     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
 //     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.mjs), and it settles a reading that
@@ -61,11 +57,10 @@
 //     positional (Antigravity's `-i`; measured 2026-11-03 for all five).
 //   session: how routr knows a pane or terminal worker's own conversation (worker-session.mjs). `assign`: routr gives it
 //     its session id before it starts, and `flag` names that id to it: a fresh UUID, for Claude Code (`--session-id`) and
-//     Cursor (`-s`). `find`: the harness's own record of the worker's first message,
+//     Grok Build (`-s`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:
 //     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md. `used`: the read that asks it what a
 //     finished session used, for the run's row (used.mjs); none: routr has no such read for it yet.
-//   noStatus: it reports no status to herdr-core (Cursor 2026.10.22, measured), so only its own `hc send` says it finished.
 //   folder: where it keeps its sign-in, for a harness that takes another folder for it, and so more than one account:
 //     `variable`, the documented variable that names the folder (Claude Code's CLAUDE_CONFIG_DIR, Codex's CODEX_HOME:
 //     docs/harnesses.md has each source), and `default`, the folder under the home folder it uses with the
@@ -74,9 +69,8 @@
 //     so guided setup offers to open it there once. `unnamed: true`: the default folder must not be named in the variable. Claude Code 2.1.322 on
 //     macOS, measured 2026-11-10: `claude auth status` said "loggedIn": true with CLAUDE_CONFIG_DIR unset and false with
 //     it set to ~/.claude. A login is a harness and a folder: its source key (sourceKey, below) is what its sign-in
-//     answer and usage reading are kept under. A harness with no `folder` has one account: none is recorded for Cursor
-//     (CURSOR_CONFIG_DIR holds its settings; launch runs it on a private one and it stays signed in), Antigravity or
-//     Kiro. `usage.read` is handed `{ account }` for an extra account, and passes its `env` to what it starts; so is
+//     answer and usage reading are kept under. A harness with no `folder` has one account. `usage.read` is handed
+//     `{ account }` for an extra account, and passes its `env` to what it starts. So is
 //     `models`, for a harness signed out on its own (doctor).
 //   suggested: the settings setup offers for it. usage: `source` names its reader. `read` runs on every call and must be
 //     fast (it returns a row, usage.mjs). A source too slow for that has `check` instead: it takes a fresh reading now
@@ -88,14 +82,13 @@
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
 //     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
 import { warning } from "./warnings.mjs";
-import { chmodSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
+import { GROK } from "./grok-command.mjs";
 import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
 import { envGet } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
 import { CURSOR_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readCursor, summarize } from "./usage.mjs";
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
 // A TOML literal string where the text allows one ('…': no escapes, so no backslash for a shell to collapse: fish reads
@@ -106,7 +99,7 @@ const tomlText = (s) => (/['\x00-\x08\x0a-\x1f\x7f]/.test(s) ? tomlString(s) : `
 export const effortsInHelp = (help) => { const m = String(help ?? "").match(/--effort\b[^(]*\((?:e\.g\.\s*)?([a-z]+(?:,\s*[a-z]+)+)\)/i); return m ? m[1].split(/,\s*/) : null; };
 // The aliases a help text names for --model: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')", as
 // Claude Code prints it (2.1.283, 2026-09-26). The flag's description runs until the next flag.
-// Cursor's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
+// Grok Build's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
 // line is an id (its heading, a line of the older `<id> - <name>` list, a sentence that begins with a dash).
 const CURSOR_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
 export const modelsInCursorList = (text) => String(text ?? "").split("\n").map((l) => l.match(CURSOR_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
@@ -152,11 +145,16 @@ const CLAUDE_CLOUD_WHY = "Claude Code runs through a cloud provider's account, b
 const CLAUDE_ENTERPRISE_WHY = "signed in to a Claude Enterprise seat whose /usage shows no usage windows, billed by usage";
 const KEY_WHY = "signed in with an API key, billed per token";
 const CLAUDE_KEY_WHY = { api_key: KEY_WHY, api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
+function authJson(text) {
+  try {
+    const o = JSON.parse(text);
+    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+  } catch { return null; }
+}
 export function claudeBilling(out) {
   const text = String(out ?? "");
-  let o = null;
-  try { o = JSON.parse(text); } catch { try { o = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); } catch {} }
-  if (!o || typeof o !== "object" || Array.isArray(o) || o.loggedIn !== true) return null;
+  const o = authJson(text) ?? authJson(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  if (o?.loggedIn !== true) return null;
   const auth = o.authMethod;
   if (typeof auth !== "string" || !CLAUDE_AUTH.has(auth)) return null;
   const provider = Object.hasOwn(o, "apiProvider") ? o.apiProvider : "firstParty";
@@ -166,6 +164,13 @@ export function claudeBilling(out) {
   if (auth === "claude.ai") return o.subscriptionType === "enterprise" ? { billing: "metered", why: CLAUDE_ENTERPRISE_WHY, when: "no_windows" } : null;
   if (!Object.hasOwn(CLAUDE_KEY_WHY, auth)) return null;
   return { billing: "metered", why: CLAUDE_KEY_WHY[auth] };
+}
+
+// The probe combines stdout and stderr. An object can have diagnostics on separate lines around it.
+function grokSignedIn(out) {
+  const text = String(out ?? "");
+  const json = text.match(/^[ \t]*(\{[\s\S]*\})[ \t\r]*$/m)?.[1];
+  return authJson(json)?.isAuthenticated === true && !/"isAuthenticated"\s*:\s*false\b/.test(text);
 }
 
 export const HARNESSES = {
@@ -229,32 +234,22 @@ export const HARNESSES = {
     // Its rate limits' primary and secondary, a member's monthly cap, and a spend control's stop (codexSnapshot).
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
-  cursor: { label: "Cursor", executable: "cursor-agent", app: "cursor", installAs: "Cursor (cursor-agent)", shortLabel: "Cursor", noStatus: true, otelProvider: "cursor",
+  cursor: { label: "Grok Build", executable: GROK, app: "grok", herdrKind: "grok", installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "cursor",
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
-    // `cursor-agent usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
-    permissions: ["--yolo", "--trust"], model: "--model", list: "cursor-agent models", session: { assign: "uuid", flag: "-s", used: "cursor" },
-    noEffort: "cursor has no separate --effort flag; choose a model id with the desired effort",
-    // Seen 2026-09-25: it rewrote cli-config.json (its default model) and added a project folder for the working directory.
-    privateConfig: { file: ".cursor/cli-config.json", variable: "CURSOR_CONFIG_DIR" },
-    notes: () => [warning("cursor_private_config", "Cursor changes its configured default model; launch uses a private copy of ~/.cursor/cli-config.json.")],
-    // Its own long-lived helper, one per project folder, which outlives a headless turn in that turn's process group, and
-    // the language server it starts (observed 2026-10-22: docs/harnesses.md, "Cursor headless"). Cursor installs as
-    // <versions>/<v>/cursor-agent (what the command on PATH links to), and runs the helper as <versions>/<v>/node
-    // <versions>/<v>/index.js worker-server: that exact line, in that install, is the helper; neither counts as the
-    // worker still running.
-    helper: { command: (exe) => { const v = esc(dirname(dirname(exe))); return new RegExp(`^${v}/([^/\\s]+)/node ${v}/\\1/index\\.js worker-server$`); },
-      children: [/^npm exec typescript-language-server --stdio$/, /^(\S*\/)?node \S+\/node_modules\/\.bin\/typescript-language-server --stdio$/],
-      left: (cwd) => warning("cursor_helper_left", `Cursor's own worker-server for ${cwd} may still be running, as after a cursor-agent run there: it is Cursor's, and routr leaves it`) },
-    // "✓ Logged in as <email>" / "Not logged in", and exit 0 BOTH ways: only the text tells.
-    auth: { check: ["status"], signedIn: (out) => /\bLogged in as\b/.test(out) && !/\bNot logged in\b/.test(out), signIn: "run `cursor-agent login`" },
+    // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
+    permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "cursor" },
+    noEffort: `${GROK} has no separate --effort flag; choose a model id with the desired effort`,
+    // Grok Build 2.0.9 on macOS (2026-12-10): exits 0 on both sides and reports isAuthenticated as a JSON boolean.
+    auth: { check: ["whoami", "--format", "json"], signedIn: grokSignedIn,
+      signIn: `run \`${GROK} login\`` },
     // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
     // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
     // not listed, and an id it does not know is refused by name.
-    models: async () => modelsInCursorList(await run("cursor-agent", ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
+    models: async () => modelsInCursorList(await run(GROK, ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
     suggested: { hardest_work: "standard", reserve: 0.1 },
     usage: { source: CURSOR_USAGE_SOURCE, read: readCursor, windows: ["weekly"],
-      byHand: (n = "cursor") => `run \`cursor-agent usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
-      readHelp: "Cursor's is read from its own `cursor-agent usage --json`." } },
+      byHand: (n = "cursor") => `run \`${GROK} usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
+      readHelp: `Grok Build's is read from its own \`${GROK} usage --json\`.` } },
   // Skills: measured 2026-10-05 on agy 1.2.17: asked to list its skills, it named one placed in ~/.gemini/config/skills
   // and none of those in ~/.gemini/antigravity-cli/skills (the folder its web docs name) or ~/.agents/skills (it reads
   // only a workspace's .agents/skills). Its bundled guide and its binary name ~/.gemini/config/skills too.
@@ -384,25 +379,8 @@ export const notReady = async (name, o) => { const { state } = await signIn(name
 function gated(name, read) { return async (o) => { const why = await notReady(name); return why ? { ok: false, excluded: true, why } : read(o); }; }
 const KIND_ERROR = `--subscription must be ${KINDS.slice(0, -1).join(", ")}, or ${KINDS.at(-1)}, or an extra account of one in your config (<harness>-<name>)`;
 export const kindError = () => new Error(KIND_ERROR);
-// The harnesses that take a reasoning effort of their own; Cursor and Antigravity model ids carry it.
+// The harnesses that take a reasoning effort of their own; Grok Build and Antigravity model ids carry it.
 export const TAKES_EFFORT = KINDS.filter((n) => HARNESSES[n].effort);
-// A harness with a `privateConfig`: the environment naming its private folder `dir` to it (a placeholder in a plan made
-// without one), and the folder a run folder keeps it in. Every other harness has none.
-export const configEnv = (kind, dir) => { const c = HARNESSES[kind]?.privateConfig; return c ? { [c.variable]: dir ?? `<private-${kind}-config-dir>` } : {}; };
-export const privateConfigDir = (kind, runDir) => join(runDir, `${kind}-config`);
-// Its private copy: `dir` made for the owner only, and its config file copied in, readable by the owner only, from
-// `from` (its own file under home, unless a test or a read names another). Nothing is left when the copy fails, and it
-// is never run on its account's own config instead. `failed(error, from)`: the error to throw then; by default one that
-// says to sign in, which writes that file (a pane launch keeps the file system's own). A folder that cannot be removed
-// never replaces that error: the caller's own cleanup tries again and says what was left (a pane's `cursor_config_left`).
-const signInFirst = (kind) => (_, from) => new Error(`${HARNESSES[kind].label} has no config at ${from}: sign in with \`${HARNESSES[kind].executable}\` first`);
-export function privateConfigCopy(kind, dir, { from = join(home(), HARNESSES[kind].privateConfig.file), failed = signInFirst(kind), remove = rmSync } = {}) {
-  const to = join(dir, basename(HARNESSES[kind].privateConfig.file));
-  mkdirSync(dir, { mode: 0o700 });
-  try { copyFileSync(from, to); chmodSync(to, 0o600); }
-  catch (e) { try { remove(dir, { recursive: true, force: true }); } catch {} throw failed(e, from); }
-  return dir;
-}
 // Where routr's skills are installed: the shared folder, then each harness's own.
 export const SKILL_FOLDERS = [".agents/skills", ...KINDS.map((n) => HARNESSES[n].skills).filter(Boolean)];
 // The skills folder of each extra account whose harness reads skills from its own folder: the same place inside the
@@ -426,9 +404,9 @@ export function subagentDefaults({ kind, subagentModel, subagentEffort }) {
   return { argv: [], env: {}, warnings: [], ...(h.subagents?.({ model: subagentModel, effort: subagentEffort }) ?? {}) };
 }
 // `interactive: false`: the flags for a headless start, which has words of its own in place of `interactive`. `core`: as it
-// starts in a herdr-core terminal. `cursorConfigDir`: the private folder of a harness with a `privateConfig` (configEnv).
+// starts in a herdr-core terminal.
 // `session`: the id an `assign` harness starts its conversation under (worker-session.mjs); ignored by any other.
-export function plan({ kind, model, effort, cwd, dryRun = false, cursorConfigDir, subagentModel, subagentEffort, interactive = true, core = false, session }) {
+export function plan({ kind, model, effort, cwd, dryRun = false, subagentModel, subagentEffort, interactive = true, core = false, session }) {
   const h = Object.hasOwn(HARNESSES, kind) && HARNESSES[kind];
   if (!h) throw kindError();
   const subagents = subagentDefaults({ kind, subagentModel, subagentEffort });
@@ -440,7 +418,7 @@ export function plan({ kind, model, effort, cwd, dryRun = false, cursorConfigDir
   const argv = [...(interactive ? start.interactive ?? [] : []), ...start.permissions, ...(interactive && start.trust && cwd ? start.trust(cwd) : []), ...(h.dirFlag ? [h.dirFlag, cwd] : []), ...(model ? [h.model, model] : []),
     ...(effort ? [h.effort, h.effortValue?.(effort) ?? effort] : []), ...(session && h.session?.flag ? [h.session.flag, session] : []), ...subagents.argv];
   return {
-    executable: h.executable, argv, env: { ...configEnv(kind, cursorConfigDir), ...subagents.env },
+    executable: h.executable, argv, env: subagents.env,
     warnings: [...(!model ? [warning("model_required", "Plan only: choose --model before launching.")] : []), ...(h.notes?.(model, effort) ?? []), ...subagents.warnings],
   };
 }

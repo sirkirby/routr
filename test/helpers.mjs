@@ -17,7 +17,7 @@ export const LEAD_ENV = Object.fromEntries([
   "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET", "CURSOR_AGENT_STORE_FILES_DIR", "CURSOR_AGENT_STORE_SHARED_PATHS", "CURSOR_SANDBOX", "AGENT_TRANSCRIPTS",
   "ANTIGRAVITY_CONVERSATION_ID", "KIRO_SESSION_ID",
 ].map((k) => [k, "lead-session"]));
-export const CONFIG_ENV = { CODEX_HOME: "/codex-config", CURSOR_CONFIG_DIR: "/cursor-config", CLAUDE_CODE_OAUTH_TOKEN: "fixture-token",
+export const CONFIG_ENV = { CODEX_HOME: "/codex-config", CLAUDE_CODE_OAUTH_TOKEN: "fixture-token",
   HERDR_CONFIG_PATH: "/herdr-config", HERDR_LOG: "debug", HERDR_HOME: "/herdr-home", herdr_other: "kept",
   CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_API_KEY: "fixture-key", OPENAI_API_KEY: "fixture-key", NOT_HERDR_ENV: "kept", HC_SESSION: "kept",
   SUDO_ASKPASS: "/user-askpass", CODEX_SESSION_ID_EXTRA: "kept", CURSOR_AGENT_EXTRA: "kept", KIRO_SESSION_ID_EXTRA: "kept", ANTIGRAVITY_CONVERSATION_ID_EXTRA: "kept" };

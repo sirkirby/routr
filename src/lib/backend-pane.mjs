@@ -3,10 +3,10 @@
 // start and the prompt; what a launch that stopped part way leaves, and what to do about it.
 import { warning } from "./warnings.mjs";
 import { handingOver, inputNeeded, launchCarriers } from "./traces.mjs";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { configOf } from "./config.mjs";
-import { configEnv, HARNESSES, privateConfigCopy } from "./harnesses.mjs";
+import { HARNESSES } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { OFF } from "./wording.mjs";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "./herdr.mjs";
@@ -33,27 +33,17 @@ function logCommand(log, text) {
 export const usualShell = () => (process.platform === "win32" ? "powershell" : "posix");
 // The line that gives an extra account's variable (`dir`, or null to remove it) to a pane's shell.
 const accountLine = (shell, fish, name, dir) => (dir === null ? SHELLS[shell].unset(name) : SHELLS[shell].set(name, dir, fish));
-// A pane worker's environment (worker-env's paneEnv): the carriers this launch holds, and its plan's subagent
-// fallbacks, less the names the harness adapter sets for itself.
-export const paneEnvOf = (o, out, env, p, privateDir) => paneEnv({ pane: o.pane, found: launchCarriers(env), plan: p.env, adapter: configEnv(o.kind, privateDir) }, out);
-// A harness with a private config folder (the registry's `privateConfig`) is started by the pane's own shell where that
-// shell can remove the folder when it exits (SHELLS' `privateStart`), not by herdr's agent start; herdr then learns its
-// name after (shellStarted). Everywhere else herdr starts it.
-export const shellStarted = (o, shell) => Boolean(HARNESSES[o.kind]?.privateConfig && SHELLS[shell].privateStart);
-export const paneStartArgs = (o, shell, p, privateDir, pane, timeout) => shellStarted(o, shell)
-  ? ["pane", "run", pane, SHELLS[shell].privateStart(HARNESSES[o.kind].privateConfig.variable, privateDir, p.executable, p.argv)]
-  : ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
-// The line that gives the pane's shell the folder first, where the shell cannot start the harness itself (Windows).
-export const paneConfigEnvArgs = (o, shell, privateDir, pane) => (HARNESSES[o.kind]?.privateConfig && SHELLS[shell].privateEnv
-  ? ["pane", "run", pane, SHELLS[shell].privateEnv(HARNESSES[o.kind].privateConfig.variable, privateDir)] : null);
+// A new pane gets the checked carriers and the plan's subagent fallbacks.
+export const paneEnvOf = (o, out, env, p) => paneEnv({ pane: o.pane, found: launchCarriers(env), plan: p.env }, out);
+export const paneStartArgs = (o, p, pane, timeout) => ["agent", "start", o.name, "--kind", HARNESSES[o.kind].herdrKind ?? o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
 export const panePromptArgs = (prompt, pane, timeout) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];
 
 // The pane commands a dry run reports, built at the pane boundary beside the commands a real launch executes.
-export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usualShell() }) {
-  const startArgs = (pane, timeout) => paneStartArgs(o, shell, p, privateDir, pane, timeout);
+export function paneDryRunPlan(o, out, { env, p, prompt, shell = usualShell() }) {
+  const startArgs = (pane, timeout) => paneStartArgs(o, p, pane, timeout);
   const promptArgs = (pane, timeout) => panePromptArgs(prompt, pane, timeout);
-  const pane = o.pane ?? "<new-pane>", { carried, extraEnv } = paneEnvOf(o, out, env, p, privateDir);
+  const pane = o.pane ?? "<new-pane>", { carried, extraEnv } = paneEnvOf(o, out, env, p);
   return [
     ...(o.worktree ? [command(worktreeArgs(out.cwd, o.worktree, o.base)), command(splitArgs("right", "<worktree-path>", carried, { pane: "<root-pane>", shown: true, env: extraEnv })), command(["pane", "close", "<root-pane>"])] : []),
     ...(!o.pane && !o.worktree ? [...(!o.direction ? [command(["pane", "current", "--current"]), command(["pane", "layout", "--current"])] : []), command(splitArgs(o.direction ?? "<right-if-wide-else-down>", out.cwd, carried, { shown: true, env: extraEnv }))] : []),
@@ -61,14 +51,12 @@ export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usu
     command(["pane", "process-info", "--pane", pane]),
     ...(o.pane ? [command(["pane", "run", pane, SHELLS[shell].cd(out.cwd)]),
       command(["pane", "read", pane, "--source", "visible"]), command(["pane", "process-info", "--pane", pane])] : []),
-    ...(paneConfigEnvArgs(o, shell, privateDir, pane) ? [command(paneConfigEnvArgs(o, shell, privateDir, pane))] : []),
     ...Object.entries(o.account?.env ?? {}).map(([name, dir]) => command(["pane", "run", pane, accountLine(shell, false, name, dir && FORWARDED)])),
     command(startArgs(pane, Math.min(o.timeout, 30000))),
     command(["pane", "read", pane, "--source", "visible"]),
     command(["agent", "wait", pane, "--timeout", String(Math.min(1000, o.timeout))]),
     command(["pane", "read", pane, "--source", "visible"]),
     command(["agent", "get", pane]),
-    ...(HARNESSES[o.kind].privateConfig ? [command(["agent", "rename", pane, o.name])] : []),
     ...(prompt ? [promptForLog(promptArgs(pane, Math.max(1, Math.min(Math.floor(o.timeout / 2), 30000)))), command(["agent", "get", pane])] : []),
   ];
 }
@@ -76,15 +64,14 @@ export function paneDryRunPlan(o, out, { env, p, privateDir, prompt, shell = usu
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed, claim, paned }) {
-  const privateConfig = HARNESSES[o.kind]?.privateConfig;
+export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }) {
   const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
   // Every screen launch returns goes through here: a shell's startup line can print the trace-context carriers
   // routr holds (found, generated, passed or withheld). The generated launch parent belongs to the same
   // redaction set.
   const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env).carriers)], shown = (text) => redactCarriers(text, hidden);
-  let configDir, createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
+  let createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
   // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.
   let promptRefused = false, adoptedTerminal = null;
@@ -125,9 +112,9 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   };
   const lifecycle = async () => {
     let shell = usualShell(), fish = false, shellName = null;
-    const startArgs = (pane, timeout) => paneStartArgs(o, shell, p, privateDir, pane, timeout);
+    const startArgs = (pane, timeout) => paneStartArgs(o, p, pane, timeout);
     const promptArgs = (pane, timeout) => panePromptArgs(prompt, pane, timeout);
-    const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p, privateDir);
+    const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p);
     // The user turned this subscription off: it gets no work, launched by hand or not.
     const loaded = settings(), config = configOf(loaded);
     out.warnings.push(...(loaded.notes ?? []));
@@ -211,7 +198,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           status = x.reads;
         }
         if (!["idle", "done"].includes(status)) return await notWaiting(status);
-        // Pane-run agents such as Cursor have unknown (null/absent) readiness; only explicit false vetoes idle/done.
+        // herdr may leave readiness unset. Only explicit false vetoes idle or done.
         if (occupant.interactive_ready === false && occupant.agent_status !== "blocked") return await notWaiting(`${status} but not ready for input`);
         adopted = true; adoptedTerminal = occupant.terminal_id ?? null;
         if (o["subagent-model"] || o["subagent-effort"]) {
@@ -222,13 +209,6 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       }
     }
     if (!adopted) await checkListed();
-    // Check the private copy (Cursor's) before creating a pane; never fall back to its account config. A missing file
-    // here fails with the file system's own error (a pane launch's error policy), and the folder is removed below too.
-    if (privateConfig && !adopted) {
-      configDir = privateDir;
-      privateConfigCopy(o.kind, configDir, { ...(cursorConfigSource ? { from: cursorConfigSource } : {}), failed: (e) => e });
-      step("cursor_config", true, `Private config at ${configDir}; the pane's shell removes it when ${HARNESSES[o.kind].label} (or the shell) exits`);
-    }
     // The worker's name, claimed once every refusal that needs no pane has passed and before anything is opened or sent.
     await claim?.();
     const repoCwd = out.cwd;
@@ -294,10 +274,10 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
     const typable = () => {
       if (o.account && (!accountTypable(shellName) || (fish && Object.values(o.account.env).includes(null)))) throw new Error(ACCOUNT_SHELL);
-      if (shell === "cmd" && !cmdTypable(...(o.pane ? [out.cwd] : []), ...(privateConfig ? [privateDir] : []), ...accountDirs)) throw new Error(CMD_PATH);
+      if (shell === "cmd" && !cmdTypable(...(o.pane ? [out.cwd] : []), ...accountDirs)) throw new Error(CMD_PATH);
       // What herdr types for us: the harness's command, as planned for this worker's folder (`agent start`).
-      if (!shellStarted(o, shell) && !herdrTypable(shell, p.argv)) throw new Error(HERDR_PS_QUOTE);
-      if (fish && !fishTypable(...(o.pane ? [out.cwd] : []), ...(privateConfig ? [privateDir] : []), ...accountDirs, ...p.argv)) throw new Error(FISH_PATH);
+      if (!herdrTypable(shell, p.argv)) throw new Error(HERDR_PS_QUOTE);
+      if (fish && !fishTypable(...(o.pane ? [out.cwd] : []), ...accountDirs, ...p.argv)) throw new Error(FISH_PATH);
     };
     // A pane we split already opened in --cwd; one adopted from the caller must be checked before we type `cd`.
     if (o.pane && !adopted) {
@@ -309,13 +289,6 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       if (!same) { await call(["pane", "run", out.pane, SHELLS[shell].cd(out.cwd)]); await pause(); }
     }
     if (!adopted) { stop = await shellReady(out.cwd); if (stop) return stop; typable(); }
-    const configEnvArgs = paneConfigEnvArgs(o, shell, privateDir, out.pane);
-    if (configEnvArgs && !adopted) {
-      await call(configEnvArgs);
-      await pause();
-      stop = await shellReady(out.cwd); if (stop) return stop;
-      step("cursor_env", true, `Set ${privateConfig.variable} in the pane's ${shell} shell`);
-    }
     // An extra account's variable, typed once the shell's startup files have run, so none of them replaces it.
     for (const [name, dir] of Object.entries(o.account?.env ?? {})) {
       const typed = (shown) => ["pane", "run", out.pane, accountLine(shell, fish, name, shown)];
@@ -334,10 +307,8 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // when the time runs out, inside a call or between calls, the block is reported from the readings already taken.
     // Two readings, not one, before a task is sent: a harness whose startup (its session hooks, under load) is still
     // running can read ready once and drop a task pasted into it (seen 2026-10-11: Claude in a new worktree never
-    // received a 3,783-character task that herdr's prompt reported stalled). And herdr can briefly see no agent while a
-    // harness started through a wrapper (Cursor's) hands over to its own process: agent_not_running is waited through
-    // for a moment, and fails the launch only if it lasts (seen the same day under heavy load; three quiet relaunches
-    // did not show it).
+    // received a 3,783-character task that herdr's prompt reported stalled). Give herdr a short grace period if it reports
+    // agent_not_running during startup.
     const SETTLE_MS = 1500, GONE_GRACE_MS = 5000;
     const awaitReady = async (text) => {
       const h = HARNESSES[o.kind];
@@ -370,7 +341,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           // Herdr's state has moved on, or there is no agent any more: no disagreement left to report. A vanished agent
           // kept the old one, and the deadline reported a block it no longer saw instead of failing.
           } else disagreed = null;
-          // Pane-run agents such as Cursor have unknown (null/absent) readiness; only explicit false vetoes idle/done.
+          // herdr may leave readiness unset. Only explicit false vetoes idle or done.
           if (got.ok && waited.ok && ["idle", "done"].includes(agent?.agent_status) && agent.interactive_ready !== false) {
             readySince ??= now();
             if (now() - readySince >= SETTLE_MS) break;
@@ -381,8 +352,6 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           throw e;
         }
       }
-      // pane-run: herdr did not get the name.
-      if (shellStarted(o, shell)) await call(["agent", "rename", out.pane, o.name]);
       return null;
     };
     // Submit the task once and let herdr say whether the worker took it. herdr sends the text and Enter as one
@@ -489,7 +458,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       } catch {}
     }
   } finally {
-    // No launch was attempted, so a failed new pane and an unused config cannot belong to a worker.
+    // No launch was attempted, so a failed new pane cannot belong to a worker.
     if (createdPane && !startAttempted && out.state === "failed") {
       const a = ["pane", "close", out.pane];
       logCommand(out.ran, command(a));
@@ -499,12 +468,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         if (closed.ok) { createdPane = openedPane = false; cleanupArgs = null; }
       } catch { step("cleanup_pane", false, "Could not close unused pane (herdr_unreachable)"); }
     }
-    if (configDir && !startAttempted) {
-      try { rmSync(configDir, { recursive: true, force: true }); step("cleanup_config", true, `Removed unused ${HARNESSES[o.kind].label} config`); }
-      catch (e) { out.warnings.push(warning("cursor_config_left", `Could not remove unused ${HARNESSES[o.kind].label} config ${configDir}`)); }
-    }
     if (createdPane && !out.ok) { out.warnings.push(warning("pane_left", `Pane ${out.pane} was left alive`)); if (out.state !== "needs_input") out.next.push(doNext(`Inspect pane ${out.pane} before closing it or retrying`)); }
-    if (configDir && startAttempted && !out.ok) { out.warnings.push(warning("cursor_config_retained", `${HARNESSES[o.kind].label} config ${configDir} is retained for a possible running worker`)); out.next.push(doNext(`Remove the private ${HARNESSES[o.kind].label} config ${configDir} if the launch command did not run`)); }
     if (promptAttempted && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(doNext(`Inspect pane ${out.pane} before retrying`)); }
   }
   return { attempted: startAttempted || promptAttempted, submitted: promptAttempted, adopted, cleanup: cleanupArgs, created: openedPane, refused: promptRefused };

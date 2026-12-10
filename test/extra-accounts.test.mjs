@@ -108,7 +108,7 @@ test("the config gives a subscription its accounts and folders, expanding them i
   for (const n of ["claude", "codex", "cursor", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "billing", "use", "share"]);
   expect(notes).toEqual(["subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
     'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/', "subscriptions.codex.accounts.b: codex-b is already used by another subscription",
-    "subscriptions.cursor.accounts.team: Cursor has no folder setting routr knows",
+    "subscriptions.cursor.accounts.team: Grok Build has no folder setting routr knows",
     "subscriptions.agy.accounts.team: Antigravity has no folder setting routr knows",
     "subscriptions.kiro.accounts: accounts must be an object of <name>: <folder>"].map((note) => `${note}, so it is left out`));
   const before = loadConfig(configFile({ claude: sub(), codex: sub(), plain: sub() }));

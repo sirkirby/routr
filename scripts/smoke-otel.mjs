@@ -12,6 +12,7 @@ import { OTEL_RESOURCE_ATTRIBUTES, otelEndpoint, prepareOtel, newOtelConsent } f
 import { generations, genFile } from "../src/lib/channel.mjs";
 import { DEFAULTS } from "../src/lib/config.mjs";
 import { start, stop, probe } from "../src/lib/processes.mjs";
+import { HARNESSES } from "../src/lib/harnesses.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
 import { briefSha } from "../src/lib/ledger.mjs";
 import { launch } from "../src/lib/launch.mjs";
@@ -285,7 +286,7 @@ async function runSmoke({ env: original, log }) {
       server.listen(0, "127.0.0.1", () => { server.off("error", reject); resolve(); });
     });
     const system = process.platform === "win32" ? [join(original.SystemRoot ?? "C:\\Windows", "System32")] : ["/usr/bin", "/bin"];
-    const cleanSystem = system.filter((dir) => !["claude", "codex", "cursor-agent", "agy", "kiro-cli"].some((name) => ["", ".exe", ".cmd", ".bat"].some((ext) => existsSync(join(dir, name + ext)))));
+    const cleanSystem = system.filter((dir) => !Object.values(HARNESSES).map((h) => h.executable).some((name) => ["", ".exe", ".cmd", ".bat"].some((ext) => existsSync(join(dir, name + ext)))));
     env = { ...harnessEnv(original), HOME: home, USERPROFILE: home, PATH: [bin, ...cleanSystem].join(delimiter), ROUTR_DECISION_MODEL: "", OLLAMA_HOST: "", ROUTR_NO_UPDATE: "1", ROUTR_NO_REFRESH: "1",
       ROUTR_SMOKE_ENV_FILE: join(home, "fixture-env.json"), TYPESAFE_API_KEY: never[5], CLOUDFLARE_API_TOKEN: "", CLOUDFLARE_ACCOUNT_ID: "", ROUTR_OTEL: "1", OTEL_SDK_DISABLED: "false",
       TRACEPARENT: smokeParent, TRACESTATE: "vendor=fixture", BAGGAGE: never[6] };

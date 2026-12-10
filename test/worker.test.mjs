@@ -37,8 +37,8 @@ const fake = (script = {}) => {
     release: (me) => { calls.push(["release", me.record.id]); },
   } };
 };
-// Another backend: every command but cleanup is followed elsewhere.
-const elsewhere = { owns: () => false, follows: (me, op) => ({ why: `${me.record.name} runs elsewhere`, next: [{ why: `follow ${op} there` }] }), pending: () => false, end: async () => null, release: () => {} };
+// A backend that follows send, stop and watch elsewhere.
+const elsewhere = { owns: () => false, follows: (me, op) => ["send", "stop", "watch"].includes(op) ? { why: `${me.record.name} runs elsewhere`, next: [{ why: `follow ${op} there` }] } : null, pending: () => false, end: async () => null, release: () => {} };
 const opts = (ws, more = {}) => ({ workers: ws, env: {}, settings: () => cfg(), pause: async () => {}, ...more });
 
 test("wait answers from what an adapter sees: a turn ended once, said once, and what a wait has reported is kept in the run folder", async () => {
@@ -74,19 +74,17 @@ test("wait says a turn that did not finish by how it ended, never as finished, w
   }
 });
 
-test("a worker another backend follows is said, with that backend's steps, by wait, send, stop and watch, and none acts on it", async () => {
+test("a worker another backend follows is said, with that backend's steps, by send, stop and watch, and none acts on it", async () => {
   const root = scratch("worker-elsewhere"), f = fake();
   worker(root, "w1", { backend: "terminal", terminal_name: "w1", config: {} });
   const ws = workers({ root, adapters: { headless: f.adapter, terminal: elsewhere } });
-  const waited = await waitCommand(["--name", "w1", "--timeout", "0"], opts(ws));
-  expect([waited.ok, waited.state, waited.headline, waited.warnings, waited.next]).toEqual([true, "none", "routr: w1 runs elsewhere", ["w1 runs elsewhere"], [{ why: "follow wait there" }]]);
   const sent = await sendCommand(["--name", "w1", "--task", MARK], opts(ws));
   expect([sent.ok, sent.state, sent.headline, sent.next]).toEqual([false, "refused", "routr: w1 runs elsewhere; nothing was sent", [{ why: "follow send there" }]]);
   const stopped = await stopCommand(["--name", "w1"], opts(ws));
   expect([stopped.ok, stopped.state, stopped.headline, stopped.next]).toEqual([false, "refused", "routr: w1 runs elsewhere; nothing was stopped", [{ why: "follow stop there" }]]);
   await expect(watchCommand(["--name", "w1"], { workers: ws, write: () => {} })).rejects.toThrow("w1 runs elsewhere; its terminal shows it");
   expect(f.calls).toEqual([]);
-  expect(JSON.stringify([waited, sent, stopped])).not.toContain(MARK);
+  expect(JSON.stringify([sent, stopped])).not.toContain(MARK);
 });
 
 test("send reads the message only after the warnings that come before it, and every refusal keeps them", async () => {

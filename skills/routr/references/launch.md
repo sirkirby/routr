@@ -51,7 +51,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   through its environment. An existing `--pane` gets none, with a warning; on a retry it keeps what the original
   split supplied. Codex takes TOML string config overrides on a new process, including in an existing shell. An
   already running agent keeps its original settings, with a warning; no fallback is applied to it. launch warns
-  when the effort flag is given, since an older Claude Code may not take it. Cursor, Antigravity and Kiro have no
+  when the effort flag is given, since an older Claude Code may not take it. Grok Build, Antigravity and Kiro have no
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
   and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). With neither task form the pane is left ready and unprompted;
@@ -65,7 +65,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
 - routr answers no question: not the user's shell (its plugins and startup files ask their own), not a harness at
   startup. It passes each harness's own flags so none is asked (Kiro `--trust-tools=*` in a pane, Codex
   `--dangerously-bypass-hook-trust` for its hooks review), and, where the harness has one, a flag that trusts the
-  worker's folder for that run only and saves nothing (Cursor `--trust`, Codex `-c projects=…`, Kiro V3 `--trust-workspace`
+  worker's folder for that run only and saves nothing (Grok Build `--trust`, Codex `-c projects=…`, Kiro V3 `--trust-workspace`
   in a core terminal). Claude Code and Antigravity have none, and still ask to trust a folder outside a trusted one; in a
   core terminal Kiro V3 asks about its trust-all-tools mode until the person has answered once (`references/harnesses.md`).
   Anything asked anyway comes back to you as `needs_input` (below). `--trust` is no longer accepted.

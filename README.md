@@ -3,11 +3,12 @@
 ![routr: the lead agent in your terminal hands work, through routr, to workers on the other AI subscriptions you pay for](assets/routr-banner.png)
 
 routr lets one coding agent run a team of others across the AI subscriptions you already pay for: Claude Code,
-Codex, Cursor, Antigravity, and Kiro.
+Codex, Grok Build, Antigravity, and Kiro. Routr runs Grok Build as `grok`. Its subscription id `cursor` is
+routr’s own identifier and stays the same when the product name changes.
 
 **It uses what is already on your machine.** The workers are the harness CLIs you have installed and logged in to,
 started in [herdr](https://github.com/herdrdev/herdr) panes (routr is named after it), in tabs of the Herdr app, or,
-without either, Claude Code, Codex, Cursor, Antigravity and Kiro running headless. There are no provider API
+without either, Claude Code, Codex, Grok Build, Antigravity and Kiro running headless. There are no provider API
 keys to hand over, no proxy, and no new accounts: your subscriptions, your logins, your settings. Keys routr
 needs are for its own chosen decision providers, and those are optional: it can run on your own machine.
 
@@ -45,7 +46,7 @@ model. routr spreads the work across what you have, and starts each piece at the
 5. **Record.** Launch attempts to open the run's row in a local ledger with its advice and worker choice. After
    checking the result, give the verdict and check using launch's record template. If the ledger append succeeded,
    the template selects the row with `--launch <launch_id>` and routr can supply observed rounds and elapsed time.
-   Cleanup adds what routr saw of the run, how it ended and, for a Claude Code, Codex or Cursor worker in a tab or
+   Cleanup adds what routr saw of the run, how it ended and, for a Claude Code, Codex or Grok Build worker in a tab or
    headless, the token counts that harness reports for the session, or why there are none. `routr assess` shows verified acceptance, reasons for extra work and how
    many launches with a task still await judgement.
 
@@ -92,9 +93,9 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `dispatch "<brief>"` | An orchestrator is about to launch a worker: the same, plus normal/fallback candidates and a capacity ranking. Give it the exact task the worker will get (`routr dispatch --task-file task.md`, saving stdout as `advice.json`); `launch --advice advice.json` requires a match. `--headroom <name>=0.9` (or `90%`) overrides a reading. |
 | `usage [<subscription>]` | Each subscription's usage, candidates and capacity ranking, with no brief. A name narrows the view. `usage kiro` also refreshes Kiro now. |
 | `launch` | Start one worker in its own git worktree (`--base` starts it from another branch or commit), with the harness's flags and model syntax: in herdr, a pane nested under the repo, handling shell prompts and reporting startup questions (never answered), then readiness and the prompt; outside herdr, headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`; `--dry-run` shows the plan and returns `ok: false` with `error` when a real launch would refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
-| `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn or needs input, `send` gives it a message, `workers` shows each one's state, `stop` ends one. In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Cursor, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
+| `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn or needs input, `send` gives it a message, `workers` shows each one's state, `stop` ends one. In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Grok Build, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
 | `watch` | A person's view of one headless worker: state, tools and report paths as they change, never its text, until it is cleaned up. |
-| `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or anything in it is uncommitted. `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. Before that folder goes it asks the harness of a Claude Code, Codex or Cursor worker in a tab or headless what the session used, for the run's row. It says when the run it finishes had a task and has no verdict yet, and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |
+| `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or anything in it is uncommitted. `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. Before that folder goes it asks the harness of a Claude Code, Codex or Grok Build worker in a tab or headless what the session used, for the run's row. It says when the run it finishes had a task and has no verdict yet, and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |
 | `check --brief <f> --report <f>` | A first read of a worker's report: no verification named, part of the brief skipped, gaps admitted, a symptom patch, out of scope. |
 | `record`, `assess` | Judge a launched run by its launch id, then read judged outcomes and the count still awaiting judgement. |
 | `share` | Write exactly what telemetry sends to a file you can read. Sends nothing. |
@@ -158,7 +159,7 @@ call. `routr doctor` then shows what is in place and lists anything left to do, 
 the same command as `routr setup`: safe to run again, it only fills in what is missing. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every
 setting, and everything setup asks and writes, is in [docs/setup.md](docs/setup.md).
-Later, ask your agent to change a setting ("switch Cursor to Grok 4.7", "stop using Antigravity"): nearly every
+Later, ask your agent to change a setting ("switch Grok Build to Grok 4.7", "stop using Antigravity"): nearly every
 setting has a command, and the skill tells it which, and how to change the few that do not.
 
 routr keeps itself current. At most once a day a command starts a background check; a new release is downloaded,
@@ -185,7 +186,7 @@ Where the lead runs decides how you see its workers:
   lead follows with `hc`. Nothing else is needed.
 - In [herdr](https://herdr.dev) in a terminal, each worker runs in a pane on the harness's own screen. This needs herdr
   and its agent skill (`npx skills add herdrdev/herdr --skill herdr -g`); `routr doctor` tells you when either is missing.
-- Anywhere else, `routr launch` starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless, followed with
+- Anywhere else, `routr launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless, followed with
   `routr wait`, and `routr watch` shows one in any terminal.
 
 In any of these, `routr top` in a terminal of its own (a split beside the lead) shows what routr knows for the project:
@@ -203,10 +204,8 @@ routr installs beside the routr skill:
 
 In Codex it is `$routr-orchestrate <your plan>`. The session becomes the routr orchestrator: the agent loads the routr
 skill, runs `routr doctor`, and hands out every piece through routr. It is meant for you to type, not for an agent to
-pick by itself: it carries `disable-model-invocation: true` (Claude Code, Cursor) and Codex's
-`allow_implicit_invocation: false`. Measured 2026-10-05 by asking each harness to list the skills available to it:
-Claude Code, Codex, Cursor (`cursor-agent`) and Antigravity left it out of the list, and Kiro, which documents no such
-setting, listed it, so there its description is the only guard. Anywhere, the same works as a plain
+pick by itself: it carries `disable-model-invocation: true` (Claude Code) and Codex's
+`allow_implicit_invocation: false`. You can also use a plain
 prompt: "You're an orchestrator; use routr to manage the following work: …".
 
 Something not working? `routr doctor` says what is missing, and [docs/troubleshooting.md](docs/troubleshooting.md)
@@ -237,7 +236,7 @@ goes stale when models change.
 - `prefer`: your standing preference per kind of work, for example `"review": "strong"`.
 
 Usage is read live for Claude Code (from its own `/usage`, with your hooks and MCP servers off for that read; it
-costs no tokens for the built-in command), Codex, Cursor (with `cursor-agent usage --json`) and Antigravity. A user command named `usage`
+costs no tokens for the built-in command), Codex, Grok Build (with `grok usage --json`) and Antigravity. A user command named `usage`
 blocks the Claude print read because running it would spend. routr does not need Claude's statusline; if you run `routr statusline` there
 anyway, a snapshot under 5 minutes old is used instead of starting Claude. Kiro's usage and session cleanup run
 in the background about once per working session, or at once after an update when the last try got no reading.
@@ -259,9 +258,11 @@ Claude Enterprise budgets are not visible to routr; the vendor enforces them.
 
 [docs/evidence.md](docs/evidence.md) shows how the decisions and the scoring were measured. In short: the facts
 routr reads from a brief are decisive and came out the same on 107 of 108 repeat readings; the level is right on 28 to 29 of
-36 real worker tasks (Jev 1.14 and 1.13; and on 53 to 54 of 68 short labelled briefs, where 1.13 runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and Cursor follow
-the skill when the launch prompt names it; outside herdr, each harness but Kiro ran the whole headless loop once on
-a one-file task (Kiro: its protocol only); and end-to-end runs with a real lead delivered verified work across subscriptions. routr does not estimate
+36 real worker tasks (Jev 1.14 and 1.13; and on 53 to 54 of 68 short labelled briefs, where 1.13 runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and the older Cursor CLI followed
+the skill when the launch prompt named it. Claude Code, Codex, Antigravity and the older Cursor CLI ran the full
+headless loop on a one-file task. Kiro’s protocol was checked directly, and Grok Build’s probes are in the
+[harness record](docs/harnesses.md#grok-build-sessions-models-and-usage-2026-12-09-macos). End-to-end runs with a real
+lead delivered verified work across subscriptions. routr does not estimate
 or manage context; harnesses own that.
 
 ## Telemetry

@@ -1,7 +1,7 @@
 // launch.mjs, herdr.mjs, harnesses.mjs: starting a worker in a herdr pane
 import { expect, test } from "bun:test";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { plan } from "../src/lib/harnesses.mjs";
 import { headlessArgv } from "../src/lib/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
@@ -39,8 +39,8 @@ test("launch plans use each harness's measured permissions and model syntax", ()
     .toEqual(["--dangerously-skip-permissions", "--model", "sonnet", "--effort", "medium"]);
   expect(plan({ kind: "codex", model: "gpt-5.6-sol", effort: "high" }).argv)
     .toEqual(["--yolo", "--dangerously-bypass-hook-trust", "-c", "check_for_update_on_startup=false", "-m", "gpt-5.6-sol", "-c", "model_reasoning_effort=high"]);
-  expect(plan({ kind: "cursor", model: "composer-2.5", cursorConfigDir: "/private/config" }))
-    .toMatchObject({ executable: "cursor-agent", argv: ["--yolo", "--trust", "--model", "composer-2.5"], env: { CURSOR_CONFIG_DIR: "/private/config" } });
+  expect(plan({ kind: "cursor", model: "composer-2.5" }))
+    .toMatchObject({ executable: "grok", argv: ["--yolo", "--trust", "--model", "composer-2.5"], env: {} });
   expect(plan({ kind: "agy", model: "gemini-3.8-flash-low", cwd: "/work" }).argv)
     .toEqual(["--dangerously-skip-permissions", "--add-dir", "/work", "--model", "gemini-3.8-flash-low"]);
   expect(plan({ kind: "kiro", model: "claude-haiku-4.5" })).toMatchObject({ executable: "kiro-cli", argv: ["--v2", "chat", "--trust-tools=*", "--model", "claude-haiku-4.5"], env: {} });
@@ -248,7 +248,7 @@ function fakeHerdr({ kind = "claude", trust = null, notReady = false, foreground
       if (a[1] === "wait") { if (stage === "trust") return { ok: false, data: { error: { code: "agent_not_ready", message: "blocked during startup" } } }; if (!stuck) stage = "ready"; return ok({}); }
       // As herdr: a pane with no agent in it yet has none to get.
       if (a[1] === "get" && stage === "shell") return { ok: false, data: { error: { code: "agent_not_found", message: "no agent" } } };
-      if (a[1] === "get") return ok({ agent: { agent: kind, agent_status: stage === "ready" ? "idle" : stage === "trust" ? "blocked" : "unknown", interactive_ready: stage === "ready" } });
+      if (a[1] === "get") return ok({ agent: { agent: kind === "cursor" ? "grok" : kind, agent_status: stage === "ready" ? "idle" : stage === "trust" ? "blocked" : "unknown", interactive_ready: stage === "ready" } });
       if (a[1] === "explain") return { ok: true, data: { agent: kind, state: "blocked", matched_rule: { id: "live_blocked_form" }, manifest_version: "2026.09.11.1" } };
       if (a[1] === "prompt") { expect(stage).toBe("ready"); expect(a).toContain("--wait"); return ok({}); }
       throw new Error(`Unexpected command ${a.join(" ")}`);
@@ -261,12 +261,11 @@ const launchArgs = ["--subscription", "claude", "--name", "worker", "--model", "
 
 test("pane launches apply the registry defaults and dry runs show them", async () => {
   for (const kind of ["claude", "codex", "cursor", "agy", "kiro"]) {
-    const root = scratch("subagent-pane"), source = join(root, "cli-config.json"); writeFileSync(source, "{}");
     const base = ["--subscription", kind, "--name", "worker", "--model", "worker-model"];
     const cases = [[], ...(["claude", "codex"].includes(kind) ? [["--subagent-model", "child"], ["--subagent-effort", "low"], ["--subagent-model", "child", "--subagent-effort", "low"]] : [])];
     for (const flags of cases) {
       const f = fakeHerdr({ kind });
-      const deps = { ...f.deps, tempRoot: root, cursorConfigSource: source, models: async () => ["worker-model"] };
+      const deps = { ...f.deps, models: async () => ["worker-model"] };
       const dry = await launch([...base, ...flags, "--dry-run"], deps);
       expect(dry.state).toBe("planned"); expect(dry.ok).toBe(true); expect(f.calls).toEqual([]);
       const r = await launch([...base, ...flags], deps);
@@ -288,13 +287,11 @@ test("pane launches apply the registry defaults and dry runs show them", async (
           expect(dry.start.argv.includes(arg)).toBe(has);
         }
       }
-      // A harness routr gives a session id (Claude Code, Cursor) starts under a fresh one each launch, named by its
+      // A harness routr gives a session id (Claude Code, Grok Build) starts under a fresh one each launch, named by its
       // own flag, which a dry run shows only as a placeholder.
       const flag = { claude: "--session-id", cursor: "-s" }[kind], given = flag ? r.start.argv[r.start.argv.indexOf(flag) + 1] : null;
       if (flag) { expect(r.start.argv).toContain(flag); expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); }
       expect(dry.start.argv).toEqual(r.start.argv.map((a) => (flag && a === given ? "<session id>" : a)));
-      // Fake panes do not run Cursor's exit trap.
-      if (kind === "cursor") rmSync(r.start.env.CURSOR_CONFIG_DIR, { recursive: true, force: true });
     }
   }
 });
@@ -551,12 +548,11 @@ test("startup timeout fails without ever prompting or closing the pane", async (
   expect(f.calls.some((a) => ["prompt", "close"].includes(a[1]))).toBe(false);
 });
 
-test("dry runs perform no transport calls, including for Cursor isolation", async () => {
+test("dry runs perform no transport calls, for any pane harness", async () => {
   for (const [kind, model] of [["claude", "sonnet"], ["codex", "gpt-5.6-sol"], ["cursor", "composer-2.5"], ["agy", "gemini-3.8-flash-low"]]) {
     const r = await launch(["--subscription", kind, "--name", "t", "--model", model, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
     expect(r).toMatchObject({ ok: true, state: "planned", pane: null, ran: [] });
     expect(r.would_run.length).toBeGreaterThan(0);
-    if (kind === "cursor") expect(existsSync(r.start.env.CURSOR_CONFIG_DIR)).toBe(false);
   }
 });
 
@@ -802,11 +798,12 @@ test("--pane adopts only an idle agent of the kind asked for, in --cwd; anything
   const u = await launch(args, unnamed.deps);
   expect(u.state).toBe("prompted");
   expect(instructions(u)).toContain("Address this worker by its pane, w1:p9");
-  // Cursor too: its later rename (for one launch started) is not repeated for an adopted agent.
-  const cursor = fakeHerdr({ kind: "cursor", reply: taking((a) => (a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "cursor", agent_status: "idle", cwd: here } }) : a[1] === "rename" ? herdrError("name_taken") : undefined)) });
+  // An existing Grok Build agent can be adopted by the cursor subscription.
+  const cursor = fakeHerdr({ kind: "cursor", reply: taking((a) => (a[1] === "get" && a[2] === "w1:p9" ? herdrOK({ agent: { agent: "grok", agent_status: "idle", cwd: here } }) : a[1] === "rename" ? herdrError("name_taken") : undefined)) });
   const c = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--pane", "w1:p9", "--cwd", here, "--task", "Task"], cursor.deps);
   expect(c.state).toBe("prompted");
   expect(cursor.calls.filter((a) => a[1] === "rename")).toHaveLength(1);
+  expect(cursor.calls.some((a) => a[1] === "start")).toBe(false);
 });
 
 // Seen 2026-10-05 (Codex, herdr rules 2026.10.01.1): the orchestrator answered Codex's folder trust and followed `next` at
@@ -1025,29 +1022,6 @@ test("explicitly false interactive readiness cannot authorize prompt submission"
   expect(f.calls.some((a) => a[1] === "prompt")).toBe(false);
 });
 
-for (const readiness of [undefined, null, false]) test(`Cursor idle readiness ${readiness} is handled after pane run`, async () => {
-  const root = scratch("cursor-readiness");
-  const source = join(root, "source.json");
-  writeFileSync(source, '{"model":"original"}');
-  try {
-    let started = false;
-    const f = fakeHerdr({ kind: "cursor", reply: (a) => {
-      if (a[1] === "run") started = true;
-      if (started && a[1] === "read") return herdrOK({ text: "Welcome to Cursor\n❯" });
-      if (a[1] === "get") return herdrOK({ agent: { agent: "cursor", agent_status: "idle",
-        ...(readiness === undefined ? {} : { interactive_ready: readiness }) } });
-    } });
-    const r = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--timeout", "4000ms", "--task", "Task"],
-      { ...f.deps, cursorConfigSource: source, tempRoot: root });
-    const ready = readiness !== false;
-    expect(started).toBe(true);
-    expect(r).toMatchObject({ ok: ready, state: ready ? "prompted" : "failed" });
-    expect(f.calls.filter((a) => a[1] === "prompt")).toHaveLength(ready ? 1 : 0);
-    expect(f.calls.some((a) => a[1] === "rename")).toBe(ready);
-    if (!ready) expect(r.steps.find((s) => s.step === "failed").detail).toContain("timeout");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
 test("prompt results distinguish blocked, unknown, wrong-agent, refusal, and observed work", async () => {
   for (const { status, response, kind = "claude", expected } of [
     { status: "blocked", response: herdrOK(), expected: "needs_input" },
@@ -1145,50 +1119,20 @@ test("failure before start closes only newly created panes and reports cleanup f
   }
 });
 
-// The next two tests stand in for cursor-agent and herdr with /bin/sh stubs, so they run on macOS and Linux only.
-// `routr launch` has not been run against herdr on Windows at all (docs/evidence.md).
-const unixOnly = test.skipIf(process.platform === "win32");
-
-unixOnly("Cursor removes configs on pre-start failure and on worker exit without changing the source", async () => {
-  const root = scratch("cursor-launch");
-  const source = join(root, "source.json");
-  writeFileSync(source, '{"model":"original"}');
-  const args = ["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5"];
-  try {
-    for (const missing of [true, false]) {
-      const f = fakeHerdr({ reply: (a) => a[1] === "split" ? herdrError("split_failed") : undefined });
-      const r = await launch(args, { ...f.deps, cursorConfigSource: missing ? join(root, "missing") : source, tempRoot: root });
-      expect(r.ok).toBe(false);
-      expect(existsSync(r.start.env.CURSOR_CONFIG_DIR)).toBe(false);
-      expect(readdirSync(root)).toEqual(["source.json"]);
-      if (missing) expect(f.calls).toHaveLength(0);
-      // A pane launch keeps the file system's own error for a missing config, and says it removed the folder.
-      if (missing) expect([r.error.startsWith("ENOENT: no such file or directory"), r.steps.some((s) => s.step === "cleanup_config" && s.detail === "Removed unused Cursor config")]).toEqual([true, true]);
-    }
-    const bin = join(root, "bin"); mkdirSync(bin);
-    // This executable is a shell stub, never an agent. It proves the actual wrapper's exit cleanup.
-    const stub = join(bin, "cursor-agent");
-    writeFileSync(stub, '#!/bin/sh\nprintf modified > "$CURSOR_CONFIG_DIR/cli-config.json"\nexit 7\n'); chmodSync(stub, 0o755);
-    let started = false, privateDir;
-    const f = fakeHerdr({ kind: "cursor", reply: (a) => {
-      if (a[1] === "run") {
-        started = true;
-        privateDir = join(root, readdirSync(root).find((name) => name.startsWith("routr-cursor-")));
-        expect(statSync(privateDir).mode & 0o777).toBe(0o700);
-        expect(statSync(join(privateDir, "cli-config.json")).mode & 0o777).toBe(0o600);
-        const result = Bun.spawnSync(["sh", "-c", a[3]], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
-        expect(result.exitCode).toBe(7);
-        return herdrOK();
-      }
-      if (started && a[1] === "read") return herdrOK({ text: "❯" });
-    } });
-    const r = await launch(args, { ...f.deps, cursorConfigSource: source, tempRoot: root });
-    expect(r.state).toBe("ready");
-    expect(existsSync(privateDir)).toBe(false);
-    expect(readFileSync(source, "utf8")).toBe('{"model":"original"}');
-    expect(f.calls.some((a) => a[1] === "rename")).toBe(true);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+test("a cursor pane launch asks herdr to start Grok Build and accepts the grok agent it reports", async () => {
+  const f = fakeHerdr({ kind: "cursor" });
+  const args = ["--subscription", "cursor", "--name", "worker", "--model", "fixture-model", "--task", "Task"];
+  const dry = await launch([...args, "--dry-run"], f.deps);
+  expect(dry.would_run.find((line) => line.includes("agent start"))).toContain("--kind grok");
+  const r = await launch(args, f.deps);
+  expect(r).toMatchObject({ ok: true, state: "prompted", start: { executable: "grok", env: {} } });
+  const start = f.calls.find((a) => a[1] === "start");
+  expect(start).toEqual(["agent", "start", "worker", "--kind", "grok", "--pane", r.pane, "--timeout", expect.any(String), "--", ...r.start.argv]);
+  expect(f.calls.filter((a) => a[1] === "prompt")).toHaveLength(1);
+  expect(f.calls.some((a) => ["run", "rename"].includes(a[1]))).toBe(false);
 });
+
+const unixOnly = test.skipIf(process.platform === "win32");
 
 test("dry-run plans include geometry and shell checks, and skip geometry for explicit direction", async () => {
   const r = await launch([...launchArgs, "--dry-run"]);
@@ -1295,76 +1239,27 @@ test("launch never puts the brief in its result: not in the command log, not in 
   expect(r.would_run.join("\n")).toContain("<prompt: ");
 });
 
-test("launch types each shell's own syntax: Cursor's private config is set and removed in PowerShell and cmd too", async () => {
+test("launch uses the pane shell's syntax for changing folders", async () => {
   const { SHELLS, shellFamily } = await import("../src/lib/herdr.mjs");
   expect(["zsh", "bash", "fish", undefined].map(shellFamily)).toEqual(["posix", "posix", "posix", "posix"]);
   expect(["powershell.exe", "pwsh", "cmd.exe", "CMD"].map(shellFamily)).toEqual(["powershell", "powershell", "cmd", "cmd"]);
-  const dir = "C:\\Users\\u\\AppData\\Local\\Temp\\routr-cursor-1";
-  // Windows shells only set the variable; herdr then starts Cursor itself, because it cannot see a Cursor a shell started.
-  expect(SHELLS.powershell.privateStart).toBeUndefined();
-  // The line without the hidden startup ($si) was run on Windows 11: the watcher appeared, and the folder was gone once
-  // the shell exited. The startup with ShowWindow = 0 is the documented way to hide its console; not yet confirmed there.
-  expect(SHELLS.powershell.privateEnv("CURSOR_CONFIG_DIR", dir)).toBe(`$env:CURSOR_CONFIG_DIR='${dir}'; $w = 'powershell -NoProfile -WindowStyle Hidden -Command "Wait-Process -Id ' + $PID + '; Remove-Item -LiteralPath ''${dir}'' -Recurse -Force -ErrorAction SilentlyContinue"'; $si = ([wmiclass]'Win32_ProcessStartup').CreateInstance(); $si.ShowWindow = 0; ([wmiclass]'Win32_Process').Create($w, $null, $si) | Out-Null`);
-  expect(SHELLS.cmd.privateEnv("CURSOR_CONFIG_DIR", dir)).toBe(`set "CURSOR_CONFIG_DIR=${dir}"`);
   expect(SHELLS.cmd.cd("C:\\a b")).toBe('cd /d "C:\\a b"');
-  expect(SHELLS.posix.privateStart("CURSOR_CONFIG_DIR", "/tmp/x", "cursor-agent", ["--trust"])).toMatch(/^env CURSOR_CONFIG_DIR=\/tmp\/x sh -c 'trap .*cursor-agent --trust'$/);
   expect(SHELLS.posix.cd("/a b")).toBe("cd -- '/a b'");
 });
 
-// PowerShell's tokenizer opens and closes a single-quoted string at any of five characters, the ASCII ' and U+2018 to
-// U+201B, and reads two of them in a row as the second one. A model of that, to read each typed line back to its path.
-const PS_QUOTES = "'\u2018\u2019\u201A\u201B";
-const psString = (line, at) => {
-  expect(PS_QUOTES).toContain(line[at]);
-  let value = "";
-  for (let i = at + 1; i < line.length; i++) {
-    if (!PS_QUOTES.includes(line[i])) { value += line[i]; continue; }
-    if (i + 1 === line.length || !PS_QUOTES.includes(line[i + 1])) return { value, end: i + 1 };
-    value += line[++i];
-  }
-  throw new Error(`Unterminated string in ${line}`);
-};
-// What each line hands PowerShell: the folder of `cd`, the variable `privateEnv` sets, and the folder its watcher removes,
-// read from the -Command text the watcher process gets once $w is built (with some pid for $PID).
-const psPaths = (cd, env) => {
-  const set = "Set-Location -LiteralPath ";
-  expect(cd.startsWith(set)).toBe(true);
-  const at = psString(cd, set.length);
-  expect(at.end).toBe(cd.length);
-  const head = "$env:CURSOR_CONFIG_DIR=";
-  expect(env.startsWith(head)).toBe(true);
-  const variable = psString(env, head.length);
-  const w = "; $w = ";
-  expect(env.slice(variable.end, variable.end + w.length)).toBe(w);
-  const left = psString(env, variable.end + w.length);
-  const pid = " + $PID + ";
-  expect(env.slice(left.end, left.end + pid.length)).toBe(pid);
-  const right = psString(env, left.end + pid.length);
-  expect(env.slice(right.end)).toStartWith("; $si = ");
-  const inner = (`${left.value}1${right.value}`).match(/ -Command "(.*)"$/)?.[1];
-  const remove = "Remove-Item -LiteralPath ";
-  const from = inner.indexOf(remove) + remove.length;
-  const watched = psString(inner, from);
-  expect(inner.slice(watched.end)).toBe(" -Recurse -Force -ErrorAction SilentlyContinue");
-  return { cd: at.value, env: variable.value, watcher: watched.value };
-};
 const QUOTED_PATHS = ["C:\\it's here", ...[..."\u2018\u2019\u201A\u201B"].map((q) => `C:\\Users\\Chris${q}s`),
   "C:\\it's Chris\u2019s", "C:\\''\u2018\u2019 end'", "C:\\plain"];
 
-test("a folder path typed into PowerShell reaches it exactly: ' and the four smart quotes are doubled, again inside the watcher", async () => {
+test("a folder path typed into PowerShell reaches it exactly: ' and the four smart quotes are doubled", async () => {
   const { SHELLS } = await import("../src/lib/herdr.mjs");
   const ps = SHELLS.powershell;
   expect(ps.cd("C:\\it's here")).toBe("Set-Location -LiteralPath 'C:\\it''s here'");
   for (const q of "\u2018\u2019\u201A\u201B") expect(ps.cd(`C:\\Chris${q}s`)).toBe(`Set-Location -LiteralPath 'C:\\Chris${q}${q}s'`);
   expect(ps.cd("C:\\it's Chris\u2019s")).toBe("Set-Location -LiteralPath 'C:\\it''s Chris\u2019\u2019s'");
-  // The watcher's path sits in a string inside a string: quoted for the inner one, then each quote doubled for the outer.
-  const dir = "C:\\Temp\\it's Chris\u2019s";
-  expect(ps.privateEnv("CURSOR_CONFIG_DIR", dir)).toBe(`$env:CURSOR_CONFIG_DIR='C:\\Temp\\it''s Chris\u2019\u2019s'; $w = 'powershell -NoProfile -WindowStyle Hidden -Command "Wait-Process -Id ' + $PID + '; Remove-Item -LiteralPath ''C:\\Temp\\it''''s Chris\u2019\u2019\u2019\u2019s'' -Recurse -Force -ErrorAction SilentlyContinue"'; $si = ([wmiclass]'Win32_ProcessStartup').CreateInstance(); $si.ShowWindow = 0; ([wmiclass]'Win32_Process').Create($w, $null, $si) | Out-Null`);
-  for (const path of QUOTED_PATHS) expect(psPaths(ps.cd(path), ps.privateEnv("CURSOR_CONFIG_DIR", path))).toEqual({ cd: path, env: path, watcher: path });
+
 });
 
-// PowerShell's own parser, where it is installed (the Windows CI job has pwsh): each line is parsed, never run. $w is
-// rebuilt from its parsed parts, the way the line would build it, and the watcher's -Command text is parsed in turn.
+// PowerShell's own parser, where installed, parses the pane's folder and account commands without running them.
 const PWSH = Bun.which("pwsh");
 const PARSE_TYPED = `$ErrorActionPreference = 'Stop'
 function Parse($text) { $e = $null; $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$e); if ($e.Count) { throw $e[0].Message }; $ast }
@@ -1373,21 +1268,16 @@ function PathOf($ast, $name) {
   $el = $c.CommandElements
   for ($i = 0; $i -lt $el.Count; $i++) { if ($el[$i] -is [System.Management.Automation.Language.CommandParameterAst] -and $el[$i].ParameterName -eq 'LiteralPath') { return $el[$i + 1].Value } }
 }
-$sets = (Parse $env:ROUTR_TYPED_ENV).FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)
-$variable = ($sets | Where-Object { $_.Left.Extent.Text -eq '$env:CURSOR_CONFIG_DIR' }).Right.Expression.Value
-$w = ($sets | Where-Object { $_.Left.Extent.Text -eq '$w' }).Right
-$parts = $w.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true) | Sort-Object { $_.Extent.StartOffset }
-$line = -join ($parts | ForEach-Object { if ($_ -is [System.Management.Automation.Language.VariableExpressionAst]) { '1' } else { $_.Value } })
-if ($line -notmatch ' -Command "(.*)"$') { throw 'no -Command' }
-[pscustomobject]@{ cd = (PathOf (Parse $env:ROUTR_TYPED_CD) 'Set-Location'); env = $variable; watcher = (PathOf (Parse $Matches[1]) 'Remove-Item') } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii`;
+$variable = (Parse $env:ROUTR_TYPED_ENV).Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)
+[pscustomobject]@{ cd = (PathOf (Parse $env:ROUTR_TYPED_CD) 'Set-Location'); env = $variable.Right.Expression.Value } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii`;
 
-test.skipIf(!PWSH)("PowerShell itself parses each typed line back to the exact folder path, the watcher's too", async () => {
+test.skipIf(!PWSH)("PowerShell itself parses each typed line back to the exact folder path", async () => {
   const { SHELLS } = await import("../src/lib/herdr.mjs");
   for (const path of QUOTED_PATHS) {
     const r = Bun.spawnSync([PWSH, "-NoProfile", "-NonInteractive", "-Command", PARSE_TYPED],
-      { env: { ...process.env, ROUTR_TYPED_CD: SHELLS.powershell.cd(path), ROUTR_TYPED_ENV: SHELLS.powershell.privateEnv("CURSOR_CONFIG_DIR", path) } });
+      { env: { ...process.env, ROUTR_TYPED_CD: SHELLS.powershell.cd(path), ROUTR_TYPED_ENV: SHELLS.powershell.set("CLAUDE_CONFIG_DIR", path) } });
     expect(r.stderr.toString()).toBe("");
-    expect(JSON.parse(r.stdout.toString())).toEqual({ cd: path, env: path, watcher: path });
+    expect(JSON.parse(r.stdout.toString())).toEqual({ cd: path, env: path });
   }
 }, 60000);
 
@@ -1396,7 +1286,6 @@ test("a folder path with % or ! is never typed into cmd: it would expand even in
   expect(CMD_PATH).toBe("A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use a folder whose path has neither, or a pane running PowerShell.");
   for (const path of ["C:\\100%", "C:\\%PATH%", "C:\\hi!", "C:\\!x!"]) {
     expect(() => SHELLS.cmd.cd(path)).toThrow(CMD_PATH);
-    expect(() => SHELLS.cmd.privateEnv("CURSOR_CONFIG_DIR", path)).toThrow(CMD_PATH);
   }
   expect(SHELLS.cmd.cd("C:\\it's ^&")).toBe('cd /d "C:\\it\'s ^&"');
 });
@@ -1410,27 +1299,7 @@ test("launch refuses a cmd pane before typing anything when a folder it would ty
   const r = await launch([...launchArgs, "--pane", "w1:p1", "--cwd", work, "--task", "Task"], f.deps);
   expect(r).toMatchObject({ ok: false, state: "failed", error: CMD_PATH });
   expect(f.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
-  // Cursor: its private folder would be typed into the variable, and the temporary folder holds a !.
-  const root = scratch("cmd-bang!"), source = join(root, "source.json");
-  writeFileSync(source, '{"model":"original"}');
-  const c = fakeHerdr({ kind: "cursor", reply: cmdShell(process.cwd()) });
-  const rc = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--task", "Task"], { ...c.deps, cursorConfigSource: source, tempRoot: root });
-  expect(rc).toMatchObject({ ok: false, state: "failed", error: CMD_PATH });
-  expect(c.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
-  expect(c.calls.some((a) => a[1] === "close")).toBe(true); // the unused pane goes
-  expect(readdirSync(root)).toEqual(["source.json"]);
-  // Cursor into the caller's pane, its shell elsewhere: the work folder is safe and the private folder is not. The refusal
-  // comes before the `cd`, not between it and the variable, and the caller's pane stays.
-  for (const name of ["cmd-pct%", "cmd-bang!"]) {
-    const temp = scratch(name), config = join(temp, "source.json");
-    writeFileSync(config, '{"model":"original"}');
-    const p = fakeHerdr({ kind: "cursor", reply: cmdShell(SCRATCH) });
-    const rp = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--pane", "w1:p1", "--cwd", process.cwd(), "--task", "Task"],
-      { ...p.deps, cursorConfigSource: config, tempRoot: temp });
-    expect(rp).toMatchObject({ ok: false, state: "failed", error: CMD_PATH, pane: "w1:p1" });
-    expect(p.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt", "close"].includes(a[1]))).toBe(false);
-    expect(readdirSync(temp)).toEqual(["source.json"]); // the unused private config is removed
-  }
+
 });
 
 test("launch refuses a PowerShell or cmd pane before typing anything when herdr would type a typographic quote in the worker's command", async () => {
@@ -1824,12 +1693,10 @@ test("a worktree launch opens the worker's pane itself: split of the root pane i
   expect(cleanupStep(r)?.argv).toEqual(["routr", "cleanup", "--worker", "worker"]);
   noCarrierValue(r);
   expect(typed(f.calls)).not.toMatch(/CARRIER_MARK|TRACEPARENT|TRACESTATE|BAGGAGE/);
-  // Cursor (started with pane run, not agent start) gets the same pane.
-  const src = join(scratch("wt-cursor"), "source.json"); writeFileSync(src, "{}");
-  const c = worktreeHerdr(path, { kind: "cursor", also: (a) => (a[1] === "get" && c.calls.some((x) => x[1] === "run") ? herdrOK({ agent: { agent: "cursor", agent_status: "idle" } }) : undefined) });
-  const cr = await launch(["--subscription", "cursor", "--name", "worker", "--model", "composer-2.5", "--cwd", repo, "--worktree", "c"], { ...c.deps, cursorConfigSource: src, tempRoot: scratch("wt-cursor-tmp") });
+  const c = worktreeHerdr(path, { kind: "cursor" });
+  const cr = await launch(["--subscription", "cursor", "--name", "worker", "--model", "fixture-model", "--cwd", repo, "--worktree", "c"], c.deps);
   expect(cr).toMatchObject({ ok: true, pane: "w5:p2" });
-  expect(c.calls.filter((a) => a[1] === "run").map((a) => a[2])).toEqual(["w5:p2"]);
+  expect(c.calls.find((a) => a[1] === "start").slice(0, 7)).toEqual(["agent", "start", "worker", "--kind", "grok", "--pane", "w5:p2"]);
   expect(c.calls.slice(3).filter((a) => a.includes("w5:p1"))).toEqual([]);
 });
 

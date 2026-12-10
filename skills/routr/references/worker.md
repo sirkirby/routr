@@ -38,15 +38,12 @@ is your harness's to choose. What each harness takes:
 |---|---|---|
 | Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool |
 | Codex | `model` on `spawn_agent` | `reasoning_effort` on `spawn_agent` |
-| Cursor | `model` on the Task tool: an id that tool lists, as it lists it | part of the id |
+| Grok Build | if the subagent tool offers a model, use an id it lists | choose an effort variant when the tool lists one |
 | Antigravity | `Model` on `invoke_subagent`; when the agent's own file has a `model` line, set it there | no separate field |
 | Kiro | `model` on a `subagent` stage; Kiro decides what runs | no separate field |
 
 A skill that starts its own subagents (Claude Code's `/code-review`) names no model, so they follow the same rule:
 weigh that before you run one.
-
-On Cursor, another vendor's model draws on a separate usage pool from Cursor's own models: weigh that when you
-choose one for a subagent.
 
 ## Before you report
 

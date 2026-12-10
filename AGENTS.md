@@ -1,7 +1,7 @@
 # routr — project rules
 
 routr is a skill plus one standalone CLI that helps a lead coding agent hand work to workers on the user's own AI
-subscriptions (Claude Code, Codex, Cursor, Antigravity, Kiro), in herdr panes, in terminals of herdr-core (tabs in the
+subscriptions (Claude Code, Codex, Grok Build, Antigravity, Kiro), in herdr panes, in terminals of herdr-core (tabs in the
 Herdr app), or headless anywhere else. A System One
 model answers fixed, measured questions about a brief or a worker report; code adds live usage; the lead agent
 decides. Plain JavaScript (`.mjs`), developed with Bun, shipped as compiled binaries.

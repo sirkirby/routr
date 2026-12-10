@@ -10,7 +10,7 @@ test("a worker's state reads as program status, in core's encoding, under its ha
     expect(s.startsWith("\x1b]7501;")).toBe(true);
     expect(s.endsWith("\x1b\\")).toBe(true);
     expect(decoded(s).state).toBe(status);
-    expect(decoded(s).app).toBe("cursor");
+    expect(decoded(s).app).toBe("grok");
     expect(Buffer.from(s.split("title=")[1].slice(0, -2), "base64").toString()).toBe("w1");
   }
   // It may be running: the last report stands.
@@ -53,7 +53,7 @@ test("doctor sends an app user to neither the older herdr nor its skill, and say
   // With the app and no herdr, usage adds no dependency.
   expect(told(r(app, { path: null, skill: false }))).toEqual([]);
   const inApp = render(r(app, { path: null, skill: false }));
-  expect(inApp).not.toContain("Cursor's usage");
+  expect(inApp).not.toContain("Grok Build's usage");
   expect(inApp).toContain("a tab of its own in the Herdr app");
   expect(inApp).toContain("The Herdr app does not need it otherwise");
   expect(inApp).not.toContain("herdr skill");

@@ -18,7 +18,7 @@ export const MOVED_INSTRUCTIONS = [
   /by hand:/i, /read .{0,60}usage by hand/i, /pass --headroom/i,
   /(?:^|[.:;]\s*)(?:if .{0,60}, )?set [`"]?billing:/i, /read capacity yourself/i,
   /inspect (?:it|(?:the )?pane.{0,50}) before (?:closing|retrying)/i,
-  /inspect its saved sessions/i, /remove (?:it|the private cursor config.{0,80}) if/i,
+  /inspect its saved sessions/i, /remove it if/i,
   /address (?:it|this worker) by (?:its|the) pane/i,
   /check the model['’]s \/effort panel/i, /plan only: choose --model/i, /choose --model before launching/i,
   /omit --task-file only/i, /say so in --note/i, /revise this row with --run-id/i,

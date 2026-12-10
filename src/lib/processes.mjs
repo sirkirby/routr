@@ -17,7 +17,7 @@ if (!COMPILED) try { ROUTR_ENTRY = fileURLToPath(new URL("../routr.mjs", import.
 export const standalone = () => COMPILED;
 
 // routr's defaults for every process it starts. windowsHide: on Windows a console program started by a process that has
-// no console of its own (a detached background job: the Cursor or Kiro refresh, the updater) gets a NEW console, which
+// no console of its own (a detached background job: the Kiro refresh, the updater) gets a NEW console, which
 // Windows 11 opens as a Windows Terminal window: QA saw 20 to 70 windows flash per Cursor refresh, one per herdr poll,
 // before every start came through here. Off Windows the option does nothing. It is forced, never left to the caller.
 // The one exception asks for it by `visible: true`: a harness run for a person in a terminal of its own (a terminal
@@ -259,7 +259,7 @@ export function run(cmd, args, { input, timeoutMs = 8000, until, cwd, env, statu
 
 // Run a command, in harnessEnv, and collect everything it says, stdout and stderr together, with its exit code: for a
 // harness's status check, which answers on either stream (measured 2026-09-26: Codex on stderr, Kiro on stdout,
-// Antigravity and Cursor on both). Resolves null when it does not answer in time or cannot start; never throws.
+// Antigravity and Grok Build on both). Resolves null when it does not answer in time or cannot start; never throws.
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
 // `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
 // null, and the process stopped (as run's).

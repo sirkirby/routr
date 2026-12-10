@@ -8,7 +8,7 @@ was the skill's setup guide, which is why it addresses the agent.
 Walk the user through this. Ask before you write or install anything, and show what you are about to write.
 Requirements: the `routr` command (one standalone binary; `routr --version` shows it). To see workers as they run, use
 the Herdr app (tabs) or herdr in a terminal (panes): step 5. Without either, an orchestrator can launch headless
-Claude Code, Codex, Cursor, Antigravity and Kiro workers, and the worker and subagent parts work as they are. If `routr` is missing, install it first:
+Claude Code, Codex, Grok Build, Antigravity and Kiro workers, and the worker and subagent parts work as they are. If `routr` is missing, install it first:
 
 macOS and Linux:
 
@@ -23,6 +23,9 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 ## 1. Check
+
+Install Grok Build with `grok` on PATH. Routr runs that command. The older Cursor CLI (`cursor-agent` before
+it became Grok Build) is unsupported.
 
     routr doctor
 
@@ -89,7 +92,7 @@ Without a decision model routr still answers, but only with the fallback level.
 ## 3. Config
 
 Use the setup flags. For each subscription, settle their everyday model there
-(doctor prints each harness's live list; Claude Code's is its aliases, and its help says it also takes a model's full name; Cursor's names model families, and it also takes one with an effort ending such as `-high`), the hardest work they will send it (`basic`, `standard`, or `strong`; say
+(doctor prints each harness's live list; Claude Code's is its aliases, and its help says it also takes a model's full name; Grok Build's names model families, and it also takes one with an effort ending such as `-high`), the hardest work they will send it (`basic`, `standard`, or `strong`; say
 what each means, below), and the reserve: the share routr holds back from workers, so the orchestrator and anything they run outside routr
 still have room (0% holds nothing back). Also settle account use: `normal` for everyday work, including funded
 enterprise usage, or `fallback` when normal accounts cannot suitably take the work. Offer setup's work-level and
@@ -127,14 +130,13 @@ the command that fixes it.
     runs outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model
     is enough. `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow
-    result would be expensive and hard to notice. For Cursor this means
-    Cursor's own models; other vendors' models inside Cursor draw on a different pool and are not routed to.
+    result would be expensive and hard to notice.
   - `default_model` and `default_effort`: the user's everyday model on that harness, chosen from the live list doctor
     prints (routr keeps no model list of its own). Claude Code lists only its aliases, and its help says it also takes a
     model's full name, so for Claude an id off the list is kept as typed. The orchestrator starts from it and moves up or down with the
     work. Doctor warns when the harness no longer offers it. It cannot check a Claude id off the alias list: if Claude
-    Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Cursor's list leaves out
-    the ids with an effort ending, so a Cursor id off the list is kept as typed and not checked either. Kiro's are
+    Code stops taking one, a pane worker's pane says so, and a headless worker's turn fails. Grok Build's list leaves out
+    the ids with an effort ending, so a Grok Build id off the list is kept as typed and not checked either. Kiro's are
     suggested as `auto` and `auto`: Kiro's own router, with effort left to the model (no `--effort` is passed, so
     nothing is saved to the user's Kiro settings).
   - Missing usage means room unknown (`usable: null`), still offered; a failed read is listed in `unavailable`.
@@ -199,7 +201,7 @@ the command that fixes it.
 
 ## Changing a setting for the user
 
-The user can ask you to change any setting ("switch Cursor to Grok 4.7", "stop using Antigravity", "hold back more of
+The user can ask you to change any setting ("switch Grok Build to Grok 4.7", "stop using Antigravity", "hold back more of
 Claude"). Do it with a flag; never edit the file by hand (the few settings with no flag are the exception: `billing`,
 `prefer`, `sure_at`, `risk_above`, `fallback_level`, `cause_repeat_days` and `auto_update` are lines in the file).
 First read what is set now:
@@ -212,7 +214,7 @@ can be combined with the others in one run.
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Cursor also takes a listed id with an effort ending such as `-high`) |
+| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
 | change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model) |
 | change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard`, or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
@@ -250,8 +252,8 @@ run in the system temp folder with the user's hooks and MCP servers off for that
 settings kept). It never needs Claude's statusline, and setup does not touch `~/.claude/settings.json`.
 `routr statusline` still works as a statusline command for a user who wants it (it prints the model and usage and
 saves a snapshot); routr uses that snapshot instead of starting Claude while it is under 5 minutes old. Do not
-suggest replacing a statusline the user already has. Codex, Cursor and Antigravity are also read directly in the call.
-Cursor uses `cursor-agent usage --json`.
+suggest replacing a statusline the user already has. Codex, Grok Build and Antigravity are also read directly in the call.
+Grok Build uses `grok usage --json`.
 Kiro's is read from its own `/usage` command in the background and needs nothing either; routr deletes the empty Kiro
 session each reading leaves. `routr skill install` links the skill into `~/.kiro/skills`, the only folder Kiro reads.
 

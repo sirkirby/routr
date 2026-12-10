@@ -53,7 +53,7 @@ export function starterConfig(found, models = {}) {
 
 // routr's own copies of its skills (an entry without a name is the routr skill; one not marked `ours: false` is routr's).
 const mine = (r) => r.skill.filter((k) => k.ours !== false);
-// The skills routr installs whose shared copy (~/.agents/skills/<name>, which Codex and Cursor read) is not
+// The skills routr installs whose shared copy (~/.agents/skills/<name>, which Codex and Grok Build read) is not
 // there. Each is required on its own: any harness copy of routr's satisfied this check, so a deleted shared
 // copy went unreported while Claude's survived. A shared place holding something not routr's is not missing
 // (installing cannot fix it): it has its own line and next step.
@@ -149,7 +149,7 @@ export async function inspect({ configPath, quiet } = {}) {
   // No release lookup here: doctor is an advice command, and a command never makes the updater's network call. Whether a
   // newer release is waiting comes from what the daily job saw (autoUpdateStatus, below); `routr update --check` asks.
   const [usage, , states, ...models] = await Promise.all([
-    // Every installed harness is shown, but only a configured one may start a background refresh (Cursor's reading),
+    // Every installed harness is shown, but only a configured one may start a background refresh (Kiro's reading),
     // with this doctor's --config. Its sign-in answers were just asked afresh, so their billing is today's: no second
     // status check.
     step("usage", answersP.then((signIns) => usageReadings({ configPath: configPath ?? null, config }).live(keys, { signIns, mayRefresh: enabledSubscriptions(config) }))
@@ -274,8 +274,8 @@ export function render(r) {
   for (const name of SKILLS) {
     const all = r.skill.filter((k) => (k.name ?? "routr") === name), ours = all.filter((k) => k.ours !== false);
     if (!ours.length) line("need", `${name} skill not installed for your agents: run \`routr skill install\``);
-    // The shared copy on its own (skillsMissing): Codex and Cursor read only that one, whatever else is installed.
-    else if (skillsMissing(r).includes(name)) line("need", `${name} skill missing from ${SHARED_AT(name)}, the copy Codex and Cursor read: run \`routr skill install\``);
+    // The shared copy on its own (skillsMissing): Codex and Grok Build read only that one, whatever else is installed.
+    else if (skillsMissing(r).includes(name)) line("need", `${name} skill missing from ${SHARED_AT(name)}, the copy Codex and Grok Build read: run \`routr skill install\``);
     for (const v of [...new Set(ours.map((k) => k.version))]) {
       const ok = r.from_source || baseVersion(v) === base, at = ours.filter((k) => k.version === v).map((k) => k.where);
       line(ok ? "ok" : "need", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} ${v}${ok ? "" : ` but this routr is ${base}: run \`routr skill install\`, or upgrade routr, so the guides and the command agree`}`);

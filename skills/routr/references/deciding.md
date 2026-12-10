@@ -10,7 +10,7 @@ Read this when you are about to hand out a piece of work, each time. The loop is
   another account or another vendor's model. A piece can also go to one because it can run while you do something
   else, or because your own subscription is close to its reserve. Use launch's record template to keep your
   judgement with that worker's run.
-- Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Cursor's subagents) are for a
+- Your **harness's own subagents** (Claude Code's Agent tool and its teams, Codex's or Grok Build's subagents) are for a
   part of a piece you keep: a search, a lookup, a check. They run on your
   subscription, inside your session, and leave no ledger row. Size each one before you spawn it ("Before you spawn
   a subagent" in `worker.md`, with `routr subagent "<its brief>"`): a spawn that names no model gets what your harness chooses, often your own
@@ -89,6 +89,6 @@ Include the `ROUTR:` line from the skill at every launch, also when the level is
 effort explicitly in the launch.
 
 routr reads usage for each subscription itself; you pass nothing. `routr usage` shows the ranked view without a brief, and
-`routr usage <subscription>` narrows it to one account. Cursor is read in the call. Kiro's reading is refreshed
+`routr usage <subscription>` narrows it to one account. Grok Build is read in the call. Kiro's reading is refreshed
 in the background about once per working session, and `age_sec` shows how old it is. Run `routr usage kiro` to
 refresh Kiro immediately if you have reason to think it moved.

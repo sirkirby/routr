@@ -1,6 +1,6 @@
 ---
 name: routr
-description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Cursor, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when your launch prompt says you are a routr worker; before a routr worker, a lead or any other agent spawns a subagent of its own harness; or when asked to set up, configure, or check routr.
+description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Grok Build, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when your launch prompt says you are a routr worker; before a routr worker, a lead or any other agent spawns a subagent of its own harness; or when asked to set up, configure, or check routr.
 metadata:
   version: "0.0.0-dev"
 ---
@@ -47,7 +47,7 @@ and judge that part yourself.
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
-  Herdr app, `routr launch` starts each worker's real harness in a tab of its own (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Cursor, Antigravity and Kiro workers headless (`references/headless.md`).
+  Herdr app, `routr launch` starts each worker's real harness in a tab of its own (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless (`references/headless.md`).
   A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
   harness's own subagents and teams are the other route: "First, which of two routes" in
   `references/deciding.md` says which is for what, and each subagent is sized first (the bullet above).
@@ -61,7 +61,7 @@ and judge that part yourself.
 ## The orchestrator's loop
 
 You are the lead agent. In herdr, workers run in panes; in the Herdr app, in tabs; anywhere else, Claude Code, Codex,
-Cursor, Antigravity and Kiro workers run headless. Your job is to get the user's work done across the subscriptions
+Grok Build, Antigravity and Kiro workers run headless. Your job is to get the user's work done across the subscriptions
 they pay for, without running any one of them hot, and to keep the user informed without making them watch panes.
 
 routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry `where` (where you run, and how a

@@ -299,8 +299,8 @@ const cursorReply = (out) => ({ code: 0, out, err: "fixture-stderr" });
 test("Cursor reads plan usage once as JSON and projects just the weekly window", async () => {
   const calls = [];
   const row = await readCursor({ nowSec: cursorNow, exec: async (...args) => { calls.push(args); return cursorReply(JSON.stringify(CURSOR_JSON)); } });
-  expect(calls).toEqual([["cursor-agent", ["usage", "--json"], { timeoutMs: 15000, separate: true }]]);
-  expect(row).toEqual({ pool: "cursor", source: "cursor-agent usage", class: "included", takenAt: cursorNow, ageSec: 0,
+  expect(calls).toEqual([["grok", ["usage", "--json"], { timeoutMs: 15000, separate: true }]]);
+  expect(row).toEqual({ pool: "cursor", source: "grok usage", class: "included", takenAt: cursorNow, ageSec: 0,
     headroom: 1 - CURSOR_JSON.usedPercent / 100, note: undefined,
     windows: [{ name: "weekly", usedPct: CURSOR_JSON.usedPercent, windowMin: 10080, resetsAt: Date.parse(CURSOR_JSON.resetsAt) / 1000 }] });
 });
@@ -338,7 +338,7 @@ test("Cursor classifies empty replies, signed-out replies, timeouts and invalid 
     [cursorReply(valid.replace(String(CURSOR_JSON.usedPercent), "1e999")), "invalid_response"],
   ]) {
     const row = await readCursor({ exec: async () => reply });
-    expect(row).toEqual({ pool: "cursor", source: "cursor-agent usage", ageSec: null, windows: [], headroom: null,
+    expect(row).toEqual({ pool: "cursor", source: "grok usage", ageSec: null, windows: [], headroom: null,
       class: "unknown", note: usageFailure(code).why, failure: usageFailure(code), takenAt: null });
   }
 });
@@ -347,12 +347,12 @@ test("usage cursor with no Cursor to ask says so, starts nothing, prints JSON an
   const home = scratch("home"); // it keeps what it read: never in the real cache
   mkdirSync(join(home, ".config/routr"), { recursive: true });
   writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { cursor: {} }, auto_update: false }));
-  const cleanEnv = cliEnv(home, { PATH: "" }); // no cursor-agent and no herdr
+  const cleanEnv = cliEnv(home, { PATH: "" }); // no grok and no herdr
   delete cleanEnv.HERDR_ENV;
   const res = Bun.spawnSync([process.execPath, SCRIPT, "usage", "cursor"], { env: cleanEnv });
   expect(res.exitCode).toBe(0);
   const out = JSON.parse(res.stdout.toString());
-  expect(out).toMatchObject({ ok: true, subscriptions: { excluded: [{ subscription: "cursor", why: expect.stringContaining("`cursor-agent` did not answer its sign-in check (not installed, or it hung)") }] } });
+  expect(out).toMatchObject({ ok: true, subscriptions: { excluded: [{ subscription: "cursor", why: expect.stringContaining("`grok` did not answer its sign-in check (not installed, or it hung)") }] } });
   expect(JSON.parse(readFileSync(join(home, ".cache/routr/signed-in.json"), "utf8")).cursor.state).toBe("no answer");
 });
 
@@ -433,11 +433,11 @@ test("routr usage ranks what it sees without a brief, and a name narrows the vie
   expect(broken).toMatchObject({ ok: false, unavailable: [{ code: "internal_error" }] });
 });
 
-// Each harness's own status output, signed in and signed out, as measured on 2026-09-26 (stdout and stderr together).
+// Each harness's own status output, signed in and signed out, as measured on 2026-09-26 (Grok Build: 2026-12-10), stdout and stderr together.
 const STATUS = {
   claude: { yes: ['{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}', 0], no: ['{\n  "loggedIn": false,\n  "authMethod": "none"\n}', 1] },
   codex: { yes: ["Logged in using ChatGPT\n", 0], no: ["Not logged in\n", 1] },
-  cursor: { yes: ["✓ Logged in as someone@example.com\n", 0], no: ["Not logged in\n", 0] }, // exit 0 both ways
+  cursor: { yes: ['{"status":"authenticated","isAuthenticated":true,"userInfo":{}}', 0], no: ['{"status":"unauthenticated","isAuthenticated":false,"message":"Not logged in"}', 0] }, // exit 0 both ways
   agy: { yes: ["Fetching available models...\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\n", 0], no: ["Fetching available models...\nError: Please sign in to view available models. Launch the CLI without arguments to sign in.\n", 1] },
   kiro: { yes: ['{"accountType":"SocialGitHub","email":"someone@example.com"}\n', 0], no: ['{"account":null}\n', 1] },
 };
@@ -448,6 +448,13 @@ test("every harness says whether it is signed in, read from its own status text,
     expect([n, HARNESSES[n].auth.signedIn(...no)]).toEqual([n, false]);
     expect([n, HARNESSES[n].auth.signedIn(no[0], 0)]).toEqual([n, false]); // the text alone says signed out, whatever the exit code
   }
+});
+test("Grok Build requires a JSON boolean confirming sign-in", () => {
+  const { signedIn } = HARNESSES.cursor.auth;
+  expect(signedIn('warning from stderr\n{"isAuthenticated":true}\n')).toBe(true);
+  for (const out of ['plain text "isAuthenticated": true', 'Logged in as a fixture', '[{"isAuthenticated":true},', '{"isAuthenticated":"true"}', '{"userInfo":{"isAuthenticated":true}}',
+    '[{"isAuthenticated":true}]', '{"isAuthenticated":false,"isAuthenticated":true}', '{"isAuthenticated":true}\n{"isAuthenticated":false}'])
+    expect(signedIn(out)).toBe(false);
 });
 test("Codex signed in with an API key counts as signed in", () => {
   // `codex login status` after `codex login --with-api-key`, measured on 0.172.0 (stderr, exit 0).
@@ -708,13 +715,13 @@ test("the fresh status check is a sign-in check: signed out or no answer now lea
 test("a harness that is not signed in is never read, and dispatch leaves it out and says how to sign in", async () => {
   const reads = [];
   const readers = { codex: inline(async () => { reads.push("codex"); return live("codex", 0.8); }), cursor: inline(async () => { reads.push("cursor"); return live("cursor", 0.9); }) };
-  const signIn = { ...signedInPort, state: async (k) => ({ state: k === "cursor" ? "no" : "yes", billing: null }), why: () => "not signed in: cursor-agent login" };
+  const signIn = { ...signedInPort, state: async (k) => ({ state: k === "cursor" ? "no" : "yes", billing: null }), why: () => "not signed in: grok login" };
   const usage = await liveRows(readers, ["codex", "cursor"], {}, signIn);
   expect(reads).toEqual(["codex"]);
-  expect(usage.find((u) => u.pool === "cursor")).toMatchObject({ signedIn: false, headroom: null, note: "not signed in: cursor-agent login" });
+  expect(usage.find((u) => u.pool === "cursor")).toMatchObject({ signedIn: false, headroom: null, note: "not signed in: grok login" });
   const r = rankSubscriptions("basic", usage, cfg());
   expect(r.ranked.map((x) => x.subscription)).not.toContain("cursor");
-  expect(r.excluded).toContainEqual({ subscription: "cursor", why: "not signed in: cursor-agent login" });
+  expect(r.excluded).toContainEqual({ subscription: "cursor", why: "not signed in: grok login" });
 });
 test("routr usage leaves a turned-off subscription out, says how to turn it on, and never reads it", async () => {
   const read = [];

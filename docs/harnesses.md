@@ -7,6 +7,9 @@ not point here. When a harness changes, change the code and the skill's entry, a
 
 Until 0.18.2 this page was the skill's harness reference, which is why parts of it address the orchestrator.
 
+Cursor measurements dated before the switch to Grok Build describe the older Cursor CLI, which routr no longer
+supports. The Grok Build section records what was measured again.
+
 ## Launching each harness unattended
 
 Workers run with permissive settings because nobody watches them (a pane, or no screen at all when headless); you,
@@ -19,7 +22,7 @@ worker edited two files, ran a command, and reported). The last column was *meas
 |---|---|---|
 | Claude Code (`claude`) | `--dangerously-skip-permissions` (measured). Model and effort: `--model <alias or id> --effort <level>`; `claude --help` names the current aliases (fable, opus, sonnet on 2.1.283) and routr reads them from there, and the same help says `--model` also takes a model's full name (e.g. `claude-fable-5`; not measured by routr), so routr accepts an id Claude does not list | **Folder-trust dialog** in any directory that is not under a trusted one; default answer is "No, exit"; herdr reports `agent_not_ready`, then `blocked`. Its wording changes between releases (2.1.284, 2026-09-28: unnumbered options, "No, exit" first). A git worktree counts as its main repository (measured 2.1.284, 2026-09-28: a worktree in `~/.herdr/worktrees` of a repository under a trusted folder was not asked), so once the user has trusted the repository in Claude, no worker in its worktrees is asked. Headless without a permission mode **silently refuses edits** and exits 0. `--allowedTools` does not restrict anything when the user's default mode is bypass. Quits on Ctrl+C twice. Twice (2026-09-26, v2.1.283): herdr answered a prompt with `agent_prompt_stalled` while Claude sat idle with an empty input line and the prompt nowhere on screen; `routr launch` no longer resends (see the rule on prompts below): it reports `needs_input`. |
 | Codex (`codex`) | `--yolo --dangerously-bypass-hook-trust -c check_for_update_on_startup=false` (`--yolo` measured: full permissions, the user's choice for worker panes; the update check off because on 2026-09-28 Codex showed "Update available" just after herdr reported it ready, and the Enter that submitted a worker's task chose "Update now": Codex upgraded itself through Homebrew and exited; hook trust bypassed because of the hooks review below. Cost: a worker runs every enabled hook, a repository's own `.codex/hooks.json` included, without review, so rule 6 below matters more). Scoped alternative, also measured: `-s workspace-write -a never -c sandbox_workspace_write.network_access=true`. Model and effort: `-m <model> -c model_reasoning_effort=<effort>`; list with `codex debug models` | **Folder-trust dialog** ("Folder access … Trust this folder?") even with `--yolo` in a folder that is not under a trusted one (measured 0.160.0, 2026-10-08; 0.157.1 did not ask, 2026-09-28); herdr reads it as `blocked` (`trust_directory`) and `routr launch` hands it back. Trust given in a worktree applies to its repository's root, so later worktrees of that repository are not asked (measured 0.160.0, 2026-10-08). Codex has no trust flag, so `routr launch` gives its `projects` setting whole for that run, naming only the worker's folder: `-c "projects={'<folder>'={trust_level=\"trusted\"}}"`, the folder a TOML literal string so no backslash is doubled for a shell to collapse (fish does, inside single quotes), or a basic string when it holds a `'`. Measured 0.166.0, 2026-11-04, in a core terminal: a new repository, and a worktree of one, started at the input box with either string form, and `~/.codex/config.toml` was unchanged; the dotted form `projects."<folder>".trust_level` still asked. For that run Codex reads no other folder's trust entry. **Hooks need review**: when any enabled hook is new or changed since the user trusted it (measured: a repository's `.codex/hooks.json` never reviewed in Codex; not measured: a tool such as myco rewriting `~/.codex/hooks.json`. A worktree's project hooks are read from its repository's root, measured 0.161.0: its own copy was ignored), Codex opens this at startup with "Review hooks" selected, and herdr reads it as `idle` (rules 2026.10.01.1). Without `--dangerously-bypass-hook-trust` the Enter that submitted a worker's task opened Codex's hooks panel, herdr then said `working`, and launch reported a worker that never got its task (0.160.0 and 0.161.0, 2026-10-08). With the flag Codex starts at its input box and warns that enabled hooks may run without review. The flag is in `codex --help` of every npm release checked, 0.135.0 to 0.161.0; older releases not checked. Without network access routr answers with its fallback. `codex exec` hangs unless stdin is `< /dev/null`. While its MCP servers start, herdr already reports it `idle`; a task sent then is held (`› [Pasted Content 3102 chars]` above `Waiting for startup`) and Codex starts it by itself once ready (2026-09-28, twice). herdr calls that prompt stalled; `routr launch` waits on the agent's state and sends nothing again. |
-| Cursor (`cursor`) | `--yolo --trust` (measured: no dialog; `--yolo` is `--force`). Model: `--model <id>`; list with `cursor-agent models` | `--model` **persists as the account default**. Measured way around it: launch with `CURSOR_CONFIG_DIR=<a folder holding a copy of ~/.cursor/cli-config.json>` (via `herdr pane run`; herdr still recognises the agent, address it by pane id); the account default stayed unchanged. On Windows herdr does not see an agent a shell started, so `routr launch` sets the variable in the pane's PowerShell (or cmd) and lets `herdr agent start` run Cursor (measured on Windows 11: tracked, prompted, and the private folder removed when the pane closed). cmd expands `%` and `!` even inside quotes, so with a temporary folder whose path holds either, routr refuses cmd: set TEMP elsewhere, or use PowerShell. Its reported usage omits subagent tokens. Whatever `CURSOR_CONFIG_DIR` says, it writes its runtime files (`worker.log`, `worker.sock`) under `~/.cursor/projects/<the working folder>` (measured 2026-09-25); the former screen-based usage reader ran in the system temp folder to reuse one project folder. Subagents: the guide said "Cursor's own models only" until 0.18.2; what its Task tool was seen to take is under "Choosing a subagent's model and effort", and the reason given was a separate usage pool for other vendors' models. Twice (2026-09-26, with a 2.4k-character task): herdr answered the prompt with `agent_prompt_stalled` while the task sat pasted and unsent in the input box (`→ [Pasted text #1 +21 lines]`); Enter sent it. `routr launch` no longer presses keys on what the screen shows (see the rule on prompts below): it reports `needs_input`, and Enter in the pane is the fix. Does not quit on Ctrl+C: close the pane. |
+| Grok Build (`cursor`) | `grok --yolo --trust --model <id>`. List with `grok models`. herdr 0.9.5 started it with kind `grok` and reported it idle and ready (macOS, 2026-12-10) | The account's default model stayed the same after headless and terminal runs with another model (2026-12-09). The pasted-prompt stall and Ctrl+C behavior in the older Cursor CLI record below were not rechecked. |
 | Antigravity (`agy`) | `--dangerously-skip-permissions --add-dir <dir>` (measured: worked in the given directory, no dialog). Model: `--model <id>` ALONE: its model ids already carry the effort (`…-low|-medium|-high`). Adding an `--effort` that disagrees with the id is refused (agy 1.2.11, 2026-09-26: `invalid model selection … conflicts with --effort=high`, exit 1; earlier versions warned and ran the HIGH variant); a family id with `--effort` resolves to that variant (`gemini-3.8-flash --effort low` ran `gemini-3.8-flash-low`), so routr passes the full id and no `--effort`. `--add-dir` takes an absolute path only. List with `agy models` | **Does not see `~/.agents/skills`**: it needs the worker guide's file path in the prompt. It loads skills from `~/.gemini/config/skills` (measured 2026-10-05, agy 1.2.17; not the `~/.gemini/antigravity-cli/skills` its web docs name), and routr links its skills there: see "Where routr's skills go" below. Giving the guide's path in the prompt still works, so keep doing it. herdr can report it `idle` while it is still working: wait for the VERDICT line (the orchestrator guide recorded one such report four seconds into work it was still doing; in the guide since routr 0.1.0, 2026-09-20, with no date of its own). agy 1.3.3 opened a "Terms of Service & Data Use" screen on both launches of 2026-10-11 (its data-sharing box comes ticked), which herdr reads as `idle`, so the task lands on that screen and launch reports `needs_input`. It is the user's to answer, never yours: ask them to run `agy` once in their own terminal, then send the task again with `launch --pane`. Headless runs without `--dangerously-skip-permissions` auto-deny shell commands and still report SUCCESS (routr's headless launch passes it: see "Antigravity headless" below). With no `--add-dir`/`--project` it ignores the current directory. |
 | Kiro (`kiro`) | In a pane, `--v2 chat --trust-tools=*` (`--trust-tools=*` measured, Kiro CLI 2.24.1, 2026-09-28: no confirmation and no folder-trust dialog; `--v2` from Kiro's docs, which say it skips the V3/V2 choice for that launch and saves no default, not yet measured). In a core terminal, `--v3 chat --trust-all-tools`, "In a herdr-core terminal" below. Headless, `acp --trust-tools=*`. Model: `--model <id>`; list with `kiro-cli chat --list-models`. `auto` is Kiro's own router (its docs recommend it; the footer shows `auto`, measured). Effort: `--effort <level>` on the models whose `/effort` panel offers levels (Kiro's docs: the newer Claude and GPT models); `auto` and the other models show "n/a" and ignore the flag silently (measured). `routr launch --effort auto` passes no flag | `--trust-all-tools` **asks "Kiro is running in trust all tools mode" at every start**, with "No, exit" selected, while herdr reports it idle (its rules do not recognise that screen, 2026-09-28). Under V2, `--trust-tools=*` allowed every built-in tool (its `/tools` list: all 14 "allowed") and asked nothing (measured 2026-09-28; MCP tools not measured), so routr passed that. On 3.0 the interactive screen ignores `--trust-tools` (Kiro's docs: only with `--no-interactive`), so in a herdr-core terminal `routr launch` passes `--v3 chat --trust-all-tools`, whose warning the person accepts once ("don't ask again", measured 2026-11-04). A herdr pane stays on `--v2 chat --trust-tools=*`: herdr's rules read V3's questions as idle (measured 2026-11-04). Headless `acp` keeps `--trust-tools=*`. **An unknown `--model` id runs the default silently**: the footer (`kiro_default · <model> · ◔ 5%`) then shows no model (2026-09-26). `routr launch` checks the id against `kiro-cli chat --list-models` before it opens a pane or starts a headless worker. `chat --no-interactive` ignores `--model` altogether ("failed to set model … Method not found"); routr's headless worker runs `kiro-cli acp` instead, which takes it (see "Kiro headless" below). **An explicit `--effort` is remembered as the user's default for that model** in `~/.kiro/settings/cli.json` (Kiro's docs; not measured: no model on the measured account took effort). The confirmation can be turned off only globally, with the setting `chat.disableTrustAllConfirmation` (listed by `kiro-cli settings list --all`; not on Kiro's public settings page); there is no per-launch flag. Reads skills only from `~/.kiro/skills`, not `~/.agents/skills` (routr links its skills there). Quits with `/quit`. |
 
@@ -29,6 +32,14 @@ choosing a model, when a launch does something you did not expect, or when you a
 `routr launch --subscription <name> --model <m> --dry-run` prints the exact flags a pane gets, and costs nothing. Outside herdr a
 dry run still plans the pane launch: the headless command is in that harness's "headless" section below, and a real
 launch shows it in `ran`.
+
+### Launching the older Cursor CLI (historical)
+
+These observations describe the older Cursor CLI. The launch and usage behavior in this row predates Grok Build support.
+
+| Harness (`--subscription`) | Permissive launch | What goes wrong (*measured*) |
+|---|---|---|
+| Cursor (`cursor`) | `--yolo --trust` (measured: no dialog; `--yolo` is `--force`). Model: `--model <id>`; list with `cursor-agent models` | `--model` **persists as the account default**. Measured way around it: launch with `CURSOR_CONFIG_DIR=<a folder holding a copy of ~/.cursor/cli-config.json>` (via `herdr pane run`; herdr still recognises the agent, address it by pane id); the account default stayed unchanged. On Windows herdr does not see an agent a shell started, so `routr launch` sets the variable in the pane's PowerShell (or cmd) and lets `herdr agent start` run Cursor (measured on Windows 11: tracked, prompted, and the private folder removed when the pane closed). cmd expands `%` and `!` even inside quotes, so with a temporary folder whose path holds either, routr refuses cmd: set TEMP elsewhere, or use PowerShell. Its reported usage omits subagent tokens. Whatever `CURSOR_CONFIG_DIR` says, it writes its runtime files (`worker.log`, `worker.sock`) under `~/.cursor/projects/<the working folder>` (measured 2026-09-25); the former screen-based usage reader ran in the system temp folder to reuse one project folder. Subagents: the guide said "Cursor's own models only" until 0.18.2; what its Task tool was seen to take is under "Choosing a subagent's model and effort", and the reason given was a separate usage pool for other vendors' models. Twice (2026-09-26, with a 2.4k-character task): herdr answered the prompt with `agent_prompt_stalled` while the task sat pasted and unsent in the input box (`→ [Pasted text #1 +21 lines]`); Enter sent it. `routr launch` no longer presses keys on what the screen shows (see the rule on prompts below): it reports `needs_input`, and Enter in the pane is the fix. Does not quit on Ctrl+C: close the pane. |
 
 ## Extra accounts: the folder a harness signs in from
 
@@ -40,11 +51,12 @@ check, usage read, worker), and uses no other. A harness with no documented vari
 |---|---|---|---|
 | Claude Code | `CLAUDE_CONFIG_DIR`, `~/.claude` | Its docs: "If you set `CLAUDE_CONFIG_DIR`, every `~/.claude` path on this page lives under that directory instead" (https://code.claude.com/docs/en/claude-directory, read 2026-11-10) | Measured 2026-11-10, Claude Code 2.1.322, macOS: signed in to `~/.claude`, `claude auth status` said `"loggedIn": true` with the variable unset and `"loggedIn": false` with it set to `~/.claude` (with and without a trailing slash). So for that folder routr removes the variable instead of setting it. The same day, version and system, two signed-in folders (`~/.claude` with the variable unset, and a second folder with it set) each gave its own `/usage` reading and its own signed-in worker, headless and in a herdr pane. Set empty instead (2026-11-11, same version and system), `claude auth status` said `"configDirectory": ""` and `"projectsDirectory": "projects"`: Claude Code would keep its files under the working folder, so a pane's shell is typed a line that removes the variable. Linux and Windows were not measured |
 | Codex | `CODEX_HOME`, `~/.codex` | Its docs: "Codex stores its local state under `CODEX_HOME` (defaults to `~/.codex`)", with `auth.json` there or in the OS keyring (https://developers.openai.com/codex/config-advanced, read 2026-11-10) | Measured 2026-11-12, codex-cli 0.167.0, macOS: `codex login` refuses a `CODEX_HOME` that does not exist, so the folder is made first. A second account signed in from `~/.codex-work` read its own usage and ran a worker whose session file was under that folder, none under `~/.codex`; it found routr's skill in the shared `~/.agents/skills`. The session-log fallback reads `<folder>/sessions` |
-| Cursor | none | `CURSOR_CONFIG_DIR` holds `cli-config.json`, not the sign-in: launch runs Cursor on a private one and it stays signed in (measured, above) | One account |
+| Grok Build | no extra-account variable used by routr | `GROK_HOME` names the state directory. The session usage read was checked with it (2.0.9, 2026-12-09). Extra-account sign-in was not tested | One account |
+| Older Cursor CLI (historical) | none | `CURSOR_CONFIG_DIR` holds `cli-config.json`, not the sign-in: launch runs Cursor on a private one and it stays signed in (measured, above) | One account |
 | Antigravity | none | none known; not looked for | One account |
 | Kiro | none | none known; not looked for | One account |
 
-## Is it signed in? (measured 2026-09-26, signed in and signed out)
+## Is it signed in? (measured 2026-09-26 unless dated in the row)
 
 routr asks each harness before anything else, and one that is not signed in gets no work (dispatch, launch) and cannot
 be added or turned on in setup unless one of its extra accounts is signed in; setup lists it with the command to sign in.
@@ -55,11 +67,12 @@ waits for a code, and any Kiro `chat` command opens Kiro's.
 |---|---|---|---|
 | Claude Code | `claude auth status` | `"loggedIn": false`, exit 1 | `claude auth login` |
 | Codex | `codex login status` | `Not logged in` on stderr, exit 1. Signed in with a key (`codex login --with-api-key`) it prints `API key configured - <the key, masked>`, exit 0: signed in, and `metered` (measured 2026-11-29, codex-cli 0.172.0) | `codex login` |
-| Cursor | `cursor-agent status` | `Not logged in`, **exit 0**: read the text | `cursor-agent login` |
+| Grok Build (2.0.9, 2026-12-10) | `grok whoami --format json` | `"isAuthenticated": false`, exit 0 | `grok login` |
+| Older Cursor CLI (2026-09-26, historical) | `cursor-agent status` | `Not logged in`, **exit 0**: read the text | `cursor-agent login` |
 | Antigravity | `agy models` (it has no status command) | `Please sign in to view available models`, exit 1 | run `agy` and sign in |
 | Kiro | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | `kiro-cli login` |
 
-Each takes 0.3 to 3.4 s. The answer is kept in `~/.cache/routr/signed-in.json` (signed in: 6 hours; no answer: 10 minutes;
+The checks from 2026-09-26 took 0.3 to 3.4 s. The answer is kept in `~/.cache/routr/signed-in.json` (signed in: 6 hours; no answer: 10 minutes;
 not signed in: never reused, so a sign-in counts at the next check), so a dispatch rarely pays for it (the exception is the second check below, for Claude Code and Codex); doctor and setup always ask again.
 `routr board` and `top` run no check: they show the last answer, a sign-out included, until the next `routr usage`, dispatch or launch.
 
@@ -120,13 +133,13 @@ harness. A native `.exe` install starts as before.
 
 routr removes the lead session and herdr pane names below by exact, case-insensitive match, not by prefix. This
 covers harness reads and headless turns. Herdr clients keep their environment to find their session. Sign-in, provider and configuration settings stay, including
-`SUDO_ASKPASS`, `CODEX_HOME`, `CURSOR_CONFIG_DIR`, `HERDR_CONFIG_PATH`, `HERDR_LOG` and `HERDR_HOME`.
+`SUDO_ASKPASS`, `CODEX_HOME`, `HERDR_CONFIG_PATH`, `HERDR_LOG` and `HERDR_HOME`.
 
 | Harness | Lead session variables removed | Source and version checked |
 |---|---|---|
 | Claude Code | `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_SSE_PORT` | Measured child session inheritance, 2026-10-21 to 2026-10-22; Claude Code 2.1.306 to 2.1.308 |
 | Codex | `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_TOOL_CALL_ID`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED` | codex-rs source; installed 0.164.0 binary disassembly sets sandbox child environment (`seatbelt`, network-disabled `1`); 2026-10-24 |
-| Cursor | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24 |
+| Older Cursor CLI (historical) | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24 |
 | Antigravity | `ANTIGRAVITY_CONVERSATION_ID` | Installed binary, agy 1.4.7; 2026-10-24 |
 | Kiro | `KIRO_SESSION_ID` | Installed binary, kiro-cli 2.34.0; 2026-10-24 |
 | herdr-core terminals | `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SCOPE`. `HC_SESSION`, which chooses a core, is kept | Seen in a Herdr app terminal, hc 0.1.17; 2026-11-03 |
@@ -155,7 +168,7 @@ Rules 0, 1 and 7 are about panes, in herdr; a headless worker has no pane, scree
    A task that provably never arrived (the input box empty, the agent never started, its session holding no message:
    Claude in a new worktree, 2026-10-11, under load) is sent again with `routr launch --pane`, never a bare prompt.
    `routr launch` waits for two ready readings 1.5 s apart before it sends, and waits through a moment in which herdr
-   sees no agent (`agent_not_running`, seen once with Cursor under load) before it calls a start failed.
+   sees no agent (`agent_not_running`, seen once with the older Cursor CLI under load on 2026-10-11) before it calls a start failed.
 2. Verify outcomes yourself; status fields and exit codes lie (see the table).
 3. Read usage and the models actually used from transcripts or session files, not from the agent's own account.
 4. Before a batch, launch one unit and watch its first minutes. A batch nobody watched once burned its budget on
@@ -176,7 +189,7 @@ Rules 0, 1 and 7 are about panes, in herdr; a headless worker has no pane, scree
 
 routr forwards saved `TRACEPARENT`, `TRACESTATE` and `BAGGAGE`; with export on, sampled launches and headless
 turns supply the context described in [the schema](opentelemetry.md#parentage-and-workers).
-A process gets its cause: launch for the first, resuming turn for a later process, turn for every Cursor process.
+A process gets its cause: launch for the first, resuming turn for a later process, turn for every Grok Build process.
 Without a recorded launch, saved-parent sampling stands; only no valid parent creates a root turn. A process it
 starts gets that turn's context.
 A running process keeps that environment. Protocol fields carry only context generated by routr; export off or an
@@ -188,7 +201,8 @@ installed binary strings [bin]; no session was started. Fixture tests verify rou
 |---|---|---|---|
 | Claude Code | Process environment | `TRACEPARENT` and `TRACESTATE` only with `-p` (and Agent SDK), when its tracing is on: launch for the first process, resuming turn after restart. Interactive ignores them by design | [doc] code.claude.com/docs/en/monitoring-usage; [bin] 2.1.310 |
 | Codex | Environment plus `trace: {traceparent, tracestate}` on every request in a turn | app-server reads the request field first, then environment: nests under each turn. `exec` reads environment; interactive TUI has no reader | [src] codex-rs `otel/src/trace_context.rs`, `app-server/src/app_server_tracing.rs`; [bin] 0.164.0 |
-| Cursor | Environment, current turn for each process | No reader found: its own telemetry is not joined | [bin] cursor-agent 2026.10.22-27dcf5f |
+| Grok Build | Environment, current turn for each process | Whether Grok Build reads it has not been measured | Fixture tests cover what routr passes |
+| Older Cursor CLI (historical) | Environment, current turn for each process | No reader found: its own telemetry is not joined | [bin] cursor-agent 2026.10.22-27dcf5f, 2026-10-24 |
 | Antigravity | Process environment | No reader found: its own telemetry is not joined | [bin] agy 1.4.7 |
 | Kiro | Environment; ACP reserved `_meta.traceparent`, `_meta.tracestate`, `_meta.baggage` on `session/prompt` for the turn, on `session/new`/`session/load` for the process | No reader in environment or ACP found: its own telemetry is not joined. ACP reserves these keys; session/new acceptance is measured below, session/prompt acceptance is unmeasured | [bin] kiro-cli 2.34.0; [doc] kiro.dev/docs/cli/acp; agentclientprotocol.com/protocol/extensibility |
 
@@ -234,7 +248,8 @@ the only guard. routr adds none in the text. The pair of `disable-model-invocati
 |---|---|---|---|
 | Claude Code | `~/.claude/skills` (linked) | `/routr-orchestrate <plan>`, `$ARGUMENTS` filled in | documented field: `disable-model-invocation: true` ("prevent Claude from automatically loading this skill", https://code.claude.com/docs/en/skills) |
 | Codex | `~/.agents/skills` (it reads the shared folder) | `$routr-orchestrate <plan>` | documented field: `agents/openai.yaml`, `policy: allow_implicit_invocation: false` (explicit `$name` still works, https://learn.chatgpt.com/docs/build-skills) |
-| Cursor | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page describes the editor, not `cursor-agent`) |
+| Grok Build | routr installs to `~/.agents/skills` | Skill invocation and visibility have not been rechecked | Unmeasured |
+| Older Cursor CLI (historical) | `~/.agents/skills` (it also reads `~/.cursor/skills`) | `/routr-orchestrate <plan>` | documented field: `disable-model-invocation: true` (https://cursor.com/docs/context/skills; the page describes the editor, not `cursor-agent`) |
 | Kiro | `~/.kiro/skills` (linked; it reads no other, measured) | `/routr-orchestrate <plan>`; `$ARGUMENTS` "currently CLI-only" (https://kiro.dev/docs/skills/) | description only: its docs name no field that keeps the model from choosing a skill |
 | Antigravity | `~/.gemini/config/skills` (linked when `~/.gemini/config` exists). Measured, see below | `/routr-orchestrate` (its docs: a skill becomes a slash command in the TUI) | its docs list only `name` and `description` (https://antigravity.google/docs/skills), but measured: agy 1.2.17 left `routr-orchestrate` out of its model's skill list (undocumented, so it may change) |
 
@@ -245,7 +260,7 @@ workspace's `.agents/skills`). The customizations guide bundled with agy and its
 `~/.gemini/config/skills`. routr links its skills there.
 
 Model visibility, measured the same day by asking each harness (print mode, no tools) to list the skills available to
-it, with both skills installed: `routr-orchestrate` was absent from Claude Code's, Codex's and Cursor's (`cursor-agent`)
+it, with both skills installed: `routr-orchestrate` was absent from Claude Code's, Codex's and the older Cursor CLI's (`cursor-agent`)
 lists and present in Kiro's, as the guards above say; Antigravity (once linked into `~/.gemini/config/skills`) listed
 `routr` and not `routr-orchestrate`, so it honours `disable-model-invocation` without documenting it. `routr` was present
 in every list. Matt Pocock's user-only
@@ -268,7 +283,7 @@ routr classes each pool from the shape of what the harness reports, never from a
 | Claude Code on an API key (measured 2026-10-07) | `/usage`: a session cost summary, no windows; `claude auth status`: `"authMethod": "api_key"` | `metered`, from the auth status (above) |
 | Claude Code on usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `/usage`: no windows, only usage credits spent; `claude auth status`: `"subscriptionType": "enterprise"` | `metered`, from the auth status beside a `/usage` that answered with no windows (above). An Enterprise seat that shows windows is ranked on them |
 | Claude Code behind a Claude apps gateway with spend limits (claimed: docs) | `rate_limits.spend_limit`, `used_percentage` may pass 100 | `metered` |
-| Cursor signed in through cursor.com (2026-12-09, 2.0.9) | `status: "ok"`, `period: "weekly"`, a numeric `usedPercent`, and an ISO reset time | `included` |
+| Grok Build signed in through cursor.com (2026-12-09, 2.0.9) | `status: "ok"`, `period: "weekly"`, a numeric `usedPercent`, and an ISO reset time | `included` |
 | Kiro on a Free plan (measured 2026-09-26, Kiro CLI 2.24.1) | `/usage`: "Estimated Usage \| resets on 2026-10-01 \| KIRO FREE", "Credits (0.00 of 50 covered in plan), 0.0%": one monthly pool that every model draws on at its own rate. Takes ~10 s and 0 credits, and leaves an empty saved session. The figure is an estimate that lagged a 0.10-credit turn | `included` |
 | Kiro on a paid plan with overage on (not observed) | unknown: any line beyond the credits line is counted in the reading's note ("N additional lines not read"), never copied or parsed | `included` until measured |
 
@@ -298,10 +313,10 @@ Plugin skills and other harnesses' `/usage` are not measured.
 - **Antigravity:** `agy -p /usage --output-format json`, answered without an agent turn (0 tokens, about 2 s), in
   each call. About one call in six hung (measured), so routr waits 4 s, then 5 s once more, and reports two hangs as
   a failure. It reports two pools; only the one named for Gemini, the subscription's own, counts.
-- **Cursor:** `cursor-agent usage --json`, once in each call, cut at 15 s. routr takes the `usedPercent` of an
+- **Grok Build:** `grok usage --json`, once in each call, cut at 15 s. routr takes the `usedPercent` of an
   answer whose `status` is `ok` and whose `partialFailure` is null (over 100 is 100), and `resetsAt` when it is a
   time after the reading. A `weekly` period is a window of 10080 minutes; any other is `unknown` with no length.
-  `payAsYouGo` is not read: what Cursor does past 100% with it on was not measured. Nothing older stands in when the
+  `payAsYouGo` is not read: what Grok Build does past 100% with it on was not measured. Nothing older stands in when the
   read fails.
 - **Kiro:** `kiro-cli chat --output-format stream-json /usage` in the system temp folder (0 credits, about 10 s),
   then Kiro's own `--delete-session` removes the empty session it leaves (about 8 s; it prints "Deleted" and exits 0
@@ -310,7 +325,7 @@ Plugin skills and other harnesses' `/usage` are not measured.
 Kiro's reading is kept in `~/.cache/routr`. It is refreshed in the background after four hours or at once
 after an upgrade if an older routr tried and got no reading. The command carries on while the refresh runs.
 
-### Cursor plan usage (2026-12-09, macOS, routr-lab p74)
+### Grok Build plan usage (2026-12-09, macOS, routr-lab p74)
 
 The unified agent host reported `grok 2.0.9 (…) [unified]` from `cursor-agent --version`. With one account signed
 in through cursor.com, `cursor-agent usage --json` exited 0 and wrote only this JSON to stdout. The plan name
@@ -334,7 +349,7 @@ the command exited 1 with empty stdout and stderr beginning `Error: Not signed i
 Each of 2 runs, checked against a marker file made just before it, changed these files under `~/.grok` and none
 under `~/.cursor`: `logs/unified.jsonl`, a lock and a host file under `runtime/`, and under
 `agent-host/` a `daemon-<pid>.sock.lock`, a daemon log and `statsig-bootstrap.json`, and
-`managed-skills/.sync-manifest.json`. So the command writes in the person's real home folder, and the daemon lock and log suggest it starts Cursor's
+`managed-skills/.sync-manifest.json`. So the command writes in the person's real home folder, and the daemon lock and log suggest it starts Grok Build's
 background service to answer (no such process was looked for while it ran; none was left after); the screen reader it replaces ran on a private copy of `~/.cursor/cli-config.json`, which this
 command did not touch.
 
@@ -418,7 +433,7 @@ harness: these were measured with the same flags from a stand-in program.
 |---|---|---|---|
 | Claude Code | as in a pane | as its last argument | working, done, turn 1 |
 | Codex | `--no-daemon` first, or its commands run outside hc (core's manual) | as its last argument | working, done, turn 1 |
-| Cursor | as in a pane | as its last argument | none, turn 0 throughout |
+| Older Cursor CLI (historical) | as in a pane | as its last argument | none, turn 0 throughout |
 | Antigravity | as in a pane | after `-i` | working, done, turn 1; `blocked` at its folder trust question |
 | Kiro 3.0 | `--v3 chat --trust-all-tools --trust-workspace` | as its last argument | working, done, turn 1; none at folder trust (without `--trust-workspace`), `blocked` at its trust-all-tools warning |
 
@@ -431,7 +446,7 @@ harness: these were measured with the same flags from a stand-in program.
   has run 20 s with nothing reported returns `needs_input` then, as most likely at a question it reports nothing for,
   instead of waiting out `--timeout`.
 - `hc wait <t>` right after a start returns at once with idle, turn 0. `turn` goes up each time status leaves working.
-- Cursor, told in its prompt to run `hc send <lead> "<report>"`, did so 3 times of 3 within 12 to 14 s. The text typed
+- The older Cursor CLI, told in its prompt to run `hc send <lead> "<report>"`, did so 3 times of 3 within 12 to 14 s. The text typed
   into the lead's terminal was the message. How reliably it does on real work is not measured.
 - Kiro 3.0: `kiro-cli chat` alone stops at a choice between V3 and V2 on a machine with saved V2 sessions, which `--v3`
   skips, saving no default. `--list-models --format json` answers the same with or without `--v3`.
@@ -549,9 +564,9 @@ effort flag passed); an explicit model id and `--effort` on `acp` are not measur
   `_kiro.dev/session/update`, `_kiro.dev/subagent/list_update`);
   routr ignores them. No request reached the client with `--trust-tools=*`.
 
-## Cursor headless, outside herdr (measured 2026-10-22, cursor-agent 2026.10.22-27dcf5f)
+## Older Cursor CLI headless, outside herdr (measured 2026-10-22, cursor-agent 2026.10.22-27dcf5f)
 
-What `routr launch --subscription cursor` outside herdr relies on: `cursor-agent -p --output-format stream-json` with the pane's
+This is the older Cursor CLI, which routr no longer supports. What `routr launch --subscription cursor` outside herdr relied on: `cursor-agent -p --output-format stream-json` with the pane's
 `--yolo`, `--trust` and `--model <id>`, on a private copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`), as a
 pane gets.
 
@@ -587,7 +602,7 @@ account.
 |---|---|---|---|---|
 | Claude Code 2.1.316 | Agent tool `model: haiku`, `effort: low` ran Haiku at low under a Sonnet medium parent | `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_EFFORT` (added in 2.1.316 according to Anthropic's changelog; earlier versions not tested) reached a plain spawn and `/code-review`, whose subagent names no model. An explicit `model: haiku`, `effort: low` beat Sonnet/high variables under a Haiku low parent (one further run, 2026-11-02). `CLAUDE_CODE_EFFORT_LEVEL` winning over spawn effort is vendor documentation only, not measured | The parent's model | Subagent transcript: `message.model`, `perTurnEffort` |
 | Codex 0.166.0 | `spawn_agent` `model`, `reasoning_effort` ran them | `-c 'agents.default_subagent_model="…"'`, `-c 'agents.default_subagent_reasoning_effort="…"'` (TOML strings) applied when the spawn named neither. Explicit `model: gpt-6-luna`, `reasoning_effort: low` beat `gpt-6.1-sol`/high fallbacks under a `gpt-6-luna` low parent (one further run, 2026-11-02) | The parent's model and effort | The child rollout's `turn_context`. A spawn with no `fork_turns` forks: its rollout starts with the parent's turns |
-| Cursor 2026.10.22-27dcf5f | Task `model: composer-2.5-fast` ran it. The list is short and the id carries the effort: `composer-2.5`, which `cursor-agent models` lists, is not on it, and `composer-2.5[fast=false]` was refused. An agent file's `model: composer-2.5` ran `composer-2.5-fast` | Agent file (per agent) | The parent's id | The subagent's `store.db` |
+| Older Cursor CLI 2026.10.22-27dcf5f | Task `model: composer-2.5-fast` ran it. The list is short and the id carries the effort: `composer-2.5`, which `cursor-agent models` lists, is not on it, and `composer-2.5[fast=false]` was refused. An agent file's `model: composer-2.5` ran `composer-2.5-fast` | Agent file (per agent) | The parent's id | The subagent's `store.db` |
 | Antigravity 1.4.12 | `invoke_subagent` `Model` (`inherit`, `flash_lite`, `flash`, `pro`, with a required `TypeName`): `flash` ran `gemini-3.8-flash-tiered` under `gemini-4-argon-low`, only with no `model` line in that agent's file. With `model: inherit` there it ran the parent's. Only `flash` was run. No effort setting in the tool or its docs | Agent file `model: flash` (per agent), in `.agents/agents/` | The parent's model | Strings in the subagent's conversation database (private format) |
 | Kiro 2.36.0 | `subagent` stage `model` is accepted, and the child's record changed (no `modelId` where an unset run says `auto`), but nothing names the model it ran. Credits could not tell them apart. No effort setting in the tool or its docs | Not found: a markdown agent in `.kiro/agents/` was not listed by `kiro-cli agent list` nor offered as a role | `auto` | Session files; not conclusive |
 
@@ -635,13 +650,13 @@ Measured 2026-10-25 against each harness's own record (Stage 2 probes):
 |---|---|---|
 | Claude Code | `CLAUDE_CODE_SESSION_ID` | UUIDv4 from Claude Code's own session record |
 | Codex 0.164.0 | `CODEX_THREAD_ID` | UUIDv7, equal to `session_meta.payload.id` in its rollout file: Codex's session id |
-| Cursor 2026.10.22 | `CURSOR_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
+| Older Cursor CLI 2026.10.22 | `CURSOR_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
 | Antigravity 1.4.7 | `ANTIGRAVITY_CONVERSATION_ID` | UUIDv4, equal to its conversation id |
 | Kiro | none measured | Known explicit `--lead-session` only; ambient `KIRO_SESSION_ID` is not an admitted source |
 
 Each environment source is checked against its harness's format. When none matches, `--lead-session` can supply a
 known UUIDv4/UUIDv7 or a strict 16–64 character lowercase hex id; routr never invents one. Herdr's `agent_session`
-comes from harness hooks: Claude, Codex and Cursor at session start, Antigravity at first invocation, Kiro never.
+comes from harness hooks: Claude, Codex and the older Cursor CLI at session start, Antigravity at first invocation, Kiro never.
 The value can lag or be null (Codex was null in the probe). A traced pane launch of a worker whose id routr did not
 give (Codex, Antigravity, an agent already running that it adopts) waits up to 20 seconds for a
 format-checked non-null value of kind `id`, for the `invoke_agent` span of the task the worker took; cleanup reads
@@ -653,13 +668,12 @@ continuity.
 
 What routr names as a pane or terminal worker's session, only ever an id it can prove is that worker's. Measured
 2026-11-20 on macOS with one terminal worker each (Claude Code 2.1.329, codex-cli 0.169.0, agy 1.5.13), each id
-checked against the harness's own files; Cursor's row is from 2026-12-09 (agent host 2.0.9), its runs under "Cursor
-as Grok Build's agent host", below:
+checked against the harness's own files; the Grok Build row is from 2026-12-09 (agent host 2.0.9). See the [Grok Build record](#grok-build-sessions-models-and-usage-2026-12-09-macos).
 
 | Harness | How routr knows it | Checked against |
 |---|---|---|
 | Claude Code | routr gives it a new UUIDv4 with `--session-id` (pane and terminal) | its transcript `~/.claude/projects/<folder>/<id>.jsonl`, every line's `sessionId` |
-| Cursor | routr gives it a new UUIDv4 with `-s` (pane and terminal). Until 2026-12-09 the runner asked `cursor-agent create-chat`, which the CLI no longer has: "Cursor as Grok Build's agent host", below | the session folder of that name under `~/.grok/agent-host/sessions` (2026-12-09) |
+| Grok Build | routr gives it a new UUIDv4 with `-s` (pane and terminal). Until 2026-12-09 the runner asked `cursor-agent create-chat`, which the CLI no longer has | the session folder of that name under `~/.grok/agent-host/sessions` (2026-12-09) |
 | Codex | the rollout under `<CODEX_HOME>/sessions/YYYY/MM/DD/` whose user message is exactly the worker's first message, started after its runner: `session_meta.payload.id` | the rollout's file name and `session_meta` id |
 | Antigravity | the transcript `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` whose first line, the person's own input, is exactly the worker's first message | the folder name, also the name of its conversation database |
 | Kiro | none: its V3 sessions are `sess_<uuid>` in `--list-sessions`, which keeps no first message to match | |
@@ -778,7 +792,7 @@ What the vendors document (read 2026-12-04):
   is also described. That a resume sends the last count again is observed, not documented.
 
 Not measured: Linux, Windows, an extra account's folder, a harness ended by SIGKILL, and Antigravity and Kiro.
-Cursor's read is under "Cursor as Grok Build's agent host", below. Codex's `inputTokens` was never below `cachedInputTokens`, and input plus output was always the total, in the
+Grok Build's read is in the [Grok Build record](#grok-build-sessions-models-and-usage-2026-12-09-macos). Codex's `inputTokens` was never below `cachedInputTokens`, and input plus output was always the total, in the
 295 rollouts on that machine.
 
 ## Codex subagent threads, and what a resume writes (2026-12-09, macOS)
@@ -817,24 +831,24 @@ subagent's got the line (15 files). Which of the two resumes wrote a fork's line
 Not measured: Linux, Windows, a thread whose permissions were changed in its terminal after it started, why a
 full-access thread is left alone under a stricter config, and which subagent threads a parent's resume loads.
 
-## Cursor as Grok Build's agent host: its session id, model list and what a session used (2026-12-09, macOS)
+## Grok Build sessions, models and usage (2026-12-09, macOS)
 
 Cursor's CLI was renamed Grok Build. On the machine measured, `cursor-agent` had linked since 2026-12-04 to Grok
 Build's agent host (`cursor-agent --version`: `grok 2.0.9 (...) [unified]`), with `agent` and `grok` linking to the
 same file; one account, signed in through cursor.com. The vendor's guide is installed with the CLI
 (`~/.grok/docs/user-guide`, read 2026-12-09). Method and numbers are routr-lab's p74. The sections above dated
-before this describe the older CLI where they name Cursor; what was measured again is here.
+before the switch describe the older Cursor CLI. The December records name the command that was used for each measurement.
 
 | | Agent host 2.0.9 |
 |---|---|
 | `cursor-agent create-chat` | gone: not a subcommand. A terminal worker started by routr v0.20.0 ran its task with no session id (`not_assigned`) |
 | `-s <uuid>` | starts a new conversation under that id, with a screen (1 run in a tab, 1 routr terminal worker, 1 routr pane worker) and headless (3 runs): the session's folder had that name. Its guide: "Create a **new** session with this **UUID** (errors if invalid UUID or already in use ...)" |
 | `cursor-agent models` | `  - <id>` a line, the default as `  * <id> (default)`; 57 ids, model families. `--model <family>-high` was taken (1 run), and an id it does not know was refused by name, with the ids it takes, effort endings included, in the refusal |
-| `cursor-agent status` | still answers, as another name for `whoami` (its `--help` lists only `whoami`): `Logged in as` when signed in; in a home folder with no sign-in, `Not logged in`, exit 0. routr's sign-in check reads those words |
+| `cursor-agent status` | still answers, as another name for `whoami` (its `--help` lists only `whoami`): `Logged in as` when signed in; in a home folder with no sign-in, `Not logged in`, exit 0. The routr sign-in check at the time read those words |
 | `--yolo`, `--trust`, `--model`, `--resume`, `-p --output-format stream-json`, the prompt on stdin | as before. The stream's `result` now has the turn's `usage` (`inputTokens` not from a cache, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` when above 0) |
 | `--model` and the account's default model | unchanged after `--model <another id>` headless and in a tab (1 run each): `models` named the same default and no config file was written |
 | A headless turn's processes | a daemon (a `/bin/sh` wrapper and `node`) in a process group of its own, the person's MCP servers under it, each shell command in another group. All gone within 2 s of SIGTERM to the harness's group (1 run) and of SIGKILL (1 run), and at a normal exit. The process ended 0.45 to 0.75 s after its `result` line (3 runs) |
-| A routr pane worker (herdr 0.9.5, a private herdr session, `routr launch --subscription cursor` from a pane of it, 1 run) | the UUID in the command `launch` showed (`start.argv`, after `-s`) was the name of a session folder Cursor made, and `cursor-agent usage` answered for that id; herdr named the agent `cursor` and its state `idle`, `routr wait` saw its turn end, and `cleanup --worker` closed the pane. herdr's `agent_session` for it was empty. OpenTelemetry export was off, so no span's id was compared |
+| A routr pane worker (herdr 0.9.5, a private herdr session, `routr launch --subscription cursor` from a pane of it, 1 run) | the UUID in the command `launch` showed (`start.argv`, after `-s`) was the name of a session folder Grok Build made, and `cursor-agent usage` answered for that id; herdr named the agent `cursor` and its state `idle`, `routr wait` saw its turn end, and `cleanup --worker` closed the pane. herdr's `agent_session` for it was empty. OpenTelemetry export was off, so no span's id was compared |
 | Status to herdr-core | reported: `hc get` had `reported: true` and `status` `{ app: "grok", state: "done" }` (1 routr terminal worker, 1 plain `hc run`) |
 
 What a session used, asked of `cursor-agent usage <session id>` (its guide: "Print ... persisted token and cost
@@ -854,8 +868,27 @@ usage for a session. Use this instead of reading session files"):
 | In a home folder of its own (`GROK_HOME`) with no sign-in | answered the same, and wrote its log file and guide there. A session is known only in the home folder it was kept in, and routr asks in cleanup's own environment |
 | A session it does not know | `Error: Session '<id>' not found.` on its error output, exit 1 |
 
-Not measured: Linux and Windows; the older Cursor CLI; a machine where the CLI is only `grok`; a turn
+Not measured on 2026-12-09: Linux and Windows; the older Cursor CLI; a machine where the CLI is only `grok`; a turn
 stopped after an earlier one finished; several subagents, or one on another model; `--effort`; a session moved with `/new`; an API-key sign-in;
 whether `--trust` is still needed headless; `CURSOR_CONVERSATION_ID` in a lead's environment; what routr's private
 copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`) still does. Its usage screen read by routr failed
 (`read_failed`) and is not part of this record.
+
+### Grok Build installation, pane launch and sign-in (2026-12-10, macOS)
+
+- The vendor's installer for a fresh install links `grok` and `agent`, and some builds also link `gork`. It
+  does not create the `cursor-agent` link found on the Mac that upgraded from Cursor on 2026-12-04.
+  The vendor's bundled guide uses `grok` throughout.
+- herdr 0.9.5 lists both `grok` and `cursor` as agent kinds. A pane started with the Grok Build command reported
+  `agent: "grok"`. The upgraded Cursor alias reported `agent: "cursor"`. With agent host 2.0.9, running
+  `herdr agent start <name> --kind grok --pane <pane> --timeout 30000 -- --yolo --trust --model <id> -s <uuid>`
+  returned `agent_started` in 3.8 s, with `agent_status: "idle"` and `interactive_ready: true`. The returned argv
+  began with `grok` and included the flags passed to herdr.
+- `grok whoami --format json` returned one JSON object and exited 0 on a signed-in home and an empty home. The
+  signed-in object held `status`, `isAuthenticated: true`, `hasAccessToken`, `hasRefreshToken` and `userInfo`.
+  In the empty home it held `status: "unauthenticated"`, `isAuthenticated: false` and `message: "Not logged in"`.
+  API-key sign-in was not measured. The status alias still worked and was omitted from help.
+- A new install has no `~/.cursor` folder. The two runs with a different `--model` in the December 9 record
+  left `~/.cursor/cli-config.json` unchanged on the upgraded Mac. Grok Build kept its files under `~/.grok`.
+- The older CLI’s long-lived worker-server was absent. The December 9 record describes the daemon Grok Build started
+  and what happened when the harness exited.

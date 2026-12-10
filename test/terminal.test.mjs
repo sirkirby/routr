@@ -11,7 +11,7 @@ import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/li
 import { watchCommand } from "../src/lib/watch.mjs";
 import { hold } from "../src/lib/headless.mjs";
 import { workers as workerSet } from "../src/lib/worker.mjs";
-import { firstMessage, promptFile, reportToLead, runRecord, runWorker as runner } from "../src/lib/backend-terminal.mjs";
+import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/lib/backend-terminal.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
 import { HARNESSES, KINDS, plan, terminalPlan } from "../src/lib/harnesses.mjs";
 import { briefSha, read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
@@ -26,7 +26,7 @@ import { CLOSING } from "../src/lib/wording.mjs";
 import { cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 
 // bun test runs every file in one process, in an order that differs by platform, so a test here has a home of its own:
-// what it writes (a run folder, Cursor's config) reaches no other file, and what another left does not reach it.
+// what it writes (a run folder) reaches no other file, and what another left does not reach it.
 const HOME_BEFORE = process.env.HOME;
 beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("terminal-home"); });
 afterAll(() => { process.env.HOME = process.env.USERPROFILE = HOME_BEFORE; });
@@ -62,8 +62,6 @@ const fixture = (kind = "claude", { task = SECRET, extra = [], name = "w1", env 
   const args = ["--subscription", kind, "--name", name, "--model", "m", "--cwd", dir, "--task-file", file, "--advice", advice, ...(timeout ? ["--timeout", `${timeout}ms`] : []), ...extra];
   return { dir, hc, args, go: () => launch(args, { env: { ...LEAD_ENV, ...env }, hc: hc.run, self: SELF, ready: async () => null, settings: () => cfg(), models: async () => ["m"], sleep: async () => {}, now: () => (clock += 100), ...deps }) };
 };
-// A Cursor private copy needs ~/.cursor/cli-config.json, under this run's scratch home.
-const cursorHome = () => { const d = join(process.env.HOME, ".cursor"); mkdirSync(d, { recursive: true }); writeFileSync(join(d, "cli-config.json"), "{}"); };
 const noted = (r) => r.next.map((n) => `${n.why} ${n.template ?? (n.argv ?? []).join(" ")}`).join("\n");
 
 test("each harness's differences in a core terminal are data: its flags, and how it takes a first message", () => {
@@ -73,7 +71,6 @@ test("each harness's differences in a core terminal are data: its flags, and how
   expect(argv("cursor")).toEqual(["--yolo", "--trust", "--model", "m", "the pointer"]);
   expect(argv("agy")).toEqual(["--dangerously-skip-permissions", "--add-dir", "/w", "--model", "m", "-i", "the pointer"]);
   expect(argv("kiro")).toEqual(["--v3", "chat", "--trust-all-tools", "--trust-workspace", "--model", "m", "the pointer"]);
-  expect(KINDS.filter((k) => HARNESSES[k].noStatus)).toEqual(["cursor"]);
   // What differs in a core terminal is data: a pane starts Codex without its flag, and Kiro on V2, and only Kiro's headless
   // start is neither (below). Every other harness starts the same in both.
   expect(plan({ kind: "codex", model: "m" }).argv).not.toContain("--no-daemon");
@@ -196,29 +193,6 @@ test("started means status working, or a turn already gone by; idle at turn 0 is
     expect(f.hc.words().filter((w) => w === "get").length).toBe(sees.length + 1);
     rmSync(runDir("w1"), { recursive: true, force: true });
   }
-});
-
-test("a harness that reports no status counts once its process runs, and is told how to report; those that report are told nothing", async () => {
-  cursorHome();
-  // The runner's own record is what says its process runs: written here as it writes it.
-  const seen = fakeHc({ sees: [{ status: null, turn: 0 }] }), real = seen.run;
-  let gets = 0;
-  const hc = { ...seen, run: async (cmd, args, ms) => { if (args[0] === "get" && args[1] === "t9" && ++gets === 2) writeFileSync(join(runDir("w1"), "run.json"), JSON.stringify({ pid: 1, harness_pid: 2 })); return real(cmd, args, ms); } };
-  const c = fixture("cursor", { hc });
-  const r = await c.go();
-  expect(r.state).toBe("prompted");
-  expect(gets).toBe(2);
-  const prompt = readFileSync(promptFile(runDir("w1"), recordOf().id), "utf8");
-  expect(prompt.endsWith(reportToLead("t3"))).toBe(true);
-  expect(prompt).toContain("hc send t3");
-  expect(noted(r)).toContain("reports no status");
-  expect(r.next.filter((n) => n.argv?.[1] === "wait")).toEqual([]);
-  expect(noted(r)).toContain("routr send --name w1 --task-file <file>");
-  // Its private config is the run folder's.
-  expect(existsSync(join(runDir("w1"), "cursor-config", "cli-config.json"))).toBe(true);
-  rmSync(runDir("w1"), { recursive: true, force: true });
-  await fixture("claude").go();
-  expect(readFileSync(promptFile(runDir("w1"), recordOf().id), "utf8")).not.toContain("hc send");
 });
 
 test("a blocked start comes back as needs_input, with the screen withheld as the worker has its task, and routr answers nothing", async () => {
@@ -357,18 +331,17 @@ test("a Kiro id its own list does not have is refused before hc is asked", async
 // ---- the environment ---------------------------------------------------------------------------------------------------
 const CORE = { PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "core-lead", TRACEPARENT: "00-core", HERDR_ENV: "1", OPENAI_API_KEY: "core-key",
   HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope", CODEX_HOME: "/core/codex" };
-const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", CURSOR_CONFIG_DIR: "/lead/cursor", XDG_CONFIG_HOME: "/lead/xdg", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
+const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
   TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
 
 test("a harness starts where the terminal is, on its stdio, with a caller and a core whose environments differ; what launch saved holds no key", async () => {
-  cursorHome();
-  const f = fixture("cursor", { env: CALLER, hc: fakeHc({ sees: [{ status: null, turn: 1 }] }) }), r = await f.go();
+  const f = fixture("cursor", { env: CALLER, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
   expect(r.state).toBe("prompted");
   const record = readFileSync(join(runDir("w1"), "worker.json"), "utf8");
   for (const leak of ["lead-key", "lead-token", "SOME_LEAD_SETTING", "/lead/bin", "lead.sock", "lead-scope"]) expect(record).not.toContain(leak);
-  expect(JSON.parse(record).config.CURSOR_CONFIG_DIR).toBe("/lead/cursor");
+  expect(JSON.parse(record).config.CODEX_HOME).toBe("/lead/codex");
   // Output says which, never where.
-  expect(r.start.env).toMatchObject({ TRACEPARENT: "<forwarded>", CODEX_HOME: "<forwarded>", CURSOR_CONFIG_DIR: "<forwarded>" });
+  expect(r.start.env).toMatchObject({ TRACEPARENT: "<forwarded>", CODEX_HOME: "<forwarded>" });
   expect(JSON.stringify(r)).not.toContain("/lead/codex");
   const started = [], child = new EventEmitter(); child.pid = 77;
   const running = runWorker("w1", { env: CORE, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
@@ -377,11 +350,10 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   const given = runRecord("w1").value.session;
   expect(given).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   const [exe, argv, opts] = started[0];
-  expect(exe).toBe("cursor-agent");
+  expect(exe).toBe("grok");
   expect(argv).toEqual(["--yolo", "--trust", "--model", "m", "-s", given, firstMessage(promptFile(runDir("w1"), recordOf().id))]);
   expect(JSON.stringify(argv)).not.toContain("only the worker");
   expect([opts.stdio, opts.cwd, opts.visible]).toEqual(["inherit", r.cwd, true]);
-  expect(opts.env.CURSOR_CONFIG_DIR).toBe(join(runDir("w1"), "cursor-config"));
   expect(opts.env.CODEX_HOME).toBe("/lead/codex");
   expect([opts.env.HC_TERMINAL_ID, opts.env.HC_TERMINAL_SOCKET, opts.env.HC_SCOPE]).toEqual(["t9", "/core/t9.sock", "worker-scope"]);
   expect(opts.env).not.toHaveProperty("ANTHROPIC_API_KEY");
@@ -586,7 +558,7 @@ test("hc not finding it while its runner is alive may be another core, so nothin
   expect((await cleanup(["--worker", "w1"], { hc: missing(), settings: () => cfg() })).state).toBe("removed");
 });
 
-test("a dry run looks and ends nothing; a finished terminal is only removed; a harness with no status is ended, and said", async () => {
+test("a dry run looks and ends nothing, and a finished terminal is only removed", async () => {
   await launched();
   const dry = atRest(), d = await cleanup(["--worker", "w1", "--dry-run"], { hc: dry.run, settings: () => cfg() });
   expect(d.state).toBe("planned");
@@ -595,12 +567,7 @@ test("a dry run looks and ends nothing; a finished terminal is only removed; a h
   const done = fakeHc({ sees: [{ state: "finished", status: null, exit_code: 0 }] }), r = await cleanup(["--worker", "w1"], { hc: done.run, settings: () => cfg() });
   expect(r.state).toBe("removed");
   expect(done.words()).toEqual(["get", "rm"]);
-  cursorHome();
-  await fixture("cursor", { hc: fakeHc({ sees: [{ status: null, turn: 1 }] }) }).go();
-  const quiet = fakeHc({ sees: [{ status: null, turn: 0 }] }), c = await cleanup(["--worker", "w1"], { hc: quiet.run, settings: () => cfg() });
-  expect(c.state).toBe("removed");
-  expect(quiet.words()).toEqual(["get", "kill", "rm"]);
-  expect(c.warnings.join(" ")).toContain("Cursor reports no status, so routr cannot see whether it is still working in t9");
+
 });
 
 test("rm is tried again while the terminal finishes; one that stays costs a warning, not the cleanup", async () => {
@@ -939,18 +906,16 @@ test("a terminal worker that has reported no status for 20 seconds since its run
   }
 });
 
-test("Cursor keeps wait's status refusal, while terminal send and stop still act by id", async () => {
-  cursorHome();
-  await fixture("cursor", { hc: fakeHc({ sees: [{ status: null, turn: 1 }] }) }).go();
-  const waited = await waitCommand(["--name", "w1", "--timeout", "0"], { settings: () => cfg(), env: {} });
-  expect([waited.ok, waited.state, waited.workers]).toEqual([true, "none", []]);
-  expect(waited.headline).toBe("routr: w1 runs in terminal t9: follow it with hc");
-  const sentHc = fakeHc({ sees: [{ status: null, turn: 1 }], over: { send: { code: 0, out: JSON.stringify({ turn: 1 }) } } });
-  const sent = await sendCommand(["--name", "w1", "--task", "more"], { settings: () => cfg(), env: {}, hc: sentHc.run });
-  expect([sent.ok, sent.state, sentHc.words()]).toEqual([true, "delivered", ["get", "send"]]);
-  const stopHc = fakeHc({ sees: [{ status: null, turn: 1 }] });
-  const stopped = await stopCommand(["--name", "w1"], { settings: () => cfg(), env: {}, hc: stopHc.run });
-  expect([stopped.ok, stopped.state, stopHc.words()]).toEqual([true, "stopped", ["get", "kill"]]);
+test("Grok Build terminal workers use the usual prompt and wait follows their status", async () => {
+  const reading = { status: { app: "grok", state: "done" }, turn: 1, reported: true };
+  const f = fixture("cursor", { hc: fakeHc({ sees: [reading] }) });
+  const r = await f.go();
+  expect(r).toMatchObject({ ok: true, state: "prompted", start: { executable: "grok" } });
+  expect(r.next).toContainEqual(expect.objectContaining({ argv: ["routr", "wait", "--name", "w1"] }));
+  const prompt = readFileSync(promptFile(runDir("w1"), recordOf().id), "utf8");
+  expect(prompt).not.toContain("hc send");
+  const waited = await waitCommand(["--timeout", "1ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [reading] }).run });
+  expect(waited.workers).toMatchObject([{ name: "w1", kind: "cursor", state: "idle", turn: 1 }]);
 });
 
 // The CLI opens its command's trace before launch() runs (routr.mjs), with no id of launch's: launch takes that trace's

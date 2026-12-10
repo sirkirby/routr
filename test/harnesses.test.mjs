@@ -2,10 +2,7 @@
 // from it, so a new harness that misses one fails here, not on a user's machine.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { HARNESSES, KINDS, privateConfigCopy, SOURCES, modelsInCursorList } from "../src/lib/harnesses.mjs";
+import { HARNESSES, KINDS, SOURCES, modelsInCursorList } from "../src/lib/harnesses.mjs";
 import { claudeSnapshot, codexSnapshot, readAgy, readCursor } from "../src/lib/usage.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
@@ -42,12 +39,9 @@ const FIELDS = {
   skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
   noEffort: [false, plain(str)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
-  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], noStatus: [false, plain(bool)],
+  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrKind: [false, plain(str)],
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
   core: [false, strict({ interactive: plain(strs), permissions: plain(strs), trust: plain(fn), startup: plain(str) })],
-  helper: [false, strict({ command: plain(fn), children: plain((v) => Array.isArray(v) && v.every((x) => x instanceof RegExp)), left: plain(fn) }, ["command", "children", "left"])],
-  // A plain name: it is typed into a pane's shell (herdr.mjs's SHELLS) without quoting.
-  privateConfig: [false, strict({ file: plain(str), variable: plain((v) => typeof v === "string" && /^[A-Z_][A-Z0-9_]*$/.test(v)) }, ["file", "variable"])],
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
   // How routr knows a pane or terminal worker's own session (worker-session.mjs): given it at start, by the harness's flag, or found.
   // `used`: the read that asks it what a finished session used (used.mjs).
@@ -79,6 +73,12 @@ test("every harness declares every field routr reads from it, in the shape routr
   for (const kind of KINDS) expect([kind, problems(HARNESSES[kind])]).toEqual([kind, []]);
 });
 
+test("the cursor subscription names Grok Build and keeps its provider id", () => {
+  expect(HARNESSES.cursor).toMatchObject({ label: "Grok Build", shortLabel: "Grok Build", installAs: "Grok Build (grok)",
+    executable: "grok", app: "grok", herdrKind: "grok", otelProvider: "cursor", list: "grok models",
+    auth: { check: ["whoami", "--format", "json"], signIn: "run `grok login`" }, usage: { source: "grok usage" } });
+});
+
 test("an entry missing a field routr reads only in some cases, or with a nested field of the wrong shape, is caught", () => {
   const kiro = HARNESSES.kiro, cursor = HARNESSES.cursor;
   const without = (o, key) => { const c = { ...o }; delete c[key]; return c; };
@@ -97,8 +97,6 @@ test("an entry missing a field routr reads only in some cases, or with a nested 
     [{ ...kiro, core: { ...kiro.core, trust: ["--trust-workspace"] } }, "core.trust"],
     [{ ...kiro, core: { ...kiro.core, startup: 1 } }, "core.startup"],
     [{ ...kiro, core: { ...kiro.core, interactve: ["chat"] } }, "core.interactve"],
-    [{ ...cursor, privateConfig: { file: ".cursor/cli-config.json" } }, "privateConfig.variable"],
-    [{ ...cursor, privateConfig: { ...cursor.privateConfig, variable: "A B" } }, "privateConfig.variable"],
     [{ ...HARNESSES.codex, folder: { ...HARNESSES.codex.folder, variable: "A B" } }, "folder.variable"],
     [{ ...HARNESSES.claude, folder: { ...HARNESSES.claude.folder, default: 1 } }, "folder.default"],
     [without(kiro, "autoEffortMeans"), "autoEffortMeans"],
@@ -144,16 +142,6 @@ test("each usage reader names only the windows its harness declares", async () =
   const [row] = usageReadings({ configPath: null, store: memoryStore({ entries: { kiro: { reading } } }), clock: { now: () => now }, signIn: { kept: () => null, why: () => "" } })
     .kept(["kiro"], { mayRefresh: [] }).served.map((s) => s.row);
   expect(names(row)).toEqual(["monthly_credits"]); declared("kiro", names(row));
-});
-
-test("a private config copy that fails throws its own error, even when its folder cannot be removed after", () => {
-  const root = mkdtempSync(join(tmpdir(), "routr-private-")), from = join(root, "missing.json");
-  const signIn = () => privateConfigCopy("cursor", join(root, "a"), { from });
-  expect(signIn).toThrow(`Cursor has no config at ${from}: sign in with \`cursor-agent\` first`);
-  expect(existsSync(join(root, "a"))).toBe(false);
-  // The pane's policy (the file system's own error), and a removal that fails: the copy's error is still the one thrown.
-  const stuck = () => privateConfigCopy("cursor", join(root, "b"), { from, failed: (e) => e, remove: () => { throw new Error("EBUSY"); } });
-  expect(stuck).toThrow(/ENOENT/);
 });
 
 test("Cursor's model list is read from its `- <id>` lines and its starred default, and nothing else on a line is an id", () => {

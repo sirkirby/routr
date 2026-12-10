@@ -1,7 +1,7 @@
 // Live check, on THIS machine, of the read that asks a harness what a finished session used (used.mjs): one small
 // headless turn on each harness that has such a read and is signed in, then the read, set against the total the
 // harness's own stream gave for that turn. They must be equal by kind: that is what proves the read on the installed
-// version. Run after changing the read, and after updating Claude Code, Codex or Cursor (CONTRIBUTING.md):
+// version. Run after changing the read, and after updating Claude Code, Codex or Grok Build (CONTRIBUTING.md):
 //   bun run smoke:used
 // It spends one short turn on each harness, on its default model, and leaves that one session in the harness's own
 // history (the read needs a saved session). Writes nothing of routr's. Exits 1 when a read is missing or differs.

@@ -193,7 +193,7 @@ test("Cursor is asked its own usage command for the session, and its total by mo
   expect(used).toEqual({ covers: "session", counts: [
     { model: "model-a", input: 35689, cache_read: 7680, cache_write: 0, output: 963, reasoning: 960 },
     { model: "model-b", input: 50554, cache_read: 0, cache_write: 50550, output: 6, reasoning: 0 }] });
-  expect(calls.map((c) => [c.cmd, c.args, c.opts.separate, c.opts.maxBytes > 0])).toEqual([["cursor-agent", ["usage", SESSION], true, true]]);
+  expect(calls.map((c) => [c.cmd, c.args, c.opts.separate, c.opts.maxBytes > 0])).toEqual([["grok", ["usage", SESSION], true, true]]);
   expect(JSON.stringify(used)).not.toContain("never keeps");
 });
 
