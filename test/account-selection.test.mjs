@@ -1,7 +1,7 @@
 // The maintainer's setups: reader replies flow through the command's real ranking and launch history.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readCursor } from "../src/lib/usage.mjs";
+import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/lib/usage.mjs";
 import { claudeBilling, withBilling } from "../src/lib/harnesses.mjs";
 import { randomUUID } from "node:crypto";
 import { appendRow, launchEntry } from "../src/lib/ledger.mjs";
@@ -39,18 +39,18 @@ async function ratio(reply, config = work(), other = claude()) {
   } finally { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
 }
 
-test("Personal: included Claude Code and Codex, strong work; Cursor and Antigravity, standard work; reserve 0", async () => {
-  const config = { ...DEFAULTS, now: T * 1000, subscriptions: Object.fromEntries(["claude", "codex", "cursor", "agy"].map((name) => [name, { hardest_work: ["claude", "codex"].includes(name) ? "strong" : "standard", reserve: 0 }])) };
+test("Personal: included Claude Code and Codex, strong work; Grok and Antigravity, standard work; reserve 0", async () => {
+  const config = { ...DEFAULTS, now: T * 1000, subscriptions: Object.fromEntries(["claude", "codex", "grok", "agy"].map((name) => [name, { hardest_work: ["claude", "codex"].includes(name) ? "strong" : "standard", reserve: 0 }])) };
   for (const used of [0, 99, 100]) {
     const readings = [claudeSnapshot({ ts: T, rate_limits: { five_hour: { used_percentage: used, resets_at: T + 300 } } }, T),
       codex({ primary: { usedPercent: used, windowDurationMins: 300, resetsAt: T + 300 } }),
-      await readCursor({ nowSec: T, exec: async () => ({ code: 0, out: JSON.stringify({ status: "ok", period: "weekly", usedPercent: used }) }) }),
+      await readGrok({ nowSec: T, exec: async () => ({ code: 0, out: JSON.stringify({ status: "ok", period: "weekly", usedPercent: used }) }) }),
       await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: [{ window: "weekly", remaining_fraction: 1 - used / 100, reset_time: "2030-01-01T00:00:00Z" }] }] } } }) })];
     const standard = await view(config, readings, "standard");
-    expect(standard.subscriptions.candidates.normal).toEqual(used < 100 ? ["agy", "claude", "codex", "cursor"] : []);
+    expect(standard.subscriptions.candidates.normal).toEqual(used < 100 ? ["agy", "claude", "codex", "grok"] : []);
     const strong = await view(config, readings);
     expect(strong.subscriptions.candidates.normal).toEqual(used < 100 ? ["claude", "codex"] : []);
-    expect(strong.subscriptions.excluded.map((r) => r.subscription)).toEqual(["cursor", "agy"]);
+    expect(strong.subscriptions.excluded.map((r) => r.subscription)).toEqual(["grok", "agy"]);
   }
 });
 

@@ -19,7 +19,7 @@ a brief; `routr usage --level standard` refreshes eligibility when the lead choo
 
 Run `routr setup` to review these choices, or change one directly:
 
-    routr setup --yes --hardest cursor=strong
+    routr setup --yes --hardest grok=strong
     routr setup --yes --reserve claude=30%
     routr setup --yes --use codex=fallback
     routr setup --yes --share claude=2 --share codex=1
@@ -85,7 +85,7 @@ the next call. A budget on Claude is invisible to routr, so its ratio continues 
 
 Dispatch and unnamed usage read the ledger for the ratio only when those conditions are met.
 The ratio counts routr's own launches in the default ledger over seven days, whatever kind the account read as
-when launched. The count starts again on upgrade as launches write their rows. An unset
+when launched. Grok Build's older ledger rows count toward the same share. An unset
 weight counts as 1; `--share name=off` removes a weight. `share_due` names the account furthest below its target,
 with ties to the larger weight and then the name; it is null when none is due. Each row's `share` shows the weight,
 target fraction, percent of launches used, fraction below target, and launch counts. This is a ratio of launches,

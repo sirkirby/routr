@@ -21,7 +21,7 @@ const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warning
   subscriptions: { most_room: "claude", ranked: [
     { subscription: "claude", class: "included", use: "normal", usable: 0.87, windows: [win(0.87, 100)], usage: "live", age_sec: 30 },
     { subscription: "codex", class: "included", use: "fallback", usable: 0.1, windows: [win(0.1, 5), win(0.5, 90)], usage: "assumed", age_sec: 7200 },
-    { subscription: "cursor", class: "metered", use: "normal", usable: null, windows: [], usage: "live", age_sec: 10 }],
+    { subscription: "grok", class: "metered", use: "normal", usable: null, windows: [], usage: "live", age_sec: 10 }],
   excluded: [{ subscription: "kiro", why: "turned off in your settings: routr setup --enable kiro" }, { subscription: "agy", why: "not signed in: run agy login" }] },
   decisions: [decision(), decision({ launch_id: "cccc", run_id: null, name: "impl", recorded_at: null, outcome: null, chose: { subscription: "claude", model: "opus", effort: "medium", level: null } }),
     decision({ launch_id: null, run_id: "dddd", name: null, backend: null, launched_at: null, outcome: { verdict: "partial", check: "fail", attempts: 1, causes: ["execution"], seconds: null } })],

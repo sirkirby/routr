@@ -54,7 +54,7 @@ export function checkSmokeTraces(batches, { counts = {}, parent = smokeParent, m
     check(/^[a-f0-9]{32}$/.test(s.traceId) && /^[a-f0-9]{16}$/.test(s.spanId), "ids");
     const a = attributes(s.attributes, TRACE_ATTRIBUTES);
     check(!s.events?.length && !s.traceState && !s.status?.message, "free text field");
-    check(/^routr (dispatch|subagent|check|usage(?: (claude|codex|cursor|agy|kiro))?|launch|send|wait|workers|stop|cleanup|record)$/.test(s.name) || s.name.startsWith("classify ") || /^invoke_agent [a-z][a-z0-9_-]{0,31}$/.test(s.name), "span name");
+    check(/^routr (dispatch|subagent|check|usage(?: (claude|codex|grok|agy|kiro))?|launch|send|wait|workers|stop|cleanup|record)$/.test(s.name) || s.name.startsWith("classify ") || /^invoke_agent [a-z][a-z0-9_-]{0,31}$/.test(s.name), "span name");
     check(!s.status || s.status.code === 2 && ERROR_CODES.includes(a["error.type"]), "span error status");
     for (const key of ["routr.cwd", "routr.worktree"]) if (a[key]) check(!/^(?:[\\/]|[A-Za-z]:)/.test(a[key]), "absolute path");
     check(!a["gen_ai.request.model"] || s.name.startsWith("classify "), "model on agent span");

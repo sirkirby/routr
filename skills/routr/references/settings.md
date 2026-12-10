@@ -4,7 +4,7 @@ Read this when the user asks to change a setting ("switch Grok Build to another 
 back more of Claude"), or asks what one means. Change it with its flag. A setting that has no flag is a line in
 `~/.config/routr/config.json` ("Settings with no flag" below).
 
-The Grok Build subscription id is `cursor`, routr's own identifier. It stays the same when the product name changes.
+Use `grok` for Grok Build in settings and command arguments.
 
 First read what is set now:
 
@@ -18,9 +18,9 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--h
 
 | The user wants to… | Run |
 |---|---|
-| change the everyday model on a subscription | `routr setup --yes --model cursor=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
+| change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model |
-| change the hardest work a subscription may take | `routr setup --yes --hardest cursor=strong` (`basic`, `standard` or `strong`) |
+| change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard` or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |
 | use it again | `routr setup --yes --enable agy` |

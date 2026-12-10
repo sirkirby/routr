@@ -12,7 +12,7 @@ yours (`doctor --fix` is `setup` under another name). What they do besides answe
 - keep routr's own bookkeeping under `~/.cache/routr` (which harnesses are signed in, and in `usage/`, one file per
   subscription, its last good usage reading and its last try: windows, class and note, as the harness reported them,
   when it was tried, and a failure's code, never a brief). Once one of these is written, routr removes the files
-  earlier versions kept there (`cursor-usage.json`, `kiro-usage.json`, `usage-readings.json`, `usage-refresh.json`),
+  earlier versions kept there (`cursor-usage.json`, `kiro-usage.json`, `usage-readings.json`, `usage-refresh.json` and `usage/cursor.json`),
   each only when no older routr can be using it: its last change more than 24 hours ago, and its lock, where it has
   one, absent or abandoned. A stale lock is removed only together with its file. While an older routr is in use it
   rewrites its files, so they never reach that age; once nothing old runs, they age out and a later write removes
@@ -103,6 +103,16 @@ says when an update is waiting). The updater verifies the release checksum, swap
 the skill; a run in progress keeps its binary. It follows your `update_channel` (stable, or beta: also `-beta.N` and
 `-rc.N`, never alpha) and never downgrades by itself. `"auto_update": false` turns it off. It never runs from a source
 checkout or from `statusline`.
+
+## Grok Build's subscription id
+
+Grok Build's routr id is `grok`. When reading settings, routr uses `subscriptions.cursor` as
+`subscriptions.grok` and notes the rename. If both keys are present, routr uses the `grok` entry and notes
+that it left out the old one. The next setup change that saves settings writes only the current key.
+
+routr reads existing ledger rows and worker records with the current id without rewriting those files.
+The old usage reading expires under the cache rules above. Commands that take a typed subscription name or
+use it in a flag, such as `--subscription`, `--headroom` or setup's `--model`, refuse the old name.
 
 ## Usage readings
 
@@ -312,7 +322,7 @@ writes only:
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
   if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
-  configured share. On upgrade, the launch share starts with the first new launch row. Ledger writes are
+  configured share. The share counts launches with a ledger row, including Grok Build launches recorded under its former id. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;
@@ -439,7 +449,7 @@ display only, with prompt lengths instead of prompt text.
 
 ## Headless workers
 
-Outside herdr, `routr launch --subscription claude`, `codex`, `cursor`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
+Outside herdr, `routr launch --subscription claude`, `codex`, `grok`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
 stream-json mode, Codex's app-server, Grok Build's `-p` stream-json mode (one process a turn), Antigravity's `--print` stream-json mode, or Kiro's ACP mode, on your sign-in, held by one routr process of its own (its holder).
 `--pane` and `--direction` are refused outside herdr. In a herdr-core terminal launch runs the harness interactively
 instead (next section). What a headless worker means on your machine:

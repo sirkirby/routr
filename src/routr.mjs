@@ -51,7 +51,7 @@ async function main() {
   const { entry } = way;
   if (entry.reach === "first") return exited(entry, await entry.run({ args: way.args, settings, print, failed, loadConfig }));
 
-  // Reached after the global flags. --headroom cursor=0.97 : usage the caller read itself (repeatable); it overrides any
+  // Reached after the global flags. --headroom grok=0.97 : usage the caller read itself (repeatable); it overrides any
   // reading. A share (0.97) or a percent (97%) is read; anything else is said in the answer, never dropped without a word.
   const { words, configPath, headroom } = way.line;
   const { given, notes } = (await import("./lib/commands.mjs")).parseHeadroom(headroom);

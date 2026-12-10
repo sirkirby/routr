@@ -17,35 +17,35 @@ const situations = [
   },
   {
     name: "an excluded account whose usage is unavailable is not listed twice",
-    input: ["strong", [failed("cursor")], config({ cursor: subscription({ hardest_work: "basic" }) }), null],
+    input: ["strong", [failed("grok")], config({ grok: subscription({ hardest_work: "basic" }) }), null],
     check: (view) => {
-      expect(view.subscriptions.excluded).toEqual([{ subscription: "cursor", why: "the user does not give it strong work" }]);
+      expect(view.subscriptions.excluded).toEqual([{ subscription: "grok", why: "the user does not give it strong work" }]);
       expect(view.unavailable).toEqual([]);
     },
   },
   {
     name: "a named view keeps the eligible-subscription wording when the level excludes it",
-    input: ["strong", [live("cursor")], config({ cursor: subscription({ hardest_work: "basic" }) }), null, { named: "cursor" }],
+    input: ["strong", [live("grok")], config({ grok: subscription({ hardest_work: "basic" }) }), null, { named: "grok" }],
     check: (view) => {
       expect(view.next[0].why).toBe("Hold the work, use an eligible subscription for this run, or ask the user; the exclusions explain what fixes eligibility");
     },
   },
   {
     name: "a fresh-read failure stays unavailable when ranking excludes its subscription",
-    input: ["strong", [failed("cursor")], config({ cursor: subscription({ hardest_work: "basic" }) }), null,
-      { unavailable: [{ part: "usage", subscription: "cursor", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
+    input: ["strong", [failed("grok")], config({ grok: subscription({ hardest_work: "basic" }) }), null,
+      { unavailable: [{ part: "usage", subscription: "grok", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
     check: (view) => {
-      expect(view.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
+      expect(view.unavailable).toEqual([{ part: "usage", subscription: "grok", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
     },
   },
   {
     name: "a reader that stopped working is said once, with one retry, and the warning leaves trying again to next",
-    input: ["basic", [failed("cursor", 89 * 3600)], config({ cursor: subscription() }), null],
+    input: ["basic", [failed("grok", 89 * 3600)], config({ grok: subscription() }), null],
     check: (view) => {
-      expect(view.stale).toEqual([{ pool: "cursor", warning: "cursor's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of cursor may have changed what routr reads",
-        retry: expect.objectContaining({ kind: "run", argv: ["routr", "usage", "cursor"] }) }]);
+      expect(view.stale).toEqual([{ pool: "grok", warning: "grok's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of grok may have changed what routr reads",
+        retry: expect.objectContaining({ kind: "run", argv: ["routr", "usage", "grok"] }) }]);
       expect(view.stale[0].warning).not.toMatch(/\brun\b|try again/i);
-      expect(view.next.filter((n) => n.argv?.join(" ") === "routr usage cursor")).toEqual([]);
+      expect(view.next.filter((n) => n.argv?.join(" ") === "routr usage grok")).toEqual([]);
     },
   },
   {
@@ -58,7 +58,7 @@ const situations = [
   },
   {
     name: "a view narrowed to one subscription is judged configured by what the caller says",
-    input: ["basic", [live("cursor")], config({}), null, { named: "cursor", configured: true }],
+    input: ["basic", [live("grok")], config({}), null, { named: "grok", configured: true }],
     check: (view) => expect(view.next.map((n) => n.why).join(" ")).not.toContain("routr is not set up"),
   },
 ];

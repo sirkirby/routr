@@ -20,8 +20,8 @@ for (const existing of [false, true]) test(`guided export consent describes curr
       }
       return false;
     } };
-  await guided({ ui, r: { harnesses: { cursor: { installed: true, signed_in: true } } },
-    config: existing ? { subscriptions: { cursor: { enabled: true } }, otel: { endpoint: "https://example.test", consent: "a".repeat(32) } } : null, efforts: async () => null });
+  await guided({ ui, r: { harnesses: { grok: { installed: true, signed_in: true } } },
+    config: existing ? { subscriptions: { grok: { enabled: true } }, otel: { endpoint: "https://example.test", consent: "a".repeat(32) } } : null, efforts: async () => null });
   expect(lines.join("\n")).toContain(schema);
 });
 

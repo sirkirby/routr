@@ -415,9 +415,9 @@ export async function readAgy({ exec = run } = {}) {
 // and so is an answer that says part of it failed (`partialFailure`, never met: which part is not known). A reading
 // over 100% is 100%, as Claude Code's is. A reset time not after the reading is no reset time: read now, the window
 // cannot have reset since, and the shared rule would otherwise count it as empty.
-export const CURSOR_USAGE_SOURCE = `${GROK} usage`;
-export async function readCursor({ exec = probe, nowSec } = {}) {
-  const pool = "cursor", source = CURSOR_USAGE_SOURCE;
+export const GROK_USAGE_SOURCE = `${GROK} usage`;
+export async function readGrok({ exec = probe, nowSec } = {}) {
+  const pool = "grok", source = GROK_USAGE_SOURCE;
   let reply;
   try { reply = await exec(GROK, ["usage", "--json"], { timeoutMs: 15000, separate: true }); }
   catch { return failedUsage(pool, source); }

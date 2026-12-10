@@ -296,8 +296,9 @@ unset. Exported spans carry no `traceState`; inherited `TRACESTATE` is forwarded
 sets ERROR (code 2) and a classified `error.type`; retries or an earlier failed provider
 recovered by a backup do not mark the recovered operation as failed. No exception or provider wording is exported.
 Decision providers are `typesafe`, `cloudflare`, `openai` and `ollama`, describing the platform routr contacted, not the
-model's author. Worker invocation spans use Claude Code `anthropic`, Codex `openai`, Grok Build `cursor`,
-Antigravity `gcp.gen_ai` and Kiro `kiro` as routr's best knowledge of the platform, rather than the model's author.
+model's author. Worker invocation spans use Claude Code `anthropic`, Codex `openai`, Grok Build `x_ai`,
+Antigravity `gcp.gen_ai` and Kiro `kiro` as routr's best knowledge of the platform.
+Rows exported before the Grok Build id change can carry `cursor`, as can trace and log batches encoded before the upgrade.
 CLIENT is routr's reading of “invocation over a remote service” for a separate local process speaking the harness's
 protocol; it is not an upstream measurement of local IPC.
 
@@ -376,13 +377,13 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `service.instance.id` | `string` | Traces/logs: random UUIDv4 per process, only in memory. Gauge: UUIDv5 derived from the per-install id. |
 | `routr.otel.schema` | `string` | `genai@9ffc7e00;semconv@1.44.0;routr@1`. |
 | `routr.question_set.version` | `string` | Question-set version: `r` or `c` followed by 1–3 digits; invalid values become `other`. |
-| `routr.candidates` | `string[]` | Candidate subscription names: `claude`, `codex`, `cursor`, `agy`, `kiro`; unknown names become `other`. |
+| `routr.candidates` | `string[]` | Candidate subscription names: `claude`, `codex`, `grok`, `agy`, `kiro`; unknown names become `other`. |
 | `routr.unavailable` | `string[]` | Classified failure codes from the Span error codes list below; unknown values become `other`. |
 | `vcs.repository.url.full` | `string` | Credential-free canonical HTTPS repository URL, without `.git`; unsafe remotes omitted. |
 | `vcs.ref.head.name` | `string` | Git branch name; omitted at detached HEAD. |
 | `routr.cwd` | `string` | Real cwd relative to git checkout root, using `/`; `.` for root; omitted outside a repository. |
 | `routr.worktree` | `string` | Worktree relative to project root when inside it; otherwise its folder name; no absolute path. |
-| `routr.kind` | `string` | Worker harness: `claude`, `codex`, `cursor`, `agy`, `kiro`; unknown becomes `other`. |
+| `routr.kind` | `string` | Worker harness: `claude`, `codex`, `grok`, `agy`, `kiro`; unknown becomes `other`. |
 | `routr.backend` | `string` | `pane`, `headless` or `terminal`. |
 | `routr.launch.id` | `string` | UUIDv4 identifying a sampled launch: when the launch counts, the launch's `launch_id`, as its answer, its run's ledger row and its `record --launch` carry it (a pane launch stopped at a question has this id in its trace and the launch index, with `launch_id` null and no row). A recovery rerun has its own and links to the launch it finishes. |
 | `gen_ai.agent.name` | `string` | Worker name matching `[a-z][a-z0-9_-]{0,31}`; invalid names omitted. |
@@ -415,7 +416,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.check.out_of_scope` | `double` | Probability, 0–1, for the fixed `out_of_scope` question. |
 | `routr.check.flags` | `string[]` | Question names `states_verification`, `covers_brief`, `admits_gaps`, `symptom_patch`, `out_of_scope` when flagged; also `verdict_partial`, `verdict_blocked`, `verdict_unstated`. |
 | `gen_ai.operation.name` | `string` | `classify`, routr’s custom System One operation, or `invoke_agent` for a headless turn or an instruction a pane or terminal worker took. |
-| `gen_ai.provider.name` | `string` | Decision platform: `typesafe`, `cloudflare`, `openai`, `ollama`; worker platform: `anthropic`, `openai`, `cursor`, `gcp.gen_ai`, `kiro`; unknown becomes `other`. |
+| `gen_ai.provider.name` | `string` | Decision platform: `typesafe`, `cloudflare`, `openai`, `ollama`; worker platform: `anthropic`, `openai`, `x_ai`, `gcp.gen_ai`, `kiro`; unknown becomes `other`. |
 | `gen_ai.request.model` | `string` | Requested decision model from the provider registry, or the shared worker-model shape; invalid becomes `other`. |
 | `gen_ai.response.model` | `string` | Model explicitly named by the provider reply, checked against the registry or shared model shape; absent unless observed, invalid becomes `other`. |
 | `gen_ai.usage.input_tokens` | `int` | Observed nonnegative integer input token count. |
@@ -438,7 +439,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.attempts` | `int` | The judgement line's positive safe integer attempt count, supplied by the lead or counted by routr when it recorded a launch row's judgement. Omitted when unknown. |
 | `routr.seconds` | `double` | The recorded row's finite nonnegative elapsed seconds: the lead's when it gave them; for a run its launch started, otherwise the seconds from the launch to the record. Omitted when neither is known. |
 | `routr.causes` | `string[]` | `execution`, `brief`, `scope`, `review`, `launch`, `unknown`; unknown values become `other`; `none` resolves to an empty array. |
-| `routr.subscription` | `string` | `claude`, `codex`, `cursor`, `agy`, `kiro`; unknown becomes `other`. |
+| `routr.subscription` | `string` | `claude`, `codex`, `grok`, `agy`, `kiro`; unknown becomes `other`. |
 | `routr.effort` | `string` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `auto`, `default`; unknown becomes `other`. |
 | `routr.effort_from` | `string` | Resolved record effort origin: `given`, `model id`, `config default`; unknown becomes `other`. |
 | `routr.advice.id` | `string` | Eight lowercase hexadecimal characters; invalid ids omitted. |
@@ -573,7 +574,7 @@ headroom observations.
 
 | Attribute | Type | Values |
 |---|---|---|
-| `routr.subscription` | `string` | Harness registry name: `claude`, `codex`, `cursor`, `agy`, `kiro`. |
+| `routr.subscription` | `string` | Harness registry name: `claude`, `codex`, `grok`, `agy`, `kiro`. |
 | `routr.usage.window` | `string` | `five_hour`, `seven_day`, `spend_limit`, `primary`, `secondary`, `monthly_cap`, `monthly_credits`, `5h`, `weekly`. No observation is queued for `unknown` or any unrecognized window; unrelated buckets must not share a stream. Grok Build uses `weekly` for its recognized plan window. |
 
 Commands queue each numeric window of a live reading as only `{ subscription, window, value, time }`, with `time`
@@ -587,6 +588,7 @@ time also queues nothing, rather than inventing a new time for a cached reading.
 
 The sender is the stream's single writer. Under its lock it keeps only the latest observation per subscription and
 window, removes folded observations, and skips/removes any reading no newer than that stream's last accepted point.
+It reads queued observations under Grok Build's former id as `grok`.
 Watermarks persist in sender state across restarts and consent changes. A reset is a new value on the same stream,
 not a new dimension. Its reset timestamp lets it advance beyond the earlier snapshot without back-dating 1.0. Each
 point uses `asDouble` and its reading time as `timeUnixNano`; the sender posts an

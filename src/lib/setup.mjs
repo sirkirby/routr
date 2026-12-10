@@ -5,7 +5,7 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, loadConfig, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isShare, loadConfig, readSubscriptions, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
@@ -61,7 +61,7 @@ export function parseModels(args) {
   return models;
 }
 
-// `--hardest cursor=strong`: the most demanding work the user sends to a subscription.
+// `--hardest grok=strong`: the most demanding work the user sends to a subscription.
 // `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.mjs has the words people see).
 // Both decide the ranking, so both are the user's to set: asked at a terminal, or passed as flags, at setup or any time.
 export const parseLevel = (a) => { const t = String(a ?? "").trim().toLowerCase(); return LEVELS.find((l, i) => t === l || t === String(i + 1)) ?? null; };
@@ -242,7 +242,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (!found.includes(n)) return { ok: false, error: `--enable ${n}: ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
   }
   // An effort must be one the harness takes for the model it will run: the one given now, or the one already set.
-  let current = {}; try { current = JSON.parse(readFileSync(path, "utf8")).subscriptions ?? {}; } catch {}
+  let old = null, unreadable = false;
+  try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
+  const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
   for (const [n, level] of Object.entries(efforts)) {
     if (!HARNESSES[of(n)].effort) return { ok: false, error: `--effort ${n}=…: ${HARNESSES[of(n)].noEffort}` };
     if (isAccount(n)) { const own = current[of(n)]?.accounts?.[accountName(n).short], // its own model, none included (null), else its harness's
@@ -280,9 +282,11 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const failure = () => (skillFailures.length ? { ok: false, error: `routr's skills were not fully installed (${skillFailures.join("; ")}): fix that, then run routr skill install`, failed: skillFailures } : {});
   // A person at a terminal gets the guided flow; flags and --yes (an agent) never ask anything.
   let config = null;
-  if (r.config.exists && !args.includes("--force")) { try { config = JSON.parse(readFileSync(path, "utf8")); } catch { return { ok: false, error: `${path} is not valid JSON. Fix it, or rewrite it with: routr setup --force` }; } }
-  let telemetryAsked = false;
-  try { telemetryAsked = "telemetry" in JSON.parse(readFileSync(path, "utf8")); } catch {}
+  if (r.config.exists && !args.includes("--force")) {
+    if (unreadable) return { ok: false, error: `${path} is not valid JSON. Fix it, or rewrite it with: routr setup --force` };
+    config = renamed.length ? { ...old, subscriptions: current } : old;
+  }
+  const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -348,7 +352,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
 
   // 1. The config. An existing file is kept; harnesses found since then are added (turned off when the person left
   // them unticked), and each choice or flag is applied; nothing else is touched.
-  const fresh = found.filter((n) => !config?.subscriptions?.[n]);
+  const fresh = found.filter((n) => !config?.subscriptions?.[n] && !renamed.some(({ id }) => id === n));
   const suggest = (n) => HARNESSES[n]?.suggested ?? { hardest_work: SUB_DEFAULTS.hardest_work, reserve: SUB_DEFAULTS.reserve };
   // A subscription written before setup asked gets the suggestion for whichever of hardest_work and reserve it lacks,
   // and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to the
@@ -360,7 +364,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // A choice or a flag always wins, for a new subscription or one already configured.
   for (const [n, v] of Object.entries(hardest)) settings[n] = { ...settings[n], hardest_work: v };
   for (const [n, v] of Object.entries(reserves)) settings[n] = { ...settings[n], reserve: v };
-  let old = null; try { old = JSON.parse(readFileSync(path, "utf8")); } catch {}
   // --force rewrites the file from the suggestions, but keeps the person's own choices: telemetry, automatic updates
   // and their channel, the decision model, and which subscriptions are turned off.
   if (!config) {
@@ -369,13 +372,14 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
       ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
     if (old?.sure_at === 0.8) did.push(`dropped sure_at 0.8, an older setup's default: it now follows the decision model (if you chose 0.8 yourself, put "sure_at": 0.8 back in ${path})`);
-    for (const [n, s] of Object.entries(old?.subscriptions ?? {})) if (config.subscriptions[n]) {
+    for (const [n, s] of Object.entries(current)) if (config.subscriptions[n]) {
       if (s?.enabled === false) config.subscriptions[n].enabled = false;
       // A rebuild must not silently change where the person permits routine spending.
       for (const k of ["use", "billing", "share", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
     }
     // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-    for (const [n, s] of Object.entries(old?.subscriptions ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+    for (const [n, s] of Object.entries(current)) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+    for (const { id } of renamed) config.subscriptions[id] = current[id];
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
   // Then every choice onto its subscription, new or old; what changed on an old one is said.
@@ -466,10 +470,13 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
     delete sub[key]; changed.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
-  if (changed.length) did.push(`changed ${changed.join(", ")}`);
-  if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
+  if (!r.config.exists || args.includes("--force") || fresh.length || changed.length || (renamed.length && choices?.telemetry !== undefined)) {
+    changed.push(...renamed.map(({ name, id, collision }) => collision
+      ? `removed subscriptions.${name} (using subscriptions.${id})`
+      : `renamed subscriptions.${name} to subscriptions.${id}`));
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
+    if (changed.length) did.push(`changed ${changed.join(", ")}`);
     did.push(`wrote ${path}${fresh.length ? ` with ${fresh.join(", ")}` : changed.length ? "" : " (no harness found yet: run `routr setup` again after installing one)"}`);
   } else skipped.push(`config ${path} already covers every harness found: kept as it is`);
   repairQueue(config);

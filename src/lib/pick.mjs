@@ -42,7 +42,7 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     });
     const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : r2(Math.max(0, headroom - s.reserve));
     ranked.push({ ...base, usable, headroom: r2(headroom), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
-      // Carry what the harness showed beside the number (Cursor's pools).
+      // Carry what the harness showed beside the number (Grok's pools).
       ...(u?.note ? { note: u.note } : {}) });
   }
   // Pools with room, most first; then pools without a number; then pools at their reserve.

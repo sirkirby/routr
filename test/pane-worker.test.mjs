@@ -566,8 +566,8 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   expect(run().observed.end).toBe("cleaned_up");
 });
 
-test("herdr reports both names of the Grok Build agent under the cursor subscription", () => {
-  for (const [agent, kind] of [["grok", "cursor"], ["cursor", "cursor"], ["unknown-app", "another agent"], [null, "another agent"]]) {
+test("herdr reports both names of the Grok Build agent under the grok subscription", () => {
+  for (const [agent, kind] of [["grok", "grok"], ["cursor", "grok"], ["unknown-app", "another agent"], [null, "another agent"]]) {
     const raw = herdrOK({ agent: { agent, agent_status: "idle" } });
     expect(herdrResult(["agent", "get", "w1:p2"], raw).data.result.agent).toEqual({ agent: kind, agent_status: "idle" });
   }

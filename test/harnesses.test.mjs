@@ -2,8 +2,8 @@
 // from it, so a new harness that misses one fails here, not on a user's machine.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { HARNESSES, KINDS, SOURCES, modelsInCursorList } from "../src/lib/harnesses.mjs";
-import { claudeSnapshot, codexSnapshot, readAgy, readCursor } from "../src/lib/usage.mjs";
+import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/lib/harnesses.mjs";
+import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/lib/usage.mjs";
 import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
 import { ADAPTERS } from "../src/lib/headless.mjs";
 import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/lib/otel-schema.mjs";
@@ -39,14 +39,14 @@ const FIELDS = {
   skills: [false, plain(str)], effort: [false, plain(str)], effortValue: [false, plain(fn)], autoEffort: [false, plain(str)], autoEffortMeans: [false, plain(str)],
   noEffort: [false, plain(str)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
-  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrKind: [false, plain(str)],
+  efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrKind: [false, plain(str)], formerly: [false, plain(strs)],
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
   core: [false, strict({ interactive: plain(strs), permissions: plain(strs), trust: plain(fn), startup: plain(str) })],
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
   // How routr knows a pane or terminal worker's own session (worker-session.mjs): given it at start, by the harness's flag, or found.
   // `used`: the read that asks it what a finished session used (used.mjs).
   session: [false, (v) => (obj(v) && (v.assign ? v.assign === "uuid" && typeof v.flag === "string" && v.find === undefined : ["codex", "agy"].includes(v.find) && v.flag === undefined)
-    && (v.used === undefined || ["claude", "codex", "cursor"].includes(v.used)) && Object.keys(v).every((k) => ["assign", "flag", "find", "used"].includes(k)) ? [] : [""])],
+    && (v.used === undefined || ["claude", "codex", "grok"].includes(v.used)) && Object.keys(v).every((k) => ["assign", "flag", "find", "used"].includes(k)) ? [] : [""])],
   folder: [false, strict({ variable: plain((v) => typeof v === "string" && /^[A-Z_][A-Z0-9_]*$/.test(v)), default: plain(str), unnamed: plain(bool), firstRun: plain(bool) }, ["variable", "default"])],
 };
 // What one entry gets wrong, as `field` or `field.nested` paths; [] when it is whole. A field read only when another is
@@ -73,14 +73,14 @@ test("every harness declares every field routr reads from it, in the shape routr
   for (const kind of KINDS) expect([kind, problems(HARNESSES[kind])]).toEqual([kind, []]);
 });
 
-test("the cursor subscription names Grok Build and keeps its provider id", () => {
-  expect(HARNESSES.cursor).toMatchObject({ label: "Grok Build", shortLabel: "Grok Build", installAs: "Grok Build (grok)",
-    executable: "grok", app: "grok", herdrKind: "grok", otelProvider: "cursor", list: "grok models",
+test("the grok subscription names Grok Build and exports its xAI provider id", () => {
+  expect(HARNESSES.grok).toMatchObject({ label: "Grok Build", shortLabel: "Grok Build", installAs: "Grok Build (grok)",
+    executable: "grok", app: "grok", herdrKind: "grok", otelProvider: "x_ai", list: "grok models",
     auth: { check: ["whoami", "--format", "json"], signIn: "run `grok login`" }, usage: { source: "grok usage" } });
 });
 
 test("an entry missing a field routr reads only in some cases, or with a nested field of the wrong shape, is caught", () => {
-  const kiro = HARNESSES.kiro, cursor = HARNESSES.cursor;
+  const kiro = HARNESSES.kiro, grok = HARNESSES.grok;
   const without = (o, key) => { const c = { ...o }; delete c[key]; return c; };
   const broken = [
     [{ ...kiro, usage: without(kiro.usage, "fields") }, "usage.fields"],
@@ -102,8 +102,8 @@ test("an entry missing a field routr reads only in some cases, or with a nested 
     [without(kiro, "autoEffortMeans"), "autoEffortMeans"],
     [without(kiro, "shortLabel"), "shortLabel"],
     [{ ...HARNESSES.claude, openList: true }, "openList"],
-    [without(cursor, "noEffort"), "noEffort"],
-    [{ ...cursor, remembersEffort: "/effort" }, "effort"],
+    [without(grok, "noEffort"), "noEffort"],
+    [{ ...grok, remembersEffort: "/effort" }, "effort"],
   ];
   for (const [entry, path] of broken) expect([path, problems(entry)]).toEqual([path, expect.arrayContaining([path])]);
 });
@@ -132,9 +132,9 @@ test("each usage reader names only the windows its harness declares", async () =
   const groups = [{ name: "Gemini", buckets: ["5h", "weekly"].map((window) => ({ window, remaining_fraction: 0.5, reset_time: new Date((now + 600) * 1000).toISOString() })) }];
   const agy = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups } } }) });
   expect(names(agy)).toEqual(["5h", "weekly"]); declared("agy", names(agy));
-  const cursor = await readCursor({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"weekly","usedPercent":10}' }) });
-  expect(names(cursor)).toEqual(["weekly"]); declared("cursor", names(cursor));
-  const unknown = await readCursor({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"monthly","usedPercent":10}' }) });
+  const grok = await readGrok({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"weekly","usedPercent":10}' }) });
+  expect(names(grok)).toEqual(["weekly"]); declared("grok", names(grok));
+  const unknown = await readGrok({ nowSec: now, exec: async () => ({ code: 0, out: '{"status":"ok","period":"monthly","usedPercent":10}' }) });
   expect(names(unknown)).toEqual(["unknown"]);
   // Kiro's raw reading is kept by its registry entry and served as every command sees it.
   const raw = { credits_used: 5, credits_limit: 50, used_pct: 10, resets_at: now + 86400 };
@@ -144,15 +144,15 @@ test("each usage reader names only the windows its harness declares", async () =
   expect(names(row)).toEqual(["monthly_credits"]); declared("kiro", names(row));
 });
 
-test("Cursor's model list is read from its `- <id>` lines and its starred default, and nothing else on a line is an id", () => {
+test("Grok's model list is read from its `- <id>` lines and its starred default, and nothing else on a line is an id", () => {
   // Its list as agent host 2.0.9 prints it (2026-12-09), cut to a few lines.
   const list = "You are logged in with cursor.com.\n\nDefault model: model-a.7\n\nAvailable models:\n  - default\n  * model-a.7 (default)\n  - model-a.6\n  - other_model-2p5-fast\n";
-  expect(modelsInCursorList(list)).toEqual(["default", "model-a.7", "model-a.6", "other_model-2p5-fast"]);
+  expect(modelsInGrokList(list)).toEqual(["default", "model-a.7", "model-a.6", "other_model-2p5-fast"]);
   // The older `<id> - <name>` list, an empty answer and no answer hold none it reads: doctor then shows no list.
-  expect(modelsInCursorList("model-a - Model A\nmodel-b - Model B (default)\n")).toEqual([]);
-  for (const none of ["", null, undefined]) expect(modelsInCursorList(none)).toEqual([]);
+  expect(modelsInGrokList("model-a - Model A\nmodel-b - Model B (default)\n")).toEqual([]);
+  for (const none of ["", null, undefined]) expect(modelsInGrokList(none)).toEqual([]);
   // A sentence that begins with a dash, a star with no default, a dash with one, an id too long to be one, two words.
-  for (const line of ["  - update available (default)", "  * model-a.7", "  - model-a.7 (default)", `  - ${"m".repeat(129)}`, "  - model a", "- ", "  -model-a", "  - ../x"]) expect(modelsInCursorList(`${line}\n`)).toEqual([]);
+  for (const line of ["  - update available (default)", "  * model-a.7", "  - model-a.7 (default)", `  - ${"m".repeat(129)}`, "  - model a", "- ", "  -model-a", "  - ../x"]) expect(modelsInGrokList(`${line}\n`)).toEqual([]);
   // The list is open: an id with an effort ending is taken by the harness and is not on it.
-  expect(typeof HARNESSES.cursor.openList).toBe("string");
+  expect(typeof HARNESSES.grok.openList).toBe("string");
 });

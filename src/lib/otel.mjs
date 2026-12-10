@@ -9,6 +9,7 @@ import { request as httpsRequest } from "node:https";
 import { readSecretsFile } from "./systemone.mjs";
 import { SECRETS_FILE } from "./providers.mjs";
 import { CONFIG_PATH } from "./config.mjs";
+import { currentHarnessId } from "./harnesses.mjs";
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -116,9 +117,10 @@ export function encodeLogs(records, { resource: r, scope, schemaUrl, attributeTy
 
 // Exact projection for observations on disk as well as freshly read values; never trust a queue file's extra fields.
 export function headroomObservation(v) {
-  return SUBSCRIPTIONS.includes(v?.subscription) && USAGE_WINDOWS.includes(v.window)
+  const subscription = currentHarnessId(v?.subscription);
+  return SUBSCRIPTIONS.includes(subscription) && USAGE_WINDOWS.includes(v.window)
     && typeof v.value === "number" && Number.isFinite(v.value) && v.value >= 0 && v.value <= 1 && Number.isSafeInteger(v.time) && v.time > 0
-    ? { subscription: v.subscription, window: v.window, value: v.value, time: v.time } : null;
+    ? { subscription, window: v.window, value: v.value, time: v.time } : null;
 }
 
 export function encodeHeadroom(observations, { resource: r, scope, schemaUrl } = {}) {

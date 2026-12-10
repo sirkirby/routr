@@ -36,7 +36,7 @@ sign-in.
 |---|---|---|---|
 | Claude Code (`claude`) | `claude --help` names its aliases | an alias, or a model's full name | a level |
 | Codex (`codex`) | `codex debug models` | an id | a level |
-| Grok Build (`cursor`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
+| Grok Build (`grok`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
 | Antigravity (`agy`) | `agy models` | an id, with the effort in it | leave it off: routr refuses one |
 | Kiro (`kiro`) | `kiro-cli chat --list-models` | an id, or `auto` for Kiro's own router | `--effort auto` passes none; a level only on models that offer levels |
 
@@ -54,7 +54,7 @@ sign-in.
   wait, then read the pane, before you decide it was lost.
 - **Its question box can read as `working`** (`judging.md`).
 
-## Grok Build (`cursor`)
+## Grok Build (`grok`)
 
 - **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
   keeps the model it started with.

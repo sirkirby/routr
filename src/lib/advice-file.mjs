@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { briefSha } from "./ledger.mjs";
 import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.mjs";
 import { folderSha } from "./state-files.mjs";
+import { currentHarnessId } from "./harnesses.mjs";
 
 // Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;
 // Set-Content -Encoding utf8 writes a UTF-8 BOM. A BOM-less UTF-16 file of text starts with an ASCII character
@@ -19,7 +20,17 @@ export function readAdvice(file) {
   try { bytes = readFileSync(file); } catch { throw new Error("--advice: could not read it; supply a readable advice file"); }
   let advice;
   try { advice = JSON.parse(decode(bytes)); } catch { throw new Error("--advice: not JSON; save the dispatch result as JSON"); }
-  return usableAdvice(advice);
+  usableAdvice(advice);
+  // Launch and record carry the saved ranking into the ledger's headroom map.
+  if (Array.isArray(advice.subscriptions?.ranked)) {
+    const names = new Set(advice.subscriptions.ranked.map((row) => row?.subscription));
+    advice.subscriptions.ranked = advice.subscriptions.ranked.flatMap((row) => {
+      const id = currentHarnessId(row?.subscription);
+      if (id === row?.subscription) return [row];
+      return names.has(id) ? [] : [{ ...row, subscription: id }];
+    });
+  }
+  return advice;
 }
 export function usableAdvice(advice) {
   if (advice && (advice.ok === false || Object.hasOwn(advice, "error"))) throw new Error("--advice: this is a refused dispatch, not advice; dispatch the exact task again");

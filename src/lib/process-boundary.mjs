@@ -2,11 +2,13 @@
 // inspecting results; process messages and unrecognised structured values never become routr's prose.
 import { isAbsolute, win32 } from "node:path";
 import { doNext } from "./next.mjs";
-import { HARNESSES, KINDS } from "./harnesses.mjs";
+import { currentHarnessId, HARNESSES, KINDS } from "./harnesses.mjs";
 import { sessionId } from "./trace-context.mjs";
-const kindOf = (name) => typeof name === "string"
-  ? KINDS.find((kind) => name === kind || name === HARNESSES[kind].herdrKind) ?? "another agent"
-  : "another agent";
+const kindOf = (name) => {
+  if (typeof name !== "string") return "another agent";
+  const id = currentHarnessId(name);
+  return KINDS.find((kind) => id === kind || name === HARNESSES[kind].herdrKind) ?? "another agent";
+};
 const states = new Set(["idle", "working", "blocked", "done"]);
 export const agentState = (s) => states.has(s) ? s : "unknown";
 export const stateWords = (s) => s === "unknown" ? "in a state routr does not know" : s;

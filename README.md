@@ -57,9 +57,9 @@ model. routr spreads the work across what you have, and starts each piece at the
     worker     worth a worker
     facts      names_location no · approach_open yes · cause_unknown yes · cross_cutting no
                concurrency_or_data unclear · hard_to_reverse no · states_check yes · standalone yes
-    candidates normal: agy, claude, codex, cursor · fallback: none
+    candidates normal: agy, claude, codex, grok · fallback: none
     ranked     agy     0.86 usable   weekly 3% used, resets in 164 h · 5-hour 12% used, resets in 1 h
-               cursor  0.82 usable   (given by the caller)
+               grok    0.82 usable   (given by the caller)
                codex   0.36 usable   weekly 50% used, resets in 116 h
                claude  0.35 usable   weekly 61% used, resets in 28 h · 5-hour 36% used, resets in 2 h
 
@@ -217,9 +217,9 @@ covers the rest.
 Everything in the config is a preference of yours. Nothing in it describes a model's ability or price, so nothing
 goes stale when models change.
 
-Grok Build's subscription is named `cursor`, in the config and in `--subscription cursor`: the id is routr's own, kept
-from when the harness was the Cursor CLI. routr runs it with the command `grok`; the older Cursor CLI
-(`cursor-agent` before it became Grok Build) is not supported.
+Use `--subscription grok` for Grok Build and `subscriptions.grok` in the config. routr starts it with the
+`grok` command. If you already have `subscriptions.cursor`, routr reads it as `subscriptions.grok` and renames
+the key the next time `routr setup` saves a change.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
@@ -253,8 +253,8 @@ is your `billing` setting, because Claude shows nothing to tell a seat with no q
 (your setting also wins over what routr detected). A metered seat without a window gets
 no headroom number and is a normal or fallback candidate by your setting. With two or more normal metered seats with room,
 a launch share (asked in `routr setup`, or `routr setup --share claude=3 --share codex=1`) tells the agent how you
-want launches split between them. When at least one of those accounts has a share set, the split reads the default
-ledger and starts counting again after upgrade.
+want launches split between them. When at least one of those accounts has a share set, the split counts launches
+in the default ledger, including Grok Build rows written under its former id.
 A cap the vendor enforces is read as one
 more window (Codex member limits observed under and at the limit, 2026-11-03).
 Claude Enterprise budgets are not visible to routr; the vendor enforces them.

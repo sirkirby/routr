@@ -22,6 +22,10 @@ session's subscription and has no ledger row)
 A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Grok Build, Antigravity or Kiro.
 _Avoid_: tool, provider (a provider is where a decision model runs)
 
+**Harness id**:
+routr's name for a harness in settings, command arguments and records. Grok Build's id is `grok`. The registry owns
+it independently of the harness's executable name.
+
 **Login**:
 A harness and the folder it signs in from: what one sign-in answer and one usage reading belong to. A harness's own
 entry is the login of the folder the environment names, or of its default folder.

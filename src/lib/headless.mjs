@@ -131,10 +131,10 @@ export function kiroReader() {
 }
 
 // Grok Build's tools as its `tool_call` names them (`shellToolCall`; measured); its MCP tool is `mcp`, any other `other`.
-const CURSOR_TOOLS = new Map([["shellToolCall", "shell"], ["mcpToolCall", "mcp"]]);
+const GROK_TOOLS = new Map([["shellToolCall", "shell"], ["mcpToolCall", "mcp"]]);
 // One line of Grok Build's stream: the session and a turn starting, a tool, a turn's end. The report is the turn's last
 // assistant message (its `result` joins them all), else that result.
-export function cursorReader() {
+export function grokReader() {
   let last = null;
   return (line) => {
     let e; try { e = JSON.parse(line); } catch { return null; }
@@ -145,7 +145,7 @@ export function cursorReader() {
       if (text) last = text;
       return { activity: true };
     }
-    if (e.type === "tool_call" && e.subtype === "started") { const k = Object.keys(e.tool_call ?? {}).find((x) => x.endsWith("ToolCall")); return { tool: CURSOR_TOOLS.get(k) ?? "other" }; }
+    if (e.type === "tool_call" && e.subtype === "started") { const k = Object.keys(e.tool_call ?? {}).find((x) => x.endsWith("ToolCall")); return { tool: GROK_TOOLS.get(k) ?? "other" }; }
     if (e.type === "result") { const text = last ?? (typeof e.result === "string" ? e.result : null); last = null; return { result: { failed: e.is_error === true, text: text ? cut(text) : null } }; }
     return null;
   };
@@ -367,15 +367,15 @@ export const ADAPTERS = {
       };
     },
   },
-  cursor: {
+  grok: {
     // As in a pane: --yolo --trust and the model id (its effort in it), on the run folder's private config copy.
-    argv: ({ model, effort, session }) => ["-p", "--output-format", "stream-json", ...plan({ kind: "cursor", model, effort }).argv, ...(session ? ["--resume", session] : [])],
+    argv: ({ model, effort, session }) => ["-p", "--output-format", "stream-json", ...plan({ kind: "grok", model, effort }).argv, ...(session ? ["--resume", session] : [])],
     processPerTurn: true,
     connect: (c) => {
       // The task in, and the input closed: Grok Build starts once it has read to the end. A message while it runs waits in
       // the holder, and runs as the next turn, in a new process resuming the session (one turn each).
       const begin = async (text) => { const ok = await writeLine(c, text); if (ok) try { c.stdin.end(); } catch {} return ok; };
-      return { queues: true, begin, send: async () => null, line: cursorReader(), open: () => false, done: () => {} };
+      return { queues: true, begin, send: async () => null, line: grokReader(), open: () => false, done: () => {} };
     },
   },
 };

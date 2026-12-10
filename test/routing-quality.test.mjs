@@ -37,9 +37,9 @@ test("normal enterprise accounts compete on task fit, without invented capacity 
     expect(r.candidates).toEqual({ normal: [], fallback: [] });
     expect(r.excluded).toHaveLength(1);
   }
-  const u = await usageCommand([], c, {}, { read: async () => [metered("claude"), metered("codex"), none("cursor")] });
-  expect(u.subscriptions.candidates.normal).toEqual(["codex", "cursor"]);
-  expect(u.subscriptions.ranked.find((x) => x.subscription === "cursor").usage).toBe("unknown");
+  const u = await usageCommand([], c, {}, { read: async () => [metered("claude"), metered("codex"), none("grok")] });
+  expect(u.subscriptions.candidates.normal).toEqual(["codex", "grok"]);
+  expect(u.subscriptions.ranked.find((x) => x.subscription === "grok").usage).toBe("unknown");
 });
 
 test("account use validates without rewriting config, and overrides legacy policy independently of billing", () => {
@@ -63,17 +63,17 @@ test("usage filters both level overrides through account policy while preserving
   const c = cfg();
   c.subscriptions.claude.hardest_work = "basic";
   c.subscriptions.codex.use = "normal";
-  c.subscriptions.cursor.use = "fallback";
-  const readings = [live("claude", 0.9), metered("codex"), live("cursor", 0.6)];
+  c.subscriptions.grok.use = "fallback";
+  const readings = [live("claude", 0.9), metered("codex"), live("grok", 0.6)];
   const read = async () => readings;
   const original = structuredClone(c);
   const plain = await usageCommand([], c, {}, { read });
   expect(plain.level).toBe("basic");
-  expect(plain.subscriptions.candidates).toEqual({ normal: ["claude", "codex"], fallback: ["cursor"] });
+  expect(plain.subscriptions.candidates).toEqual({ normal: ["claude", "codex"], fallback: ["grok"] });
   const basic = await usageCommand(["--level", "basic"], c, {}, { read });
   expect(basic).toMatchObject({ ...plain, next: basic.next });
   const standard = await usageCommand(["--json", "--level", "standard"], c, {}, { read });
-  expect(standard).toMatchObject({ ok: true, level: "standard", subscriptions: { candidates: { normal: ["codex"], fallback: ["cursor"] } } });
+  expect(standard).toMatchObject({ ok: true, level: "standard", subscriptions: { candidates: { normal: ["codex"], fallback: ["grok"] } } });
   expect(standard.subscriptions.excluded).toEqual([{ subscription: "claude", why: "the user does not give it standard work" }]);
   expect(standard.subscriptions.ranked.find((x) => x.subscription === "codex")).toMatchObject({ usable: null, headroom: null, age_sec: 1 });
   const strong = await usageCommand(["--level", "strong"], c, {}, { read });
@@ -99,13 +99,13 @@ test("usage filters both level overrides through account policy while preserving
 test("usage rejects invalid level combinations before any usage read or named refresh", async () => {
   let calls = 0;
   const called = async () => { calls++; return []; };
-  const deps = { read: called, sources: { cursor: { check: called }, kiro: { check: called } } };
+  const deps = { read: called, sources: { grok: { check: called }, kiro: { check: called } } };
   for (const words of [
     ["--level"], ["--level", ""], ["--level", "standard "], ["--level", "STRONG"],
     ["--level", "unknown"], ["--level", "--json"], ["--level=strong"],
     ["--level", "basic", "--level", "strong"], ["--level", "strong", "--level"],
-    ["cursor", "--level", "basic"], ["--level", "strong", "kiro"], ["claude", "--level", "standard"],
-    ["--background", "--level", "strong"], ["cursor", "--background", "--level", "basic"],
+    ["grok", "--level", "basic"], ["--level", "strong", "kiro"], ["claude", "--level", "standard"],
+    ["--background", "--level", "strong"], ["grok", "--background", "--level", "basic"],
   ]) {
     const result = await usageCommand(words, cfg(), {}, deps);
     expect(result.ok).toBe(false);
@@ -130,26 +130,26 @@ test("usage level CLI fails open and keeps headroom overrides and default behavi
   expect(invoke().level).toBe("basic");
   const r = invoke("--level", "strong", "--headroom", "codex=90%", "--json");
   expect(r).toMatchObject({ ok: true, level: "strong" });
-  expect(r.subscriptions.ranked.some((x) => x.subscription === "cursor")).toBe(false);
+  expect(r.subscriptions.ranked.some((x) => x.subscription === "grok")).toBe(false);
   // With no harness on PATH, a supplied reading cannot bypass the sign-in gate.
   expect(r.subscriptions.candidates).toEqual({ normal: [], fallback: [] });
-  for (const words of [["--level"], ["--level", "nope"], ["--level", "basic", "--level", "strong"], ["cursor", "--level", "standard"], ["--level", "strong", "--background"]])
+  for (const words of [["--level"], ["--level", "nope"], ["--level", "basic", "--level", "strong"], ["grok", "--level", "standard"], ["--level", "strong", "--background"]])
     expect(invoke(...words).ok).toBe(false);
   // Global option parsing must not swallow --level before usage validates it. Otherwise these reach Kiro's
   // named refresh or hide a duplicate. Assert the validation error, not merely a harness failing to start.
   for (const words of [
-    ["cursor", "--headroom", "--level"], ["kiro", "--config", "--level"],
+    ["grok", "--headroom", "--level"], ["kiro", "--config", "--level"],
     ["--headroom", "--level", "--level", "strong"], ["--config", "--level", "--level", "strong"],
-    ["cursor", "--headroom", "--level", "standard"], ["kiro", "--config", "--level", "standard"],
-    ["cursor", "--headroom", "--level=strong"], ["kiro", "--config", "--level="],
+    ["grok", "--headroom", "--level", "standard"], ["kiro", "--config", "--level", "standard"],
+    ["grok", "--headroom", "--level=strong"], ["kiro", "--config", "--level="],
   ]) {
     const invalid = invokeRaw(...words);
     expect(invalid.ok).toBe(false);
     expect(invalid.error).toStartWith("usage: --level");
   }
   for (const words of [
-    ["--config", "--level", "usage", "cursor"], ["--headroom", "--level", "usage", "kiro"],
-    ["--headroom", "codex=90%", "usage", "cursor", "--config", "--level"],
+    ["--config", "--level", "usage", "grok"], ["--headroom", "--level", "usage", "kiro"],
+    ["--headroom", "codex=90%", "usage", "grok", "--config", "--level"],
     ["--config", config, "--headroom", "--level", "usage", "--level", "strong"],
     ["--config", "--level=basic", "usage", "kiro"], ["--headroom", "--level=strong", "usage", "--level", "standard"],
   ]) {

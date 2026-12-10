@@ -657,10 +657,10 @@ test("small CLI fixes: help for a command however it is asked, --headroom never 
   expect(run("--help").stdout.toString()).toContain("commands:"); // alone: the list of commands
   for (const inherited of ["constructor", "toString", "__proto__"]) expect(run("--help", inherited).stdout.toString()).toContain("commands:"); // not a command
   // An empty --headroom is taken off the line with the rest; a percent is read; what cannot be read is said.
-  const d = JSON.parse(run("dispatch", "--headroom", "cursor=", "--headroom", "claude=40%", "--headroom", "codex=lots", "Fix the parser").stdout.toString());
+  const d = JSON.parse(run("dispatch", "--headroom", "grok=", "--headroom", "claude=40%", "--headroom", "codex=lots", "Fix the parser").stdout.toString());
   expect(d.brief_chars).toBe("Fix the parser".length);
   expect(d.warnings).toEqual(expect.arrayContaining([
-    "--headroom cursor= is not <subscription>=<a share from 0 to 1, or a percent>: ignored",
+    "--headroom grok= is not <subscription>=<a share from 0 to 1, or a percent>: ignored",
     "--headroom codex=lots is not <subscription>=<a share from 0 to 1, or a percent>: ignored"]));
   // share writes its file beside the ledger it read, the one --ledger names.
   const dir = join(home, "elsewhere"); mkdirSync(dir);
@@ -672,9 +672,9 @@ test("small CLI fixes: help for a command however it is asked, --headroom never 
 
 test("--headroom: a share or a percent is read; empty, % alone, out of range, or no name is a note, never a 0", async () => {
   const { parseHeadroom } = await import("./contract.mjs");
-  const r = parseHeadroom(["claude=40%", "codex=0.9", "cursor=%", "agy=% ", "kiro=150%", "x=1.5", "claude2 =0.5", "=0.5", "lots", "y="]);
-  expect(r.given).toEqual({ claude: 0.4, codex: 0.9, claude2: 0.5 });
-  expect(r.notes.map((n) => n.split(" is not")[0])).toEqual(["--headroom cursor=%", "--headroom agy=% ", "--headroom kiro=150%", "--headroom x=1.5", "--headroom =0.5", "--headroom lots", "--headroom y="]);
+  const r = parseHeadroom(["claude=40%", "codex=0.9", "grok=%", "agy=% ", "kiro=150%", "x=1.5", "claude-work =0.5", "=0.5", "lots", "y="]);
+  expect(r.given).toEqual({ claude: 0.4, codex: 0.9, "claude-work": 0.5 });
+  expect(r.notes.map((n) => n.split(" is not")[0])).toEqual(["--headroom grok=%", "--headroom agy=% ", "--headroom kiro=150%", "--headroom x=1.5", "--headroom =0.5", "--headroom lots", "--headroom y="]);
 });
 
 test("a flag subagent and dispatch do not take is never advised on as the brief", () => {

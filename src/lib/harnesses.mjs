@@ -7,6 +7,7 @@
 //   app: the name it gives itself in program status, which herdr-core shows.
 //   herdrKind: herdr's kind for agent start and agent get, when it differs from routr's id. The id is also accepted
 //     when reading agent get, since herdr can call the same program by either name.
+//   formerly: previous routr ids. Read these from stored data, never as names typed into a command.
 //   skills: the skills folder it reads, when not the shared ~/.agents/skills (routr's skills are linked there on
 //     install, when the folder above it exists: that harness is set up on this machine).
 //   permissions, model, effort: its permissive flags and model/effort syntax. effortValue(level): the value passed
@@ -88,7 +89,7 @@ import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
 import { envGet } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
-import { CURSOR_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readCursor, summarize } from "./usage.mjs";
+import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "./usage.mjs";
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
 // A TOML literal string where the text allows one ('…': no escapes, so no backslash for a shell to collapse: fish reads
@@ -101,8 +102,8 @@ export const effortsInHelp = (help) => { const m = String(help ?? "").match(/--e
 // Claude Code prints it (2.1.283, 2026-09-26). The flag's description runs until the next flag.
 // Grok Build's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
 // line is an id (its heading, a line of the older `<id> - <name>` list, a sentence that begins with a dash).
-const CURSOR_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
-export const modelsInCursorList = (text) => String(text ?? "").split("\n").map((l) => l.match(CURSOR_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
+const GROK_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
+export const modelsInGrokList = (text) => String(text ?? "").split("\n").map((l) => l.match(GROK_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
 export const modelsInHelp = (help) => {
   const at = String(help ?? "").indexOf("--model <");
   if (at < 0) return null;
@@ -240,10 +241,10 @@ export const HARNESSES = {
     // Its rate limits' primary and secondary, a member's monthly cap, and a spend control's stop (codexSnapshot).
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
-  cursor: { label: "Grok Build", executable: GROK, app: "grok", herdrKind: "grok", installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "cursor",
+  grok: { label: "Grok Build", executable: GROK, app: "grok", herdrKind: "grok", formerly: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
-    permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "cursor" },
+    permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "grok" },
     // It has an effort flag now (its help; the levels differ by model and no command lists them, 2026-12-10); routr
     // passes none yet, and an id with an effort ending is still taken.
     noEffort: "routr passes Grok Build no separate effort; choose a model id that ends in the effort, such as -high",
@@ -253,10 +254,10 @@ export const HARNESSES = {
     // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
     // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
     // not listed, and an id it does not know is refused by name.
-    models: async () => modelsInCursorList(await run(GROK, ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
+    models: async () => modelsInGrokList(await run(GROK, ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
     suggested: { hardest_work: "standard", reserve: 0.1 },
-    usage: { source: CURSOR_USAGE_SOURCE, read: readCursor, windows: ["weekly"],
-      byHand: (n = "cursor") => `run \`${GROK} usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
+    usage: { source: GROK_USAGE_SOURCE, read: readGrok, windows: ["weekly"],
+      byHand: (n = "grok") => `run \`${GROK} usage --json\`, read usedPercent, and pass --headroom ${n}=<1 - usedPercent/100>`,
       readHelp: `Grok Build's is read from its own \`${GROK} usage --json\`.` } },
   // Skills: measured 2026-10-05 on agy 1.2.17: asked to list its skills, it named one placed in ~/.gemini/config/skills
   // and none of those in ~/.gemini/antigravity-cli/skills (the folder its web docs name) or ~/.agents/skills (it reads
@@ -318,6 +319,7 @@ export const HARNESSES = {
       left: { warning: () => warning("kiro_session_left", "Kiro kept an empty usage session"), next: "Inspect Kiro's saved sessions to remove the empty usage session" } } },
 };
 export const KINDS = Object.keys(HARNESSES);
+export const currentHarnessId = (name) => KINDS.find((id) => HARNESSES[id].formerly?.includes(name)) ?? name;
 // An extra account of a harness: the subscription `name`, on `kind`, signed in from `dir`. `{ name, kind, dir, env }`:
 // `dir` is the folder as a full path. `env` is what every process routr starts for it gets over its own environment
 // (the worker-environment module's accountEnv): the harness's folder variable naming `dir`, or null, which removes
@@ -342,7 +344,8 @@ export const accountOf = (name, config) => { const s = config?.subscriptions?.[n
 // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
 // whoever sends it. A record without `subscription` is of a harness's own entry.
 export const savedAccount = (a) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[HARNESSES[a.kind].folder.variable] === null } : {});
-export const workerAccount = (w) => (typeof w?.subscription === "string" ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
+export const workerAccount = (w) => (typeof w?.subscription === "string" && (w.subscription !== w.kind || w.config_dir != null)
+  ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
 // The source key of a login: what its sign-in answer and its usage reading are kept under. The harness's name for its
 // default folder, as before there were accounts, and the harness with a fingerprint of the folder for any other, so
 // two logins never share an answer, and a name pointed at another folder starts with none. `named`: the variable names

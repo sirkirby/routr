@@ -239,9 +239,9 @@ test("feedback sends what the person wrote, and nothing when there is nothing to
   const fetchFn = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
   expect((await sendFeedback("  ", { fetchFn, ledger })).ok).toBe(false);
   expect((await sendFeedback("x".repeat(4001), { fetchFn, ledger })).ok).toBe(false);
-  expect((await sendFeedback("the cursor usage read failed twice", { fetchFn, ledger })).ok).toBe(true);
+  expect((await sendFeedback("the grok usage read failed twice", { fetchFn, ledger })).ok).toBe(true);
   expect(sent).toHaveLength(1);
-  expect(sent[0].text).toBe("the cursor usage read failed twice");
+  expect(sent[0].text).toBe("the grok usage read failed twice");
 });
 
 test("each provider's decision model is pinned to an exact build, and ROUTR_DECISION_MODEL names another for the gate", async () => {
@@ -362,21 +362,24 @@ test("OpenAI's Decisions API is asked in its own shape and its answers read as S
 
 // ---- Telemetry: data must not be LOST either. Leak tests above check that text cannot get out; these check that real
 // values survive, that what routr says about sending matches what it does, and that the disclosure page lists every field.
-test("every value seen in real rows, and every value routr documents, survives telemetry as itself", async () => {
+test("every value seen in real rows survives telemetry, with former subscription ids exported as their current ids", async () => {
   const { telemetryRows } = await import("../src/lib/telemetry.mjs");
   const seen = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/seen-values.json"), "utf8"));
   // What `routr record` documents (help table) belongs in the seen lists too.
   const doc = Object.fromEntries(COMMANDS.record.flags.filter((f) => /^<.*\|.*>$/.test(f.arg ?? "")).map((f) => [f.name.slice(2), f.arg.slice(1, -1).split("|")]));
   for (const k of ["verdict", "check"]) for (const v of doc[k]) expect(seen[k]).toContain(v);
   const { HARNESSES } = await import("../src/lib/harnesses.mjs");
-  expect(seen.subscription.sort()).toEqual(Object.keys(HARNESSES).sort());
+  expect(seen.subscription.sort()).toEqual([...Object.keys(HARNESSES), "cursor"].sort());
+  const ledger = join(scratch("seen-telemetry"), "ledger.jsonl");
+  const { read } = await import("../src/lib/ledger.mjs");
   const lost = [];
   const at = (field, v) => row({ chose: { subscription: field === "subscription" ? v : "codex", model: field === "model" ? v : "m-1", effort: field === "effort" ? v : "low", level: "basic" },
     outcome: { verdict: field === "verdict" ? v : "done", check: field === "check" ? v : "pass", attempts: 1 } });
   for (const field of ["effort", "model", "subscription", "verdict", "check"]) for (const v of seen[field]) {
-    const [r] = telemetryRows([at(field, v)], "i");
+    writeFileSync(ledger, JSON.stringify(at(field, v)) + "\n");
+    const [r] = telemetryRows(read(ledger), "i");
     const got = { effort: r.chose.effort, model: r.chose.model, subscription: r.chose.subscription, verdict: r.outcome.verdict, check: r.outcome.check }[field];
-    if (got !== v) lost.push(`${field}=${v} → ${got}`);
+    if (got !== (field === "subscription" && v === "cursor" ? "grok" : v)) lost.push(`${field}=${v} → ${got}`);
   }
   expect(lost).toEqual([]);
 });

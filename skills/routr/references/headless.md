@@ -3,7 +3,7 @@
 Read this when you are in neither herdr nor the Herdr app. It says what differs from the steps; the loop is in the
 skill's `SKILL.md`.
 
-Outside herdr and herdr-core, `routr launch --subscription claude`, `codex`, `cursor`, `agy` or `kiro` starts the worker without a pane: routr runs the
+Outside herdr and herdr-core, `routr launch --subscription claude`, `codex`, `grok`, `agy` or `kiro` starts the worker without a pane: routr runs the
 harness's own headless mode (Claude Code's `-p`, Codex's app-server, Grok Build's `-p`, one process a turn, Antigravity's `--print`, Kiro's ACP mode) on the user's sign-in, in its worktree (or
 `--cwd` without one), held by a routr process of its own. Dispatch, the task file, `--advice`, the
 model and effort choice, `check` and `record` are as in herdr. What differs:
