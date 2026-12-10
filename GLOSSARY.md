@@ -155,7 +155,8 @@ session used (Used).
 
 **Used**:
 What a worker's harness says its session used, in `observed.used`: token counts by kind, asked of the harness
-itself when cleanup closes the run. It says what it covers (`session` or `thread`), or why there is no count.
+itself when cleanup closes the run (a headless Antigravity worker's is the running total its own output gave at
+its last turn, which the holder kept). It says what it covers (`session` or `thread`), or why there is no count.
 Never a price, and not a usage reading, which is how much of a subscription's windows is left.
 
 

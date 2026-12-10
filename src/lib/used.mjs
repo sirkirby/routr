@@ -19,13 +19,18 @@
 //     model call was in its parent's total, and asked for by its own id it had none. 0.2 s, no model call, no
 //     other process started, and none of the session's files changed (4 reads in place, 6 on copies in a home
 //     of their own, where it needed no sign-in and added to its log file).
+//   - Antigravity (agy 1.5.28, p75, 2026-12-10) has no command that says what a conversation used. Its headless
+//     stream does: each turn's `result` holds `usage`, the conversation's running total (a later turn's was the
+//     earlier one's plus its own model calls, in the same process and in a new one that continued the conversation).
+//     So nothing is asked: the count is what a headless worker's holder read on the worker's last turn (`stream`,
+//     below). A worker in a pane or a tab has no stream routr reads, and no count.
 // Claude Code's and Codex's equalled the stream and the file to the token for finished headless turns; a stopped turn was only in the read
 // and the file; and for a Claude Code session in a tab the read was above the file, which has no row for the
 // harness's internal calls. What only one run showed is in docs/harnesses.md, not a rule here.
 // A count is whole numbers the harness gave, or it is absent with a fixed reason (the row's USED_MISSING, ledger.mjs):
 // not read is never zero.
 import { accountAt, HARNESSES, notReady, workerAccount } from "./harnesses.mjs";
-import { modelName, usedOf } from "./ledger.mjs";
+import { modelName, USED_KINDS, usedOf } from "./ledger.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { probe, run } from "./processes.mjs";
@@ -180,21 +185,55 @@ async function grokUsed(w, session, { ask = probe }) {
 }
 const READERS = { claude: claudeUsed, codex: codexUsed, grok: grokUsed };
 
+// Antigravity's `usage` on a turn's `result`: its input leaves out what a cache served (a later turn's input was
+// below its cache read), its output includes what was spent thinking, and its own total is its input and output
+// added (so it was in each of the 7 results measured). One that does not add up is not a count.
+export function agyCount(u) {
+  if (!isObject(u) || ![u.input_tokens, u.cache_read_tokens, u.output_tokens].every(whole)) return null;
+  if ([u.thinking_tokens, u.total_tokens].some((v) => given(v) && !whole(v))) return null;
+  if ((u.thinking_tokens ?? 0) > u.output_tokens) return null;
+  if (given(u.total_tokens) && u.total_tokens !== u.input_tokens + u.output_tokens) return null;
+  const input = u.input_tokens + u.cache_read_tokens;
+  if (!whole(input)) return null;
+  return { input, cache_read: u.cache_read_tokens, output: u.output_tokens, ...(given(u.thinking_tokens) ? { reasoning: u.thinking_tokens } : {}) };
+}
+// A harness whose own stream gives the conversation's running total at the end of each turn (Antigravity): the count
+// is the one a headless worker's holder kept on the worker's LAST turn, as that turn's row holds it (`used`: a count,
+// null for a usage that was not one, absent where the turn ended with none). A last turn with none (stopped, failed,
+// lost, or a harness that sent no usage) means the total kept before it leaves that turn out: no count, never an
+// earlier turn's. A total below one an earlier turn gave is not a running total of this worker's turns (the harness
+// began another conversation, or counts another way): not a count either. Its subagents run in conversations of
+// their own and were not in the total measured: `thread`, as Codex's.
+export function streamUsed(turns) {
+  const kept = Array.isArray(turns) ? turns.filter(isObject) : [], last = kept.at(-1);
+  if (!last || last.used === undefined) return missing("no_count");
+  if (!isObject(last.used)) return missing("invalid");
+  if (kept.some((t) => isObject(t.used) && USED_KINDS.some((k) => whole(t.used[k]) && !(t.used[k] <= last.used[k])))) return missing("invalid");
+  return last.used.input > 0 || last.used.output > 0 ? { covers: "thread", counts: [last.used] } : missing("no_count");
+}
+
+// What cleanup's `used` step says of a count it has: whether a harness was asked for it.
+export const usedStep = (w) => { const h = HARNESSES[w?.kind], label = h?.label ?? "its harness";
+  return h?.session?.used === "stream" ? `Kept what ${label} said its session had used when its last turn finished` : `Asked ${label} what its session used`; };
+
 // What the harness says the worker's session used: `{ covers, counts }`, or `{ missing }` with why not. `session`: the
 // worker's own, as its backend holds it (`{ session }` or `{ missing }`, or null for a worker with none).
 // Asked only of a harness that is signed in, where the worker's harness kept its sign-in (placeOf), and only once
 // that worker's harness has ended: a harness still running answers with no count or refuses. Never throws. Seams:
 // `exec` the processes module's run and `ask` its probe (Grok Build's read, which needs the exit code), `ready` the
 // sign-in gate, `tmp` the folder for Claude Code's private one.
+// `turns`: the turn rows the worker's backend kept, for a harness whose count comes from its stream (streamUsed):
+// nothing is asked of it, so its sign-in is not checked. A backend that keeps none (a pane, a tab) has no reader.
 // With ROUTR_NO_USED_READ=1 nothing is asked and there is no entry at all (undefined): a person's own switch, and what
 // tests run under (test/setup.mjs), so a cleanup in a test starts no harness.
-export async function usedBy(w, session, { exec, ask, tmp, ready = notReady, env = process.env } = {}) {
+export async function usedBy(w, session, { exec, ask, tmp, turns, ready = notReady, env = process.env } = {}) {
   if (env.ROUTR_NO_USED_READ === "1") return undefined;
   try {
-    const how = HARNESSES[w?.kind]?.session?.used, reader = READERS[how];
-    if (!reader) return missing("no_reader");
+    const how = HARNESSES[w?.kind]?.session?.used, reader = READERS[how], kept = how === "stream" && turns !== undefined;
+    if (!reader && !kept) return missing("no_reader");
     const id = sessionId(session?.session);
     if (!id) return missing("no_session");
+    if (kept) { const got = streamUsed(turns); return got.missing ? got : usedOf(got) ?? missing("invalid"); }
     const place = placeOf(w);
     if (await ready(place ?? w.kind)) return missing("signed_out");
     const got = await reader(w, id, { exec, ...(ask ? { ask } : {}), tmp, place, env });

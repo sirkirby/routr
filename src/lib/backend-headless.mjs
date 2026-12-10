@@ -198,6 +198,9 @@ export const headless = {
     const id = stateAt(me.dir).value?.session_id;
     return typeof id === "string" && id ? { session: id } : { missing: "not_found" };
   },
+  // The turn rows the holder kept, for a harness whose stream gives its count (used.mjs: streamUsed). A state that
+  // cannot be read has no rows: no count.
+  keptTurns(me) { const turns = stateAt(me.dir).value?.turns; return Array.isArray(turns) ? turns : []; },
   // Only the holder knows when its turns ended. A missing time contributes no turn observation.
   observedTurns(dir) {
     const turns = stateAt(dir).value?.turns;

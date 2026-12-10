@@ -21,7 +21,7 @@ import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
 import { note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
-import { usedBy } from "./used.mjs";
+import { usedBy, usedStep } from "./used.mjs";
 import { awaitsJudgement } from "./ledger.mjs";
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
@@ -240,8 +240,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         const foundRun = runIn(dir), ownLedger = rowLink(dir)?.ledger ?? null;
         // What its harness says the session used, for a run that has a row still open: asked now, with the worker's
         // harness ended above and its folder (which may hold its session id) still there.
-        const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me), { ...usedRead, ready, env }) : undefined;
-        if (used) step("used", true, used.missing ? `No count of what its session used (${used.missing})` : `Asked ${HARNESSES[w.kind]?.label ?? "its harness"} what its session used`);
+        const turns = adapter.keptTurns?.(me);
+        const used = foundRun && !foundRun.run.observed?.ended_at ? await usedBy(w, await sessionOf(adapter, me), { ...usedRead, ready, env, ...(turns ? { turns } : {}) }) : undefined;
+        if (used) step("used", true, used.missing ? `No count of what its session used (${used.missing})` : usedStep(w));
         assertOwned();
         removeRunFolder(dir, { turns: adapter.observedTurns?.(dir), used });
         step("remove", true, `Removed ${dir} and its reports`);

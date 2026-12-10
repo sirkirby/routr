@@ -9,7 +9,7 @@ import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MI
 import { closeRun, openRun } from "../src/lib/observed.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { claudeProjectFolders } from "../src/lib/usage.mjs";
-import { codexQuiet, usedBy } from "../src/lib/used.mjs";
+import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../src/lib/used.mjs";
 import { cfg, scratch } from "./helpers.mjs";
 
 const SESSION = "e2c9a304-de4c-4384-983c-bde9067a68e2", THREAD = "01a24401-eea9-7772-8533-abdadf81b6b1";
@@ -239,9 +239,45 @@ test("a Grok answer that is not this session's count is a fixed reason, never ze
   expect(await asked(grokAnswer({ "../x": bare }, { session: { reasoningTokens: undefined } }))).toEqual({ covers: "session", counts: [{ model: null, input: 35689, cache_read: 7680, cache_write: 0, output: 963 }] });
 });
 
+test("Antigravity's count is the total its stream gave on the worker's last turn: nothing is asked and no sign-in is checked", async () => {
+  // Its usage as measured (p75): input beside what a cache served, thinking inside output, a total of input and output.
+  const said = { input_tokens: 16759, output_tokens: 52, thinking_tokens: 48, cache_read_tokens: 12115, total_tokens: 16811 };
+  expect(agyCount(said)).toEqual({ input: 28874, cache_read: 12115, output: 52, reasoning: 48 });
+  expect(agyCount({ input_tokens: 5, output_tokens: 1, cache_read_tokens: 0 })).toEqual({ input: 5, cache_read: 0, output: 1 });
+  for (const bad of [{ total_tokens: 1 }, { thinking_tokens: 53 }, { input_tokens: 1.5 }, { output_tokens: "52" }, { cache_read_tokens: undefined }, { thinking_tokens: -1 }, { input_tokens: Number.MAX_SAFE_INTEGER }])
+    expect(agyCount({ ...said, ...bad })).toBe(null);
+  for (const bad of [null, "16811", [], 5]) expect(agyCount(bad)).toBe(null);
+
+  const agy = { kind: "agy", name: "w" }, calls = [], exec = answering(result({ modelUsage }), calls);
+  const one = { input: 14317, cache_read: 0, output: 26, reasoning: 24 }, two = agyCount(said);
+  const by = (turns, session = { session: SESSION }, env = {}) => usedBy(agy, session, { env, ready: async () => "agy is not signed in", exec, turns });
+  expect(await by([{ turn: 1, used: one }, { turn: 2, used: two }])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
+  expect(await by([{ turn: 1, used: one }])).toEqual({ covers: "thread", counts: [{ model: null, ...one }] });
+  // An earlier turn with none takes nothing from the last turn's total.
+  expect(await by([{ turn: 1 }, { turn: 2, used: two }])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
+  // No turn, or a last turn that ended with no usage (stopped, failed, lost): the total before it is not the run's.
+  for (const turns of [[], [{ turn: 1 }], [{ turn: 1, used: one }, { turn: 2, outcome: "stopped" }], "not rows", [null]]) expect(await by(turns)).toEqual({ missing: "no_count" });
+  // A last usage that was not a count; a total below an earlier turn's; a count the row would not keep.
+  expect(await by([{ turn: 1, used: one }, { turn: 2, used: null }])).toEqual({ missing: "invalid" });
+  expect(await by([{ turn: 1, used: two }, { turn: 2, used: one }])).toEqual({ missing: "invalid" });
+  expect(await by([{ turn: 1, used: one }, { turn: 2, used: { input: 20000, cache_read: 0, output: 30 } }])).toEqual({ missing: "invalid" }); // its reasoning count is gone
+  expect(await by([{ turn: 1, used: { input: 5, cache_read: 9, output: 1 } }])).toEqual({ missing: "invalid" });
+  expect(await by([{ turn: 1, used: { input: 0, cache_read: 0, output: 0 } }])).toEqual({ missing: "no_count" });
+  // Without a session the holder named, a count is not this worker's; the switch leaves no entry; a worker with no
+  // stream routr reads (a pane, a tab) has no reader.
+  expect(await by([{ turn: 1, used: one }], { missing: "not_found" })).toEqual({ missing: "no_session" });
+  expect(await by([{ turn: 1, used: one }], { session: SESSION }, { ROUTR_NO_USED_READ: "1" })).toBe(undefined);
+  expect(await by(undefined)).toEqual({ missing: "no_reader" });
+  // Turns kept are not the count of a harness that is asked.
+  expect(await usedBy(claude, { session: SESSION }, { env: {}, ready: async () => "claude is not signed in", exec, turns: [{ turn: 1, used: one }] })).toEqual({ missing: "signed_out" });
+  expect(calls).toEqual([]);
+  expect(streamUsed([{ used: one }])).toEqual({ covers: "thread", counts: [one] });
+  expect([usedStep(agy), usedStep(claude)]).toEqual(["Kept what Antigravity said its session had used when its last turn finished", "Asked Claude Code what its session used"]);
+});
+
 test("nothing is asked without a read for the harness, a session routr can prove, a sign-in, or with the switch set", async () => {
   const calls = [], exec = answering(result({ modelUsage }), calls);
-  expect(await usedBy({ kind: "agy", name: "w" }, { session: SESSION }, { ...on, exec })).toEqual({ missing: "no_reader" });
+  expect(await usedBy({ kind: "agy", name: "w" }, { session: SESSION }, { ...on, exec })).toEqual({ missing: "no_reader" }); // a pane or a tab: no stream routr reads
   expect(await usedBy({ kind: "nothing", name: "w" }, { session: SESSION }, { ...on, exec })).toEqual({ missing: "no_reader" });
   expect(await usedBy(claude, { missing: "not_found" }, { ...on, exec })).toEqual({ missing: "no_session" });
   expect(await usedBy(claude, null, { ...on, exec })).toEqual({ missing: "no_session" });           // a pane worker

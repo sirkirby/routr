@@ -346,7 +346,7 @@ const OBSERVED_MAX = 200; // sends and turns kept for one run; a longer list is 
 // kind with the model the harness named (or null), or `{ missing }` with why there is none. Anything else is no entry.
 // What a count covers. `session`: the harness's total for the session (Claude Code: every model call, its subagents'
 // and the harness's own included; Grok Build: its total by model, which held the one subagent call measured). `thread`:
-// the worker's own thread; a subagent's thread is not in it (Codex).
+// the worker's own thread; a subagent's thread is not in it (Codex; Antigravity, whose word is conversation).
 export const USED_COVERS = Object.freeze(["session", "thread"]);
 // Why a run has no count:
 //   no_reader: routr has no read for its harness. no_session: routr holds no session id it can prove is this worker's.
@@ -354,7 +354,8 @@ export const USED_COVERS = Object.freeze(["session", "thread"]);
 //   in for Claude Code's `/usage`, so it is not asked (it would run a turn). no_answer: the harness did not answer in
 //   time, or could not be started. refused: it answered, and not with this session (one it does not know, one another
 //   process still writes, an error). no_count: it answered for the session and gave no count (Claude Code restores a
-//   total only once the session's harness has ended). invalid: what it gave is not whole numbers in the shape measured.
+//   total only once the session's harness has ended; an Antigravity worker's last turn ended with no usage).
+//   invalid: what it gave is not whole numbers in the shape measured.
 export const USED_MISSING = Object.freeze(["no_reader", "no_session", "signed_out", "shadowed", "no_answer", "refused", "no_count", "invalid"]);
 // The kinds, as routr's OpenTelemetry attributes already name them: `input` is all input, `cache_read` and
 // `cache_write` the parts of it a cache served or stored; `output` is all output, `reasoning` the part of it spent
