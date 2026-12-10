@@ -331,14 +331,16 @@ test("a Kiro id its own list does not have is refused before hc is asked", async
 // ---- the environment ---------------------------------------------------------------------------------------------------
 const CORE = { PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "core-lead", TRACEPARENT: "00-core", HERDR_ENV: "1", OPENAI_API_KEY: "core-key",
   HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope", CODEX_HOME: "/core/codex" };
-const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
+const CALLER = { ...LEAD_ENV, PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", CURSOR_CONFIG_DIR: "/lead/cursor", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
   TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
 
 test("a harness starts where the terminal is, on its stdio, with a caller and a core whose environments differ; what launch saved holds no key", async () => {
   const f = fixture("cursor", { env: CALLER, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
   expect(r.state).toBe("prompted");
   const record = readFileSync(join(runDir("w1"), "worker.json"), "utf8");
-  for (const leak of ["lead-key", "lead-token", "SOME_LEAD_SETTING", "/lead/bin", "lead.sock", "lead-scope"]) expect(record).not.toContain(leak);
+  // The older Cursor CLI's config folder is not a config location any more: neither saved, shown nor passed on.
+  for (const leak of ["lead-key", "lead-token", "SOME_LEAD_SETTING", "/lead/bin", "lead.sock", "lead-scope", "/lead/cursor", "CURSOR_CONFIG_DIR"]) expect(record).not.toContain(leak);
+  expect(r.start.env).not.toHaveProperty("CURSOR_CONFIG_DIR");
   expect(JSON.parse(record).config.CODEX_HOME).toBe("/lead/codex");
   // Output says which, never where.
   expect(r.start.env).toMatchObject({ TRACEPARENT: "<forwarded>", CODEX_HOME: "<forwarded>" });
@@ -357,6 +359,7 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   expect(opts.env.CODEX_HOME).toBe("/lead/codex");
   expect([opts.env.HC_TERMINAL_ID, opts.env.HC_TERMINAL_SOCKET, opts.env.HC_SCOPE]).toEqual(["t9", "/core/t9.sock", "worker-scope"]);
   expect(opts.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+  expect(opts.env).not.toHaveProperty("CURSOR_CONFIG_DIR");
   expect(opts.env).not.toHaveProperty("CLAUDECODE");
   expect(opts.env.PATH).toBe("/core/bin");
   child.emit("exit", 5, null);

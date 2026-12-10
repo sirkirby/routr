@@ -452,8 +452,10 @@ test("every harness says whether it is signed in, read from its own status text,
 test("Grok Build requires a JSON boolean confirming sign-in", () => {
   const { signedIn } = HARNESSES.cursor.auth;
   expect(signedIn('warning from stderr\n{"isAuthenticated":true}\n')).toBe(true);
+  expect(signedIn('{\n  "status": "authenticated",\n  "isAuthenticated": true\n}\nnote: a line after it')).toBe(true); // spread over lines
   for (const out of ['plain text "isAuthenticated": true', 'Logged in as a fixture', '[{"isAuthenticated":true},', '{"isAuthenticated":"true"}', '{"userInfo":{"isAuthenticated":true}}',
-    '[{"isAuthenticated":true}]', '{"isAuthenticated":false,"isAuthenticated":true}', '{"isAuthenticated":true}\n{"isAuthenticated":false}'])
+    '[{"isAuthenticated":true}]', '{"isAuthenticated":false,"isAuthenticated":true}', '{"isAuthenticated":true}\n{"isAuthenticated":false}',
+    '[\n{"isAuthenticated":true}\n]', '[1,\n{"isAuthenticated":true}\n]', '[\n{"isAuthenticated":true},\n', '{"answer":\n{"isAuthenticated":true}\n}', 'true', '"isAuthenticated"', ''])
     expect(signedIn(out)).toBe(false);
 });
 test("Codex signed in with an API key counts as signed in", () => {

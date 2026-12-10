@@ -650,7 +650,7 @@ Windows is not measured. What that means on your machine:
   (`gen_ai.conversation.id`); no message text is printed, logged or sent.
 - **Its environment.** The base is the terminal's own, which is the core server's, not your lead's, through the same
   filter as every harness start, so a lead's identity a core picked up from the shell it started in is removed. Then the
-  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so the harness's `hc send` names it. Then only what
+  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so an `hc` command the harness runs names its own terminal. Then only what
   launch saved: the checked trace-context carriers; exactly `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when your lead has them set (they choose which
   sign-in a harness uses; each is checked again on load, and shown as `<forwarded>`, never its path); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no

@@ -51,7 +51,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   through its environment. An existing `--pane` gets none, with a warning; on a retry it keeps what the original
   split supplied. Codex takes TOML string config overrides on a new process, including in an existing shell. An
   already running agent keeps its original settings, with a warning; no fallback is applied to it. launch warns
-  when the effort flag is given, since an older Claude Code may not take it. Grok Build, Antigravity and Kiro have no
+  when the effort flag is given, since an older Claude Code may not take it. For Grok Build, Antigravity and Kiro routr has no
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
   and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). With neither task form the pane is left ready and unprompted;

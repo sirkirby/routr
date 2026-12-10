@@ -38,7 +38,7 @@ is your harness's to choose. What each harness takes:
 |---|---|---|
 | Claude Code | `model` on the Agent tool, an alias | `effort` on the Agent tool |
 | Codex | `model` on `spawn_agent` | `reasoning_effort` on `spawn_agent` |
-| Grok Build | `model` on `spawn_subagent`: an id that tool lists, as it lists it | part of the id, where the tool lists such an id |
+| Grok Build | `model` on `spawn_subagent`, when the tool offers one: an id it lists, as it lists it. Not yet run through routr | part of the id, where the tool lists such an id |
 | Antigravity | `Model` on `invoke_subagent`; when the agent's own file has a `model` line, set it there | no separate field |
 | Kiro | `model` on a `subagent` stage; Kiro decides what runs | no separate field |
 

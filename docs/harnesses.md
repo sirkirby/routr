@@ -445,7 +445,9 @@ harness: these were measured with the same flags from a stand-in program.
 - How soon a harness first reports (core's `reported`), measured 2026-11-04, two starts each in a folder it trusts:
   Claude Code, Codex and Antigravity within 1 s, Kiro V3 with `--trust-workspace` within 2 s. So a launch whose harness
   has run 20 s with nothing reported returns `needs_input` then, as most likely at a question it reports nothing for,
-  instead of waiting out `--timeout`.
+  instead of waiting out `--timeout`. Grok Build's agent host 2.0.9, 2026-12-10, two plain starts with no prompt in a
+  folder it had been run in: `reported: true` with `{ app: "grok", state: "idle" }` at the first look, 0.2 s after
+  `hc run` returned.
 - `hc wait <t>` right after a start returns at once with idle, turn 0. `turn` goes up each time status leaves working.
 - The older Cursor CLI, told in its prompt to run `hc send <lead> "<report>"`, did so 3 times of 3 within 12 to 14 s. The text typed
   into the lead's terminal was the message. How reliably it does on real work is not measured.
@@ -603,6 +605,7 @@ account.
 |---|---|---|---|---|
 | Claude Code 2.1.316 | Agent tool `model: haiku`, `effort: low` ran Haiku at low under a Sonnet medium parent | `CLAUDE_CODE_SUBAGENT_MODEL`, `CLAUDE_CODE_SUBAGENT_EFFORT` (added in 2.1.316 according to Anthropic's changelog; earlier versions not tested) reached a plain spawn and `/code-review`, whose subagent names no model. An explicit `model: haiku`, `effort: low` beat Sonnet/high variables under a Haiku low parent (one further run, 2026-11-02). `CLAUDE_CODE_EFFORT_LEVEL` winning over spawn effort is vendor documentation only, not measured | The parent's model | Subagent transcript: `message.model`, `perTurnEffort` |
 | Codex 0.166.0 | `spawn_agent` `model`, `reasoning_effort` ran them | `-c 'agents.default_subagent_model="…"'`, `-c 'agents.default_subagent_reasoning_effort="…"'` (TOML strings) applied when the spawn named neither. Explicit `model: gpt-6-luna`, `reasoning_effort: low` beat `gpt-6.1-sol`/high fallbacks under a `gpt-6-luna` low parent (one further run, 2026-11-02) | The parent's model and effort | The child rollout's `turn_context`. A spawn with no `fork_turns` forks: its rollout starts with the parent's turns |
+| Grok Build 2.0.9 | Not run. Its bundled guide: `spawn_subagent` has a `model` argument whose description lists the models, hidden (a spawn naming one then fails) when model inheritance is turned on and every model in the picker is xAI's | Not run. Its guide: per-type pins in its config (`[subagents.models]`), which routr does not write | Not run. Its guide: the parent's model | not read |
 | Older Cursor CLI 2026.10.22-27dcf5f | Task `model: composer-2.5-fast` ran it. The list is short and the id carries the effort: `composer-2.5`, which `cursor-agent models` lists, is not on it, and `composer-2.5[fast=false]` was refused. An agent file's `model: composer-2.5` ran `composer-2.5-fast` | Agent file (per agent) | The parent's id | The subagent's `store.db` |
 | Antigravity 1.4.12 | `invoke_subagent` `Model` (`inherit`, `flash_lite`, `flash`, `pro`, with a required `TypeName`): `flash` ran `gemini-3.8-flash-tiered` under `gemini-4-argon-low`, only with no `model` line in that agent's file. With `model: inherit` there it ran the parent's. Only `flash` was run. No effort setting in the tool or its docs | Agent file `model: flash` (per agent), in `.agents/agents/` | The parent's model | Strings in the subagent's conversation database (private format) |
 | Kiro 2.36.0 | `subagent` stage `model` is accepted, and the child's record changed (no `modelId` where an unset run says `auto`), but nothing names the model it ran. Credits could not tell them apart. No effort setting in the tool or its docs | Not found: a markdown agent in `.kiro/agents/` was not listed by `kiro-cli agent list` nor offered as a role | `auto` | Session files; not conclusive |
@@ -891,6 +894,14 @@ copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`) still does. Its usage 
   API-key sign-in was not measured. The status alias still worked and was omitted from help.
 - A new install has no `~/.cursor` folder. The two runs with a different `--model` in the December 9 record
   left `~/.cursor/cli-config.json` unchanged on the upgraded Mac. Grok Build kept its files under `~/.grok`.
+- Through this change's code, one run each: a headless worker (launch, wait, cleanup with the session's count), a
+  worker in a herdr-core terminal (launch returned `prompted` on its reported status; `routr wait` returned at the end
+  of each of two turns, a `routr send` between them; cleanup with the count), and a pane worker in a private herdr
+  session (herdr named the agent `grok`; launch, wait, workers, and cleanup closed the pane).
+- A direct headless run with `--model composer-2.5`, with no `CURSOR_CONFIG_DIR` set, ran on that model, and `grok
+  models` named the same default before and after it.
+- Not measured: a pane where the person started Grok Build by the installer's `agent` link (herdr lists no such
+  kind); a long task pasted into its input box in a pane; subagents.
 - The older CLI's long-lived worker-server was absent. The December 9 record describes the daemon Grok Build started
   and what happened when the harness exited.
 - A headless turn's shell command had `GROK_SESSION_ID` and `CURSOR_CONVERSATION_ID`, both equal to the session id

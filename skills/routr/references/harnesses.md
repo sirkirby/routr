@@ -58,6 +58,9 @@ sign-in.
 
 - **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
   keeps the model it started with.
+- **In a pane, whether a long task can sit pasted and unsent in its input box is not known:** the older Cursor CLI
+  did that, and it came back as `needs_input`. Press Enter only once you have read the pane and seen the paste
+  still unsent.
 
 ## Antigravity (`agy`)
 

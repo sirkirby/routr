@@ -525,7 +525,7 @@ original split supplied. Giving the effort flag adds a warning: Anthropic's chan
 earlier versions were not tested. Codex receives `-c` overrides for `agents.default_subagent_model`
 and `agents.default_subagent_reasoning_effort`, each value encoded as a TOML string, shown in `start.argv` and
 `ran` / `would_run`. Setting both on the spawn beat a differing fallback on Claude Code and Codex, measured once each;
-one setting alone was not measured. Grok Build, Antigravity and Kiro have no setting for all subagents:
+one setting alone was not measured. For Grok Build, Antigravity and Kiro routr has no setting for all subagents:
 either flag is refused with `error` before any harness, pane or worktree call, including on dry runs. Codex's argv
 fallback applies to a new process even in an existing shell; it leaves no shell assignment behind. An agent already
 running in `--pane` keeps its original settings: a warning says launch applied no fallback, and `start` is

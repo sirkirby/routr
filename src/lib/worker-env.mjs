@@ -108,7 +108,7 @@ export const accountEnv = (env, account, { platform = process.platform } = {}) =
 export const accountShownEnv = (account) => Object.fromEntries(Object.entries(account ?? {}).map(([k, v]) => [k, v === null ? null : FORWARDED]));
 // A terminal worker's environment, as its runner builds it inside the terminal. The terminal's own, through harnessEnv,
 // so a lead's identity a core picked up from the shell it started in is gone. Then the runner's own terminal names put
-// back: they are this terminal's, not the lead's, and the harness's `hc send` names it by them. Then only what launch saved: the
+// back: they are this terminal's, not the lead's, and an `hc` command the harness runs names it by them. Then only what launch saved: the
 // checked carriers, the config locations, the extra account's variables and the subagent fallbacks.
 // An extra account's folder wins over the caller's config location. Nothing else of the caller's reaches it.
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];

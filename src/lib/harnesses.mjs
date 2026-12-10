@@ -166,11 +166,17 @@ export function claudeBilling(out) {
   return { billing: "metered", why: CLAUDE_KEY_WHY[auth] };
 }
 
-// The probe combines stdout and stderr. An object can have diagnostics on separate lines around it.
+// The probe combines stdout and stderr. An object can have diagnostics on separate lines around it, and is the answer
+// only when it stands alone: text that is JSON as a whole is that value (an array holding the object is not an answer),
+// and a line of JSON punctuation beside the object says it is a piece of something larger.
 function grokSignedIn(out) {
   const text = String(out ?? "");
-  const json = text.match(/^[ \t]*(\{[\s\S]*\})[ \t\r]*$/m)?.[1];
-  return authJson(json)?.isAuthenticated === true && !/"isAuthenticated"\s*:\s*false\b/.test(text);
+  if (/"isAuthenticated"\s*:\s*false\b/.test(text)) return false;
+  try { const all = JSON.parse(text); return !!all && typeof all === "object" && !Array.isArray(all) && all.isAuthenticated === true; } catch { /* not one JSON value: look for the object among lines */ }
+  const found = text.match(/^[ \t]*(\{[\s\S]*\})[ \t\r]*$/m);
+  if (!found) return false;
+  const around = text.slice(0, found.index) + "\n" + text.slice(found.index + found[0].length);
+  return !/^[ \t]*[[\]{},:]+[ \t\r]*$/m.test(around) && authJson(found[1])?.isAuthenticated === true;
 }
 
 export const HARNESSES = {
