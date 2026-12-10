@@ -250,28 +250,33 @@ test("Antigravity's count is the total its stream gave on the worker's last turn
 
   const agy = { kind: "agy", name: "w" }, calls = [], exec = answering(result({ modelUsage }), calls);
   const one = { input: 14317, cache_read: 0, output: 26, reasoning: 24 }, two = agyCount(said);
+  // A turn's row as the holder keeps it: finished, with the count and the conversation it was said of.
+  const row = (count, more = {}) => ({ outcome: "finished", used: count && { session: SESSION, count }, ...more });
   const by = (turns, session = { session: SESSION }, env = {}) => usedBy(agy, session, { env, ready: async () => "agy is not signed in", exec, turns });
-  expect(await by([{ turn: 1, used: one }, { turn: 2, used: two }])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
-  expect(await by([{ turn: 1, used: one }])).toEqual({ covers: "thread", counts: [{ model: null, ...one }] });
-  // An earlier turn with none takes nothing from the last turn's total.
-  expect(await by([{ turn: 1 }, { turn: 2, used: two }])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
-  // No turn, or a last turn that ended with no usage (stopped, failed, lost): the total before it is not the run's.
-  for (const turns of [[], [{ turn: 1 }], [{ turn: 1, used: one }, { turn: 2, outcome: "stopped" }], "not rows", [null]]) expect(await by(turns)).toEqual({ missing: "no_count" });
-  // A last usage that was not a count; a total below an earlier turn's; a count the row would not keep.
-  expect(await by([{ turn: 1, used: one }, { turn: 2, used: null }])).toEqual({ missing: "invalid" });
-  expect(await by([{ turn: 1, used: two }, { turn: 2, used: one }])).toEqual({ missing: "invalid" });
-  expect(await by([{ turn: 1, used: one }, { turn: 2, used: { input: 20000, cache_read: 0, output: 30 } }])).toEqual({ missing: "invalid" }); // its reasoning count is gone
-  expect(await by([{ turn: 1, used: { input: 5, cache_read: 9, output: 1 } }])).toEqual({ missing: "invalid" });
-  expect(await by([{ turn: 1, used: { input: 0, cache_read: 0, output: 0 } }])).toEqual({ missing: "no_count" });
+  expect(await by([row(one), row(two)])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
+  expect(await by([row(one)])).toEqual({ covers: "thread", counts: [{ model: null, ...one }] });
+  // No turn; or any turn that did not finish with a usage (stopped, failed, lost, none sent, kept by an earlier
+  // routr), the last one or one before it: a total may leave that turn out, so there is no count, never a lower one.
+  for (const turns of [[], "not rows", [null], [{ outcome: "finished" }], [row(one), { outcome: "stopped" }], [row(one), { outcome: "failed" }], [row(one), { outcome: "no_finish" }],
+    [{ outcome: "stopped" }, row(two)], [{ outcome: "finished" }, row(two)], [row(one), { outcome: "failed" }, row(two)], [row(one, { outcome: "running" })], [row(one, { outcome: undefined })]])
+    expect(await by(turns)).toEqual({ missing: "no_count" });
+  // A usage that was not a count, on any turn; a total said of another conversation, on any turn (a later
+  // conversation's total holds none of the earlier one's turns, even when it is higher); a total below an earlier
+  // turn's; a count the row would not keep.
+  const other = (count) => ({ outcome: "finished", used: { session: THREAD, count } });
+  for (const turns of [[row(one), row(null)], [row(null), row(two)], [other(one), row(two)], [row(one), other(two)], [other(one)], [row(two), row(one)],
+    [row(one), row({ input: 20000, cache_read: 0, output: 30 })], [row({ input: 5, cache_read: 9, output: 1 })], [{ outcome: "finished", used: { session: SESSION } }], [{ outcome: "finished", used: one }]])
+    expect(await by(turns)).toEqual({ missing: "invalid" });
+  expect(await by([row({ input: 0, cache_read: 0, output: 0 })])).toEqual({ missing: "no_count" });
   // Without a session the holder named, a count is not this worker's; the switch leaves no entry; a worker with no
   // stream routr reads (a pane, a tab) has no reader.
-  expect(await by([{ turn: 1, used: one }], { missing: "not_found" })).toEqual({ missing: "no_session" });
-  expect(await by([{ turn: 1, used: one }], { session: SESSION }, { ROUTR_NO_USED_READ: "1" })).toBe(undefined);
+  expect(await by([row(one)], { missing: "not_found" })).toEqual({ missing: "no_session" });
+  expect(await by([row(one)], { session: SESSION }, { ROUTR_NO_USED_READ: "1" })).toBe(undefined);
   expect(await by(undefined)).toEqual({ missing: "no_reader" });
   // Turns kept are not the count of a harness that is asked.
-  expect(await usedBy(claude, { session: SESSION }, { env: {}, ready: async () => "claude is not signed in", exec, turns: [{ turn: 1, used: one }] })).toEqual({ missing: "signed_out" });
+  expect(await usedBy(claude, { session: SESSION }, { env: {}, ready: async () => "claude is not signed in", exec, turns: [row(one)] })).toEqual({ missing: "signed_out" });
   expect(calls).toEqual([]);
-  expect(streamUsed([{ used: one }])).toEqual({ covers: "thread", counts: [one] });
+  expect(streamUsed([row(one)], SESSION)).toEqual({ covers: "thread", counts: [one] });
   expect([usedStep(agy), usedStep(claude)]).toEqual(["Kept what Antigravity said its session had used when its last turn finished", "Asked Claude Code what its session used"]);
 });
 

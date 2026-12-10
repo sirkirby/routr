@@ -103,8 +103,8 @@ differs from the total the stream gave for that turn. It spends that one turn on
 
 Antigravity is not asked: a headless worker's count is the running total its own stream gives when a turn finishes.
 The same smoke checks that on the installed version, after an Antigravity update too: two short turns of one
-conversation, the second in a new process, where each total must be the one before it plus that turn's own model
-calls, and the last must be the count routr keeps.
+conversation, the second in a new process, read by the reader a worker's holder uses, where each total must be the
+one before it plus that turn's own model calls, and the count that reader kept must be the stream's total.
 
 ## Worker environment
 

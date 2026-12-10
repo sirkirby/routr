@@ -964,11 +964,12 @@ Inputs:
   ended and before the folder goes, and a `used` step says that it asked or why there is no count. A headless
   Antigravity worker's harness is asked nothing: Antigravity's own output says, when a turn finishes, what the
   conversation has used so far, the worker's holder keeps that with the turn, and cleanup puts the last turn's in
-  the row; the `used` step says that it was kept. It is
+  the row, when every turn of the worker finished with one, in the one conversation; the `used` step says that it
+  was kept. It is
   `{ covers, counts }` or `{ missing }`:
   - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
     included; Grok Build: the session by model, a subagent's call included in the one run measured) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
-    counted. Antigravity: the worker's own conversation, as of its last turn; a subagent runs in a conversation of
+    counted. Antigravity: the worker's own conversation; a subagent runs in a conversation of
     its own, which is not counted).
   - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
     null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
@@ -986,11 +987,13 @@ Inputs:
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes, an answer that names another session), `no_count` (it answered for the session with no count: Claude Code has none while that session's
     harness still runs; Codex sent none before its two replies were in; Grok Build said it recorded no usage for it; a headless Antigravity
-    worker's last turn finished with no usage in its result, or did not finish (stopped, failed or lost), so the
-    total kept before it leaves that turn out), `invalid` (what it gave is not a count the
+    worker had no turn, or one of its turns, the last or an earlier one, did not finish (stopped, failed or lost) or
+    finished with no usage in its result, as every turn an earlier routr kept did: a total may leave such a turn
+    out, so none is given; or its last total was all zeros), `invalid` (what it gave is not a count the
     row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, more models
     than a row holds, for Grok Build models that do not add up to the session's own total, or for Antigravity a total
-    that does not add up or is below one an earlier turn of the worker gave).
+    that does not add up, is below one an earlier turn of the worker gave, or was said of another conversation than
+    the worker's).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked

@@ -474,15 +474,16 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
   // the others take every message written between turns into the one turn they start.
   // `carried`: messages the turn's own prompt carries (a resume that runs them), counted on it too.
   const beginTurn = (carried = 0, prompted = 0) => { trace ??= newTurnTrace(st.turn + 1); promptMessages = prompted; inTurn = true; const taken = conn?.queues ? Math.min(1, pending) : pending; pending -= taken; const delivered = taken + carried; save({ turn: st.turn + 1, turns: [...st.turns, { turn: st.turn + 1, started_at: new Date().toISOString(), delivered }], state: "working" }); };
-  // `used`: what the harness's stream said its session had used when this turn finished, on the turn's row for
-  // cleanup's read (used.mjs: streamUsed). It stays in the state file: no output, row of a turn or export holds it.
+  // `used`: what the harness's stream said its session had used when this turn finished (a count, or null for a
+  // usage that was not one), kept on the turn's row with the session it was said of, for cleanup's read (used.mjs:
+  // streamUsed). It stays in the state file: no output, row of a turn or export holds it.
   const endTurn = (outcome, text, used) => {
     if (!inTurn) return;
     inTurn = false;
     const completed = trace, number = st.turn, prompted = promptMessages, conversation = st.session_id; lastTrace = trace; trace = null;
     let report = null;
     if (text) { try { mkdirSync(join(dir, "reports"), { recursive: true, mode: 0o700 }); writeFileSync(reportPath(name, st.turn), text, { mode: 0o600 }); report = reportPath(name, st.turn); } catch {} }
-    save({ ...setRow({ outcome, report, ended_at: new Date().toISOString(), ...(used !== undefined ? { used } : {}) }), state: child ? "waiting" : st.state });
+    save({ ...setRow({ outcome, report, ended_at: new Date().toISOString(), ...(used !== undefined ? { used: used && { session: conversation ?? null, count: used } } : {}) }), state: child ? "waiting" : st.state });
     // Persist the turn before optional queue I/O; emission runs after this turn callback, never at holder exit.
     if (completed) setImmediate(() => completed.end(outcome, (st.turns.find((t) => t.turn === number)?.delivered ?? 0) + prompted, conversation));
   };

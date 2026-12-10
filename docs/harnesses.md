@@ -1002,7 +1002,8 @@ headless stream does say it. Runs were in a scratch folder, on `gemini-4-neon-me
 - A `result` whose `status` is not `SUCCESS` held zeros, not the conversation's total (run 5).
 - Through routr, one headless worker: launch, a `send` that resumed the conversation in a new process, cleanup. The
   row's `observed.used` held one count, `covers: "thread"`, the second turn's total, and cleanup started no process
-  for it. `bun run smoke:used` checks the running total on the installed version: two turns of one conversation, each
+  for it. routr gives a count only when every turn of the worker finished with a usage in one conversation, since
+  what a total holds after a turn that did not finish is not measured. `bun run smoke:used` checks the running total on the installed version: two turns of one conversation, each
   total the one before it plus that turn's calls (1 run).
 
 Not measured: a turn that fails for another reason than the print time limit, and whether its use is in the next

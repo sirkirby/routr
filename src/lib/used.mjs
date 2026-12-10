@@ -22,8 +22,8 @@
 //   - Antigravity (agy 1.5.28, p75, 2026-12-10) has no command that says what a conversation used. Its headless
 //     stream does: each turn's `result` holds `usage`, the conversation's running total (a later turn's was the
 //     earlier one's plus its own model calls, in the same process and in a new one that continued the conversation).
-//     So nothing is asked: the count is what a headless worker's holder read on the worker's last turn (`stream`,
-//     below). A worker in a pane or a tab has no stream routr reads, and no count.
+//     So nothing is asked: the count is what a headless worker's holder read on the worker's last turn, when every
+//     turn of the worker finished with one in the same conversation (`stream`, below). A worker in a pane or a tab has no stream routr reads, and no count.
 // Claude Code's and Codex's equalled the stream and the file to the token for finished headless turns; a stopped turn was only in the read
 // and the file; and for a Claude Code session in a tab the read was above the file, which has no row for the
 // harness's internal calls. What only one run showed is in docs/harnesses.md, not a rule here.
@@ -187,7 +187,7 @@ const READERS = { claude: claudeUsed, codex: codexUsed, grok: grokUsed };
 
 // Antigravity's `usage` on a turn's `result`: its input leaves out what a cache served (a later turn's input was
 // below its cache read), its output includes what was spent thinking, and its own total is its input and output
-// added (so it was in each of the 7 results measured). One that does not add up is not a count.
+// added (so it was in each finished result measured). One that does not add up is not a count.
 export function agyCount(u) {
   if (!isObject(u) || ![u.input_tokens, u.cache_read_tokens, u.output_tokens].every(whole)) return null;
   if ([u.thinking_tokens, u.total_tokens].some((v) => given(v) && !whole(v))) return null;
@@ -198,18 +198,23 @@ export function agyCount(u) {
   return { input, cache_read: u.cache_read_tokens, output: u.output_tokens, ...(given(u.thinking_tokens) ? { reasoning: u.thinking_tokens } : {}) };
 }
 // A harness whose own stream gives the conversation's running total at the end of each turn (Antigravity): the count
-// is the one a headless worker's holder kept on the worker's LAST turn, as that turn's row holds it (`used`: a count,
-// null for a usage that was not one, absent where the turn ended with none). A last turn with none (stopped, failed,
-// lost, or a harness that sent no usage) means the total kept before it leaves that turn out: no count, never an
-// earlier turn's. A total below one an earlier turn gave is not a running total of this worker's turns (the harness
-// began another conversation, or counts another way): not a count either. Its subagents run in conversations of
-// their own and were not in the total measured: `thread`, as Codex's.
-export function streamUsed(turns) {
-  const kept = Array.isArray(turns) ? turns.filter(isObject) : [], last = kept.at(-1);
-  if (!last || last.used === undefined) return missing("no_count");
-  if (!isObject(last.used)) return missing("invalid");
-  if (kept.some((t) => isObject(t.used) && USED_KINDS.some((k) => whole(t.used[k]) && !(t.used[k] <= last.used[k])))) return missing("invalid");
-  return last.used.input > 0 || last.used.output > 0 ? { covers: "thread", counts: [last.used] } : missing("no_count");
+// is the one a headless worker's holder kept on the worker's LAST turn. Each turn's row holds `used` once the turn
+// finished with a usage: `{ session, count }`, the conversation it was said of and the count, or null for a usage
+// that was not a count. It is the run's count only when it can be shown to hold every turn:
+//   - every turn the worker began finished with a usage. One that did not (stopped, failed, lost, a harness that
+//     sent none, a turn an earlier routr kept) may be missing from any total, the later ones included: whether
+//     Antigravity counts an unfinished turn afterwards was not measured. No count, never a lower one.
+//   - every one was said of the conversation cleanup names: a total from another conversation holds none of this
+//     one's turns, and a later conversation's total none of the earlier one's.
+//   - no total is below an earlier turn's: then it is not a running total.
+// Its subagents run in conversations of their own and were not in the total measured: `thread`, as Codex's.
+export function streamUsed(turns, session) {
+  const kept = Array.isArray(turns) ? turns : [];
+  if (!kept.length || !kept.every((t) => isObject(t) && t.outcome === "finished" && t.used !== undefined)) return missing("no_count");
+  if (!kept.every((t) => isObject(t.used) && t.used.session === session && isObject(t.used.count))) return missing("invalid");
+  const counts = kept.map((t) => t.used.count), last = counts.at(-1);
+  if (counts.some((c) => USED_KINDS.some((k) => whole(c[k]) && !(c[k] <= last[k])))) return missing("invalid");
+  return last.input > 0 || last.output > 0 ? { covers: "thread", counts: [last] } : missing("no_count");
 }
 
 // What cleanup's `used` step says of a count it has: whether a harness was asked for it.
@@ -233,7 +238,7 @@ export async function usedBy(w, session, { exec, ask, tmp, turns, ready = notRea
     if (!reader && !kept) return missing("no_reader");
     const id = sessionId(session?.session);
     if (!id) return missing("no_session");
-    if (kept) { const got = streamUsed(turns); return got.missing ? got : usedOf(got) ?? missing("invalid"); }
+    if (kept) { const got = streamUsed(turns, id); return got.missing ? got : usedOf(got) ?? missing("invalid"); }
     const place = placeOf(w);
     if (await ready(place ?? w.kind)) return missing("signed_out");
     const got = await reader(w, id, { exec, ...(ask ? { ask } : {}), tmp, place, env });

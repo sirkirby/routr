@@ -188,7 +188,7 @@ that it asked, or why there is no count.
 A headless Antigravity worker is asked nothing: Antigravity has no command that says what a conversation used. Its
 own output, which the worker's holder already reads for each turn's end and report, says when a turn finishes what
 the conversation has used so far. The holder keeps those numbers with the turn in its state, and cleanup puts the
-last turn's in the row. No process is started for it, no sign-in is checked, and no file of Antigravity's is read;
+last turn's in the row, when every turn of the worker finished with them in the one conversation. No process is started for it, no sign-in is checked, and no file of Antigravity's is read;
 the `used` step says the count was kept, not asked.
 
 - **What runs.** For Claude Code, its own `/usage` on the worker's session, resumed as a fork that is not saved
@@ -231,10 +231,12 @@ the `used` step says the count was kept, not asked.
   internal calls included. Grok Build's covers the session by model; in the one run measured, a subagent's model call
   was in its parent session's count, and a session whose only turn was stopped mid-command had no count. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
   not counted. Codex gave a count for some finished subagent threads and none for others (`docs/harnesses.md`), so
-  routr adds none. Antigravity's covers the worker's own conversation as its last turn left it: a subagent runs in
-  a conversation of its own, which is not counted (`docs/harnesses.md`). When that worker's last turn did not
+  routr adds none. Antigravity's covers the worker's own conversation: a subagent runs in
+  a conversation of its own, which is not counted (`docs/harnesses.md`). When any turn of that worker did not
   finish (stopped, failed or lost), or finished with no usage in its output, there is no count: the total kept
-  before it leaves that turn out, and routr does not pass it off as the run's. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
+  before such a turn leaves it out, and whether a later total holds what it used is not known, so routr does not
+  pass one off as the run's. The same when a total was said of another conversation than the worker's, or is
+  below an earlier one. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
   its harness is not asked, by `cleanup --worker` or by the other ways its record goes. An Antigravity worker in a
   tab has none either: routr reads no output of it there. Kiro
   workers have none: routr has no read for them. A person who clears or forks a worker's conversation in its
@@ -505,7 +507,7 @@ instead (next section). What a headless worker means on your machine:
   (kind, model, effort, folder, optional subagent model and effort fallbacks; never the brief, and of the environment
   only those explicit fallbacks and the trace-context carriers launch passed,
   within routr's limits: "Trace context", below), the holder's state (turns, their outcomes, the
-  last tool's fixed name, the session id, and for Antigravity the token counts its output gave when each turn finished), a random secret, one file per holder generation, which turns `wait` has
+  last tool's fixed name, the session id, and for Antigravity the token counts its output gave when each turn finished, with the conversation's id), a random secret, one file per holder generation, which turns `wait` has
   reported, and each turn's report. On macOS and Linux the folder is made 0700, and the secret, the settings and the
   reports 0600 (checked by the tests). On Windows it takes the access your home folder gives; routr sets and checks no
   access rules there, and access from another account is not measured. The channel's socket is in

@@ -1390,7 +1390,8 @@ test("a headless Antigravity worker's row holds what its stream said the convers
   try {
     // Two turns, the second in a new process that continues the conversation: the last total, not the two added.
     const a = await begin("u1"); await turn("u1", SENT, "more.md");
-    expect(w.state("u1").turns.map((t) => t.used)).toEqual([{ input: 1100, cache_read: 1000, output: 10, reasoning: 4 }, { input: 2200, cache_read: 2000, output: 20, reasoning: 8 }]);
+    const conv = w.state("u1").session_id;
+    expect(w.state("u1").turns.map((t) => t.used)).toEqual([{ session: conv, count: { input: 1100, cache_read: 1000, output: 10, reasoning: 4 } }, { session: conv, count: { input: 2200, cache_read: 2000, output: 20, reasoning: 8 } }]);
     // The kept total is in no answer: not in the worker's listed turns.
     expect(JSON.stringify(w.run(["workers"]))).not.toContain("cache_read");
     expect(finish("u1")).toBe("Kept what Antigravity said its session had used when its last turn finished");
@@ -1399,12 +1400,16 @@ test("a headless Antigravity worker's row holds what its stream said the convers
     const b = await begin("u2"); await turn("u2", `${SENT} FAIL`, "fail.md");
     expect(finish("u2")).toBe("No count of what its session used (no_count)");
     expect(usedOf(b)).toEqual({ missing: "no_count" });
-    // A last turn whose result held no usage (an older Antigravity): no count either.
-    const c = await begin("u3"); await turn("u3", `${SENT} NOUSAGE`, "none.md");
+    // A turn that failed and a later one that finished: whether the later total holds the failed turn's use is not
+    // known, so there is still no count. The same for a turn whose result held no usage (an older Antigravity).
+    const c = await begin("u3"); await turn("u3", `${SENT} FAIL`, "fail3.md"); await turn("u3", SENT, "after.md");
+    expect(w.state("u3").turns.map((t) => [t.outcome, t.used === undefined])).toEqual([["finished", false], ["failed", true], ["finished", false]]);
     expect(usedOf(c)).toBe(undefined); finish("u3");
     expect(usedOf(c)).toEqual({ missing: "no_count" });
-  } finally { for (const n of ["u1", "u2", "u3"]) w.run(["cleanup", "--worker", n]); }
-}, 90000);
+    const d = await begin("u4"); await turn("u4", `${SENT} NOUSAGE`, "none.md"); await turn("u4", SENT, "after4.md"); finish("u4");
+    expect(usedOf(d)).toEqual({ missing: "no_count" });
+  } finally { for (const n of ["u1", "u2", "u3", "u4"]) w.run(["cleanup", "--worker", n]); }
+}, 120000);
 
 const turnsOf = (kind, rows) => rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" && argv.includes("check_for_update_on_startup=false") : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : kind === "claude" ? argv.includes("--input-format") : argv.includes("-p") && argv.includes("--trust"));
 const carriersIn = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => /^(traceparent|tracestate|baggage)$/i.test(k)));
