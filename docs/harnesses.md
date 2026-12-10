@@ -535,7 +535,8 @@ stream-json` with the pane's `--dangerously-skip-permissions`, `--add-dir <folde
 - `--print=` with the empty value: a bare `-p` takes the next word as its prompt.
 - Each `{"event":"user","message":{"content":"…"}}` line on stdin runs a turn. `init` names the conversation
   (`conversation_id`); `step_update` steps carry `step_type` (`user_input`, `agent_response`, `tool`) and a tool's
-  `tool_name`; `result` holds the turn's `response` and `status` (`SUCCESS`).
+  `tool_name`; `result` holds the turn's `response` and `status` (`SUCCESS`). (agy 1.5.28 also gives `usage`
+  there: "What an Antigravity conversation used", below.)
 - A line written while a turn runs does not join it: it waits, and runs as the next turn in the same process (no new
   `init`). A correction therefore lands after the work it corrects. routr does not write it mid-turn: the holder keeps
   it and writes it after that turn's `result`, one line per turn (measured 2026-10-22 with Antigravity itself: two
@@ -969,3 +970,44 @@ Not measured: any model beyond the four named here; a per-model level id other t
 lists (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`); Windows and Linux; a managed or `requirements.toml`
 setting above the overlay, which its guide says wins; the session's `reasoning_effort` option its guide describes for
 the Agent Client Protocol, which could list a model's levels.
+
+## What an Antigravity conversation used, from its own stream (2026-12-10, macOS, agy 1.5.28)
+
+routr-lab p75. Antigravity has no command that says what a conversation used: `agy usage` is the account's quota, and
+`agy conversations` lists, cleans and compacts saved conversations (their help, read; only `--help` was run). Its
+headless stream does say it. Runs were in a scratch folder, on `gemini-4-neon-medium`, one run each.
+
+- Each `step_update` of type `agent_response` in state `DONE` has `usage`, one model call's: `input_tokens`,
+  `output_tokens`, `thinking_tokens`, `cache_read_tokens`, `total_tokens`. Each `result` has `num_turns` and `usage`
+  with the same five.
+
+| Run | Model calls (input / output / cache read) | `result.usage` (turns: input / output / thinking / cache read / total) |
+|---|---|---|
+| 1: one turn, a one-word reply | 14317 / 26 / 0 | 1: 14317 / 26 / 24 / 0 / 14343 |
+| 2: a second turn in a new process, `--conversation <id of 1>` | 2442 / 26 / 12115 | 2: 16759 / 52 / 48 / 12115 / 16811 |
+| 3: one process, turn 1 with a file tool call | 14347 / 272 / 0, then 2507 / 10 / 12135 | 1: 16854 / 282 / 214 / 12135 / 17136 |
+| 3: the same process, turn 2 | 2141 / 27 / 12593 | 2: 18995 / 309 / 239 / 24728 / 19304 |
+| 4: one turn that ran one subagent (`invoke_subagent`, `Model` `flash`) | 14356 / 673 / 0, 3122 / 568 / 12131, 2744 / 19 / 13204 | 1: 20222 / 1260 / 1210 / 25335 / 21482 |
+| 5: one turn cut by `--print-timeout 3s` (exit 3) | none | 1: `status` `ERROR`, `finished_reason` `print_timeout`, every count 0 |
+
+- `result.usage` is the conversation's running total, not the turn's: run 2's is run 1's plus its own call, though a
+  new process ran it, and run 3's second is its first plus the new call. Within a turn the calls add up to what the
+  total grew by.
+- `total_tokens` is `input_tokens` plus `output_tokens`. `thinking_tokens` is inside `output_tokens` (24 of 26), and
+  `cache_read_tokens` is beside `input_tokens`, not inside it (run 2: 2442 input, 12115 read from a cache). routr
+  keeps input as the two added, as it names the kinds for every harness.
+- No model is named on `usage`.
+- A subagent is a conversation of its own (its step, of type `subagent`, names its `conversation_id`), and its use is
+  not in its parent's total: run 4's `result.usage` is its parent's three calls added. The subagent's own was not read.
+- A `result` whose `status` is not `SUCCESS` held zeros, not the conversation's total (run 5).
+- Through routr, one headless worker: launch, a `send` that resumed the conversation in a new process, cleanup. The
+  row's `observed.used` held one count, `covers: "thread"`, the second turn's total, and cleanup started no process
+  for it. routr gives a count only when every turn of the worker finished with a usage in one conversation, since
+  what a total holds after a turn that did not finish is not measured. `bun run smoke:used` checks the running total on the installed version: two turns of one conversation, each
+  total the one before it plus that turn's calls (1 run).
+
+Not measured: a turn that fails for another reason than the print time limit, and whether its use is in the next
+turn's total; a process killed mid-turn (routr's stop), which leaves no `result`; a conversation compacted between
+turns; whether calls Antigravity makes for itself are in the total; agy versions between 1.4.5 and 1.5.28 (routr
+reads a `result` without `usage` as no count); a worker in a pane or a tab, where routr reads no stream; Windows and
+Linux.

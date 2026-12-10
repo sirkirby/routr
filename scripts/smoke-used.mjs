@@ -1,10 +1,15 @@
 // Live check, on THIS machine, of the read that asks a harness what a finished session used (used.mjs): one small
 // headless turn on each harness that has such a read and is signed in, then the read, set against the total the
 // harness's own stream gave for that turn. They must be equal by kind: that is what proves the read on the installed
-// version. Run after changing the read, and after updating Claude Code, Codex or Grok Build (CONTRIBUTING.md):
+// version. Antigravity has no such read: its count is the running total its own stream gives at the end of a turn
+// (used.mjs: streamUsed), so its check is of that: two turns of one conversation, the second in a new process, read
+// by the reader a worker's holder uses, where each total must be the one before it plus that turn's own model calls. Run after changing the read, and after
+// updating Claude Code, Codex, Grok Build or Antigravity (CONTRIBUTING.md):
 //   bun run smoke:used
-// It spends one short turn on each harness, on its default model, and leaves that one session in the harness's own
-// history (the read needs a saved session). Writes nothing of routr's. Exits 1 when a read is missing or differs.
+// It spends one short turn on each harness (two on Antigravity), on its default model, and leaves that one session
+// in the harness's own history (a read needs a saved session; Antigravity's second turn continues its first).
+// Writes nothing of routr's. Exits 1 when a read is
+// missing or differs.
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,6 +18,7 @@ import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
 import { start } from "../src/lib/processes.mjs";
 import { harnessEnv } from "../src/lib/worker-env.mjs";
 import { usedOf } from "../src/lib/ledger.mjs";
+import { agyReader } from "../src/lib/headless.mjs";
 import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/lib/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
@@ -67,6 +73,40 @@ const TURNS = {
   },
 };
 
+// A harness whose count is its stream's own running total. Each line goes through the reader a headless worker's
+// holder uses, and the turn rows are built as the holder builds them, so what is checked is what routr would keep.
+// Beside that the raw lines are read here: each raw total must be the one before it plus that turn's own model calls
+// (a running total), and the count the reader kept must be that raw total, kind by kind.
+const RAW_KINDS = ["input_tokens", "output_tokens", "thinking_tokens", "cache_read_tokens", "total_tokens"];
+const STREAMS = {
+  async agy(cwd) {
+    const turn = async (conversation) => {
+      const c = start(HARNESSES.agy.executable, ["--print=", "--input-format", "stream-json", "--output-format", "stream-json", ...HARNESSES.agy.permissions, HARNESSES.agy.dirFlag, cwd, ...(conversation ? ["--conversation", conversation] : [])],
+        { cwd, env: harnessEnv(), stdio: ["pipe", "pipe", "ignore"] });
+      const read = agyReader(), calls = []; let session = null, result = null, raw = null;
+      const done = new Promise((resolve) => lines(c, (e) => {
+        const ev = read(JSON.stringify(e));
+        if (ev?.session) session = ev.session;
+        if (e.event === "step_update" && e.step_update?.state === "DONE" && e.step_update.usage) calls.push(e.step_update.usage);
+        if (ev?.result) { result = ev.result; raw = e.result?.usage ?? null; resolve(); }
+      }));
+      c.stdin.write(JSON.stringify({ event: "user", message: { content: TASK } }) + "\n");
+      const how = await within(done); c.stdin.end(); if (how === "timeout") c.kill(); await ended(c);
+      return { session, result, raw, calls };
+    };
+    const first = await turn(null);
+    if (!first.session || !first.result?.used) return { why: `routr's reader got no ${first.session ? "count" : "conversation"} from the first turn` };
+    const second = await turn(first.session);
+    if (second.session !== first.session || !second.result?.used) return { why: second.result?.used ? "the second turn was not in the first one's conversation" : "routr's reader got no count from the second turn" };
+    const grew = (before, t) => RAW_KINDS.every((k) => t.raw?.[k] === (before?.[k] ?? 0) + t.calls.reduce((n, u) => n + (u[k] ?? 0), 0));
+    if (!grew(null, first) || !grew(first.raw, second)) return { why: "a turn's total is not the total before it plus that turn's own model calls" };
+    const same = (t) => { const u = t.result.used; return u.input === t.raw.input_tokens + t.raw.cache_read_tokens && u.cache_read === t.raw.cache_read_tokens && u.output === t.raw.output_tokens && u.reasoning === t.raw.thinking_tokens; };
+    if (!same(first) || !same(second)) return { why: "the count routr's reader kept is not the stream's total" };
+    const row = (t) => ({ outcome: t.result.failed ? "failed" : "finished", used: { session: t.session, count: t.result.used } });
+    return { session: first.session, turns: [row(first), row(second)], last: second.result.used };
+  },
+};
+
 // The stream's total, read by the same rules as the read's answer and kept as a row would keep it, must be the read's
 // answer exactly: every count, every kind, every model's name.
 const kept = (covers, counts) => JSON.stringify((usedOf({ covers, counts })?.counts ?? []).map((c) => JSON.stringify(c)).sort());
@@ -76,6 +116,13 @@ for (const kind of KINDS.filter((k) => HARNESSES[k].session?.used)) {
   if (why) { console.log(`${label}: skipped (${why})`); continue; }
   const cwd = mkdtempSync(join(tmpdir(), "routr-smoke-used-"));
   try {
+    if (HARNESSES[kind].session.used === "stream") {
+      const seen = await STREAMS[kind](cwd), used = seen.why ? null : await usedBy({ kind, name: "smoke" }, { session: seen.session }, { env: {}, turns: seen.turns });
+      const ok = Boolean(used) && !used.missing && kept(used.covers, used.counts) === kept(used.covers, [seen.last]);
+      failed ||= !ok;
+      console.log(`${label}: ${ok ? "ok" : "FAILED"}: ${seen.why ?? (used.missing ? `no count is kept (${used.missing})` : ok ? "its stream's total is a running total, and the last one is kept" : "what is kept differs from its last total")}; covers ${used?.covers ?? "nothing"}`);
+      continue;
+    }
     const turn = await TURNS[HARNESSES[kind].session.used](cwd);
     if (!turn.session || !turn.counts) { failed = true; console.log(`${label}: FAILED (its stream gave no ${turn.session ? "total" : "session"} for the turn)`); continue; }
     const used = await usedBy({ kind, name: "smoke" }, { session: turn.session }, { env: {} });

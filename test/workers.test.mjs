@@ -134,7 +134,9 @@ process.stdin.on("end", () => { ended = true; if (!busy) { const leave = () => (
 `;
 // Antigravity's stream-json, as measured (p39): init with the conversation, step_update steps (a tool's name), result
 // with the response; a line written while a turn runs waits and runs as the next turn in the same process; closing
-// stdin ends it once no turn runs. HOLD, FAIL, CRASH, MCP as above.
+// stdin ends it once no turn runs. HOLD, FAIL, CRASH, MCP as above. FAKE_AGY_USAGE names a file that holds the
+// conversation's running total: a finished turn adds one model call to it and says the total on its result, across
+// processes, as measured (p75); a failed turn's result holds zeros. NOUSAGE: that turn's result has none.
 const FAKE_AGY = `
 const fs = require("node:fs");
 const a = process.argv.slice(2);
@@ -152,7 +154,14 @@ async function turn(text) {
   out({ event: "step_update", step_update: { conversation_id: conv, step_index: 0, state: "DONE", step_type: "user_input" } });
   out({ event: "step_update", step_update: { conversation_id: conv, step_index: 1, state: "ACTIVE", step_type: "tool", tool_name: text.includes("MCP") ? "call_mcp_tool" : "run_command", tool_info: { command: "an argument" } } });
   if (text.includes("HOLD")) for (let i = 0; i < 400 && !fs.existsSync(process.env.FAKE_GATE); i++) await sleep(50);
-  out({ event: "result", result: { conversation_id: conv, status: text.includes("FAIL") ? "ERROR" : "SUCCESS", response: "VERDICT: done\\nSUMMARY: turn " + n + " of this process", num_turns: n } });
+  let usage;
+  if (process.env.FAKE_AGY_USAGE && !text.includes("NOUSAGE")) {
+    const zero = { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 };
+    let t = zero; try { t = JSON.parse(fs.readFileSync(process.env.FAKE_AGY_USAGE, "utf8")); } catch {}
+    if (text.includes("FAIL")) usage = zero;
+    else { usage = { input_tokens: t.input_tokens + 100, output_tokens: t.output_tokens + 10, thinking_tokens: t.thinking_tokens + 4, cache_read_tokens: t.cache_read_tokens + 1000, total_tokens: t.total_tokens + 110 }; fs.writeFileSync(process.env.FAKE_AGY_USAGE, JSON.stringify(usage)); }
+  }
+  out({ event: "result", result: { conversation_id: conv, status: text.includes("FAIL") ? "ERROR" : "SUCCESS", response: "VERDICT: done\\nSUMMARY: turn " + n + " of this process", num_turns: n, ...(usage ? { usage } : {}) } });
   busy = false;
   if (waiting.length) return turn(waiting.shift());
   if (ended) process.exit(0);
@@ -652,6 +661,12 @@ test("Antigravity's stream as routr reads it: the conversation, turns it starts 
   expect(j({ event: "step_update", step_update: { step_type: "user_input", state: "DONE" } })).toEqual({ turn: true, activity: true });
   expect(j({ event: "result", result: { status: "ERROR" } })).toEqual({ result: { failed: true, text: null } });
   expect([read("not json"), j({ event: "something" })]).toEqual([null, null]);
+  // A finished turn's usage is kept as a count: its input with what a cache served added. One that is not a count is
+  // null, and a turn that did not finish has none, whatever its result holds.
+  const usage = { input_tokens: 2442, output_tokens: 26, thinking_tokens: 24, cache_read_tokens: 12115, total_tokens: 2468 };
+  expect(j({ event: "result", result: { status: "SUCCESS", response: "ok", usage } }).result).toEqual({ failed: false, text: "ok", used: { input: 14557, cache_read: 12115, output: 26, reasoning: 24 } });
+  expect(j({ event: "result", result: { status: "SUCCESS", response: "ok", usage: { ...usage, total_tokens: 1 } } }).result).toEqual({ failed: false, text: "ok", used: null });
+  expect(j({ event: "result", result: { status: "ERROR", usage } }).result).toEqual({ failed: true, text: null });
 });
 
 test("a headless Kiro worker: its ACP mode, a message held for its next turn, a follow-up that loads its session", async () => {
@@ -1363,6 +1378,38 @@ test("a headless Grok Build worker gets its effort in its environment on every t
     expect(readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)).filter(({ argv }) => argv.includes("-p")).at(-1).env.GROK_CONFIG).toBe('{"features":{}}');
   } finally { for (const n of ["e1", "e2"]) w.run(["cleanup", "--worker", n]); }
 }, 60000);
+
+test("a headless Antigravity worker's row holds what its stream said the conversation had used at its last turn, and nothing is asked; a last turn with none leaves no count", async () => {
+  const w = world(), ledger = join(w.home, "used.jsonl"); delete w.env.ROUTR_NO_USED_READ;
+  const total = (n) => { const f = join(w.home, `${n}.usage.json`); w.env.FAKE_AGY_USAGE = f; return f; };
+  const usedOf = (l) => runOfLaunch(ledgerRows(ledger), l.launch_id).observed.used;
+  const finish = (n) => { const c = w.run(["cleanup", "--worker", n]); expect(c).toMatchObject({ ok: true, state: "removed" }); return c.steps.find((s) => s.step === "used")?.detail; };
+  const turn = async (n, text, file) => { expect(w.run(["send", "--name", n, "--task-file", w.task(text, file)]).state).toBe("resumed"); w.run(["wait", "--name", n, "--timeout", "20000ms"]); expect(await w.settled(n)).toBe(true); };
+  const begin = async (n) => { total(n); const l = w.launch(n, w.task(BRIEF, `${n}.md`), ["--ledger", ledger], undefined, "agy"); expect([l.state, l.error]).toEqual(["prompted", undefined]);
+    expect(w.run(["wait", "--name", n, "--timeout", "20000ms"]).state).toBe("finished"); expect(await w.settled(n)).toBe(true); return l; };
+  try {
+    // Two turns, the second in a new process that continues the conversation: the last total, not the two added.
+    const a = await begin("u1"); await turn("u1", SENT, "more.md");
+    const conv = w.state("u1").session_id;
+    expect(w.state("u1").turns.map((t) => t.used)).toEqual([{ session: conv, count: { input: 1100, cache_read: 1000, output: 10, reasoning: 4 } }, { session: conv, count: { input: 2200, cache_read: 2000, output: 20, reasoning: 8 } }]);
+    // The kept total is in no answer: not in the worker's listed turns.
+    expect(JSON.stringify(w.run(["workers"]))).not.toContain("cache_read");
+    expect(finish("u1")).toBe("Kept what Antigravity said its session had used when its last turn finished");
+    expect(usedOf(a)).toEqual({ covers: "thread", counts: [{ model: null, input: 2200, cache_read: 2000, output: 20, reasoning: 8 }] });
+    // A last turn that failed: the total kept before it leaves that turn out, so there is no count.
+    const b = await begin("u2"); await turn("u2", `${SENT} FAIL`, "fail.md");
+    expect(finish("u2")).toBe("No count of what its session used (no_count)");
+    expect(usedOf(b)).toEqual({ missing: "no_count" });
+    // A turn that failed and a later one that finished: whether the later total holds the failed turn's use is not
+    // known, so there is still no count. The same for a turn whose result held no usage (an older Antigravity).
+    const c = await begin("u3"); await turn("u3", `${SENT} FAIL`, "fail3.md"); await turn("u3", SENT, "after.md");
+    expect(w.state("u3").turns.map((t) => [t.outcome, t.used === undefined])).toEqual([["finished", false], ["failed", true], ["finished", false]]);
+    expect(usedOf(c)).toBe(undefined); finish("u3");
+    expect(usedOf(c)).toEqual({ missing: "no_count" });
+    const d = await begin("u4"); await turn("u4", `${SENT} NOUSAGE`, "none.md"); await turn("u4", SENT, "after4.md"); finish("u4");
+    expect(usedOf(d)).toEqual({ missing: "no_count" });
+  } finally { for (const n of ["u1", "u2", "u3", "u4"]) w.run(["cleanup", "--worker", n]); }
+}, 120000);
 
 const turnsOf = (kind, rows) => rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" && argv.includes("check_for_update_on_startup=false") : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : kind === "claude" ? argv.includes("--input-format") : argv.includes("-p") && argv.includes("--trust"));
 const carriersIn = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => /^(traceparent|tracestate|baggage)$/i.test(k)));

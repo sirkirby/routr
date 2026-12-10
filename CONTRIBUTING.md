@@ -101,6 +101,11 @@ Code, Codex or Grok Build on a machine signed in to them: `bun run smoke:used`. 
 harness's default model, then the read, and fails when the turn's stream names no session or total, or when the read has no count or
 differs from the total the stream gave for that turn. It spends that one turn on each and leaves the session in the harness's own history.
 
+Antigravity is not asked: a headless worker's count is the running total its own stream gives when a turn finishes.
+The same smoke checks that on the installed version, after an Antigravity update too: two short turns of one
+conversation, the second in a new process, read by the reader a worker's holder uses, where each total must be the
+one before it plus that turn's own model calls, and the count that reader kept must be the stream's total.
+
 ## Worker environment
 
 A headless worker's process starts with an environment built in one place: the harness environment (no lead session

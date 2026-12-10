@@ -48,6 +48,7 @@ import { HARNESSES, plan, startEnv, subagentDefaults, workerAccount } from "./ha
 import { CARRIERS, savedCarriers, workerEnv } from "./worker-env.mjs";
 import { start, stop } from "./processes.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
+import { agyCount } from "./used.mjs";
 
 // What the holder wrote last (this module is its only writer and reader), as readJsonFile reads it: { value }, { absent: true }
 // before a holder has written one, or { unreadable }.
@@ -101,7 +102,10 @@ export function agyReader() {
       const tool = s.step_type === "tool" && s.state === "ACTIVE" ? (s.tool_name === "call_mcp_tool" ? "mcp" : AGY_TOOLS.has(s.tool_name) ? s.tool_name : "other") : null;
       return { ...(start ? { turn: true } : {}), ...(tool ? { tool } : { activity: true }) };
     }
-    if (e.event === "result") { between = true; const r = e.result ?? {}; return { result: { failed: r.status !== "SUCCESS", text: typeof r.response === "string" ? cut(r.response) : null } }; }
+    // A finished turn's `usage` is the conversation's running total (used.mjs): kept as a count, or null where it is
+    // not one. A turn that did not finish held zeros there (a print time limit, measured), so its usage is not read.
+    if (e.event === "result") { between = true; const r = e.result ?? {}, failed = r.status !== "SUCCESS";
+      return { result: { failed, text: typeof r.response === "string" ? cut(r.response) : null, ...(!failed && r.usage !== undefined && r.usage !== null ? { used: agyCount(r.usage) } : {}) } }; }
     return null;
   };
 }
@@ -470,13 +474,16 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
   // the others take every message written between turns into the one turn they start.
   // `carried`: messages the turn's own prompt carries (a resume that runs them), counted on it too.
   const beginTurn = (carried = 0, prompted = 0) => { trace ??= newTurnTrace(st.turn + 1); promptMessages = prompted; inTurn = true; const taken = conn?.queues ? Math.min(1, pending) : pending; pending -= taken; const delivered = taken + carried; save({ turn: st.turn + 1, turns: [...st.turns, { turn: st.turn + 1, started_at: new Date().toISOString(), delivered }], state: "working" }); };
-  const endTurn = (outcome, text) => {
+  // `used`: what the harness's stream said its session had used when this turn finished (a count, or null for a
+  // usage that was not one), kept on the turn's row with the session it was said of, for cleanup's read (used.mjs:
+  // streamUsed). It stays in the state file: no output, row of a turn or export holds it.
+  const endTurn = (outcome, text, used) => {
     if (!inTurn) return;
     inTurn = false;
     const completed = trace, number = st.turn, prompted = promptMessages, conversation = st.session_id; lastTrace = trace; trace = null;
     let report = null;
     if (text) { try { mkdirSync(join(dir, "reports"), { recursive: true, mode: 0o700 }); writeFileSync(reportPath(name, st.turn), text, { mode: 0o600 }); report = reportPath(name, st.turn); } catch {} }
-    save({ ...setRow({ outcome, report, ended_at: new Date().toISOString() }), state: child ? "waiting" : st.state });
+    save({ ...setRow({ outcome, report, ended_at: new Date().toISOString(), ...(used !== undefined ? { used: used && { session: conversation ?? null, count: used } } : {}) }), state: child ? "waiting" : st.state });
     // Persist the turn before optional queue I/O; emission runs after this turn callback, never at holder exit.
     if (completed) setImmediate(() => completed.end(outcome, (st.turns.find((t) => t.turn === number)?.delivered ?? 0) + prompted, conversation));
   };
@@ -528,7 +535,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
         // A turn the harness started without saying so (no init seen) still gets its outcome.
         if (ev.result && !inTurn) beginTurn();
         // A turn it ended as failed once stop was asked (Codex: interrupted) was stopped.
-        if (ev.result) endTurn(ev.result.failed ? (stopAsked ? "stopped" : "failed") : "finished", ev.result.text);
+        if (ev.result) endTurn(ev.result.failed ? (stopAsked ? "stopped" : "failed") : "finished", ev.result.text, ev.result.failed ? undefined : ev.result.used);
         if (ev.result) nextHeld(); // a harness that queues: the next message the holder keeps, as a turn of its own
         if (ev.result || ev.tasks === 0) maybeClose();
       };

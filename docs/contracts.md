@@ -961,18 +961,23 @@ Inputs:
   no other. A dry run or refusal appends nothing.
 - That closing line also holds `observed.used`: what the worker's harness says its session used. When the run's
   row is still open, `cleanup --worker` asks the harness itself, after its own checks say the worker's harness has
-  ended and before the folder goes, and a `used` step says that it asked or why there is no count. It is
+  ended and before the folder goes, and a `used` step says that it asked or why there is no count. A headless
+  Antigravity worker's harness is asked nothing: Antigravity's own output says, when a turn finishes, what the
+  conversation has used so far, the worker's holder keeps that with the turn, and cleanup puts the last turn's in
+  the row, when every turn of the worker finished with one, in the one conversation; the `used` step says that it
+  was kept. It is
   `{ covers, counts }` or `{ missing }`:
   - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
     included; Grok Build: the session by model, a subagent's call included in the one run measured) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
-    counted).
+    counted. Antigravity: the worker's own conversation; a subagent runs in a conversation of
+    its own, which is not counted).
   - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
     null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
     `cache_read` and `cache_write` (the parts of the input a cache served or stored), `output` (all output),
     `reasoning` (the part of the output spent reasoning). A kind the harness did not give is absent. They are
     counts, never a price, and counts from different harnesses or models do not add up to a cost.
-  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this harness: Antigravity,
-    Kiro), `no_session` (routr holds no session id it can prove is this worker's: a pane
+  - `missing`: why there is no count, never a zero. `no_reader` (routr has no read for this worker: Kiro, and Antigravity in a pane or a
+    tab, where routr reads no output of it), `no_session` (routr holds no session id it can prove is this worker's: a pane
     worker, a terminal worker whose session was not found, a headless worker whose harness never named one), `signed_out` (the harness's sign-in check did not say it is signed in: signed
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
@@ -981,13 +986,20 @@ Inputs:
     worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes, an answer that names another session), `no_count` (it answered for the session with no count: Claude Code has none while that session's
-    harness still runs; Codex sent none before its two replies were in; Grok Build said it recorded no usage for it), `invalid` (what it gave is not a count the
+    harness still runs; Codex sent none before its two replies were in; Grok Build said it recorded no usage for it; a headless Antigravity
+    worker had no turn, or one of its turns, the last or an earlier one, did not finish (stopped, failed or lost) or
+    finished with no usage in its result, as every turn an earlier routr kept did: a total may leave such a turn
+    out, so none is given; or its last total was all zeros. A message that never started a turn, because
+    Antigravity could not be started or was never handed it, is no turn and takes no count away), `invalid` (what it gave is not a count the
     row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, more models
-    than a row holds, or for Grok Build models that do not add up to the session's own total).
+    than a row holds, for Grok Build models that do not add up to the session's own total, or for Antigravity a total
+    that does not add up, is below one an earlier turn of the worker gave, or was said of another conversation than
+    the worker's).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
-  to resume the thread, with no turn; and for Grok Build its own `grok usage <session id>`. None writes to the
+  to resume the thread, with no turn; and for Grok Build its own `grok usage <session id>`. For a headless Antigravity
+  worker nothing is run and no sign-in is checked. None writes to the
   session, and none calls a model
   unless something of your own stands in for Claude Code's `/usage` that the check by name cannot see. For Codex that is what was
   measured on threads with full permissions, which routr asks for whenever it starts a Codex worker; resumed, a
@@ -997,8 +1009,8 @@ Inputs:
   command's own environment; Grok Build always in this command's own, where a session kept under another home folder
   (`GROK_HOME`) is one it does not know (`refused`, or `signed_out` where this one has no sign-in). The read is cut at 12 s for Claude Code and 8 s for Codex and for Grok Build; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
-  nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
-  all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
+  nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, an Antigravity worker's kept total is left out, there is no
+  `used` step, and the row has no `used` at all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
   `--worktree`, `--path`, and a launch that takes an ended worker's name) ask no harness: the row says
   `no_session`, or `no_reader`.
 - Successful `--worker` removal of a linked run that awaits judgement (a launch with a task and no judgement yet) adds
