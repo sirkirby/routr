@@ -87,17 +87,16 @@ shape), and real values getting LOST (a value seen in real rows arriving as "oth
 
 ## Usage readers
 
-A reader reads a harness's own answer, which an update of the harness can change without a word (Cursor's CLI
-changed its usage screen, and the reader of that screen failed until it was replaced). After changing a
+A reader reads a harness's own answer, which an update of the harness can change without notice. After changing a
 reader, and after updating a harness on a machine signed in to it: `bun run smoke:usage`. It takes a live
 reading from each subscription that is on and signed in, by its own path (no kept snapshot, no fallback), and fails
 when one cannot read. Each extra account is read after the harnesses, as its harness is, with its folder.
 
 ## What a run used
 
-`routr cleanup --worker` asks Claude Code, Codex or Cursor what a worker's session used, through the harness's own
+`routr cleanup --worker` asks Claude Code, Codex or Grok Build what a worker's session used, through the harness's own
 command. What that command answers is the harness's to change. After changing the read, and after updating Claude
-Code, Codex or Cursor on a machine signed in to them: `bun run smoke:used`. It runs one short headless turn on each, on the
+Code, Codex or Grok Build on a machine signed in to them: `bun run smoke:used`. It runs one short headless turn on each, on the
 harness's default model, then the read, and fails when the turn's stream names no session or total, or when the read has no count or
 differs from the total the stream gave for that turn. It spends that one turn on each and leaves the session in the harness's own history.
 

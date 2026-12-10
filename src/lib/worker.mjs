@@ -233,8 +233,6 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (r.branch) out.branch = r.branch;
           for (const s of r.steps) out.steps.push(s);
         }
-        const helper = HARNESSES[w.kind]?.helper;
-        if (helper) out.warnings.push(helper.left(w.cwd));
         if (dryRun) { out.ok = true; out.state = "planned"; out.headline = `routr: would remove ${dir}${w.worktree ? ` and ${w.worktree.path}` : ""}`; step("plan", true, `Would remove ${dir} and its reports`); return out; }
         assertOwned();
         adapter.release(me, assertOwned);

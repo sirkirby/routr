@@ -12,7 +12,7 @@ import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFit
 import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.mjs";
 import { newRecord, recordStore, unreadableWhy } from "./worker-record.mjs";
 import { planWorktree } from "./worktree.mjs";
-import { makePrivateConfig, refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
+import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
 import { HARNESSES, savedAccount, subagentDefaults, workerAccount } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext } from "./next.mjs";
 import { launchFailed } from "./launch-answer.mjs";
@@ -95,8 +95,7 @@ async function startWorker(o, out, { prompt, env, settings, ready, spawn, checkL
   try {
     const argv = headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: out.cwd });
     // The trace-context carriers in launch's environment, within routr's limits, are saved with the worker: every turn
-    // gets these, whoever starts its holder later (a `send` from another environment). Shown by name only;
-    // CURSOR_CONFIG_DIR, the run folder's, is not listed.
+    // gets these, whoever starts its holder later (a `send` from another environment). Shown by name only.
     // An extra account is saved with the worker too (savedAccount), and its variable shown: every turn runs on it.
     const found = launchCarriers(env), launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
@@ -105,7 +104,6 @@ async function startWorker(o, out, { prompt, env, settings, ready, spawn, checkL
     recordStore().write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || null, subagent_effort: o["subagent-effort"] || null, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" }));
     writeSecret(dir);
-    makePrivateConfig(o.kind, dir);
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
@@ -235,7 +233,7 @@ export const headless = {
     const withheld = Array.isArray(st.carriers_withheld) ? CARRIERS.filter((n) => st.carriers_withheld.includes(n)) : [];
     return { next: [], view: { name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, state, gen: st.gen ?? 0, turn: st.turn ?? 0,
       seconds_since_event: ago(st.last_event_at ?? st.updated_at), last_tool: st.last_tool ?? null, tasks: st.tasks ?? 0, queued: st.queued ?? 0,
-      session: st.session_id ?? null, report: reported?.report ?? null, ...(withheld.length ? { carriers_withheld: withheld } : {}), ...(!RUNNING.has(state) && await groupAlive(st.harness_pgid, w.kind) ? { harness_group: st.harness_pgid } : {}),
+      session: st.session_id ?? null, report: reported?.report ?? null, ...(withheld.length ? { carriers_withheld: withheld } : {}), ...(!RUNNING.has(state) && groupAlive(st.harness_pgid) ? { harness_group: st.harness_pgid } : {}),
       turns: (st.turns ?? []).map((t) => ({ turn: t.turn, outcome: t.outcome ?? "running", report: t.report ?? null, delivered: t.delivered ?? 0 })) } };
   },
   // Whether a wait with no names watches it: running, or with a finished turn past `reported`. One whose state cannot be
@@ -267,7 +265,7 @@ export const headless = {
       const read = stateAt(dir);
       if (read.unreadable) throw refusal(unreadableWhy(name, "state.json", read.unreadable), me.damaged());
       const st = read.value ?? {};
-      if (await groupAlive(st.harness_pgid, w.kind)) throw refusal(`${name}'s harness may still be running (process group ${st.harness_pgid}); stop what runs of it before sending`);
+      if (groupAlive(st.harness_pgid)) throw refusal(`${name}'s harness may still be running (process group ${st.harness_pgid}); stop what runs of it before sending`);
       refuseSandbox(env);
       if (!st.session_id) throw refusal(`${name} has no session to resume; launch the work again`);
       const signedOut = await ready(workerAccount(w) ?? w.kind);
@@ -289,12 +287,12 @@ export const headless = {
   },
 
   // What a stop finds, and, for a holder that answers, what it said to being asked. A running holder is asked to stop
-  // whatever its files say. Otherwise, with its record unreadable, what its harness is, and so what of it runs, is not
-  // known either. Whether its harness's group still runs is in its state: one that cannot be read leaves that unknown.
+  // whatever its files say. Otherwise, its state names the process group. If the record or state is unreadable,
+  // whether that group still runs is unknown.
   async stop(me) {
     const p = await probe(me.dir);
     const read = p.state === "alive" ? { value: {} } : me.unreadable ? { unreadable: me.unreadable } : stateAt(me.dir), pgid = read.value?.harness_pgid;
-    const left = p.state === "alive" || read.unreadable ? false : await groupAlive(pgid, me.record.kind);
+    const left = p.state === "alive" || read.unreadable ? false : groupAlive(pgid);
     let reply;
     const generation = stateAt(me.dir).value?.gen, asked = Date.now();
     if (!read.unreadable && p.state === "alive") try { reply = await ask(me.dir, p, "stop", {}, 15000); } catch { reply = { code: "unknown" }; }
@@ -307,7 +305,7 @@ export const headless = {
 
   // Why it cannot be finished yet: its holder, its state or a process group it recorded. Null when nothing of it runs.
   async end(me) {
-    const { name, dir, record: w } = me, held = (why, next) => ({ why, next });
+    const { name, dir } = me, held = (why, next) => ({ why, next });
     const p = await probe(dir);
     if (["alive", "starting"].includes(p.state)) return held(`${name} is still running`, [runNext("Wait for it to finish.", ["routr", "wait", "--name", name]), runNext("Or stop it first.", ["routr", "stop", "--name", name])]);
     if (p.unreadable) return held(markerWhy(name, p), me.damaged());
@@ -315,7 +313,7 @@ export const headless = {
     const read = stateAt(dir);
     if (read.unreadable) return held(unreadableWhy(name, "state.json", read.unreadable), me.damaged());
     const pg = read.value?.harness_pgid;
-    if (await groupAlive(pg, w.kind)) return held(`${name}'s harness may still be running (process group ${pg})`, doNext(`Look at process group ${pg} and stop it if it is this worker's, then run cleanup again.`));
+    if (groupAlive(pg)) return held(`${name}'s harness may still be running (process group ${pg})`, doNext(`Look at process group ${pg} and stop it if it is this worker's, then run cleanup again.`));
     return null;
   },
   // Its channel's endpoints, each one this run made, before its folder goes.

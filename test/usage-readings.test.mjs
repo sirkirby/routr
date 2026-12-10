@@ -572,8 +572,8 @@ test("a claim records its try beside an unreadable entry: doctor's read keeps sa
 
 test("a reading served with no live read is too old to use after a day, whatever its source: never a window that reset shown as empty", async () => {
   // A source read in the call, with nothing older standing in (Cursor, Antigravity): 90% used, its week ending in 2 days.
-  const weekly = (nowSec) => summarize({ pool: "cursor", source: "cursor-agent usage", ts: T, windows: [{ name: "weekly", usedPct: 90, windowMin: 10080, resetsAt: T + 2 * 86400 }], nowSec });
-  const { r, clock } = make({ readers: { cursor: inline("cursor-agent usage", weekly) } });
+  const weekly = (nowSec) => summarize({ pool: "cursor", source: "grok usage", ts: T, windows: [{ name: "weekly", usedPct: 90, windowMin: 10080, resetsAt: T + 2 * 86400 }], nowSec });
+  const { r, clock } = make({ readers: { cursor: inline("grok usage", weekly) } });
   expect(rowsOf(await r.live(["cursor"]))[0].headroom).toBeCloseTo(0.1);
   clock.advance(3600);
   const hourOld = rowsOf(r.kept(["cursor"], { mayRefresh: [] }).served)[0];
@@ -588,7 +588,7 @@ test("a reading served with no live read is too old to use after a day, whatever
   // A kept reading with windows and no time it was taken has no age to trust; one with no windows says nothing that ages.
   const windows = [{ name: "weekly", usedPct: 10, windowMin: 10080, resetsAt: null }];
   for (const takenAt of [null, 0]) {
-    const undated = make({ store: memoryStore({ entries: { cursor: { reading: { source: "cursor-agent usage", takenAt, windows } } } }), readers: { cursor: inline("cursor-agent usage", weekly) } });
+    const undated = make({ store: memoryStore({ entries: { cursor: { reading: { source: "grok usage", takenAt, windows } } } }), readers: { cursor: inline("grok usage", weekly) } });
     expect(rowsOf(undated.r.kept(["cursor"], { mayRefresh: [] }).served)[0]).toMatchObject({ headroom: null, windows: [] });
   }
   const none = make({ store: memoryStore({ entries: { claude: { reading: { source: "claude /usage", takenAt: null, windows: [], class: "metered" } } } }), readers: { claude: inline("claude /usage", claude(10)) } });

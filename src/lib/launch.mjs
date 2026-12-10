@@ -3,7 +3,6 @@ import { takeLeadSession } from "./trace-context.mjs";
 import { milliseconds } from "./command-line.mjs";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
@@ -89,7 +88,7 @@ export function parseLaunchArgs(args, account = () => null) {
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.mjs). `settings()`: the user's config.
 async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms), now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
-  cursorConfigSource, tempRoot = tmpdir(), models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand } = {}) {
+  models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand } = {}) {
   const out = { ok: false, state: "failed", kind: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
@@ -110,8 +109,6 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     subscription = o.subscription;
     Object.assign(out, { kind: o.kind ?? null, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
     if (!statSync(out.cwd).isDirectory()) throw new Error("--cwd must be a directory");
-    // A harness's private config folder for this launch (its `privateConfig`): named for every launch, made only for one with it.
-    const privateDir = join(tempRoot, `routr-${o.kind}-${randomUUID()}`);
     // A harness that names its folder in its command (Antigravity's --add-dir) is planned for the worktree: a
     // placeholder until herdr has made it, then planned again for its path (issue #22: it was given the main checkout,
     // where a worker launched into its own worktree would have written).
@@ -120,7 +117,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // A dry run shows where it goes.
     if (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" && !o.dryRun) assigned = randomUUID();
     const shownSession = assigned ?? (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" ? "<session id>" : undefined);
-    const planFor = (cwd) => plan({ ...o, cwd, cursorConfigDir: privateDir, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"], session: shownSession });
+    const planFor = (cwd) => plan({ ...o, cwd, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"], session: shownSession });
     const p = planFor(o.worktree ? "<worktree-path>" : out.cwd);
     Object.assign(out, { start: { executable: p.executable, argv: p.argv, env: { ...p.env, ...accountShownEnv(o.account?.env) } }, warnings: [...out.warnings, ...p.warnings.filter((w) => !w.startsWith("Plan only:"))] });
     if (!o.model) out.next.push(doNext("Choose --model before launching"));
@@ -157,7 +154,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       }
     }
     if (o.dryRun) {
-      out.would_run = paneDryRunPlan(o, out, { env, p, privateDir, prompt });
+      out.would_run = paneDryRunPlan(o, out, { env, p, prompt });
       step("plan", true, "No worker commands executed or worker files written. Pane ids, geometry, polling, timeouts and shell questions are resolved at launch. Environment, subscription settings and sign-in are not checked.");
       const problems = [!o.model && MODEL_REQUIRED, adviceProblem].filter(Boolean);
       planned = true; out.ok = !problems.length; out.state = "planned";
@@ -190,7 +187,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       let claimed = null, terminal = null;
       try {
         const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger : arg)) : args;
-        outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, cursorConfigSource, prompt, p, planFor, privateDir, checkListed,
+        outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
           claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
           paned: async (pane, adopted) => {
             terminal = await paneTerminal(pane, { run, ran: out.ran });

@@ -1,7 +1,7 @@
 // The terminal backend: a worker run interactively by its harness in a herdr-core terminal, a tab in the Herdr app, so the
 // person sees the real harness and the lead reads it with hc, as it reads a pane with herdr. routr starts it (`launch`),
 // follows it through hc (`wait`, `send`, `stop`) and ends it (`cleanup --worker`); its report stays on the terminal. Its
-// adapter for the worker module owns those operations; `follows(op)` keeps watch, and Cursor wait, on the terminal.
+// adapter for the worker module owns those operations; `follows(op)` keeps watch on the terminal.
 // hc runs routr's own runner in the terminal, never the harness: core gives a terminal its server's environment, not
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
 import { warning } from "./warnings.mjs";
@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { sentAs } from "./backend-headless.mjs";
 import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "./worker-record.mjs";
 import { planWorktree } from "./worktree.mjs";
-import { makePrivateConfig, refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
-import { HARNESSES, privateConfigDir, savedAccount, subagentDefaults, terminalPlan, workerAccount } from "./harnesses.mjs";
+import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
+import { HARNESSES, savedAccount, subagentDefaults, terminalPlan, workerAccount } from "./harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { launchFailed, STARTUP_INPUT } from "./launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "./hc.mjs";
@@ -38,15 +38,12 @@ const POLL_MS = 250;
 const SILENT_MS = 20000;
 // That rule, for launch and wait alike: the harness reports status, its runner has started it and it has not ended, and
 // core says it has reported nothing (`reported` is core's own, hc 0.1.17 schema; a core without it never says so).
-const unreported = (h, t, ran) => !h.noStatus && t.reported === false && Number.isInteger(ran?.harness_pid) && ran.ended_at == null;
+const unreported = (t, ran) => t.reported === false && Number.isInteger(ran?.harness_pid) && ran.ended_at == null;
 const silentWhy = (h) => `${h.label} has run for ${SILENT_MS / 1000} seconds without reporting any status: it is most likely waiting at a question it reports no status for.`;
 const WHERE = { where: "in a herdr-core terminal", runs: "runs in a terminal of its own" };
 // The first message: where the task is, never the task. hc keeps a terminal's argv and `ps` shows a harness's (p50).
 export const firstMessage = (file) => `Your task is in ${file}. Read that whole file now and do what it says.`;
 const nextMessage = (file) => `Your message is in ${file}. Read that whole file now and do what it says.`;
-// For a harness that reports no status: core's own convention, and the only way such a worker can say it finished
-// (measured with Cursor, 3 of 3 within 14 s; what the lead reads is the text typed into its terminal).
-export const reportToLead = (lead) => `When you are done, or stuck, send your whole report to the lead by running this shell command, with your report in place of the placeholder: hc send ${lead} "<your report>". The lead cannot see how you are doing in any other way.`;
 const TERMINAL_FOLLOWED = (w) => `${w.name} runs in ${w.terminal ? `terminal ${w.terminal}` : "a herdr-core terminal"}: follow it with hc`;
 const addressOf = (w) => w.terminal ?? w.terminal_name;
 const HC_WHY = { not_available: "hc did not answer", refused: "hc refused", not_found: "hc does not know this terminal", unreadable: "hc gave an answer routr cannot read" };
@@ -54,9 +51,7 @@ const HC_WHY = { not_available: "hc did not answer", refused: "hc refused", not_
 const hcFor = (word, w) => ["hc", word, addressOf(w)];
 const messageStep = (w) => doNext("Send it a message with routr; end a correction by asking again for the report block.", templateCommand(["routr", "send", "--name", w.name, "--task-file", "<file>"]));
 const readStep = (w) => runNext("Read what its terminal shows.", [...hcFor("read", w), "--lines", "200"]);
-const followSteps = (w) => (HARNESSES[w.kind]?.noStatus
-  ? [doNext(`${HARNESSES[w.kind].label} reports no status, so hc wait says nothing of it: it sends you its report with hc send when it is done or stuck, typed into your terminal.`), readStep(w), messageStep(w)]
-  : [runNext("Wait until its turn ends, it needs input or its terminal ends (run it again after a timeout).", ["routr", "wait", "--name", w.name]), readStep(w), messageStep(w)]);
+const followSteps = (w) => [runNext("Wait until its turn ends, it needs input or its terminal ends (run it again after a timeout).", ["routr", "wait", "--name", w.name]), readStep(w), messageStep(w)];
 // Where a terminal worker's terminal is, as hc and its runner say: the one reading `workers` shows and `cleanup --worker`
 // acts on. `in_terminal`: live, this worker's (its label carries the record's id), `terminal` its answer. `finished`:
 // its program ended and the terminal is still listed. `gone`: hc does not know it and its runner recorded an end or is
@@ -176,20 +171,18 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
   let w;
   const store = recordStore(), save = (patch) => { w = amend(w, patch); store.write(dir, w); };
   const file = promptFile(dir, id);
-  const text = h.noStatus ? `${prompt}\n\n${reportToLead(lead.address)}` : prompt;
   const found = launchCarriers(env), locations = configLocations(env);
   let shown;
   try {
     const launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
     // An id its runner assigns as the harness starts (worker-session.mjs) shows as a placeholder.
-    shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }, dir),
+    shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
     out.start = { executable: h.executable, argv: shown.argv, env: { ...subagentDefaults(defaults).env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
-    out.prompt_chars = text.length;
-    writeFileSync(file, text, { flag: "wx", mode: 0o600 });
-    makePrivateConfig(o.kind, dir);
+    out.prompt_chars = prompt.length;
+    writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
     w = newRecord({ id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || null, subagent_effort: o["subagent-effort"] || null, launch: launchTrace, worktree: worktreeRecord(wt).worktree },
     { backend: "terminal", terminal_name: o.name, config: locations });
@@ -210,7 +203,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
   save({ terminal: opened.terminal, terminal_name: opened.name });
   step("terminal", true, opened.tab ? `${o.name} runs in a tab of its own (${opened.terminal})` : `${o.name} runs in terminal ${opened.terminal}`);
 
-  // Ready means its status says working, or its turn has gone by. A harness that reports none counts once its process runs.
+  // Ready means its status says working, or its turn has gone by.
   const follow = followSteps(w);
   const needsInput = async (code, why, more = {}) => {
     inputNeeded(code);
@@ -233,8 +226,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
       if (isFinished(t)) return ended(Number.isInteger(t.exit_code) ? `exit code ${t.exit_code}` : "its terminal finished");
       if (word === "blocked") { const kind = statusKind(t); return needsInput("startup_question", `${h.label} is waiting at a question before it can start.`, { hc: { state: "blocked", ...(kind ? { kind } : {}) } }); }
       if (word === "error") return ended("it reported an error");
-      if (h.noStatus && Number.isInteger(ran?.harness_pid) && ran.ended_at == null) return started(`${h.label} is running; it reports no status, so whether it read its task is not known`);
-      if (unreported(h, t, ran)) {
+      if (unreported(t, ran)) {
         quietSince ??= now();
         if (now() - quietSince >= SILENT_MS) return needsInput("start_unconfirmed", silentWhy(h), { hc: { state: null, reported: false } });
       }
@@ -246,7 +238,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
 }
 
 // ---- the runner: `routr workers --run <name>`, the program in the worker's terminal -----------------------------------
-const planOf = (w, dir) => ({ kind: w.kind, model: w.model, effort: w.effort ?? undefined, cwd: w.cwd, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort, cursorConfigDir: privateConfigDir(w.kind, dir) });
+const planOf = (w) => ({ kind: w.kind, model: w.model, effort: w.effort ?? undefined, cwd: w.cwd, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort });
 // What the runner wrote: when it started the harness, and how that ended. Launch and cleanup read it.
 export const runRecord = (name, dir = runDir(name)) => readJsonFile(join(dir, RUN_FILE));
 // `dir`: the run folder launch made, by its path, and `id`: the id launch gave its record, checked there. The terminal's
@@ -266,7 +258,7 @@ export async function runWorker(dir, id, { env = process.env, begin = start, say
   const notStarted = (code) => { record({ ended_at: now(), not_started: code }); say(`routr: ${HARNESSES[w.kind]?.label ?? w.kind} did not start (${code})`); return 127; };
   let child;
   try {
-    const planned = planOf(w, dir), first = firstMessage(promptFile(dir, w.id));
+    const planned = planOf(w), first = firstMessage(promptFile(dir, w.id));
     // The id it starts under, where routr gives it one: recorded before it starts, for launch, workers and send to
     // name (worker-session.mjs).
     const given = await assignSession(w.kind);
@@ -274,7 +266,7 @@ export async function runWorker(dir, id, { env = process.env, begin = start, say
     const p = terminalPlan({ ...planned, session: given?.session }, first);
     // The terminal is the harness's: on Windows a hidden start would take its console from it.
     // Its extra account, as launch saved it: its folder, whatever the caller's or the core's is.
-    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ carriers: w.carriers, config: w.config, adapter: p.env, account }, env), visible: true });
+    child = begin(p.executable, p.argv, { stdio: "inherit", cwd: w.cwd, env: terminalEnv({ carriers: w.carriers, config: w.config, fallbacks: p.env, account }, env), visible: true });
   } catch (e) { return notStarted(typeof e?.code === "string" ? e.code : "start_failed"); }
   if (Number.isInteger(child.pid)) { began.harness_pid = child.pid; record({}); }
   // `hc kill` is hangup, then terminate, then kill: this process stays until the harness has had each. An interrupt
@@ -306,7 +298,6 @@ async function endTerminal(w, dir, { dryRun = false, out, assertOwned = () => {}
   if (!isFinished(t)) {
     const word = statusWord(t);
     if (["working", "blocked"].includes(word)) return { why: `${w.name} is ${word === "blocked" ? "waiting at a question" : "working"} in terminal ${ref}`, next: [runNext("Wait for it to finish.", ["routr", "wait", "--name", w.name]), doNext(`Answer it or let it finish before cleanup; to give up on its work, run routr stop --name ${w.name}.`)] };
-    if (word == null && HARNESSES[w.kind]?.noStatus) out.warnings.push(warning("terminal_status_unknown", `${HARNESSES[w.kind].label} reports no status, so routr cannot see whether it is still working in ${ref}: it ${dryRun ? "would end" : "ended"} it all the same`));
     if (dryRun) { step("plan", true, `Would end terminal ${target}`); return null; }
     assertOwned();
     out.ran.push(displayCommand(["hc", "kill", target]));
@@ -327,16 +318,14 @@ async function endTerminal(w, dir, { dryRun = false, out, assertOwned = () => {}
 
 // ---- the adapter: what the worker commands do to a terminal worker ---------------------------------------------------
 // `me` and `ctx` as the worker module gives them (backend-headless.mjs says what each holds). Only watch stays on the
-// worker's own terminal. Cursor also stays there for wait because it reports no status; send and stop need none.
-const FOLLOWED = { watch: () => [] };
+// worker's own terminal.
 export const terminal = {
   // The runner's record in the run folder: what decides where a worker whose record cannot be read runs.
   owns: (dir) => existsSync(join(dir, RUN_FILE)),
   follows: (me, op) => {
     const w = me.record;
     if (!w) return null;
-    if (op === "wait" && HARNESSES[w.kind]?.noStatus) return { why: TERMINAL_FOLLOWED(w), next: followSteps(w) };
-    return FOLLOWED[op] ? { why: TERMINAL_FOLLOWED(w), next: FOLLOWED[op](w) } : null;
+    return op === "watch" ? { why: TERMINAL_FOLLOWED(w), next: [] } : null;
   },
   // In `workers`: its record, and where its terminal is (observeTerminal). A finished or gone one is finished with
   // cleanup --worker, never by removing its worktree: its record would stay, and so would its row there.
@@ -354,7 +343,7 @@ export const terminal = {
       // reports idle at turn 0 until the harness takes up its prompt. It is waited on as starting, not reported idle.
       const live = seen.state === "in_terminal", h = HARNESSES[w.kind], ran = live ? runRecord(w.name, me.dir).value : null, since = Date.parse(ran?.started_at);
       const asking = !live ? null : status === "blocked" ? `${h.label} is waiting at a question.`
-        : unreported(h, seen.terminal, ran) && at - since >= SILENT_MS ? silentWhy(h) : null;
+        : unreported(seen.terminal, ran) && at - since >= SILENT_MS ? silentWhy(h) : null;
       const state = seen.state === "unknown" ? "unreachable" : seen.state === "gone" ? "lost" : seen.state === "finished" ? "stopped"
         : asking ? "needs_input" : status === "working" || (sentTurn != null && turn <= sentTurn) ? "working" : status === "error" ? "failed"
         : turn === 0 && sentTurn == null && (status === "idle" || status == null) ? "starting" : "idle";
@@ -379,8 +368,8 @@ export const terminal = {
       : [cleanupStep(w, seen.state)];
     return { view, next };
   },
-  // A status-reporting terminal may be working or have an unseen hc turn; look decides which. Cursor cannot be asked.
-  pending: (me) => !HARNESSES[me.record?.kind]?.noStatus,
+  // A terminal may be working or have an unseen hc turn. Its current status decides which.
+  pending: () => true,
   async send(me, message, { hc = client } = {}) {
     const w = me.record, seen = await observeTerminal(w, me.dir, { hc });
     if (seen.state !== "in_terminal") return ["finished", "gone"].includes(seen.state)
@@ -389,11 +378,10 @@ export const terminal = {
     const checked = checkedTarget(me, seen.terminal);
     if (!checked.target) return nothingSent(w, checked.why, lookAgain(w.name));
     // Never typed into a harness at a question: hc presses Enter, and at Claude Code's folder question that picks its
-    // default, "No, exit" (seen 2026-11-10: the worker's terminal finished). A harness that reports status and has
-    // reported none yet is starting, or at a question it reports nothing for; `blocked` is at one. Cursor reports no
-    // status at all and starts trusting its folder (--trust), so its silence says nothing.
+    // default, "No, exit" (seen 2026-11-10: the worker's terminal finished). A harness that has reported no status
+    // yet is starting or at a question it reports nothing for. `blocked` is at one.
     const word = statusWord(seen.terminal);
-    if (!HARNESSES[w.kind]?.noStatus && (word == null || word === "blocked")) {
+    if (word == null || word === "blocked") {
       const answer = [readStep(w), doNext("Read the question and answer it only when it is yours to answer; then send the message again.", templateCommand(["hc", "keys", checked.target, "<keys>"]))];
       return nothingSent(w, word === "blocked" ? `${w.name} is at a question` : `${w.name} has reported no status yet: it is starting, or at a question it reports nothing for`, answer);
     }

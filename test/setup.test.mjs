@@ -228,7 +228,7 @@ test("setup, new install: which subscriptions, then each one's settings, telemet
   const x = await runSetup({ answers: ["", "", "3", "4", "", "", "", "", "", "n", ""] });
   expect(x.r.ok).toBe(true);
   expect(x.asked[0]).toMatch(/^Which subscriptions may routr hand work to\?/);
-  expect(q(x.asked, "Cursor: the hardest work routr may send there")).toBe(1);
+  expect(q(x.asked, "Grok Build: the hardest work routr may send there")).toBe(1);
   expect(q(x.asked, "Antigravity: reserve")).toBe(1);
   expect(q(x.asked, "Share anonymous outcomes once a day? [y/N]")).toBe(1);
   expect(q(x.asked, "Save your changes?")).toBe(1);
@@ -239,7 +239,7 @@ test("setup, new install: which subscriptions, then each one's settings, telemet
 });
 
 test("setup, new install: a harness left unticked is added turned off, with its settings, to turn on later", async () => {
-  const x = await runSetup({ answers: ["2", "", "", "", "", "", "n", ""] }); // choose Cursor, confirm, model/hardest/reserve/use, telemetry, Save
+  const x = await runSetup({ answers: ["2", "", "", "", "", "", "n", ""] }); // choose Grok Build, confirm, model/hardest/reserve/use, telemetry, Save
   expect(x.saved.subscriptions.agy).toMatchObject({ enabled: false, hardest_work: "standard", reserve: 0.1 });
   expect(x.saved.subscriptions.cursor).toMatchObject({ enabled: true });
   expect(q(x.asked, "Antigravity:")).toBe(0); // nothing asked about one that is off
@@ -276,7 +276,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
   const efforts = async (n) => { called.push(n); return ["low", "medium", "high"]; };
   const config = { telemetry: false, subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1, use: "normal" }, kiro: { hardest_work: "standard", reserve: 0.1, enabled: false }, codex: { hardest_work: "strong", reserve: 0.2 } } };
   // Walk through everything (5th with telemetry answered): Kiro, off, is a greyed row; Codex, on, can be turned off; Enter
-  // keeps things; only Cursor's settings are walked; then Save (nothing changed, so none is offered: Exit).
+  // keeps things; only Grok Build's settings are walked; then Save (nothing changed, so none is offered: Exit).
   const x = await runSetup({ config, found: ["cursor"], signedOut: ["kiro", "codex"], efforts, answers: ["5", "", "", "", "", "", "7"] });
   expect(x.left).toBe(0);
   const list = x.asked.find((a) => a.startsWith("Which subscriptions"));
@@ -308,7 +308,7 @@ test("one set up but signed out is never asked anything and is not turned on, an
 
 test("setup, run again: a menu to change one thing, then save and exit, and only that is written", async () => {
   const config = { subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 }, cursor: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
-  // Change one subscription → Cursor → Hardest work → strong; Back to the subscriptions (4th), Back to the menu (3rd);
+  // Change one subscription → Grok Build → Hardest work → strong; Back to the subscriptions (4th), Back to the menu (3rd);
   // then Save and exit (8th), with no second question.
   const x = await runSetup({ config, answers: ["", "", "2", "3", "5", "3", "8"] });
   expect(x.asked[0]).toMatch(/^What would you like to do\?/);
@@ -332,10 +332,10 @@ test("setup, run again: Exit changes nothing, and exiting without saving after a
 test("setup: the everyday model is picked from the harness's live list by typing part of its name", async () => {
   const list = [...Array.from({ length: 230 }, (_, i) => `vendor-model-${i}`), "cursor-grok-4.6-high", "grok-4.7-high", "grok-4.7-low"];
   const config = { telemetry: false, subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1, default_model: "cursor-grok-4.6-high" } } };
-  // Change one → Cursor (only one) → Everyday model → "4.7 high" (one match) → Esc twice → Save and exit (7th: telemetry is answered).
+  // Change one → Grok Build (only one) → Everyday model → "4.7 high" (one match) → Esc twice → Save and exit (7th: telemetry is answered).
   const x = await runSetup({ config, found: ["cursor"], models: { cursor: list }, answers: ["", "", "", "4.7 high", "b", "b", "7"] });
   expect(x.saved.subscriptions.cursor.default_model).toBe("grok-4.7-high");
-  expect(x.asked.find((a) => a.startsWith("Cursor: everyday model"))).toContain("234 to choose from"); // searched, never printed whole
+  expect(x.asked.find((a) => a.startsWith("Grok Build: everyday model"))).toContain("234 to choose from"); // searched, never printed whole
 });
 
 test("setup: a harness whose list is a sample (Claude Code's aliases) takes an id it does not list, typed or by flag", async () => {
@@ -725,9 +725,9 @@ test("an agent changing a setting through the real CLI: --show prints the settin
 
 test("setup, run again: a subscription's settings are a list you come back to after each change, never 'All of these'", async () => {
   const config = { telemetry: false, subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1, default_model: "m" } } };
-  // Cursor → Hardest work → strong → (back on Cursor's list) Reserve → 20% → Back → Back → Save and exit.
+  // Grok Build → Hardest work → strong → (back on Grok Build's list) Reserve → 20% → Back → Back → Save and exit.
   const x = await runSetup({ config, found: ["cursor"], answers: ["", "", "2", "3", "3", "3", "5", "2", "7"] });
-  const lists = x.asked.filter((a) => a.startsWith("Cursor: which setting?"));
+  const lists = x.asked.filter((a) => a.startsWith("Grok Build: which setting?"));
   expect(lists).toHaveLength(3); // before the first change, after it, and after the second
   expect(lists[1]).toContain("Hardest work (strong)"); // the new value, shown on the list you come back to
   expect(lists.join("\n")).not.toContain("All of these");
@@ -893,7 +893,7 @@ test("doctor's text says each harness's state in words: signed in, signed out, t
     harnesses: {
       claude: { command: "claude", installed: true, signed_in: true, usage: "live: 60% left (claude /usage, 0s old)", usage_source: "claude /usage", models: ["haiku", "sonnet"] },
       codex: { command: "codex", installed: true, signed_in: false, sign_in: "not signed in: run `codex login`" },
-      cursor: { command: "cursor-agent", installed: true, signed_in: true, usage: "live: 90% left", models: many },
+      cursor: { command: "grok", installed: true, signed_in: true, usage: "live: 90% left", models: many },
       agy: { command: "agy", installed: false, off_path: "/Users/x/.local/bin/agy" },
       kiro: { command: "kiro-cli", installed: true, signed_in: true, usage: "live: 100% left" },
     },
@@ -904,7 +904,7 @@ test("doctor's text says each harness's state in words: signed in, signed out, t
   expect(text).toContain("claude  `claude` found · usage live: 60% left (claude /usage, 0s old)"); // where the reading came from
   expect(text).not.toMatch(/statusline/i);
   expect(text).toContain("codex   `codex` found, but not signed in: run `codex login`. routr leaves it out until then");
-  expect(text).toContain("… (30 in all; run `cursor-agent models` for the rest)");
+  expect(text).toContain("… (30 in all; run `grok models` for the rest)");
   expect(text).toContain("agy     `agy` is installed at /Users/x/.local/bin/agy but not on PATH");
   expect(text).toContain("kiro    `kiro-cli` found · turned off in your settings (routr setup --enable kiro)");
   r.harnesses.kiro = { command: "kiro-cli", installed: true, signed_in: false, sign_in: "not signed in: run `kiro-cli login`" };
@@ -1009,7 +1009,7 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   const { cpSync, symlinkSync } = await import("node:fs");
   const home = scratch("shared-gone"), env = cliEnv(home, { PATH: home }); mkdirSync(join(home, ".claude"));
   installSkill({ home });
-  // Claude's is a copy (as on Windows), so it survives when the shared copy, the one Codex and Cursor read, is deleted.
+  // Claude's is a copy (as on Windows), so it survives when the shared copy, the one Codex and Grok Build read, is deleted.
   const claude = join(home, ".claude/skills/routr-orchestrate"), shared = join(home, ".agents/skills/routr-orchestrate");
   rmSync(claude, { recursive: true, force: true }); cpSync(shared, claude, { recursive: true }); rmSync(shared, { recursive: true }); // a link here, already a copy on Windows
   const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
@@ -1017,7 +1017,7 @@ test("the shared copy of each skill is required on its own: a harness copy does 
   expect(skillsMissing(doc)).toEqual(["routr-orchestrate"]);
   expect(doc.next_steps).toContain("Install the routr skills that match this routr: routr skill install");
   expect(Bun.spawnSync([process.execPath, SCRIPT, "doctor"], { env }).stdout.toString())
-    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Cursor read: run `routr skill install`");
+    .toContain("routr-orchestrate skill missing from ~/.agents/skills/routr-orchestrate, the copy Codex and Grok Build read: run `routr skill install`");
   // setup's repair sees it too, and runs the install.
   const config = { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };
   expect((await runSetup({ config, found: ["agy"], skill: doc.skill, args: ["--yes"] })).installs).toEqual([1]);

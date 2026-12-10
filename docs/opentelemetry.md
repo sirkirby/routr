@@ -198,7 +198,7 @@ unchanged. Transport limits still apply ([guarantees](guarantees.md#trace-contex
 
 With export on and a sampled launch, workers get `TRACEPARENT` naming `routr launch`. Valid-parent `TRACESTATE` and
 `BAGGAGE` pass unchanged; routr adds no baggage member. Export off, including either process off switch, keeps
-pass-through behavior. Headless workers' first process (except Cursor) and pane workers get this launch context. Existing panes
+pass-through behavior. Headless workers' first process (except Grok Build) and pane workers get this launch context. Existing panes
 and adopted agents keep their own environment; launch says it passed none. Every pane routr opens sets **all three
 carrier names**, empty where none is passed. A herdr worktree's first pane comes from the server environment,
 which can hold stale context; routr replaces it with a pane carrying these explicit entries before starting the
@@ -226,7 +226,7 @@ span. The next holder marks that interrupted turn `no_finish` in local state and
 
 The process environment carries the span that started that process: the launch for the first process, and the
 turn for a later process resuming the session. When no launch context was recorded, a process started for a
-recorded turn gets that turn's span. Cursor starts a process per turn and gets that turn's span even
+recorded turn gets that turn's span. Grok Build starts a process per turn and gets that turn's span even
 for its first process. A running process keeps its original environment. Codex's requests carry the current
 turn's `trace: {traceparent, tracestate}`, which takes precedence over the environment. Kiro's `session/prompt`
 carries the turn through ACP's reserved `_meta.traceparent`, `_meta.tracestate` and `_meta.baggage`; `session/new`
@@ -238,7 +238,7 @@ valid inherited parent when routr generates context, and `BAGGAGE` remains uncha
 
 With its own tracing enabled, headless Claude nests under the span that started its process: the launch
 initially, or the resuming turn after a restart; a process started for a recorded turn nests under that turn. Codex
-nests under each turn through its request field. Cursor,
+nests under each turn through its request field. Grok Build,
 Antigravity and Kiro read no context in the researched versions, so their own telemetry, if any, is not joined.
 ACP reserves the keys routr sends to Kiro; research finds that Kiro does not read them.
 The lead measured request acceptance on 2026-10-25 without sending a prompt: Codex 0.164.0 `codex app-server`
@@ -262,14 +262,14 @@ Every `invoke_agent` span carries the worker's own session id as `gen_ai.convers
 in `routr.conversation.missing`. The id is only ever one routr can prove belongs to that worker, never one matched by
 time, folder or branch:
 
-- Claude Code and Cursor that routr starts (pane and terminal): routr gives it a new UUIDv4 before it starts, with
-  `--session-id` for Claude Code and `-s` for Cursor. A pane worker's is on its span and in the command `launch` shows it started with (`start`); its record keeps
+- Claude Code and Grok Build that routr starts (pane and terminal): routr gives it a new UUIDv4 before it starts, with
+  `--session-id` for Claude Code and `-s` for Grok Build. A pane worker's is on its span and in the command `launch` shows it started with (`start`); its record keeps
   none, so `workers` shows no session for it.
 - Codex and Antigravity (terminal): a terminal worker's first message points at its prompt file, named for that
   launch's own worker record, so no other worker's first message is the same. routr finds the one session whose
   record holds exactly that message and started after the worker's runner (two such sessions name neither):
   Codex's rollout (its `session_meta` id) and Antigravity's conversation transcript (the conversation id it is filed under).
-- Codex and Antigravity (pane), and a Claude Code or Cursor agent that was already running in the pane a launch
+- Codex and Antigravity (pane), and a Claude Code or Grok Build agent that was already running in the pane a launch
   adopts: herdr's `agent_session` from the harness's hook, of kind `id`.
 - Headless: the id the harness names in its own stream, as before.
 - Kiro in a pane or terminal: none (`no_source`).
@@ -281,7 +281,7 @@ worker (Claude Code's `/clear`, Codex's `/new`), later spans still name the firs
 
 Command spans of `dispatch`, `subagent`, `launch` and `send` carry the lead's id as `gen_ai.conversation.id`: the
 command runs in the lead's conversation. A worker's own conversation is only ever on an `invoke_agent` span below
-it. Routr checks the measured Claude Code, Codex, Cursor and Antigravity environment sources first. If none is
+it. routr checks the measured Claude Code, Codex, Grok Build and Antigravity environment sources first. If none is
 valid, `--lead-session` on `dispatch`, `subagent` or `launch` can supply a known UUIDv4, UUIDv7 or lowercase
 hexadecimal id of 16–64 characters; `send` reads only the environment.
 In inline advice, only a valid id is consumed; otherwise the flag and following words stay in the brief with a
@@ -296,7 +296,7 @@ unset. Exported spans carry no `traceState`; inherited `TRACESTATE` is forwarded
 sets ERROR (code 2) and a classified `error.type`; retries or an earlier failed provider
 recovered by a backup do not mark the recovered operation as failed. No exception or provider wording is exported.
 Decision providers are `typesafe`, `cloudflare`, `openai` and `ollama`, describing the platform routr contacted, not the
-model's author. Worker invocation spans use Claude Code `anthropic`, Codex `openai`, Cursor `cursor`,
+model's author. Worker invocation spans use Claude Code `anthropic`, Codex `openai`, Grok Build `cursor`,
 Antigravity `gcp.gen_ai` and Kiro `kiro` as routr's best knowledge of the platform, rather than the model's author.
 CLIENT is routr's reading of “invocation over a remote service” for a separate local process speaking the harness's
 protocol; it is not an upstream measurement of local IPC.
@@ -424,7 +424,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `gen_ai.usage.cache_write.input_tokens` | `int` | Observed positive integer cache-write input tokens, part of input count. |
 | `gen_ai.usage.reasoning.output_tokens` | `int` | Observed positive integer reasoning output tokens, part of output count. |
 | `routr.usage.state` | `string` | `excluded`, `kept`, `given`, `live` or `unknown`. |
-| `routr.usage.source` | `string` | `claude /usage`, `app-server`, `cursor-agent usage`, `agy /usage`, `kiro /usage`, `sign-in check`, `given by caller`, `none`, `statusline`, `session log`; unknown becomes `other`. |
+| `routr.usage.source` | `string` | `claude /usage`, `app-server`, `grok usage`, `agy /usage`, `kiro /usage`, `sign-in check`, `given by caller`, `none`, `statusline`, `session log`; unknown becomes `other`. |
 | `routr.launch.state` | `string` | Classified launch outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
 | `routr.send.state` | `string` | Classified send outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
 | `routr.wait.state` | `string` | Classified wait outcome: `planned`, `ready`, `prompted`, `needs_input`, `failed`, `refused`, `none`, `finished`, `running`, `idle`, `resumed`, `queued`, `delivered`, `unknown`, `stopped`, `absent`, `listed`, `closed`, `removed`, `done`; unrecognized states become `other`. |
@@ -535,7 +535,6 @@ producer, including config and input notes forwarded into `warnings`.
 | `kiro_session_left` | Kiro kept an empty usage session. |
 | `subscription_unconfigured` | Subscription is not configured. |
 | `model_required` | Plan needs a model. |
-| `cursor_private_config` | Cursor uses a private config. |
 | `kiro_effort_default` | Kiro remembers effort. |
 | `carrier_withheld` | Carrier exceeds forwarding limits. |
 | `launch_parent_replaced` | Inherited parent replaced by launch span. |
@@ -546,9 +545,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `branch_changed` | Launch branch has changed. |
 | `copy_missing` | Requested copy source is missing. |
 | `messages_dropped` | Stopped worker had queued messages. |
-| `terminal_followed` | A terminal worker is followed with hc. |
 | `terminal_left` | A finished worker terminal could not be removed. |
-| `terminal_status_unknown` | The harness reports no status to herdr-core. |
 | `process_unseen` | Saved process id cannot prove the harness state. |
 | `cleanup_unseen` | Cleanup sees git state only. |
 | `launch_not_found` | Launch has no row in the selected ledger. |
@@ -557,14 +554,11 @@ producer, including config and input notes forwarded into `warnings`.
 | `other_worktrees` | Repository has other worktrees. |
 | `branch_unmerged` | Unmerged branch was kept. |
 | `detached_unseen` | Detached commands cannot be seen. |
-| `cursor_helper_left` | Cursor owns its worker server. |
 | `work_kept` | Worker changes remain in the working folder. |
 | `run_unjudged` | This run has no verdict yet. |
 | `attempts_unknown` | routr could not count this run's rounds. |
 | `rename_failed` | Adopted agent could not be renamed. |
-| `cursor_config_left` | Unused Cursor config could not be removed. |
 | `pane_left` | Launch pane was left alive. |
-| `cursor_config_retained` | Possible worker still needs Cursor config. |
 | `prompt_uncertain` | Prompt may have been submitted. |
 <!-- /warning-codes -->
 
@@ -580,7 +574,7 @@ headroom observations.
 | Attribute | Type | Values |
 |---|---|---|
 | `routr.subscription` | `string` | Harness registry name: `claude`, `codex`, `cursor`, `agy`, `kiro`. |
-| `routr.usage.window` | `string` | `five_hour`, `seven_day`, `spend_limit`, `primary`, `secondary`, `monthly_cap`, `monthly_credits`, `5h`, `weekly`. No observation is queued for `unknown` or any unrecognized window; unrelated buckets must not share a stream. Cursor uses `weekly` for its recognized plan window. |
+| `routr.usage.window` | `string` | `five_hour`, `seven_day`, `spend_limit`, `primary`, `secondary`, `monthly_cap`, `monthly_credits`, `5h`, `weekly`. No observation is queued for `unknown` or any unrecognized window; unrelated buckets must not share a stream. Grok Build uses `weekly` for its recognized plan window. |
 
 Commands queue each numeric window of a live reading as only `{ subscription, window, value, time }`, with `time`
 the source reading's Unix milliseconds, except that a window inferred empty after its reset is stamped at the

@@ -9,7 +9,7 @@ import { privateDir } from "./channel.mjs";
 import { recordStore, runDir } from "./worker-record.mjs";
 import { lockIsStale, UNINSTALL_LOCK } from "./state-files.mjs";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "./worktree.mjs";
-import { HARNESSES, privateConfigCopy, privateConfigDir } from "./harnesses.mjs";
+import { HARNESSES } from "./harnesses.mjs";
 import { configOf } from "./config.mjs";
 import { OFF } from "./wording.mjs";
 
@@ -105,6 +105,3 @@ export async function takeRun(o, out, plannedTree) {
 }
 // How a record names the worktree a launch made.
 export const worktreeRecord = (wt) => (wt ? { worktree: { branch: wt.branch, base: wt.base, path: wt.path, source: wt.source, start: wt.start, folder: wt.folder } } : {});
-// A harness that rewrites its config as it runs (its `privateConfig`: Cursor's default model, a project folder) runs on
-// a private copy in the run folder, made now from its own file as a pane's is, and removed with the run folder.
-export const makePrivateConfig = (kind, dir) => { if (HARNESSES[kind].privateConfig) privateConfigCopy(kind, privateConfigDir(kind, dir)); };

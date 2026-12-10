@@ -122,7 +122,7 @@ request to judge missing readings applies only to true fallback or unavailable u
 - `doctor` JSON has `core`: `path`, where `hc` was found on PATH or null, and `inside_terminal`, true when
   `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
-- `doctor` reads Cursor's usage in the call through its CLI.
+- `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON has `accounts` when the config has an extra account, on or off: by name,
   `harness`, `signed_in`, `sign_in` when not (naming its folder when it is signed out), `usage` and `usage_stale`,
   each checked afresh with its folder. One whose harness is not on this machine is there too, never asked: `harness`,
@@ -219,7 +219,7 @@ from it; today it copies herdr's values as they come and interpolates them. Each
 | agent state (`herdr.state`, `herdr.explained`, and the state named in `why`) | `agent get`'s status, `agent explain`'s state, a prompt's outcome | one of the lifecycle states routr handles: `idle`, `working`, `blocked`, `done` | `unknown`, said as "a state routr does not know"; treated as not ready, as an unreported state is today |
 | matched rule (`herdr.rule`) | `agent explain`'s matched rule id | lowercase letters, digits and `_`, starting with a letter, at most 64 characters (`trust_directory`, `live_blocked_form`, `osc_title_idle`) | left out, as when herdr matched none |
 | rules version (`herdr.rules`) | `agent explain`'s manifest version | a dotted date and serial, `YYYY.MM.DD.N` (`2026.10.01.1`) | left out |
-| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | one of routr's harness kinds | "another agent" |
+| agent kind (in `why`: "the pane runs …") | `agent get`'s agent | one of routr's harness kinds; herdr's `grok` and `cursor` are both routr's `cursor` (Grok Build) | "another agent" |
 | agent folder (in `why`: "works in …") | `agent get`'s working folder | an absolute path of at most 512 characters with no control characters | "a folder herdr does not report", as today when none is given |
 | readiness | `agent get`'s interactive-ready flag | `true`, `false` or absent | absent |
 | terminal id (a pane worker's identity; never printed) | `pane get`, `pane list` and `agent get`'s `terminal_id` | a letter or digit, then letters, digits, `:`, `_` or `-`, at most 128 characters | absent: launch writes no record, and a worker is not matched |
@@ -277,11 +277,11 @@ plain, with `--level`, or named):
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup has not been run" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
-| a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `cursor-agent usage --json`, read `usedPercent`, and pass `--headroom cursor=<share left>`, with that row's `usage` entry |
+| a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom cursor=<share left>`, with that row's `usage` entry |
 | a Claude row's note "… set `billing: \"metered\"` for claude in the config" | reworded as the remedy: "a seat with no quota is set with `billing: \"metered\"`" | (none: the user's setting) |
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
 | decision-model `why` ("Try again; if it keeps timing out, check the decision provider") | kept: the recovery action that makes the read work again, as #85 set | (the lead's step is the fallback's "judge the level yourself") |
-| launch warnings "Pane w1:p2 was left alive; inspect it …", "Prompt may have been submitted; inspect the pane …", "Cursor config … is retained …; remove it if …", "Could not rename …: address it by its pane" | the fact, alone | "Inspect pane w1:p2 before closing it or retrying", "Remove the private Cursor config if the launch command did not run", "Address this worker by its pane, w1:p2" |
+| launch warnings "Pane w1:p2 was left alive; inspect it …", "Prompt may have been submitted; inspect the pane …", "Could not rename …: address it by its pane" | the fact, alone | "Inspect pane w1:p2 before closing it or retrying", "Address this worker by its pane, w1:p2" |
 | launch's harness notes ("… check the model's /effort panel") and "Plan only: choose --model before launching." | "Kiro remembers --effort as the user's default for this model" | "Check the model's /effort panel in the pane"; "Choose --model before launching" |
 | record warning "… Omit --task-file only for an inline task, or to revise …; say so in --note." | "The advice was not checked against a task." | "If this task came from a file, revise this row with --run-id and --task-file; otherwise say why in --note" |
 | `needs_input.note` (how a harness stops asking at startup) | kept: it says what makes the harness stop asking | (the step is `next`'s answer-then-continue) |
@@ -341,7 +341,7 @@ again; in `doctor --json` each signed-in harness so affected carries `usage_stal
 to try again), and one that is configured and on adds it to `next_steps`. How to read it by hand stays in `next` too. A metered seat (by its harness, or the
 user's `billing`) is ranked as unknown capacity, and gets no such line; nor does a reader that never read
 anything (already `unknown` in `unavailable`). A fresh `usage <name>` read that works clears it; one that fails again
-keeps it. It needs an older reading to have an age: Cursor and Antigravity, read in the call with nothing standing
+keeps it. It needs an older reading to have an age: Grok Build and Antigravity, read in the call with nothing standing
 in for them, never get the line, and their failed read is a `usage` entry in `unavailable` of every `dispatch` and `usage`
 instead (`doctor` says why on the harness's usage line; `board` and `top` read nothing live).
 
@@ -525,7 +525,7 @@ original split supplied. Giving the effort flag adds a warning: Anthropic's chan
 earlier versions were not tested. Codex receives `-c` overrides for `agents.default_subagent_model`
 and `agents.default_subagent_reasoning_effort`, each value encoded as a TOML string, shown in `start.argv` and
 `ran` / `would_run`. Setting both on the spawn beat a differing fallback on Claude Code and Codex, measured once each;
-one setting alone was not measured. Cursor, Antigravity and Kiro have no setting for all subagents:
+one setting alone was not measured. For Grok Build, Antigravity and Kiro routr has no setting for all subagents:
 either flag is refused with `error` before any harness, pane or worktree call, including on dry runs. Codex's argv
 fallback applies to a new process even in an existing shell; it leaves no shell assignment behind. An agent already
 running in `--pane` keeps its original settings: a warning says launch applied no fallback, and `start` is
@@ -554,8 +554,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
 
-In a pane whose shell is cmd, a folder launch would type there (the `--cwd` of a `--pane`, Cursor's private config
-folder) that holds `%` or `!` is refused before anything is typed: `ok: false`, `state: "failed"`, and the fixed
+In a pane whose shell is cmd, a folder launch would type there (the `--cwd` of a `--pane`, an extra account's folder) that holds `%` or `!` is refused before anything is typed: `ok: false`, `state: "failed"`, and the fixed
 `error` "A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use
 a folder whose path has neither, or a pane running PowerShell." A pane launch split is closed; a `--pane` is kept.
 In a PowerShell or cmd pane, a harness command (as herdr's `agent start` types it) holding a typographic quote (‘ ’ ‚ ‛),
@@ -607,7 +606,7 @@ sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed:
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
-config warnings (a setting it could not use), harness notes (an effort the harness remembers), a skipped `--copy`, a pane or private config left behind, a prompt
+config warnings (a setting it could not use), harness notes (an effort the harness remembers), a skipped `--copy`, a pane left behind, a prompt
 that may have been submitted, a rename that failed, a trace-context carrier withheld or not passed (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
 the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
@@ -682,7 +681,7 @@ list`) are in `ran`.
 
 ### launch outside herdr (headless)
 
-Outside herdr and herdr-core (`HERDR_ENV` is not `1`, and `HC_TERMINAL_ID` is not set), a real launch starts a headless Claude Code, Codex, Cursor, Antigravity or Kiro worker instead of a pane. A dry run
+Outside herdr and herdr-core (`HERDR_ENV` is not `1`, and `HC_TERMINAL_ID` is not set), a real launch starts a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker instead of a pane. A dry run
 plans the pane launch as before: it does not check the environment.
 
 - Required, beyond launch's own: `--subscription claude`, `codex`, `cursor`, `agy` or `kiro`, a task (`--task-file` or `--task`, at most 3 MB with launch's
@@ -691,10 +690,7 @@ plans the pane launch as before: it does not check the environment.
   see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a name whose run folder exists; a home whose socket path would be too long;
   with `--worktree`, a `--cwd` git finds no repository at, a branch that exists, a worktree folder that exists, or a
   `--base` that is not a commit git finds; the subscription turned off; the harness not signed in; for Kiro, a
-  `--model` its own list (`kiro-cli chat --list-models`) does not have (read only once it is on and signed in). For
-  Cursor, no `~/.cursor/cli-config.json` to copy ("Cursor has no config at <path>: sign in with `cursor-agent` first")
-  is a failure with `error` found after the run folder (and any worktree) was made: launch removes them again, as for
-  any start that could not begin.
+  `--model` its own list (`kiro-cli chat --list-models`) does not have (read only once it is on and signed in).
 - `--worktree <branch>` (with `--base`, `--copy`): launch makes the worktree with git under
   `~/.local/share/routr/worktrees`, on that new branch, and the worker runs there; `worktree` is `{ branch, base?, path,
   workspace: null }`, `cwd` its path, and `steps` add `worktree` and `copy`. git refusing `worktree add` is a failure
@@ -710,17 +706,16 @@ plans the pane launch as before: it does not check the environment.
   add time.
 - `state`: `prompted` or `failed`. `prompted` means the task reached the harness and it named its session (Claude:
   written to its input, not proven read; Antigravity: written to its input, not proven read, and the session is its
-  conversation id; Kiro: its `session/prompt` written, and the session is its ACP session id; Cursor: written to its input, which is then closed, not proven read, and the session is its session id; Codex: its app-server started the turn, and the session is its thread id),
+  conversation id; Kiro: its `session/prompt` written, and the session is its ACP session id; Grok Build: written to its input, which is then closed, not proven read, and the session is its session id; Codex: its app-server started the turn, and the session is its thread id),
   or, with the task in, 30 seconds passed without a session. A harness still starting at 30 seconds, the task not yet
   in, is a failure saying whether it took it is not known (`not_started_in_time`). `wait` says how the turn went.
 - `headline`: `routr: <name> (<kind>) took its task, running headless`, or the failure as for a pane launch.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "headless", run, session }` (`run`:
   the run folder; `session`: the harness's session id (Codex: its thread id; Antigravity: its conversation id; Kiro: its ACP session id), or null).
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
-  model and effort go in the protocol, subagent defaults in TOML string config overrides; Antigravity: with the worker's folder in `--add-dir`; Kiro: `acp` with `--trust-tools=*`, its model and effort; Cursor: `-p --output-format stream-json` with the pane's flags, and `--resume <session>` on each later turn); it is set once the worker's folder is known: a launch
+  model and effort go in the protocol, subagent defaults in TOML string config overrides; Antigravity: with the worker's folder in `--add-dir`; Kiro: `acp` with `--trust-tools=*`, its model and effort; Grok Build: `-p --output-format stream-json` with the pane's flags, and `--resume <session>` on each later turn); it is set once the worker's folder is known: a launch
   refused before that shows the pane command planned first, not the headless one. `ran` displays it. `start.env`
-  lists each trace-context carrier passed, as `"<forwarded>"`, plus any Claude Code subagent defaults given: a headless Cursor runs with
-  `CURSOR_CONFIG_DIR` set to its run folder's private config copy, which is not shown there. The carriers within
+  lists each trace-context carrier passed, as `"<forwarded>"`, plus any Claude Code subagent defaults given. The carriers within
   routr's limits (as for a pane launch, with the same warning for one withheld) are saved with the worker and given to
   every turn of it, whoever starts its next holder: a `send` from another environment does not change them. `steps`: `reserve`, `holder`, `prompt` (Kiro: `model` first, when its list was read). When no holder could have started, launch removes the run folder
   it made and `worker` is null; when the holder is starting or does not answer, it keeps the folder and `worker`, and
@@ -746,23 +741,21 @@ launch as before.
   `state: "failed"`), before anything is written: `--pane` or `--direction`; no task; a lead's sandbox it can see; a name
   whose run folder exists; with `--worktree`, what a headless launch refuses; the subscription turned off; the harness not
   signed in; for Kiro, a `--model` its own list does not have; `hc` refusing, not answering, or answering what routr cannot
-  read about the lead's own terminal. For Cursor, no config to copy fails as for a headless launch.
+  read about the lead's own terminal.
 - `--worktree <branch>` (with `--base`, `--copy`): as a headless launch.
 - `--timeout` (default `120s`) bounds the wait for it to start.
 - `start` is the harness's command as the runner will run it: `start.argv` ends with its first message, which says only
   where the task file is (after Antigravity's `-i`; first, Codex's `--no-daemon`; Kiro's `--v3 chat --trust-all-tools`, where a pane has `--v2 chat --trust-tools=*`).
   A harness with a flag that trusts a folder for one run, saving nothing, gets it for the worker's folder, in a pane too:
-  Codex `-c "projects={'<folder>'={trust_level=\"trusted\"}}"` (a TOML literal string; a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Cursor's `--trust` as before);
+  Codex `-c "projects={'<folder>'={trust_level=\"trusted\"}}"` (a TOML literal string; a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Grok Build's `--trust` as before);
   a headless start never had the question. `start.env` lists
-  each trace-context carrier and config location passed, as `"<forwarded>"`, plus any Claude Code subagent defaults. A
-  Cursor worker's `CURSOR_CONFIG_DIR` is its run folder's private copy, which is not shown there. `ran` displays that
+  each trace-context carrier and config location passed, as `"<forwarded>"`, plus any Claude Code subagent defaults. `ran` displays that
   command and the `hc run`, with the lead's space as `<lead's space>` and routr's own program as `routr`. `hc run` also carries the label
   `routr.worker=<record id>`, and its program is told the run folder's path and that id.
 - `state`: `prompted`, `needs_input` or `failed`.
-  - `prompted`: `hc get` says status `working` or `done`, or a turn above 0; for a harness that reports no status (Cursor),
-    `run.json` says its process runs. Whether Cursor has read its task is then not known.
+  - `prompted`: `hc get` says status `working` or `done`, or a turn above 0.
   - `needs_input` (`ok: false`, no `error`): status `blocked` before any of that, with `needs_input` `{ why, hc: { state:
-    "blocked", kind? }, note? }`; or, for a harness that reports status, its process running for 20 seconds while core
+    "blocked", kind? }, note? }`; or its process running for 20 seconds while core
     says it has reported nothing (`hc: { state: null, reported: false }`); or `--timeout` reached first, with `hc.state`
     the last status word or null. `screen` is
     the fixed withheld sentence: the harness has the pointer to its task from its start, so launch reads no terminal.
@@ -781,10 +774,8 @@ launch as before.
   session id, or null with `session_missing` saying why, as `workers` says them). `steps`: `reserve`, `terminal`, `prompt` (Kiro: `model` first, when its list was read).
 - `next`: `routr wait --name <name>` (run); `hc read <t> --lines 200` (run);
   `routr send --name <name> --task-file <file>` (a template); the record template; `routr cleanup --worker <name>`
-  (run). A harness that reports no status gets, instead of the routr wait, a step saying it sends its report to the
-  lead with `hc send`; read and send remain.
-- The prompt file holds launch's composed prompt, and for a harness that reports no status also, after the closing line,
-  the instruction to send its report to the lead's terminal with `hc send`. `prompt_chars` is its length.
+  (run).
+- The prompt file holds launch's composed prompt. `prompt_chars` is its length.
 
 ## record
 
@@ -903,7 +894,7 @@ Inputs:
 - `--worker` refuses (`refused`) while the worker runs or does not answer, while its `worker.json` or `state.json` is
   there and cannot be read (then nothing says whether its harness runs: the headline names the file and says to try
   again; `next` says what to do if it stays so), or while a process group it recorded still
-  has members (a harness's own helper aside, as in `workers`); for a worker launch gave a worktree, it first removes the worktree as `--path` would (`--delete-branch`
+  has members; for a worker launch gave a worktree, it first removes the worktree as `--path` would (`--delete-branch`
   and `--dry-run` pass on), and keeps the worker whole, with that refusal's reason and `next`, when it would not;
   `worktree` and `branch` are then as for `--path`. It refuses too when the worktree at that path is on another
   branch than the one launch made (it is someone else's), when it is launch's own folder left detached (what it holds
@@ -913,8 +904,7 @@ Inputs:
   worker <name>`; a worktree it could not check is refused ("its worktree could not be checked"), and so is a run
   folder that is not one routr's launch wrote. For a worker launch gave a worktree, `warnings` says what it cannot
   see: a command the worker started that left the harness's process group or detached itself (on Windows, anything
-  once the harness has ended); for a Cursor
-  worker (a dry run too), that Cursor's own worker-server for its folder may still be running, which routr leaves. For a worker launched
+  once the harness has ended). For a worker launched
   without a worktree it removes only the run folder and its reports, inspects no repository, and warns that the
   worker's changes in its folder are the lead's to check. Own field: `name`.
 - `--worker` on a terminal worker has no holder to check. Instead it refuses while `hc get` says status `working` or
@@ -922,8 +912,7 @@ Inputs:
   but "no such terminal", or answers what routr cannot read, when the terminal at that address does not carry the record's id in its `routr.worker` label (launch sets it; it keeps everything then, as an address and a name can be another terminal's on another core), when `hc kill` fails, and when `hc` does not find the
   terminal while `run.json` records no end and its process id is alive, or `run.json` cannot be read. Otherwise it ends the terminal with `hc kill`,
   then removes it with `hc rm` (tried again for about two seconds; one that stays is a `terminal_left` warning, with the
-  command), `steps` adding `terminal` and `terminal_removed`, and goes on as above. A `--dry-run` ends and removes nothing. A harness that
-  reports no status (Cursor) is ended all the same, with a `terminal_status_unknown` warning. So a refusal from the
+  command), `steps` adding `terminal` and `terminal_removed`, and goes on as above. A `--dry-run` ends and removes nothing. A refusal from the
   worktree's checks leaves the worktree and run folder, with the terminal gone.
 - `--worker` on a pane worker finds its terminal as `workers` does (below). It refuses when the worker cannot be
   seen (run outside herdr or in another herdr session, herdr not answering, another harness in its pane), and while
@@ -961,7 +950,7 @@ Inputs:
   ended and before the folder goes, and a `used` step says that it asked or why there is no count. It is
   `{ covers, counts }` or `{ missing }`:
   - `covers`: `session` (Claude Code: every model call of the session, its subagents' and the harness's own
-    included; Cursor: the session by model, a subagent's call included in the one run measured) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
+    included; Grok Build: the session by model, a subagent's call included in the one run measured) or `thread` (Codex: the worker's own thread; a subagent runs in a thread of its own, which is not
     counted).
   - `counts`: one entry for each model the harness names, or one entry when it names none. `model` is that name, or
     null (none named, or a name that is not a plain word). The rest are whole token counts: `input` (all input),
@@ -974,25 +963,25 @@ Inputs:
     out, not installed, or not answering; so it is not asked), `shadowed` (a command or skill of your own named
     `usage` in Claude Code's folder stands in for `/usage`, so it is not asked; or something that check by name did
     not see ran in its place and took a turn, which is not counted), `no_answer` (the harness did not answer in
-    time, could not be started, ended before it had answered, answered with more than routr reads (Cursor: 16 MiB), or routr could not make the folder it runs in or use the
+    time, could not be started, ended before it had answered, answered with more than routr reads (Grok Build: 16 MiB), or routr could not make the folder it runs in or use the
     worker's account folder here),
     `refused` (it answered with an error, or not for this session: one it does not know, one another process still
     writes, an answer that names another session), `no_count` (it answered for the session with no count: Claude Code has none while that session's
-    harness still runs; Codex sent none before its two replies were in; Cursor said it recorded no usage for it), `invalid` (what it gave is not a count the
+    harness still runs; Codex sent none before its two replies were in; Grok Build said it recorded no usage for it), `invalid` (what it gave is not a count the
     row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, more models
-    than a row holds, or for Cursor models that do not add up to the session's own total).
+    than a row holds, or for Grok Build models that do not add up to the session's own total).
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
   app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
-  to resume the thread, with no turn; and for Cursor its own `cursor-agent usage <session id>`. None writes to the
+  to resume the thread, with no turn; and for Grok Build its own `grok usage <session id>`. None writes to the
   session, and none calls a model
   unless something of your own stands in for Claude Code's `/usage` that the check by name cannot see. For Codex that is what was
   measured on threads with full permissions, which routr asks for whenever it starts a Codex worker; resumed, a
   thread that ran in a sandbox had one line added to its session file by Codex (`docs/guarantees.md`, "What a run
   used"). The harness is run where
   the worker's own ran: its extra account, or the config folder its launch saved (a terminal worker's), else this
-  command's own environment; Cursor always in this command's own, where a session kept under another home folder
-  (`GROK_HOME`) is one it does not know (`refused`, or `signed_out` where this one has no sign-in). The read is cut at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no
+  command's own environment; Grok Build always in this command's own, where a session kept under another home folder
+  (`GROK_HOME`) is one it does not know (`refused`, or `signed_out` where this one has no sign-in). The read is cut at 12 s for Claude Code and 8 s for Codex and for Grok Build; a sign-in check with no
   recent answer kept can add its own wait before it. It never fails cleanup. A dry run or a refused cleanup asks
   nothing. With `ROUTR_NO_USED_READ=1` set nothing is asked, there is no `used` step, and the row has no `used` at
   all, as a row closed by an earlier routr has none. The other ways a pane worker's run folder goes (`--pane`,
@@ -1072,13 +1061,13 @@ Own fields: `where` ("What every answer says"), `state`, `workers` (each as `wor
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
 (the process ended without finishing the turn), `not_started` or `stopped` (a turn still running is not reported);
 `report` is a path or null;
-`delivered` counts messages that went into that turn: for Cursor, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report is the worker's final message of that turn (Codex: its final answer; Cursor: its last assistant message; Antigravity: its `result`'s response; Kiro: the text after its last tool call), cut at 1 MB; a
+`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report is the worker's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Antigravity: its `result`'s response; Kiro: the text after its last tool call), cut at 1 MB; a
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the
 workers still running. Inside a sandbox it can see, `warnings` says the sandbox may hide a worker's channel.
 
-For a worker in a herdr-core terminal whose harness reports status, routr asks `hc get <t> --json` on each look. Status
+For a worker in a herdr-core terminal, routr asks `hc get <t> --json` on each look. Status
 `working` is pending; after a successful send, an idle reading at or before the turn hc said that send started is
 pending too. Any other status returns. Its `turn` is hc's turn counter and each newly counted turn has
 `outcome: "finished"`, `report: null` and `delivered: 0`. `next` for it is `hc read <t> --lines 200` (run): terminal
@@ -1098,7 +1087,7 @@ with no send and no question, status `idle` or none is state `starting`, which i
 answered, hc reports idle at turn 0 until the harness takes up its prompt. A wait that times out on it says the worker
 has not started its task yet. Its program finishing is the existing `stopped` notice; its terminal disappearing
 is the existing `lost` notice, with `routr cleanup --worker <name>` in `next`; an unknown hc reading is `unreachable`.
-Each notice is reported once. An unnamed wait includes every terminal worker whose harness reports status, including an
+Each notice is reported once. An unnamed wait includes every terminal worker, including an
 idle one, because its current status and turn are known only after the hc look. `workers` keeps its terminal row and
 states unchanged.
 
@@ -1129,10 +1118,6 @@ cleanup --worker <name>`; a worker that cannot be seen (herdr not answering, ano
 outside herdr or in another herdr session) is `unreachable`. An unnamed wait includes a pane worker only when it runs
 in that worker's herdr session.
 
-A harness that reports no status (Cursor) cannot be waited on: a `terminal_followed` warning says so and `next` has
-the existing hc steps. With nothing else to wait on, `state` is `none`, and `headline` is
-`routr: <name> runs in terminal <t>: follow it with hc`.
-
 ## send
 
 A correction or follow-up for a worker launched with advice; the original advice and rules carry
@@ -1152,15 +1137,15 @@ and `next` says what to do if it stays so). A holder never starts over a file it
 
 `state`: `delivered` (into the running worker. Claude: written into its input, `message.code` `handed_to_harness`, not
 proven read. Antigravity and Kiro, between turns: written into its input, or Kiro's `session/prompt` written
-(`handed_to_harness`); it starts a turn of its own. Cursor: never, as each turn is a process that has read its whole input. Codex: taken by its app-server, `accepted`: steered into the
+(`handed_to_harness`); it starts a turn of its own. Grok Build: never, as each turn is a process that has read its whole input. Codex: taken by its app-server, `accepted`: steered into the
 running turn, or, once that turn has ended, started as the next turn in the same process), `queued` (the holder keeps
 the message in memory, at most 8. For Antigravity and Kiro while a turn runs, or older messages still wait
 (`message.why` `next_turn`): handed over as each turn ends, one turn per message, in the order sent, in the same
-process. Otherwise (always for Cursor, whose input closes once its task is in) when the harness's input had closed: once that process has exited the holder starts a new one
+process. Otherwise (always for Grok Build, whose input closes once its task is in) when the harness's input had closed: once that process has exited the holder starts a new one
 resuming the same session with it. When the process exits with messages still kept, a new one resumes with them:
-Cursor, Antigravity and Kiro run each as a turn of its own, in the order sent; Claude and Codex take them together as one
+Grok Build, Antigravity and Kiro run each as a turn of its own, in the order sent; Claude and Codex take them together as one
 turn, whose `delivered` counts them. Something of its process group still there as it exits is looked at again for up to
-2 seconds before the messages count as not started (a harness's own helper does not count; see `workers`). A process that ended before it took its task, or a session that cannot be resumed, is not resumed: Cursor, Antigravity and
+2 seconds before the messages count as not started. A process that ended before it took its task, or a session that cannot be resumed, is not resumed: Grok Build, Antigravity and
 Kiro give each kept message a turn of its own, `not_started`; Claude and Codex one `not_started` turn for them all. Lost if the holder dies first; dropped by a stop, which says how many), `resumed` (a new holder resumed the session with it: `prompted`), `refused` (the holder did not take it:
 `message.why` is a fixed code, such as `no_session`, `stopping`, `queue_full`, `harness_ended` when the resumed
 harness ended before taking it, `harness_refused` when Codex said no or Kiro would not load its session, `not_started` when Codex or Kiro had not started the
@@ -1169,8 +1154,7 @@ was taken is not known, and it is never sent again on its own; `no_reply` when C
 `headline` `routr: whether <name> took the message is not known (<why>)`), `failed` (refused input).
 A terminal worker: `delivered` (`handed_to_harness`: hc typed the pointer to the message file, sent with hc's `--if`
 for the status routr just read when that is idle or working), `refused` with nothing sent and `next` to read and answer
-the question (`hc read`, `hc keys`) when its harness reports status and has reported none yet or reports `blocked`
-(Cursor, which reports none, is not held back), or when hc itself refuses (`blocked`, or `unavailable` while its
+the question (`hc read`, `hc keys`) when its harness has yet to report status or reports `blocked`, or when hc itself refuses (`blocked`, or `unavailable` while its
 terminal is still starting), and `refused` "nothing was sent" when its terminal could not be looked at, is not this
 worker's, or has ended. `unknown` only when hc was asked to send and its answer did not say.
 
@@ -1223,15 +1207,10 @@ and `cleanup --worker` name it and say what to do if it stays so, as for an unre
 has not written one yet; or its `worker.json` cannot be read, and then `kind`, `model`, `effort` and `cwd` are null:
 never left out as no worker). On Windows a file another process holds or is replacing is read again for up to 100 ms
 first. For one that stays unreadable (its permissions, or damage), the orchestrator guide says what to do. `last_tool` is one of the harness's own tool names (Claude's
-tools; Codex's item types, such as `commandExecution` and `fileChange`; Antigravity's tools, such as `run_command`; Kiro's tool kinds, such as `execute` and `edit`; Cursor's `shell`),
+tools; Codex's item types, such as `commandExecution` and `fileChange`; Antigravity's tools, such as `run_command`; Kiro's tool kinds, such as `execute` and `edit`; Grok Build's `shell`),
 `mcp`, `other`, or null. `report` is the path of the latest turn's report that has one, or null. `tasks` counts Claude's background commands;
-it is 0 for Codex, Cursor, Antigravity and Kiro, which report none. `harness_group`: a process group it
-recorded that still has members (a lost worker's harness, or a command that outlived it), on macOS and Linux. A
-harness's own long-lived helper is not a member here or wherever a command checks the group: Cursor's worker-server,
-which its first turn in a folder starts and later turns reuse, and the language server under it, told by their exact
-command lines in the install the `cursor-agent` on PATH resolves into (`docs/harnesses.md`). Anything else
-under it is a member, and so is every member when routr cannot read the group (`ps` not answering in time, output it
-cannot read, no install found).
+it is 0 for Codex, Grok Build, Antigravity and Kiro, which report none. `harness_group`: a process group it
+recorded that still has members (a lost worker's harness, or a command that outlived it), on macOS and Linux. Every member of the group counts.
 Never worker text. Inside a sandbox it can see, `warnings` says so.
 
 A worker in a herdr-core terminal gets a row of its record and of where its terminal is, from `hc get` and its runner's
@@ -1239,7 +1218,7 @@ A worker in a herdr-core terminal gets a row of its record and of where its term
 `terminal`, `session`, `session_missing` when `session` is null, and `state`.
 
 `session` is the harness's own session id for this worker, only one routr can prove is its own: the id its runner
-gave it as it started (Claude Code's `--session-id`, Cursor's `-s`), or the one its
+gave it as it started (Claude Code's `--session-id`, Grok Build's `-s`), or the one its
 harness's record holds for its first message, which names its prompt file, named for this launch's record (Codex's
 rollout, Antigravity's conversation transcript); two sessions holding it name neither. A found id is kept in the run
 folder for that record. It stays the id the worker started with, even when the harness later moves to a new session (`/clear`).
@@ -1283,8 +1262,8 @@ Reading herdr never changes the pane, and `workers` counts no turn.
 
 Stops a worker. A headless worker is stopped through its own process. Inputs: required: `--name`.
 
-`state`: `stopped` (the harness and its process group are gone, a harness's own helper aside: see `workers`), `still_exiting` (told to stop; the harness not gone
-within six seconds, or something of its group other than that helper still there two seconds after it went, a stop
+`state`: `stopped` (the harness and its process group are gone), `still_exiting` (told to stop; the harness not gone
+within six seconds, or any member of its group still there two seconds after it went, a stop
 between two of its processes included), `absent` (not running), `lost` (its process is gone, or a group it recorded still has members),
 `unreachable`, `unknown` (also when it is not running and its `worker.json` or `state.json` cannot be read, so whether
 its harness's group still runs is not known: the headline names the file and says to try again, and `next` says what
@@ -1387,7 +1366,7 @@ for plain usage, `--level` and a named subscription alike:
 Own fields: `level`; `subscriptions` (the same object as `dispatch`'s; for a named subscription, its row alone, with no `share` or `share_due`);
 named only: `subscription`; named `kiro` with a fresh reading: `reading`, the harness's own numbers for a
 person to check against its CLI output (`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
-Cursor reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.
+Grok Build reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.
 
 ## board
 
@@ -1406,7 +1385,7 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   counts as reset. A reading a day old or more is too old to use: its room is unknown, with its age and a note
   saying so, and no failed read (no read has replaced it; board cannot say why). A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
   subscription with no kept reading has a `usage` entry in `unavailable` with code `not_read_yet`. When a
-  subscription is due (Claude, Codex, Cursor and Antigravity: its kept reading missing or over 10 minutes old, with no
+  subscription is due (Claude, Codex, Grok Build and Antigravity: its kept reading missing or over 10 minutes old, with no
   try in that time; Kiro: no try in 4 hours, or the last an older routr's that got no reading), board claims it and starts one detached `routr usage --background` for all it claimed (at most one per
   subscription per period, however many callers) and does not wait. A note says a fresh reading is being taken only
   when this call started it. Null, with an `internal_error` usage entry, when routr could not rank.
@@ -1441,7 +1420,7 @@ the board's count awaiting judgement.
 - In a terminal: the alternate screen, board read again every 5 seconds and drawn to the terminal's size: Room and
   Decisions one above the other, side by side from 120 columns. Keys: up/down (or j/k) pick a decision, Enter opens
   its detail (board's fields for it), Esc closes it, `a` switches between the project and every project, `u` starts
-  one detached `routr usage` (with the `--config` given) to refresh live readers such as Cursor and draws again when it ends, `q`, Esc or Ctrl+C quits with
+  one detached `routr usage` (with the `--config` given) to refresh live readers such as Grok Build and draws again when it ends, `q`, Esc or Ctrl+C quits with
   exit 0. Raw mode and the screen are restored on quit, SIGINT, SIGTERM and SIGHUP (exit 0), and when the screen
   cannot be drawn (a line on stderr, exit 1). Lines are cut to the terminal's columns, wide characters counted as two.
   Unicode and colour by the rules setup's prompts use; text from the user's records is drawn without control characters.
@@ -1809,7 +1788,7 @@ Tests:
 - Usage `level` always present: `test/routing-quality.test.mjs:70`, `test/routing-quality.test.mjs:73`,
   `test/routing-quality.test.mjs:127`.
 - Usage's ranking failure as `error` text: `test/routing-quality.test.mjs:95`, `test/usage.test.mjs:586`.
-- Named usage output shape and recovery: the CLI output-contract tests for Cursor and the named fresh-read tests for Kiro.
+- Named usage output shape and recovery: the CLI output-contract tests for Grok Build and the named fresh-read tests for Kiro.
 - A launch dry run without matching advice succeeding with a warning (now `ok: false` with `error`):
   `test/handoff.test.mjs:46`, `test/handoff.test.mjs:47`, `test/handoff.test.mjs:177`.
 - `--trust` accepted (now an unknown option): `test/launch.test.mjs:195`, `test/launch.test.mjs:196`.
@@ -1840,7 +1819,7 @@ Source lines (not prose; for the implementing change):
   `src/lib/launch.mjs:460`, `src/lib/launch.mjs:480` (the failure's message in a step's detail).
 
 The Kiro reader's internal result supplies numbers to the named usage view. The command builds `reading`,
-`unavailable`, and the by-hand step. Cursor's CLI output is projected into a ranked usage window and fixed failure codes.
+`unavailable`, and the by-hand step. Grok Build's CLI output is projected into a ranked usage window and fixed failure codes.
 
 ## Implementation checks
 

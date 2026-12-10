@@ -29,14 +29,14 @@ there is none, ask for it and stop.
 2. Run `routr doctor`. If it reports something that blocks advice (no key, no config), tell the user and follow
    the routr skill's `references/setup.md` first.
 3. `routr doctor` says where you are ("you are in …"), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
-   Codex, Cursor, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
+   Codex, Grok Build, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
 ## For the rest of this session
 
 - Every piece that goes to a routr worker goes through `routr dispatch` on its brief, then `routr launch --advice <that worker’s saved advice>`.
   Research, exploration and reviews can be such pieces, read-only ones included. Do not skip routr for a piece that looks small: its `worker` field
   advises when to do it yourself.
-- Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Cursor's subagents) are the other
+- Your harness's own subagents (Claude Code's Agent tool and teams, Codex's or Grok Build's subagents) are the other
   route. "First, which of two routes" in the routr skill's `references/deciding.md` says which is for what; size
   each subagent before you spawn it, as "Before you spawn a subagent" in its `references/worker.md` says.
 - If the plan leaves a decision that is the user's, ask before launching (routr's `worker` field flags this too).

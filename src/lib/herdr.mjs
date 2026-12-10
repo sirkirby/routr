@@ -48,14 +48,7 @@ export function shellFamily(name) {
   return "posix";
 }
 
-// What gets typed into a pane's shell, in that shell's own syntax (launch). A harness with a
-// private config folder (the registry's `privateConfig`: Cursor) gets it for the life of the process, named to it by
-// `variable`. On a POSIX shell one command starts the harness and removes the folder when it exits, however it exits
-// (`privateStart`). On Windows, herdr sees only the shell in a pane's foreground, so a Cursor started that way is never
-// tracked and its readiness cannot be waited on (seen on Windows 11: `agent get` said not found while Cursor sat at its
-// prompt). There the shell is given the variable first (`privateEnv`) and herdr starts and tracks the harness itself, as
-// for every other kind; on PowerShell a watcher removes the folder when that shell is gone, cmd leaves it (one small
-// file in %TEMP%). `variable` is the registry's own name (a test holds it to a plain identifier), never a user's text.
+// A pane's own shell receives paths and environment changes in its own syntax.
 // Every folder path typed into a shell goes through these, so it reaches the shell exactly or is refused.
 // PowerShell ends a single-quoted string at ' and also at the smart quotes U+2018 to U+201B, and reads any two in a row
 // as one: each is doubled (its tokenizer; a folder named "Chris’s" broke the line before). Checked by PowerShell's own
@@ -93,27 +86,16 @@ export const SHELLS = {
     cd: (dir) => `cd -- ${quote(dir)}`,
     unset: (name) => `unset ${name}`,
     set: (name, dir, fish) => (fish ? `set -gx ${name} ${quote(dir)}` : `export ${name}=${quote(dir)}`),
-    privateStart: (variable, dir, exe, argv) => ["env", `${variable}=${dir}`, "sh", "-c",
-      `trap 'rm -rf -- "$${variable}"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM; ${[exe, ...argv].map(quote).join(" ")}`].map(quote).join(" "),
   },
   powershell: {
     cd: (dir) => `Set-Location -LiteralPath ${psq(dir)}`,
     unset: (name) => `Remove-Item -LiteralPath Env:${name} -ErrorAction SilentlyContinue`,
     set: (name, dir) => `$env:${name}=${psq(dir)}`,
-    // A watcher removes the folder once the pane's shell is gone, however it went: an exit hook in the shell itself did
-    // not fire when herdr closed the pane, and a watcher started as the shell's child made herdr call the pane busy
-    // (both seen on Windows 11). Created through WMI, the watcher is nobody's child. The command line is built by
-    // concatenation: a hashtable literal holding it failed to parse at the prompt (also seen), so it stays one line of
-    // `;`-separated statements. A process WMI creates gets its own console, which showed before `-WindowStyle Hidden`
-    // took effect; a Win32_ProcessStartup with ShowWindow = 0 (SW_HIDE) is the documented way to start it hidden. Not
-    // yet confirmed on Windows 11. The watcher's path is a string inside $w's string, so it is quoted twice.
-    privateEnv: (variable, dir) => `$env:${variable}=${psq(dir)}; $w = 'powershell -NoProfile -WindowStyle Hidden -Command "Wait-Process -Id ' + $PID + '; Remove-Item -LiteralPath ${psEscape(psq(dir))} -Recurse -Force -ErrorAction SilentlyContinue"'; $si = ([wmiclass]'Win32_ProcessStartup').CreateInstance(); $si.ShowWindow = 0; ([wmiclass]'Win32_Process').Create($w, $null, $si) | Out-Null`,
   },
   cmd: {
     cd: (dir) => `cd /d ${cmdq(dir)}`,
     unset: (name) => `set ${name}=`,
     set: (name, dir) => `set ${cmdq(`${name}=${dir}`)}`,
-    privateEnv: (variable, dir) => `set ${cmdq(`${variable}=${dir}`)}`,
   },
 };
 

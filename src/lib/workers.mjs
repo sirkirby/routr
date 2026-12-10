@@ -1,6 +1,6 @@
 // The commands for workers: `wait`, `send`, `workers` and `stop`, their parsing and what they answer. What each does to a
 // worker is the worker module's, through the adapter for where it runs; the terminal adapter follows its worker through
-// hc, except where a harness reports no status, and the pane adapter through herdr. Answers carry report paths, never
+// hc and the pane adapter through herdr. Answers carry report paths, never
 // worker text.
 import { warning } from "./warnings.mjs";
 import { milliseconds } from "./command-line.mjs";
@@ -82,12 +82,9 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     // One whose state cannot be read just now is watched: it may be running.
     // A folder that is not a worker of routr's and reads as running is not passed over: the wait says so, as for a name.
     const ws = workersFor({ env, ...opts });
-    const asked = o.names.length ? o.names.map((n) => ws.one(n)) : ws.all({ strangers: true }).filter((w) => w.pending(seenOf(w).turn));
-    for (const w of asked) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
-    // A worker whose backend follows wait elsewhere is said; the rest are waited on as usual.
-    const elsewhere = asked.map((w) => w.follows("wait")).filter(Boolean), watched = asked.filter((w) => !w.follows("wait"));
-    for (const f of elsewhere) { out.warnings.push(warning("terminal_followed", f.why)); out.next.push(...f.next); }
-    if (!watched.length) { out.ok = true; out.state = "none"; out.headline = elsewhere.length ? `routr: ${elsewhere[0].why}${elsewhere.length > 1 ? `, and ${elsewhere.length - 1} more` : ""}` : "routr: no worker to wait on"; return answer(out); }
+    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : ws.all({ strangers: true }).filter((w) => w.pending(seenOf(w).turn));
+    for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
+    if (!watched.length) { out.ok = true; out.state = "none"; out.headline = "routr: no worker to wait on"; return answer(out); }
     const deadline = now() + timeout;
     let views = [], lastCheck = -Infinity;
     for (;;) {

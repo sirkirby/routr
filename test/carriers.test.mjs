@@ -66,8 +66,8 @@ test("a harness read gets no carrier, in any case; a worker start gets the check
   // Sets the present carriers, leaves absent ones out, and starts from the harness environment (the caller's own dropped).
   expect(workerEnv({ TRACEPARENT: TP }, {}, env)).toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP });
   expect(workerEnv(undefined, {}, env)).toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept" });
-  expect(workerEnv({ TRACEPARENT: TP, BAGGAGE: "b=3" }, { CURSOR_CONFIG_DIR: "/c", BAGGAGE: "adapter" }, env))
-    .toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP, BAGGAGE: "adapter", CURSOR_CONFIG_DIR: "/c" });
+  expect(workerEnv({ TRACEPARENT: TP, BAGGAGE: "b=3" }, { CLAUDE_CODE_SUBAGENT_MODEL: "child", BAGGAGE: "adapter" }, env))
+    .toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP, BAGGAGE: "adapter", CLAUDE_CODE_SUBAGENT_MODEL: "child" });
   // What it is given goes through the same limits again: an unchecked object is never spread into a child's environment.
   expect(workerEnv({ TRACEPARENT: "a\nb", TRACESTATE: 7, BAGGAGE: "k=v", LD_PRELOAD: "/evil.so" }, {}, { PATH: "/bin" })).toEqual({ PATH: "/bin", BAGGAGE: "k=v" });
 });
@@ -87,23 +87,21 @@ test("carriers saved with a worker are checked again on every load: unknown keys
 
 // ---- a pane worker ----------------------------------------------------------------------------------------------------
 const answer = () => ({ warnings: [], start: { env: { CLAUDE_CODE_SUBAGENT_MODEL: "s" } } });
-const PANE_PLAN = { CURSOR_CONFIG_DIR: "/run/cursor-config", CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" };
-const PANE_ADAPTER = { CURSOR_CONFIG_DIR: "/run/cursor-config" };
+const PANE_PLAN = { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" };
 
 test("a pane routr splits gets the checked carriers and the plan's subagent fallbacks; output shows each carrier as FORWARDED", () => {
   const out = answer(), found = carriersFrom({ TRACEPARENT: TP, TRACESTATE: "a\nb", BAGGAGE: "k=v" });
-  const got = paneEnv({ pane: undefined, found, plan: PANE_PLAN, adapter: PANE_ADAPTER }, out);
+  const got = paneEnv({ pane: undefined, found, plan: PANE_PLAN }, out);
   expect(got).toEqual({ carried: { TRACEPARENT: TP, BAGGAGE: "k=v" }, extraEnv: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" }, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" } });
   expect(out.start.env).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "s", TRACEPARENT: FORWARDED, BAGGAGE: FORWARDED });
   expect(out.warnings).toEqual([carrierWithheld("TRACESTATE")]);
   expect(JSON.stringify(out)).not.toContain("k=v"); // a carrier value never reaches the answer
-  // No adapter names: the plan's environment is the fallbacks, whole.
   expect(paneEnv({ found: carriersFrom({}), plan: { A: "1" } }, answer()).extraEnv).toEqual({ A: "1" });
 });
 
 test("an existing pane gets no carrier and no fallback, each said once without a value; a retry keeps what its split supplied", () => {
   const out = answer(), found = carriersFrom({ TRACEPARENT: TP, BAGGAGE: "a\x1bb" });
-  const got = paneEnv({ pane: "w1:p2", found, plan: PANE_PLAN, adapter: PANE_ADAPTER }, out);
+  const got = paneEnv({ pane: "w1:p2", found, plan: PANE_PLAN }, out);
   expect(got).toEqual({ carried: {}, extraEnv: {}, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" } });
   expect(out.start.env).toEqual({}); // the fallbacks the plan showed are taken out of the answer
   expect(out.warnings.map(warningCode)).toEqual(["carriers_not_passed", "subagent_fallback_not_passed"]);
@@ -114,7 +112,7 @@ test("an existing pane gets no carrier and no fallback, each said once without a
   paneEnv({ pane: "w1:p2", found: { carriers: { TRACEPARENT: TP }, withheld: [], launchSpan: true }, plan: {} }, span);
   expect(span.warnings.map(warningCode)).toEqual(["carriers_not_passed"]); expect(span.warnings[0]).toContain("routr launch span");
   const quiet = { warnings: [], start: { env: {} } };
-  expect(paneEnv({ pane: "w1:p2", found: carriersFrom({}), plan: PANE_ADAPTER, adapter: PANE_ADAPTER }, quiet)).toEqual({ carried: {}, extraEnv: {}, fallbacks: {} });
+  expect(paneEnv({ pane: "w1:p2", found: carriersFrom({}), plan: {} }, quiet)).toEqual({ carried: {}, extraEnv: {}, fallbacks: {} });
   expect(quiet.warnings).toEqual([]);
 });
 
@@ -126,17 +124,16 @@ test("a TRACEPARENT out of limits under a routr launch span is replaced by that 
 // ---- a terminal worker's runner ---------------------------------------------------------------------------------------
 const TERMINAL_CORE = { PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "core-lead", TRACEPARENT: "00-core", HERDR_ENV: "1", OPENAI_API_KEY: "core-key",
   HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope", CODEX_HOME: "/core/codex" };
-const TERMINAL_CALLER = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE: "lead-scope", PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", CURSOR_CONFIG_DIR: "/lead/cursor", XDG_CONFIG_HOME: "/lead/xdg", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
+const TERMINAL_CALLER = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE: "lead-scope", PATH: "/lead/bin", CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", ANTHROPIC_API_KEY: "lead-key", CLAUDE_CODE_OAUTH_TOKEN: "lead-token", SOME_LEAD_SETTING: "x",
   TRACEPARENT: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" };
 
 test("the runner's environment: the core's, without a lead's identity, its own terminal, and only what launch saved", () => {
   const saved = { carriers: { TRACEPARENT: TERMINAL_CALLER.TRACEPARENT }, config: configLocations(TERMINAL_CALLER) };
-  expect(saved.config).toEqual({ CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", CURSOR_CONFIG_DIR: "/lead/cursor", XDG_CONFIG_HOME: "/lead/xdg" });
-  const env = terminalEnv({ ...saved, adapter: { CLAUDE_CODE_SUBAGENT_MODEL: "s" } }, TERMINAL_CORE);
+  expect(saved.config).toEqual({ CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg" });
+  const env = terminalEnv({ ...saved, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s" } }, TERMINAL_CORE);
   expect(env).toEqual({ PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", OPENAI_API_KEY: "core-key", HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope",
-    TRACEPARENT: TERMINAL_CALLER.TRACEPARENT, CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", CURSOR_CONFIG_DIR: "/lead/cursor", XDG_CONFIG_HOME: "/lead/xdg", CLAUDE_CODE_SUBAGENT_MODEL: "s" });
-  // Cursor's private config beats the caller's; a caller who set none leaves the core's, and carriers it saved none of are none.
-  expect(terminalEnv({ carriers: {}, config: saved.config, adapter: { CURSOR_CONFIG_DIR: "/run/cursor-config" } }, TERMINAL_CORE).CURSOR_CONFIG_DIR).toBe("/run/cursor-config");
+    TRACEPARENT: TERMINAL_CALLER.TRACEPARENT, CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", CLAUDE_CODE_SUBAGENT_MODEL: "s" });
+  // If the caller supplied no config location, keep the core's. Its carriers are removed unless the caller supplied them.
   const bare = terminalEnv({ carriers: {}, config: {} }, TERMINAL_CORE);
   expect(bare.CODEX_HOME).toBe("/core/codex");
   expect(bare).not.toHaveProperty("TRACEPARENT");

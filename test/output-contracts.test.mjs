@@ -310,9 +310,8 @@ test("instructions live in next for every capacity view and advice situation", a
 // Run the entry point itself: isolated home and PATH, real source parsing/printing, only fake external processes.
 test("source CLI outputs match the field maps in a throwaway home with fake herdr and git", () => {
   const f = adviceFixture(), bin = join(f.dir, "bin"), repo = join(f.dir, "repo"), worker = join(f.dir, "worker"), sent = join(f.dir, "sent");
-  for (const dir of [bin, join(repo, ".git"), worker, join(f.dir, ".config/routr"), join(f.dir, ".cursor")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [bin, join(repo, ".git"), worker, join(f.dir, ".config/routr")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(worker, ".git"), `gitdir: ${join(repo, ".git/worktrees/worker")}\n`);
-  writeFileSync(join(f.dir, ".cursor/cli-config.json"), "{}");
   const config = join(f.dir, ".config/routr/config.json");
   writeFileSync(config, JSON.stringify({ ...cfg({ subscriptions: Object.fromEntries(["claude", "codex", "agy", "cursor", "kiro"].map((n) => [n, { hardest_work: "strong", reserve: 0 }])) }), auto_update: false }));
   const executable = (name, code) => fakeExecutable(bin, name, code);
@@ -340,8 +339,8 @@ else if (mode === 'branch-kept' && a[0] === 'branch') { console.error(${JSON.str
   executable("claude", `console.log('{"loggedIn":true}');`);
   executable("codex", `console.log('Not logged in'); process.exit(1);`);
   executable("agy", `console.log('Please sign in'); process.exit(1);`);
-  executable("cursor-agent", `const a = process.argv.slice(2);
-if (a[0] === 'status') console.log('Logged in as fixture');
+  executable("grok", `const a = process.argv.slice(2);
+if (a.join(' ') === 'whoami --format json') console.log(JSON.stringify({ isAuthenticated: true, userInfo: { marker: ${JSON.stringify(MARK)} } }));
 else if (a.join(' ') === 'usage --json') {
   console.error(${JSON.stringify(MARK)});
   console.log(process.env.FAKE_MODE === 'cursor-invalid' ? ${JSON.stringify(MARK)} : JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 42, plan: ${JSON.stringify(MARK)}, payAsYouGo: { mode: ${JSON.stringify(MARK)} } }));
@@ -379,7 +378,7 @@ else if (a.join(' ') === 'usage --json') {
     if (args[0] === "kiro") expect(r.reading).toMatchObject({ credits_used: 20, credits_limit: 50, used_pct: 40 });
   }
   const cursorInvalid = invoke("usage", ["cursor"], "cursor-invalid").r;
-  expect(cursorInvalid).toMatchObject({ ok: true, unavailable: [{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "invalid_response" }] });
+  expect(cursorInvalid).toMatchObject({ ok: true, unavailable: [{ part: "usage", subscription: "cursor", source: "grok usage", code: "invalid_response" }] });
   // board: a run recorded to the default ledger with the private marker as its note and a cause detail; neither the
   // note nor the lead's tag reaches board, top or dash.
   invoke("record", ["--advice", f.advice, "--subscription", "claude", "--model", "model", "--effort", "default", "--task-file", f.task, "--verdict", "done", "--check", "pass", "--note", MARK, "--cause", "review", "--cause-detail", TAG_MARK]);

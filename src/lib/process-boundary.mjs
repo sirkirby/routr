@@ -2,8 +2,11 @@
 // inspecting results; process messages and unrecognised structured values never become routr's prose.
 import { isAbsolute, win32 } from "node:path";
 import { doNext } from "./next.mjs";
-import { KINDS } from "./harnesses.mjs";
+import { HARNESSES, KINDS } from "./harnesses.mjs";
 import { sessionId } from "./trace-context.mjs";
+const kindOf = (name) => typeof name === "string"
+  ? KINDS.find((kind) => name === kind || name === HARNESSES[kind].herdrKind) ?? "another agent"
+  : "another agent";
 const states = new Set(["idle", "working", "blocked", "done"]);
 export const agentState = (s) => states.has(s) ? s : "unknown";
 export const stateWords = (s) => s === "unknown" ? "in a state routr does not know" : s;
@@ -49,7 +52,7 @@ export function herdrResult(args, r) {
     if (!v || typeof v !== "object") return invalid();
     const g = v.agent;
     if (g != null && (typeof g !== "object" || Array.isArray(g))) return invalid();
-    data = { result: { agent: g == null ? null : { agent: KINDS.includes(g.agent) ? g.agent : "another agent",
+    data = { result: { agent: g == null ? null : { agent: kindOf(g.agent),
       agent_status: agentState(g.agent_status), ...(typeof g.interactive_ready === "boolean" ? { interactive_ready: g.interactive_ready } : {}),
       // What a pane worker is followed by: the terminal in that pane, and herdr's count of its state changes.
       ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
@@ -140,28 +143,4 @@ export async function callGit(run, dir, args) {
 export function processSteps(out, result) {
   for (const step of result.next ?? []) if (!out.next.some((s) => s.why === step.why)) out.next.push(step);
   return result;
-}
-
-// A process group's members, from `ps -A -o pid=,ppid=,pgid=,command=` (macOS and Linux both print it so), or
-// null when any line does not read as one: then nothing of the group can be told apart (a dropped line read as
-// a gone member). A command is only ever matched against a harness's helper, never shown.
-export function groupMembers(out, pgid) {
-  const rows = [];
-  for (const l of String(out ?? "").split("\n")) {
-    if (!l.trim()) continue;
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s(.*)$/.exec(l);
-    if (!m) return null;
-    if (Number(m[3]) === pgid) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), command: m[4].trim() });
-  }
-  return rows;
-}
-// The members that are not a harness's own helper (`command`, a pattern), nor one of the processes measured under it
-// (`children`, each started by the helper or by one of them). Anything else under it counts.
-export function besidesHelper(members, command, children = []) {
-  const helper = new Set(members.filter((m) => command.test(m.command)).map((m) => m.pid));
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const m of members) if (!helper.has(m.pid) && helper.has(m.ppid) && children.some((c) => c.test(m.command))) { helper.add(m.pid); grew = true; }
-  }
-  return members.filter((m) => !helper.has(m.pid));
 }

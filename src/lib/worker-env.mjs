@@ -21,7 +21,7 @@ export const envGet = (env, name) => { const k = Object.keys(env).find((key) => 
 // chooses a core, stays. routr's own hc calls keep them (hc.mjs).
 // The other harness session names were checked in vendor source and installed binaries
 // 2026-10-24 (versions and sources in docs/harnesses.md). Exact names, not harness prefixes: sign-in, provider
-// and config settings (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CODEX_HOME, CURSOR_CONFIG_DIR, …) stay.
+// and config settings (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CODEX_HOME, …) stay.
 const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
 
 // W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names it: routr hands
@@ -75,7 +75,7 @@ export function redactCarriers(text, values) {
 }
 export const harnessEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !LEAD_SESSION.test(k) && !CARRIER.test(k)));
 // A worker's environment: the harness environment, the carriers it was given (checked again here, so nothing unchecked
-// is ever spread into it), then the adapter's own variables, which win for their keys.
+// is ever spread into it), then the subagent fallbacks, which win for their keys.
 // `account`: an extra account's variables, over all of that (accountEnv).
 export const workerEnv = (carriers, extra = {}, env = process.env, account = null) => accountEnv({ ...harnessEnv(env), ...savedCarriers(carriers).carriers, ...extra }, account);
 
@@ -83,7 +83,7 @@ export const workerEnv = (carriers, extra = {}, env = process.env, account = nul
 // not its lead's (measured 2026-11-03, hc 0.1.17: variables set on the `hc run` client did not arrive), so a lead on a
 // sandboxed account would get workers on the core's account without these. Exactly these names, only when the caller
 // set them, saved with the worker and checked again on every load. Paths: no key or token is among them.
-export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]);
+export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]);
 const LOCATION = /^[^\0-\x1f\x7f]{1,4096}$/;
 const locations = (get) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([, v]) => typeof v === "string" && LOCATION.test(v)));
 export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform));
@@ -108,14 +108,13 @@ export const accountEnv = (env, account, { platform = process.platform } = {}) =
 export const accountShownEnv = (account) => Object.fromEntries(Object.entries(account ?? {}).map(([k, v]) => [k, v === null ? null : FORWARDED]));
 // A terminal worker's environment, as its runner builds it inside the terminal. The terminal's own, through harnessEnv,
 // so a lead's identity a core picked up from the shell it started in is gone. Then the runner's own terminal names put
-// back: they are this terminal's, not the lead's, and the harness's `hc send` names it by them. Then only what launch saved: the
-// checked carriers, the config locations, and the adapter's variables (`adapter`), which win for their keys, so Cursor's
-// private config folder beats a caller's CURSOR_CONFIG_DIR. Nothing else of the caller's reaches it.
-// An extra account's variables (`account`) come after the config locations, so its folder wins over the caller's.
+// back: they are this terminal's, not the lead's, and an `hc` command the harness runs names it by them. Then only what launch saved: the
+// checked carriers, the config locations, the extra account's variables and the subagent fallbacks.
+// An extra account's folder wins over the caller's config location. Nothing else of the caller's reaches it.
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
-export const terminalEnv = ({ carriers, config, adapter = {}, account = {} }, env = process.env, { platform = process.platform } = {}) => {
+export const terminalEnv = ({ carriers, config, fallbacks = {}, account = {} }, env = process.env, { platform = process.platform } = {}) => {
   const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, carrierIn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
-  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config), account, adapter);
+  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config), account, fallbacks);
 };
 
 // The warnings for carriers a launch could not hand on: each withheld carrier by name and limit, never its value. A
@@ -129,8 +128,6 @@ export const launchCarrierWarnings = (found) => found.withheld.map((n) => found.
 // worktree. In an existing pane (--pane, an adopted agent) this fixed warning says the launch passed none: never that the
 // worker has none (a --pane rerun into a pane routr split already has them in its shell), and never with a value.
 const PASSED_NONE = (names) => `This launch passed none of ${names.join(", ")} to the worker: an existing pane keeps the environment its shell, or the agent already running there, started with, and routr never types a carrier into a shell`;
-// The subagent fallbacks a pane worker's plan carries: its environment without the names the adapter sets for itself.
-const fallbacksOf = (plan, adapter) => Object.fromEntries(Object.entries(plan).filter(([k]) => !Object.hasOwn(adapter, k)));
 // Like carriers, fallback environment enters only a pane we create, never an assignment in an existing shell;
 // a --pane retry keeps the environment that its original split supplied and applies nothing again.
 const paneFallbacks = (pane, out, fallbackEnv) => {
@@ -155,11 +152,9 @@ const paneCarriers = (pane, out, found) => {
   return {};
 };
 // A pane worker's environment, for the split that makes its pane: `carried`, the carriers (`found`, as traces'
-// launchCarriers gives them), and `extraEnv`, its subagent fallbacks (`plan`, the plan's environment, less `adapter`, the
-// names the harness adapter sets for itself). Both are empty for an existing pane (`pane`, launch --pane); `fallbacks`
-// is what the plan had to give either way. Fills `out`, launch's answer: its warnings, and in `out.start.env` each
-// carrier shown as FORWARDED.
-export const paneEnv = ({ pane, found, plan, adapter = {} }, out) => {
-  const fallbackEnv = fallbacksOf(plan, adapter);
-  return { carried: paneCarriers(pane, out, found), extraEnv: paneFallbacks(pane, out, fallbackEnv), fallbacks: fallbackEnv };
+// launchCarriers gives them), and `extraEnv`, its subagent fallbacks. Both are empty for an existing pane (launch
+// --pane), while `fallbacks` is always what the plan had to give. Updates the answer's warnings and marks carriers
+// shown in `out.start.env` as FORWARDED.
+export const paneEnv = ({ pane, found, plan }, out) => {
+  return { carried: paneCarriers(pane, out, found), extraEnv: paneFallbacks(pane, out, plan), fallbacks: plan };
 };

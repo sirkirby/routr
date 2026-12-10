@@ -15,8 +15,7 @@ To see what a pane launch would do without starting a worker, run
   routr names the command, and the user runs it.
 - **A startup question routr detects comes back as `needs_input`.** It is yours to decide by the rule in
   `launch.md`. A terms-of-service screen, a sign-in and a warning about trusting every tool are the user's to answer,
-  never yours. A harness that reports no status can come back `prompted` with a question still on its screen: read
-  its terminal.
+  never yours.
 - **In a pane, send a task once.** A prompt herdr calls stalled or timed out may still have arrived: wait, then read
   the pane. A task that provably never arrived goes again with `routr launch --pane`, never as a bare prompt.
 - **A worker started on the wrong model or in the wrong folder is not corrected in place.** Finish it with
@@ -37,7 +36,7 @@ sign-in.
 |---|---|---|---|
 | Claude Code (`claude`) | `claude --help` names its aliases | an alias, or a model's full name | a level |
 | Codex (`codex`) | `codex debug models` | an id | a level |
-| Cursor (`cursor`) | `cursor-agent models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
+| Grok Build (`cursor`) | `grok models` | a listed id, or one with an effort ending such as `-high`, which the list leaves out | leave it off: routr refuses one |
 | Antigravity (`agy`) | `agy models` | an id, with the effort in it | leave it off: routr refuses one |
 | Kiro (`kiro`) | `kiro-cli chat --list-models` | an id, or `auto` for Kiro's own router | `--effort auto` passes none; a level only on models that offer levels |
 
@@ -55,17 +54,13 @@ sign-in.
   wait, then read the pane, before you decide it was lost.
 - **Its question box can read as `working`** (`judging.md`).
 
-## Cursor (`cursor`)
+## Grok Build (`cursor`)
 
-- **Its `--model` is saved as the account's default.** A worker `routr launch` starts runs on a private copy of its
-  settings, so the user's default stays as it was; a pane you adopt keeps the settings it has. By hand, go through
-  `routr launch`, or set `CURSOR_CONFIG_DIR` to a folder holding a copy of `~/.cursor/cli-config.json`.
-- **In the Herdr app it reports no status,** so `routr wait` cannot see its turns. Its prompt tells it to send its
-  report to your terminal: watch for it there, and read its terminal when nothing has come (`herdr-app.md`).
-- **In a pane a long task can sit pasted and unsent in its input box.** That can come back as `needs_input`. Press Enter
-  only once you have read the pane and seen the paste still unsent.
-- **Another vendor's model inside Cursor draws on a separate usage pool from Cursor's own.** Weigh that when you
-  choose a subagent's model.
+- **`--model` selects the model for this worker.** The account keeps its default model. An adopted pane worker
+  keeps the model it started with.
+- **In a pane, whether a long task can sit pasted and unsent in its input box is not known:** the older Cursor CLI
+  did that, and it came back as `needs_input`. Press Enter only once you have read the pane and seen the paste
+  still unsent.
 
 ## Antigravity (`agy`)
 

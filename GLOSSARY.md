@@ -19,7 +19,7 @@ _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside it
 session's subscription and has no ledger row)
 
 **Harness**:
-A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Cursor, Antigravity or Kiro.
+A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Grok Build, Antigravity or Kiro.
 _Avoid_: tool, provider (a provider is where a decision model runs)
 
 **Login**:

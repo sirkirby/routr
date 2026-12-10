@@ -38,7 +38,7 @@ filename was given. OpenTelemetry batch and sender-state writes never create fol
 undone by an in-flight write. An existing directory is accepted; a file in its place or a permission error remains
 a failure.
 
-- `launch` drives panes in your herdr session; in a herdr-core terminal it starts the harness in a terminal of its own, and anywhere else a headless Claude Code, Codex, Cursor, Antigravity or Kiro worker (both below). A task requires readable JSON advice from `routr dispatch` on that exact task
+- `launch` drives panes in your herdr session; in a herdr-core terminal it starts the harness in a terminal of its own, and anywhere else a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker (both below). A task requires readable JSON advice from `routr dispatch` on that exact task
   (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, pane or worktree call. Dry runs return
   `ok: false` with `error` on the same refusal and still plan. Matching fallback advice is accepted, including advice
   saved as UTF-8 or UTF-16LE, with or without a BOM. Launch copies all its decision-model `unavailable` entries,
@@ -51,7 +51,7 @@ a failure.
   reads the options before sending keys because the default can exit the worker.
 - **Folder trust for one run.** A harness with a flag that trusts a folder for one run and saves nothing gets it for the
   worker's folder (its worktree, or `--cwd`), in a pane and in a herdr-core terminal: Codex `-c
-  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Kiro V3 `--trust-workspace`, Cursor `--trust`. That folder's own
+  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Kiro V3 `--trust-workspace`, Grok Build `--trust`. That folder's own
   settings, hooks and MCP servers then load for that run without the question, as for a headless worker, which is never
   asked; nothing in your harness settings changes (measured for Codex and Kiro, 2026-11-04). For that run Codex reads no
   other folder's trust. Claude Code and Antigravity have no such flag: they ask, and the rule above applies.
@@ -81,7 +81,7 @@ a failure.
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
-  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Cursor
+  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
@@ -115,9 +115,9 @@ routr never has to own a harness feature (a statusline slot, a hook) to get its 
   config folder are checked without reading contents; either blocks the read with `command_shadowed`.
   A reply with positive `num_turns` is refused as a reading, though that turn is already spent and later calls
   would repeat it. Only those named locations are checked; plugin and managed skills are not measured.
-- Claude, Codex, Cursor and Antigravity are read in the call, alongside the decision model. For Cursor routr runs
-  `cursor-agent usage --json` once, and cuts it at 15 s. The command runs in your own Cursor home folder
-  (`~/.grok`), where it writes Cursor's own log, lock, runtime and background-service files; where that was
+- Claude, Codex, Grok Build and Antigravity are read in the call, alongside the decision model. For Grok Build routr runs
+  `grok usage --json` once, and cuts it at 15 s. The command runs in your own Grok Build home folder
+  (`~/.grok`), where it writes Grok Build's own log, lock, runtime and background-service files; where that was
   measured it left no process and changed nothing under `~/.cursor` (`docs/harnesses.md`).
 - Kiro's `/usage` and session cleanup take longer. When the last try is over 4 hours old, or an older routr tried
   and got no reading, a call claims a refresh and starts a detached `routr usage --background` with its own
@@ -132,7 +132,7 @@ readings are fresh for four hours, and local statusline and session-log readings
 capacity, and age alone is not a failure. A source whose last reading is a day old or more and whose last try
 failed is also said in `warnings` of `dispatch` and `usage`, with a step to read it again, and `doctor` lists it; a
 metered seat, which has no reading to make, is not. That warning is for a source with an older reading standing in
-(Kiro's kept one, Claude Code's snapshot, Codex's session log). Cursor and Antigravity have none: a read of theirs
+(Kiro's kept one, Claude Code's snapshot, Codex's session log). Grok Build and Antigravity have none: a read of theirs
 that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor`
 says why on that harness's usage line. `board` and `top` call no harness: they show the last reading with its age,
 and no failed try. Metered accounts without known capacity are valid readings. Accounts
@@ -157,7 +157,7 @@ How usage is ranked: [ranking.md](ranking.md). A reserve is never offered.
 
 ## What a run used
 
-When `routr cleanup --worker` finishes a Claude Code, Codex or Cursor worker that ran in a tab or headless, and its
+When `routr cleanup --worker` finishes a Claude Code, Codex or Grok Build worker that ran in a tab or headless, and its
 run has a row still open, it asks that harness what the worker's session used, and puts the answer in the row's closing line (`observed.used`: token counts by
 kind; `docs/contracts.md` has the fields). Besides the sign-in check, which may run the harness's status command
 when no recent answer is kept, this is the one thing cleanup starts a harness for. A `used` step in its answer says
@@ -171,26 +171,26 @@ that it asked, or why there is no count.
   sends and stops it. A resume would start every MCP server that thread uses, so for this run routr turns off
   Codex's apps, plugins and hooks features and each MCP server your Codex config names in a table of its own
   (`[mcp_servers.<name>]`); a server named any other way there still starts, for as long as the read takes. For
-  Cursor, its own `cursor-agent usage <session id>`, which prints the session's counts and exits; where that was
+  Grok Build, its own `grok usage <session id>`, which prints the session's counts and exits; where that was
   measured it started no other process, your MCP servers included. None of the three writes to
   the worker's session, and none calls a model, unless something of your
   own stands in for Claude Code's `/usage` that routr's check by name cannot see (the row then says `shadowed`, and
-  what that turn counted is not kept). For Cursor that is what was measured: none of a session's files changed, and
-  in a home folder of its own the command added to Cursor's log file there (`docs/harnesses.md`). For Codex, "does not write" is what was measured on threads with full permissions,
+  what that turn counted is not kept). For Grok Build that is what was measured: none of a session's files changed, and
+  in a home folder of its own the command added to Grok Build's log file there (`docs/harnesses.md`). For Codex, "does not write" is what was measured on threads with full permissions,
   which routr asks for whenever it starts a Codex worker (`docs/harnesses.md`). A thread that ran in a sandbox was
   different: resumed, Codex added one line to its session file, recording the permissions the resume applied, under
   four of the five Codex configs tried. A worker whose permissions you change in its tab was not measured.
 - **Where.** The harness is run where the worker's own ran: with its extra account's folder, or the config folder
-  its launch saved for a terminal worker, else in the environment cleanup itself runs in. Cursor keeps its sessions
+  its launch saved for a terminal worker, else in the environment cleanup itself runs in. Grok Build keeps its sessions
   in its home folder (`GROK_HOME`, which routr neither saves nor sets): it is asked in cleanup's own environment, with that environment's sign-in and its sessions. A
-  worker whose Cursor ran with another home folder is then a session it does not know (the row says `refused`), or is
+  worker whose Grok Build ran with another home folder is then a session it does not know (the row says `refused`), or is
   not asked at all where that environment has no sign-in (`signed_out`).
 - **When.** Only after cleanup's own checks say the worker's harness has ended (what they cannot see of a headless
   worker's process, on Windows above all, is under "Headless workers"; a harness still running answered with no
   count, or refused, where that was measured), only when the harness's sign-in check says it is signed
   in (an answer kept from the last 6 hours counts, so one read may follow a sign-out; no read opens a
   sign-in), and only when the run's row is still open. A dry run or a refused cleanup asks nothing. routr cuts the
-  read at 12 s for Claude Code and 8 s for Codex and for Cursor; a sign-in check with no recent answer can add its own wait. A
+  read at 12 s for Claude Code and 8 s for Codex and for Grok Build; a sign-in check with no recent answer can add its own wait. A
   read that fails never fails cleanup.
 - **What is kept.** Whole numbers, and each model's name when it is a plain word. Nothing else of the answer: not
   its text, not a path, not a cost figure. It stays in your ledger; telemetry and OpenTelemetry export send none of
@@ -200,7 +200,7 @@ that it asked, or why there is no count.
 - **What can be left behind.** A Claude Code read that timed out can leave one empty folder in Claude Code's
   projects folder, as a timed-out usage reading can: routr removes it only after Claude Code has exited normally.
 - **What the count leaves out.** Claude Code's covers the whole session, its subagents and the harness's own
-  internal calls included. Cursor's covers the session by model; in the one run measured, a subagent's model call
+  internal calls included. Grok Build's covers the session by model; in the one run measured, a subagent's model call
   was in its parent session's count, and a session whose only turn was stopped mid-command had no count. Codex's covers the worker's own thread: a subagent runs in a thread of its own, which is
   not counted. Codex gave a count for some finished subagent threads and none for others (`docs/harnesses.md`), so
   routr adds none. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
@@ -213,7 +213,8 @@ that it asked, or why there is no count.
 
 ## Signed in, not just installed
 
-A harness is used only once its own status command says it is signed in. One that is not gets no model list, no usage
+A harness is used only once its own status command says it is signed in. Grok Build's check is
+`grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no model list, no usage
 read, no refresh, no launch, and no read of what a run used (its row says `signed_out`), because asking it anything else can open its sign-in in your browser. routr never
 starts a harness's sign-in on its own; it says what to run. The one place it runs one is guided setup, at a terminal,
 for an extra account the person is adding there, or one in its list that is not signed in and for which they choose
@@ -377,9 +378,7 @@ writes only:
   over a file the worktree has (which `cleanup` removes again only while they are unchanged);
 - temporary files it removes: the empty Kiro session `usage kiro`
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
-  Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder), and the private
-  copy of Cursor's config, in the system temp folder, that a Cursor pane launch runs on (the pane's
-  shell removes the launch copy when Cursor exits; a launch that failed after Cursor started keeps it and says so).
+  Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
 One exception: `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
 after a backup, and only when it runs `routr statusline`. It writes the file whole, where a link to it points.
@@ -414,7 +413,8 @@ routr runs on macOS, Linux and Windows. It starts every process directly, never 
 paths. The binary does not load a `.env` or `bunfig.toml` from the folder you run it in, so routr does not use a
 project's `.env` itself or pass it to the harness commands it runs (sign-in status, usage reads and the read of what a session used). Variables already
 in its environment, exported in your shell, still reach them. A worker that `routr launch` starts in a herdr pane runs
-in that pane's own shell, which loads what that shell is set up to load. A headless worker is started directly, with
+in that pane's own shell, which loads what that shell is set up to load: herdr's `agent start` types the harness's
+command there, and routr types a folder change or an extra account's folder first when the launch calls for one. A headless worker is started directly, with
 routr's own environment (so no project `.env` either). A worker in a herdr-core terminal is started directly by routr's
 runner, with the environment "Workers in a herdr-core terminal" sets out. All process starts use shared platform defaults, which hide
 the console on Windows and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
@@ -440,7 +440,7 @@ display only, with prompt lengths instead of prompt text.
 ## Headless workers
 
 Outside herdr, `routr launch --subscription claude`, `codex`, `cursor`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
-stream-json mode, Codex's app-server, Cursor's `-p` stream-json mode (one process a turn), Antigravity's `--print` stream-json mode, or Kiro's ACP mode, on your sign-in, held by one routr process of its own (its holder).
+stream-json mode, Codex's app-server, Grok Build's `-p` stream-json mode (one process a turn), Antigravity's `--print` stream-json mode, or Kiro's ACP mode, on your sign-in, held by one routr process of its own (its holder).
 `--pane` and `--direction` are refused outside herdr. In a herdr-core terminal launch runs the harness interactively
 instead (next section). What a headless worker means on your machine:
 
@@ -475,35 +475,16 @@ instead (next section). What a headless worker means on your machine:
   turns and accepted send times from the folder, subtracting the messages a stop reports it dropped. Wait keeps
   its notices in the run folder.
 - **The brief and your messages** go from launch or send to the holder over the channel, and from the holder to the
-  harness on its standard input (Claude and Antigravity: a stream-json message; Cursor: the message as its whole input; Kiro: its ACP `session/prompt`; Codex: the app-server's `turn/start`
+  harness on its standard input (Claude and Antigravity: a stream-json message; Grok Build: the message as its whole input; Kiro: its ACP `session/prompt`; Codex: the app-server's `turn/start`
   and `turn/steer` requests): never in a process's arguments. routr writes no copy of them to disk; the holder keeps a message in memory
-  only until it hands it over (Cursor, Antigravity and Kiro: until the running turn ends). What it keeps of the worker's text is each
-  turn's report: the harness's final message of that turn (Codex: its final answer; Cursor: its last assistant message; Kiro: the text it wrote after its last tool call; Antigravity: its turn's
+  only until it hands it over (Grok Build, Antigravity and Kiro: until the running turn ends). What it keeps of the worker's text is each
+  turn's report: the harness's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Kiro: the text it wrote after its last tool call; Antigravity: its turn's
   response), as it wrote it (cut at 1 MB),
   which can quote the brief or anything else the worker saw. Reports stay, owner-only on macOS and Linux, until `cleanup
   --worker` removes the run folder; commands print their paths, never their text, and they never reach the ledger or
   telemetry. The harness keeps its own session history as it always does. Its error output is not read. A tool is shown
-  by its name only when it is one of the harness's own (Claude's tools, Codex's item types, Antigravity's tools, Kiro's tool kinds, Cursor's shell); an MCP server's tool is
+  by its name only when it is one of the harness's own (Claude's tools, Codex's item types, Antigravity's tools, Kiro's tool kinds, Grok Build's shell); an MCP server's tool is
   `mcp` and any other `other`.
-- **Cursor's config and its own helper.** Cursor runs with `--yolo --trust`, as in a pane, on a private copy of
-  `~/.cursor/cli-config.json` in the run folder (owner-only on macOS and Linux; removed with it): Cursor rewrites the
-  copy, never your own (a config that is a link is copied as a file). Cursor still writes its runtime files
-  (`worker.log`, `worker.sock`) under `~/.cursor/projects/<folder>`, as any Cursor run does. The first Cursor turn
-  in a folder starts Cursor's own worker-server for that folder, with a language server under it, in that turn's
-  process group, and later turns reuse it (measured, cursor-agent 2026.10.22). For a Cursor worker only, routr reads
-  the system's process list with `ps` (every process's id, parent, group and command line; it reads every line only to check it parses, uses
-  only the rows of the worker's recorded group, and keeps and prints none of it) and tells the worker-server from the worker's own
-  commands by its exact command line, `<versions>/<v>/node <versions>/<v>/index.js worker-server`, in the install the
-  `cursor-agent` on your PATH resolves into, as `docs/harnesses.md` records it; the language server under it
-  is told the same way. Those do not count as the worker still running, so they do not block a resume or `cleanup
-  --worker`; anything else under the worker-server does. An install laid out otherwise, or one routr cannot
-  tell from your PATH (none found, or a relative or empty entry before it), is not recognised, and when
-  `ps` does not answer in time or prints what routr cannot read, every member counts: either way the worker-server
-  then blocks a resume and `cleanup --worker` until it ends, as any other member would. routr never signals it once
-  its turn has ended, and `cleanup --worker` leaves it and says so. A direct `cursor-agent -p` run in that folder
-  leaves it too (seen once): it ended on its own about five minutes after its last turn once, and within two hours
-  another time (Cursor documents no idle exit), and it outlived its folder's removal. A `stop` during the turn that
-  started it signals it with that turn's group (what it does then: not measured).
 - **Kiro's permissions.** Kiro runs with `--trust-tools=*`, as in a pane (in a core terminal, on its V3 screen, which ignores
   it, `--trust-all-tools`), and routr tells it at `initialize` that it
   reads and writes no files and runs no terminal for it. A request Kiro makes of routr (a permission, for one) is
@@ -520,23 +501,22 @@ instead (next section). What a headless worker means on your machine:
   Linux) is refused before launch writes anything. On Windows it is a named pipe, and Windows' default security lets
   other local users and anonymous logons open it for reading: the handshake is what keeps them out (measured: a reader
   got only a fixed error), not the pipe's permissions. Not tested: another local account, a remote client.
-- **What it starts.** The holder starts the harness (`claude`, `codex app-server`, `cursor-agent -p`, `agy --print=`, or `kiro-cli acp`) in its own process group
+- **What it starts.** The holder starts the harness (`claude`, `codex app-server`, `grok -p`, `agy --print=`, or `kiro-cli acp`) in its own process group
   (POSIX), in the worker's folder (its worktree, or `--cwd`), with herdr's and the lead's session variables removed,
   and records that group before the task goes in. It exits once the harness has. On macOS and Linux, `stop` sends
   SIGTERM to that group, then SIGKILL to the group two seconds later if the harness itself has not exited, and waits
   up to six seconds for it. Claude ends its tool commands, which run in groups of their own, on SIGTERM; they can
-  survive a SIGKILL of Claude, and routr cannot see those (measured). Cursor's daemon and a shell command of its turn, in groups of their own, ended
+  survive a SIGKILL of Claude, and routr cannot see those (measured). Grok Build's daemon and a shell command of its turn, in groups of their own, ended
   with it on SIGTERM and on SIGKILL, in the one run of each measured (`docs/harnesses.md`). How Codex's, Antigravity's and Kiro's commands take SIGTERM and SIGKILL
   is not measured. Once the harness has gone, anything still in its group is not signalled again (its id may be
   another group's by then). On stop, and before it resumes with a queued message, routr looks at the group again for
-  up to two seconds, as something of a harness may still be exiting just after it closes (measured with Cursor: under
-  100 ms). Anything left then, a harness's own helper aside (above): stop says `still_exiting`, and the group stays recorded, so resuming and cleanup refuse
+  up to two seconds, as something of a harness may still be exiting just after it closes. Anything left then: stop says `still_exiting`, and the group stays recorded, so resuming and cleanup refuse
   until it is empty. On Windows it runs `taskkill /T /F` on the harness, or ends the harness alone if that fails. A
   command that detaches itself is not seen. Limit: once a recorded group has emptied, an unrelated process group
   given the same id later blocks that worker's resume and cleanup until it ends.
 - **What it cannot see.** If the holder itself is killed, its Claude keeps working until its next output fails
   (measured on macOS, in a prototype of the holder, not through routr's own); on Windows the measured stand-in harness ended with its holder, and a real Claude has not been
-  measured there. What a Codex app-server, Cursor, Antigravity or Kiro does when its holder dies, mid-turn or not, is not measured. On macOS and
+  measured there. What a Codex app-server, Grok Build, Antigravity or Kiro does when its holder dies, mid-turn or not, is not measured. On macOS and
   Linux, routr then reports the worker `lost`, and names the process group it recorded while that group still has
   members, as it does when a tool command outlives the harness. Either way it refuses to resume or remove the worker
   until that group is empty, and it never stops a process by a saved id. A queued send lost with the holder
@@ -557,7 +537,7 @@ wait`, `routr send` and `routr stop`, which use herdr's own commands; its screen
 answered, with herdr (`herdr agent read`, `herdr agent send-keys`). The record, the turn count and the checks below
 are tested against a simulated herdr, and the path was run with a real harness on macOS (`docs/harnesses.md`, "What
 routr reads from herdr about a pane worker"). Windows is not measured, and of the harnesses only Claude Code was run
-through these commands in a pane. What that means on your machine:
+through all of these commands in a pane. What that means on your machine:
 
 - **Its record.** A launch that opened a pane and left it, started a harness in a pane, or sent it a task writes a
   worker record in a run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings,
@@ -568,7 +548,8 @@ through these commands in a pane. What that means on your machine:
   by its pane, with herdr, as every pane worker was before.
 - **Whose pane it is.** The worker is that terminal, in that herdr session. Before `wait`, `send`, `stop`, `workers`
   or `cleanup --worker` does anything, it asks herdr for the agent in the recorded pane (`agent get`) and compares the
-  terminal id. When it differs or no agent is there, it finds the terminal in herdr's pane list: in another pane, the
+  terminal id. herdr names an agent by the command it runs, so routr starts Grok Build there as herdr's kind `grok`, and takes
+  an agent herdr names `grok` or `cursor` as that harness. When the terminal id differs or no agent is there, it finds the terminal in herdr's pane list: in another pane, the
   worker is followed there; in none, the worker is gone, and routr touches no pane. A command run outside herdr, or
   in a herdr session with another socket path, is told the worker cannot be seen from there, and does nothing. A pane
   now running another harness is not acted on, nor an agent herdr names no terminal for. herdr not answering is never
@@ -661,7 +642,7 @@ Windows is not measured. What that means on your machine:
   `run.json` beside the record (its own pid, the harness's, the times, the exit code or signal, the record's id, the
   session id it gave the harness, nothing of its text), and exits with its code. It starts one harness per worker, and
   refuses a second start. Status goes from the harness to core directly.
-- **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`, and for Cursor
+- **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`, and for Grok Build
   with `-s`: each starts a new conversation under that id. For Codex and Antigravity routr reads the harness's
   own session files to find the one session holding the worker's first message (a Codex rollout's head, at most 2 MB of
   each written since the runner started; Antigravity's transcripts' first lines), and keeps only that id, in
@@ -669,27 +650,23 @@ Windows is not measured. What that means on your machine:
   (`gen_ai.conversation.id`); no message text is printed, logged or sent.
 - **Its environment.** The base is the terminal's own, which is the core server's, not your lead's, through the same
   filter as every harness start, so a lead's identity a core picked up from the shell it started in is removed. Then the
-  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so the harness's `hc send` names it. Then only what
-  launch saved: the checked trace-context carriers; exactly `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `CURSOR_CONFIG_DIR`,
+  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so an `hc` command the harness runs names its own terminal. Then only what
+  launch saved: the checked trace-context carriers; exactly `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when your lead has them set (they choose which
-  sign-in a harness uses; each is checked again on load, and shown as `<forwarded>`, never its path); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the adapter's
-  variables, which win: Cursor's private config folder, subagent defaults. Nothing else of your lead's reaches it, and no
+  sign-in a harness uses; each is checked again on load, and shown as `<forwarded>`, never its path); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no
   key or token is saved. Keys and tokens a worker uses come from the core's environment, as a pane's do from herdr's
   server. A config location the core has and your lead does not set stays the core's, and so does `HOME`: a harness finds
   its sign-in under the core's `HOME` unless a config location says otherwise.
-- **Cursor.** As headless, Cursor runs on a private copy of its config in the run folder. It reports no status, so launch
-  counts it as started once its process runs, and its prompt ends by telling it to send its report to your terminal with
-  `hc send`. Whether it does on any given task is the worker's; measured 3 of 3 on a small one.
 - **`cleanup --worker`.** It refuses while `hc` says the worker is `working` or `blocked`, when `hc` does not answer, and
   when the terminal at that address does not carry the record's id in its `routr.worker` label: an address and a name can
   be another terminal's on another core, so it ends only its own, and keeps everything. Otherwise it ends the terminal with `hc
   kill` (hangup, then terminate, then kill: core's), and removes it with `hc rm`; one that stays is a warning. Then the
   worktree goes through the checks of `cleanup --worktree`, and when one fails, the worktree and run folder stay, though
-  the terminal has gone. A harness that reports no status cannot be seen working, so it is ended all the same, and said.
+  the terminal has gone.
   When `hc` does not find the terminal and the runner has recorded no end while its process id is alive, it may be in a core
   this `hc` does not reach, so cleanup refuses; it only looks at that id, and an unrelated process given the same id later
   blocks that cleanup until it ends. What a worker started that left the terminal is not seen.
-- **`wait`, `send` and `stop`.** For a harness that reports status, wait notes each newly reported turn and the first lost notice
+- **`wait`, `send` and `stop`.** Wait notes each newly reported turn and the first lost notice
   in the run folder. A confirmed send adds its time. Stop checks the worker label before ending the terminal and
   notes the end on success. Cleanup closes the linked row when it removes the folder. `watch` points to hc,
   and `workers` lists the worker.
@@ -743,7 +720,7 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
   An unsampled saved parent or explicit unsampled launch decision keeps turn spans and state-transition logs
   silent across export changes, including when launch export was off. Holders queue no headroom observations.
   The first process gets the recorded launch span; a resumed process or a process starting a turn without a
-  recorded launch gets that turn's span; Cursor gets the turn for every process.
+  recorded launch gets that turn's span; Grok Build gets the turn for every process.
   Codex requests carry the turn in `trace`; Kiro prompts use ACP `_meta`, with session creation/loading carrying
   the process context. These protocol fields are absent when export is off or sampling suppresses the turn.
   A message into a running turn creates no new span. An existing process keeps its environment. Export off or an

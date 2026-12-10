@@ -8,6 +8,7 @@ import { probe, run } from "./processes.mjs";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GROK } from "./grok-command.mjs";
 import { usageFailure } from "./usage-failure.mjs";
 
 export { CLAUDE_SNAPSHOT };
@@ -240,7 +241,7 @@ export function parseClaudeUsage(text, nowSec = now()) {
 // How routr reads Claude's usage. The statusline snapshot costs nothing and is written on every Claude turn, so a
 // recent one is used as it is. Five minutes is a judgment, not a measurement: a working session renders far more
 // often than that, and a weekly window does not move much in five minutes. Otherwise Claude's own `/usage` is read in
-// the call, through its CLI, as Codex, Cursor and Antigravity are: routr never needs to own Claude's single statusline slot.
+// the call, through its CLI, as Codex, Grok Build and Antigravity are: routr never needs to own Claude's single statusline slot.
 export const CLAUDE_FRESH_SEC = 5 * 60;
 // Measured 2026-10-05 (2.1.289, macOS, load average 9 to 14 from other agents): 4.4 to 5.2 s wall with the user's
 // hooks and MCP servers off (5 reads), 6.8 to 8.8 s with them on (Claude reports ~2 s of that as its own). No hang in
@@ -408,17 +409,17 @@ export async function readAgy({ exec = run } = {}) {
   return failedUsage("agy", "agy /usage", code);
 }
 
-// Cursor: `usage --json` prints the plan's usage and exits, with no agent turn (1.8 to 4.1 s, 3 reads, 2026-12-09,
+// Grok Build: `usage --json` prints the plan's usage and exits, with no agent turn (1.8 to 4.1 s, 3 reads, 2026-12-09,
 // agent host 2.0.9: docs/harnesses.md). One window, named by its period; a period routr has not seen is `unknown`,
 // with no length. Anything else it prints (a sign-in error, text where a team manages the limits) is a failed read,
 // and so is an answer that says part of it failed (`partialFailure`, never met: which part is not known). A reading
 // over 100% is 100%, as Claude Code's is. A reset time not after the reading is no reset time: read now, the window
 // cannot have reset since, and the shared rule would otherwise count it as empty.
-export const CURSOR_USAGE_SOURCE = "cursor-agent usage";
+export const CURSOR_USAGE_SOURCE = `${GROK} usage`;
 export async function readCursor({ exec = probe, nowSec } = {}) {
   const pool = "cursor", source = CURSOR_USAGE_SOURCE;
   let reply;
-  try { reply = await exec("cursor-agent", ["usage", "--json"], { timeoutMs: 15000, separate: true }); }
+  try { reply = await exec(GROK, ["usage", "--json"], { timeoutMs: 15000, separate: true }); }
   catch { return failedUsage(pool, source); }
   if (reply?.code !== 0) return failedUsage(pool, source);
   if (!reply.out?.trim()) return failedUsage(pool, source, "no_response");

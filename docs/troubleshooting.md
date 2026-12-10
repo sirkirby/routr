@@ -92,24 +92,24 @@ unless one of its extra accounts is signed in. Sign in with that command; the ne
 and `top` show the last answer until then). routr never opens a sign-in
 itself. "Did not answer its sign-in check" means the command is missing from PATH or hung.
 
-## Cursor's usage is "unknown"
+## Grok Build's usage is "unknown"
 
-routr reads Cursor's plan usage with `cursor-agent usage --json`, in each call. When that fails, the `usage` entry
-for Cursor in `unavailable` has the code, on `dispatch` and `usage` (`routr usage cursor` narrows the view
-to it, once Cursor is in your settings), and `routr doctor` says why on Cursor's usage line. Run `cursor-agent usage --json` yourself:
+routr reads Grok Build's plan usage with `grok usage --json`, in each call. When that fails, the `usage` entry
+for Grok Build in `unavailable` has the code, on `dispatch` and `usage` (`routr usage cursor` narrows the view
+to it, once Grok Build is in your settings), and `routr doctor` says why on Grok Build's usage line. Run `grok usage --json` yourself:
 
 - It prints JSON with a numeric `usedPercent`: pass `--headroom cursor=<share left>`, which is `1 - usedPercent/100`
   (0.9 or 90% when 10% is used), until routr reads it again.
 - It prints a sentence and no JSON (a team that manages its own limits), or the JSON says part of it failed: routr
-  has no number to read. Pass `--headroom` from what your team's page shows, or leave Cursor unknown.
-- It does not know `usage` or `--json`: the Cursor CLI installed is older than the one routr reads. Update it
-  (`cursor-agent update`).
+  has no number to read. Pass `--headroom` from what your team's page shows, or leave Grok Build unknown.
+- The command is missing or does not know `usage --json`: install or update Grok Build and put `grok` on PATH.
+  routr runs `grok`; the older Cursor CLI is not supported.
 
 ## "<name>'s usage has not been read for N h"
 
 `routr dispatch` and `routr usage` warn this when a subscription's usage reader worked before, has not produced a
 reading for a day or more, and failed its last try; `routr doctor` lists it too. It is said of a source with an
-older reading standing in (Kiro, Claude Code, Codex); a failed Cursor or Antigravity read is in `unavailable` of
+older reading standing in (Kiro, Claude Code, Codex); a failed Grok Build or Antigravity read is in `unavailable` of
 every `dispatch` and `usage` instead. Routing then has unknown
 capacity. A harness update can change what routr reads. Run the command in `next`, `routr usage <name>`: it reads now and its `unavailable` entry says why a reading
 fails. Until it reads again, pass `--headroom <name>=<share left>` yourself (0.9 or 90%).

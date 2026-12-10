@@ -1,6 +1,6 @@
 # Install routr
 
-Paste this whole file into your coding agent (Claude Code, Codex, Cursor, ...) and ask it to install routr.
+Paste this whole file into your coding agent (Claude Code, Codex, Grok Build, ...) and ask it to install routr.
 Everything below is written for the agent.
 
 ---

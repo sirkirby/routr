@@ -127,7 +127,7 @@ test("aggregate usage rejection and synchronous throws name every unread enabled
     const r = await adviseCommand("dispatch", marker, { config: cfg() }, {}, { askFn: reading, read });
     expect(r.fallback).toBeUndefined(); expect(r.headline).not.toContain("no reading");
     expect(r.unavailable).toEqual(["claude", "codex", "cursor"].map((subscription) => ({ part: "usage", subscription,
-      source: { claude: "claude /usage", codex: "app-server", cursor: "cursor-agent usage" }[subscription], ...usageFailure("read_failed"), reading: "unknown" })));
+      source: { claude: "claude /usage", codex: "app-server", cursor: "grok usage" }[subscription], ...usageFailure("read_failed"), reading: "unknown" })));
     expect(r.subscriptions.ranked).toHaveLength(3); clean(r);
   }
   const malformed = await adviseCommand("dispatch", marker, { config: cfg() }, {}, { askFn: reading, read: async () => null });
@@ -152,7 +152,7 @@ test("a subscription excluded by the user's work-level setting is not reported a
 test("one source's failed read is isolated, structured at the reader, and never includes its output", async () => {
   const read = liveRead({
     codex: { source: "app-server", speed: "inline", read: () => { throw new Error(marker); } },
-    cursor: { source: "cursor-agent usage", speed: "inline", read: () => summarize({ pool: "cursor", source: "cursor-agent usage", windows: [{ usedPct: 10 }] }) },
+    cursor: { source: "grok usage", speed: "inline", read: () => summarize({ pool: "cursor", source: "grok usage", windows: [{ usedPct: 10 }] }) },
   });
   const config = cfg({ subscriptions: { codex: cfg().subscriptions.codex, cursor: cfg().subscriptions.cursor } });
   const r = await adviseCommand("dispatch", marker, { config }, {}, { askFn: reading, read });

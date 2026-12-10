@@ -2,7 +2,7 @@
 // routr process (the holder) owning it. The holder starts as a numbered generation of its worker (channel.mjs), binds
 // the channel before it starts the harness and closes it only after the harness has exited, and is the only writer of
 // the worker's state. It lives while a turn runs or one is waiting, and exits once the harness has. All five harnesses:
-// Claude Code, Codex, Antigravity, Kiro and Cursor; each harness's part is an adapter below. Claude, measured as prototypes p34 (2026-10-21) and p36 (2026-10-22,
+// Claude Code, Codex, Antigravity, Kiro and Grok Build; each harness's part is an adapter below. Claude, measured as prototypes p34 (2026-10-21) and p36 (2026-10-22,
 // Claude Code 2.1.307), routr-lab:
 //   - `claude -p --input-format stream-json --output-format stream-json` takes the brief on stdin and a message the
 //     lead sends mid-turn into the running turn. The brief never touches routr's disk or a process's arguments.
@@ -30,24 +30,24 @@
 // `agent_message_chunk` updates. A second prompt while one runs is refused ("Prompt already in progress"), so a message
 // sent mid-turn waits in the holder and goes in as the next turn, in the same process. Closing stdin ends it (exit 0,
 // 154 ms); `session/load` continues the session in a new process, after replaying its history as updates.
-// Cursor, measured as p41 (2026-10-22, cursor-agent 2026.10.22): `cursor-agent -p --output-format stream-json` reads
-// its prompt from stdin to the end, so a turn is a process: the task is written and the input closed. Its stream is
-// Claude-like (`system/init` with the session, `assistant` messages, `tool_call` started/completed, `result`), but
-// `result.result` joins every assistant message of the turn, so the report is the last one. `--resume <session>`
-// continues it in a new process with its context. It runs on a private copy of its config, as in a pane.
+// Grok Build, first measured on the Cursor CLI it replaced as p41 (2026-10-22) and again on its agent host 2.0.9 as
+// p74 (2026-12-09: the same flags and event types): `-p --output-format stream-json` reads its prompt from stdin to
+// the end, so a turn is a process: the task is written and the input closed. Its stream is Claude-like (`system/init`
+// with the session, `assistant` messages, `tool_call` started/completed, `result`), but `result.result` joins every
+// assistant message of the turn, so the report is the last one. `--resume <session>` continues it in a new process
+// with its context.
 // Worker text reaches one place, the report file of each turn (owner-only, removed by cleanup); only its path leaves
 // routr. Nothing else of the harness's output is kept: its stderr is not read, and a tool is shown by a fixed name.
 import { workerTracing } from "./traces.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "./channel.mjs";
 import { FORMAT, readWorker, runDir } from "./worker-record.mjs";
-import { configEnv, HARNESSES, plan, privateConfigDir, subagentDefaults, workerAccount } from "./harnesses.mjs";
+import { HARNESSES, plan, subagentDefaults, workerAccount } from "./harnesses.mjs";
 import { CARRIERS, savedCarriers, workerEnv } from "./worker-env.mjs";
-import { installedAt, probe as collect, start, stop } from "./processes.mjs";
+import { start, stop } from "./processes.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
-import { besidesHelper, groupMembers } from "./process-boundary.mjs";
 
 // What the holder wrote last (this module is its only writer and reader), as readJsonFile reads it: { value }, { absent: true }
 // before a holder has written one, or { unreadable }.
@@ -130,9 +130,9 @@ export function kiroReader() {
   };
 }
 
-// Cursor's tools as its `tool_call` names them (`shellToolCall`; measured); its MCP tool is `mcp`, any other `other`.
+// Grok Build's tools as its `tool_call` names them (`shellToolCall`; measured); its MCP tool is `mcp`, any other `other`.
 const CURSOR_TOOLS = new Map([["shellToolCall", "shell"], ["mcpToolCall", "mcp"]]);
-// One line of Cursor's stream: the session and a turn starting, a tool, a turn's end. The report is the turn's last
+// One line of Grok Build's stream: the session and a turn starting, a tool, a turn's end. The report is the turn's last
 // assistant message (its `result` joins them all), else that result.
 export function cursorReader() {
   let last = null;
@@ -226,7 +226,7 @@ const readyWithin = (ready) => Promise.race([ready, new Promise((r) => setTimeou
 //     took it is then not known, so it is never sent again on its own); null when it never got it (its input closed)
 //   line(l): one line of its output as an event (session, turn, tool, tasks, activity, result), or null
 //   open(): whether it can take more input; done(): nothing more to say to it, so it ends
-// `processPerTurn`: each turn is a process of its own that resumes the session (Cursor's `-p`), so every process starts
+// `processPerTurn`: each turn is a process of its own that resumes the session (Grok Build's `-p`), so every process starts
 // with its own turn's trace context, never the launch's saved one.
 export const ADAPTERS = {
   claude: {
@@ -372,7 +372,7 @@ export const ADAPTERS = {
     argv: ({ model, effort, session }) => ["-p", "--output-format", "stream-json", ...plan({ kind: "cursor", model, effort }).argv, ...(session ? ["--resume", session] : [])],
     processPerTurn: true,
     connect: (c) => {
-      // The task in, and the input closed: Cursor starts once it has read to the end. A message while it runs waits in
+      // The task in, and the input closed: Grok Build starts once it has read to the end. A message while it runs waits in
       // the holder, and runs as the next turn, in a new process resuming the session (one turn each).
       const begin = async (text) => { const ok = await writeLine(c, text); if (ok) try { c.stdin.end(); } catch {} return ok; };
       return { queues: true, begin, send: async () => null, line: cursorReader(), open: () => false, done: () => {} };
@@ -388,43 +388,20 @@ export const headlessArgv = ({ kind = "claude", model, effort, session, cwd, sub
 
 // Whether a process group still has members, every one counted (POSIX). Windows: never known here (the holder's job
 // took the tree with it).
-export const groupHasMembers = (pgid) => {
+export const groupAlive = (pgid) => {
   if (!Number.isInteger(pgid) || pgid <= 1 || process.platform === "win32") return false;
   try { process.kill(-pgid, 0); return true; } catch (e) { return e?.code === "EPERM"; }
 };
-// Whether anything of a `kind` harness still runs in a process group: its members, read with the system's ps,
-// less the harness's own long-lived helper and the processes measured under it. Cursor's worker-server
-// (measured 2026-10-22, cursor-agent 2026.10.22: one per project folder, started in the group of the turn that
-// first needs it, reused by later turns, outliving them; docs/harnesses.md, "Cursor headless") is told by
-// its exact command line in the install its own command resolves into, and only the language server under it
-// is: anything else under it counts (a path suffix, or every descendant, could hide the worker's own command).
-// ps not answering in time, output routr cannot read, no install found: every member counts.
-export const groupAlive = async (pgid, kind, { members = listGroup, installed = installedAt, timeoutMs = 5000 } = {}) => {
-  if (!groupHasMembers(pgid)) return false;
-  const helper = HARNESSES[kind]?.helper, exe = helper && installed(HARNESSES[kind].executable);
-  if (!exe) return true;
-  let timer;
-  const m = await Promise.race([members(pgid, timeoutMs), new Promise((r) => { timer = setTimeout(() => r(null), timeoutMs); })]);
-  clearTimeout(timer);
-  return !m?.length || besidesHelper(m, helper.command(exe), helper.children).length > 0;
-};
-// Whether nothing of it runs there any more, looked at again for up to `ms`: something of a harness may still be
-// exiting as it closes (measured 2026-10-22: a Cursor turn's group held a process in its exit, shown as "(node)", for
-// under 100 ms after cursor-agent closed, so every correction queued behind that turn ended not started). Each look is
-// bounded by what is left of `ms`, and none blocks the holder's answers.
-export const groupGone = async (pgid, kind, { ms = 2000, every = 100, ...o } = {}) => {
-  for (const end = Date.now() + ms; ;) {
-    if (!(await groupAlive(pgid, kind, { ...o, timeoutMs: Math.max(1, Math.min(1000, end - Date.now())) }))) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((r) => setTimeout(r, every));
+// Wait briefly for the process group to empty before starting or reporting a replacement. A Grok Build headless
+// worker exited 0.45 to 0.75 s after its result line (agent host 2.0.9 on macOS, 3 runs, 2026-12-09).
+export const groupGone = async (pgid, { ms = 2000, every = 100 } = {}) => {
+  const end = Date.now() + ms;
+  while (groupAlive(pgid)) {
+    const left = end - Date.now();
+    if (left <= 0) return false;
+    await new Promise((r) => setTimeout(r, Math.min(every, left)));
   }
-};
-// The system's own ps, by its path where it has one (macOS and Linux both: /bin/ps), not whichever is first on PATH.
-const PS = existsSync("/bin/ps") ? "/bin/ps" : "ps";
-// Only a listing it finished counts (one that exited non-zero may stop part way).
-export const listGroup = async (pgid, timeoutMs, { ps = PS } = {}) => {
-  const r = await collect(ps, ["-A", "-o", "pid=,ppid=,pgid=,command="], { timeoutMs, separate: true });
-  return r?.code === 0 ? groupMembers(r.out, pgid) : null;
+  return true;
 };
 
 // The holder: `routr workers --hold <name>`, started detached by launch or send. Exits on its own; never prints.
@@ -440,7 +417,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
   const prior = read.value ?? {};
   // A harness an earlier generation started may still be working (its holder was killed, or a tool command outlived
   // it): never start a second Claude on its session while that group has members.
-  if (await groupAlive(prior.harness_pgid, w.kind)) return;
+  if (groupAlive(prior.harness_pgid)) return;
   const n = p.gen + 1;
   if (!claim(dir, n)) return;
   if (p.state === "dead") removeEndpoint(w.id, p.ready?.endpoint);
@@ -512,7 +489,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
   const settle = () => {
     if (settled) return; settled = true;
     const last = turnRow();
-    const pg = groupHasMembers(st.harness_pgid) ? st.harness_pgid : null;
+    const pg = groupAlive(st.harness_pgid) ? st.harness_pgid : null;
     save({ state: stopAsked ? "stopped" : last?.outcome === "finished" ? "idle" : st.turn ? "failed" : "no_task", harness_pid: null, harness_pgid: pg, holder_pid: null, queued: 0 });
     markReleased(dir, n, { harness_exited: true, ...(pg ? { group_left: pg } : {}) });
     try { server?.close(); } catch {}
@@ -537,7 +514,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
         const defaults = { kind: w.kind, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort };
         // Its extra account, as launch saved it: the same on every turn, whoever sends it.
         c = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, cwd: w.cwd }),
-          { cwd: w.cwd, env: workerEnv(processCarriers, { ...configEnv(w.kind, privateConfigDir(w.kind, dir)), ...subagentDefaults(defaults).env }, process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
+          { cwd: w.cwd, env: workerEnv(processCarriers, subagentDefaults(defaults).env, process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
       } catch { endTurn("not_started", null); answer({ code: "failed", why: "harness_not_started" }); return settle(); }
       child = c;
       // What it says, as events: bound to this process, and ignored once it has finished.
@@ -587,7 +564,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
           }
           settle();
         };
-        if (queue.length && !stopAsked && taskIn && st.session_id) groupGone(st.harness_pgid, w.kind).then(decide);
+        if (queue.length && !stopAsked && taskIn && st.session_id) groupGone(st.harness_pgid).then(decide);
         else decide(false);
       };
       c.on("error", () => { if (c.pid == null) finish("not_started"); });
@@ -633,11 +610,11 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
       const c = child;
       // No harness running: between its exit and what the holder does next, its group may still have members
       // (reported stopped without a look).
-      if (!c) { const gone = await groupGone(st.harness_pgid, w.kind); settle(); return { code: gone ? "stopped" : "still_exiting", dropped }; }
+      if (!c) { const gone = await groupGone(st.harness_pgid); settle(); return { code: gone ? "stopped" : "still_exiting", dropped }; }
       const closed = new Promise((r) => c.once("close", r));
       stop(c, { group: true });
       const gone = await Promise.race([closed.then(() => true), new Promise((r) => setTimeout(() => r(false), 6000))]);
-      return { code: gone && await groupGone(process.platform === "win32" ? null : c.pid, w.kind) ? "stopped" : "still_exiting", dropped };
+      return { code: gone && await groupGone(process.platform === "win32" ? null : c.pid) ? "stopped" : "still_exiting", dropped };
     })());
   };
 

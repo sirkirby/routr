@@ -509,8 +509,8 @@ test("saved header values stay out of every command's whole output, queued batch
   mkdirSync(join(f.home, ".config/routr"), { recursive: true });
   const briefMarker = "PRIVATE_BRIEF_MARKER_917d";
   writeFileSync(config, JSON.stringify({ ...f.config, subscriptions: { cursor: { hardest_work: "standard" } }, telemetry: false, auto_update: false }));
-  fakeExecutable(f.home, "cursor-agent", `const a = process.argv.slice(2);
-if (a[0] === 'status') console.log('Logged in as fixture');
+  fakeExecutable(f.home, "grok", `const a = process.argv.slice(2);
+if (a.join(' ') === 'whoami --format json') console.log(JSON.stringify({ isAuthenticated: true, userInfo: { marker: ${JSON.stringify(marker)} } }));
 else if (a.join(' ') === 'usage --json') {
   console.error(${JSON.stringify(briefMarker)});
   console.log(JSON.stringify({ status: 'ok', period: 'weekly', usedPercent: 13, plan: ${JSON.stringify(marker)} }));

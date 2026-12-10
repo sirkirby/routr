@@ -33,9 +33,9 @@ const situations = [
   {
     name: "a fresh-read failure stays unavailable when ranking excludes its subscription",
     input: ["strong", [failed("cursor")], config({ cursor: subscription({ hardest_work: "basic" }) }), null,
-      { unavailable: [{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
+      { unavailable: [{ part: "usage", subscription: "cursor", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }] }],
     check: (view) => {
-      expect(view.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "cursor-agent usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
+      expect(view.unavailable).toEqual([{ part: "usage", subscription: "cursor", source: "grok usage", code: "read_failed", why: "routr could not read this usage source.", reading: "unknown" }]);
     },
   },
   {
