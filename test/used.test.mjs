@@ -255,9 +255,12 @@ test("Antigravity's count is the total its stream gave on the worker's last turn
   const by = (turns, session = { session: SESSION }, env = {}) => usedBy(agy, session, { env, ready: async () => "agy is not signed in", exec, turns });
   expect(await by([row(one), row(two)])).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
   expect(await by([row(one)])).toEqual({ covers: "thread", counts: [{ model: null, ...one }] });
+  // A message that never started a turn was never given to the harness: it takes nothing from the count, wherever it is.
+  for (const turns of [[row(one), { outcome: "not_started" }, row(two)], [{ outcome: "not_started" }, row(one), row(two)], [row(one), row(two), { outcome: "not_started" }]])
+    expect(await by(turns)).toEqual({ covers: "thread", counts: [{ model: null, ...two }] });
   // No turn; or any turn that did not finish with a usage (stopped, failed, lost, none sent, kept by an earlier
   // routr), the last one or one before it: a total may leave that turn out, so there is no count, never a lower one.
-  for (const turns of [[], "not rows", [null], [{ outcome: "finished" }], [row(one), { outcome: "stopped" }], [row(one), { outcome: "failed" }], [row(one), { outcome: "no_finish" }],
+  for (const turns of [[], "not rows", [null], [{ outcome: "not_started" }], [{ outcome: "finished" }], [row(one), { outcome: "stopped" }], [row(one), { outcome: "failed" }], [row(one), { outcome: "no_finish" }],
     [{ outcome: "stopped" }, row(two)], [{ outcome: "finished" }, row(two)], [row(one), { outcome: "failed" }, row(two)], [row(one, { outcome: "running" })], [row(one, { outcome: undefined })]])
     expect(await by(turns)).toEqual({ missing: "no_count" });
   // A usage that was not a count, on any turn; a total said of another conversation, on any turn (a later

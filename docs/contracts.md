@@ -989,7 +989,8 @@ Inputs:
     harness still runs; Codex sent none before its two replies were in; Grok Build said it recorded no usage for it; a headless Antigravity
     worker had no turn, or one of its turns, the last or an earlier one, did not finish (stopped, failed or lost) or
     finished with no usage in its result, as every turn an earlier routr kept did: a total may leave such a turn
-    out, so none is given; or its last total was all zeros), `invalid` (what it gave is not a count the
+    out, so none is given; or its last total was all zeros. A message that never started a turn, because
+    Antigravity could not be started or was never handed it, is no turn and takes no count away), `invalid` (what it gave is not a count the
     row keeps: not whole numbers, a part above its whole, a kind that is there and is not a number, more models
     than a row holds, for Grok Build models that do not add up to the session's own total, or for Antigravity a total
     that does not add up, is below one an earlier turn of the worker gave, or was said of another conversation than

@@ -207,9 +207,11 @@ export function agyCount(u) {
 //   - every one was said of the conversation cleanup names: a total from another conversation holds none of this
 //     one's turns, and a later conversation's total none of the earlier one's.
 //   - no total is below an earlier turn's: then it is not a running total.
+// A message that never started a turn (`not_started`: the harness could not be started, or was never handed it) is
+// no turn of the conversation: the harness was given nothing, so its row is passed over.
 // Its subagents run in conversations of their own and were not in the total measured: `thread`, as Codex's.
 export function streamUsed(turns, session) {
-  const kept = Array.isArray(turns) ? turns : [];
+  const kept = Array.isArray(turns) ? turns.filter((t) => !(isObject(t) && t.outcome === "not_started")) : [];
   if (!kept.length || !kept.every((t) => isObject(t) && t.outcome === "finished" && t.used !== undefined)) return missing("no_count");
   if (!kept.every((t) => isObject(t.used) && t.used.session === session && isObject(t.used.count))) return missing("invalid");
   const counts = kept.map((t) => t.used.count), last = counts.at(-1);

@@ -235,7 +235,8 @@ the `used` step says the count was kept, not asked.
   a conversation of its own, which is not counted (`docs/harnesses.md`). When any turn of that worker did not
   finish (stopped, failed or lost), or finished with no usage in its output, there is no count: the total kept
   before such a turn leaves it out, and whether a later total holds what it used is not known, so routr does not
-  pass one off as the run's. The same when a total was said of another conversation than the worker's, or is
+  pass one off as the run's. A message that never started a turn, because Antigravity could not be started or was
+  never handed it, is not such a turn. The same when a total was said of another conversation than the worker's, or is
   below an earlier one. A pane worker has no count: its record keeps no session id routr can prove is that worker's, so
   its harness is not asked, by `cleanup --worker` or by the other ways its record goes. An Antigravity worker in a
   tab has none either: routr reads no output of it there. Kiro
