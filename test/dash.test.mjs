@@ -39,7 +39,7 @@ test("a row is the latest revision, projected field by field", () => {
   expect(rows).toHaveLength(1);
   expect(rows[0]).toEqual({
     t: "2026-10-08T00:00:00.000Z", p: "alpha", a: "basic", unsure: true, risk: true,
-    c: "strong", s: "claude", m: "recorded-model", f: "high", first: true, attempts: 1, fail: false, causes: [], room: { codex: 0.4 },
+    c: "strong", s: "claude", m: "recorded-model", f: "high", w: null, r1: null, first: true, attempts: 1, fail: false, causes: [], room: { codex: 0.4 },
   });
   expect(JSON.stringify(rows)).not.toContain("OLD-NOTE");
   expect(JSON.stringify(rows)).not.toContain("old-model");
@@ -63,7 +63,7 @@ test("a note, a brief hash and length, an advice id, a run id and a path never r
   expect(html).toContain("ledger-project");
   expect(r.runs).toBe(1);
   const data = embedded(html);
-  expect(Object.keys(data.rows[0]).sort()).toEqual(["a", "attempts", "c", "causes", "f", "fail", "first", "m", "p", "risk", "room", "s", "t", "unsure"]);
+  expect(Object.keys(data.rows[0]).sort()).toEqual(["a", "attempts", "c", "causes", "f", "fail", "first", "m", "p", "r1", "risk", "room", "s", "t", "unsure", "w"]);
 });
 
 test("a name cannot break out of the embedded JSON, and the page loads nothing", () => {
@@ -295,4 +295,26 @@ test("dash rates exclude open and closed unjudged launches and the page counts t
   expect(embedded(html).unjudged).toEqual([{ p: "alpha", t: open.observed.launched_at }, { p: "beta", t: closed.observed.launched_at }]);
   const $ = drawPage(html);
   expect($("tiles").kids.map((t) => t.textContent)).toEqual(expect.arrayContaining(["2recorded runs", "1awaiting judgement", "100%done first time (2 of 2)"]));
+});
+
+test("the page says how long first reports took, by kind of work and by account, on the runs that have a time", () => {
+  const home = scratch("dash-first-report"), ledger = join(home, "ledger.jsonl"), at = Date.parse(AT) - 3600000;
+  const run = (kind, subscription, minutes) => {
+    const row = launchEntry({ id: "ab12cd34", work_type: kind, level: "standard", sure: true }, { project: "alpha", launch_id: randomUUID(), subscription, at });
+    return [row, { ...judgeEntry(row, { verdict: "done", check: "pass", causes: ["none"] }), ts: new Date(at + 1000).toISOString() },
+      closeEntry(row, { end: "cleaned_up", ended_at: at + 3000000, turns: minutes == null ? [] : [{ at: at + minutes * 60000, by: "seen" }] })];
+  };
+  writeFileSync(ledger, [...run("review", "codex", 4), ...run("review", "codex", 6.4), ...run("review", "claude", 9), ...run("implement", "claude", 31), ...run("implement", "codex", null), entry()].map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const cwd = join(home, "alpha"); mkdirSync(cwd);
+  const html = htmlOf(go(["--no-open"], { home, ledger, cwd }));
+  expect(embedded(html).rows.map((r) => [r.w, r.r1]).sort()).toEqual([["implement", 31], ["implement", null], ["review", 4], ["review", 6.4], ["review", 9], [null, null]].sort());
+  const $ = drawPage(html);
+  expect(rowsOf($("report-kind"))).toEqual([["review", "3", "6 min", "9 min"], ["implement", "1", "31 min", "31 min"]]);
+  expect(rowsOf($("report-acct"))).toEqual([["Codex", "2", "4 min", "6 min"], ["Claude Code", "2", "9 min", "31 min"]]);
+  expect($("gaps").textContent).toContain("2 runs have no first-report time");
+  // No run with a time: the card says so and draws no table.
+  writeFileSync(ledger, JSON.stringify(entry({ ts: new Date(at).toISOString() })) + "\n");
+  const none = drawPage(htmlOf(go(["--no-open"], { home, ledger, cwd })));
+  expect(none("report-kind").textContent).toBe("No recorded run in this period has a first-report time.");
+  expect(rowsOf(none("report-acct"))).toEqual([]);
 });

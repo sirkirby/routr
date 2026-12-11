@@ -496,6 +496,38 @@ export function appendRow(entry, path = LEDGER_PATH()) {
   try { ensureParent(path); appendFileSync(path, lineStart(path) + JSON.stringify(entry) + "\n"); return true; } catch { return false; }
 }
 
+// How long a run's worker took to its first report: the minutes from the launch to the first turn end routr noted.
+// Null when the row cannot say: no task, no noted turn, lists cut at their bound or notes unread, a first turn routr
+// did not hand the worker (`outside`), or times out of order. A turn a wait saw (`seen`) is noted when the wait
+// looked, so the time is the latest the round can have ended; a holder's is the turn's own end.
+export function firstReportMinutes(e) {
+  const o = isObject(e?.observed) ? e.observed : null;
+  if (!o || !hadTask(e) || o.truncated === true || o.unread === true) return null;
+  const first = Array.isArray(o.turns) ? o.turns[0] : null;
+  if (!isObject(first) || first.outside === true) return null;
+  const from = Date.parse(o.launched_at), to = Date.parse(first.at);
+  return Number.isFinite(from) && Number.isFinite(to) && to > from ? (to - from) / 60000 : null;
+}
+// The shortest time at least half of the runs came back within, in whole minutes and never under one. The dash page
+// draws its own with the same rule (the time at place ceil(share × runs) of the sorted list).
+export function halfWithin(minutes) {
+  const v = minutes.filter(Number.isFinite).sort((a, b) => a - b);
+  return v.length ? Math.max(1, Math.round(v[Math.ceil(v.length / 2) - 1])) : null;
+}
+// What dispatch states of a kind of work: the first reports of this machine's launches in the last FIRST_REPORT_DAYS,
+// every project, whoever the work went to. A kind with fewer than FIRST_REPORT_RUNS of them is not stated: one long
+// run would be the answer. Both are bounds on a measurement, not weights: the window keeps a statement from resting
+// on runs of harnesses as they were months ago.
+export const FIRST_REPORT_DAYS = 30, FIRST_REPORT_RUNS = 5;
+export function firstReports(entries, { now = Date.now(), days = FIRST_REPORT_DAYS } = {}) {
+  const by = new Map();
+  for (const e of launchesWithin(entries, { now, days })) {
+    const minutes = firstReportMinutes(e), kind = knownWorkType(e.advised?.work_type);
+    if (minutes != null && kind) by.set(kind, [...(by.get(kind) ?? []), minutes]);
+  }
+  return new Map([...by].filter(([, v]) => v.length >= FIRST_REPORT_RUNS).map(([kind, v]) => [kind, { work_type: kind, runs: v.length, days, minutes: halfWithin(v) }]));
+}
+
 // The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run
 // counts by the time its launch wrote, never by a later line's.
 export function launchesWithin(entries, { now = Date.now(), days = 7 } = {}) {

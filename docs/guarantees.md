@@ -359,7 +359,8 @@ writes only:
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
   if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
-  configured share. On upgrade, the launch share starts with the first new launch row. Ledger writes are
+  configured share. Dispatch also reads it, whenever the decision model answered, for how long workers' first
+  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;

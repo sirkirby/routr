@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr dispatch` says how long a worker's first report has taken on this machine for the kind of work it read, when the ledger has enough runs of that kind, and `routr dash` shows those times by kind of work and by account. The suggestion itself does not change. (#PR)
+
 ## v0.21.1 — 2026-12-11
 
 [Full notes](docs/releases/v0.21.1.md)

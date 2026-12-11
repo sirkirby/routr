@@ -182,3 +182,44 @@ test("a subscription turned off keeps its settings, is left out of dispatch with
   expect(read).toEqual(["codex", "kiro"]);
   expect(d.subscriptions.excluded).toContainEqual({ subscription: "agy", why: "turned off in your settings: routr setup --enable agy" });
 });
+
+test("dispatch states how long a worker's first report has taken here for the kind of work it read, beside the suggestion, and nothing when it cannot", async () => {
+  const { adviseCommand } = await import("./contract.mjs");
+  const { closeEntry, launchEntry, FIRST_REPORT_DAYS } = await import("../src/lib/ledger.mjs");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { randomUUID } = await import("node:crypto");
+  const jev = (kind = "implement") => async () => ({ provider: "typesafe", model: "jev-test", latencyMs: 12, answers: fact(ans(1.1, 0.9, kind), {}) });
+  const read = async (names) => names.map((n) => live(n, 0.5));
+  const dir = scratch("first-report"), ledger = join(dir, "ledger.jsonl"), at = Date.now() - 3600000;
+  const run = (kind, minutes) => {
+    const row = launchEntry({ id: "ab12cd34", work_type: kind, level: "standard", sure: true }, { project: "alpha", launch_id: randomUUID(), subscription: "codex", at });
+    return [row, closeEntry(row, { end: "cleaned_up", ended_at: at + 3000000, turns: [{ at: at + minutes * 60000, by: "seen" }] })];
+  };
+  const write = (lines) => writeFileSync(ledger, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const ask = (mode = "dispatch", kind, opts = {}) => adviseCommand(mode, "Fix the parser", { config: cfg(), notes: [] }, {}, { askFn: jev(kind), read, ledger, ...opts });
+  const SAID = /^Measured on this machine: /;
+
+  write([...[12, 40, 26, 10, 90].flatMap((m) => run("implement", m)), ...[5, 6, 7, 8].flatMap((m) => run("review", m))]);
+  const d = await ask();
+  expect(d.worker.first_report).toEqual({ work_type: "implement", runs: 5, days: FIRST_REPORT_DAYS, minutes: 26 });
+  expect(d.notes.filter((n) => SAID.test(n))).toEqual(["Measured on this machine: a worker's first report on implement work came back within 26 minutes of launch on half of 5 runs in the last 30 days."]);
+  // The suggestion and its reason are the brief's reading, with the time or without it.
+  const bare = await ask("dispatch", "implement", { ledger: join(dir, "none.jsonl") });
+  expect([d.worker.suggestion, d.worker.why]).toEqual([bare.worker.suggestion, bare.worker.why]);
+  expect(bare.worker).not.toHaveProperty("first_report");
+  expect(bare.notes.some((n) => SAID.test(n))).toBe(false);
+  // Too few runs of the kind read, a ledger that cannot be read, a subagent, and fallback advice: nothing is said.
+  const few = await ask("dispatch", "review");
+  expect([few.ok, few.worker.first_report, few.notes.some((n) => SAID.test(n))]).toEqual([true, undefined, false]);
+  mkdirSync(join(dir, "folder.jsonl"));
+  const unread = await ask("dispatch", "implement", { ledger: join(dir, "folder.jsonl") });
+  expect([unread.ok, unread.level, unread.worker.first_report]).toEqual([true, d.level, undefined]);
+  const sub = await ask("subagent");
+  expect([sub.worker.first_report, sub.notes.some((n) => SAID.test(n))]).toEqual([undefined, false]);
+  const down = await ask("dispatch", "implement", { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
+  expect([down.ok, down.worker, down.notes.some((n) => SAID.test(n))]).toEqual([true, undefined, false]);
+  // One minute is said in the singular.
+  write([1, 1, 1, 1, 1].flatMap((m) => run("docs", m / 2)));
+  expect((await ask("dispatch", "docs")).notes.find((n) => SAID.test(n))).toContain("within 1 minute of launch on half of 5 runs");
+});

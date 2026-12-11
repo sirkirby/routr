@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendRow, closeEntry, firstTime, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
+import { appendRow, closeEntry, FIRST_REPORT_DAYS, FIRST_REPORT_RUNS, firstReportMinutes, firstReports, firstTime, halfWithin, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, launchesWithin, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../src/lib/ledger.mjs";
 import { closeRun, note, observedIn, OBSERVED_FILE, openRun, roundsSoFar, rowLink, runIn } from "../src/lib/observed.mjs";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
@@ -363,4 +363,43 @@ test("a stop is noted at the time it was asked for, so a message taken while its
   expect(observedIn(tie).ended).toBe(null);
   note(tie, "ended", { at: T0 + 7000, end: "stopped" });
   expect(observedIn(tie).ended).toEqual({ at: "2026-12-04T10:01:07.000Z", end: "stopped" });
+});
+
+// A run as it stands once its closing line is written: launched at `at`, its first turn noted `minutes` later.
+const LID = (n) => `${String(n).padStart(8, "0")}-0b0a-4a09-8807-060504030201`;
+const timed = (n, minutes, over = {}, turn = {}) => { const row = launched({ launch_id: LID(n), at: T0, ...over }); return [row, closeEntry(row, { end: "cleaned_up", ended_at: T0 + 3600000, turns: minutes == null ? [] : [{ at: T0 + minutes * 60000, by: "seen", ...turn }] })]; };
+
+test("a run's first report is the time from its launch to its first noted turn, and only where the row can say", () => {
+  const of = (lines) => firstReportMinutes(latestRuns(lines)[0]);
+  expect(of(timed(1, 12.5))).toBe(12.5);
+  expect(of(timed(1, 12.5).slice(0, 1))).toBe(null);                      // still open: no turn noted in the row yet
+  expect(of(timed(1, null))).toBe(null);                                  // closed with no turn
+  expect(of(timed(1, 12, {}, { outside: true }))).toBe(null);             // a turn routr did not hand the worker
+  expect(of(timed(1, -3))).toBe(null);                                    // times out of order
+  const [row, close] = timed(1, 12);
+  expect(of([row, { ...close, observed: { ...close.observed, truncated: true } }])).toBe(null);
+  expect(of([row, { ...close, observed: { ...close.observed, unread: true } }])).toBe(null);
+  const bare = launchEntry(null, { launch_id: LID(2), project: "routr", subscription: "codex", backend: "pane", name: "ready", at: T0 });
+  expect(of([bare, closeEntry(bare, { end: "cleaned_up", ended_at: T0 + 60000, turns: [{ at: T0 + 30000, by: "seen" }] })])).toBe(null); // no task
+  // A judgement written after the launch keeps the time: the run is the same run.
+  expect(of([row, judgeEntry(row, { verdict: "done", check: "pass" }), close])).toBe(12);
+});
+
+test("half within is the shortest time at least half the runs came back within, in whole minutes, never under one", () => {
+  expect(halfWithin([30, 2, 9])).toBe(9);
+  expect(halfWithin([2, 9, 11, 30])).toBe(9);                             // two of the four came back within nine
+  expect(halfWithin([0.2, 0.3, 0.4])).toBe(1);
+  expect(halfWithin([7.4])).toBe(7);
+  expect(halfWithin([])).toBe(null);
+});
+
+test("first reports are stated by kind of work, over the window, and only with enough runs", () => {
+  const now = T0 + 86400000, runs = (kind, times, from = 0, over = {}) => times.flatMap((m, i) => timed(from + i, m, over).map((l) => (l.advised ? { ...l, advised: { ...l.advised, work_type: kind } } : l)));
+  const lines = [...runs("implement", [10, 40, 20, 30, 50]), ...runs("review", [5, 6, 7, 8], 10), ...runs("debug", [9, 9, 9, 9, 9], 20, { at: T0 - FIRST_REPORT_DAYS * 86400000 }), ...runs("made-up kind", [1, 1, 1, 1, 1], 30)];
+  const got = firstReports(lines, { now });
+  expect([...got.keys()]).toEqual(["implement"]);                          // review: four runs; debug: before the window; an unknown kind is never said
+  expect(got.get("implement")).toEqual({ work_type: "implement", runs: 5, days: FIRST_REPORT_DAYS, minutes: 30 });
+  expect(FIRST_REPORT_RUNS).toBe(5);
+  // A run with no time is not a run of the count, whatever account or project it went to.
+  expect(firstReports([...lines, ...runs("review", [null], 40), ...runs("review", [9], 41, { subscription: "claude", project: "other" })], { now }).get("review")).toEqual({ work_type: "review", runs: 5, days: FIRST_REPORT_DAYS, minutes: 7 });
 });

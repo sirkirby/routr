@@ -5,7 +5,7 @@
 import page from "./dash.html" with { type: "text" };
 import { chmodSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { firstTime, judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "./ledger.mjs";
+import { firstReportMinutes, firstTime, judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "./ledger.mjs";
 import { doNext } from "./next.mjs";
 import { answer, refusal } from "./output.mjs";
 import { readFlags } from "./command-line.mjs";
@@ -26,6 +26,8 @@ export function dashRow(e) {
     t: typeof e.ts === "string" ? e.ts : null, p: typeof e.project === "string" ? e.project : null,
     a: advised?.level ?? null, unsure: advised?.sure === false, risk: !!advised?.high_risk,
     c: chose?.level ?? null, s: chose?.subscription ?? null, m: chose?.model ?? null, f: chose?.effort ?? null,
+    // The kind of work routr read, and the minutes to the worker's first report where the row can say (ledger.mjs).
+    w: advised?.work_type ?? null, r1: firstReportMinutes(e),
     first: outcome ? firstTime({ outcome }) : false, attempts: Number.isInteger(outcome?.attempts) ? outcome.attempts : null,
     fail: outcome?.check === "fail", causes: Array.isArray(outcome?.causes) ? outcome.causes.filter((x) => typeof x === "string") : [],
     room: Object.fromEntries(Object.entries(headroom).flatMap(([k, v]) => (Number.isFinite(v?.usable) ? [[k, v.usable]] : []))),

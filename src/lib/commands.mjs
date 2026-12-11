@@ -14,7 +14,7 @@ import { advise, forSubagent, headline } from "./advise.mjs";
 import { readReport } from "./check.mjs";
 import { ask } from "./systemone.mjs";
 import { DecisionError, decisionTarget, failedReading, readingModel } from "./providers.mjs";
-import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
+import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, read as readLedger, firstReports, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "./telemetry.mjs";
 import { ensureParent, folderSha } from "./state-files.mjs";
 import { ledgerOfLaunch, roundsSoFar } from "./observed.mjs";
@@ -58,7 +58,7 @@ export function parseHeadroom(values) {
 const liveRead = (otel, config) => (names, given, o) => usageReadings({ configPath: otel?.configPath ?? null, config }).live(names, { given, ...o });
 // Rows to rank; anything but a list is left for ranking to refuse (internal_error), as a malformed answer always was.
 const rowsOf = (xs) => (Array.isArray(xs) ? xs.map((x) => servedRow(x).row) : xs);
-async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] }, given = {}, { askFn = ask, read, warnings = [], otel } = {}) {
+async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] }, given = {}, { askFn = ask, read, warnings = [], otel, ledger = LEDGER_PATH() } = {}) {
   read ??= liveRead(otel, config);
   const callWarnings = [...configNotes, ...warnings];
   if (typeof brief !== "string" || !brief.trim()) return { ...refusal("no advice", "empty brief", callWarnings, [doNext("Supply the exact task", `routr ${mode} --task-file <path>`)]), ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) };
@@ -100,6 +100,16 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
     out.warnings.push(...capacity.stale.map((s) => s.warning));
     // Capacity steps first, then the advice's own; a stopped reader's retry after them.
     out.next = [...capacity.next, ...out.next, ...capacity.stale.map((s) => s.retry)];
+    // How long a worker's first report has taken on this machine, for the kind of work read: a measured fact beside
+    // the suggestion and never part of it (routr has no time for a piece the lead keeps to weigh it against). A
+    // ledger that cannot be read, or too few runs of the kind, says nothing.
+    try {
+      const seen = answered ? firstReports(readLedger(ledger)).get(advice.work_type) : null;
+      if (seen) {
+        out.worker = { ...out.worker, first_report: seen };
+        out.notes = [...out.notes, `Measured on this machine: a worker's first report on ${seen.work_type} work came back within ${seen.minutes} minute${seen.minutes === 1 ? "" : "s"} of launch on half of ${seen.runs} runs in the last ${seen.days} days.`];
+      }
+    } catch { /* the advice stands without it */ }
   }
   out.next = [...out.next, ...ADVICE_STEPS[mode].map((s) => doNext(s)),
     ...(mode === "dispatch" ? readingNext(out) : []),

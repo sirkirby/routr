@@ -27,6 +27,8 @@ when it reads the work as one or two small edits or one command, `settle it with
 decision, `split it across workers` when it reads the pieces as independent (apply the size rule below, then ask
 routr once per piece), and otherwise `worth a worker`, when it can run while you do something else or your own
 subscription is close to its reserve.
+When this machine has enough runs of that kind of work, dispatch also states how long a worker's first report
+has taken here. Weigh it against your own time for the piece, which routr cannot measure.
 
 Planning is work too. Research, exploration and reviews can go to a worker like any other piece, read-only ones
 included, even when you will wait for the result: ask `routr dispatch` about each one you mean to hand out. What
