@@ -3,7 +3,7 @@
 // `--yes` run uses, and the two can never disagree. Nothing is written here; the review screen comes before any write.
 // First run: which subscriptions routr may use, then one screen of settings for each. Run again: a summary of what is
 // set and a menu to change one thing (aws configure's "Enter keeps the current value"), or to walk everything.
-import { accountName, effortInModel, HARNESSES, TAKES_EFFORT } from "./harnesses.mjs";
+import { accountName, effortInModel, HARNESSES, reportWhy, TAKES_EFFORT } from "./harnesses.mjs";
 import { configDirOf } from "./state-files.mjs";
 import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
@@ -75,7 +75,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const candidates = Object.keys(HARNESSES).flatMap((n) => [...(signedIn(n) || current[n] ? [n] : []), ...Object.keys(current).filter((x) => isAccount(x) && of(x) === n)]);
   // Installed but not signed in, and not set up: listed with what to run, never offered until the sign-in is done.
   const waiting = Object.keys(HARNESSES).filter((n) => r.harnesses[n]?.installed && !signedIn(n) && !current[n]);
-  const signInOf = (n) => (isAccount(n) ? r.accounts?.[n]?.sign_in ?? "not signed in" : r.harnesses[n]?.installed ? r.harnesses[n].sign_in ?? "not signed in" : `\`${H(n).executable}\` was not found on this machine`);
+  const signInOf = (n) => (isAccount(n) ? r.accounts?.[n]?.sign_in ?? "not signed in" : r.harnesses[n]?.installed ? r.harnesses[n].sign_in ?? "not signed in" : reportWhy(r, n));
   // One set up but not signed in (or not installed) keeps its settings and can be turned off, but not turned on, and
   // its settings are not walked: the model list and the effort levels come from the harness, and asking a harness that
   // is not signed in can open its sign-in (signin.mjs).

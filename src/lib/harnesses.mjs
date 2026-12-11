@@ -7,6 +7,8 @@
 //   app: the name it gives itself in program status, which herdr-core shows.
 //   herdrAlso: other kinds herdr's agent get gives it besides routr's id, which is the kind routr starts it as (herdr
 //     0.9.5 calls Grok Build started by its `cursor-agent` link `cursor`).
+//   before: a tool the harness is replacing, which routr does not run: its command, and what doctor and setup go on to
+//     say when that command is on the machine and the harness's own is not.
 //   skills: the skills folder it reads, when not the shared ~/.agents/skills (routr's skills are linked there on
 //     install, when the folder above it exists: that harness is set up on this machine).
 //   permissions, model, effort: its permissive flags and model/effort syntax. effortValue(level): the value passed
@@ -242,6 +244,10 @@ export const HARNESSES = {
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
   grok: { label: "Grok Build", executable: GROK, app: "grok", herdrAlso: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
+    // The Cursor CLI, which Grok Build is replacing and routr does not run. Its vendor's way across is a command the
+    // person runs, and a team's admin has to unify its plans first, so a machine can have it and no `grok`
+    // (2026-12-11, the vendor's pages: docs/harnesses.md). What doctor and setup then say, after naming the command.
+    before: { executable: "cursor-agent", then: `routr does not run the Cursor CLI, which Grok Build replaces. Switch it with \`cursor-agent update --channel grok\` (on a team plan an admin unifies the plans first), or install Grok Build` },
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
     permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "grok" },
@@ -257,7 +263,7 @@ export const HARNESSES = {
     // Grok Build 2.0.9 on macOS (2026-12-10): exits 0 on both sides and reports isAuthenticated as a JSON boolean.
     auth: { check: ["whoami", "--format", "json"], signedIn: grokSignedIn,
       signIn: `run \`${GROK} login\`` },
-    // Its list since it became Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
+    // Its list as Grok Build's agent host (2.0.9, 2026-12-09): one `  - <id>` a line, the default as
     // `  * <id> (default)`. It names model families; an id with an effort ending (`<id>-high`, one tried) is taken too and is
     // not listed, and an id it does not know is refused by name.
     models: async () => modelsInGrokList(await run(GROK, ["models"], { timeoutMs: 20000, exitZero: true })), openList: "takes a listed id with an effort ending such as -high, which it does not list",
@@ -325,6 +331,11 @@ export const HARNESSES = {
       left: { warning: () => warning("kiro_session_left", "Kiro kept an empty usage session"), next: "Inspect Kiro's saved sessions to remove the empty usage session" } } },
 };
 export const KINDS = Object.keys(HARNESSES);
+// A harness whose command is not on this machine, in one sentence. doctor's report holds it as that harness's
+// `sign_in` (adding what to do where the entry names a tool it replaces, `before`), and `reportWhy` is how any
+// command reads why a harness of that report gets no work.
+export const absent = (harness) => `\`${harness.executable}\` was not found on this machine`;
+export const reportWhy = (r, n) => r.harnesses[n]?.sign_in ?? absent(HARNESSES[n]);
 // An extra account of a harness: the subscription `name`, on `kind`, signed in from `dir`. `{ name, kind, dir, env }`:
 // `dir` is the folder as a full path. `env` is what every process routr starts for it gets over its own environment
 // (the worker-environment module's accountEnv): the harness's folder variable naming `dir`, or null, which removes

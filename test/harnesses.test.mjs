@@ -40,6 +40,8 @@ const FIELDS = {
   noEffort: [false, plain(str)], effortInId: [false, plain(bool)], remembersEffort: [false, plain(str)], dirFlag: [false, plain(str)], notes: [false, plain(fn)], subagents: [false, plain(fn)],
   trust: [false, plain(fn)], startup: [false, plain(str)], unknownModelRunsDefault: [false, plain(bool)], list: [false, plain(str)], openList: [false, plain(str)],
   efforts: [false, plain(fn)], quiet: [false, plain(strs)], interactive: [false, plain(strs)], promptFlag: [false, plain(str)], herdrAlso: [false, plain(strs)],
+  // A tool the harness is replacing, which routr does not run: its command, and what to say when only that is here.
+  before: [false, strict({ executable: plain(str), then: plain(str) }, ["executable", "then"])],
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
   core: [false, strict({ interactive: plain(strs), permissions: plain(strs), trust: plain(fn), startup: plain(str) })],
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.

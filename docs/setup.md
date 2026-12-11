@@ -38,8 +38,10 @@ questions; you run it with `--yes` and the choices you settled with the user. `r
 command. It is safe to run again: it fills in what is missing (a skill left behind by an older routr, a harness
 installed since) and leaves the rest alone.
 
-For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`. The
-older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported.
+For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`.
+routr does not run the Cursor CLI (`cursor-agent`), which Grok Build is replacing. Its vendor's way across is a
+command you run yourself, and on a team plan an admin unifies the team's plans first, so a machine can have the
+Cursor CLI and no `grok`: there, `routr doctor` and `routr setup` say so, with that command, beside the harness.
 
 ## 2. Decision models
 

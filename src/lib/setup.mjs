@@ -10,7 +10,7 @@ import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
-import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, signIn, signInWhy } from "./harnesses.mjs";
+import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
@@ -205,7 +205,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const pending = {}, released = new Set(); // `released`: accounts being removed in this run, whose folder is free again
   // `{ why }`, with `signedOut: true` when the only thing wrong is that the folder is not signed in.
   const cannotAdd = async (n, a, again) => {
-    if (!r.harnesses[a.harness]?.installed) return { why: `\`${HARNESSES[a.harness].executable}\` was not found on this machine` };
+    if (!r.harnesses[a.harness]?.installed) return { why: reportWhy(r, a.harness) };
     if (r.config.subscriptions.includes(n) && r.accounts?.[n] === undefined) return { why: `${n} is already a subscription of its own in your config` };
     // One folder is one account: the config loader would leave a second name on it out, so it is refused here.
     const same = [...Object.entries(loadConfig(path).config.subscriptions).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.config_dir]), ...Object.entries({ ...adds, ...pending }).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.dir])]
@@ -226,12 +226,12 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     for (const n of Object.keys(set)) if (!known(n)) return { ok: false, error: `${flagName} ${n}: ${n} is not an account in your config; add it first: routr setup --account ${n}=<folder>` };
   for (const [n, id] of Object.entries(models)) {
     if (isAccount(n)) { const list = r.harnesses[of(n)]?.models; if (list?.length && !list.includes(id) && !HARNESSES[of(n)].openList) return { ok: false, error: `--model ${n}=${id}: not in the harness's current list (${list.join(", ")})` }; continue; }
-    if (!found.includes(n)) return { ok: false, error: `--model ${n}=…: ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
+    if (!found.includes(n)) return { ok: false, error: `--model ${n}=…: ${reportWhy(r, n)}` };
     const list = r.harnesses[n].models;
     if (list?.length && !list.includes(id) && !HARNESSES[n].openList) return { ok: false, error: `--model ${n}=${id}: not in the harness's current list (${list.join(", ")})` };
   }
   for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares]])
-    for (const n of Object.keys(set)) if (!isAccount(n) && !found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `${flagName} ${n}=…: ${n} is not configured and ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
+    for (const n of Object.keys(set)) if (!isAccount(n) && !found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `${flagName} ${n}=…: ${n} is not configured and ${reportWhy(r, n)}` };
   for (const [n, on] of Object.entries(switches)) {
     // An extra account is turned on only once it is signed in, as a harness is; one added now was just checked.
     if (isAccount(n)) { if (on && r.accounts?.[n]?.signed_in === false) return { ok: false, error: `--enable ${n}: ${r.accounts[n].sign_in}` }; continue; }
@@ -239,7 +239,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (r.config.subscriptions.includes(n) && (!on || found.includes(n) || !r.config.off?.includes(n))) continue;
     // A harness found now is added in this run, so it can be added turned off ("set up, but keep agy off").
     if (!on && !found.includes(n)) return { ok: false, error: `--disable ${n}: ${n} is not set up in routr, so there is nothing to turn off` };
-    if (!found.includes(n)) return { ok: false, error: `--enable ${n}: ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
+    if (!found.includes(n)) return { ok: false, error: `--enable ${n}: ${reportWhy(r, n)}` };
   }
   // An effort must be one the harness takes for the model it will run: the one given now, or the one already set.
   let old = null, unreadable = false;
@@ -254,7 +254,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       model = models[n] !== undefined ? models[n] : own && typeof own === "object" && own.default_model !== undefined ? own.default_model : models[of(n)] ?? current[of(n)]?.default_model, levels = await levelsOf(of(n), model);
       if (carries(n, model)) return carries(n, model);
       if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[of(n)].label} takes ${levels.join(", ")}${model ? ` for ${model}` : ""}` }; continue; }
-    if (!found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `--effort ${n}=…: ${n} is not configured and ${r.harnesses[n]?.installed ? r.harnesses[n].sign_in : `\`${HARNESSES[n].executable}\` was not found on this machine`}` };
+    if (!found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `--effort ${n}=…: ${n} is not configured and ${reportWhy(r, n)}` };
     if (carries(n, models[n] ?? current[n]?.default_model)) return carries(n, models[n] ?? current[n]?.default_model);
     const levels = found.includes(n) ? await levelsOf(n, models[n] ?? current[n]?.default_model) : null;
     if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[n].label} takes ${levels.join(", ")}${models[n] ?? current[n]?.default_model ? ` for ${models[n] ?? current[n]?.default_model}` : ""}` };

@@ -1104,3 +1104,42 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
   expect(x.asked.join("\n")).toContain("Everyday effort (high, from the model id)");
   expect((x.saved ?? grok({ default_model: "grok-4.7-high" })).subscriptions.grok).not.toHaveProperty("default_effort");
 });
+
+// A harness whose command is not on the machine has one sentence, which doctor's report holds and setup repeats.
+// Grok Build's adds what to do when the Cursor CLI it replaces is there instead: the vendor's switch is a command a
+// person runs, so a machine can have `cursor-agent` and no `grok` (docs/harnesses.md).
+test("a missing harness is said in one sentence, and Grok Build's says what to do when only the Cursor CLI is here", async () => {
+  const { notFound, replacedHere } = await import("../src/lib/doctor.mjs");
+  const { HARNESSES, reportWhy } = await import("../src/lib/harnesses.mjs");
+  const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.includes(p) });
+  const SWITCH = "`grok` was not found on this machine. `cursor-agent` is here: routr does not run the Cursor CLI, which Grok Build replaces. Switch it with `cursor-agent update --channel grok` (on a team plan an admin unifies the plans first), or install Grok Build";
+  expect(notFound(HARNESSES.grok, at())).toBe("`grok` was not found on this machine");
+  expect(notFound(HARNESSES.grok, at("/x/bin/cursor-agent"))).toBe(SWITCH);
+  expect(notFound(HARNESSES.grok, at("/h/.local/bin/cursor-agent"))).toBe(SWITCH);                 // installed, not on this PATH
+  expect(replacedHere(HARNESSES.grok, at("/x/bin/cursor-agent"))).toBe("cursor-agent");
+  // Grok Build is installed and only off PATH: nothing to switch.
+  expect(replacedHere(HARNESSES.grok, at("/x/bin/cursor-agent", "/h/.local/bin/grok"))).toBeNull();
+  // No other harness names a tool it replaces, so the same folder says nothing more of it.
+  for (const n of Object.keys(HARNESSES).filter((x) => x !== "grok")) expect(notFound(HARNESSES[n], at("/x/bin/cursor-agent"))).toBe(`\`${HARNESSES[n].executable}\` was not found on this machine`);
+  // A command reads the report's sentence, and says the plain one of a report that holds none.
+  expect(reportWhy({ harnesses: { grok: { installed: false, sign_in: SWITCH } } }, "grok")).toBe(SWITCH);
+  expect(reportWhy({ harnesses: { grok: { installed: false } } }, "grok")).toBe("`grok` was not found on this machine");
+
+  // Through the commands, in a home whose PATH holds a stand-in for the Cursor CLI and no harness.
+  const home = scratch("legacy-cursor"), bin = join(home, "bin"), win = process.platform === "win32";
+  mkdirSync(join(home, ".config/routr"), { recursive: true }); mkdirSync(bin, { recursive: true });
+  writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1 } } }));
+  if (win) writeFileSync(join(bin, "cursor-agent.cmd"), "@echo off\r\n");
+  else { writeFileSync(join(bin, "cursor-agent"), "#!/bin/sh\n"); chmodSync(join(bin, "cursor-agent"), 0o755); }
+  const env = cliEnv(home, { PATH: bin });
+  const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
+  // A machine with Grok Build in one of the usual install folders says that instead: nothing to check here then.
+  if (!doc.harnesses.grok.off_path) {
+    expect(doc.harnesses.grok).toMatchObject({ installed: false, sign_in: SWITCH, before: "cursor-agent" });
+    expect(doc.next_steps).toContain(`Grok Build is set up in routr but gets no work: ${SWITCH}`);
+    const refused = Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--model", "grok=grok-4.7"], { env });
+    expect([refused.exitCode, refused.stdout.toString() + refused.stderr.toString()]).toEqual([1, expect.stringContaining(`--model grok=…: ${SWITCH}`)]);
+  }
+  expect(doc.harnesses.claude.before).toBeUndefined();
+  if (!doc.harnesses.claude.off_path) expect(doc.harnesses.claude.sign_in).toBe("`claude` was not found on this machine");
+}, 30000);

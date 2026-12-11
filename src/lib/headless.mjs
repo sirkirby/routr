@@ -30,7 +30,7 @@
 // `agent_message_chunk` updates. A second prompt while one runs is refused ("Prompt already in progress"), so a message
 // sent mid-turn waits in the holder and goes in as the next turn, in the same process. Closing stdin ends it (exit 0,
 // 154 ms); `session/load` continues the session in a new process, after replaying its history as updates.
-// Grok Build, first measured on the Cursor CLI it replaced as p41 (2026-10-22) and again on its agent host 2.0.9 as
+// Grok Build, first measured on the Cursor CLI it is replacing as p41 (2026-10-22) and again on its agent host 2.0.9 as
 // p74 (2026-12-09: the same flags and event types): `-p --output-format stream-json` reads its prompt from stdin to
 // the end, so a turn is a process: the task is written and the input closed. Its stream is Claude-like (`system/init`
 // with the session, `assistant` messages, `tool_call` started/completed, `result`), but `result.result` joins every

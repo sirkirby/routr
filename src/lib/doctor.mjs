@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "./backends.mjs";
 import { delimiter, join, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.mjs";
-import { accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
+import { absent, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
 import { signInHint } from "./signin.mjs";
 import { usageReadings } from "./usage-readings.mjs";
 import { failureMessage, ping, secretsFor } from "./systemone.mjs";
@@ -40,6 +40,16 @@ export function offPath(cmd, { platform = process.platform, dirHome = home(), ..
   const dirs = [at(".local/bin"), at(".bun/bin"), at("bin"), ...(win ? [] : ["/opt/homebrew/bin", "/usr/local/bin"])];
   return which(cmd, { platform, ...seams, path: dirs.join(win ? ";" : delimiter) });
 }
+
+// What routr says of a harness whose command is not on this machine: one sentence, the same from doctor and setup.
+// A harness that replaces another tool names that tool's command in its entry (`before`): when that one is here and
+// the harness's own is nowhere, the sentence goes on to say what to do about it.
+const offPathWhy = (command, at) => `\`${command}\` is installed at ${at} but not on PATH: add its folder to PATH so routr and herdr can start it`;
+export const replacedHere = (harness, seams) => {
+  const old = harness.before?.executable;
+  return old && !offPath(harness.executable, seams) && (which(old, seams) ?? offPath(old, seams)) ? old : null;
+};
+export const notFound = (harness, seams) => (replacedHere(harness, seams) ? `${absent(harness)}. \`${harness.before.executable}\` is here: ${harness.before.then}` : absent(harness));
 
 const MODELS_SHOWN = 12;
 
@@ -84,6 +94,8 @@ export function nextSteps(r) {
   for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && (r.harnesses[n] ?? r.accounts?.[n])?.usage_stale) steps.push((r.harnesses[n] ?? r.accounts[n]).usage_stale);
   // A subscription the user set up whose harness is signed out gets no work until they sign in again.
   for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n]?.installed && !r.harnesses[n].signed_in) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${r.harnesses[n].sign_in}`);
+  // So does one whose command is gone from this machine, or was never here under the name routr now runs.
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n] && !r.harnesses[n].installed && !r.harnesses[n].off_path) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${reportWhy(r, n)}`);
   for (const [n, a] of Object.entries(r.accounts ?? {})) if (!r.config.off?.includes(n) && !a.signed_in) steps.push(`${n} is set up in routr but gets no work: ${a.sign_in}`);
   if (!Object.values(r.harnesses).some((h) => h.installed)) steps.push(`Install and log in to at least one harness: ${KINDS.slice(0, -1).map((n) => HARNESSES[n].installAs).join(", ")}, or ${HARNESSES[KINDS.at(-1)].installAs}`);
   // A harness whose reader answered with no windows for a reason routr cannot tell (its `usage.unexplainedNoWindows`:
@@ -167,7 +179,11 @@ export async function inspect({ configPath, quiet } = {}) {
   const stale = (n, u) => { const [s] = staleReaders([u], { subscriptions: config.subscriptions }); return s ? { usage_stale: `${s.warning}. Try reading ${n}'s usage again: routr usage ${n}` } : {}; };
   for (const n of KINDS) {
     const command = HARNESSES[n].executable;
-    if (!found.includes(n)) { r.harnesses[n] = { command, installed: false, off_path: offPath(command), usage: null }; continue; }
+    if (!found.includes(n)) {
+      const off = offPath(command), before = replacedHere(HARNESSES[n]);
+      r.harnesses[n] = { command, installed: false, off_path: off, sign_in: off ? offPathWhy(command, off) : notFound(HARNESSES[n]),
+        ...(before ? { before } : {}), usage: null }; continue;
+    }
     const u = usage.find((x) => x.pool === n);
     const signed = states[n] === "yes";
     r.harnesses[n] = { command, installed: true, off_path: null, signed_in: signed, ...(signed ? {} : { sign_in: signInHint(HARNESSES[n], states[n]) }),
@@ -182,7 +198,7 @@ export async function inspect({ configPath, quiet } = {}) {
   }
   // One whose harness is not on this machine is an account of the config all the same: said, never asked, and
   // setup can still change it or take it out.
-  for (const [n, s] of Object.entries(config.subscriptions)) if (s.harness && !found.includes(s.harness)) (r.accounts ??= {})[n] = { harness: s.harness, signed_in: false, sign_in: `\`${HARNESSES[s.harness].executable}\` was not found on this machine` };
+  for (const [n, s] of Object.entries(config.subscriptions)) if (s.harness && !found.includes(s.harness)) (r.accounts ??= {})[n] = { harness: s.harness, signed_in: false, sign_in: notFound(HARNESSES[s.harness]) };
   const lists = Object.fromEntries(found.map((n, i) => [n, models[i]]));
   for (const n of found) r.harnesses[n].models = lists[n];
   // The installer writes the skill and the binary together, but a skill copied by hand or left behind by an older
@@ -291,8 +307,8 @@ export function render(r) {
     const where = off ? `\`${h.command}\`${h.installed ? " found" : " not found"} · turned off in your settings (${h.installed && !h.signed_in ? `${h.sign_in}, then ` : ""}routr setup --enable ${n})`
       : h.installed && !h.signed_in ? `\`${h.command}\` found, but ${h.sign_in.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`
       : h.installed ? `\`${h.command}\` found · usage ${h.usage}`
-      : h.off_path ? `\`${h.command}\` is installed at ${h.off_path} but not on PATH: add its folder to PATH so routr and herdr can start it`
-      : `\`${h.command}\` not found`;
+      : h.off_path ? offPathWhy(h.command, h.off_path)
+      : h.before ? reportWhy(r, n) : `\`${h.command}\` not found`;
     const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest)` : "";
     const models = h.models?.length ? `\n            models: ${h.models.slice(0, MODELS_SHOWN).join(", ")}${more}` : "";
     line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any ? "need" : "absent", `${n.padEnd(7)} ${where}${models}`);
