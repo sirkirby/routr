@@ -1111,7 +1111,8 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
 test("a missing harness is said in one sentence, and Grok Build's says what to do when only the Cursor CLI is here", async () => {
   const { notFound, replacedHere } = await import("../src/lib/doctor.mjs");
   const { HARNESSES, reportWhy } = await import("../src/lib/harnesses.mjs");
-  const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.includes(p) });
+  // The lookup joins a folder and a name with this platform's separator, so the files are named the same way.
+  const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.map((f) => join(f)).includes(p) });
   const SWITCH = "`grok` was not found on this machine. `cursor-agent` is here: routr does not run the Cursor CLI, which Grok Build replaces. Switch it with `cursor-agent update --channel grok` (on a team plan an admin unifies the plans first), or install Grok Build";
   expect(notFound(HARNESSES.grok, at())).toBe("`grok` was not found on this machine");
   expect(notFound(HARNESSES.grok, at("/x/bin/cursor-agent"))).toBe(SWITCH);
