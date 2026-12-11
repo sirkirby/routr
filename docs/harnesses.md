@@ -391,6 +391,17 @@ to own Claude's single statusline slot. The read, run in the system temp folder:
   rolls over), converts it with the zone's own offset at that time, and leaves a reset unset when it cannot read it,
   when the clock skips that time, or when it is further away than the window plus a day. A time the clock shows twice
   takes the later instant, so a window never rolls over early.
+- 2026-12-11, Claude Code 2.1.345, macOS, a Max plan (one account): the text changed. No "Current session" line was
+  printed, and the all-models week had a part before its reset:
+
+      Current week (all models): 59% used · day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)
+      Current week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)
+
+  routr's reader, which expected the reset alone after the percentage, read no window from that line and answered
+  that it could not read Claude's usage (through v0.20.0, wherever no recent statusline snapshot was there to use).
+  It now reads a window's name and percentage, takes the part that starts "resets" for the reset, and passes over
+  any other part. Not measured: whether the session line is gone for every plan or only shown at some times; which
+  version first printed the new part.
 - Hooks: without `--settings '{"disableAllHooks":true}'` the user's SessionStart and SessionEnd hooks ran (seen in
   `--debug-file`); with it none ran, and the user's other settings still applied. `--setting-sources=project` also
   stops them but drops the user's settings (a gateway or env set there), so routr does not use it.

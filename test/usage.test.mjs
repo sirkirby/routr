@@ -102,6 +102,23 @@ test("Claude's /usage text: the session and all-models week are the statusline's
   expect(odd.note).toContain("reset time not read for seven_day");
   expect(parseClaudeUsage("Current week (Opus): 80% used\nCurrent week (Sonnet): 95% used", OCT5)).toEqual({ windows: [], note: "plus 2 model-specific weekly limits (highest 95% used), not ranked on" });
   expect(parseClaudeUsage("You are using an API key", OCT5)).toEqual({ windows: [], note: undefined });
+  // Claude Code 2.1.345, 2026-12-11 (verbatim): no session line, and a part before the reset that routr does not read.
+  const DEC11 = utc(2026, 11, 11, 15, 0);
+  const later = parseClaudeUsage(`You are currently using your subscription to power your Claude Code usage
+
+Current week (all models): 59% used · day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)
+Current week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)
+
+What's contributing to your usage?
+Approximate · sessions on this machine only · shares overlap`, DEC11);
+  expect(later).toEqual({ windows: [{ name: "seven_day", usedPct: 59, windowMin: 10080, resetsAt: endOf(2026, 11, 15, 2, 0) }], note: "plus 1 model-specific weekly limit (highest 74% used), not ranked on" });
+  // A part routr does not know, before or after the reset or with none, costs no reading; a second reset is not read.
+  expect(parseClaudeUsage("Current session: 12% used · day 1 of 1", DEC11).windows).toEqual([{ name: "five_hour", usedPct: 12, windowMin: 300, resetsAt: null }]);
+  expect(parseClaudeUsage("Current week (all models): 59% used · resets Dec 14 at 9pm (America/Detroit) · on track", DEC11).windows[0].resetsAt).toBe(endOf(2026, 11, 15, 2, 0));
+  // A line cut short in a part is unreadable, as one cut short before it is.
+  for (const cut of ["Current week (all models): 59% used · day 4 of 7 · resets", "Current week (all models): 59% used · day 4 of 7 ·", "Current week (all models): 59% used ·"]) expect(parseClaudeUsage(cut, DEC11)).toEqual({ windows: [], note: undefined, unparsed: 1 });
+  // A line that starts like a window and gives no percentage is still unreadable, never a seat with no quota.
+  expect(parseClaudeUsage("Current week (all models): day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)", DEC11)).toEqual({ windows: [], note: undefined, unparsed: 1 });
 });
 
 test("Claude's reset times read in their own zone, across DST, midnight and noon, and the year that makes sense", () => {

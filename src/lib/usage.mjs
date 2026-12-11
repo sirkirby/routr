@@ -219,16 +219,23 @@ export function parseClaudeReset(text, nowSec = now(), maxSec = Infinity) {
 }
 
 // The text of Claude's `/usage` → the windows routr ranks on, and a note. Pure, so the measured text is a test.
+// A window's line is its name, its percentage, then parts set off by "·": the one that starts "resets" is read, and
+// any other is passed over (2.1.345 added "day 4 of 7" before it, which broke a reader that expected the reset
+// alone: docs/harnesses.md), so a part Claude adds later costs no reading.
 export function parseClaudeUsage(text, nowSec = now()) {
   const windows = [], scoped = [], unread = [];
   let unparsed = 0; // lines that start like a usage window but do not read as one
   for (const line of String(text ?? "").split("\n")) {
-    const m = line.trim().match(/^Current (session|week \(([^)]*)\))\s*:\s*(\d+(?:\.\d+)?)%\s*used(?:\s*·\s*resets\s+(.+))?$/i);
+    const m = line.trim().match(/^Current (session|week \(([^)]*)\))\s*:\s*(\d+(?:\.\d+)?)%\s*used((?:\s*·[^·]*)*)$/i);
     if (!m) { if (/^current (session|week)\b/i.test(line.trim())) unparsed++; continue; }
+    // A part with nothing in it, or "resets" with no time, is a line cut short: unreadable, as before.
+    const parts = m[4].split("·").slice(1).map((part) => part.trim());
+    if (parts.some((part) => !part || /^resets$/i.test(part))) { unparsed++; continue; }
     const used = Number(m[3]), key = m[1].toLowerCase(), known = CLAUDE_LINES[key];
     if (!known) { scoped.push(used); continue; } // a weekly limit for one model: counted, never named
-    const resetsAt = m[4] ? parseClaudeReset(m[4], nowSec, known.windowMin * 60 + 86400) : null;
-    if (m[4] && resetsAt == null) unread.push(known.name);
+    const reset = parts.map((part) => part.match(/^resets\s+(.+)$/i)?.[1]).find(Boolean) ?? null;
+    const resetsAt = reset ? parseClaudeReset(reset, nowSec, known.windowMin * 60 + 86400) : null;
+    if (reset && resetsAt == null) unread.push(known.name);
     windows.push({ name: known.name, usedPct: Math.min(100, used), windowMin: known.windowMin, resetsAt });
   }
   const note = [
