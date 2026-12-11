@@ -89,7 +89,7 @@ const utc = (...a) => Date.UTC(...a) / 1000;
 const endOf = (...a) => utc(...a) + 59;
 const claudeAnswer = (result, over = {}) => JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, total_cost_usd: 0, result, ...over });
 
-test("Claude's /usage text: the session and all-models week are the statusline's windows; a model's own week is counted, never named", () => {
+test("Claude's /usage text: the session and all-models week are the statusline's windows; a model's own week is counted, never named", async () => {
   const p = parseClaudeUsage(CLAUDE_USAGE, OCT5);
   expect(p.windows).toEqual([
     { name: "five_hour", usedPct: 1, windowMin: 300, resetsAt: endOf(2026, 9, 5, 19, 59) },
@@ -112,11 +112,22 @@ Current week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)
 What's contributing to your usage?
 Approximate · sessions on this machine only · shares overlap`, DEC11);
   expect(later).toEqual({ windows: [{ name: "seven_day", usedPct: 59, windowMin: 10080, resetsAt: endOf(2026, 11, 15, 2, 0) }], note: "plus 1 model-specific weekly limit (highest 74% used), not ranked on" });
-  // A part routr does not know, before or after the reset or with none, costs no reading; a second reset is not read.
+  // The reader as routr calls it, on that text: a reading, not a failure.
+  const whole = await readClaude({ file: join(scratch("usage-2-1-345"), "none.json"), nowSec: DEC11, tmp: scratch("usage-2-1-345-tmp"), projects: scratch("usage-2-1-345-projects"),
+    exec: async () => claudeAnswer("You are currently using your subscription to power your Claude Code usage\n\nCurrent week (all models): 59% used · day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)\nCurrent week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)\n") });
+  expect([whole.failure, Math.round(whole.headroom * 100)]).toEqual([undefined, 41]);
+  // A reset is never guessed. Two of them, or one in other words, leave the window with none, and the note says so.
+  for (const line of ["Current week (all models): 59% used · resets Dec 12 at 9pm (America/Detroit) · resets Dec 14 at 9pm (America/Detroit)",
+    "Current week (all models): 59% used · reset Dec 14 at 9pm (America/Detroit)", "Current week (all models): 59% used · renews Dec 14 at 9pm (America/Detroit)",
+    "Current week (all models): 59% used · day 4 of 7, resets Dec 14 at 9pm (America/Detroit)", "Current week (all models): 59% used · resets in 3 days"]) {
+    expect([line, parseClaudeUsage(line, DEC11)]).toEqual([line, { windows: [{ name: "seven_day", usedPct: 59, windowMin: 10080, resetsAt: null }], note: "reset time not read for seven_day: that window is not rolled over at its reset" }]);
+  }
+  // A part routr does not know, before or after the reset or with none, costs no reading.
   expect(parseClaudeUsage("Current session: 12% used · day 1 of 1", DEC11).windows).toEqual([{ name: "five_hour", usedPct: 12, windowMin: 300, resetsAt: null }]);
   expect(parseClaudeUsage("Current week (all models): 59% used · resets Dec 14 at 9pm (America/Detroit) · on track", DEC11).windows[0].resetsAt).toBe(endOf(2026, 11, 15, 2, 0));
   // A line cut short in a part is unreadable, as one cut short before it is.
-  for (const cut of ["Current week (all models): 59% used · day 4 of 7 · resets", "Current week (all models): 59% used · day 4 of 7 ·", "Current week (all models): 59% used ·"]) expect(parseClaudeUsage(cut, DEC11)).toEqual({ windows: [], note: undefined, unparsed: 1 });
+  for (const cut of ["Current week (all models): 59% used · day 4 of 7 · resets", "Current week (all models): 59% used · day 4 of 7 ·", "Current week (all models): 59% used ·",
+    "Current week (all models): 59% used · resets Dec 14 at 9pm (America/Detroit) ·"]) expect(parseClaudeUsage(cut, DEC11)).toEqual({ windows: [], note: undefined, unparsed: 1 });
   // A line that starts like a window and gives no percentage is still unreadable, never a seat with no quota.
   expect(parseClaudeUsage("Current week (all models): day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)", DEC11)).toEqual({ windows: [], note: undefined, unparsed: 1 });
 });

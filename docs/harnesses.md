@@ -280,7 +280,7 @@ routr classes each pool from the shape of what the harness reports, never from a
 | Codex on a ChatGPT Enterprise seat with flexible pricing (2026-09-22, CLI 0.155.1) | `primary` and `secondary` **null**, `credits: { hasCredits: true, unlimited: true }`, `individualLimit: null`, `planType: "business"` on an Enterprise contract | `metered` |
 | Codex with a member credit limit (2026-11-03, CLI 0.166.0) | `individualLimit { limit, used, remainingPercent, resetsAt }`: remaining 71 under the limit, 0 at it; at the limit `spendControlReached: true`, `rateLimitReachedType: "workspace_owner_usage_limit_reached"`, and `credits.hasCredits: true` | `metered`; resets on the month boundary or one second after it |
 | Codex signed in with an API key (measured 2026-11-29, CLI 0.172.0) | `account/rateLimits/read` answers with an error, `chatgpt authentication required to read rate limits`; `codex login status`: `API key configured` | `metered`, from the sign-in status. The error is taken as its reading, so no earlier sign-in's windows are ranked |
-| Claude Code on a seat with quota windows: Pro, Max, Team (measured: the plan does not change what `/usage` prints) | `/usage`: "Current session" and "Current week (all models)" (read as `five_hour` and `seven_day`); statusline `rate_limits.five_hour` and `seven_day` | `included` |
+| Claude Code on a seat with quota windows: Pro, Max, Team (measured: the plan does not change what `/usage` prints) | `/usage`: "Current session" (not printed by 2.1.345 for the account measured on 2026-12-11) and "Current week (all models)" (read as `five_hour` and `seven_day`); statusline `rate_limits.five_hour` and `seven_day` | `included` |
 | Claude Code on an API key (measured 2026-10-07) | `/usage`: a session cost summary, no windows; `claude auth status`: `"authMethod": "api_key"` | `metered`, from the auth status (above) |
 | Claude Code on usage-based Enterprise (measured 2026-10-27, Claude Code 2.1.311) | `/usage`: no windows, only usage credits spent; `claude auth status`: `"subscriptionType": "enterprise"` | `metered`, from the auth status beside a `/usage` that answered with no windows (above). An Enterprise seat that shows windows is ranked on them |
 | Claude Code behind a Claude apps gateway with spend limits (claimed: docs) | `rate_limits.spend_limit`, `used_percentage` may pass 100 | `metered` |
@@ -397,11 +397,13 @@ to own Claude's single statusline slot. The read, run in the system temp folder:
       Current week (all models): 59% used · day 4 of 7 · resets Dec 14 at 9pm (America/Detroit)
       Current week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)
 
-  routr's reader, which expected the reset alone after the percentage, read no window from that line and answered
-  that it could not read Claude's usage (through v0.20.0, wherever no recent statusline snapshot was there to use).
-  It now reads a window's name and percentage, takes the part that starts "resets" for the reset, and passes over
-  any other part. Not measured: whether the session line is gone for every plan or only shown at some times; which
-  version first printed the new part.
+  routr's reader, which expected the reset alone after the percentage, read no window from that line: through
+  v0.20.0 its read of Claude's usage failed, and a person saw no reading for Claude Code, or the last statusline
+  snapshot however old where one was there. It now reads a window's name and percentage, takes the part that starts
+  "resets" for the reset, and passes over any other part; with the fix `bun run smoke:usage` read Claude Code on that
+  version. With no session line routr ranks Claude Code on the week alone. Not measured: whether the session line
+  is gone for every plan or only printed at some times (a limit that still applies and is not printed is one routr
+  does not see); which version first printed the new part.
 - Hooks: without `--settings '{"disableAllHooks":true}'` the user's SessionStart and SessionEnd hooks ran (seen in
   `--debug-file`); with it none ran, and the user's other settings still applied. `--setting-sources=project` also
   stops them but drops the user's settings (a gateway or env set there), so routr does not use it.

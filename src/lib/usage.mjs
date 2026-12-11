@@ -221,7 +221,8 @@ export function parseClaudeReset(text, nowSec = now(), maxSec = Infinity) {
 // The text of Claude's `/usage` → the windows routr ranks on, and a note. Pure, so the measured text is a test.
 // A window's line is its name, its percentage, then parts set off by "·": the one that starts "resets" is read, and
 // any other is passed over (2.1.345 added "day 4 of 7" before it, which broke a reader that expected the reset
-// alone: docs/harnesses.md), so a part Claude adds later costs no reading.
+// alone: docs/harnesses.md), so a part Claude adds later costs no reading. A reset is never guessed: with two parts
+// about a reset, or one in other words than "resets <time>", the window has none and the note says so.
 export function parseClaudeUsage(text, nowSec = now()) {
   const windows = [], scoped = [], unread = [];
   let unparsed = 0; // lines that start like a usage window but do not read as one
@@ -233,9 +234,10 @@ export function parseClaudeUsage(text, nowSec = now()) {
     if (parts.some((part) => !part || /^resets$/i.test(part))) { unparsed++; continue; }
     const used = Number(m[3]), key = m[1].toLowerCase(), known = CLAUDE_LINES[key];
     if (!known) { scoped.push(used); continue; } // a weekly limit for one model: counted, never named
-    const reset = parts.map((part) => part.match(/^resets\s+(.+)$/i)?.[1]).find(Boolean) ?? null;
+    const about = parts.filter((part) => /reset|renew/i.test(part));
+    const reset = about.length === 1 ? about[0].match(/^resets\s+(.+)$/i)?.[1] ?? null : null;
     const resetsAt = reset ? parseClaudeReset(reset, nowSec, known.windowMin * 60 + 86400) : null;
-    if (reset && resetsAt == null) unread.push(known.name);
+    if (about.length && resetsAt == null) unread.push(known.name);
     windows.push({ name: known.name, usedPct: Math.min(100, used), windowMin: known.windowMin, resetsAt });
   }
   const note = [
