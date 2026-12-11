@@ -157,7 +157,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/lib/harness-ids.mjs": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
     "src/lib/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
       "// The Cursor CLI, which Grok Build is replacing and routr does not run.", 'before: { executable: "cursor-agent"',
-      "routr does not run the Cursor CLI, which Grok Build replaces. Switch it with \\`cursor-agent update --channel grok\\`"],
+      "routr does not run the Cursor CLI, which Grok Build is replacing. \\`cursor-agent update --channel grok\\` switches it"],
     "src/lib/dash.html": ["cursor: pointer"],
     "src/lib/herdr.mjs": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
     "src/lib/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],

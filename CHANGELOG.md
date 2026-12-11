@@ -9,7 +9,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v0.21.1.md)
 
-- `routr doctor` and `routr setup` say what to do on a machine that has the Cursor CLI and no Grok Build: routr 0.21.0 only said `grok` was not found. The docs and the 0.21.0 notes said Cursor's CLI had become Grok Build; it is being replaced, by a command you run, and a team plan needs its admin first. `routr doctor` also lists a step for any harness in your settings whose command is not on the machine. (#227)
+- `routr doctor` and `routr setup` say what to do on a machine that has the Cursor CLI and no Grok Build: routr 0.21.0 only said `grok` was not found. The docs and the 0.21.0 notes said Cursor's CLI had become Grok Build; it is being replaced, by a command you run, and a team plan needs its admin first. `routr doctor` also lists a step for any harness in your settings, turned on, that it cannot start (not found, or installed off `PATH`), and an extra account of a harness installed off `PATH` says so. (#227)
 
 ## v0.21.0 — 2026-12-11
 

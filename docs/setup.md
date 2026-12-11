@@ -40,8 +40,8 @@ installed since) and leaves the rest alone.
 
 For Grok Build, routr runs the command `grok`, so that name must be on PATH. Its subscription is named `grok`.
 routr does not run the Cursor CLI (`cursor-agent`), which Grok Build is replacing. Its vendor's way across is a
-command you run yourself, and on a team plan an admin unifies the team's plans first, so a machine can have the
-Cursor CLI and no `grok`: there, `routr doctor` and `routr setup` say so, with that command, beside the harness.
+command you run yourself, so a machine can have the Cursor CLI and no `grok`: there, `routr doctor` and `routr
+setup` say so, with that command, beside the harness.
 
 ## 2. Decision models
 

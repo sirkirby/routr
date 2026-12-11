@@ -913,8 +913,10 @@ copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`) still does. Its usage 
   - One machine seen (2026-12-11, by its owner's account, not measured by routr): the Cursor CLI updated to its
     latest and no `grok` command appeared; Grok Build was installed separately.
   - So routr, which runs only `grok`, says what to do where it finds `cursor-agent` and no `grok`.
-  - Not measured: what switched the Mac above; whether a team account whose plans are not unified can sign in to a
-    separately installed Grok Build; routr on the Cursor CLI of that date.
+  - Not measured: what switched the Mac above; whether the switch leaves a `grok` command on every machine (that
+    Mac had one); where the Cursor CLI installs on Windows, so whether routr finds `cursor-agent` there; whether a
+    team account whose plans are not unified can sign in to a separately installed Grok Build; routr on the Cursor
+    CLI of that date.
 - herdr 0.9.5 lists both `grok` and `cursor` as agent kinds. A pane started with the Grok Build command reported
   `agent: "grok"`. The upgraded Cursor alias reported `agent: "cursor"`. With agent host 2.0.9, running
   `herdr agent start <name> --kind grok --pane <pane> --timeout 30000 -- --yolo --trust --model <id> -s <uuid>`

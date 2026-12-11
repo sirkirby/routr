@@ -245,9 +245,10 @@ export const HARNESSES = {
       byHand: (n = "codex") => `open Codex and read /status, then pass --headroom ${n}=<share left>` } },
   grok: { label: "Grok Build", executable: GROK, app: "grok", herdrAlso: ["cursor"], installAs: `Grok Build (${GROK})`, shortLabel: "Grok Build", otelProvider: "x_ai",
     // The Cursor CLI, which Grok Build is replacing and routr does not run. Its vendor's way across is a command the
-    // person runs, and a team's admin has to unify its plans first, so a machine can have it and no `grok`
-    // (2026-12-11, the vendor's pages: docs/harnesses.md). What doctor and setup then say, after naming the command.
-    before: { executable: "cursor-agent", then: `routr does not run the Cursor CLI, which Grok Build replaces. Switch it with \`cursor-agent update --channel grok\` (on a team plan an admin unifies the plans first), or install Grok Build` },
+    // person runs, so a machine can have it and no `grok` (2026-12-11, the vendor's pages: docs/harnesses.md). What
+    // doctor and setup then say, after naming the command: the vendor's command and none of its conditions (a
+    // team's admin first), which can change without a release of routr.
+    before: { executable: "cursor-agent", then: `routr does not run the Cursor CLI, which Grok Build is replacing. \`cursor-agent update --channel grok\` switches it, or install Grok Build` },
     // `-s <uuid>` starts a new conversation under an id the caller chooses, with a screen and headless, and
     // `usage <id>` says what it used (measured 2026-12-09, agent host 2.0.9: docs/harnesses.md).
     permissions: ["--yolo", "--trust"], model: "--model", list: `${GROK} models`, session: { assign: "uuid", flag: "-s", used: "grok" },

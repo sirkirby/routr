@@ -219,7 +219,7 @@ goes stale when models change.
 
 Grok Build's subscription is named `grok`, in the config and in `--subscription grok`, and routr runs it with the
 command `grok`. routr does not run the Cursor CLI (`cursor-agent`), which Grok Build is replacing: where that is
-installed and `grok` is not, `routr doctor` and `routr setup` say how to get Grok Build. Settings written when the
+installed and `grok` is not, `routr doctor` and `routr setup` say so and name the ways to get Grok Build. Settings written when the
 subscription was named `cursor` are read as `grok`, and `routr setup --yes` renames the key.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or

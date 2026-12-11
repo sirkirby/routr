@@ -74,7 +74,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // Each harness, then its accounts.
   const candidates = Object.keys(HARNESSES).flatMap((n) => [...(signedIn(n) || current[n] ? [n] : []), ...Object.keys(current).filter((x) => isAccount(x) && of(x) === n)]);
   // Installed but not signed in, and not set up: listed with what to run, never offered until the sign-in is done.
-  const waiting = Object.keys(HARNESSES).filter((n) => r.harnesses[n]?.installed && !signedIn(n) && !current[n]);
+  // So is one that is not here while the tool it replaces is (the report's `before`): listed with what to do.
+  const waiting = Object.keys(HARNESSES).filter((n) => !current[n] && (r.harnesses[n]?.installed ? !signedIn(n) : r.harnesses[n]?.before));
   const signInOf = (n) => (isAccount(n) ? r.accounts?.[n]?.sign_in ?? "not signed in" : r.harnesses[n]?.installed ? r.harnesses[n].sign_in ?? "not signed in" : reportWhy(r, n));
   // One set up but not signed in (or not installed) keeps its settings and can be turned off, but not turned on, and
   // its settings are not walked: the model list and the effort levels come from the harness, and asking a harness that

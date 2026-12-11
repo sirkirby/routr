@@ -30,7 +30,7 @@ of what to do next.
   sign-in; routr does only in its guided screen, when the person chooses to there.
 - **Grok Build is the command `grok`**, which must be on PATH; its subscription is `grok`. routr does not run the
   Cursor CLI, which Grok Build is replacing: where only that is installed, `routr doctor` says what the person can
-  do, and the choice is theirs (switching changes their Cursor CLI, and a team plan needs its admin first).
+  do, and the choice is theirs (switching changes their Cursor CLI).
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
   is set. `routr doctor --fix` is the same command.
