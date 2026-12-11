@@ -398,8 +398,8 @@ to own Claude's single statusline slot. The read, run in the system temp folder:
       Current week (Fable): 74% used · resets Dec 14 at 9pm (America/Detroit)
 
   routr's reader, which expected the reset alone after the percentage, read no window from that line: through
-  v0.20.0 its read of Claude's usage failed, and a person saw no reading for Claude Code, or the last statusline
-  snapshot however old where one was there. It now reads a window's name and percentage, takes the part that starts
+  v0.20.0 its read of Claude's usage failed, and a person saw no reading for Claude Code in `routr usage` and the advice, or the last statusline
+  snapshot however old where one was there; `board` and `top` kept showing the last reading from before. It now reads a window's name and percentage, takes the part that starts
   "resets" for the reset, and passes over any other part; with the fix `bun run smoke:usage` read Claude Code on that
   version. With no session line routr ranks Claude Code on the week alone. Not measured: whether the session line
   is gone for every plan or only printed at some times (a limit that still applies and is not printed is one routr
