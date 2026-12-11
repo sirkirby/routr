@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.21.0 — 2026-12-11
+
+[Full notes](docs/releases/v0.21.0.md)
+
 - Claude Code's usage is read again on Claude Code 2.1.345, whose `/usage` text gained a part routr's reader did not expect ("day 4 of 7"): the read failed, so `routr usage`, `board`, `top` and the advice had no reading for Claude Code, or showed the last statusline snapshot however old where one was there. The reader now passes over a part it does not know. (#225)
 - A Claude Code worker in a herdr pane now has a count of what its session used in its run's row, when `routr cleanup --worker` closes the pane and herdr still names the session routr started there. A conversation cleared in the pane, a pane routr did not open, an adopted agent, and Grok Build or Codex in a pane still have none (`no_session`). (#223)
 - A headless Antigravity worker's row now holds what its conversation used (`observed.used`, `covers: "thread"`): Antigravity's own output says it when a turn finishes, routr keeps the last turn's total, and `cleanup --worker` asks nothing for it. A worker with a turn that did not finish has no count, and neither has an Antigravity worker in a pane or a tab. (#222)
