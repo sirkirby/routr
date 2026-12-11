@@ -218,8 +218,9 @@ Everything in the config is a preference of yours. Nothing in it describes a mod
 goes stale when models change.
 
 Grok Build's subscription is named `grok`, in the config and in `--subscription grok`, and routr runs it with the
-command `grok`; the older Cursor CLI (`cursor-agent` before it became Grok Build) is not supported. Settings written
-when the subscription was named `cursor` are read as `grok`, and `routr setup --yes` renames the key.
+command `grok`. routr does not run the Cursor CLI (`cursor-agent`), which Grok Build is replacing: where that is
+installed and `grok` is not, `routr doctor` and `routr setup` say so and name the ways to get Grok Build. Settings written when the
+subscription was named `cursor` are read as `grok`, and `routr setup --yes` renames the key.
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand

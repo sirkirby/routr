@@ -1104,3 +1104,85 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
   expect(x.asked.join("\n")).toContain("Everyday effort (high, from the model id)");
   expect((x.saved ?? grok({ default_model: "grok-4.7-high" })).subscriptions.grok).not.toHaveProperty("default_effort");
 });
+
+// A harness whose command is not on the machine has one sentence, which doctor's report holds and setup repeats.
+// Grok Build's adds what to do when the Cursor CLI it replaces is there instead: the vendor's switch is a command a
+// person runs, so a machine can have `cursor-agent` and no `grok` (docs/harnesses.md).
+test("a missing harness is said in one sentence, and Grok Build's says what to do when only the Cursor CLI is here", async () => {
+  const { notFound, replacedHere } = await import("../src/lib/doctor.mjs");
+  const { HARNESSES, reportWhy } = await import("../src/lib/harnesses.mjs");
+  // The lookup joins a folder and a name with this platform's separator, so the files are named the same way.
+  const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.map((f) => join(f)).includes(p) });
+  const SWITCH = "`grok` was not found on this machine. `cursor-agent` is here: routr does not run the Cursor CLI, which Grok Build is replacing. `cursor-agent update --channel grok` switches it, or install Grok Build";
+  expect(notFound(HARNESSES.grok, at())).toBe("`grok` was not found on this machine");
+  expect(notFound(HARNESSES.grok, at("/x/bin/cursor-agent"))).toBe(SWITCH);
+  expect(notFound(HARNESSES.grok, at("/h/.local/bin/cursor-agent"))).toBe(SWITCH);                 // installed, not on this PATH
+  expect(replacedHere(HARNESSES.grok, at("/x/bin/cursor-agent"))).toBe("cursor-agent");
+  // Grok Build is installed and only off PATH: nothing to switch.
+  expect(replacedHere(HARNESSES.grok, at("/x/bin/cursor-agent", "/h/.local/bin/grok"))).toBeNull();
+  // No other harness names a tool it replaces, so the same folder says nothing more of it.
+  for (const n of Object.keys(HARNESSES).filter((x) => x !== "grok")) expect(notFound(HARNESSES[n], at("/x/bin/cursor-agent"))).toBe(`\`${HARNESSES[n].executable}\` was not found on this machine`);
+  // A command reads the report's sentence, and says the plain one of a report that holds none.
+  expect(reportWhy({ harnesses: { grok: { installed: false, sign_in: SWITCH } } }, "grok")).toBe(SWITCH);
+  expect(reportWhy({ harnesses: { grok: { installed: false } } }, "grok")).toBe("`grok` was not found on this machine");
+
+  // Through the commands, in a home whose PATH holds a stand-in for the Cursor CLI and no harness.
+  const home = scratch("legacy-cursor"), bin = join(home, "bin"), win = process.platform === "win32";
+  mkdirSync(join(home, ".config/routr"), { recursive: true }); mkdirSync(bin, { recursive: true });
+  writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { cursor: { hardest_work: "standard", reserve: 0.1 } } }));
+  if (win) writeFileSync(join(bin, "cursor-agent.cmd"), "@echo off\r\n");
+  else { writeFileSync(join(bin, "cursor-agent"), "#!/bin/sh\n"); chmodSync(join(bin, "cursor-agent"), 0o755); }
+  const env = cliEnv(home, { PATH: bin });
+  const doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env }).stdout.toString());
+  // A machine with Grok Build in one of the usual install folders says that instead: nothing to check here then.
+  if (!doc.harnesses.grok.off_path) {
+    expect(doc.harnesses.grok).toMatchObject({ installed: false, sign_in: SWITCH, before: "cursor-agent" });
+    expect(doc.next_steps).toContain(`Grok Build is set up in routr but gets no work: ${SWITCH}`);
+    const refused = Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--model", "grok=grok-4.7"], { env });
+    expect([refused.exitCode, refused.stdout.toString() + refused.stderr.toString()]).toEqual([1, expect.stringContaining(`--model grok=…: ${SWITCH}`)]);
+  }
+  expect(doc.harnesses.claude.before).toBeUndefined();
+  if (!doc.harnesses.claude.off_path) expect(doc.harnesses.claude.sign_in).toBe("`claude` was not found on this machine");
+
+  // A harness in the settings and turned on, which routr cannot start, is a step: not found, or installed off PATH.
+  // One turned off, or not in the settings, is not.
+  const { nextSteps, render } = await import("../src/lib/doctor.mjs");
+  const { ROUTR_VERSION } = await import("../src/lib/version.mjs");
+  const OFF_PATH = "`agy` is installed at /h/.local/bin/agy but not on PATH: add its folder to PATH so routr and herdr can start it";
+  const report = (config, harnesses) => ({ runtime: "routr", from_source: true, herdr: { path: "/bin/herdr", inside_session: true, skill: true }, decision: [{ works: true, model: "jev", ms: 1 }],
+    skill: ["routr", "routr-orchestrate"].map((name) => ({ name, where: `~/.agents/skills/${name}`, version: ROUTR_VERSION.split("-")[0] })),
+    auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [],
+    config: { path: "/c.json", exists: true, problems: [], notes: [], ...config },
+    harnesses: { claude: { command: "claude", installed: true, signed_in: true, usage: "live: 60% left" }, ...harnesses } });
+  const gone = { grok: { command: "grok", installed: false, off_path: null, sign_in: SWITCH, before: "cursor-agent" }, agy: { command: "agy", installed: false, off_path: "/h/.local/bin/agy", sign_in: OFF_PATH } };
+  const set = report({ subscriptions: ["claude", "grok", "agy"] }, gone);
+  expect(nextSteps(set)).toEqual([`Grok Build is set up in routr but gets no work: ${SWITCH}`, `Antigravity is set up in routr but gets no work: ${OFF_PATH}`]);
+  expect(nextSteps(report({ subscriptions: ["claude", "grok", "agy"], off: ["grok", "agy"] }, gone))).toEqual([]);
+  expect(nextSteps(report({ subscriptions: ["claude"] }, gone))).toEqual([]);
+  // The harness's line says the same, marked as something to do when it is in the settings and as optional when not.
+  expect(render(set)).toContain(`!! grok    ${SWITCH}`);
+  expect(render(report({ subscriptions: ["claude"] }, gone))).toContain(`-- grok    ${SWITCH}`);
+  expect(render(report({ subscriptions: ["claude"] }, { codex: { command: "codex", installed: false, off_path: null, sign_in: "`codex` was not found on this machine" } }))).toContain("-- codex   `codex` not found");
+
+  // An extra account of a harness installed off PATH says what its harness says, in the report and as its step.
+  const home2 = scratch("off-path-account"), work = join(home2, "claude-work");
+  mkdirSync(join(home2, ".config/routr"), { recursive: true }); mkdirSync(join(home2, ".local/bin"), { recursive: true }); mkdirSync(work, { recursive: true });
+  writeFileSync(join(home2, ".local/bin", win ? "claude.cmd" : "claude"), win ? "@echo off\r\n" : "#!/bin/sh\n"); if (!win) chmodSync(join(home2, ".local/bin/claude"), 0o755);
+  writeFileSync(join(home2, ".config/routr/config.json"), JSON.stringify({ subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, accounts: { work } } } }));
+  const doc2 = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json"], { env: cliEnv(home2, { PATH: join(home2, "empty") }) }).stdout.toString());
+  expect(doc2.harnesses.claude.sign_in).toContain("but not on PATH: add its folder to PATH");
+  expect(doc2.accounts["claude-work"]).toEqual({ harness: "claude", signed_in: false, sign_in: doc2.harnesses.claude.sign_in });
+  expect(doc2.next_steps).toEqual(expect.arrayContaining([`Claude Code is set up in routr but gets no work: ${doc2.harnesses.claude.sign_in}`, `claude-work is set up in routr but gets no work: ${doc2.harnesses.claude.sign_in}`]));
+
+  // The guided screen, on a machine with no harness to offer, lists Grok Build with the sentence before it stops.
+  const { setup } = await import("../src/lib/setup.mjs");
+  const said = [], path = join(scratch("legacy-cursor-guided"), "config.json");
+  const inspect = async () => ({ harnesses: { claude: { command: "claude", installed: false, sign_in: "`claude` was not found on this machine" }, grok: gone.grok },
+    config: { path, exists: false, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] });
+  await setup(["--config", path, "--json"], { inspect, interactive: true, env: {}, install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t),
+    efforts: async () => [], question: async (q) => { throw new Error(`unexpected question: ${q.trim()}`); } });
+  const shown = said.join("\n").replace(/\n[│|]\s+/g, " ");
+  expect(shown).toContain(`Grok Build: ${SWITCH}`);
+  expect(shown).not.toContain("Claude Code: `claude` was not found");
+  expect(shown).toContain("No harness is installed and signed in yet");
+}, 30000);

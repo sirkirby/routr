@@ -123,10 +123,17 @@ request to judge missing readings applies only to true fallback or unavailable u
   `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
 - `doctor` reads Grok Build's usage in the call through its CLI.
+- `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
+  a harness that is installed it is how to sign in. On one whose command is not on PATH (`installed: false`) it
+  says that the command was not found, or where it is installed off PATH (`off_path`): read `installed` to tell
+  the two apart. For Grok Build, when `cursor-agent` is on the machine and `grok` is nowhere, the entry also has
+  `before: "cursor-agent"` and the sentence adds what the person can do. `setup` refuses a flag for such a harness
+  with the same sentence, and its guided screen lists Grok Build with it. `next_steps`, in `doctor` and in `setup`,
+  has a step for a harness that is in the settings, turned on, and not on PATH.
 - `doctor` JSON has `accounts` when the config has an extra account, on or off: by name,
   `harness`, `signed_in`, `sign_in` when not (naming its folder when it is signed out), `usage` and `usage_stale`,
   each checked afresh with its folder. One whose harness is not on this machine is there too, never asked: `harness`,
-  `signed_in: false` and a `sign_in` saying the harness's command was not found. It gets no work, and setup can still
+  `signed_in: false` and its harness's `sign_in` (the command was not found, or is installed off PATH). It gets no work, and setup can still
   take it out.
 - `setup --account <harness>-<name>=<folder>` adds an extra account under its harness's entry, written as its folder.
   Refused, with nothing written, when the harness has no folder setting routr knows, the folder is not a full path or

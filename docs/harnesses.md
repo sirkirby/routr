@@ -139,7 +139,7 @@ covers harness reads and headless turns. Herdr clients keep their environment to
 |---|---|---|
 | Claude Code | `CLAUDECODE`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_EXECPATH`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_BRIDGE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_CODE_SSE_PORT` | Measured child session inheritance, 2026-10-21 to 2026-10-22; Claude Code 2.1.306 to 2.1.308 |
 | Codex | `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, `CODEX_TOOL_CALL_ID`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED` | codex-rs source; installed 0.164.0 binary disassembly sets sandbox child environment (`seatbelt`, network-disabled `1`); 2026-10-24 |
-| Grok Build, by the names of the Cursor CLI it replaced | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24. Grok Build's agent host 2.0.9 still set the first three and `AGENT_TRANSCRIPTS` in a headless turn's shell (2026-12-10), beside names of its own that routr leaves: below |
+| Grok Build, by the names of the Cursor CLI it is replacing | `CURSOR_CONVERSATION_ID`, `CURSOR_REQUEST_ID`, `CURSOR_AGENT`, `CURSOR_ASKPASS_SOCKET`, `CURSOR_ASKPASS_SECRET`, `CURSOR_AGENT_STORE_FILES_DIR`, `CURSOR_AGENT_STORE_SHARED_PATHS`, `CURSOR_SANDBOX`, `AGENT_TRANSCRIPTS` | Installed bundle's command environment and shell snapshot filter, cursor-agent 2026.10.22; 2026-10-24. Grok Build's agent host 2.0.9 still set the first three and `AGENT_TRANSCRIPTS` in a headless turn's shell (2026-12-10), beside names of its own that routr leaves: below |
 | Antigravity | `ANTIGRAVITY_CONVERSATION_ID` | Installed binary, agy 1.4.7; 2026-10-24 |
 | Kiro | `KIRO_SESSION_ID` | Installed binary, kiro-cli 2.34.0; 2026-10-24 |
 | herdr-core terminals | `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET`, `HC_SCOPE`. `HC_SESSION`, which chooses a core, is kept | Seen in a Herdr app terminal, hc 0.1.17; 2026-11-03 |
@@ -895,8 +895,28 @@ copy of `~/.cursor/cli-config.json` (`CURSOR_CONFIG_DIR`) still does. Its usage 
 ### Grok Build installation, pane launch and sign-in (2026-12-10, macOS)
 
 - The vendor's installer for a fresh install links `grok` and `agent`, and some builds also link `gork`. It
-  does not create the `cursor-agent` link found on the Mac that upgraded from Cursor on 2026-12-04.
-  The vendor's bundled guide uses `grok` throughout.
+  does not create the `cursor-agent` link found on the Mac whose Cursor CLI was switched to Grok Build on
+  2026-12-04. The vendor's bundled guide uses `grok` throughout.
+- **Grok Build is replacing the Cursor CLI, and not on every machine yet (the vendor's pages and both installer
+  scripts, read 2026-12-11; nothing here was run).** Earlier entries of this page, and routr 0.21.0's notes, read
+  the one switched Mac above as every install's state; that was wrong.
+  - Grok Build 2.0 (2.0.5, 2026-11-30) joins the Grok CLI's interface and the Cursor CLI's agent; the vendor calls
+    both earlier tools "legacy". `grok --version` starting `2.` is the new one.
+  - The switch is a command a person runs: `cursor-agent update --channel grok` from the Cursor CLI (and
+    `cursor-agent update --channel cursor` to go back), `grok update --channel unified` from the Grok CLI, or
+    Grok Build's installer. The vendor's page says that for a team its organization manages, an admin has to unify
+    the team's plans first.
+  - The Cursor CLI is still published: its installer served version 2026.12.10 that day, as `agent` and
+    `cursor-agent`. No date for its end was on the pages read.
+  - The Cursor CLI keeps a record of a switch (`grok-switch.json` in its config folder), and Grok Build's installer
+    leaves the names `grok` and `agent` to the Cursor CLI while one is recorded.
+  - One machine seen (2026-12-11, by its owner's account, not measured by routr): the Cursor CLI updated to its
+    latest and no `grok` command appeared; Grok Build was installed separately.
+  - So routr, which runs only `grok`, says what to do where it finds `cursor-agent` and no `grok`.
+  - Not measured: what switched the Mac above; whether the switch leaves a `grok` command on every machine (that
+    Mac had one); where the Cursor CLI installs on Windows, so whether routr finds `cursor-agent` there; whether a
+    team account whose plans are not unified can sign in to a separately installed Grok Build; routr on the Cursor
+    CLI of that date.
 - herdr 0.9.5 lists both `grok` and `cursor` as agent kinds. A pane started with the Grok Build command reported
   `agent: "grok"`. The upgraded Cursor alias reported `agent: "cursor"`. With agent host 2.0.9, running
   `herdr agent start <name> --kind grok --pane <pane> --timeout 30000 -- --yolo --trust --model <id> -s <uuid>`

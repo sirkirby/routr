@@ -3,7 +3,7 @@
 // through currentHarnessId at the one place it is read, and nothing is rewritten for it but the settings file, by
 // setup. A name a person or an agent types is never read through it: an old id typed is a name routr does not know.
 // Imports nothing, so a module that may import only node: and the state files (a worker's record) can read it.
-//   cursor: Grok Build's id until the Cursor CLI became Grok Build (2026-12).
+//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing (2026-12).
 const FORMER = { cursor: "grok" };
 export const currentHarnessId = (name) => (typeof name === "string" && Object.hasOwn(FORMER, name) ? FORMER[name] : name);
 export const formerHarnessIds = () => Object.keys(FORMER);
