@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr assess` says how long ago the latest run started on each row, for an account's model and for a project, so a large count from months ago is not read as today's habit. Projects are listed most runs first, as models are. (#230)
 - A model for each level of work: set one per account, with an effort if you like, in guided setup or with `routr setup --basic`, `--standard` and `--strong`. `routr dispatch` and `routr usage` show it beside that account as `your_choice`. (#229)
 - In guided setup, Esc goes back to the question asked before, past one that did not apply. `routr setup --model` refuses a second `=` instead of dropping what follows it. (#229)
 - `routr dispatch` says how long a worker's first report has taken on this machine for the kind of work it read, when the ledger has enough runs of that kind, and `routr dash` shows those times by kind of work and by account. The suggestion itself does not change. (#228)
