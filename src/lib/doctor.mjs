@@ -80,7 +80,7 @@ export const skillsStale = (r) => (r.from_source ? [] : mine(r).filter((k) => ba
 // herdr, it is optional: the app shows workers without it.
 // In a terminal of the Herdr app with no `hc` on PATH: where it is, when it is in a usual install folder (`off_path`,
 // the lookup a harness's command gets), so the step names the folder to add.
-const NO_HC_HERE = (core) => `You are in a terminal of the Herdr app and \`hc\` ${core.off_path ? `is installed at ${core.off_path} but not on PATH` : "was not found on this machine"}: routr launch starts no worker from here ${core.off_path ? "until it is. Add its folder to PATH" : "without it"}`;
+const NO_HC_HERE = (core) => `You are in a terminal of the Herdr app and \`hc\` ${core.off_path ? `is installed at ${core.off_path} but not on PATH` : "was not found on PATH or in the usual install folders"}: routr launch starts no worker from here until it is on PATH. ${core.off_path ? "Add its folder to PATH" : "Find `hc` and add its folder to PATH"}`;
 const needsHerdrSkill = (r) => !r.herdr.skill && (!r.core?.path || r.herdr.inside_session);
 export function nextSteps(r) {
   const steps = [];
