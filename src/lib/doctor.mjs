@@ -78,6 +78,7 @@ export const skillsStale = (r) => (r.from_source ? [] : mine(r).filter((k) => ba
 // What is left to do, most important first, each with the command that does it.
 // Pane workers use herdr's skill, so a lead in herdr needs it whatever else is installed. With herdr-core and not in
 // herdr, it is optional: the app shows workers without it.
+const NO_HC_HERE = "You are in a terminal of the Herdr app and `hc` is not on PATH: routr launch starts no worker from here until it is. Add the folder of `hc` to PATH";
 const needsHerdrSkill = (r) => !r.herdr.skill && (!r.core?.path || r.herdr.inside_session);
 export function nextSteps(r) {
   const steps = [];
@@ -118,8 +119,10 @@ export function nextSteps(r) {
   if (r.telemetry?.needs_attention) steps.push("Telemetry is on but not sending: `routr telemetry status` says why (last_send, daily_send), and `routr telemetry send` sends now");
   if (r.otel?.queue_error) steps.push(r.otel.queue_error);
   if (r.update_available) steps.push(`Update to ${r.update_available}: routr update`);
-  if (!r.herdr.path && !r.core?.path) steps.push("For workers in herdr panes install herdr (https://herdr.dev), or for workers in tabs, the Herdr app (https://herdr.dev/download/). Without either, workers run headless");
-  else if (r.herdr.path && needsHerdrSkill(r)) steps.push("Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g");
+  // In a terminal of the Herdr app a launch goes through `hc` and starts nothing without it: it does not fall back to headless.
+  if (r.core?.inside_terminal && !r.core.path) steps.push(NO_HC_HERE);
+  else if (!r.herdr.path && !r.core?.path) steps.push("For workers in herdr panes install herdr (https://herdr.dev), or for workers in tabs, the Herdr app (https://herdr.dev/download/). Without either, workers run headless");
+  if (r.herdr.path && needsHerdrSkill(r)) steps.push("Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g");
   return steps;
 }
 
@@ -289,9 +292,9 @@ export function render(r) {
   line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`);
   // Not in a herdr-core terminal with no hc: the next line says what is wrong there, and a launch would fail on it.
   if (r.where && !(r.where.execution === "terminal" && !r.core?.path)) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
-  if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : "herdr-core terminal, but `hc` is not on PATH: workers run headless with nothing to show them; `routr watch` still follows one");
+  if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : "herdr-core terminal, but `hc` is not on PATH: routr launch needs it here and starts no worker without it");
   else if (r.core?.path) line(true, "herdr-core (installed; not inside its terminal): a lead in the Herdr app shows each worker in a tab of its own");
-  line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : "Without it, workers run headless"}`}`);
+  line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : r.core?.inside_terminal ? "A launch from this terminal needs `hc`, not herdr" : "Without it, workers run headless"}`}`);
   if (r.herdr.path && (r.herdr.skill || needsHerdrSkill(r))) line(r.herdr.skill, `herdr skill ${r.herdr.skill ? "installed" : "not found: the orchestrator guide uses it. Install with: npx skills add herdrdev/herdr --skill herdr -g"}`);
   const base = baseVersion(ROUTR_VERSION);
   // One line per skill and version: the folders routr's copies are in, and whether they match this routr; then any copy

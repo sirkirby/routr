@@ -58,5 +58,14 @@ test("doctor sends an app user to neither the older herdr nor its skill, and say
   expect(inApp).toContain("The Herdr app does not need it otherwise");
   expect(inApp).not.toContain("herdr skill");
   expect(render(r(installed, { path: "/bin/herdr", skill: false }))).toContain("a lead in the Herdr app shows each worker");
+  // In an app terminal with no hc on PATH a launch starts nothing (it does not run headless): doctor says so, once as its
+  // line and once as the step, and does not send the person to install what they are already in.
+  for (const herdr of [{ path: null, skill: false }, { path: "/bin/herdr", skill: false }]) {
+    const lost = r({ path: null, inside_terminal: true }, herdr);
+    expect(told(lost)).toEqual(["You are in a terminal of the Herdr app and `hc` is not on PATH: routr launch starts no worker from here until it is. Add the folder of `hc` to PATH",
+      ...(herdr.path ? ["Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g"] : [])]); // herdr's skill is asked for as before
+    expect(render(lost)).toContain("herdr-core terminal, but `hc` is not on PATH: routr launch needs it here and starts no worker without it");
+    expect(render(lost)).not.toContain("headless");
+  }
   expect(render(r(none, { path: null, skill: false }))).toContain("Without it, workers run headless");
 });

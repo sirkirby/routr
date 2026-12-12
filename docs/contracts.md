@@ -120,7 +120,9 @@ request to judge missing readings applies only to true fallback or unavailable u
   the line `you are in <lead>: <workers>`, left out in a herdr-core terminal with no `hc` on PATH, where the next line
   says what is missing.
 - `doctor` JSON has `core`: `path`, where `hc` was found on PATH or null, and `inside_terminal`, true when
-  `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. Herdr's skill is asked for
+  `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. Neither says the Herdr app is running. With `inside_terminal` true
+  and `path` null, a launch starts no worker (it does not run headless): `next_steps` says to put `hc` on PATH, in
+  place of the step that offers herdr or the Herdr app. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
 - `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
