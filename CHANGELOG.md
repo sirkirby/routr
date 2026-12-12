@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr doctor`, in a terminal of the Herdr app with no `hc` on PATH, says a launch starts no worker there and what to do; it said workers run headless. (#PR)
+- `routr doctor`, in a terminal of the Herdr app with no `hc` on PATH, says a launch starts no worker there and what to do; it said workers run headless. (#231)
 - A model for each level of work: set one per account, with an effort if you like, in guided setup or with `routr setup --basic`, `--standard` and `--strong`. `routr dispatch` and `routr usage` show it beside that account as `your_choice`. (#229)
 - In guided setup, Esc goes back to the question asked before, past one that did not apply. `routr setup --model` refuses a second `=` instead of dropping what follows it. (#229)
 - `routr dispatch` says how long a worker's first report has taken on this machine for the kind of work it read, when the ledger has enough runs of that kind, and `routr dash` shows those times by kind of work and by account. The suggestion itself does not change. (#228)
