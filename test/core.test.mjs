@@ -60,12 +60,20 @@ test("doctor sends an app user to neither the older herdr nor its skill, and say
   expect(render(r(installed, { path: "/bin/herdr", skill: false }))).toContain("a lead in the Herdr app shows each worker");
   // In an app terminal with no hc on PATH a launch starts nothing (it does not run headless): doctor says so, once as its
   // line and once as the step, and does not send the person to install what they are already in.
-  for (const herdr of [{ path: null, skill: false }, { path: "/bin/herdr", skill: false }]) {
-    const lost = r({ path: null, inside_terminal: true }, herdr);
-    expect(told(lost)).toEqual(["You are in a terminal of the Herdr app and `hc` is not on PATH: routr launch starts no worker from here until it is. Add the folder of `hc` to PATH",
+  const inTab = { execution: "terminal", lead: "a terminal of the Herdr app (herdr-core)", workers: "each worker runs in a tab of its own" };
+  for (const herdr of [{ path: null, skill: false }, { path: "/bin/herdr", skill: false }]) for (const off_path of [null, "/home/u/.local/bin/hc"]) {
+    const lost = { ...r({ path: null, off_path, inside_terminal: true }, herdr), where: inTab };
+    // Every step, not only those that name herdr: found in a usual folder, the step names it; found nowhere, it says so.
+    expect(nextSteps(lost)).toEqual([expect.stringContaining("at least one harness"), expect.stringContaining("routr skill"), off_path
+      ? "You are in a terminal of the Herdr app and `hc` is installed at /home/u/.local/bin/hc but not on PATH: routr launch starts no worker from here until it is. Add its folder to PATH"
+      : "You are in a terminal of the Herdr app and `hc` was not found on this machine: routr launch starts no worker from here without it",
       ...(herdr.path ? ["Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g"] : [])]); // herdr's skill is asked for as before
-    expect(render(lost)).toContain("herdr-core terminal, but `hc` is not on PATH: routr launch needs it here and starts no worker without it");
+    expect(render(lost)).toContain(`herdr-core terminal, but \`hc\` is not on PATH${off_path ? " (it is at /home/u/.local/bin/hc)" : ""}: routr launch needs it here and starts no worker without it`);
     expect(render(lost)).not.toContain("headless");
+    expect(render(lost)).not.toContain("you are in"); // the line that would say each worker gets a tab is left out
   }
+  // The same terminal with hc on PATH keeps its line and gains no step.
+  expect(nextSteps(r(app, { path: null, skill: false })).filter((s) => s.includes("hc"))).toEqual([]);
+  expect(render({ ...r(app, { path: null, skill: false }), where: inTab })).toContain("you are in a terminal of the Herdr app (herdr-core): each worker runs in a tab of its own");
   expect(render(r(none, { path: null, skill: false }))).toContain("Without it, workers run headless");
 });
