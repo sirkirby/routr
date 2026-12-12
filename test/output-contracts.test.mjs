@@ -307,6 +307,30 @@ test("instructions live in next for every capacity view and advice situation", a
   for (const step of ["Fix the brief", "Start at", "Settle these", "Go with strong", "Do not go below standard"]) expect(doText(r)).toContain(step);
 });
 
+test("dispatch and usage show per-level choices without changing everyday defaults or eligibility", async () => {
+  const config = cfg({ subscriptions: {
+    claude: { hardest_work: "strong", reserve: 0.2, default_model: "daily", default_effort: "medium", by_level: { basic: { model: "quick" }, standard: { model: "usual", effort: "high" }, strong: { model: "deep" } } },
+    codex: { hardest_work: "strong", reserve: 0.1, by_level: { basic: { model: "other" } } },
+    grok: { hardest_work: "strong", reserve: 0.5, by_level: { standard: { model: "at-reserve" } } },
+  } });
+  const read = async () => [live("claude", 0.8), live("codex", 0.7), live("grok", 0.4)];
+  const plain = structuredClone(config);
+  for (const sub of Object.values(plain.subscriptions)) delete sub.by_level;
+  for (const [level, expected] of [["basic", ["quick", "other", undefined]], ["standard", ["usual @ high", undefined, "at-reserve"]], ["strong", ["deep", undefined, undefined]]]) {
+    const { subscriptions } = await usageCommand(["--level", level], config, {}, { read });
+    const ranking = (await usageCommand(["--level", level], plain, {}, { read })).subscriptions;
+    expect(subscriptions.ranked.map((r) => r.your_choice)).toEqual(expected);
+    expect(subscriptions.ranked.map((r) => r.your_default)).toEqual(["daily @ medium", undefined, undefined]);
+    expect({ ...subscriptions, ranked: subscriptions.ranked.map(({ your_choice, ...r }) => r) }).toEqual(ranking);
+  }
+  const dispatch = (config) => adviseCommand("dispatch", MARK, { config }, {}, { read, askFn: judgment });
+  const d = await dispatch(config);
+  expect(d.subscriptions.ranked.map((r) => r.your_choice)).toEqual(["usual @ high", undefined, "at-reserve"]);
+  expect(d.next.find((n) => n.why.startsWith("Choose a suitable model and effort")).why).toContain("Start from `your_choice` where present. It is the user's choice for this level on that account.");
+  delete config.subscriptions.claude.by_level;
+  expect((await dispatch(config)).next).toEqual((await dispatch(plain)).next); // the sole row with a choice is at its reserve
+});
+
 // Run the entry point itself: isolated home and PATH, real source parsing/printing, only fake external processes.
 test("source CLI outputs match the field maps in a throwaway home with fake herdr and git", () => {
   const f = adviceFixture(), bin = join(f.dir, "bin"), repo = join(f.dir, "repo"), worker = join(f.dir, "worker"), sent = join(f.dir, "sent");

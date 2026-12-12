@@ -102,10 +102,14 @@ reserve suggestions. Existing choices stand until the user changes them. Then ru
 
     routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
+Ask too whether there is a model, with an effort or without, that they want for a level of work on a subscription:
+`--basic`, `--standard` and `--strong` each take `<subscription>=<model>[=<effort>]`. It is optional, and the lead
+starts from it when it weighs that account for work at that level.
+
 A person can instead run `routr setup` alone in a terminal: it is a guided screen. The first time it asks which
 subscriptions routr may use, then each one's model (from the harness's live list, typed to filter; for Claude Code a full model name that is not
 listed is offered "as typed", chosen by its number in accessible mode), effort, hardest
-work, reserve, and account use, then whether they have another Claude Code or Codex subscription to use too (a list:
+work, optional models and efforts by work level, reserve, and account use, then whether they have another Claude Code or Codex subscription to use too (a list:
 "No, carry on" first, then "+ Add another … account" for each),
 then, when two or more accounts read metered and are in normal use, each one's launch
 share (no share, 1 to 5, or another weight up to 99; no share removes it), then lists the changes with Save and exit as the default (none of routr's settings is written before it; a sign-in the person ran from the screen has already happened, and setup says so however the run ends). Run again,
@@ -126,7 +130,7 @@ name in routr before it was `grok`, is read as `subscriptions.grok`, with a note
 the file, `routr setup --yes` included, renames the key and says so. If both keys are present, the `grok` entry is used
 and setup removes the old key. Every write keeps the old file as
 `config.json.bak`. `--force` rebuilds it from the suggestions, keeping telemetry, updates and channel, the decision
-models, which subscriptions are off, and account use, billing and launch share. **To change a setting later**, run
+models, which subscriptions are off, and account use, billing, launch share and models by work level for the subscriptions it keeps. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.
@@ -149,6 +153,11 @@ the command that fixes it.
     effort beside it, removes the one set when the model changes to such an id, and refuses `--effort` for it. Kiro's are
     suggested as `auto` and `auto`: Kiro's own router, with effort left to the model (no `--effort` is passed, so
     nothing is saved to the user's Kiro settings).
+  - `by_level` is an optional table keyed by `basic`, `standard` or `strong`, each with a string `model` and an optional
+    string `effort`. For example, `"by_level": { "basic": { "model": "<id>" }, "strong": { "model": "<id>", "effort": "high" } }`.
+    `dispatch` and `usage` show the entry for the level they rank at as `your_choice` (`usage` with no `--level` ranks at basic). The lead decides whether the choice suits
+    the work. The guided screen can skip the table or edit each level through `hardest_work`, with “no entry” for a
+    model and “none” where the harness lists efforts. Doctor flags saved models missing from a closed live list.
   - Missing usage means room unknown (`usable: null`), still offered; a failed read is listed in `unavailable`.
   - `billing`: `included` or `metered`, only when the harness cannot show which it is. A Codex Enterprise seat on
     flexible pricing is detected (no windows, unlimited credits). So is Claude signed in with an API key,
@@ -185,8 +194,8 @@ the command that fixes it.
     stops at them otherwise. Codex needs no such step. Then run `routr skill install`, which links routr's skills into the account's folder. Each is a subscription named `<harness>-<name>`
     (`claude-work`) with the harness's settings, written as its folder alone. Give it a setting of its own with the
     same flags as any subscription (`--reserve claude-work=10%`, `--use claude-work=fallback`, `--hardest`, `--model`,
-    `--effort`, `--share`, `--enable`, `--disable`): it is then written as `{ "folder": ..., "reserve": 0.1, ... }`,
-    and every setting it leaves out stays its harness's. `null` for its `default_model`, `default_effort` or `share`
+    `--effort`, `--basic`, `--standard`, `--strong`, `--share`, `--enable`, `--disable`): it is then written as `{ "folder": ..., "reserve": 0.1, ... }`,
+    and every setting it leaves out stays its harness's. An account's own `by_level` replaces the whole table. `null` for its `default_model`, `default_effort`, `by_level` or `share`
     means it has none where its harness has one (guided setup writes it for "leave it to the lead agent" and "no share"). It is turned on or off on its own: turning the harness off
     leaves its accounts as they are. `accounts` takes Claude Code and Codex only. An account routr cannot use (a
     folder that is not a full path or under `~/`, a name already taken, a folder another account lists) is left out
@@ -226,6 +235,7 @@ can be combined with the others in one run.
 |---|---|
 | change the everyday model on a subscription | `routr setup --yes --model grok=<id>` (from the harness's live list: `routr doctor` prints it; for Claude Code the list is its aliases, and its help says a model's full name also works; Grok Build also takes a listed id with an effort ending such as `-high`) |
 | change the everyday effort | `routr setup --yes --effort codex=high` (one of the levels that harness takes for that model; Kiro's `auto` leaves it to the model; a Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort) |
+| set or remove a model for a work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. Each flag is repeatable. Model and effort use the everyday checks. Use `<subscription>=off` to remove just that entry: that works signed out too. Editing an inherited table starts from what the harness supplies, and an entry the account already reads changes nothing. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard`, or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |

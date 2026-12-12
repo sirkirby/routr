@@ -8,16 +8,29 @@ import { configDirOf } from "./state-files.mjs";
 import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
 import { NOTICE } from "./telemetry.mjs";
-import { LEVEL_MEANING, RESERVE } from "./wording.mjs";
-import { isShare, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { LEVEL_MEANING, modelWithEffort, RESERVE } from "./wording.mjs";
+import { isShare, levelModels, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { otelEndpoint } from "./otel.mjs";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
+const SKIP = Symbol("skip"); // a question does not apply
 const NO_SHARE = "none"; // no launch share: the account counts as 1 beside one that has a share
 const PRESETS = [0, 0.1, 0.2, 0.25, 0.3, 0.5];
 const pct = (x) => `${Math.round(x * 100)}%`;
-const FIELDS = { model: "Everyday model", effort: "Everyday effort", hardest: "Hardest work", reserve: "Reserve", use: "Account use", share: "Launch share" };
+const FIELDS = { model: "Everyday model", effort: "Everyday effort", hardest: "Hardest work", reserve: "Reserve", use: "Account use", share: "Launch share", byLevel: "Models by work level" };
+const levelModelLabel = (entry) => entry ? modelWithEffort(entry.model, entry.effort) : "no entry";
+const levelModelSummary = (table) => LEVELS.filter((level) => table?.[level]).map((level) => `${level} ${levelModelLabel(table[level])}`).join(", ");
+// Esc goes to the previous visible question, including across a question that does not apply.
+async function walk(questions) {
+  for (let i = 0, step = 1; i >= 0 && i < questions.length; i += step) {
+    const answer = await questions[i]();
+    if (answer === CANCEL) return CANCEL;
+    if (answer !== SKIP) step = answer === BACK ? -1 : 1;
+    if (i + step < 0) return BACK;
+  }
+  return "done";
+}
 
 // Which decision model reads each brief: every model routr has measured that runs on this machine, with what it needs
 // and how it did on routr's own items (providers.mjs, `hint`). Returns a list of { provider, model }, BACK or CANCEL.
@@ -34,8 +47,12 @@ export async function askDecision(ui, now) {
 }
 
 // One line per subscription: what it runs and what it takes.
-export const describe = (n, s) => (s.enabled === false ? "off (settings kept)"
-  : `${s.default_model || "model left to the lead agent"}${s.default_effort ? ` @ ${s.default_effort}` : ""} · ${s.hardest_work} work · reserve ${pct(s.reserve ?? 0)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`);
+export const describe = (n, s) => {
+  const byLevel = levelModelSummary(s.by_level);
+  const settings = s.enabled === false ? "off (settings kept)"
+    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve ?? 0)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
+  return byLevel ? `${settings} · ${byLevel}` : settings;
+};
 
 // A harness setup can take settings for: installed and signed in, or signed out on its own with an extra account signed
 // in, which takes its settings.
@@ -68,7 +85,15 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
-  const sync = () => { for (const n of candidates) if (isAccount(n)) for (const k of KEYS) if (!stated(n, k)) draft[n][k] = harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : undefined); };
+  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
+  const levelChanges = (n) => {
+    const was = baseByLevel(n), now = draft[n].by_level;
+    return LEVELS.filter((level) => !sameLevelModel(was?.[level], now?.[level])).map((level) => [level, was?.[level], now?.[level]]);
+  };
+  const sync = () => { for (const n of candidates) if (isAccount(n)) {
+    for (const k of KEYS) if (!stated(n, k)) draft[n][k] = harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : undefined);
+    if (!touched[n]?.has("by_level")) draft[n].by_level = baseByLevel(n);
+  } };
   const signedNow = new Set(); // accounts signed in from this screen, after the inspection found them signed out
   const signedIn = (n) => (isAccount(n) ? Boolean(accountsAdded[n]) || signedNow.has(n) || r.accounts?.[n]?.signed_in === true : takesSettings(r, n));
   // Each harness, then its accounts.
@@ -86,19 +111,23 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
   const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] }
     : starter(n)),
-    enabled: current[n] ? current[n].enabled !== false : true }]));
+    by_level: levelModels(current[n]?.by_level), enabled: current[n] ? current[n].enabled !== false : true }]));
+  sync();
   const answers = {};
 
+  const chooseModel = (n, message, now, none) => {
+    const list = r.harnesses[of(n)]?.models ?? [];
+    const options = list.map((id) => ({ value: id, label: id }));
+    // A list that is only a sample (Claude Code's aliases) does not mean an id off it has gone.
+    if (now && !list.includes(now)) options.unshift({ value: now, label: now, hint: H(n).openList ? "current" : "current, not in the harness's list now" });
+    return ui.search({ message, options, initial: now, pinned: [{ value: LEAVE, ...none }], typed: Boolean(H(n).openList) });
+  };
+  const effortOptions = (n, levels) => levels.map((l) => ({ value: l, label: l, hint: l === H(n).autoEffort ? H(n).autoEffortMeans : undefined }));
   // Each field is its own question; each returns BACK or CANCEL as the tui does.
   const ask = {
     model: async (n) => {
-      const list = r.harnesses[of(n)]?.models ?? [];
-      const options = list.map((id) => ({ value: id, label: id }));
-      const now = draft[n].default_model ?? LEAVE;
-      // A list that is only a sample (Claude Code's aliases) does not mean an id off it has gone.
-      if (now && !list.includes(now)) options.unshift({ value: now, label: now, hint: H(n).openList ? "current" : "current, not in the harness's list now" });
-      const v = await ui.search({ message: `${label(n)}: everyday model ${ui.style.dim("(your agents start here and go up or down with the work)")}`,
-        options, initial: now, pinned: [{ value: LEAVE, label: "leave it to the lead agent", hint: "no default" }], typed: Boolean(H(n).openList) });
+      const v = await chooseModel(n, `${label(n)}: everyday model ${ui.style.dim("(your agents start here and go up or down with the work)")}`,
+        draft[n].default_model ?? LEAVE, { label: "leave it to the lead agent", hint: "no default" });
       if (typeof v === "string") {
         draft[n].default_model = v || null;
         // A model that does not take the effort set gets one it does (medium where it can), before the list of changes is
@@ -111,7 +140,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       return v;
     },
     effort: async (n) => {
-      if (!TAKES_EFFORT.includes(of(n)) || effortInModel(of(n), draft[n].default_model)) return "skip";
+      if (!TAKES_EFFORT.includes(of(n)) || effortInModel(of(n), draft[n].default_model)) return SKIP;
       // A harness with no list of its levels (Grok Build) is asked in words: routr can check only that it is a word,
       // and what the harness does with a level its model does not take shows when a worker starts. An empty answer
       // keeps what is set, none included.
@@ -122,12 +151,43 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         return v;
       }
       const levels = await efforts(of(n), draft[n].default_model);
-      if (!levels?.length) return "skip";
+      if (!levels?.length) return SKIP;
       const now = levels.includes(draft[n].default_effort) ? draft[n].default_effort : levels.includes("medium") ? "medium" : levels[0];
       const v = await ui.select({ message: `${label(n)}: everyday effort`, initial: now,
-        options: levels.map((l) => ({ value: l, label: l, hint: l === H(n).autoEffort ? H(n).autoEffortMeans : undefined })) });
+        options: effortOptions(n, levels) });
       if (typeof v === "string") draft[n].default_effort = v;
       return v;
+    },
+    byLevel: async (n) => {
+      for (;;) {
+        const set = await ui.confirm({ message: `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
+        if (set !== true) return set;
+        const table = { ...draft[n].by_level };
+        const levels = LEVELS.slice(0, LEVELS.indexOf(draft[n].hardest_work) + 1);
+        const result = await walk(levels.flatMap((level) => [async () => {
+          const v = await chooseModel(n, `${label(n)}: model for ${level} work`, table[level]?.model ?? LEAVE, { label: "no entry" });
+          if (typeof v === "string") {
+            if (!v) delete table[level];
+            else if (v !== table[level]?.model) table[level] = { model: v };
+          }
+          return v;
+        }, async () => {
+          const entry = table[level];
+          if (!entry || !TAKES_EFFORT.includes(of(n)) || !H(n).efforts || effortInModel(of(n), entry.model)) return SKIP;
+          const allowed = await efforts(of(n), entry.model);
+          if (!allowed?.length) return SKIP;
+          const options = [{ value: LEAVE, label: "none" }, ...effortOptions(n, allowed)];
+          const v = await ui.select({ message: `${label(n)}: effort for ${level} work`, initial: allowed.includes(entry.effort) ? entry.effort : LEAVE, options });
+          if (typeof v === "string") table[level] = v ? { model: entry.model, effort: v } : { model: entry.model };
+          return v;
+        }]));
+        if (result === CANCEL) return CANCEL;
+        if (result === BACK) continue;
+        draft[n].by_level = table;
+        if (isAccount(n)) (touched[n] ??= new Set()).add("by_level");
+        sync();
+        return result;
+      }
     },
     hardest: async (n) => {
       const v = await ui.select({ message: `${label(n)}: the hardest work routr may send there`, initial: draft[n].hardest_work,
@@ -179,14 +239,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const FIELD_KEY = { model: "default_model", effort: "default_effort", hardest: "hardest_work", reserve: "reserve", use: "use", share: "share" };
   for (const f of Object.keys(FIELD_KEY)) { const inner = ask[f]; ask[f] = async (n) => {
     const effort = draft[n].default_effort, v = await inner(n);
-    if (isAccount(n) && v !== BACK && v !== CANCEL && v !== "skip") { (touched[n] ??= new Set()).add(FIELD_KEY[f]); if (draft[n].default_effort !== effort) touched[n].add("default_effort"); }
+    if (isAccount(n) && v !== BACK && v !== CANCEL && v !== SKIP) { (touched[n] ??= new Set()).add(FIELD_KEY[f]); if (draft[n].default_effort !== effort) touched[n].add("default_effort"); }
     sync();
     return v;
   }; }
   const fieldsOf = (n) => Object.keys(FIELDS).filter((k) => (k !== "effort" || TAKES_EFFORT.includes(of(n))) && (k !== "share" || shares(n)));
   // Walking an account's settings asks the share last and separately (askShares): whether it applies depends on every
   // account's use, and a new metered account only becomes normal use when its own Account use is answered.
-  const walkFields = (n) => fieldsOf(n).filter((k) => k !== "share");
+  const walkFields = (n) => ["model", "effort", "hardest", "byLevel", "reserve", "use"].filter((k) => fieldsOf(n).includes(k));
   const askShares = async (names) => {
     const list = names.filter(shares);
     for (let i = 0; i < list.length;) {
@@ -198,15 +258,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     return "done";
   };
   // Several fields in order; Esc goes back one field, and back past the first returns BACK.
-  const fields = async (n, list) => {
-    for (let i = 0; i < list.length;) {
-      const v = await ask[list[i]](n);
-      if (v === CANCEL) return CANCEL;
-      if (v === BACK) { if (i === 0) return BACK; i--; continue; }
-      i++;
-    }
-    return "done";
-  };
+  const fields = (n, list) => walk(list.map((field) => () => ask[field](n)));
 
 
   // Which subscriptions routr may hand work to. Unchecked, a new harness is kept, turned off, so it can be turned on later.
@@ -302,13 +354,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (no) { ui.line(`${HARNESSES[h].label} · ${short}: ${no.why}`); return "none"; }
     if (fresh && await offerOpen(n, `${HARNESSES[h].label} · ${short}`, folder) === CANCEL) return CANCEL;
     acct.keep?.(n, folder); // from here it is this run's: its folder is taken until it is saved or removed
-    accountsAdded[n] = folder; current[n] = { ...inherited(h), ...Object.fromEntries(["default_model", "default_effort", "hardest_work", "reserve", "use", "share"].filter((k) => draft[h]?.[k] !== undefined).map((k) => [k, draft[h][k]])) };
+    accountsAdded[n] = folder; current[n] = { ...inherited(h), ...Object.fromEntries(KEYS.filter((k) => draft[h]?.[k] !== undefined).map((k) => [k, draft[h][k]])) };
     draft[n] = { ...current[n], hardest_work: current[n].hardest_work ?? HARNESSES[h].suggested.hardest_work, reserve: current[n].reserve ?? HARNESSES[h].suggested.reserve, enabled: true };
     candidates.splice(Math.max(candidates.indexOf(h), ...candidates.map((x, i) => (isAccount(x) && of(x) === h ? i : -1))) + 1, 0, n);
     ui.line(`${label(n)} is signed in from ${folder}. It starts with ${HARNESSES[h].label}'s settings, model and effort included: change those under Subscriptions.`, { dim: true });
-    // Asked now: what usually differs between two accounts of one harness. Its model and effort stay its harness's
+    // Asked now: what usually differs between two accounts of one harness. Its everyday model and effort stay its harness's
     // until changed, so answering nothing writes nothing of its own.
-    const v = await fields(n, ["hardest", "reserve", "use"]);
+    const v = await fields(n, ["hardest", "byLevel", "reserve", "use"]);
     return v === CANCEL ? CANCEL : n;
   };
   // Taking an account out of routr: its entry goes, and its folder and sign-in stay as they are. One added in this run
@@ -347,12 +399,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       // Its harness with no entry yet gets one, which the account's unanswered settings are read from: said, with them.
       if (accountsAdded[n] && !file[of(n)] && !draft[of(n)] && !out.some((l) => l.startsWith(`${H(n).label}: `))) out.push(`${H(n).label}: added for its account · ${describe(of(n), { ...starter(of(n)), enabled: true })}`);
       if (accountsAdded[n]) out.push(`${label(n)}: added, signed in from ${accountsAdded[n]}`);
-      if (!was) { out.push(`${label(n)}: ${now.enabled ? `added · ${describe(n, now)}` : "added, turned off"}`); continue; }
+      if (!was) { out.push(`${label(n)}: ${now.enabled || levelModelSummary(now.by_level) ? `added · ${describe(n, now)}` : "added, turned off"}`); continue; }
       if ((was.enabled !== false) !== now.enabled) out.push(`${label(n)}: ${now.enabled ? "turned on" : "turned off (settings kept)"}`);
       for (const [k, what] of [["default_model", "model"], ["default_effort", "effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"], ["use", "account use"], ["share", "launch share"]]) {
         const a = was[k] ?? null, b = now[k] ?? null;
         if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
       }
+      for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n).short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
@@ -400,7 +453,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     for (;;) {
       const pending = changes().length;
       const v = await ui.select({ message: "What would you like to do?", initial: "one", options: [
-        { value: "one", label: "Subscriptions", hint: acct && multi.length ? `change one's settings, or add another ${multi.map((h) => HARNESSES[h].label).join(" or ")} account` : "change one's model, effort, hardest work, reserve, account use, launch share" },
+        { value: "one", label: "Subscriptions", hint: acct && multi.length ? `change one's settings, or add another ${multi.map((h) => HARNESSES[h].label).join(" or ")} account` : "change a subscription's settings" },
         { value: "choose", label: "Choose which subscriptions routr uses", hint: "turn one on or off" },
         ...(telemetry ? [{ value: "extras", label: "Anonymous outcomes (telemetry)" }] : []),
         { value: "channel", label: "Update channel", hint: `${answers.channel ?? channelNow}: stable releases, or beta builds too` },
@@ -450,7 +503,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         if (!signedIn(n)) { ui.line(`${label(n)}: ${signInOf(n)}, then change its settings here.`, { dim: true }); continue; }
         let f = "model";
         for (;;) {
-          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
+          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, byLevel: levelModelSummary(draft[n].by_level) || "none", reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
           f = await ui.select({ message: `${label(n)}: which setting?`, initial: f, options: [
             ...fieldsOf(n).map((k) => ({ value: k, label: FIELDS[k], hint: now[k] })),
             ...(isAccount(n) ? [{ value: "remove", label: "Remove this account from routr", hint: "its folder and sign-in stay as they are" }] : []),
@@ -467,12 +520,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const outcome = config ? await menu() : await full();
   if (outcome === CANCEL) return CANCEL;
   // In the flags' shape, so setup applies them as it applies --model, --effort, --hardest, --reserve, --enable/--disable.
-  const out = { models: {}, efforts: {}, hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...answers, write: outcome === "write" };
+  const out = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...answers, write: outcome === "write" };
   if (out.channel === channelNow) delete out.channel; // as --channel: only a change is applied
   if (out.decision && decisionLabel(out.decision) === decisionLabel(decisionNow)) delete out.decision; // as --decision
   sync();
   for (const n of candidates) {
     const d = draft[n];
+    for (const [level, , entry] of levelChanges(n)) out.byLevel[level][n] = entry ?? "off";
     if (isAccount(n)) {
       // Only what the person answered, and only where it differs from what the account would read anyway.
       const base = (k) => (Object.hasOwn(ownOf(n), k) ? ownOf(n)[k] : harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : null)) ?? null, differs = (k) => touched[n]?.has(k) && (d[k] ?? null) !== (k === "use" ? base(k) ?? "normal" : base(k));

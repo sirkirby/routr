@@ -5,12 +5,12 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, loadConfig, readSubscriptions, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, readSubscriptions, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
-import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
+import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
@@ -50,28 +50,19 @@ export function parseRemovals(args) {
 }
 
 // `--model claude=sonnet --model codex=<id>`: repeatable name=id pairs.
-export function parseModels(args) {
-  const models = {};
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] !== "--model") continue;
-    const [name, id] = (args[i + 1] ?? "").split("=");
-    if (!named(name) || !id) throw new Error(`--model takes <subscription>=<model id>, with ${NAMES}`);
-    models[name] = id;
-  }
-  return models;
-}
+export const parseModels = (args) => parsePairs(args, "--model", (v) => v || null, "<model id>");
 
 // `--hardest grok=strong`: the most demanding work the user sends to a subscription.
 // `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.mjs has the words people see).
 // Both decide the ranking, so both are the user's to set: asked at a terminal, or passed as flags, at setup or any time.
 export const parseLevel = (a) => { const t = String(a ?? "").trim().toLowerCase(); return LEVELS.find((l, i) => t === l || t === String(i + 1)) ?? null; };
 export const parseShare = (a) => { const t = String(a ?? "").trim(), n = t.endsWith("%") ? Number(t.slice(0, -1)) / 100 : Number(t); return t && Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 100) / 100 : null; };
-function parsePairs(args, flag, parse, what) {
+function parsePairs(args, flag, parse, what, maxValues = 1) {
   const out = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== flag) continue;
-    const [name, v, extra] = (args[i + 1] ?? "").split("=");
-    const value = extra === undefined ? parse(v) : null;
+    const [name, ...values] = (args[i + 1] ?? "").split("=");
+    const value = values.length <= maxValues ? parse(...values) : null;
     if (!named(name) || value == null) throw new Error(`${flag} takes <subscription>=${what}, with ${NAMES}`);
     out[name] = value;
   }
@@ -82,7 +73,15 @@ export const parseUse = (args) => parsePairs(args, "--use", (v) => ACCOUNT_USE.i
 // `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.mjs); `off` removes it.
 export const parseLaunchShare = (args) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
 // `--effort codex=high`: the everyday effort there, checked against the harness's own levels once it is found.
-export const parseEffort = (args) => parsePairs(args, "--effort", (v) => (/^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null), "<level>");
+const effortWord = (v) => /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
+export const parseEffort = (args) => parsePairs(args, "--effort", effortWord, "<level>");
+function parseLevelModel(model, effort) {
+  if (!model) return null;
+  const off = /^off$/i.test(model); // as --share reads it: the word, in any case, is never a model id
+  if (effort === undefined) return off ? "off" : { model };
+  const word = effortWord(effort);
+  return !off && word ? { model, effort: word } : null;
+}
 // `--enable agy` / `--disable agy`: which subscriptions routr may hand work to. Turning one off keeps its settings.
 export function parseSwitches(args) {
   const out = {};
@@ -163,10 +162,16 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const otelOff = args.includes("--otel-off"), otelSet = args.includes("--otel-endpoint");
   if (otelOff && otelSet) return { ok: false, error: "choose --otel-endpoint or --otel-off, not both" };
   if (otelSet) try { otelEndpointValue = otelEndpoint(flag("--otel-endpoint")); } catch (e) { return { ok: false, error: e.message }; }
-  let models, hardest, reserves, efforts, switches, uses, launchShares, channel, decision, adds, removes;
-  try { adds = parseAccounts(args); removes = parseRemovals(args); models = parseModels(args); hardest = parseHardest(args); reserves = parseReserve(args); efforts = parseEffort(args); switches = parseSwitches(args); uses = parseUse(args); launchShares = parseLaunchShare(args); channel = parseChannel(args); decision = parseDecision(args, skipped); } catch (e) { return { ok: false, error: e.message }; }
+  let models, byLevel, hardest, reserves, efforts, switches, uses, launchShares, channel, decision, adds, removes;
+  try {
+    adds = parseAccounts(args); removes = parseRemovals(args); models = parseModels(args);
+    byLevel = Object.fromEntries(LEVELS.map((level) => [level, parsePairs(args, `--${level}`, parseLevelModel, "<model>[=<effort>]|off", 2)]));
+    hardest = parseHardest(args); reserves = parseReserve(args); efforts = parseEffort(args); switches = parseSwitches(args); uses = parseUse(args); launchShares = parseLaunchShare(args); channel = parseChannel(args); decision = parseDecision(args, skipped);
+  } catch (e) { return { ok: false, error: e.message }; }
+  const perLevelFlags = LEVELS.map((level) => [`--${level}`, byLevel[level]]);
+  const accountFlags = [["--model", models], ["--effort", efforts], ...perLevelFlags, ["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ["--enable/--disable", switches]];
   // Whether any setting flag was given, read once here, before a guided run adds its choices to the same maps.
-  const flagged = removes.length > 0 || Object.keys({ ...adds, ...models, ...hardest, ...reserves, ...efforts, ...switches, ...uses, ...launchShares }).length > 0 || channel !== undefined || decision !== undefined || otelSet || otelOff;
+  const flagged = removes.length > 0 || Object.keys(adds).length > 0 || accountFlags.some(([, set]) => Object.keys(set).length) || channel !== undefined || decision !== undefined || otelSet || otelOff;
   // --show only reads: with a change flag beside it, an agent could take the settings printed for the change made.
   if (args.includes("--show")) return flagged || args.includes("--force")
     ? { ok: false, error: "--show only reads your settings: run the change without it, then --show again to see it" } : showSettings(path, { home: otelHome, env });
@@ -218,19 +223,43 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const n of removes) {
     if (Object.hasOwn(adds, n)) return { ok: false, error: `--remove-account ${n}: it is added by --account in the same run` };
     if (r.accounts?.[n] === undefined) return { ok: false, error: `--remove-account ${n}: ${n} is not an account in your config` };
-    const flag = [["--model", models], ["--effort", efforts], ["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ["--enable/--disable", switches]].find(([, set]) => Object.hasOwn(set, n));
+    const flag = accountFlags.find(([, set]) => Object.hasOwn(set, n));
     if (flag) return { ok: false, error: `--remove-account ${n}: ${flag[0]} ${n} is given in the same run, and a removed account has no settings` };
   }
   const known = (n) => !isAccount(n) || Object.hasOwn(adds, n) || r.accounts?.[n] !== undefined;
-  for (const [flagName, set] of [["--model", models], ["--effort", efforts], ["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ["--enable/--disable", switches]])
+  for (const [flagName, set] of accountFlags)
     for (const n of Object.keys(set)) if (!known(n)) return { ok: false, error: `${flagName} ${n}: ${n} is not an account in your config; add it first: routr setup --account ${n}=<folder>` };
+  // One check for a model and an effort, whichever flag names them: the everyday pair or a level's.
+  const choiceProblem = async (n, flag, { model, effort }, checkModel = true) => {
+    const h = of(n), harness = HARNESSES[h], extra = isAccount(n), available = found.includes(h);
+    const perLevel = flag !== "--model" && flag !== "--effort";
+    const prefix = `${flag} ${n}=`;
+    const list = r.harnesses[h]?.models;
+    if (checkModel && model !== undefined) {
+      if (!extra && !available) return `${prefix}…: ${reportWhy(r, h)}`;
+      if (modelOffList(h, list, model)) return `${prefix}${model}: not in the harness's current list (${list.join(", ")})`;
+    }
+    if (effort === undefined) return null;
+    if (!harness.effort) return `${prefix}…: ${harness.noEffort}`;
+    if (!extra && !available && !r.config.subscriptions.includes(n)) return `${prefix}…: ${n} is not configured and ${reportWhy(r, h)}`;
+    const ending = effortInModel(h, model);
+    if (ending) return `${prefix}…: ${model} already ends in an effort (${ending}); ${perLevel ? "leave the effort off" : "leave --effort off"}, or choose the id without the ending`;
+    const levels = extra || available ? await levelsOf(h, model) : null;
+    if (levels?.length && !levels.includes(effort)) return `${prefix}${perLevel ? `${model}=` : ""}${effort}: ${harness.label} takes ${levels.join(", ")}${model ? ` for ${model}` : ""}`;
+    return null;
+  };
   for (const [n, id] of Object.entries(models)) {
-    if (isAccount(n)) { const list = r.harnesses[of(n)]?.models; if (list?.length && !list.includes(id) && !HARNESSES[of(n)].openList) return { ok: false, error: `--model ${n}=${id}: not in the harness's current list (${list.join(", ")})` }; continue; }
-    if (!found.includes(n)) return { ok: false, error: `--model ${n}=…: ${reportWhy(r, n)}` };
-    const list = r.harnesses[n].models;
-    if (list?.length && !list.includes(id) && !HARNESSES[n].openList) return { ok: false, error: `--model ${n}=${id}: not in the harness's current list (${list.join(", ")})` };
+    const error = await choiceProblem(n, "--model", { model: id });
+    if (error) return { ok: false, error };
   }
-  for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares]])
+  for (const [flag, set] of perLevelFlags) for (const [n, entry] of Object.entries(set)) {
+    // Taking an entry out asks nothing of the harness: it works signed out, or with the harness gone.
+    const error = entry === "off" ? null : await choiceProblem(n, flag, entry);
+    if (error) return { ok: false, error };
+  }
+  // A level's `off` is a setting of the subscription like these: it asks nothing of the harness, but of a name that is set up.
+  const levelsOff = perLevelFlags.map(([flagName, set]) => [flagName, Object.fromEntries(Object.entries(set).filter(([, entry]) => entry === "off"))]);
+  for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ...levelsOff])
     for (const n of Object.keys(set)) if (!isAccount(n) && !found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `${flagName} ${n}=…: ${n} is not configured and ${reportWhy(r, n)}` };
   for (const [n, on] of Object.entries(switches)) {
     // An extra account is turned on only once it is signed in, as a harness is; one added now was just checked.
@@ -245,19 +274,12 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
-  // A model id that ends in an effort is that effort (the registry's `effortInModel`): an everyday effort beside it
-  // would be passed over the ending at launch, so the pair is refused.
-  const carries = (n, model) => { const e = effortInModel(of(n), model); return e ? { ok: false, error: `--effort ${n}=…: ${model} already ends in an effort (${e}); leave --effort off, or choose the id without the ending` } : null; };
   for (const [n, level] of Object.entries(efforts)) {
-    if (!HARNESSES[of(n)].effort) return { ok: false, error: `--effort ${n}=…: ${HARNESSES[of(n)].noEffort}` };
-    if (isAccount(n)) { const own = current[of(n)]?.accounts?.[accountName(n).short], // its own model, none included (null), else its harness's
-      model = models[n] !== undefined ? models[n] : own && typeof own === "object" && own.default_model !== undefined ? own.default_model : models[of(n)] ?? current[of(n)]?.default_model, levels = await levelsOf(of(n), model);
-      if (carries(n, model)) return carries(n, model);
-      if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[of(n)].label} takes ${levels.join(", ")}${model ? ` for ${model}` : ""}` }; continue; }
-    if (!found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `--effort ${n}=…: ${n} is not configured and ${reportWhy(r, n)}` };
-    if (carries(n, models[n] ?? current[n]?.default_model)) return carries(n, models[n] ?? current[n]?.default_model);
-    const levels = found.includes(n) ? await levelsOf(n, models[n] ?? current[n]?.default_model) : null;
-    if (levels?.length && !levels.includes(level)) return { ok: false, error: `--effort ${n}=${level}: ${HARNESSES[n].label} takes ${levels.join(", ")}${models[n] ?? current[n]?.default_model ? ` for ${models[n] ?? current[n]?.default_model}` : ""}` };
+    const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
+    // An extra account's null is an explicit choice. Only an absent model takes the harness's.
+    const model = models[n] ?? (own?.default_model === undefined ? models[of(n)] ?? current[of(n)]?.default_model : own.default_model);
+    const error = await choiceProblem(n, "--effort", { model, effort: level }, false);
+    if (error) return { ok: false, error };
   }
   // The skills agents read (routr, and routr-orchestrate): one missing or incomplete, or left behind by an older routr.
   // Writing them again is always safe, and it is done whatever the person chose, since it is not a setting. From a
@@ -345,6 +367,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n), folder, dir: configDirOf(folder) };
     for (const n of choices.removeAccounts ?? []) if (!removes.includes(n)) removes.push(n);
     Object.assign(models, choices.models); Object.assign(efforts, choices.efforts); Object.assign(hardest, choices.hardest);
+    for (const level of LEVELS) Object.assign(byLevel[level], choices.byLevel[level]);
     Object.assign(reserves, choices.reserves); Object.assign(switches, choices.switches);
     Object.assign(uses, choices.uses);
     Object.assign(launchShares, choices.shares);
@@ -380,7 +403,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     for (const [n, s] of Object.entries(current)) if (config.subscriptions[n]) {
       if (s?.enabled === false) config.subscriptions[n].enabled = false;
       // A rebuild must not silently change where the person permits routine spending.
-      for (const k of ["use", "billing", "share", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
+      for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
     }
     // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
     for (const [n, s] of Object.entries(current)) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
@@ -432,6 +455,20 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, s] of Object.entries(settings)) for (const k of PAIR) if (s[k] !== undefined) put(n, k, s[k]);
   for (const [n, id] of Object.entries(models)) put(n, "default_model", id);
   for (const [n, level] of Object.entries(efforts)) put(n, "default_effort", level);
+  // Write each harness first, so a change to an inheriting account starts from the table it would read after this run.
+  const levelAccounts = [...new Set(LEVELS.flatMap((level) => Object.keys(byLevel[level])))];
+  for (const n of [...levelAccounts.filter((name) => !isAccount(name)), ...levelAccounts.filter(isAccount)]) {
+    const inherited = isAccount(n) ? levelModels(config.subscriptions[of(n)]?.by_level) : null;
+    const before = levelModels(entryOf(n)?.by_level, inherited), after = { ...before };
+    for (const level of LEVELS) {
+      const entry = byLevel[level][n];
+      if (entry === "off") delete after[level];
+      else if (entry) after[level] = entry;
+    }
+    // An account's table is its own once it differs from its harness's: an entry it already reads changes nothing.
+    if (LEVELS.some((level) => !sameLevelModel(before?.[level], after[level])))
+      put(n, "by_level", Object.keys(after).length ? after : null);
+  }
   // A new model that ends in an effort is that effort: the everyday effort beside it goes (the starter's too), and said.
   for (const [n, id] of Object.entries(models)) if (id && effortInModel(of(n), id) && (entryOf(n)?.default_effort != null || (isAccount(n) && config.subscriptions[of(n)]?.default_effort != null))) put(n, "default_effort", null);
   // A new model may not take the effort already set: it is reset to one it takes (medium where it can), and said.

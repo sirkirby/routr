@@ -105,7 +105,7 @@ test("the config gives a subscription its accounts and folders, expanding them i
   expect(Object.keys(config.subscriptions)).toEqual(["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b", "claude-team", "claude-work"]);
   expect(config.subscriptions["claude-team"]).toMatchObject({ harness: "claude", config_dir: join(home(), "claude-team"), hardest_work: "strong", reserve: 0.1 });
   expect(config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", config_dir: join(home(), ".claude-work") });
-  for (const n of ["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "billing", "use", "share"]);
+  for (const n of ["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "by_level", "billing", "use", "share"]);
   expect(notes).toEqual(["subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
     'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/', "subscriptions.codex.accounts.b: codex-b is already used by another subscription",
     "subscriptions.grok.accounts.team: Grok Build has no folder setting routr knows",
@@ -576,10 +576,54 @@ test("smoke:usage reads each extra account after the harnesses, as its harness i
   expect(lines).toEqual(["testy: ok: 50% left", `testy-out: not signed in: run \`testy login\` with TESTY_HOME set to ${OUT}, not read`]);
 });
 
+test("models by work level are loaded as a whole table with bad entries left out", () => {
+  const basic = { model: "custom" }, strong = { model: "family-high", effort: "as-Typed" };
+  const { config, notes } = loadConfig(configFile({
+    claude: sub({ by_level: { basic, standard: { model: 1 }, strong, wrong: { model: "unused" } }, accounts: {
+      work: WORK, none: { folder: OUT, by_level: null }, own: { folder: B, by_level: { standard: { model: "custom", effort: 4 } } },
+      invalid: { folder: resolve("/acct/invalid"), by_level: [] }, empty: { folder: resolve("/acct/empty"), by_level: {} },
+    } }),
+    codex: sub({ by_level: "wrong" }), grok: sub({ by_level: { basic: null, standard: {}, strong: { model: "g-high", effort: "low" } } }),
+    // An effort a launch would refuse beside its model is left out, and a model of no characters is no entry.
+    agy: sub({ by_level: { basic: { model: " " }, standard: { model: "m", effort: "high" }, strong: [] } }),
+  }));
+  const table = { basic, strong };
+  expect(Object.fromEntries(Object.entries(config.subscriptions).map(([n, s]) => [n, s.by_level]))).toEqual({
+    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } },
+  });
+  expect(notes).toEqual([
+    "subscriptions.claude.by_level.standard: must be an object with a string model, so it is left out",
+    "subscriptions.claude.by_level.wrong: is not a work level, so it is left out",
+    "subscriptions.codex.by_level: must be an object, so it is left out",
+    ...["basic", "standard"].map((l) => `subscriptions.grok.by_level.${l}: must be an object with a string model, so it is left out`),
+    "subscriptions.grok.by_level.strong.effort: g-high already ends in an effort, so it is left out",
+    "subscriptions.agy.by_level.basic: must be an object with a string model, so it is left out",
+    "subscriptions.agy.by_level.standard.effort: Antigravity takes no separate effort, so it is left out",
+    "subscriptions.agy.by_level.strong: must be an object with a string model, so it is left out",
+    "subscriptions.claude.accounts.own.by_level.standard.effort: must be a string, so it is left out",
+    "subscriptions.claude.accounts.invalid.by_level: must be an object, so it is left out",
+  ]);
+});
+
 test("doctor's default_model line is the harness's alone: an extra account takes its harness's settings", () => {
   const dir = scratch("accounts-doctor"), doc = JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json", "--config", configFile({ claude: sub({ accounts: { work: WORK } }) })], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) }).stdout.toString());
   expect(doc.config.notes.filter((n) => n.includes("default_model"))).toEqual(["subscriptions.claude: no default_model set; the orchestrator will pick from the harness's live list"]);
 }, 60_000); // starts doctor, a process with harness probes: slow on Windows
+
+test("doctor warns for unavailable everyday and per-level models through the same list check", async () => {
+  const { inspect } = await import("../src/lib/doctor.mjs");
+  HARNESSES.testy.models = async () => ["available"];
+  try {
+    const doc = await inspect({ quiet: true, configPath: configFile({ testy: sub({ default_model: "old", by_level: { basic: { model: "old" }, strong: { model: "available" } }, accounts: {
+      b: B, home: { folder: WORK, by_level: { standard: { model: "other-old" } } },
+    } }) }) });
+    expect(doc.config.problems).toEqual([
+      'subscriptions.testy.default_model "old" is not in the harness\'s current model list: routr setup --model testy=<id>',
+      'subscriptions.testy.by_level.basic.model "old" is not in the harness\'s current model list: routr setup --basic testy=<id>',
+      'subscriptions.testy.accounts.home.by_level.standard.model "other-old" is not in the harness\'s current model list: routr setup --standard testy-home=<id>',
+    ]);
+  } finally { delete HARNESSES.testy.models; }
+});
 
 test("doctor asks each extra account afresh with its folder: a signed-in harness does not hide a signed-out account, which gets its own step", () => {
   const dir = scratch("accounts-doctor");
@@ -616,9 +660,9 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
 
 test("routr setup adds an account once its folder is signed in, and its flags give it settings of its own, written under its harness", async () => {
   const dir = scratch("accounts-setup"), path = configFile({ claude: sub({ default_model: "m-own" }) });
-  fakeExecutable(dir, "claude", `const a = process.argv.slice(2), d = process.env.CLAUDE_CONFIG_DIR, w = d === undefined || d === ${JSON.stringify(WORK)};
+  fakeExecutable(dir, "claude", `const a = process.argv.slice(2), d = process.env.CLAUDE_CONFIG_DIR, w = d === ${JSON.stringify(dir)} || d === ${JSON.stringify(WORK)};
 a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--help" ? console.log("  --model <model>  an alias for the latest model (e.g. 'm-own')\\n  --effort <level>  (low, medium, high)") : process.exit(1);`);
-  const env = cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" });
+  const env = cliEnv(dir, { PATH: dir, CLAUDE_CONFIG_DIR: dir, ROUTR_NO_UPDATE: "1" });
   const doctor = () => JSON.parse(Bun.spawnSync([process.execPath, SCRIPT, "doctor", "--json", "--config", path], { env }).stdout.toString());
   const asked = [], { setup } = await import("../src/lib/setup.mjs");
   const run = async (flags) => setup(["--config", path, "--yes", ...flags], { inspect: async () => doctor(), install: () => {}, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, efforts: async () => ["low", "medium", "high"],
@@ -639,12 +683,25 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   expect((await run(["--effort", "claude-work=huge"])).error).toBe("--effort claude-work=huge: Claude Code takes low, medium, high for m-own");
   expect((await run(["--enable", "claude-work"])).ok).toBe(true);
   expect(saved().accounts.work.enabled).toBe(true);
+  const show = async () => (await run(["--show"])).subscriptions;
+  expect((await run(["--basic", "claude=m-own", "--standard", "claude=m-standard=high"])).ok).toBe(true);
+  // An entry the account already reads from its harness changes nothing: its table is its own once it differs.
+  expect((await run(["--basic", "claude-work=m-own"])).ok).toBe(true);
+  expect(saved().accounts.work.by_level).toBeUndefined();
+  expect((await run(["--standard", "claude-work=off"])).ok).toBe(true);
+  expect((await show())["claude-work"].by_level).toEqual({ basic: { model: "m-own" } });
+  expect((await run(["--basic", "claude-work=off"])).ok).toBe(true);
+  expect(saved().accounts.work.by_level).toBeNull();
+  expect((await show()).claude.by_level).toEqual({ basic: { model: "m-own" }, standard: { model: "m-standard", effort: "high" } });
+  expect((await run(["--strong", "claude-work=m-own=high"])).ok).toBe(true);
+  expect((await show())["claude-work"].by_level).toEqual({ strong: { model: "m-own", effort: "high" } });
   // One folder is one account: a second name on it is refused, where the config loader would leave it out.
   expect((await run(["--account", `claude-again=${WORK}`])).error).toBe("--account claude-again=…: its folder is claude-work's too, and one folder is one account");
   // Taken out by name: its entry goes and nothing else; a name that is not an account is refused.
   expect((await run(["--remove-account", "claude-nope"])).error).toBe("--remove-account claude-nope: claude-nope is not an account in your config");
   expect((await run(["--remove-account", "claude"])).error).toContain("--remove-account takes an extra account's name");
   expect((await run(["--remove-account", "claude-work", "--reserve", "claude-work=0.2"])).error).toBe("--remove-account claude-work: --reserve claude-work is given in the same run, and a removed account has no settings");
+  expect((await run(["--remove-account", "claude-work", "--strong", "claude-work=off"])).error).toBe("--remove-account claude-work: --strong claude-work is given in the same run, and a removed account has no settings");
   expect((await run(["--remove-account", "claude-work"])).ok).toBe(true);
   expect([saved().accounts, Object.keys(loadConfig(path).config.subscriptions)]).toEqual([undefined, ["claude"]]);
 }, 60_000); // it starts doctor a dozen times, each a process: slow on Windows
@@ -743,7 +800,7 @@ test("`routr skill install` reads the accounts from the config and links into th
 });
 
 // Guided setup with accounts, each scenario driven as a person would: scripted answers on a fake machine.
-async function guidedRun({ config = null, answers, signedIn = true, classes = {}, loginWorks = true, signedOut = [], skill = [], installed = true }) {
+async function guidedRun({ config = null, answers, skipLevelModels = true, signedIn = true, classes = {}, loginWorks = true, signedOut = [], skill = [], installed = true }) {
   const dir = scratch("accounts-guided-run"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
   if (config) writeFileSync(path, JSON.stringify(config));
   const said = [], asked = [], installs = [], queue = [...answers], logins = [], opens = [], signedNow = new Set();
@@ -751,7 +808,7 @@ async function guidedRun({ config = null, answers, signedIn = true, classes = {}
     return { harnesses: { claude: { installed, signed_in: installed && signedIn, ...(signedIn ? {} : { sign_in: "not signed in: run `claude auth login`" }), models: ["m-own", "m2"], usage_class: classes.claude ?? "included" } }, accounts,
       config: { path, exists: existsSync(path), subscriptions: [...Object.keys(subs), ...Object.keys(accounts)], off: [] }, skill, decision: [{ works: true }], next_steps: [] }; };
   const r = await setup(["--config", path, "--json"], { inspect, interactive: true, env: {}, install: (o) => { installs.push(o); return {}; }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t), efforts: async () => ["low", "medium"],
-    question: async (q) => { asked.push(q.trim().split("\n")[0]); if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); }, accountSignIn: async (a) => ({ state: resolve(a.dir) === OUT && !signedNow.has(resolve(a.dir)) ? "no" : "yes" }),
+    question: async (q) => { asked.push(q.trim().split("\n")[0]); if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); }, accountSignIn: async (a) => ({ state: resolve(a.dir) === OUT && !signedNow.has(resolve(a.dir)) ? "no" : "yes" }),
     // The harness's own sign-in and first run, as setup would start them in the terminal: recorded, never started.
     accountLogin: async (a) => { logins.push(a.env); if (loginWorks) signedNow.add(resolve(a.dir)); return 0; }, accountOpen: async (a) => { opens.push(a.dir); return 0; } });
   return { r, asked, installs, logins, opens, left: queue.length, said: said.join("\n").replace(/\n[│|]\s+/g, " "), saved: existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).subscriptions : null };
@@ -761,7 +818,8 @@ const BASE = { hardest_work: "strong", reserve: 0.1, default_model: "m-own" };
 test("guided setup, first run: with the harness signed out on its default folder, an account signed in from another folder is still offered and added", async () => {
   const g = await guidedRun({ signedIn: false, answers: ["2", "work", WORK, "", "", "", "", "", "", "n", "", ""] }); // + Add, its name and folder, three settings kept, no more, then the rest of a first run
   expect([g.r.ok, g.left]).toEqual([true, 0]);
-  expect(g.asked.filter((q) => q.startsWith("Claude Code · work")).length).toBe(3); // asked once, when added: not walked again
+  expect(g.asked.filter((q) => q.startsWith("Claude Code · work")).length).toBe(4); // asked once, when added: not walked again
+  expect(g.asked.filter((q) => q.startsWith("Claude Code: set a model per work level?"))).toEqual([]);
   expect(g.saved.claude.accounts).toEqual({ work: WORK }); // nothing answered differs from its harness's
   // The harness's entry made for it, which the account reads its model and effort from, is on the review as written.
   expect(g.said).toContain(`Claude Code: added for its account · model left to the lead agent @ ${g.saved.claude.default_effort}`);
@@ -776,6 +834,29 @@ test("guided setup: an account can have no model where its harness has one, and 
   // Read back, each is what the person chose.
   const path = configFile({ claude: { ...BASE, share: 3, accounts: { a: { folder: WORK, default_model: null, share: null }, b: OUT } } }), subs = loadConfig(path).config.subscriptions;
   expect([subs["claude-a"].default_model, subs["claude-a"].share, subs["claude-b"].default_model, subs["claude-b"].share]).toEqual([null, null, "m-own", 3]);
+});
+
+test("guided setup can remove an inherited per-level model from just one account and shows the change", async () => {
+  const by_level = { basic: { model: "m-own", effort: "low" } };
+  const config = { subscriptions: { claude: { ...BASE, hardest_work: "basic", by_level, accounts: { work: WORK } } } };
+  // Subscriptions, extra account, Models by work level, yes, no entry, back twice, save.
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "6", "y", "1", "b", "b", "8"] });
+  expect([g.r.ok, g.left, g.saved.claude.by_level, g.saved.claude.accounts.work]).toEqual([true, 0, by_level, { folder: WORK, by_level: null }]);
+  expect(g.said).toMatch(/Claude Code · work: basic model m-own @ low (→|->) no entry/); // the arrow is plain where the terminal draws no symbols
+  expect(g.asked.filter((q) => q.includes("effort for basic work"))).toEqual([]);
+});
+
+test("guided setup: an account that takes its harness's models by work level follows a change to them made in the same run", async () => {
+  const config = { subscriptions: { claude: { ...BASE, hardest_work: "basic", by_level: { basic: { model: "m-own" } }, accounts: { work: WORK } } } };
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "1", "6", "y", "3", "", "b", "b", "8"] });
+  // Subscriptions, Claude Code, Models by work level, yes, the other model for basic, no effort, back twice, save.
+  expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, by_level: { basic: { model: "m2" } } }]); // the account is still its folder alone
+});
+
+test("guided setup offers per-level models when adding an extra account that inherits its everyday model", async () => {
+  const config = { subscriptions: { claude: { ...BASE } } };
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "work", WORK, "1", "y", "3", "2", "", "", "b", "8"] });
+  expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...BASE, accounts: { work: { folder: WORK, hardest_work: "basic", by_level: { basic: { model: "m2", effort: "low" } } } } }]);
 });
 
 test("guided setup: a new account beside a metered one is asked its launch share, a folder another account lists is refused, and leaving without saving writes nothing", async () => {
@@ -800,7 +881,7 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   const add = await guidedRun({ config, answers: ["1", "2", "work", WORK, "", "4", "2", "b", "8"] });
   expect([add.r.ok, add.left, add.logins, add.opens]).toEqual([true, 0, [], []]);
   expect(add.asked).toContainEqual(expect.stringContaining("Claude Code: a name for this account"));
-  expect(add.asked.filter((q) => q.startsWith("Claude Code · work"))).toEqual(["Claude Code · work: the hardest work routr may send there", expect.stringContaining("Claude Code · work: reserve"), "Claude Code · work: how may routr use this account?"]);
+  expect(add.asked.filter((q) => q.startsWith("Claude Code · work"))).toEqual(["Claude Code · work: the hardest work routr may send there", expect.stringContaining("Claude Code · work: set a model per work level?"), expect.stringContaining("Claude Code · work: reserve"), "Claude Code · work: how may routr use this account?"]);
   expect(add.saved.claude).toEqual({ ...BASE, accounts: { work: { folder: WORK, reserve: 0.25, use: "fallback" } } }); // only what was made to differ is its own
   // Run again: it is a line of the list with its folder, a setting changed there is written under it, and it can be removed.
   const withWork = { subscriptions: add.saved };
@@ -809,7 +890,7 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   const list = await guidedRun({ config: withWork, answers: ["1"] }).catch((e) => String(e.message));
   expect(list).toContain(`2. Claude Code · work (${WORK}) (`);
   expect(list).toContain("3. + Add another Claude Code account");
-  const gone = await guidedRun({ config: withWork, answers: ["1", "2", "6", "y", "b", "8"] }); // its settings, Remove this account, yes
+  const gone = await guidedRun({ config: withWork, answers: ["1", "2", "7", "y", "b", "8"] }); // its settings, Remove this account, yes
   expect([gone.r.ok, gone.left, gone.saved.claude]).toEqual([true, 0, BASE]);
   expect(gone.said).toContain(`Claude Code · work: removed from routr (its folder ${WORK} is left as it is)`);
 });
@@ -863,15 +944,15 @@ test("a harness command run in the person's terminal gets the account's folder, 
 test("guided setup: a removed account frees its name and folder in the same run, and nothing is written in its folder", async () => {
   const config = { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } };
   // Remove work, then add another account on its folder: accepted, and the skills step leaves work's folder alone.
-  const reuse = await guidedRun({ config, answers: ["1", "2", "6", "y", "2", "next", WORK, "", "", "", "b", "8"] });
+  const reuse = await guidedRun({ config, answers: ["1", "2", "7", "y", "2", "next", WORK, "", "", "", "b", "8"] });
   expect([reuse.r.ok, reuse.left, reuse.saved.claude.accounts]).toEqual([true, 0, { next: WORK }]);
   expect(reuse.installs.at(-1).accounts.map((a) => a.label)).toEqual(["claude-next"]);
   // Its own name again waits for the save, and says so.
-  const again = await guidedRun({ config, answers: ["1", "2", "6", "y", "2", "work", "b", "b", "8"] });
+  const again = await guidedRun({ config, answers: ["1", "2", "7", "y", "2", "work", "b", "b", "8"] });
   expect([again.r.ok, again.left, again.saved.claude.accounts]).toEqual([true, 0, undefined]);
   expect(again.said).toContain("claude-work is being removed in this run: save, then add it again");
   // One added and removed in the same run leaves nothing, and its name and folder are free at once.
-  const undo = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "tmp", WORK, "", "", "", "2", "6", "y", "2", "tmp", WORK, "", "", "", "b", "8"] });
+  const undo = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "tmp", WORK, "", "", "", "2", "7", "y", "2", "tmp", WORK, "", "", "", "b", "8"] });
   expect([undo.r.ok, undo.left, undo.saved.claude.accounts]).toEqual([true, 0, { tmp: WORK }]);
 });
 
@@ -915,7 +996,7 @@ test("the terminal UI hands the keyboard to another program: raw mode off and in
 test("guided setup: a name removed and added again keeps its folder to itself, a sign-in is said on a plain Exit, and Esc at the first-run question still adds the account", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
   // Add tmp, remove it, add tmp again on the same folder, then another name on that folder: refused.
-  const guard = await guidedRun({ config, answers: ["1", "2", "tmp", WORK, "", "", "", "2", "6", "y", "2", "tmp", WORK, "", "", "", "3", "other", WORK, "b", "8"] });
+  const guard = await guidedRun({ config, answers: ["1", "2", "tmp", WORK, "", "", "", "2", "7", "y", "2", "tmp", WORK, "", "", "", "3", "other", WORK, "b", "8"] });
   expect([guard.r.ok, guard.left, guard.saved.claude.accounts]).toEqual([true, 0, { tmp: WORK }]);
   expect(guard.said).toContain("Claude Code · other: its folder is claude-tmp's too, and one folder is one account");
   // A sign-in that did not take, then Exit with routr's skills already complete: the screen still says a sign-in ran, once.

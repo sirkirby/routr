@@ -30,6 +30,7 @@
 import { HARDEST, list, RESERVE } from "./wording.mjs";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "./harnesses.mjs";
 import { NAME_RULE } from "./worker-record.mjs";
+import { LEVELS } from "./questions.mjs";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
 const having = (test) => KINDS.filter((n) => test(HARNESSES[n]));
 const labels = (kinds, key = "label") => kinds.map((n) => HARNESSES[n][key]);
@@ -291,6 +292,7 @@ export const COMMANDS = {
       { name: "--hardest", arg: "<subscription>=basic|standard|strong", description: `${HARDEST.flag}: basic, standard, or strong; repeatable. Also changes it on an existing config`, required: false, repeatable: true },
       { name: "--reserve", arg: "<subscription>=<share>", description: `${RESERVE.flag}; repeatable. Also changes it on an existing config`, required: false, repeatable: true },
       { name: "--effort", arg: "<subscription>=<level>", description: `your everyday effort there, one of the levels the harness takes for that model (${[...having((h) => h.autoEffort).map((n) => `${HARNESSES[n].label}: ${HARNESSES[n].autoEffort} leaves it to the model`), ...having((h) => h.effort && !h.efforts).map((n) => `${HARNESSES[n].label} lists no levels, so its level is saved unchecked`)].join("; ")}). Refused beside a model id that ends in an effort; repeatable`, required: false, repeatable: true },
+      ...LEVELS.map((level) => ({ name: `--${level}`, arg: "<subscription>=<model>[=<effort>]|off", description: `your model and optional effort for ${level} work, checked like --model and --effort; off removes the entry; repeatable`, required: false, repeatable: true })),
       { name: "--enable", arg: "<subscription>", description: "let routr hand work to this subscription again (it kept its settings while off); repeatable", required: false, repeatable: true },
       { name: "--disable", arg: "<subscription>", description: "turn a subscription off: routr gives it no work, and it keeps its settings; repeatable", required: false, repeatable: true },
       { name: "--channel", arg: "stable|beta", description: "which releases updates install: stable (the default), or beta for beta and release-candidate builds too (a newer stable release still wins). Read by `routr update` and the daily update; nothing moves you back to an older stable by itself", required: false },

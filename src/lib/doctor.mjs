@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "./backends.mjs";
 import { delimiter, join, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.mjs";
-import { absent, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
+import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "./harnesses.mjs";
 import { signInHint } from "./signin.mjs";
 import { usageReadings } from "./usage-readings.mjs";
 import { failureMessage, ping, secretsFor } from "./systemone.mjs";
@@ -233,12 +233,20 @@ export async function inspect({ configPath, quiet } = {}) {
     h.account_use = sub.use ?? "normal";
     h.usage += ` · ${h.account_use} use`;
   }
-  // The one moment a default needs the user's attention: the harness no longer offers it.
+  // A saved model needs the user's attention when the harness no longer offers it.
+  const checkModel = (n, h, setting, flag, model) => {
+    if (modelOffList(h, lists[h], model)) problems.push(`${setting} "${model}" is not in the harness's current model list: routr setup --${flag} ${n}=<id>`);
+  };
   for (const [n, sub] of Object.entries(config.subscriptions)) {
-    // An extra account takes its harness's settings, so its harness's line is the one about them.
-    if (sub.harness) continue;
-    if (!sub.default_model) info.push(`subscriptions.${n}: no default_model set; the orchestrator will pick from the harness's live list`);
-    else if (lists[n]?.length && !lists[n].includes(sub.default_model) && !HARNESSES[n]?.openList) problems.push(`subscriptions.${n}.default_model "${sub.default_model}" is not in the harness's current model list: routr setup --model ${n}=<id>`);
+    const h = sub.harness ?? n;
+    if (!sub.harness) {
+      if (!sub.default_model) info.push(`subscriptions.${n}: no default_model set; the orchestrator will pick from the harness's live list`);
+      else checkModel(n, h, `subscriptions.${n}.default_model`, "model", sub.default_model);
+    }
+    // An inherited table is the harness's validated table. Report its entries there once.
+    if (sub.harness && sub.by_level === config.subscriptions[h].by_level) continue;
+    const path = sub.harness ? `subscriptions.${h}.accounts.${accountName(n).short}` : `subscriptions.${n}`;
+    for (const [level, entry] of Object.entries(sub.by_level ?? {})) checkModel(n, h, `${path}.by_level.${level}.model`, level, entry.model);
   }
   if (!r.config.exists) r.starter_config = starterConfig(found);
   r.auto_update = autoUpdateStatus(config);

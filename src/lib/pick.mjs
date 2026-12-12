@@ -6,7 +6,7 @@
 // A metered account may carry a budget window; without a reading, remaining capacity is unknown.
 // The orchestrator chooses; it may know things this cannot (what is already running, what comes next).
 import { LEVELS } from "./questions.mjs";
-import { OFF } from "./wording.mjs";
+import { modelWithEffort, OFF } from "./wording.mjs";
 import { SHARE_WINDOW_DAYS, shareView } from "./shares.mjs";
 
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
@@ -27,7 +27,10 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     // `billing` wins over what the harness's sign-in status said (an API-key Claude reads `metered`: usage-readings.mjs).
     const cls = live ? (u.given ? "included" : u.class ?? "included") : s.billing ?? u?.class ?? "unknown";
     const r2 = (x) => Math.round(x * 100) / 100, nowSec = (c.now ?? Date.now()) / 1000;
-    const base = { subscription: name, class: cls, use: s.use ?? "normal", reserve: s.reserve, hardest_work: s.hardest_work, ...(s.default_model ? { your_default: s.default_model + (s.default_effort ? ` @ ${s.default_effort}` : "") } : {}) };
+    const choice = s.by_level?.[level];
+    const base = { subscription: name, class: cls, use: s.use ?? "normal", reserve: s.reserve, hardest_work: s.hardest_work,
+      ...(s.default_model ? { your_default: modelWithEffort(s.default_model, s.default_effort) } : {}),
+      ...(choice ? { your_choice: modelWithEffort(choice.model, choice.effort) } : {}) };
     if (!live) {
       ranked.push({ ...base, usable: null, headroom: null, usage: cls === "metered" ? "metered" : "unknown", age_sec: u?.ageSec ?? null, note: u?.note ?? "remaining capacity is unknown: no usage reading" });
       continue;

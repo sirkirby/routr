@@ -79,6 +79,9 @@ For each subscription, settle with the user:
 
 - **its everyday model and effort:** `routr doctor` shows the start of each harness's list and the command for the
   rest;
+- **its optional models by work level:** ask if they prefer a model and optionally an effort for `basic`, `standard`
+  or `strong` work on that account. Use `--basic`, `--standard` or `--strong` with `<subscription>=<model>[=<effort>]`.
+  That gives the lead the user's starting choice at that level.
 - **the hardest work they will send it:** `basic` (rote or well-specified work), `standard` (the worker must find
   something out or choose an approach) or `strong` (a wrong or shallow result would be expensive and hard to notice);
 - **the reserve:** the share routr holds back from workers, so that the lead, and anything the user runs outside
