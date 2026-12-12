@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Set a model and optional effort per work level on each account. `routr dispatch` and `routr usage --level` show the matching choice. (#PR)
 - `routr dispatch` says how long a worker's first report has taken on this machine for the kind of work it read, when the ledger has enough runs of that kind, and `routr dash` shows those times by kind of work and by account. The suggestion itself does not change. (#228)
 
 ## v0.21.1 — 2026-12-11

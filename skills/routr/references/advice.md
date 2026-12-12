@@ -60,7 +60,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
   unknown capacity is a valid reading. Under `windows` it shows each usage window as the harness reports it: percent
   used and hours until it resets. The user's reserve shrinks as a window nears its reset, because unused capacity
-  expires then. `your_default` is the user's everyday model on that subscription. A subscription named
+  expires then. `your_default` is the user's everyday choice on that subscription. `your_choice`, when present, is
+  their model and optional effort for the ranked work level. A subscription named
   `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and launch it by its name
   (`--subscription claude-work`). `excluded` lists subscriptions the
   user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`

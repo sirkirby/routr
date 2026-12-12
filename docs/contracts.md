@@ -142,9 +142,16 @@ request to judge missing readings applies only to true fallback or unavailable u
   its entry goes, and its folder, its sign-in and routr's skills linked there stay; a name that is not an account in
   the config is refused. The guided screen adds and removes one too, and alone may run the harness's sign-in for an
   account being added, on the person's yes.
-  `--model`, `--effort`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable` and `--disable` take an extra
+  `--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable` and `--disable` take an extra
   account's name: the setting is written on the account, which is then `{ folder, ...settings }`; a name the config
   does not have is refused with the `--account` command that adds it.
+- `setup --basic`, `--standard` and `--strong` each take repeatable `<subscription>=<model>[=<effort>]` values
+  for a signed-in account. They use the `--model` and `--effort` checks, including the refusal for an effort beside
+  a model id that already carries one. `<subscription>=off` removes that level. `setup --show` returns each
+  subscription's effective `by_level` as a table of `{ model, effort? }` entries or `null`. An extra account inherits
+  the entire table when it omits `by_level`, or can state its own table or `null`. `--show` refuses change flags.
+- `doctor` adds a `config.problems` entry for each saved per-level model missing from a closed live model list,
+  using the same check as for `default_model`. An inherited table's entries are checked on the harness's entry.
 - A usage row of a harness's own entry that is, in this environment, the login of one of its extra accounts has
   `sameAs`, that account's name, and no reading: `subscriptions.excluded` names it with why.
   `next_steps` gives each one turned on and signed out its own step. A harness signed out on its own lists its `models` through its
@@ -446,10 +453,13 @@ Own fields:
   for a piece the lead keeps. For a pane or tab worker the time is when a `wait` looked, so it holds the lead's
   gap before looking.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
-  row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `usable`, `headroom`, `windows`? (each
+  row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
+  `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
+  ranked level. Both use `<model>` or `<model> @ <effort>`. With `your_choice` on any candidate, the model and
+  effort step in `next` says to start from the user's choice where present. The table leaves ranking and eligibility as they were.
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by
   its name, never the path; read by `launch`.
@@ -1428,7 +1438,7 @@ for plain usage, `--level` and a named subscription alike:
 
 `[]` only when none of these applies: a plain view with nothing at its reserve and every reading made.
 
-Own fields: `level`; `subscriptions` (the same object as `dispatch`'s; for a named subscription, its row alone, with no `share` or `share_due`);
+Own fields: `level`; `subscriptions` (the same object as `dispatch`'s, with `your_choice` drawn from `by_level` for that level; for a named subscription, its row alone, with no `share` or `share_due`);
 named only: `subscription`; named `kiro` with a fresh reading: `reading`, the harness's own numbers for a
 person to check against its CLI output (`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
 Grok Build reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.

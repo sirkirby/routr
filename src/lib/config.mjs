@@ -30,10 +30,28 @@ export const DEFAULTS = {
 // `accounts` lists extra accounts under a harness's own entry (accounts, below), each with the harness's settings but
 // for the ones it states itself. The harness's own entry is the account the environment names, as before there were any.
 export const UPDATE_CHANNELS = ["stable", "beta"];
-export const SUB_DEFAULTS = { enabled: true, hardest_work: "strong", reserve: 0, default_model: null, default_effort: null, billing: null, use: null, share: null };
+export const SUB_DEFAULTS = { enabled: true, hardest_work: "strong", reserve: 0, default_model: null, default_effort: null, by_level: null, billing: null, use: null, share: null };
 const BILLING = ["included", "metered"];
 export const ACCOUNT_USE = ["normal", "fallback"];
 const isLevel = (v) => LEVELS.includes(v);
+const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// A table replaces the inherited table as a whole. Only an absent or ignored table inherits.
+export function levelModels(value, inherited = null, leave = () => {}) {
+  if (value === undefined) return inherited;
+  if (value === null) return null;
+  if (!object(value)) { leave("", "must be an object"); return inherited; }
+  const out = {};
+  for (const [level, entry] of Object.entries(value)) {
+    if (!isLevel(level)) { leave(`.${level}`, "is not a work level"); continue; }
+    if (!object(entry) || typeof entry.model !== "string") { leave(`.${level}`, "must be an object with a string model"); continue; }
+    out[level] = { model: entry.model };
+    if (typeof entry.effort === "string") out[level].effort = entry.effort;
+    else if (entry.effort !== undefined) leave(`.${level}.effort`, "must be a string");
+  }
+  return out;
+}
+export const sameLevelModel = (a, b) => a?.model === b?.model && a?.effort === b?.effort;
 // `share`: this account's weight in the user's ratio of launches between normal metered accounts with room. A whole number,
 // so 3 and 1 read as "three for every one"; anything else is reported and left out, which means no ratio of its own.
 export const SHARE_MAX = 99;
@@ -94,6 +112,7 @@ function settingsOf(s, name, where, notes, base = null) {
     // The user's everyday model for this harness: where the orchestrator starts before moving up or down. Passed through, never interpreted.
     default_model: typeof s?.default_model === "string" ? s.default_model : none("default_model") ? SUB_DEFAULTS.default_model : from.default_model,
     default_effort: typeof s?.default_effort === "string" ? s.default_effort : none("default_effort") ? SUB_DEFAULTS.default_effort : from.default_effort,
+    by_level: levelModels(s?.by_level, from.by_level, (key, why) => notes.push(warning("config_choice", `${where}.by_level${key}: ${why}, so it is left out`))),
     billing: oneOf("billing", BILLING),
     use: oneOf("use", ACCOUNT_USE),
     share: none("share") ? SUB_DEFAULTS.share : s?.share === undefined || s?.share === null ? from.share : launchShare(s.share, where.replace(/^subscriptions\./, ""), notes),

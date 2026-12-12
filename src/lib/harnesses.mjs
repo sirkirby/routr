@@ -337,6 +337,7 @@ export const KINDS = Object.keys(HARNESSES);
 // command reads why a harness of that report gets no work.
 export const absent = (harness) => `\`${harness.executable}\` was not found on this machine`;
 export const reportWhy = (r, n) => r.harnesses[n]?.sign_in ?? absent(HARNESSES[n]);
+export const modelOffList = (harness, list, model) => Boolean(list?.length && !HARNESSES[harness]?.openList && !list.includes(model));
 // An extra account of a harness: the subscription `name`, on `kind`, signed in from `dir`. `{ name, kind, dir, env }`:
 // `dir` is the folder as a full path. `env` is what every process routr starts for it gets over its own environment
 // (the worker-environment module's accountEnv): the harness's folder variable naming `dir`, or null, which removes

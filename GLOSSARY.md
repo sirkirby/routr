@@ -37,6 +37,10 @@ signed in from. It is a subscription of its own, named `<harness>-<name>`, with 
 ones it states, and routr names its folder in the harness's own variable to every process it starts for it.
 _Avoid_: profile
 
+**Models by work level**:
+A subscription's `by_level` table of the user's model and optional effort for each work level they choose to set.
+A ranked row's `your_choice` shows the entry for that work level as a starting point for the lead.
+
 **Harness registry**:
 The one place routr knows a harness: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name

@@ -13,13 +13,14 @@ First read what is set now:
 It prints the settings as routr reads them, as JSON, asks no harness and changes nothing. Then run `routr setup --yes`
 with the flag for what they asked, run `routr setup --show` again, and tell the user what is set now and what else
 changed with it (a saved effort the new model does not take is reset, for example). Changes that do not conflict
-can go in one run. A flag that names a subscription (`--model`, `--effort`, `--hardest`, `--reserve`, `--use`, `--share`,
+can go in one run. A flag that names a subscription (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`,
 `--enable`, `--disable`) can be given once for each; `--channel`, `--decision` and `--otel-endpoint` once in all.
 
 | The user wants to… | Run |
 |---|---|
 | change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model. A Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort |
+| set a model by work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. The account must be signed in. Model and effort use the everyday checks. Use `<subscription>=off` to remove an entry. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard` or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |
@@ -51,6 +52,8 @@ Every value is the user's preference. None describes a model.
   moves up or down with the work. With none set, the lead picks from the harness's list each time. doctor warns when
   a harness no longer lists the model; it cannot check a Claude Code model given by its full name, a Grok Build id (its list leaves out the ids
   with an effort ending, so one off the list is kept as typed), or an extra account's.
+- **`by_level`:** optional model and effort entries for `basic`, `standard` and `strong`. The lead sees the matching
+  entry as `your_choice` when weighing work at that level. Doctor flags entries missing from a closed harness list.
 - **`use`:** `normal` or `fallback`; unset means normal. Normal accounts are considered first for the work. A
   fallback account is considered when none of them suitably takes it.
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
@@ -89,7 +92,8 @@ only with their yes.
 - An extra account is inside its harness's entry, as its folder alone or as an object with settings of its own:
   `"claude": { "reserve": 0.25, "accounts": { "max2": "~/.claude-max2", "work": { "folder": "~/.claude-work", "use": "fallback", "billing": "metered" } } }`.
   A setting the account leaves out is its harness's, except being on or off, which each account has for itself.
-  `null` for its `default_model`, `default_effort` or `share` means it has none where its harness has one.
+  `null` for its `default_model`, `default_effort`, `by_level` or `share` means it has none where its harness has one.
+  An account's own `by_level` replaces its harness's whole table.
 
 ## Another account of the same harness
 
@@ -107,7 +111,7 @@ Claude Code and Codex can each have more than one account, each signed in from i
   missing.
 - **It is then a subscription of its own,** named `<harness>-<name>` (`claude-work`), with its harness's settings
   until it is given its own by the same flags (`--reserve claude-work=10%`, `--use claude-work=fallback`,
-  `--hardest`, `--model`, `--effort`, `--share`, `--enable`, `--disable`). Turning the harness off does not turn its
+  `--hardest`, `--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--share`, `--enable`, `--disable`). Turning the harness off does not turn its
   accounts off: disable each one the user wants to stop using.
 - **Remove it** with `routr setup --yes --remove-account claude-work`. Its folder, its sign-in and the skill links
   in it stay as they are.
