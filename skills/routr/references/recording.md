@@ -57,6 +57,7 @@ record's revision template with its `--run-id`, original advice and worker choic
 `run_id` in record's answer. If the original task file is gone, omit it and explain why in the note.
 
 `routr assess` counts judged runs once and says how many still await judgement. A first-pass acceptance needs
-done, check pass, one attempt and cause none. Check the actual work and reason for corrections before using
+done, check pass, one attempt and cause none. Its tables hold judged runs of any age: read a row's `last run`
+before its count, because the row with the most runs can be a model the user has since left. Check the actual work and reason for corrections before using
 past results to choose model, effort or account. Run ids, notes, causes and cause details stay local when sharing
 anonymous telemetry. Use `routr share` to see the eligible judgement fields as recorded.
