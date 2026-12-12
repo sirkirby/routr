@@ -585,7 +585,7 @@ function causeDetails(entries, config) {
 
 // Attempts describe activity, not the cause of trouble or comparative model quality. Keep causes explicit.
 // Pure: entries (+ the user's config, when there is one) → report text.
-export function assess(entries, config = null) {
+export function assess(entries, config = null, { now = Date.now() } = {}) {
   const rowCount = entries.length, unjudged = unjudgedRuns(entries).length;
   // A judgement a report can read: a row with its choice (a hand-made object with an outcome alone is not one).
   entries = judgedRuns(entries).filter((e) => isObject(e.chose));
@@ -597,20 +597,25 @@ export function assess(entries, config = null) {
   out.push(unjudgedLine);
   out.push("First pass requires done, check pass, attempts 1 and cause none. Missing attempts or causes stay unknown, and a run with no --cause counts as not recorded. Execution corrections include fixes made by the lead; review follow-ups and launch trouble are separate.");
 
+  // One row of a table of runs: how many, how they went, and how long ago the latest was recorded. The tables are
+  // the whole ledger sorted by count, so without the last column a model or project the user left months ago reads
+  // as today's habit (a lead chose a Codex model from its count alone, 2026-11-30).
+  const COLUMNS = "runs  accepted  execution corrections  not verified accepted  last recorded";
+  const ago = (g) => {
+    const latest = Math.max(...g.map((e) => Date.parse(e.ts)).filter(Number.isFinite)), days = Math.floor((now - latest) / 86400000);
+    return !Number.isFinite(latest) ? "unknown" : days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
+  };
+  const tableRow = (k, g) => `  ${k.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}  ${ago(g).padStart(13)}${few(g.length)}`;
   // Where the work went, and how it did there: this is what `hardest_work` and `default_model` are about.
-  out.push("\nwhere your work went            runs  accepted  execution corrections  not verified accepted");
+  out.push(`\nwhere your work went            ${COLUMNS}`);
   const groups = {};
   for (const e of entries) (groups[`${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`] ??= []).push(e);
-  for (const [k, g] of Object.entries(groups).sort((x, y) => y[1].length - x[1].length))
-    out.push(`  ${k.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}${few(g.length)}`);
+  for (const [k, g] of Object.entries(groups).sort((x, y) => y[1].length - x[1].length)) out.push(tableRow(k, g));
 
   const projects = [...new Set(entries.map((e) => e.project ?? "(unlabelled)"))];
   if (projects.length > 1) {
-    out.push("\nby project                      runs  accepted  execution corrections  not verified accepted");
-    for (const pr of projects) {
-      const g = entries.filter((e) => (e.project ?? "(unlabelled)") === pr);
-      out.push(`  ${pr.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}${few(g.length)}`);
-    }
+    out.push(`\nby project                      ${COLUMNS}`);
+    for (const pr of projects) out.push(tableRow(pr, entries.filter((e) => (e.project ?? "(unlabelled)") === pr)));
   }
   out.push("\nlevel chosen   runs   verified accepted (done, check pass)");
   for (const L of LEVELS) {

@@ -1627,6 +1627,10 @@ use judgements. The level review also reports the count awaiting judgement. Firs
 one attempt and explicitly no extra work. For a run opened by launch, telemetry and `share` use the latest
 judgement with advice as written by `record`: no later line changes a judgement. `share` sends nothing itself. See [telemetry](telemetry.md).
 
+`assess` prints text. Its two tables of runs, by subscription and model and by project, cover the whole ledger in
+order of run count. Each row ends with `last recorded`: how long ago the latest of its runs was recorded, in whole
+days (`today`, `1 day ago`, `N days ago`), or `unknown` when none of them has a readable time.
+
 ## Field maps
 
 Destinations: **kept** (as is), **renamed** (to the name given), **moved** (to the place given), **removed**, **added**.
