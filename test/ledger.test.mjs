@@ -443,19 +443,29 @@ test("ledger rows are labelled with their project, a worktree counts as its repo
   expect(assess([e])).not.toContain("by project");                        // one project: no breakdown to show
 });
 
-test("assess says how long ago each row's latest run was recorded, so an old count is not read as today's habit", async () => {
+test("assess says how long ago each row's latest run started, so an old count is not read as today's habit", async () => {
   const { assess, toEntry } = await import("../src/lib/ledger.mjs");
-  const now = Date.parse("2026-12-12T12:00:00Z");
-  const run = (model, days, project = "site") => ({ ...toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { subscription: "codex", model, project, verdict: "done", check: "pass" }), ts: new Date(now - days * 86400000).toISOString() });
-  const report = assess([run("m-old", 40), run("m-old", 20.2), run("m-new", 0.5, "api"), run("m-mid", 1.5, "api"), { ...run("m-undated", 3, "api"), ts: "never" }], null, { now });
-  const line = (name) => report.split("\n").find((l) => l.startsWith(`  ${name} `)).replace(/\s+/g, " ").trim();
-  expect(report).toContain("where your work went            runs  accepted  execution corrections  not verified accepted  last recorded");
-  expect(report).toContain("by project                      runs  accepted  execution corrections  not verified accepted  last recorded");
+  const now = Date.parse("2026-12-12T12:00:00Z"), day = (days) => new Date(now - days * 86400000).toISOString();
+  const run = (model, days, project = "site", over = {}) => ({ ...toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { subscription: "codex", model, project, verdict: "done", check: "pass" }), ts: day(days), ...over });
+  const report = assess([run("m-new", 0.5, "api"), run("m-old", 40), run("m-old", 20.2), run("m-mid", 1.5, "api"), { ...run("m-undated", 3, "api"), ts: "never" },
+    // A run's time is its launch: a judgement made today of a run launched 200 days ago leaves it 200 days ago.
+    run("m-judged-late", 0, "late", { observed: { launched_at: day(200) } }),
+    // A time ahead of now is no time: beside it, the row's other run still says how old the row is.
+    run("m-ahead", -365, "late"), run("m-ahead", 300, "late"), run("m-ahead", 310, "late"), run("m-ahead", 320, "late")], null, { now });
+  const lines = report.split("\n"), line = (name) => lines.find((l) => l.startsWith(`  ${name} `)).replace(/\s+/g, " ").trim();
+  const COLUMNS = "runs  accepted  execution corrections  not verified accepted       last run";
+  expect(report).toContain(`where your work went            ${COLUMNS}`);
+  expect(report).toContain(`by project                      ${COLUMNS}`);
   // The latest of a row's runs, in whole days; a row with no readable time says so.
-  expect(["codex · m-old", "codex · m-new", "codex · m-mid", "codex · m-undated", "site", "api"].map(line)).toEqual([
+  expect(["codex · m-old", "codex · m-new", "codex · m-mid", "codex · m-undated", "codex · m-judged-late", "codex · m-ahead", "site", "api", "late"].map(line)).toEqual([
     "codex · m-old 2 2 0 0 20 days ago (too few to read)", "codex · m-new 1 1 0 0 today (too few to read)", "codex · m-mid 1 1 0 0 1 day ago (too few to read)",
-    "codex · m-undated 1 1 0 0 unknown (too few to read)", "site 2 2 0 0 20 days ago (too few to read)", "api 3 3 0 0 today (too few to read)",
+    "codex · m-undated 1 1 0 0 unknown (too few to read)", "codex · m-judged-late 1 1 0 0 200 days ago (too few to read)", "codex · m-ahead 4 4 0 0 300 days ago (too few to read)",
+    "site 2 2 0 0 20 days ago (too few to read)", "api 3 3 0 0 today (too few to read)", "late 5 5 0 0 200 days ago",
   ]);
+  // Both tables list the most runs first, and equal counts in the order the ledger first has them.
+  const order = (from, to) => lines.slice(lines.findIndex((l) => l.startsWith(from)) + 1, lines.findIndex((l) => l.startsWith(to)) - 1).map((l) => l.trim().split(/\s{2,}/)[0]);
+  expect(order("where your work went", "by project")).toEqual(["codex · m-ahead", "codex · m-old", "codex · m-new", "codex · m-mid", "codex · m-undated", "codex · m-judged-late"]);
+  expect(order("by project", "level chosen")).toEqual(["late", "api", "site"]);
 });
 
 test("record --project labels the row, assess answers on an unreadable ledger, and share never writes into the current folder", () => {
