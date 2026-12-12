@@ -153,6 +153,19 @@ and how the run ended. The round count starts at one for the launch and adds eac
 after subtracting messages a headless stop dropped. It also holds, as `used`, what the worker's harness said its
 session used (Used).
 
+**First report**:
+The time from a run's launch to the first turn end routr noted for its worker, for a run whose row can say a
+report came then: the launch gave a task; the run was cleaned up, not stopped or lost; the lead judged it done or
+partial; its lists were not cut or unread; the first noted turn was one routr handed the worker, and routr noted
+no message for the worker before it ended (a headless worker's queued one included). A turn can also end by failing or by a stop, and the row does not keep which:
+that is why a run judged blocked, not judged, or ended by a stop has none. A turn a wait saw is noted when the
+wait looked, so for a pane or tab worker the time is the latest the report can have come and holds the lead's gap
+before looking; a headless worker's is the turn's own end. Not told apart: a first turn that was stopped in a run
+a later message resumed, and a tab launch's wait at a start-up question. `dispatch` states, for the kind of work
+it read, the minutes at least half of this machine's launches of the last 30 days reported within, when five or
+more have a first report; the dash page states times by the same rule for the judged runs in its scope, by kind of work and by
+account, counting rows as its other cards do. It stands beside the suggestion and is never part of it: routr has no time for work a lead keeps.
+
 **Used**:
 What a worker's harness says its session used, in `observed.used`: token counts by kind, asked of the harness
 itself when cleanup closes the run (a headless Antigravity worker's is the running total its own output gave at

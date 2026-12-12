@@ -191,8 +191,9 @@ Where the lead runs decides how you see its workers:
 In any of these, `routr top` in a terminal of its own (a split beside the lead) shows what routr knows for the project:
 each account's room, recent launch decisions, judged outcomes and a seven-day count awaiting judgement.
 
-`routr dash` writes a page of this machine's default ledger and opens it in your browser. It charts judged runs
-and shows how many still await judgement.
+`routr dash` writes a page of this machine's default ledger and opens it in your browser. It charts judged runs,
+says how long workers' first reports took by kind of work and by account, and shows how many runs still await
+judgement.
 
 Sizing subagents needs neither Herdr tool.
 

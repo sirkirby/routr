@@ -39,7 +39,7 @@ test("a row is the latest revision, projected field by field", () => {
   expect(rows).toHaveLength(1);
   expect(rows[0]).toEqual({
     t: "2026-10-08T00:00:00.000Z", p: "alpha", a: "basic", unsure: true, risk: true,
-    c: "strong", s: "claude", m: "recorded-model", f: "high", first: true, attempts: 1, fail: false, causes: [], room: { codex: 0.4 },
+    c: "strong", s: "claude", m: "recorded-model", f: "high", w: null, r1: null, first: true, attempts: 1, fail: false, causes: [], room: { codex: 0.4 },
   });
   expect(JSON.stringify(rows)).not.toContain("OLD-NOTE");
   expect(JSON.stringify(rows)).not.toContain("old-model");
@@ -63,7 +63,7 @@ test("a note, a brief hash and length, an advice id, a run id and a path never r
   expect(html).toContain("ledger-project");
   expect(r.runs).toBe(1);
   const data = embedded(html);
-  expect(Object.keys(data.rows[0]).sort()).toEqual(["a", "attempts", "c", "causes", "f", "fail", "first", "m", "p", "risk", "room", "s", "t", "unsure"]);
+  expect(Object.keys(data.rows[0]).sort()).toEqual(["a", "attempts", "c", "causes", "f", "fail", "first", "m", "p", "r1", "risk", "room", "s", "t", "unsure", "w"]);
 });
 
 test("a name cannot break out of the embedded JSON, and the page loads nothing", () => {
@@ -255,8 +255,9 @@ class FakeNode {
   getBoundingClientRect() { return { x: 0, y: 0 }; }
   all(tag) { return this.kids.flatMap((k) => (typeof k === "string" ? [] : [...(k.tag === tag ? [k] : []), ...k.all(tag)])); }
 }
-function drawPage(html) {
-  const ids = new Map(), data = new FakeNode("script");
+// `values`: what a control holds before the page first draws (the stand-in select has no options to choose from).
+function drawPage(html, values = {}) {
+  const ids = new Map(Object.entries(values).map(([id, value]) => [id, Object.assign(new FakeNode("div"), { value })])), data = new FakeNode("script");
   data.textContent = html.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)[1];
   const document = {
     getElementById: (id) => (id === "data" ? data : ids.get(id) ?? (ids.set(id, new FakeNode("div")), ids.get(id))),
@@ -295,4 +296,35 @@ test("dash rates exclude open and closed unjudged launches and the page counts t
   expect(embedded(html).unjudged).toEqual([{ p: "alpha", t: open.observed.launched_at }, { p: "beta", t: closed.observed.launched_at }]);
   const $ = drawPage(html);
   expect($("tiles").kids.map((t) => t.textContent)).toEqual(expect.arrayContaining(["2recorded runs", "1awaiting judgement", "100%done first time (2 of 2)"]));
+});
+
+test("the page says how long first reports took, by kind of work and by account, on the runs that have a time, in its scope", () => {
+  const home = scratch("dash-first-report"), ledger = join(home, "ledger.jsonl"), at = Date.parse(AT) - 3600000;
+  const run = (kind, subscription, minutes, { project = "alpha", verdict = "done", ago = 0 } = {}) => {
+    const t0 = at - ago * 86400000, row = launchEntry({ id: "ab12cd34", work_type: kind, level: "standard", sure: true }, { project, launch_id: randomUUID(), subscription, at: t0 });
+    return [row, { ...judgeEntry(row, { verdict, check: "pass", causes: ["none"] }), ts: new Date(t0 + 1000).toISOString() },
+      closeEntry(row, { end: "cleaned_up", ended_at: t0 + 3000000, turns: minutes == null ? [] : [{ at: t0 + minutes * 60000, by: "seen" }] })];
+  };
+  const lines = [...run("review", "codex", 4), ...run("review", "codex", 6.4), ...run("review", "claude", 9), ...run("review", "constructor", 12), ...run("implement", "claude", 31),
+    ...run("implement", "codex", null), ...run("implement", "codex", 0.5, { verdict: "blocked" }), ...run("made-up kind", "codex", 3),
+    ...run("review", "codex", 55, { project: "beta" }), ...run("review", "codex", 44, { ago: 40 }), entry()];
+  writeFileSync(ledger, lines.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const cwd = join(home, "alpha"); mkdirSync(cwd);
+  const html = htmlOf(go(["--no-open"], { home, ledger, cwd }));
+  const pairs = (rows) => rows.map((r) => `${r.w}:${r.r1}`).sort();
+  expect(pairs(embedded(html).rows)).toEqual(["implement:31", "implement:null", "implement:null", "null:3", "null:null", "review:12", "review:4", "review:44", "review:55", "review:6.4", "review:9"].sort());
+  // A kind is one routr asks about, whatever an older or hand-written row holds.
+  expect(["debug", "made-up kind"].map((work_type) => dashRows([entry({ advised: { level: "standard", work_type } })])[0].w)).toEqual(["debug", null]);
+  const $ = drawPage(html);
+  // alpha, every date: the review at 55 minutes is beta's. A kind routr does not ask about is "not read".
+  expect(rowsOf($("report-kind"))).toEqual([["review", "5", "9 min", "12 min"], ["implement", "1", "31 min", "31 min"], ["not read", "1", "3 min", "3 min"]]);
+  expect(rowsOf($("report-acct"))).toEqual([["Codex", "4", "4 min", "7 min"], ["Claude Code", "2", "9 min", "31 min"], ["constructor", "1", "12 min", "12 min"]]);
+  expect($("gaps").textContent).toContain("3 runs have no first-report time");
+  // The page's period filter is the card's too: the last 30 days leave out the run of 40 days ago.
+  expect(rowsOf(drawPage(html, { range: "30" })("report-kind"))[0]).toEqual(["review", "4", "7 min", "9 min"]);
+  // No run with a time: the card says so and draws no table.
+  writeFileSync(ledger, JSON.stringify(entry({ ts: new Date(at).toISOString() })) + "\n");
+  const none = drawPage(htmlOf(go(["--no-open"], { home, ledger, cwd })));
+  expect(none("report-kind").textContent).toBe("No recorded run in this period has a first-report time.");
+  expect(rowsOf(none("report-acct"))).toEqual([]);
 });

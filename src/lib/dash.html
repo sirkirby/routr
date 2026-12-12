@@ -80,6 +80,7 @@ footer li { margin-bottom: 2px; }
     <section class="card"><h2>Room and who got the work</h2><p class="sub">The accounts in each run's advice, the usable room they showed then, and the share they got.</p><div class="scroll" id="room"></div><p class="note">Room is not a target: an account can be right with less of it, and this does not say an account suited the work.</p></section>
     <section class="card wide"><h2>What you reached for</h2><p class="sub">Each chosen level, account, model and effort, as you recorded them.</p><div class="scroll" id="choices"></div></section>
     <section class="card"><h2>Done first time</h2><p class="sub">Share of recorded runs per week: done, check passed, one attempt, no extra work.</p><div id="first"></div><details><summary>As a table</summary><div class="scroll" id="first-t"></div></details></section>
+    <section class="card"><h2>How long a first report took</h2><p class="sub">Minutes from launch to the first time routr saw the worker finished, on runs judged done or partial that have that time.</p><div class="scroll" id="report-kind"></div><div class="scroll" id="report-acct"></div><p class="note">A time is when routr looked, so it is the latest the report can have come. The work differed between accounts: this does not say an account suited it.</p></section>
     <section class="card"><h2>Why work took more</h2><p class="sub">The causes recorded on runs that needed extra work.</p><div class="scroll" id="causes"></div></section>
     <section class="card"><h2>Outcome by the choice's direction</h2><p class="sub">Not cause and effect: harder work may be the reason a level went up.</p><div class="scroll" id="direction"></div></section>
     <section class="card"><h2>What routr read, by project</h2><p class="sub">How often routr was torn between two levels, and called the work high risk.</p><div class="scroll" id="reads"></div></section>
@@ -96,7 +97,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) k === "text" ? (n.textContent = v) : n.setAttribute(k, v); n.append(...kids); return n; };
 const svg = (tag, attrs = {}) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
 const pct = (a, b) => (b ? `${Math.round(100 * a / b)}%` : "–");
-const name = (k) => NAMES[k] ?? k ?? "not said";
+const name = (k) => (Object.hasOwn(NAMES, k ?? "") ? NAMES[k] : k ?? "not said"); // an account can be named as a property every object has
 const colour = (k) => (KINDS.includes(k) ? `var(--${k})` : "var(--other)");
 const dirOf = (r) => (r.a in LV && r.c in LV ? (LV[r.c] === LV[r.a] ? "same" : LV[r.c] > LV[r.a] ? "up" : "down") : null);
 const weekOf = (iso) => { const d = new Date(iso); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
@@ -202,6 +203,12 @@ function render() {
   const cr = [...causes].sort((a, b) => b[1] - a[1]), cMax = cr[0]?.[1] ?? 1;
   $("causes").replaceChildren(cr.length ? table(["Cause", "Runs", ""], cr.map(([c, n]) => [c, n, inlineBar(n, cMax)]), [1]) : el("p", { class: "note", text: "No causes recorded in this period." }));
 
+  const timed = rows.filter((r) => Number.isFinite(r.r1)), within = (v, q) => { const s = [...v].sort((a, b) => a - b); return s.length ? `${Math.max(1, Math.ceil(s[Math.ceil(q * s.length) - 1]))} min` : "–"; };
+  const timesBy = (keyOf) => { const m = new Map(); for (const r of timed) { const k = keyOf(r); m.set(k, [...(m.get(k) ?? []), r.r1]); } return [...m].sort((a, b) => b[1].length - a[1].length); };
+  const timeTable = (head, groups, label) => table([head, "Runs", "Half within", "Three quarters within"], groups.map(([k, v]) => [label(k), v.length, within(v, .5), within(v, .75)]), [1, 2, 3]);
+  $("report-kind").replaceChildren(timed.length ? timeTable("Kind of work", timesBy((r) => r.w ?? "not read"), (k) => k) : el("p", { class: "note", text: "No recorded run in this period has a first-report time." }));
+  $("report-acct").replaceChildren(...(timed.length ? [timeTable("Account", timesBy((r) => r.s), name)] : []));
+
   $("direction").replaceChildren(table(["Chosen level", "Runs", "First time", "Mean attempts"], dirSeries.map(([k, l]) => { const rs = rows.filter((r) => dirOf(r) === k), known = rs.filter((r) => r.attempts != null), f = rs.filter((r) => r.first).length; return [l, rs.length, rs.length ? `${pct(f, rs.length)} (${f})` : "–", known.length ? (known.reduce((a, r) => a + r.attempts, 0) / known.length).toFixed(1) : "–"]; }), [1, 2, 3]));
 
   const per = new Map(); for (const r of rows) { const k = r.p ?? "(no project)"; const e = per.get(k) ?? { n: 0, risk: 0, unsure: 0 }; e.n++; e.risk += r.risk ? 1 : 0; e.unsure += r.unsure ? 1 : 0; per.set(k, e); }
@@ -209,7 +216,7 @@ function render() {
   $("reads").replaceChildren(table(["Project", "Runs", "Torn", "High risk"], prShown.map(([k, e]) => [k, e.n, pct(e.unsure, e.n), pct(e.risk, e.n)]), [1, 2, 3]));
 
   const noAttempts = rows.length - counted.length, noProject = rows.filter((r) => !r.p).length, noRoom = rows.filter((r) => !Object.keys(r.room).length).length;
-  $("gaps").replaceChildren(...[noAttempts && `${noAttempts} runs recorded no attempts: they are not done first time, and mean attempts leaves them out.`, noProject && `${noProject} runs have no project.`, noRoom && `${noRoom} runs kept no room reading.`].filter(Boolean).map((t) => el("li", { text: t })));
+  $("gaps").replaceChildren(...[noAttempts && `${noAttempts} runs recorded no attempts: they are not done first time, and mean attempts leaves them out.`, noProject && `${noProject} runs have no project.`, noRoom && `${noRoom} runs kept no room reading.`, rows.length - timed.length && `${rows.length - timed.length} runs have no first-report time: a run has one once it is cleaned up, when it was judged done or partial and routr noted a first turn it can time.`].filter(Boolean).map((t) => el("li", { text: t })));
 }
 $("project").addEventListener("change", render); $("range").addEventListener("change", render);
 let timer; addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(render, 120); });
