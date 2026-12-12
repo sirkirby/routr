@@ -359,8 +359,8 @@ writes only:
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
   if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
-  configured share. Dispatch also reads it, whenever the decision model answered, for how long workers' first
-  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
+  configured share. Dispatch also reads it, every time, for how long workers' first reports took in the last
+  30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;
@@ -413,7 +413,8 @@ writes only:
   page dash wrote (it carries `<meta name="generator" content="routr dash">`); any other file is left untouched and
   the command refuses, naming the path and saying to choose another. The page holds this machine's ledger as it draws
   it: each judged run's time, project, advised and chosen level, account, model and effort, whether it was done first time,
-  attempts, a failed check, causes, and the usable room each account showed. Those fields are scalars: a level only
+  attempts, a failed check, causes, the usable room each account showed, the kind of work routr read and the
+  minutes to the worker's first report. Those fields are scalars: a level only
   when it is one of the three, a string cut to a short length for the page, a boolean or a finite number, and null
   otherwise. A run awaits judgement when it has a valid run id and launch id, its launch's row with a parseable
   launch time, a task and no judgement. A worker left ready without a task is excluded. For a run awaiting judgement the page keeps its

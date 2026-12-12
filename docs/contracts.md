@@ -436,13 +436,15 @@ Own fields:
   `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker.suggestion` takes the same four values on
   both commands; `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
   the asker's own subscription.
-- `dispatch` only, when the decision model answered: `worker.first_report` `{ work_type, runs, days, minutes }`,
-  and one sentence in `notes` saying the same ("Measured on this machine: …"). It is the first report (GLOSSARY.md)
-  of this machine's launches for the kind of work the advice read: `runs` of them in the last `days` (30) have
-  one, in every project and on every account, and at least half came back within `minutes` (whole minutes, at
-  least 1) of their launch. Absent, with no sentence, when fewer than 5 runs of that kind have one, when the default
-  ledger cannot be read, and on fallback advice. It is a measured fact beside the suggestion: `worker.suggestion`
-  and `worker.why` are the same with it and without it, and routr has no time for a piece the lead keeps.
+- `dispatch` only: `worker.first_report` `{ work_type, runs, days, minutes }`, and one sentence in `notes` saying
+  the same ("Measured on this machine: …"). It is the first report (GLOSSARY.md, which says which runs have one)
+  of this machine's launches for the kind of work the advice read: `runs` launches of the last `days` (30) have
+  one, in every project and on every account, and routr saw at least half of them report within `minutes` of
+  their launch (whole minutes, rounded up, at least 1). Absent, with no sentence, when fewer than 5 runs of that
+  kind have one, when the default ledger cannot be read, and on fallback advice. It is a measured fact beside the
+  suggestion: `worker.suggestion` and `worker.why` are the same with it and without it, and routr has no time
+  for a piece the lead keeps. For a pane or tab worker the time is when a `wait` looked, so it holds the lead's
+  gap before looking.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),
@@ -1521,7 +1523,8 @@ says so.
   `<` escaped and drawn with `textContent`. A row is projected field by field: time, project, advised level, whether
   routr was torn, whether it called the work high risk, the chosen level, account, model and effort, whether it was
   done first time, attempts, whether the check failed, causes, the usable room each account showed, the kind of work
-  routr read, and the minutes to the worker's first report (null where the row cannot say). The advised
+  routr read (one of the kinds it asks about, or null), and the minutes to the worker's first report (null where
+  the row cannot say). The advised
   and chosen fields are the scalars `board` shows: a level, a short string, a boolean or a number, or null. Never a
   nested value, a note, a brief's hash or length, an advice id or a run id. For runs awaiting judgement the
   project is shown only if it has the shape of a folder name (one segment of at most 128 characters, with no
@@ -1530,8 +1533,9 @@ says so.
   every recorded run. A run that recorded no attempts is not done first time; mean attempts leaves it out.
 - "How long a first report took": for the judged runs in the page's scope that have a first report (GLOSSARY.md),
   by kind of work and by account: how many, and the shortest time at least half, and at least three quarters, of
-  them came back within, in whole minutes. The page says a time is when routr looked, and that it does not say an
-  account suited the work. Its footer counts the runs with no such time.
+  them came back within, in whole minutes rounded up: the rule `dispatch` states its time by. The page says a time
+  is when routr looked, and that it does not say an account suited the work. Its footer counts the runs with no
+  such time.
 - `unavailable`: `{ part: "ledger", code: "unreadable", why }` when the ledger cannot be read, and the page says so.
   A missing or empty ledger gives zero for both counts. Lines that cannot be read as JSON objects are skipped.
 - `headline`: `routr: wrote <file> (<n> recorded, <n> awaiting judgement)`, adding ` and opened it` or `; could not open it`. When the ledger

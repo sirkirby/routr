@@ -29,9 +29,10 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   worker`. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
   subagent, and `why` gives a subagent's reasons (it runs on your own subscription, so a reserve is not one); from
   `routr dispatch`, a worker you start with `routr launch`. From `dispatch`, `worker.first_report` and a sentence
-  in `notes` say, when this machine has enough runs of that kind of work, the time half of their workers' first
-  reports came back within. It is measured, and it is not part of the suggestion: routr cannot time work you keep,
-  so weigh it yourself against how long the piece would take you and whether you have other work meanwhile.
+  in `notes` say, when this machine has enough runs of that kind of work, the time routr saw at least half of
+  their workers' first reports within. It is measured, and it is not part of the suggestion: routr cannot time
+  work you keep, so weigh it yourself against how long the piece would take you and whether you have other work
+  meanwhile. For a worker in a pane or tab it is the time a `wait` looked, so it holds any gap before a lead looked.
 - `facts`: yes / no / unclear readings of what the brief says, each with its probability: does it name where to
   work, is the approach left open, is the cause unknown, is the change cross-cutting, are concurrency or stored data
   involved, is it expensive to undo. In testing, 63 to 88% of these readings were decisive, and the same brief got

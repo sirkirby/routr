@@ -497,35 +497,45 @@ export function appendRow(entry, path = LEDGER_PATH()) {
 }
 
 // How long a run's worker took to its first report: the minutes from the launch to the first turn end routr noted.
-// Null when the row cannot say: no task, no noted turn, lists cut at their bound or notes unread, a first turn routr
-// did not hand the worker (`outside`), or times out of order. A turn a wait saw (`seen`) is noted when the wait
-// looked, so the time is the latest the round can have ended; a holder's is the turn's own end.
+// Null when the row cannot say that a report came then:
+//   no task; lists cut at their bound or notes unread; no noted turn, or one at or before the launch;
+//   a first turn routr did not hand the worker (`outside`), or one a message reached first (it covers both);
+//   a run not cleaned up (the notes reach the row then), or ended by a stop or a lost holder: its turn may be the stop;
+//   a run the lead did not judge done or partial: a turn can end by failing, and the row does not keep how it ended.
+// A turn a wait saw (`seen`) is noted when the wait looked, so the time is the latest the report can have come and
+// holds the lead's gap before looking; a holder's is the turn's own end. Not told apart: a first turn that was stopped
+// in a run a later message resumed, and a terminal launch's wait at a start-up question (its row is written before).
+const REPORTED = ["done", "partial"];
 export function firstReportMinutes(e) {
   const o = isObject(e?.observed) ? e.observed : null;
-  if (!o || !hadTask(e) || o.truncated === true || o.unread === true) return null;
+  if (!o || !hadTask(e) || !isJudged(e) || !REPORTED.includes(e.outcome.verdict) || o.end !== "cleaned_up" || o.truncated === true || o.unread === true) return null;
   const first = Array.isArray(o.turns) ? o.turns[0] : null;
   if (!isObject(first) || first.outside === true) return null;
-  const from = Date.parse(o.launched_at), to = Date.parse(first.at);
-  return Number.isFinite(from) && Number.isFinite(to) && to > from ? (to - from) / 60000 : null;
+  const from = Date.parse(o.launched_at), to = Date.parse(first.at), sent = Date.parse(Array.isArray(o.sends) ? o.sends[0] : null);
+  return Number.isFinite(from) && Number.isFinite(to) && to > from && !(sent <= to) ? (to - from) / 60000 : null;
 }
-// The shortest time at least half of the runs came back within, in whole minutes and never under one. The dash page
-// draws its own with the same rule (the time at place ceil(share × runs) of the sorted list).
-export function halfWithin(minutes) {
+// The kind of work routr read for a run, when it is one of the question's kinds: what a time is stated under.
+export const workTypeOf = (e) => knownWorkType(e?.advised?.work_type);
+// The shortest whole number of minutes that at least `share` of the runs came back within (rounded up, so the
+// statement holds of every run counted). The dash page draws its own with the same rule.
+export function within(minutes, share = 0.5) {
   const v = minutes.filter(Number.isFinite).sort((a, b) => a - b);
-  return v.length ? Math.max(1, Math.round(v[Math.ceil(v.length / 2) - 1])) : null;
+  return v.length ? Math.max(1, Math.ceil(v[Math.ceil(share * v.length) - 1])) : null;
 }
 // What dispatch states of a kind of work: the first reports of this machine's launches in the last FIRST_REPORT_DAYS,
-// every project, whoever the work went to. A kind with fewer than FIRST_REPORT_RUNS of them is not stated: one long
-// run would be the answer. Both are bounds on a measurement, not weights: the window keeps a statement from resting
-// on runs of harnesses as they were months ago.
+// every project, whoever the work went to, each launch once. A kind with fewer than FIRST_REPORT_RUNS of them is not
+// stated: one long run would be the answer. Both are bounds on a measurement, not weights: the window keeps a
+// statement from resting on runs of harnesses as they were months ago.
 export const FIRST_REPORT_DAYS = 30, FIRST_REPORT_RUNS = 5;
 export function firstReports(entries, { now = Date.now(), days = FIRST_REPORT_DAYS } = {}) {
-  const by = new Map();
+  const by = new Map(), counted = new Set();
   for (const e of launchesWithin(entries, { now, days })) {
-    const minutes = firstReportMinutes(e), kind = knownWorkType(e.advised?.work_type);
-    if (minutes != null && kind) by.set(kind, [...(by.get(kind) ?? []), minutes]);
+    const minutes = firstReportMinutes(e), kind = workTypeOf(e);
+    if (minutes == null || !kind || counted.has(e.launch_id)) continue;
+    counted.add(e.launch_id);
+    if (by.has(kind)) by.get(kind).push(minutes); else by.set(kind, [minutes]);
   }
-  return new Map([...by].filter(([, v]) => v.length >= FIRST_REPORT_RUNS).map(([kind, v]) => [kind, { work_type: kind, runs: v.length, days, minutes: halfWithin(v) }]));
+  return new Map([...by].filter(([, v]) => v.length >= FIRST_REPORT_RUNS).map(([kind, v]) => [kind, { work_type: kind, runs: v.length, days, minutes: within(v) }]));
 }
 
 // The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run

@@ -102,12 +102,12 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
     out.next = [...capacity.next, ...out.next, ...capacity.stale.map((s) => s.retry)];
     // How long a worker's first report has taken on this machine, for the kind of work read: a measured fact beside
     // the suggestion and never part of it (routr has no time for a piece the lead keeps to weigh it against). A
-    // ledger that cannot be read, or too few runs of the kind, says nothing.
+    // ledger that cannot be read, too few runs of the kind, or no kind read (fallback advice) says nothing.
     try {
-      const seen = answered ? firstReports(readLedger(ledger)).get(advice.work_type) : null;
+      const seen = firstReports(readLedger(ledger)).get(advice.work_type);
       if (seen) {
         out.worker = { ...out.worker, first_report: seen };
-        out.notes = [...out.notes, `Measured on this machine: a worker's first report on ${seen.work_type} work came back within ${seen.minutes} minute${seen.minutes === 1 ? "" : "s"} of launch on half of ${seen.runs} runs in the last ${seen.days} days.`];
+        out.notes = [...out.notes, `Measured on this machine: on at least half of ${seen.runs} ${seen.work_type} runs in the last ${seen.days} days, routr saw the worker's first report within ${seen.minutes} minute${seen.minutes === 1 ? "" : "s"} of launch. A time is when routr looked, so the report can have come sooner.`];
       }
     } catch { /* the advice stands without it */ }
   }
