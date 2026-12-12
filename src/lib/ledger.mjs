@@ -603,23 +603,27 @@ export function assess(entries, config = null, { now = Date.now() } = {}) {
   // which a later judgement of it does not move; one recorded without a launch has only the time it was recorded. A
   // time ahead of now is no time, as for the launch window (launchesWithin): one such row would read as today.
   const COLUMNS = "runs  accepted  execution corrections  not verified accepted       last run";
-  const startedAt = (e) => { const at = [e.observed?.launched_at, e.ts].map((t) => Date.parse(t)).find(Number.isFinite); return at <= now + 60000 ? at : NaN; };
+  const startedAt = (e) => [e.observed?.launched_at, e.ts].map((t) => Date.parse(t)).find((at) => at <= now + 60000) ?? NaN;
   const ago = (g) => {
     const latest = Math.max(...g.map(startedAt).filter(Number.isFinite)), days = Math.floor((now - latest) / 86400000);
     return !Number.isFinite(latest) ? "unknown" : days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
   };
   const tableRow = (k, g) => `  ${k.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}  ${ago(g).padStart(13)}${few(g.length)}`;
+  // The runs under each name, most runs first and equal counts in the ledger's order. A Map: a name is the user's
+  // text (a project can be called `constructor`, or `7`), which a plain object would meet with its own properties and order.
+  const grouped = (name) => {
+    const by = new Map();
+    for (const e of entries) { const k = name(e); if (by.has(k)) by.get(k).push(e); else by.set(k, [e]); }
+    return [...by].sort((x, y) => y[1].length - x[1].length);
+  };
   // Where the work went, and how it did there: this is what `hardest_work` and `default_model` are about.
   out.push(`\nwhere your work went            ${COLUMNS}`);
-  const groups = {};
-  for (const e of entries) (groups[`${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`] ??= []).push(e);
-  for (const [k, g] of Object.entries(groups).sort((x, y) => y[1].length - x[1].length)) out.push(tableRow(k, g));
+  for (const [k, g] of grouped((e) => `${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`)) out.push(tableRow(k, g));
 
-  const projects = {};
-  for (const e of entries) (projects[e.project ?? "(unlabelled)"] ??= []).push(e);
-  if (Object.keys(projects).length > 1) {
+  const projects = grouped((e) => e.project ?? "(unlabelled)");
+  if (projects.length > 1) {
     out.push(`\nby project                      ${COLUMNS}`);
-    for (const [pr, g] of Object.entries(projects).sort((x, y) => y[1].length - x[1].length)) out.push(tableRow(pr, g));
+    for (const [pr, g] of projects) out.push(tableRow(pr, g));
   }
   out.push("\nlevel chosen   runs   verified accepted (done, check pass)");
   for (const L of LEVELS) {

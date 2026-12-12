@@ -1631,7 +1631,7 @@ judgement with advice as written by `record`: no later line changes a judgement.
 more than one, hold every judged run of any age, most runs first. Each row ends with `last run`: how long ago the
 latest of its runs started, in whole days (`today`, `1 day ago`, `N days ago`), or `unknown` when none of them
 has a readable time. A run's time is its launch, which a later judgement of it does not move; a run recorded
-without a launch has the time it was last recorded. A time ahead of now is not read.
+without a launch, or whose launch time cannot be read, has the time it was last recorded. A time ahead of now is not read.
 
 ## Field maps
 

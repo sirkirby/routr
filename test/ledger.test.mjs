@@ -466,6 +466,12 @@ test("assess says how long ago each row's latest run started, so an old count is
   const order = (from, to) => lines.slice(lines.findIndex((l) => l.startsWith(from)) + 1, lines.findIndex((l) => l.startsWith(to)) - 1).map((l) => l.trim().split(/\s{2,}/)[0]);
   expect(order("where your work went", "by project")).toEqual(["codex · m-ahead", "codex · m-old", "codex · m-new", "codex · m-mid", "codex · m-undated", "codex · m-judged-late"]);
   expect(order("by project", "level chosen")).toEqual(["late", "api", "site"]);
+  // A project's name is the user's text: one named as an object's own property, or as a number, is a row like any
+  // other, and equal counts stay in the ledger's order. A launch time that cannot be the run's (ahead of now, as a
+  // bare number reads too) leaves the time it was recorded.
+  const odd = assess([run("m", 9, "zeta"), run("m", 8, "constructor"), run("m", 7, "2048"), run("m", 6, "__proto__", { observed: { launched_at: day(-30) } }), run("m", 5, "7", { observed: { launched_at: 12345 } })], null, { now });
+  const oddLines = odd.split("\n"), from = oddLines.findIndex((l) => l.startsWith("by project"));
+  expect(oddLines.slice(from + 1, from + 6).map((l) => l.replace(/\s+/g, " ").trim())).toEqual(["zeta", "constructor", "2048", "__proto__", "7"].map((name, i) => `${name} 1 1 0 0 ${9 - i} days ago (too few to read)`));
 });
 
 test("record --project labels the row, assess answers on an unreadable ledger, and share never writes into the current folder", () => {
