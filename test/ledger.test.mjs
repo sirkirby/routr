@@ -472,6 +472,12 @@ test("assess says how long ago each row's latest run started, so an old count is
   const odd = assess([run("m", 9, "zeta"), run("m", 8, "constructor"), run("m", 7, "2048"), run("m", 6, "__proto__", { observed: { launched_at: day(-30) } }), run("m", 5, "7", { observed: { launched_at: 12345 } })], null, { now });
   const oddLines = odd.split("\n"), from = oddLines.findIndex((l) => l.startsWith("by project"));
   expect(oddLines.slice(from + 1, from + 6).map((l) => l.replace(/\s+/g, " ").trim())).toEqual(["zeta", "constructor", "2048", "__proto__", "7"].map((name, i) => `${name} 1 1 0 0 ${9 - i} days ago (too few to read)`));
+  // A hand edit can leave a project that is not text, and a subagent's model can be any word: both are listed as
+  // they read, and the report is still printed.
+  const sub = (model) => ({ what: "x", advised: "basic", model });
+  const edited = assess([{ ...run("m", 2, "site"), project: 7, subagents: ["constructor", "__proto__", "plain", "plain"].map(sub) }, { ...run("m", 3, "site"), project: { a: 1 } }], null, { now });
+  expect(edited.split("\n").filter((l) => /^ {2}(7|\[object Object\]) /.test(l)).map((l) => l.replace(/\s+/g, " ").trim())).toEqual(["7 1 1 0 0 2 days ago (too few to read)", "[object Object] 1 1 0 0 3 days ago (too few to read)"]);
+  expect(edited).toContain("  basic: plain 2, __proto__ 1, constructor 1");
 });
 
 test("record --project labels the row, assess answers on an unreadable ledger, and share never writes into the current folder", () => {

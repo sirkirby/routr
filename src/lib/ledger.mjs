@@ -609,18 +609,19 @@ export function assess(entries, config = null, { now = Date.now() } = {}) {
     return !Number.isFinite(latest) ? "unknown" : days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
   };
   const tableRow = (k, g) => `  ${k.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}  ${ago(g).padStart(13)}${few(g.length)}`;
-  // The runs under each name, most runs first and equal counts in the ledger's order. A Map: a name is the user's
-  // text (a project can be called `constructor`, or `7`), which a plain object would meet with its own properties and order.
-  const grouped = (name) => {
+  // What is listed under each name, most first and equal counts in the ledger's order. A Map: a name is the user's
+  // text (a project or a model can be called `constructor`, or `7`), which a plain object would meet with its own
+  // properties and order. A hand edit can leave a name that is not text: it is listed as it reads.
+  const grouped = (list, name) => {
     const by = new Map();
-    for (const e of entries) { const k = name(e); if (by.has(k)) by.get(k).push(e); else by.set(k, [e]); }
+    for (const e of list) { const k = String(name(e)); if (by.has(k)) by.get(k).push(e); else by.set(k, [e]); }
     return [...by].sort((x, y) => y[1].length - x[1].length);
   };
   // Where the work went, and how it did there: this is what `hardest_work` and `default_model` are about.
   out.push(`\nwhere your work went            ${COLUMNS}`);
-  for (const [k, g] of grouped((e) => `${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`)) out.push(tableRow(k, g));
+  for (const [k, g] of grouped(entries, (e) => `${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`)) out.push(tableRow(k, g));
 
-  const projects = grouped((e) => e.project ?? "(unlabelled)");
+  const projects = grouped(entries, (e) => e.project ?? "(unlabelled)");
   if (projects.length > 1) {
     out.push(`\nby project                      ${COLUMNS}`);
     for (const [pr, g] of projects) out.push(tableRow(pr, g));
@@ -646,9 +647,8 @@ export function assess(entries, config = null, { now = Date.now() } = {}) {
     for (const L of LEVELS) {
       const at = allSubagents.filter((x) => x.advised === L);
       if (!at.length) continue;
-      const counts = {};
-      for (const x of at) { const k = [x.model ?? "unknown", x.effort].filter(Boolean).join(" "); counts[k] = (counts[k] ?? 0) + 1; }
-      out.push(`  ${L}: ${Object.entries(counts).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([m, c]) => `${m} ${c}`).join(", ")}`);
+      const counts = grouped(at, (x) => [x.model ?? "unknown", x.effort].filter(Boolean).join(" ")).map(([m, g]) => [m, g.length]);
+      out.push(`  ${L}: ${counts.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([m, c]) => `${m} ${c}`).join(", ")}`);
     }
   }
 
