@@ -96,7 +96,6 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   } };
   const signedNow = new Set(); // accounts signed in from this screen, after the inspection found them signed out
   const signedIn = (n) => (isAccount(n) ? Boolean(accountsAdded[n]) || signedNow.has(n) || r.accounts?.[n]?.signed_in === true : takesSettings(r, n));
-  const canSetLevelModels = (n) => isAccount(n) ? signedIn(n) : r.harnesses[n]?.signed_in === true;
   // Each harness, then its accounts.
   const candidates = Object.keys(HARNESSES).flatMap((n) => [...(signedIn(n) || current[n] ? [n] : []), ...Object.keys(current).filter((x) => isAccount(x) && of(x) === n)]);
   // Installed but not signed in, and not set up: listed with what to run, never offered until the sign-in is done.
@@ -160,9 +159,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       return v;
     },
     byLevel: async (n) => {
-      if (!canSetLevelModels(n)) return SKIP;
       for (;;) {
-        const set = await ui.confirm({ message: `${label(n)}: set a model per work level?`, initial: false });
+        const set = await ui.confirm({ message: `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
         if (set !== true) return set;
         const table = { ...draft[n].by_level };
         const levels = LEVELS.slice(0, LEVELS.indexOf(draft[n].hardest_work) + 1);
@@ -245,7 +243,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     sync();
     return v;
   }; }
-  const fieldsOf = (n) => Object.keys(FIELDS).filter((k) => (k !== "effort" || TAKES_EFFORT.includes(of(n))) && (k !== "share" || shares(n)) && (k !== "byLevel" || canSetLevelModels(n)));
+  const fieldsOf = (n) => Object.keys(FIELDS).filter((k) => (k !== "effort" || TAKES_EFFORT.includes(of(n))) && (k !== "share" || shares(n)));
   // Walking an account's settings asks the share last and separately (askShares): whether it applies depends on every
   // account's use, and a new metered account only becomes normal use when its own Account use is answered.
   const walkFields = (n) => ["model", "effort", "hardest", "byLevel", "reserve", "use"].filter((k) => fieldsOf(n).includes(k));

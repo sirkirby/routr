@@ -20,7 +20,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 |---|---|
 | change the everyday model on a subscription | `routr setup --yes --model grok=<id>`, an id from the harness's list (`routr doctor` shows the first of it and the command for the rest; Claude Code also takes a model's full name, and Grok Build a listed id with an effort ending such as `-high`). To have no everyday model, the guided screen has "leave it to the lead agent" |
 | change the everyday effort | `routr setup --yes --effort codex=high`, a level that harness takes for that model; Kiro's `auto` leaves it to the model. A Grok Build level is saved unchecked, since Grok Build lists none, and refused beside a model id that ends in an effort |
-| set a model by work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. The account must be signed in. Model and effort use the everyday checks. Use `<subscription>=off` to remove an entry. |
+| set a model by work level | `routr setup --yes --basic '<subscription>=<model>[=<effort>]'`, or use `--standard` or `--strong`. Model and effort use the everyday checks. Use `<subscription>=off` to remove an entry: that works signed out too. |
 | change the hardest work a subscription may take | `routr setup --yes --hardest grok=strong` (`basic`, `standard` or `strong`) |
 | change how much routr holds back | `routr setup --yes --reserve claude=25%` (a share: 0.25 or 25%; 0% holds nothing back) |
 | stop using a subscription, keeping its settings | `routr setup --yes --disable agy` |
@@ -49,11 +49,12 @@ Every value is the user's preference. None describes a model.
   `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow result would be
   expensive and hard to notice.
 - **`default_model` and `default_effort`:** the user's everyday model on that harness. The lead starts from it and
-  moves up or down with the work. With none set, the lead picks from the harness's list each time. doctor warns when
+  moves up or down with the work, unless `by_level` names a model for the work's level. With none set, the lead picks from the harness's list each time. doctor warns when
   a harness no longer lists the model; it cannot check a Claude Code model given by its full name, a Grok Build id (its list leaves out the ids
   with an effort ending, so one off the list is kept as typed), or an extra account's.
 - **`by_level`:** optional model and effort entries for `basic`, `standard` and `strong`. The lead sees the matching
-  entry as `your_choice` when weighing work at that level. Doctor flags entries missing from a closed harness list.
+  entry as `your_choice` when weighing work at that level, and starts from it. Doctor flags entries missing from a
+  closed harness list. An entry above the account's `hardest_work` is kept and never shown.
 - **`use`:** `normal` or `fallback`; unset means normal. Normal accounts are considered first for the work. A
   fallback account is considered when none of them suitably takes it.
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal

@@ -145,11 +145,16 @@ request to judge missing readings applies only to true fallback or unavailable u
   `--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable` and `--disable` take an extra
   account's name: the setting is written on the account, which is then `{ folder, ...settings }`; a name the config
   does not have is refused with the `--account` command that adds it.
-- `setup --basic`, `--standard` and `--strong` each take repeatable `<subscription>=<model>[=<effort>]` values
-  for a signed-in account. They use the `--model` and `--effort` checks, including the refusal for an effort beside
-  a model id that already carries one. `<subscription>=off` removes that level. `setup --show` returns each
+- `setup --basic`, `--standard` and `--strong` each take repeatable `<subscription>=<model>[=<effort>]` values.
+  They use the `--model` and `--effort` checks, including the refusal for an effort beside
+  a model id that already carries one. `<subscription>=off` removes that level, and asks nothing of the harness: it
+  works signed out, or with the harness gone. An entry the account already reads changes nothing, so an extra
+  account's table is its own once it differs from its harness's. A level above `hardest_work` is kept and never
+  shown, since no row is ranked there. `setup --show` returns each
   subscription's effective `by_level` as a table of `{ model, effort? }` entries or `null`. An extra account inherits
   the entire table when it omits `by_level`, or can state its own table or `null`. `--show` refuses change flags.
+  From a file edited by hand, an entry with no model, and an effort a launch would refuse beside its model (on a
+  harness that takes no separate effort, or after a model id that ends in one), are left out with a config note.
 - `doctor` adds a `config.problems` entry for each saved per-level model missing from a closed live model list,
   using the same check as for `default_model`. An inherited table's entries are checked on the harness's entry.
 - A usage row of a harness's own entry that is, in this environment, the login of one of its extra accounts has
@@ -458,7 +463,8 @@ Own fields:
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
-  ranked level. Both use `<model>` or `<model> @ <effort>`. With `your_choice` on any candidate, the model and
+  ranked level: the advised level in `dispatch`, the level given to `usage`, and `basic` wherever no level is given
+  (`usage` alone, and the board). Both use `<model>` or `<model> @ <effort>`. With `your_choice` on any candidate, the model and
   effort step in `next` says to start from the user's choice where present. The table leaves ranking and eligibility as they were.
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by

@@ -50,7 +50,7 @@ export function parseRemovals(args) {
 }
 
 // `--model claude=sonnet --model codex=<id>`: repeatable name=id pairs.
-export const parseModels = (args) => parsePairs(args, "--model", (v) => v || null, "<model id>", Infinity);
+export const parseModels = (args) => parsePairs(args, "--model", (v) => v || null, "<model id>");
 
 // `--hardest grok=strong`: the most demanding work the user sends to a subscription.
 // `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.mjs has the words people see).
@@ -77,9 +77,10 @@ const effortWord = (v) => /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
 export const parseEffort = (args) => parsePairs(args, "--effort", effortWord, "<level>");
 function parseLevelModel(model, effort) {
   if (!model) return null;
-  if (effort === undefined) return model === "off" ? "off" : { model };
+  const off = /^off$/i.test(model); // as --share reads it: the word, in any case, is never a model id
+  if (effort === undefined) return off ? "off" : { model };
   const word = effortWord(effort);
-  return model !== "off" && word ? { model, effort: word } : null;
+  return !off && word ? { model, effort: word } : null;
 }
 // `--enable agy` / `--disable agy`: which subscriptions routr may hand work to. Turning one off keeps its settings.
 export function parseSwitches(args) {
@@ -228,13 +229,11 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const known = (n) => !isAccount(n) || Object.hasOwn(adds, n) || r.accounts?.[n] !== undefined;
   for (const [flagName, set] of accountFlags)
     for (const n of Object.keys(set)) if (!known(n)) return { ok: false, error: `${flagName} ${n}: ${n} is not an account in your config; add it first: routr setup --account ${n}=<folder>` };
-  // Everyday flags keep their existing readiness rules. A per-level flag requires the selected login to be ready.
-  const choiceProblem = async (n, flag, { model, effort } = {}, checkModel = true) => {
+  // One check for a model and an effort, whichever flag names them: the everyday pair or a level's.
+  const choiceProblem = async (n, flag, { model, effort }, checkModel = true) => {
     const h = of(n), harness = HARNESSES[h], extra = isAccount(n), available = found.includes(h);
     const perLevel = flag !== "--model" && flag !== "--effort";
     const prefix = `${flag} ${n}=`;
-    if (perLevel && !(extra ? Object.hasOwn(adds, n) || r.accounts[n]?.signed_in : r.harnesses[h]?.signed_in))
-      return `${prefix}…: ${r.accounts?.[n]?.sign_in ?? reportWhy(r, h)}`;
     const list = r.harnesses[h]?.models;
     if (checkModel && model !== undefined) {
       if (!extra && !available) return `${prefix}…: ${reportWhy(r, h)}`;
@@ -254,7 +253,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (error) return { ok: false, error };
   }
   for (const [flag, set] of perLevelFlags) for (const [n, entry] of Object.entries(set)) {
-    const error = await choiceProblem(n, flag, entry === "off" ? undefined : entry);
+    // Taking an entry out asks nothing of the harness: it works signed out, or with the harness gone.
+    const error = entry === "off" ? null : await choiceProblem(n, flag, entry);
     if (error) return { ok: false, error };
   }
   for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares]])
@@ -463,9 +463,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       if (entry === "off") delete after[level];
       else if (entry) after[level] = entry;
     }
-    // A model explicitly set on an inheriting account becomes its own, even when it matches today's value.
-    const setsOwn = isAccount(n) && before === inherited && LEVELS.some((level) => typeof byLevel[level][n] === "object");
-    if (setsOwn || LEVELS.some((level) => !sameLevelModel(before?.[level], after[level])))
+    // An account's table is its own once it differs from its harness's: an entry it already reads changes nothing.
+    if (LEVELS.some((level) => !sameLevelModel(before?.[level], after[level])))
       put(n, "by_level", Object.keys(after).length ? after : null);
   }
   // A new model that ends in an effort is that effort: the everyday effort beside it goes (the starter's too), and said.

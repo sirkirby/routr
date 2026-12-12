@@ -137,7 +137,8 @@ failures can justify stronger initial execution; a larger model needs a reason t
 1. **Work level:** start with the advised level, facts and uncertainty. Weigh the user's preferences and concrete
    repository context, including facts the brief did not give routr. Explain any change to the level. If you change it,
    refresh eligible accounts for that level before choosing one (see `references/deciding.md`).
-2. **Model and effort:** identify suitable options on eligible normal accounts. `your_default` is an everyday
+2. **Model and effort:** identify suitable options on eligible normal accounts. Start from a row's `your_choice`
+   when it has one: the user's model for this level on that account. `your_default` is an everyday
    preference, not a mapping from difficulty to model. Consider smaller models when you trust them to meet the
    quality requirements. Choosing a larger model does not itself change the work's level. Judge effort separately:
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.

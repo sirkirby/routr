@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LEVELS } from "./questions.mjs";
 import { HARDEST, NO_CONFIG, RESERVE } from "./wording.mjs";
 import { CONFIG_DIR, configDirOf, realOr } from "./state-files.mjs";
-import { HARNESSES } from "./harnesses.mjs";
+import { effortInModel, HARNESSES } from "./harnesses.mjs";
 import { currentHarnessId } from "./harness-ids.mjs";
 import { SUBSCRIPTION } from "./ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "./providers.mjs";
@@ -36,18 +36,22 @@ export const ACCOUNT_USE = ["normal", "fallback"];
 const isLevel = (v) => LEVELS.includes(v);
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-// A table replaces the inherited table as a whole. Only an absent or ignored table inherits.
-export function levelModels(value, inherited = null, leave = () => {}) {
+// A table replaces the inherited table as a whole. Only an absent or ignored table inherits. With `kind`, its harness,
+// an effort a launch there would refuse beside its model (a harness that takes none, an id that ends in one: the
+// registry's rule, which setup's flags check too) is left out, so a row never shows a pair that cannot be launched.
+export function levelModels(value, inherited = null, leave = () => {}, kind = null) {
+  const h = Object.hasOwn(HARNESSES, kind ?? "") ? HARNESSES[kind] : null;
   if (value === undefined) return inherited;
   if (value === null) return null;
   if (!object(value)) { leave("", "must be an object"); return inherited; }
   const out = {};
   for (const [level, entry] of Object.entries(value)) {
     if (!isLevel(level)) { leave(`.${level}`, "is not a work level"); continue; }
-    if (!object(entry) || typeof entry.model !== "string") { leave(`.${level}`, "must be an object with a string model"); continue; }
+    if (!object(entry) || typeof entry.model !== "string" || !entry.model.trim()) { leave(`.${level}`, "must be an object with a string model"); continue; }
     out[level] = { model: entry.model };
-    if (typeof entry.effort === "string") out[level].effort = entry.effort;
-    else if (entry.effort !== undefined) leave(`.${level}.effort`, "must be a string");
+    if (entry.effort === undefined) continue;
+    const why = typeof entry.effort !== "string" || !entry.effort ? "must be a string" : h && !h.effort ? `${h.label} takes no separate effort` : h && effortInModel(kind, entry.model) ? `${entry.model} already ends in an effort` : null;
+    if (why) leave(`.${level}.effort`, why); else out[level].effort = entry.effort;
   }
   return out;
 }
@@ -90,7 +94,7 @@ function accounts(subs, notes) {
 // One subscription's settings as written (`s`), checked: `where` is how a note names it. `base`: an extra account's
 // harness's settings, as loaded: a setting the account leaves out is its harness's, and is not noted as unset. Whether
 // it is on is each one's own: a harness turned off leaves its extra accounts as they are.
-function settingsOf(s, name, where, notes, base = null) {
+function settingsOf(s, name, where, notes, base = null, kind = name) {
   const from = base ?? SUB_DEFAULTS;
   // An account that writes `null` for its model, effort or launch share has none, where its harness has one: leaving
   // the setting out is how it takes its harness's.
@@ -112,7 +116,7 @@ function settingsOf(s, name, where, notes, base = null) {
     // The user's everyday model for this harness: where the orchestrator starts before moving up or down. Passed through, never interpreted.
     default_model: typeof s?.default_model === "string" ? s.default_model : none("default_model") ? SUB_DEFAULTS.default_model : from.default_model,
     default_effort: typeof s?.default_effort === "string" ? s.default_effort : none("default_effort") ? SUB_DEFAULTS.default_effort : from.default_effort,
-    by_level: levelModels(s?.by_level, from.by_level, (key, why) => notes.push(warning("config_choice", `${where}.by_level${key}: ${why}, so it is left out`))),
+    by_level: levelModels(s?.by_level, from.by_level, (key, why) => notes.push(warning("config_choice", `${where}.by_level${key}: ${why}, so it is left out`)), kind),
     billing: oneOf("billing", BILLING),
     use: oneOf("use", ACCOUNT_USE),
     share: none("share") ? SUB_DEFAULTS.share : s?.share === undefined || s?.share === null ? from.share : launchShare(s.share, where.replace(/^subscriptions\./, ""), notes),
@@ -173,7 +177,7 @@ export function loadConfig(path = CONFIG_PATH()) {
       : `${old} is read as ${now}: routr setup --yes renames the key, or rename it by hand`));
   }
   for (const [name, s] of Object.entries(subscriptions)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
-  for (const [name, { own, target, ...rec }] of Object.entries(accounts(subscriptions, notes))) config.subscriptions[name] = { ...settingsOf(own, name, target, notes, config.subscriptions[rec.harness]), ...rec };
+  for (const [name, { own, target, ...rec }] of Object.entries(accounts(subscriptions, notes))) config.subscriptions[name] = { ...settingsOf(own, name, target, notes, config.subscriptions[rec.harness], rec.harness), ...rec };
   return { config, notes };
 }
 

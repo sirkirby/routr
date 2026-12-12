@@ -583,17 +583,23 @@ test("models by work level are loaded as a whole table with bad entries left out
       work: WORK, none: { folder: OUT, by_level: null }, own: { folder: B, by_level: { standard: { model: "custom", effort: 4 } } },
       invalid: { folder: resolve("/acct/invalid"), by_level: [] }, empty: { folder: resolve("/acct/empty"), by_level: {} },
     } }),
-    codex: sub({ by_level: "wrong" }), grok: sub({ by_level: { basic: null, standard: [], strong: {} } }),
+    codex: sub({ by_level: "wrong" }), grok: sub({ by_level: { basic: null, standard: {}, strong: { model: "g-high", effort: "low" } } }),
+    // An effort a launch would refuse beside its model is left out, and a model of no characters is no entry.
+    agy: sub({ by_level: { basic: { model: " " }, standard: { model: "m", effort: "high" }, strong: [] } }),
   }));
   const table = { basic, strong };
   expect(Object.fromEntries(Object.entries(config.subscriptions).map(([n, s]) => [n, s.by_level]))).toEqual({
-    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: {},
+    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } },
   });
   expect(notes).toEqual([
     "subscriptions.claude.by_level.standard: must be an object with a string model, so it is left out",
     "subscriptions.claude.by_level.wrong: is not a work level, so it is left out",
     "subscriptions.codex.by_level: must be an object, so it is left out",
-    ...["basic", "standard", "strong"].map((l) => `subscriptions.grok.by_level.${l}: must be an object with a string model, so it is left out`),
+    ...["basic", "standard"].map((l) => `subscriptions.grok.by_level.${l}: must be an object with a string model, so it is left out`),
+    "subscriptions.grok.by_level.strong.effort: g-high already ends in an effort, so it is left out",
+    "subscriptions.agy.by_level.basic: must be an object with a string model, so it is left out",
+    "subscriptions.agy.by_level.standard.effort: Antigravity takes no separate effort, so it is left out",
+    "subscriptions.agy.by_level.strong: must be an object with a string model, so it is left out",
     "subscriptions.claude.accounts.own.by_level.standard.effort: must be a string, so it is left out",
     "subscriptions.claude.accounts.invalid.by_level: must be an object, so it is left out",
   ]);
@@ -678,7 +684,11 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   expect((await run(["--enable", "claude-work"])).ok).toBe(true);
   expect(saved().accounts.work.enabled).toBe(true);
   const show = async () => (await run(["--show"])).subscriptions;
-  expect((await run(["--basic", "claude=m-own", "--standard", "claude=m-standard=high", "--standard", "claude-work=off"])).ok).toBe(true);
+  expect((await run(["--basic", "claude=m-own", "--standard", "claude=m-standard=high"])).ok).toBe(true);
+  // An entry the account already reads from its harness changes nothing: its table is its own once it differs.
+  expect((await run(["--basic", "claude-work=m-own"])).ok).toBe(true);
+  expect(saved().accounts.work.by_level).toBeUndefined();
+  expect((await run(["--standard", "claude-work=off"])).ok).toBe(true);
   expect((await show())["claude-work"].by_level).toEqual({ basic: { model: "m-own" } });
   expect((await run(["--basic", "claude-work=off"])).ok).toBe(true);
   expect(saved().accounts.work.by_level).toBeNull();
@@ -834,6 +844,13 @@ test("guided setup can remove an inherited per-level model from just one account
   expect([g.r.ok, g.left, g.saved.claude.by_level, g.saved.claude.accounts.work]).toEqual([true, 0, by_level, { folder: WORK, by_level: null }]);
   expect(g.said).toContain("Claude Code · work: basic model m-own @ low → no entry");
   expect(g.asked.filter((q) => q.includes("effort for basic work"))).toEqual([]);
+});
+
+test("guided setup: an account that takes its harness's models by work level follows a change to them made in the same run", async () => {
+  const config = { subscriptions: { claude: { ...BASE, hardest_work: "basic", by_level: { basic: { model: "m-own" } }, accounts: { work: WORK } } } };
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "1", "6", "y", "3", "", "b", "b", "8"] });
+  // Subscriptions, Claude Code, Models by work level, yes, the other model for basic, no effort, back twice, save.
+  expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, by_level: { basic: { model: "m2" } } }]); // the account is still its folder alone
 });
 
 test("guided setup offers per-level models when adding an extra account that inherits its everyday model", async () => {

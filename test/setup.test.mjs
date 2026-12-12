@@ -274,6 +274,13 @@ test("guided setup offers no per-level effort for a harness that lists none and 
   expect([cancelled.r.cancelled, cancelled.left, cancelled.saved]).toEqual([true, 0, null]);
 });
 
+test("guided setup: back from a question goes to the one asked before it, past a question that did not apply", async () => {
+  // Grok Build's model ends in an effort, so its effort question does not apply: back from hardest work is the model again.
+  const x = await runSetup({ found: ["grok"], models: { grok: ["one-high", "two"] }, answers: ["", "2", "b", "3", "", "", "", "", "n", ""] });
+  expect(x.asked.slice(1, 5).map((s) => s.split("\n")[0].replace(/ \(.*/, ""))).toEqual(["Grok Build: everyday model", "Grok Build: the hardest work routr may send there", "Grok Build: everyday model", "Grok Build: everyday effort"]);
+  expect([x.r.ok, x.left, x.saved.subscriptions.grok.default_model]).toEqual([true, 0, "two"]);
+});
+
 test("setup: a harness installed but not signed in is listed, greyed, with what to run, once per question, and cannot be chosen", async () => {
   // First run: Kiro is on the list with its sign-in; choosing it (3) says why and asks again; Enter keeps the two signed in.
   const said = [];
@@ -383,6 +390,9 @@ test("setup: a harness whose list is a sample (Claude Code's aliases) takes an i
   // A harness whose list is every id it takes still refuses one it does not list.
   const codex = await runSetup({ config, found: ["claude", "codex"], models: { codex: ["gpt-5.5"] }, args: ["--yes", "--model", "codex=gpt-9"] });
   expect(codex.r.error).toBe("--model codex=gpt-9: not in the harness's current list (gpt-5.5)");
+  // An effort is not part of --model: a second `=` is refused, where it was once dropped unsaid.
+  const pair = await runSetup({ config, found: ["claude", "codex"], models: { codex: ["gpt-5.5"] }, args: ["--yes", "--model", "codex=gpt-5.5=high"] });
+  expect([pair.r.error, pair.saved]).toEqual([expect.stringContaining("--model takes <subscription>=<model id>"), config]);
 });
 
 test("setup: effort is chosen from the levels the harness takes for that model", async () => {
@@ -406,6 +416,14 @@ test.each(["basic", "standard", "strong"])("setup --%s sets, replaces and remove
   expect(replace.saved.subscriptions.codex.by_level).toEqual({ ...beside, [level]: { model: "second" } });
   const off = await run("codex=off", replace.saved);
   expect([off.r.ok, off.saved.subscriptions.codex]).toEqual([true, config.subscriptions.codex]);
+  // Taking an entry out asks nothing of the harness: it works signed out, or with the harness gone, and `off` in any case.
+  for (const more of [{ found: ["grok"], signedOut: ["codex"] }, { found: ["grok"] }]) {
+    const gone = await run("codex=OFF", replace.saved, more);
+    expect([gone.r.ok, gone.saved.subscriptions.codex]).toEqual([true, config.subscriptions.codex]);
+  }
+  // A rebuild keeps the table of a subscription it keeps.
+  const forced = await runSetup({ config: set.saved, found, models, efforts, args: ["--yes", "--force"] });
+  expect([forced.r.ok, forced.saved.subscriptions.codex.by_level]).toEqual([true, set.saved.subscriptions.codex.by_level]);
   const repeated = await run("", config, { args: ["--yes", flag, "codex=first", flag, "claude=typed=high", flag, "codex=second=low", flag, "grok=first-high"] });
   expect([repeated.r.ok, repeated.saved.subscriptions.codex.by_level, repeated.saved.subscriptions.claude.by_level, repeated.saved.subscriptions.grok.by_level]).toEqual([
     true, { ...beside, [level]: { model: "second", effort: "low" } }, { [level]: { model: "typed", effort: "high" } }, { [level]: { model: "first-high" } },
