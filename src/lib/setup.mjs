@@ -257,7 +257,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const error = entry === "off" ? null : await choiceProblem(n, flag, entry);
     if (error) return { ok: false, error };
   }
-  for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares]])
+  // A level's `off` is a setting of the subscription like these: it asks nothing of the harness, but of a name that is set up.
+  const levelsOff = perLevelFlags.map(([flagName, set]) => [flagName, Object.fromEntries(Object.entries(set).filter(([, entry]) => entry === "off"))]);
+  for (const [flagName, set] of [["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ...levelsOff])
     for (const n of Object.keys(set)) if (!isAccount(n) && !found.includes(n) && !r.config.subscriptions.includes(n)) return { ok: false, error: `${flagName} ${n}=…: ${n} is not configured and ${reportWhy(r, n)}` };
   for (const [n, on] of Object.entries(switches)) {
     // An extra account is turned on only once it is signed in, as a harness is; one added now was just checked.

@@ -148,7 +148,7 @@ request to judge missing readings applies only to true fallback or unavailable u
 - `setup --basic`, `--standard` and `--strong` each take repeatable `<subscription>=<model>[=<effort>]` values.
   They use the `--model` and `--effort` checks, including the refusal for an effort beside
   a model id that already carries one. `<subscription>=off` removes that level, and asks nothing of the harness: it
-  works signed out, or with the harness gone. An entry the account already reads changes nothing, so an extra
+  works for a subscription in the settings whose harness is signed out or gone. An entry the account already reads changes nothing, so an extra
   account's table is its own once it differs from its harness's. A level above `hardest_work` is kept and never
   shown, since no row is ranked there. `setup --show` returns each
   subscription's effective `by_level` as a table of `{ model, effort? }` entries or `null`. An extra account inherits

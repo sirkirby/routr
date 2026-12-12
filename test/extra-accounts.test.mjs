@@ -842,7 +842,7 @@ test("guided setup can remove an inherited per-level model from just one account
   // Subscriptions, extra account, Models by work level, yes, no entry, back twice, save.
   const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "6", "y", "1", "b", "b", "8"] });
   expect([g.r.ok, g.left, g.saved.claude.by_level, g.saved.claude.accounts.work]).toEqual([true, 0, by_level, { folder: WORK, by_level: null }]);
-  expect(g.said).toContain("Claude Code · work: basic model m-own @ low → no entry");
+  expect(g.said).toMatch(/Claude Code · work: basic model m-own @ low (→|->) no entry/); // the arrow is plain where the terminal draws no symbols
   expect(g.asked.filter((q) => q.includes("effort for basic work"))).toEqual([]);
 });
 
