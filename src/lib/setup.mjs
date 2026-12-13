@@ -132,6 +132,29 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
   return `update channel: stable. ${pre ? `You stay on ${running} until a stable release is newer; \`routr update --force\` installs the newest stable now${auto ? "" : later}` : `\`routr update\` installs the newest stable release now${later}`}`;
 }
 
+// The rebuild baseline: what setup writes from scratch when nothing is answered and no flag is given. `old` is the
+// file as it was (null when there is none, or it does not parse), `current` its subscriptions under their current
+// names, `found` the harnesses this run can set up. It is the suggestions for each harness found, keeping the person's
+// own choices: telemetry, automatic updates and their channel, the decision model, the OpenTelemetry export, a sure_at
+// they set, and per subscription kept whether it is off, its use, billing, launch share, models by work level and
+// extra accounts. An entry with accounts under a harness not found stays as it was. A first run starts from it, and
+// `--force` rewrites the file from it; a guided forced run is given it as the settings its questions and review start
+// from, so what the screen shows is what is written. The one place that says what a rebuild keeps.
+function rebuildBaseline(old, current, found) {
+  const config = { ...starterConfig(found), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
+    ...(UPDATE_CHANNELS.includes(old?.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
+    // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
+    ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
+  for (const [n, s] of Object.entries(current ?? {})) if (config.subscriptions[n]) {
+    if (s?.enabled === false) config.subscriptions[n].enabled = false;
+    // A rebuild must not silently change where the person permits routine spending.
+    for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
+  }
+  // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
+  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+  return structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
+}
+
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
@@ -313,6 +336,11 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (unreadable) return { ok: false, error: `${path} is not valid JSON. Fix it, or rewrite it with: routr setup --force` };
     config = renamed.length ? { ...old, subscriptions: current } : old;
   }
+  // With no file kept as it is (a first run, or --force), the write starts from the rebuild baseline. A guided
+  // `--force` over an existing file is a rebuild: its screen starts from that baseline, and is given the file as it was
+  // (its subscriptions under their current names), to say what the rebuild itself changes.
+  const baseline = config ? null : rebuildBaseline(old, current, found);
+  const rebuild = args.includes("--force") && r.config.exists ? { ...(old && typeof old === "object" && !Array.isArray(old) ? old : {}), subscriptions: current } : null;
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
@@ -337,13 +365,11 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // The decision model first, and its key: nothing routr advises works without one.
     if (!r.decision.some((k) => k.works)) {
       ui.note("Decision model", ["routr asks a small decision model about each piece of work. TypeSafe's Jev needs a TypeSafe key;", "Cloudflare's Clef runs on your Cloudflare account, or free on this machine through Ollama; OpenAI's GPT-6 Luna needs an OpenAI key."]);
-      const d = await askDecision(ui, decisionTargets(config ? loadConfig(path).config : null, {}));
+      const d = await askDecision(ui, decisionTargets(config ? loadConfig(path).config : rebuild ? baseline : null, {}));
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, config, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
-      // What a rebuild keeps of each subscription (below, where the file is rebuilt): the questions start from it.
-      kept: config ? {} : Object.fromEntries(Object.entries(current ?? {}).filter(([, s]) => s && typeof s === "object").map(([n, s]) => [n, { enabled: s.enabled, use: s.use, share: s.share, by_level: s.by_level }])),
+    choices = await guided({ ui, r, config: rebuild ? baseline : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n), folder, dir: configDirOf(folder) }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n), folder, dir: configDirOf(folder) }; released.delete(n); },
@@ -394,21 +420,10 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // A choice or a flag always wins, for a new subscription or one already configured.
   for (const [n, v] of Object.entries(hardest)) settings[n] = { ...settings[n], hardest_work: v };
   for (const [n, v] of Object.entries(reserves)) settings[n] = { ...settings[n], reserve: v };
-  // --force rewrites the file from the suggestions, but keeps the person's own choices: telemetry, automatic updates
-  // and their channel, the decision model, and which subscriptions are turned off.
+  // A first run and --force write the rebuild baseline, with every choice and flag applied on top of it below.
   if (!config) {
-    config = { ...starterConfig(found, models), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
-      ...(UPDATE_CHANNELS.includes(old?.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
-      // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
-      ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
+    config = baseline;
     if (old?.sure_at === 0.8) did.push(`dropped sure_at 0.8, an older setup's default: it now follows the decision model (if you chose 0.8 yourself, put "sure_at": 0.8 back in ${path})`);
-    for (const [n, s] of Object.entries(current)) if (config.subscriptions[n]) {
-      if (s?.enabled === false) config.subscriptions[n].enabled = false;
-      // A rebuild must not silently change where the person permits routine spending.
-      for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
-    }
-    // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-    for (const [n, s] of Object.entries(current)) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
   // Then every choice onto its subscription, new or old; what changed on an old one is said.

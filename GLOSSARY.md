@@ -41,6 +41,11 @@ _Avoid_: profile
 A subscription's `by_level` table of the user's model and optional effort for each work level they choose to set.
 A ranked row's `your_choice` shows the entry for that work level as a starting point for the lead.
 
+**Rebuild baseline**:
+The settings `routr setup` writes from scratch when nothing is answered: the suggestions for each harness found, with
+the user's own choices the rebuild keeps. A first run and `--force` write it with their answers and flags on top, and
+a guided `--force` run starts its questions and its review from it.
+
 **Harness registry**:
 The one place routr knows a harness: one entry each, with how to start it, read its sign-in and usage and what a finished session used, name it in
 help and doctor, and what sets it apart, as properties named for the reason. Three measured tables beside it name

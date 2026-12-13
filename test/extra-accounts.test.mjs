@@ -844,14 +844,14 @@ test("`routr skill install` reads the accounts from the config and links into th
 });
 
 // Guided setup with accounts, each scenario driven as a person would: scripted answers on a fake machine.
-async function guidedRun({ config = null, answers, skipLevelModels = true, signedIn = true, classes = {}, loginWorks = true, signedOut = [], skill = [], installed = true }) {
+async function guidedRun({ config = null, answers, skipLevelModels = true, signedIn = true, classes = {}, loginWorks = true, signedOut = [], skill = [], installed = true, args = [] }) {
   const dir = scratch("accounts-guided-run"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
   if (config) writeFileSync(path, JSON.stringify(config));
   const said = [], asked = [], installs = [], queue = [...answers], logins = [], opens = [], signedNow = new Set();
   const inspect = async () => { const subs = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).subscriptions : {}, accounts = Object.fromEntries(Object.keys(subs.claude?.accounts ?? {}).map((k) => [`claude-${k}`, !installed ? { harness: "claude", signed_in: false, sign_in: "`claude` was not found on this machine" } : { harness: "claude", signed_in: !signedOut.includes(`claude-${k}`), ...(signedOut.includes(`claude-${k}`) ? { sign_in: "not signed in" } : {}), usage_class: classes[`claude-${k}`] ?? "included" }]));
     return { harnesses: { claude: { installed, signed_in: installed && signedIn, ...(signedIn ? {} : { sign_in: "not signed in: run `claude auth login`" }), models: ["m-own", "m2"], usage_class: classes.claude ?? "included" } }, accounts,
       config: { path, exists: existsSync(path), subscriptions: [...Object.keys(subs), ...Object.keys(accounts)], off: [] }, skill, decision: [{ works: true }], next_steps: [] }; };
-  const r = await setup(["--config", path, "--json"], { inspect, interactive: true, env: {}, install: (o) => { installs.push(o); return {}; }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t), efforts: async () => ["low", "medium"],
+  const r = await setup(["--config", path, "--json", ...args], { inspect, interactive: true, env: {}, install: (o) => { installs.push(o); return {}; }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t), efforts: async () => ["low", "medium"],
     question: async (q) => { asked.push(q.trim().split("\n")[0]); if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); }, accountSignIn: async (a) => ({ state: resolve(a.dir) === OUT && !signedNow.has(resolve(a.dir)) ? "no" : "yes" }),
     // The harness's own sign-in and first run, as setup would start them in the terminal: recorded, never started.
     accountLogin: async (a) => { logins.push(a.env); if (loginWorks) signedNow.add(resolve(a.dir)); return 0; }, accountOpen: async (a) => { opens.push(a.dir); return 0; } });
@@ -901,6 +901,29 @@ test("guided setup offers per-level models when adding an extra account that inh
   const config = { subscriptions: { claude: { ...BASE } } };
   const g = await guidedRun({ config, skipLevelModels: false, answers: ["1", "2", "work", WORK, "1", "y", "3", "2", "", "", "b", "8"] });
   expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...BASE, accounts: { work: { folder: WORK, hardest_work: "basic", by_level: { basic: { model: "m2", effort: "low" } } } } }]);
+});
+
+// A guided --force run is given the rebuild baseline, which keeps the extra accounts: the screen knows their names,
+// folders and tables, so a new account is told apart from one the rebuild keeps.
+test("guided setup --force refuses an added account the name of one the rebuild keeps, and leaves that one as it was", async () => {
+  const work = { folder: WORK, enabled: false, by_level: { basic: { model: "m2" } } };
+  const config = { telemetry: false, subscriptions: { claude: { ...BASE, accounts: { work } } } };
+  // Which subscriptions; Claude Code's model, effort, hardest work, reserve, use; + Add another, the name work (refused),
+  // back, No; export No; Save.
+  const g = await guidedRun({ config, args: ["--force"], answers: ["", "", "", "", "", "", "2", "work", "b", "1", "n", "1"] });
+  expect([g.r.ok, g.left, g.saved.claude.accounts]).toEqual([true, 0, { work }]);
+  expect(g.said).toContain("claude-work is already a subscription");
+});
+
+test("guided setup --force: a new account under a kept harness entry is shown the models by work level it will take", async () => {
+  // Claude Code and its account are signed out, so the rebuild keeps the entry as it was, table and all.
+  const config = { telemetry: false, subscriptions: { claude: { ...BASE, by_level: { basic: { model: "m2" } }, accounts: { old: B } } } };
+  // Which subscriptions; + Add another, its name and folder, hardest work, the table (No keeps it), reserve, use; No more;
+  // export No; Save.
+  const g = await guidedRun({ config, args: ["--force"], signedIn: false, signedOut: ["claude-old"], skipLevelModels: false, answers: ["", "2", "new", "/acct/new", "", "", "", "", "1", "n", "1"] });
+  expect([g.r.ok, g.left]).toEqual([true, 0]);
+  expect(g.asked).toContainEqual(expect.stringMatching(/^Claude Code · new: change its models per work level\? \(now basic m2; No keeps them\)/));
+  expect(g.saved.claude).toEqual({ ...config.subscriptions.claude, accounts: { old: B, new: "/acct/new" } });
 });
 
 test("guided setup: a new account beside a metered one is asked its launch share, a folder another account lists is refused, and leaving without saving writes nothing", async () => {

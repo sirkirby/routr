@@ -199,7 +199,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone } = {}) {
+async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [] } = {}) {
   const { setup } = await import("../src/lib/setup.mjs");
   const dir = scratch("setup-run"), path = join(dir, "config.json");
   if (config) writeFileSync(path, JSON.stringify(config));
@@ -213,7 +213,7 @@ async function runSetup({ config, args = [], answers = [], skipLevelModels = tru
   const queue = [...answers];
   // These scenarios keep export off; the exporter tests drive its new consent question separately. They add no extra
   // account either: the account tests drive that question.
-  const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
+  const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
   const r = await setup(["--config", path, "--json", ...args], { inspect, question, interactive: true, env,
     install: () => installs.push(1), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
@@ -311,6 +311,84 @@ test("guided setup --force keeps a subscription off and a launch share as the re
   // Ticking the one that was off turns it on, as a choice.
   const on = await runSetup({ ...opts, answers: ["2", ...Array(20).fill("")] }).catch(() => null);
   expect(on?.saved.subscriptions.grok.enabled).toBe(true);
+});
+
+// A guided --force run is given the rebuild baseline, what the rebuild writes when nothing is answered: its questions
+// start from it, and its review says what the rebuild changes from the file, then what was answered.
+const reviewed = (said) => said.join("\n").replace(/\n[│|]\s+/g, " ");
+test("guided setup --force reviews what the rebuild itself changes, before the answers, including a subscription it no longer writes", async () => {
+  const said = [], config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after" }, kiro: { hardest_work: "basic", reserve: 0 } } };
+  // Which subscriptions; Grok Build's model, effort, hardest work, reserve 30% (the 5th preset), use; Antigravity's
+  // model, hardest work, reserve, use; then Save.
+  const x = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], models: { grok: ["one", "two"] }, args: ["--force"], answers: ["", "", "", "", "5", "", "", "", "", "", ""], print: (t) => said.push(t) });
+  const text = reviewed(said);
+  expect([x.r.ok, x.left, Object.keys(x.saved.subscriptions), x.saved.subscriptions.grok.reserve]).toEqual([true, 0, ["grok", "agy"], 0.3]);
+  expect(x.saved).not.toHaveProperty("sure_at");
+  expect(x.saved.subscriptions.grok).not.toHaveProperty("metered_rank");
+  // What the rebuild adds, and what else it does not keep, of a subscription and of the file.
+  expect(text).toContain("Antigravity: added · model left to the lead agent · standard work · reserve 10%");
+  expect(text).toContain("Grok Build: metered_rank not kept");
+  expect(text).toContain("sure_at 0.8: not kept");
+  // The model question starts from the suggestion the rebuild writes, so Enter left it there.
+  expect(x.asked.find((s) => s.startsWith("Grok Build: everyday model"))).toContain("[Enter = leave it to the lead agent]");
+  expect(text).toContain("Grok Build: everyday model back to the suggestion, one → none");
+  expect(text).toContain("Grok Build: hardest work back to the suggestion, strong → standard");
+  expect(text).toContain("Grok Build: reserve back to the suggestion, 20% → 10%");
+  expect(text).toContain("Kiro: no longer in the file, with its settings (not signed in: run `kiro-cli login`)");
+  // The answer is a change from the baseline (the suggested 10%), not from the old file's 20%.
+  expect(text).toContain("Grok Build: reserve 10% → 30%");
+  expect(text.indexOf("What --force changes")).toBeLessThan(text.indexOf("Your changes"));
+  expect(text.indexOf("Kiro: no longer in the file")).toBeLessThan(text.indexOf("Your changes"));
+});
+
+test("guided setup --force with no subscription found still reviews the rebuild and saves it", async () => {
+  const said = [], config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1 } } };
+  const x = await runSetup({ config, found: [], args: ["--force"], answers: [""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.subscriptions]).toEqual([true, 0, {}]);
+  expect(reviewed(said)).toContain("Grok Build: no longer in the file, with its settings");
+});
+
+test("guided setup --force keeps a saved OpenTelemetry export without asking a fresh opt-in", async () => {
+  const otel = { endpoint: "https://example.test", consent: "a".repeat(32) }, config = { telemetry: false, otel, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1 } } };
+  const x = await runSetup({ config, found: ["grok"], args: ["--force"], answers: Array(7).fill("") });
+  expect(q(x.asked, "Export OpenTelemetry to your own endpoint?")).toBe(0);
+  expect([x.r.ok, x.saved.otel]).toEqual([true, otel]);
+});
+
+test("guided setup: an export endpoint given and then taken back with No is not written", async () => {
+  const said = [], config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1 } } };
+  // Which subscriptions and Grok Build's five; Yes and an endpoint; at the review, Go back; the same again; No; Save.
+  const walk = Array(6).fill("");
+  const x = await runSetup({ config, found: ["grok"], args: ["--force"], otel: ["y", "n"], answers: [...walk, "http://localhost:4318", "2", ...walk, "1"], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, q(x.asked, "Export OpenTelemetry to your own endpoint?"), x.saved.otel]).toEqual([true, 0, 2, undefined]);
+  const reviews = reviewed(said).split("Your changes");
+  expect(reviews[1]).toContain("OpenTelemetry export: on");
+  expect(reviews.at(-1)).not.toContain("OpenTelemetry export");
+});
+
+test("guided setup --force starts the decision model from the one saved, and accepting it keeps it", async () => {
+  const said = [], config = { telemetry: false, decision: [{ provider: "openai" }], subscriptions: { grok: { hardest_work: "standard", reserve: 0.1 } } };
+  // The decision model and its backup (Enter keeps each), then the rest of the run with Enter, and Save.
+  const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: Array(9).fill(""), print: (t) => said.push(t) });
+  expect(x.asked.find((s) => s.startsWith("Which decision model reads each brief?"))).toMatch(/\[Enter = \d+\]/);
+  expect(x.asked.find((s) => s.startsWith("Which decision model reads each brief?")).match(/(\d+)\. OpenAI[^\n]*\[current\]/)).not.toBeNull();
+  expect([x.r.ok, x.saved.decision]).toEqual([true, config.decision]);
+  expect(reviewed(said)).not.toContain("decision model:");
+});
+
+test("guided setup --force asks the launch share of a subscription whose billing it keeps as metered", async () => {
+  const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.2, billing: "metered" }, codex: { hardest_work: "strong", reserve: 0.1 } } };
+  const x = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "unknown", codex: "metered" }, args: ["--force"], answers: Array(20).fill("") });
+  expect([q(x.asked, "Claude Code: launch share"), q(x.asked, "Codex: launch share")]).toEqual([1, 1]);
+  expect(x.saved.subscriptions.claude.billing).toBe("metered");
+});
+
+test("guided setup, first run: leaving Kiro's model to the lead agent is saved as no model, as the review says", async () => {
+  const said = [];
+  // Which subscriptions; model: 1 is "leave it to the lead agent"; hardest work, reserve, use; telemetry No; Save.
+  const x = await runSetup({ found: ["kiro"], models: { kiro: ["auto", "glm-5"] }, answers: ["", "1", "", "", "", "n", ""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, Object.hasOwn(x.saved.subscriptions.kiro, "default_model")]).toEqual([true, 0, false]);
+  expect(reviewed(said)).toContain("Kiro: added · model left to the lead agent");
 });
 
 test("guided setup says when a saved effort is one the model no longer lists, in place of showing another as saved", async () => {

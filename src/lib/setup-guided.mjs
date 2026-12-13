@@ -9,7 +9,7 @@ import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
 import { NOTICE } from "./telemetry.mjs";
 import { LEVEL_MEANING, modelWithEffort, RESERVE } from "./wording.mjs";
-import { isShare, levelModels, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { otelEndpoint } from "./otel.mjs";
 
@@ -59,13 +59,12 @@ export const describe = (n, s) => {
 export const takesSettings = (r, n) => r.harnesses[n]?.installed && (r.harnesses[n].signed_in || Object.values(r.accounts ?? {}).some((a) => a.harness === n && a.signed_in));
 // `r` is doctor's inspection, `config` the file as it is (null on a first run). `efforts(n, model)` lists a harness's
 // levels for a model. Returns the choices, or CANCEL when the person quits without writing.
-// `kept`: on a rebuild (--force, where `config` is null), what setup keeps of each subscription whatever is answered
-// here (whether it is off, its use, share and models by work level). The questions and the review start from those,
-// so the screen shows what the file will hold, and "no entry" or "no share" is a change from what is kept, which
-// removes it.
-export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, kept = {} }) {
+// `rebuild`: on a rebuild (--force over an existing file), the file as it was, while `config` is the rebuild baseline,
+// what setup writes when nothing is answered (setup.mjs). Every question is walked, as on a first run, and starts from
+// the baseline, every change is a change from it, and the review says first what the rebuild itself changes from the
+// file, then what was answered.
+export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }) {
   const file = config?.subscriptions ?? {};
-  const keptOf = (n) => (Object.hasOwn(kept, n) && kept[n] && typeof kept[n] === "object" ? kept[n] : {});
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
   // makes differ from its harness's is written for it. `accountsAdded`: accounts added in this run, with their folder.
@@ -90,7 +89,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
-  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels((current[n] ?? keptOf(n)).by_level);
+  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
     return LEVELS.filter((level) => !sameLevelModel(was?.[level], now?.[level])).map((level) => [level, was?.[level], now?.[level]]);
@@ -114,9 +113,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // The working copy: what is set now, or the suggestions for a harness routr has not set up yet.
   // An existing subscription is drafted as it is (no effort suggested where none is set: that would be a change the
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
-  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] }
-    : { ...starter(n), ...(typeof keptOf(n).use === "string" ? { use: keptOf(n).use } : {}), ...(keptOf(n).share != null ? { share: keptOf(n).share } : {}) }),
-    by_level: levelModels((current[n] ?? keptOf(n)).by_level), enabled: (current[n] ?? keptOf(n)).enabled !== false }]));
+  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] } : starter(n)),
+    by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
 
@@ -321,9 +319,11 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const askOtel = async () => {
     ui.line("OpenTelemetry sends traces, logs and a subscription headroom gauge to your endpoint, including repository names, relative paths and ids; never briefs, reports or secrets. Schema: https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md. Set authentication separately with routr key set otel-headers.", { dim: true });
     const v = await ui.confirm({ message: "Export OpenTelemetry to your own endpoint?", initial: false });
-    if (v === CANCEL || v === BACK || !v) return v;
+    if (v === CANCEL || v === BACK) return v;
+    // The last answer is the one applied: a No after a Yes and its endpoint takes the endpoint back.
+    if (!v) { answers.otel = { on: false }; return v; }
     const endpoint = await ui.text({ message: "OpenTelemetry endpoint", initial: "", parse: otelEndpoint });
-    if (typeof endpoint === "string") answers.otelEndpoint = endpoint;
+    if (typeof endpoint === "string") answers.otel = { on: true, endpoint };
     return endpoint;
   };
 
@@ -426,16 +426,41 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     }
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n).short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
-    if (answers.otelEndpoint !== undefined) out.push("OpenTelemetry export: on");
+    if (answers.otel?.on) out.push("OpenTelemetry export: on");
     if (answers.channel && answers.channel !== channelNow) out.push(`update channel: ${channelNow} ${ui.glyphs.arrow} ${answers.channel}`);
     if (answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow)) out.push(`decision model: ${decisionLabel(decisionNow)} ${ui.glyphs.arrow} ${decisionLabel(answers.decision)}`);
     return out;
   };
+  // What a rebuild itself changes from the file as it was, before any answer: each everyday model, effort, hardest work
+  // and reserve that goes back to the suggestion, each subscription it adds or no longer writes, and any other setting
+  // it does not keep. A setting is compared as it reads: one left out reads as routr's default, so `enabled: true`
+  // going is no change.
+  const REBUILT = [["default_model", "everyday model"], ["default_effort", "everyday effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"]];
+  const rebuilt = () => {
+    if (!rebuild) return [];
+    const out = [], before = rebuild.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
+    const shown = (k, v) => (k === "reserve" ? pct(v ?? 0) : v ?? "none");
+    for (const [n, entry] of Object.entries(before)) {
+      if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInOf(n)})` : ""}`); continue; }
+      const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
+      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${shown(k, was[k])} ${ui.glyphs.arrow} ${shown(k, now[k])}`);
+      const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
+      if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
+    }
+    for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
+    const top = Object.keys(rebuild).filter((k) => k !== "subscriptions" && json(rebuild[k]) !== json(config[k]));
+    for (const k of top) out.push(`${k} ${json(rebuild[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
+    return out;
+  };
   // The end of the run: what changed, then the usual way out. Save is the default; nothing is written before it.
+  // A rebuild says what it changes itself first, then what was answered: together, all that saving changes.
   const finish = async () => {
-    const list = changes();
-    if (!list.length) return "nothing";
-    ui.note("Your changes", list);
+    const list = changes(), redone = rebuilt();
+    if (!list.length && !redone.length) return "nothing";
+    if (rebuild) {
+      ui.note("What --force changes", redone.length ? redone : ["nothing: the file keeps every setting it has"]);
+      ui.note("Your changes", list.length ? list : ["none"]);
+    } else ui.note("Your changes", list);
     return ui.select({ message: "Save your changes?", initial: "write", options: [
       { value: "write", label: "Save and exit", hint: config ? "the old file is kept as config.json.bak" : undefined },
       { value: "back", label: "Go back" }, { value: "quit", label: "Exit without saving" }] });
@@ -455,7 +480,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       else if (steps[s] === "extras") v = await extras();
       else { v = await finish(); if (v === "back") { s = 0; continue; } if (v === "quit") return CANCEL; if (v === "write" || v === "nothing") return v; }
       if (v === CANCEL) return CANCEL;
-      if (v === "none") return "none";
+      // A rebuild with no subscription to ask about still says what it changes, and can be saved.
+      if (v === "none") { if (!rebuild) return "none"; s = steps.indexOf("extras"); continue; }
       if (v === BACK) { s = Math.max(0, s - 1); continue; }
       s++;
     }
@@ -534,10 +560,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     }
   };
 
-  const outcome = config ? await menu() : await full();
+  const outcome = config && !rebuild ? await menu() : await full();
   if (outcome === CANCEL) return CANCEL;
   // In the flags' shape, so setup applies them as it applies --model, --effort, --hardest, --reserve, --enable/--disable.
-  const out = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...answers, write: outcome === "write" };
+  // Each setting is sent from the draft as it stands, against what setup writes without it: an answer given and then
+  // taken back or cleared is sent as what it ends as, or not at all.
+  const { otel, ...given } = answers;
+  const out = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...given,
+    ...(otel?.on ? { otelEndpoint: otel.endpoint } : {}), write: outcome === "write" };
   if (out.channel === channelNow) delete out.channel; // as --channel: only a change is applied
   if (out.decision && decisionLabel(out.decision) === decisionLabel(decisionNow)) delete out.decision; // as --decision
   sync();
@@ -556,9 +586,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if ((current[n].enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
       continue;
     }
-    const was = current[n] ?? { share: keptOf(n).share };
-    if (d.default_model !== (was.default_model ?? undefined) && d.default_model) out.models[n] = d.default_model;
-    if (d.default_model === null && was.default_model) out.models[n] = null;
+    // A harness not in the file is written as the starter settings (Kiro's carry a model): its answers are changes
+    // from those, so "leave it to the lead agent" is sent, and takes the starter's model out.
+    const was = current[n] ?? starter(n);
+    if ((d.default_model ?? null) !== (was.default_model ?? null)) out.models[n] = d.default_model || null;
     if (TAKES_EFFORT.includes(n) && d.default_effort && d.default_effort !== was.default_effort) out.efforts[n] = d.default_effort;
     if (d.hardest_work !== was.hardest_work) out.hardest[n] = d.hardest_work;
     if (d.reserve !== was.reserve) out.reserves[n] = d.reserve;
