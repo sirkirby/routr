@@ -465,7 +465,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   with a routr run without the setting.
 - **A new folder starts empty.** No settings, no saved decision provider key, no ledger, and telemetry and
   OpenTelemetry export off, until you set them up there or copy them in. routr makes the folders when it first writes
-  to them.
+  to them, with the permissions this page gives for each. On Windows, where this page says a file takes the access
+  your home folder gives, a file under that folder takes the access that folder gives.
 - **Each has its own workers.** A worker launched under one set of folders is listed, waited for, sent to, stopped and
   cleaned up only by commands run with the same setting.
 - **A value routr cannot use stops it.** Unset or empty means your home folder. Any other value that is not a full

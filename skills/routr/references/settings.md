@@ -104,7 +104,7 @@ starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.
 Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
 set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to something that is
-not a full path, a command you run stops with one line saying so and exit 2 (help still prints): tell the user.
+not a full path, every command but help and `routr statusline` stops with one line saying so and exit 2: tell the user.
 
 ## Another account of the same harness
 

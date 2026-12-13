@@ -59,7 +59,7 @@ A rejected value is never printed.
 
 The headers are stored losslessly as `ROUTR_OTEL_HEADERS` in `~/.config/routr/env`, alongside provider secrets.
 Only letters, digits and `-._~` are left unencoded within names and values. The file is owner-only on macOS and
-Linux; Windows uses the access your home folder gives, without additional ACLs. No environment variable overrides
+Linux; Windows uses the access the folder it is in gives (your home folder's, or that of the folder `ROUTR_HOME` names), without additional ACLs. No environment variable overrides
 these headers. Saving them makes no test request. They are read again when sending and never appear in command
 output, logs, queue files, sender state, the ledger or anonymous telemetry.
 Headers are read and parsed before claiming a batch. An invalid saved value leaves the batch queued, records
