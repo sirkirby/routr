@@ -316,9 +316,11 @@ export function render(r) {
     for (const k of all.filter((x) => x.ours === false)) line("absent", k.why ? `${k.where}: ${k.why}` : `${k.where} is not routr's: routr leaves it as it is`);
   }
   const any = Object.values(r.harnesses).some((h) => h.installed);
-  const modelsOf = (n) => {
+  // `byAccount`: the list stands under an extra account. The harness's own list command would ask its default
+  // login, the one signed out there, so the rest is pointed at where this answer already holds it.
+  const modelsOf = (n, byAccount = false) => {
     const h = r.harnesses[n];
-    const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest)` : "";
+    const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; ${byAccount ? "`routr doctor --json` has the rest" : `run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest`})` : "";
     return h.models?.length ? `\n            models: ${h.models.slice(0, MODELS_SHOWN).join(", ")}${more}` : "";
   };
   for (const [n, h] of Object.entries(r.harnesses)) {
@@ -328,15 +330,15 @@ export function render(r) {
       : h.installed ? `\`${h.command}\` found · usage ${h.usage}`
       : h.off_path ? offPathWhy(h.command, h.off_path)
       : h.before ? reportWhy(r, n) : `\`${h.command}\` not found`;
-    // A harness's models are listed under the sign-in they were read through: its own, or, signed out on its own, its
-    // first extra account signed in (as the inspection reads them). Under its own line there, they read as what the
-    // signed-out login offers.
+    // A harness's models are listed under a sign-in that can use them: its own, or, signed out on its own, its first
+    // extra account signed in (the one an inspection reads them through). Under its own line there, they read as
+    // what the signed-out login offers.
     line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any || r.config.subscriptions.includes(n) ? "need" : "absent", `${n.padEnd(7)} ${where}${h.signed_in ? modelsOf(n) : ""}`);
   }
   const accounts = Object.entries(r.accounts ?? {});
   for (const [n, a] of accounts) {
     const off = r.config.off?.includes(n);
-    const models = !r.harnesses[a.harness]?.signed_in && n === accounts.find(([, x]) => x.harness === a.harness && x.signed_in)?.[0] ? modelsOf(a.harness) : "";
+    const models = !r.harnesses[a.harness]?.signed_in && n === accounts.find(([, x]) => x.harness === a.harness && x.signed_in)?.[0] ? modelsOf(a.harness, true) : "";
     line(off ? "absent" : a.signed_in ? "ok" : "need", `${n} ${a.harness} account${off ? ` · turned off in your settings (${a.signed_in ? "" : `${a.sign_in}, then `}routr setup --enable ${n})`
       : a.signed_in ? ` · usage ${a.usage}` : `, but ${a.sign_in.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`}${models}`);
   }

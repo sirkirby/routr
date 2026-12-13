@@ -558,6 +558,13 @@ test("doctor's text lists a harness's models under the sign-in they were read th
   // Signed in on its own: under its own line, and not under its account.
   expect([under(lines, "grok    `grok` found"), under(lines, "grok-b grok account").startsWith("models:")]).toEqual(["models: g-1", false]);
   expect(lines.filter((l) => l.trim().startsWith("models:")).length).toBe(3); // each list once; none where none was read
+  // A list too long to show names where the rest is: the harness's own command under its own sign-in; under an
+  // account, this answer's JSON, since that command would ask the default login, the one signed out.
+  const many = Array.from({ length: 15 }, (_, i) => `m-${i}`);
+  const long = text(report({ codex: { command: "codex", installed: true, signed_in: false, sign_in: "`codex` not signed in: run `codex login`", models: many }, grok: { command: "grok", installed: true, signed_in: true, usage: "live: 80% left", models: many } },
+    { "codex-b": { harness: "codex", signed_in: true, usage: "10% left" } }));
+  expect(under(long, "codex-b codex account")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; \`routr doctor --json\` has the rest)`);
+  expect(under(long, "grok    `grok` found")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; run \`grok models\` for the rest)`);
 });
 
 test("routr statusline saves one snapshot per folder Claude Code runs with: the default folder's where it always was", () => {
