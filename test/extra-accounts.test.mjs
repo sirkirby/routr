@@ -563,7 +563,7 @@ test("doctor's text lists a harness's models under the sign-in they were read th
   const many = Array.from({ length: 15 }, (_, i) => `m-${i}`);
   const long = text(report({ codex: { command: "codex", installed: true, signed_in: false, sign_in: "`codex` not signed in: run `codex login`", models: many }, grok: { command: "grok", installed: true, signed_in: true, usage: "live: 80% left", models: many } },
     { "codex-b": { harness: "codex", signed_in: true, usage: "10% left" } }));
-  expect(under(long, "codex-b codex account")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; \`routr doctor --json\` has the rest)`);
+  expect(under(long, "codex-b codex account")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; this command with \`--json\` has the rest)`);
   expect(under(long, "grok    `grok` found")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; run \`grok models\` for the rest)`);
 });
 

@@ -317,10 +317,10 @@ export function render(r) {
   }
   const any = Object.values(r.harnesses).some((h) => h.installed);
   // `byAccount`: the list stands under an extra account. The harness's own list command would ask its default
-  // login, the one signed out there, so the rest is pointed at where this answer already holds it.
+  // login, the one signed out there, so the rest is pointed at where this answer already holds it (this command, whatever settings file it was run with).
   const modelsOf = (n, byAccount = false) => {
     const h = r.harnesses[n];
-    const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; ${byAccount ? "`routr doctor --json` has the rest" : `run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest`})` : "";
+    const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; ${byAccount ? "this command with `--json` has the rest" : `run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest`})` : "";
     return h.models?.length ? `\n            models: ${h.models.slice(0, MODELS_SHOWN).join(", ")}${more}` : "";
   };
   for (const [n, h] of Object.entries(r.harnesses)) {
