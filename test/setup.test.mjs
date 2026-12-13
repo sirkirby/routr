@@ -265,6 +265,20 @@ test("guided setup walks only the selected work levels, goes back from effort, a
   expect(said.join("\n").replace(/\n[│|]\s+/g, " ")).toContain("basic two @ high, standard one");
 });
 
+test("guided setup, run again: the per-level question names the table already saved, and No keeps it", async () => {
+  const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "one", by_level: { basic: { model: "one" }, standard: { model: "two" } } } } };
+  const opts = { config, found: ["grok"], models: { grok: ["one", "two"] }, skipLevelModels: false };
+  // Subscriptions → Grok Build → Models by work level (6th) → Enter (No) → Back twice → Exit.
+  const kept = await runSetup({ ...opts, answers: ["", "", "6", "", "b", "b", "7"] });
+  const asked = kept.asked.find((s) => s.includes("per work level?"));
+  expect(asked).toStartWith("Grok Build: change its models per work level?");
+  expect(asked).toContain("now basic one, standard two; No keeps them");
+  expect([kept.left, kept.saved, kept.asked.some((s) => s.includes("set a model per work level?"))]).toEqual([0, config, false]);
+  // Yes walks the levels from what is saved: basic changed to the second model, standard kept with Enter.
+  const changed = await runSetup({ ...opts, answers: ["", "", "6", "y", "3", "", "b", "b", "7"] });
+  expect([changed.left, changed.saved.subscriptions.grok.by_level]).toEqual([0, { basic: { model: "two" }, standard: { model: "two" } }]);
+});
+
 test("guided setup offers no per-level effort for a harness that lists none and keeps nothing on cancel", async () => {
   const opts = { found: ["grok"], models: { grok: ["one"] }, skipLevelModels: false };
   const set = await runSetup({ ...opts, answers: ["", "", "", "2", "y", "2", "1", "", "", "n", ""] });
