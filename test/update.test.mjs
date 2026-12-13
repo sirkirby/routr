@@ -1,7 +1,7 @@
 // update.mjs: releases, the binary swap, and the daily check
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { startSync } from "../src/lib/processes.mjs";
 import { loadConfig } from "../src/lib/config.mjs";
 import { SCRATCH, scratch } from "./helpers.mjs";
@@ -101,6 +101,13 @@ test("routr update by hand takes the daily job's lock; a look (--check) needs no
   const blocked = join(scratch("ulock-blocked"), "file"); writeFileSync(blocked, "");
   expect(await lockedUpdate({}, { locks: [lock, join(blocked, "binary.lock")], run })).toEqual({ ok: false, updated: false, error: `routr could not write its update lock (${join(blocked, "binary.lock")}): nothing was changed` });
   expect([ran, existsSync(lock)]).toEqual([1, false]);
+  // So is one whose owner is gone and that still cannot be taken: no update is running.
+  if (process.platform !== "win32" && process.getuid() !== 0) {
+    const shut = scratch("ulock-shut"), stale = join(shut, "binary.lock");
+    writeFileSync(stale, "999999999"); chmodSync(shut, 0o555);
+    try { expect(await lockedUpdate({}, { locks: [lock, stale], run })).toEqual({ ok: false, updated: false, error: `routr could not write its update lock (${stale}): nothing was changed` }); } finally { chmodSync(shut, 0o755); }
+    expect([ran, existsSync(lock), readFileSync(stale, "utf8")]).toEqual([1, false, "999999999"]);
+  }
 });
 
 test("an updater that loses its lock during download stops before swapping and keeps the new owner's lock", async () => {

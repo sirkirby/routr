@@ -50,9 +50,9 @@ export function danglingFlag(args, valueFlags) {
   for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
   return undefined;
 }
-// A terminal worker's own program, by its whole form as launch writes it: `workers --run <run folder> --id <id>`.
-// The command and the entry's refusals know it by this one test.
-export const runnerLine = (line) => line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && line[3] === "--id" && Boolean(line[4]);
+// A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
+// --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
+export const runnerLine = (line) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
 
 export const COMMANDS = {
   subagent: {

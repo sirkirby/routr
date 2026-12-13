@@ -114,7 +114,8 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
   const runner = run(["workers", "--run", join(alt, "nested"), "--id", "0".repeat(32)], env, work);
   expect([runner.code, runner.out, runner.err]).toEqual([2, "", expect.stringContaining("does not hold the terminal worker launch started")]);
   // Only that whole form: any other line with its words in it is refused as every command is.
-  for (const args of [["workers", "--run"], ["workers", "--version", "--run"], ["workers", "--hold", "probe", "--run"], ["workers", "--run", "x"], ["workers", "--run", "x", "--id"], ["workers", "--name", "w", "--run", "x", "--id", "y"], ["wait", "--run", "x", "--id", "y"]])
+  for (const args of [["workers", "--run"], ["workers", "--version", "--run"], ["workers", "--hold", "probe", "--run"], ["workers", "--run", "x"], ["workers", "--run", "x", "--id"], ["workers", "--name", "w", "--run", "x", "--id", "y"], ["wait", "--run", "x", "--id", "y"],
+    ["workers", "--run", "x", "--id", "--version"], ["workers", "--run", "--version", "--id", "0".repeat(32)], ["workers", "--run", "x", "--id", "0".repeat(32), "--version"], ["workers", "--run", "x", "--id", "0".repeat(32), "--json"]])
     expect([args.join(" "), run(args, env, work)]).toEqual([args.join(" "), { code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` }]);
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
@@ -197,13 +198,15 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
     expect(during).toEqual([true, true, true]);
     expect([existsSync(UPDATE_STAMP()), JSON.parse(readFileSync(UPDATE_LOG(), "utf8")).latest, existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK())]).toEqual([true, "0.7.0", false, false]);
     expect(UPDATE_LOG()).toBe(join(own, ".cache/routr", "update.log"));
-    // Another setup's updater has the binary: this one's job still stamps, swaps nothing, records nothing new, and
-    // its own lock is free again, so "is my job running" stays this setup's question.
-    rmSync(UPDATE_STAMP()); rmSync(UPDATE_LOG());
+    // Another setup's updater has the binary: this one's job still stamps, swaps nothing, records that it looked for
+    // no release (the release it saw before is not offered on the strength of today's stamp), and its own lock is
+    // free again, so "is my job running" stays this setup's question.
+    rmSync(UPDATE_STAMP());
     writeFileSync(BINARY_LOCK(), String(process.pid));
     let ran = 0; const run = async () => { ran++; return { ok: true }; };
     await backgroundUpdate({ run });
-    expect([ran, existsSync(UPDATE_STAMP()), existsSync(UPDATE_LOG()), existsSync(UPDATE_LOCK())]).toEqual([0, true, false, false]);
+    expect([ran, existsSync(UPDATE_STAMP()), existsSync(UPDATE_LOCK())]).toEqual([0, true, false]);
+    expect(JSON.parse(readFileSync(UPDATE_LOG(), "utf8"))).toMatchObject({ ok: true, updated: false, latest: null, error: null, note: "another routr setup was updating the binary, so this one looked for no release" });
     expect(await lockedUpdate({}, { run })).toEqual({ ok: false, updated: false, error: `another routr update is running (${BINARY_LOCK()}): nothing was changed. Try again once it finishes` });
     expect([ran, existsSync(UPDATE_LOCK()), readFileSync(BINARY_LOCK(), "utf8")]).toEqual([0, false, String(process.pid)]);
     rmSync(BINARY_LOCK());
@@ -237,4 +240,3 @@ test("a terminal worker whose record holds a ROUTR_HOME that is not a full path 
   expect([await go(record("wgood", { ROUTR_HOME: own })), await go(record("wnone", {}))]).toEqual([127, 127]);
   expect([started.length, started[0][2].env.ROUTR_HOME, started[1][2].env.ROUTR_HOME]).toEqual([2, own, undefined]);
 });
-

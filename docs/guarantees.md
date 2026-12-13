@@ -492,7 +492,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   folders checks, and sends what you turned on, for itself. All of them update the one binary, so a second lock, held
   while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder: the one file of routr's
   own that does not move. While another setup's updater holds it, an update here changes nothing: `routr update` says
-  another update is running, and the daily job leaves it to that one. Where that file cannot be written, `routr
+  another update is running, and the daily job leaves it to that one: it still stamps its day, and its result says
+  it looked for no release. Where that file cannot be written, `routr
   update` says so and changes nothing.
 - **Uninstall.** `routr uninstall` removes nothing while `ROUTR_HOME` is set, and says to run it without: it removes the
   one binary and the skills, and its check for workers reads the folders under your home folder. Run without it,
