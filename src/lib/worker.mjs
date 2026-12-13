@@ -98,10 +98,14 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
       // What it looks like now: { view, next }, or null when no record of routr's is there (cleaned up). One whose record
       // cannot be read is shown, as `unreadable`, never left out as no worker. `kept`: through the adapter chosen when
       // this handle was made, as a wait does for what it watches; otherwise through the one the record now picks.
-      async look({ check = true, ms, kept: keep = false, wait = false, at } = {}) {
+      // `only`: asked of the record this look reads, before anything is asked of its backend; where it says no, the
+      // answer is `{ left: true }` and nothing was looked at. The read and the question are one step, so a look is
+      // never made of a worker its caller does not cover.
+      async look({ check = true, ms, kept: keep = false, wait = false, at, only } = {}) {
         const now = read(name);
         if (now.unreadable) return { view: unreadableView(name), next: [] };
         if (!now.worker) return null;
+        if (only && !only(now.worker)) return { left: true };
         const me = meFor(now.worker);
         const result = await (keep ? kept : adapterFor(adapters, now.worker)).look(me, { check, ms, wait, ...(at == null ? {} : { at }) }, ctx);
         return wait ? { ...result, still: me.still } : result;
