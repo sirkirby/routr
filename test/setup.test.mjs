@@ -451,9 +451,14 @@ test("guided setup: the decision question before the screen starts from the save
   if (!modelsHere("ollama").length) return; // a local model saved first needs a machine that offers one
   const said = [], config = { telemetry: false, decision: [{ provider: "ollama", model: null }, { provider: "openai", model: null }], subscriptions: { grok: GROK } };
   // Both decision questions kept with Enter; which subscriptions; Grok Build's five, reserve 30%; Save.
-  const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: ["", "", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
-  expect([x.r.ok, x.left, x.saved.decision]).toEqual([true, 0, config.decision]);
-  expect(reviewed(said)).not.toContain("decision model:");
+  // Setup asks a local model whether it is ready: answered here, so the test reaches no Ollama on this machine.
+  const real = globalThis.fetch, called = [];
+  globalThis.fetch = async (url) => { called.push(String(url)); throw new Error("no Ollama in a test"); };
+  try {
+    const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: ["", "", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
+    expect([x.r.ok, x.left, x.saved.decision]).toEqual([true, 0, config.decision]);
+    expect(reviewed(said)).not.toContain("decision model:");
+  } finally { globalThis.fetch = real; }
 });
 
 test("guided setup reviews and makes the repair of a decision list whose effective list stays as it is", async () => {

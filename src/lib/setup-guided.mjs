@@ -45,7 +45,10 @@ export async function askDecision(ui, now) {
   const backup = await ui.select({ message: "Optional backup decision model?", initial: others.some((o) => o.value === saved) ? saved : "none",
     options: [{ value: "none", label: "No backup" }, ...others] });
   if (typeof backup !== "string") return backup;
-  return [v, ...(backup === "none" ? [] : [backup])].map((value) => { const [provider, model] = value.split("\u0000"); return { provider, model }; });
+  const chosen = [v, ...(backup === "none" ? [] : [backup])].map((value) => { const [provider, model] = value.split("\u0000"); return { provider, model }; });
+  // The two questions cover a first model and one backup. A longer saved list whose first two are kept keeps the rest.
+  const same = current.length > 2 && chosen.length === 2 && chosen.every((c, i) => c.provider === current[i].provider && c.model === current[i].model);
+  return same ? [...chosen, ...current.slice(2).map(({ provider, model }) => ({ provider, model }))] : chosen;
 }
 
 // One line per subscription: what it runs and what it takes.
@@ -119,9 +122,9 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // A hardest work or reserve an entry does not hold. A run over the file as it is fills it with the suggestion when
   // it saves (setup's write), so the draft holds the suggestion and the review says the fill. A rebuild fills nothing:
   // its baseline is whole, but for an entry kept as it was, where a missing one reads as routr's default, is shown as
-  // that, and is no change until answered otherwise.
+  // that, and is no change until answered otherwise. One written as null is one not held.
   const unheld = (n, k) => (rebuild ? SUB_DEFAULTS[k] : H(n).suggested[k]), unheldWas = (k) => (rebuild && (k === "hardest_work" || k === "reserve") ? SUB_DEFAULTS[k] : undefined);
-  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: unheld(n, "hardest_work"), reserve: unheld(n, "reserve"), ...current[n] } : starter(n)),
+  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { ...current[n], hardest_work: current[n].hardest_work ?? unheld(n, "hardest_work"), reserve: current[n].reserve ?? unheld(n, "reserve") } : starter(n)),
     by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};

@@ -156,6 +156,12 @@ test("guided setup chooses a first model and an optional backup; the flag preser
   expect(await starts([ts, cf], "typesafe\u0000jev-1.14.0")).toEqual(["cloudflare\u0000clef", true]);
   expect(await starts([ts, cf], "cloudflare\u0000clef")).toEqual(["none", true]);
   expect(await starts([ts, ts], "typesafe\u0000jev-1.14.0")).toEqual(["none", true]);
+  // A saved list longer than the two questions: Enter on both keeps the rest; another backup makes the list those two.
+  const openai = { provider: "openai", model: decisionTargets({ decision: [{ provider: "openai" }] }, {})[0].model }, long = [ts, cf, openai];
+  const answer = async (backup) => { let n = 0; return askDecision({ style: { dim: (s) => s }, select: async (screen) => (++n === 1 || !backup ? screen.initial : backup) }, long); };
+  expect(await answer(null)).toEqual(long);
+  expect(await answer(`openai\u0000${openai.model}`)).toEqual([ts, openai]);
+  expect(await answer("none")).toEqual([ts]);
 });
 
 test("source CLI: dispatch/check/doctor/setup/key, launch and record preserve backup readings without leaking markers", () => {

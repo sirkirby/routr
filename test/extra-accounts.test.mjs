@@ -930,13 +930,16 @@ test("guided setup --force: a new account under a kept entry that holds no reser
   // Claude Code and its account are signed out, so the rebuild keeps the entry as it was: no hardest work, no reserve,
   // which routr reads as strong and 0%. The new account takes its harness's, so Enter on its questions saves nothing
   // of its own, and Claude Code's suggested 25% (the 4th) is a change from that 0%, saved as its own.
-  const config = { telemetry: false, subscriptions: { claude: { default_model: "m-own", accounts: { old: B } } } };
-  const run = (reserve) => guidedRun({ config, args: ["--force"], signedIn: false, signedOut: ["claude-old"], answers: ["", "2", "new", "/acct/new", "", reserve, "", "1", "n", "1"] });
-  const kept = await run(""), own = await run("4");
-  expect([kept.r.ok, kept.left, kept.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, accounts: { old: B, new: "/acct/new" } }]);
-  expect(kept.said).not.toContain("Claude Code · new: reserve");
-  expect([own.r.ok, own.left, own.saved.claude.accounts.new]).toEqual([true, 0, { folder: "/acct/new", reserve: 0.25 }]);
-  expect(own.said).toContain("Claude Code · new: reserve 0% → 25%");
+  // A reserve written as null is one not held, the same.
+  for (const held of [{}, { reserve: null, hardest_work: null }]) {
+    const config = { telemetry: false, subscriptions: { claude: { default_model: "m-own", ...held, accounts: { old: B } } } };
+    const run = (reserve) => guidedRun({ config, args: ["--force"], signedIn: false, signedOut: ["claude-old"], answers: ["", "2", "new", "/acct/new", "", reserve, "", "1", "n", "1"] });
+    const kept = await run(""), own = await run("4");
+    expect([kept.r.ok, kept.left, kept.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, accounts: { old: B, new: "/acct/new" } }]);
+    expect(kept.said).not.toContain("Claude Code · new: reserve");
+    expect([own.r.ok, own.left, own.saved.claude.accounts.new]).toEqual([true, 0, { folder: "/acct/new", reserve: 0.25 }]);
+    expect(own.said).toContain("Claude Code · new: reserve 0% → 25%");
+  }
 });
 
 test("guided setup --force: a harness and its account, both off and signed out, cannot be ticked, so the first question is not asked and the rebuild can be saved", async () => {
