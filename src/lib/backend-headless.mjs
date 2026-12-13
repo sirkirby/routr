@@ -96,7 +96,7 @@ async function startWorker(o, out, { prompt, env, settings, ready, spawn, checkL
     // The trace-context carriers in launch's environment, within routr's limits, are saved with the worker: every turn
     // gets these, whoever starts its holder later (a `send` from another environment). Shown by name only.
     // An extra account is saved with the worker too (savedAccount), and its variable shown: every turn runs on it.
-    const found = launchCarriers(env), launchTrace = currentLaunch(config, env);
+    const found = launchCarriers(env, o), launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
     out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));

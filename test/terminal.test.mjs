@@ -387,6 +387,20 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   if (process.platform !== "win32") expect(statSync(join(runDir("w1"), "run.json")).mode & 0o777).toBe(0o600);
 });
 
+test("a terminal worker's harness starts with BAGGAGE naming its lead and itself, the lead's other members kept and the core's own dropped", async () => {
+  const LEAD = "8d997247-4335-4a7b-8a2e-d883ab27799f";
+  const f = fixture("grok", { env: { CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: "gen_ai.agent.name=lead,k=v;p" }, hc: fakeHc({ sees: [{ status: { app: "grok", state: "done" }, turn: 1, reported: true }] }) }), r = await f.go();
+  expect([r.state, r.start.env.BAGGAGE]).toEqual(["prompted", "<forwarded>"]);
+  expect(JSON.stringify(r)).not.toMatch(/gen_ai\.(?:conversation\.id|agent\.name)=|k=v;p/);
+  const named = `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1,k=v;p`;
+  expect(JSON.parse(readFileSync(join(runDir("w1"), "worker.json"), "utf8")).carriers).toEqual({ BAGGAGE: named });
+  const started = [], child = new EventEmitter(); child.pid = 79;
+  const running = runWorker("w1", { env: { ...CORE, BAGGAGE: "core=1" }, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
+  await new Promise((ok) => setTimeout(ok, 0));
+  expect(started[0][2].env.BAGGAGE).toBe(named);
+  child.emit("exit", 0, null); await running;
+});
+
 test("the runner stays until the harness has gone, passes on hc kill's signals, starts once, and only for a terminal worker", async () => {
   await fixture("claude").go();
   const child = new EventEmitter(), kills = [], handlers = {}, said = []; child.pid = 7; child.kill = (s) => kills.push(s);
