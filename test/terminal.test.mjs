@@ -1,5 +1,6 @@
 // Workers in a herdr-core terminal: what launch asks of hc, what it answers, the runner and its environment, and what
 // cleanup and the worker commands do with such a worker. Fakes only: no hc, no herdr-app and no harness runs here.
+import { createHash } from "node:crypto";
 import { templateCommand } from "../src/lib/next.mjs";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
@@ -357,6 +358,8 @@ test("a harness starts where the terminal is, on its stdio, with a caller and a 
   for (const leak of ["lead-key", "lead-token", "SOME_LEAD_SETTING", "/lead/bin", "lead.sock", "lead-scope", "/lead/cursor", "CURSOR_CONFIG_DIR"]) expect(record).not.toContain(leak);
   expect(r.start.env).not.toHaveProperty("CURSOR_CONFIG_DIR");
   expect(JSON.parse(record).config.CODEX_HOME).toBe("/lead/codex");
+  // Of the lead's terminal, its address and which core by a hash of the socket's path: what an unnamed wait goes by.
+  expect(JSON.parse(record).lead).toEqual({ in: "terminal", id: "t3", session: createHash("sha256").update("/lead.sock").digest("hex").slice(0, 12) });
   // Output says which, never where.
   expect(r.start.env).toMatchObject({ TRACEPARENT: "<forwarded>", CODEX_HOME: "<forwarded>" });
   expect(JSON.stringify(r)).not.toContain("/lead/codex");

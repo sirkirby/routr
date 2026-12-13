@@ -1127,7 +1127,8 @@ that never started a turn) contributes no turn time, even when the state carries
 Wait writes no ledger line. The OpenTelemetry queue exception still applies when export is on.
 
 Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; digits without a unit are refused, with each way to write them that routr would take (seconds and milliseconds, or milliseconds alone for a number too large in seconds), except `0`, which looks once and returns; any other spelling of a number, such as `1e3` or `1.5s`, is refused with examples; in a foreground call, keep it under the command limit of your own shell tool,
+reported, of those launched from the herdr pane or core terminal the wait is run in; see "Whose workers a wait with no
+names covers", below), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; digits without a unit are refused, with each way to write them that routr would take (seconds and milliseconds, or milliseconds alone for a number too large in seconds), except `0`, which looks once and returns; any other spelling of a number, such as `1e3` or `1.5s`, is refused with examples; in a foreground call, keep it under the command limit of your own shell tool,
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
@@ -1142,7 +1143,20 @@ a notice, `<name> needs input` for `needs_input`). A turn that did not finish is
 (`<name> finished a turn, turn 2 failed`). Each is joined with `; `; `routr: still running: <names>`; `routr: nothing running: <name> <state>, …`; `routr: no
 worker to wait on`.
 
-Own fields: `where` ("What every answer says"), `state`, `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
+**Whose workers a wait with no names covers.** Run from a herdr pane or a core terminal, it covers the workers
+launched from that same place, and no other lead's. The place is what the environment names: `HERDR_PANE_ID` in the
+herdr session `HERDR_SOCKET_PATH` names, or `HC_TERMINAL_ID` on the core `HC_TERMINAL_SOCKET` names. A pane or terminal
+launch saves it in the worker's record, and the wait compares its own with it; no herdr or hc call is made for this.
+Every other worker still running or with a turn not yet reported is named in `elsewhere` and left as it is: nothing of
+it is looked at further or marked reported, so the wait its own lead runs still reports it. That includes a worker
+launched from another pane or terminal, from outside both, or by a routr from before the place was saved. A worker
+whose record cannot be read is watched from any place, since whose it is cannot be told. With nothing of its own to
+watch and some elsewhere, `state` is `none` and the headline says `routr: no worker launched from this pane (or this
+terminal) to wait on; N launched elsewhere are running or have a turn not yet reported (<names>): wait on one by name`.
+Run anywhere else, nothing names the place: it covers every worker, and `elsewhere` is empty. A wait with names
+covers exactly those, from anywhere, and `elsewhere` is empty.
+
+Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of worker names, always present; above), `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
 (the process ended without finishing the turn), `not_started` or `stopped` (a turn still running is not reported);
 `report` is a path or null;

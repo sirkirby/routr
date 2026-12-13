@@ -8,7 +8,7 @@ import { commandTrace } from "./traces.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./backend-headless.mjs";
-import { whereOf } from "./backends.mjs";
+import { leadPlace, samePlace, whereOf } from "./backends.mjs";
 import { workers as workersOf } from "./worker.mjs";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
@@ -74,17 +74,29 @@ const workersFor = (opts) => opts.workers ?? workersOf({ env: opts.env ?? proces
 const failed = (out, e, cmd) => { out.warnings.push(...(e?.warnings ?? [])); out.next.push(...(e?.next ?? [])); out.error = String(e?.message ?? e); out.headline = `routr: ${cmd} failed: ${out.error}`; };
 
 async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], where: whereOf(env) };
+  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], elsewhere: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
     const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
     // Unnamed: every worker still running, or with a turn this wait has not reported yet.
     // One whose state cannot be read just now is watched: it may be running.
     // A folder that is not a worker of routr's and reads as running is not passed over: the wait says so, as for a name.
-    const ws = workersFor({ env, ...opts });
-    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : ws.all({ strangers: true }).filter((w) => w.pending(seenOf(w).turn));
+    // Run from a herdr pane or a core terminal, those are the ones launched from that same place: another lead's are
+    // named in `elsewhere` and left as they are, their news unreported, for the wait that lead runs. One with no
+    // readable record is watched all the same, since whose it is cannot be told. Anywhere else nothing names the
+    // place, and every worker is watched.
+    const ws = workersFor({ env, ...opts }), here = leadPlace(env);
+    const waiting = o.names.length ? [] : ws.all({ strangers: true }).filter((w) => w.pending(seenOf(w).turn));
+    const own = (w) => !here || !w.record || samePlace(w.record.lead, here);
+    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : waiting.filter(own);
+    out.elsewhere = waiting.filter((w) => !own(w)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
-    if (!watched.length) { out.ok = true; out.state = "none"; out.headline = "routr: no worker to wait on"; return answer(out); }
+    if (!watched.length) {
+      const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
+      out.ok = true; out.state = "none";
+      out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} launched elsewhere ${n > 1 ? "are running or have" : "is running or has"} a turn not yet reported (${out.elsewhere.join(", ")}): wait on one by name` : "routr: no worker to wait on";
+      return answer(out);
+    }
     const deadline = now() + timeout;
     let views = [], lastCheck = -Infinity;
     for (;;) {

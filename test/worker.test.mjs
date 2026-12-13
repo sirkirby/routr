@@ -10,6 +10,7 @@ import { watchCommand } from "../src/lib/watch.mjs";
 import { workers } from "../src/lib/worker.mjs";
 import { openRun } from "../src/lib/observed.mjs";
 import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
+import { leadPlace, samePlace } from "../src/lib/backends.mjs";
 import { CLOSING } from "../src/lib/wording.mjs";
 import { takeLock, releaseFileLock, lockIsStale } from "../src/lib/state-files.mjs";
 import { cfg, scratch } from "./helpers.mjs";
@@ -369,7 +370,7 @@ test("a wait keeps looking through the adapter it began with: a record unreadabl
   const r = await waitCommand(["--name", "w1", "--timeout", "1000ms"], opts(workers({ root, hc: async () => { throw new Error("hc asked"); } }), { now: () => t,
     pause: async () => { store.write(dir, amend(record, { terminal: "t9" })); t += 2000; } }));
   // What main answers for the same files (checked against main with this home's layout).
-  expect(r).toEqual({ ok: true, headline: "routr: still running: w1", unavailable: [], warnings: [], state: "running", where: expect.any(Object), // where the lead is, as every wait says
+  expect(r).toEqual({ ok: true, headline: "routr: still running: w1", unavailable: [], warnings: [], state: "running", elsewhere: [], where: expect.any(Object), // where the lead is, as every wait says
     next: [{ kind: "run", why: "Wait for the workers still running.", argv: ["routr", "wait", "--name", "w1"], command: "routr wait --name w1" }],
     workers: [{ name: "w1", kind: "claude", model: "m", effort: null, cwd: "/work", state: "starting", gen: 0, turn: 0, seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: null, report: null, turns: [] }] });
 });
@@ -443,3 +444,63 @@ test("the headless adapter says what a stop found from the probe and the holder'
   expect(got.map((r) => [r.state, r.ok, r.said, r.warnings.map(kind), r.next.length])).toEqual(cases.map(([, ...want]) => want));
   expect(JSON.stringify(got)).not.toContain(MARK);
 });
+
+test("the place a command is run from is the pane or terminal its environment names, in that herdr session or core, and nothing anywhere else", () => {
+  const pane = leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock" }), tab = leadPlace({ HC_TERMINAL_ID: "t6", HC_TERMINAL_SOCKET: "/core/default.sock" });
+  expect([pane, tab]).toEqual([{ in: "pane", id: "w1:p1", session: expect.stringMatching(/^[0-9a-f]{12}$/) }, { in: "terminal", id: "t6", session: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
+  // Never the socket's path.
+  expect(JSON.stringify([pane, tab])).not.toContain("sock");
+  // herdr's own session wins where both are set, as for where a worker runs.
+  expect(leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock", HC_TERMINAL_ID: "t6" })).toEqual(pane);
+  // No socket named: the id alone. No id, or one that is not plain text: no place.
+  expect(leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1" })).toEqual({ in: "pane", id: "w1:p1" });
+  for (const env of [{}, { HERDR_ENV: "1" }, { HERDR_ENV: "1", HERDR_PANE_ID: "" }, { HERDR_ENV: "1", HERDR_PANE_ID: "w1\np1" }, { HERDR_PANE_ID: "w1:p1" }, { HC_TERMINAL_ID: "" }, { HC_TERMINAL_SOCKET: "/core/default.sock" }]) expect(leadPlace(env)).toBeNull();
+  // The same place: the same kind, id and session. A pane id repeats from one herdr session to the next.
+  expect(samePlace(pane, { ...pane })).toBe(true);
+  for (const other of [leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2", HERDR_SOCKET_PATH: "/tmp/a.sock" }), leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/b.sock" }),
+    leadPlace({ HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1" }), { ...pane, in: "terminal" }, tab, null, undefined]) expect([samePlace(pane, other), samePlace(other, pane)]).toEqual([false, false]);
+  expect(samePlace(null, null)).toBe(false);
+});
+
+test("a wait with no names, run from a herdr pane or a core terminal, covers the workers launched from that place and leaves another lead's news for that lead", async () => {
+  const root = scratch("worker-own"), store = recordStore(root);
+  const A = { HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock" }, B = { ...A, HERDR_SOCKET_PATH: "/tmp/b.sock" }, C = { HC_TERMINAL_ID: "t6", HC_TERMINAL_SOCKET: "/core.sock" };
+  // One worker of each lead, one launched outside both, and one a routr before this one launched: neither says where.
+  const add = (name, env, where = { backend: "pane", pane: "w1:p9", pane_terminal: "term_9", pane_opened: true }) => {
+    const dir = store.runDir(name); mkdirSync(dir, { recursive: true });
+    store.write(dir, newRecord({ name, kind: "claude", model: "m", cwd: "/work", ...(env ? { lead: leadPlace(env) } : {}) }, where)); return dir;
+  };
+  const dirs = { a: add("a", A), b: add("b", B), c: add("c", C, { backend: "terminal", terminal_name: "c", config: {} }), d: add("d", null, { backend: "headless" }), e: add("e", null) };
+  // Each has finished a turn, and is watched until a wait has reported it.
+  const done = { state: "idle", turns: [{ turn: 1, outcome: "finished", report: "/r/turn-1.md", delivered: 0 }] }, f = fake({ looks: [done] });
+  const adapter = { ...f.adapter, pending: (me, reported) => reported < 1 }, ws = () => workers({ root, adapters: { headless: adapter, pane: adapter, terminal: adapter } });
+  const seen = () => Object.keys(dirs).filter((n) => existsSync(join(dirs[n], "seen.json")));
+  const wait = (env, args = []) => waitCommand([...args, "--timeout", "0"], opts(ws(), { env }));
+
+  const first = await wait(A);
+  expect([first.state, first.headline, first.workers.map((w) => w.name), first.elsewhere, seen()]).toEqual(["finished", "routr: a finished a turn", ["a"], ["b", "c", "d", "e"], ["a"]]);
+  // Its own reported, lead A has nothing to wait on, and is told what runs elsewhere and how to wait on one.
+  const none = await wait(A);
+  expect([none.ok, none.state, none.workers, none.elsewhere, none.headline]).toEqual([true, "none", [], ["b", "c", "d", "e"],
+    "routr: no worker launched from this pane to wait on; 4 launched elsewhere are running or have a turn not yet reported (b, c, d, e): wait on one by name"]);
+  expect(seen()).toEqual(["a"]);
+  // The pane of the same id in another herdr session is another place: lead B still hears of its own worker.
+  const second = await wait(B);
+  expect([second.headline, second.workers.map((w) => w.name), second.elsewhere, seen()]).toEqual(["routr: b finished a turn", ["b"], ["c", "d", "e"], ["a", "b"]]);
+  // A name is waited on from anywhere: the place plays no part, and nothing is said of the others.
+  const namedWait = await wait(A, ["--name", "c"]);
+  expect([namedWait.headline, namedWait.workers.map((w) => w.name), namedWait.elsewhere, seen()]).toEqual(["routr: c finished a turn", ["c"], [], ["a", "b", "c"]]);
+  // From a core terminal with one left elsewhere, the words are for one, and for a terminal.
+  rmSync(dirs.e, { recursive: true });
+  expect((await wait(C)).headline).toBe("routr: no worker launched from this terminal to wait on; 1 launched elsewhere is running or has a turn not yet reported (d): wait on one by name");
+  // Outside both, nothing names a place: every worker is watched, as before.
+  const outside = await wait({});
+  expect([outside.headline, outside.workers.map((w) => w.name), outside.elsewhere, seen()]).toEqual(["routr: d finished a turn", ["d"], [], ["a", "b", "c", "d"]]);
+  expect((await wait(A)).headline).toBe("routr: no worker to wait on");
+
+  // One whose record cannot be read is watched from any place: whose it is cannot be told.
+  const torn = store.runDir("torn"); mkdirSync(torn, { recursive: true }); writeFileSync(join(torn, "worker.json"), "{");
+  const unread = await wait(A);
+  expect([unread.workers.map((w) => [w.name, w.state]), unread.elsewhere]).toEqual([[["torn", "unreadable"]], []]);
+});
+

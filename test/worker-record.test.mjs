@@ -35,6 +35,14 @@ test("a record is checked strictly when it is built: a missing field, a wrong ki
   expect(() => newRecord({ ...common, model: "" }, { backend: "headless" })).toThrow("(model)");
   expect(() => newRecord({ ...common, carriers: { A: 1 } }, { backend: "headless" })).toThrow("(carriers)");
   expect(() => newRecord(common, { backend: "elsewhere" })).toThrow("(backend)");
+  // The place a launch was run from: a pane or a core terminal, its id, and which session by 12 hex of a hash. A pane
+  // or terminal worker's only: a headless launch is run from neither.
+  const pane = { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true }, tab = { backend: "terminal", terminal_name: "w1", config: {} };
+  for (const lead of [{ in: "pane", id: "w1:p1", session: "0123456789ab" }, { in: "terminal", id: "t6" }]) for (const where of [pane, tab]) expect(newRecord({ ...common, lead }, where).lead).toEqual(lead);
+  expect(newRecord({ ...common, lead: null }, pane)).not.toHaveProperty("lead");
+  for (const lead of [{ in: "headless", id: "x" }, { in: "pane" }, { in: "pane", id: "" }, { in: "pane", id: "w1:p1", session: "/tmp/herdr.sock" }, { in: "pane", id: "w1:p1", socket: "/tmp/herdr.sock" }, "w1:p1", []])
+    expect(() => newRecord({ ...common, lead }, pane)).toThrow("(lead)");
+  expect(() => newRecord({ ...common, lead: { in: "pane", id: "w1:p1" } }, { backend: "headless" })).toThrow("(lead)");
   // A pane worker's names its pane, the terminal in it, and whether routr opened that pane; the herdr session where known.
   expect(() => newRecord(common, { backend: "pane" })).toThrow("(pane, pane_terminal, pane_opened)");
   expect(() => newRecord(common, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: "yes" })).toThrow("(pane_opened)");

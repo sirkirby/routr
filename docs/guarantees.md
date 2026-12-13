@@ -656,7 +656,10 @@ through all of these commands in a pane. What that means on your machine:
   was submitted, and that has been sent nothing since, also gives its name to a fresh launch into the same folder
   while its harness sits idle or has ended, or its pane is gone (launch's own next step where the pane cannot be reused): the new record
   keeps the worktree, and launch says the earlier pane is left for you to close.
-- **A wait with no names** watches a pane worker only from the herdr session it runs in.
+- **A wait with no names** watches a pane worker only from the herdr session it runs in, and, run from a pane, only
+  the workers launched from that pane: a launch from a pane saves the pane's id and 12 hex characters of a hash of its
+  session's socket path in the worker's record, as the place it was run from. Another lead's workers are named and
+  left alone. Outside herdr and the Herdr app nothing names the place, and it watches every worker.
 - **What it cannot see.** A command the worker started that outlived its harness; a pane you closed yourself (the
   record stays until `cleanup --worker` removes it, or, when no worktree of it is left, the next launch under that
   name); and whether a pane you named
@@ -680,7 +683,9 @@ Windows is not measured. What that means on your machine:
   new terminal, launch removes what it made. If it does not answer then, a terminal may be there, so launch keeps what it
   made, and `cleanup --worker` finishes it.
 - **Its run folder and worktree.** As a headless worker's ("Headless workers", above), under the same names, and with
-  `--worktree` the same git worktree and `--copy`. The record also holds `backend: "terminal"`, the terminal's address and
+  `--worktree` the same git worktree and `--copy`. The record also holds, as the place the launch was run from, your lead's terminal address and 12 hex characters of a
+  hash of its core's socket path (never the path): a wait with no names run from a terminal watches only the workers
+  launched from that terminal. It also holds `backend: "terminal"`, the terminal's address and
   name, and the config locations below.
 - **The prompt file.** The whole prompt (launch's opening, your task and rules, the closing line) is written to
   `prompt-<id>.md` in the run folder (`<id>` the worker record's), 0600 on macOS and Linux in a 0700 folder (on Windows it takes the access your home folder

@@ -1,5 +1,6 @@
 // launch.mjs, herdr.mjs, harnesses.mjs: starting a worker in a herdr pane
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { plan, startEnv, terminalPlan } from "../src/lib/harnesses.mjs";
@@ -1871,6 +1872,8 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   const record = workerFile("piece-a");
   expect(record).toMatchObject({ name: "piece-a", backend: "pane", kind: "claude", model: "sonnet", pane: "w1:p2", pane_terminal: "term_w1p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock" });
   expect(JSON.stringify(record)).not.toContain("ZEBRA");
+  // This environment names no pane the launch was run from, so the record says none.
+  expect(record).not.toHaveProperty("lead");
   // The id the harness was started under is kept for cleanup's check of whose conversation the pane holds: the one in
   // the command launch started, for a harness that takes one from routr.
   expect(record.pane_session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -1879,6 +1882,10 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   const said = r.next.map((n) => n.command ?? n.template);
   expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --task-file <file>", "routr cleanup --worker piece-a"]));
   expect(r.ran).toContain("herdr pane get w1:p2");
+  // The pane the launch was run from is kept when the environment names it, with which session by a hash of its
+  // socket's path: what an unnamed wait from that pane goes by.
+  const led = await launch([...named("piece-a-led"), "--task", "x"], { ...fakeHerdr().deps, env: { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/tmp/herdr-a.sock", HERDR_PANE_ID: "w1:p1" } });
+  expect([led.ok, workerFile("piece-a-led").lead]).toEqual([true, { in: "pane", id: "w1:p1", session: createHash("sha256").update("/tmp/herdr-a.sock").digest("hex").slice(0, 12) }]);
   // No task sent: no turn is owed. A pane the lead named is not routr's to close.
   await launch([...named("piece-b"), "--pane", "w1:p9", "--cwd", process.cwd()], inSession(fakeHerdr()));
   expect(workerFile("piece-b")).toMatchObject({ pane: "w1:p9", pane_terminal: "term_w1p9", pane_opened: false });
