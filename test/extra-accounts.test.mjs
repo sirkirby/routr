@@ -1051,3 +1051,17 @@ test("an account whose harness is no longer on this machine is still in doctor's
   expect([g.r.ok, g.left, g.logins, g.saved.claude.accounts]).toEqual([true, 0, [], undefined]);
   expect(g.asked).toContain("Claude Code · work: `claude` was not found on this machine");
 }, 60_000); // starts doctor and setup, each a process with harness probes: slow on Windows
+
+test("guided setup: an account that walks its harness's table and changes nothing goes on following it", async () => {
+  const config = { subscriptions: { claude: { ...BASE, by_level: { basic: { model: "m-own" } }, accounts: { work: { folder: WORK, hardest_work: "basic" } } } } };
+  // The account (2nd) → Models by work level (6th) → Yes → its basic model and effort left as they are → Back. Then the
+  // harness → the same setting → Yes → basic and standard left, strong set to the second model → Back twice → Save.
+  const g = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "", "", "b", "1", "6", "y", "", "", "", "3", "", "b", "b", "8"] });
+  expect([g.r.ok, g.left]).toEqual([true, 0]);
+  expect(g.saved.claude.by_level).toEqual({ basic: { model: "m-own" }, strong: { model: "m2" } });
+  // Nothing of its own was answered: no table is written for it, so it reads the harness's, the new level included.
+  expect(g.saved.claude.accounts.work).toEqual({ folder: WORK, hardest_work: "basic" });
+  // One that does change a level keeps the table it then has as its own.
+  const own = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "3", "", "b", "b", "8"] });
+  expect([own.r.ok, own.left, own.saved.claude.accounts.work.by_level]).toEqual([true, 0, { basic: { model: "m2" } }]);
+});

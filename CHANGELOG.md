@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Guided `routr setup --force` starts from what the rebuild keeps of each subscription (whether it is off, its account use, launch share and models by work level), so Enter no longer turns one back on or moves it to normal use, and "no entry" or "no share" removes what was kept. An extra account that walks its harness's models by work level and changes nothing goes on following it. A saved effort the model no longer lists is said in the effort questions, when the harness lists efforts to choose from, where another choice was shown as if it were the saved one. (#237)
+
 ## v0.22.0 — 2026-12-13
 
 [Full notes](docs/releases/v0.22.0.md)
