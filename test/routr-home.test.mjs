@@ -76,7 +76,14 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
   expect(run(["--version"], env, work)).toMatchObject({ code: 2, out: "" });
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
-  expect(run(["statusline"], env, work)).toEqual({ code: 0, out: "", err: "" });
+  // Given a Claude Code turn's usage, which it would otherwise print as a line and write as a snapshot.
+  const turn = Buffer.from(JSON.stringify({ model: { display_name: "Claude" }, rate_limits: { five_hour: { used_percentage: 10 } } }));
+  const line = (over) => { const r = Bun.spawnSync([process.execPath, SCRIPT, "statusline"], { env: { ...env, ...over }, cwd: work, stdin: turn }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
+  expect(line({})).toEqual({ code: 0, out: "", err: "" });
+  expect(files(home)).toEqual([]);
+  // With a usable folder the same turn prints its line and writes its snapshot there.
+  const own = scratch("own-line"), written = line({ ROUTR_HOME: own });
+  expect([written.code, written.out.length > 0, files(own), files(home)]).toEqual([0, true, [join(".cache/routr", "claude-usage.json")], []]);
   expect(run(["--otel-sender"], env, work)).toEqual({ code: 0, out: "", err: "" });
   expect([files(home), files(work)]).toEqual([[], []]);
 }, 120_000);
