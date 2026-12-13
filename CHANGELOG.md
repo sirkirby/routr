@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.22.0 — 2026-12-13
+
+[Full notes](docs/releases/v0.22.0.md)
+
 - `routr wait` with no names, run from a herdr pane or a terminal of the Herdr app, covers only the workers launched
   from that pane or terminal, and lists the rest in `elsewhere`. It reported every worker on the machine, so one
   lead's wait used up another lead's news. Outside herdr and the app it still covers every worker. A pane or terminal
