@@ -132,6 +132,46 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
   return `update channel: stable. ${pre ? `You stay on ${running} until a stable release is newer; \`routr update --force\` installs the newest stable now${auto ? "" : later}` : `\`routr update\` installs the newest stable release now${later}`}`;
 }
 
+// The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
+// do anything are taken out, and a key read under a harness's former id (config's readSubscriptions) is said as renamed,
+// or as removed where the current key is used or the rebuild writes no entry for it. Every write runs them once: a
+// rebuild while it builds its baseline, so its review shows them, any other run on the file as it stands. Returns what
+// is said of each.
+function tidy(config, renamed) {
+  const legacy = [];
+  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
+    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
+  }
+  return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
+    : collision ? `subscriptions.${name} removed (subscriptions.${id} is used)` : `subscriptions.${name} renamed to subscriptions.${id}`) };
+}
+
+// The rebuild baseline: what setup writes from scratch when nothing is answered and no flag is given. `old` is the
+// file as it was (null when there is none, or it does not parse), `current` its subscriptions under their current
+// names and `renamed` what moved there, `found` the harnesses this run can set up. It is the suggestions for each
+// harness found, keeping the person's own choices: telemetry, automatic updates and their channel, the decision model,
+// the OpenTelemetry export, a sure_at they set (but 0.8, an older setup's default), and per subscription kept whether it
+// is off, its use, billing, launch share, models by work level and extra accounts. An entry with accounts under a harness
+// not found stays as it was, but for keys that no longer do anything. A first run starts from it, and `--force`
+// rewrites the file from it; a guided forced run is given it as the settings its questions and review start from, so
+// what the screen shows is what is written. The one place that says what a rebuild keeps. Returns the settings, and
+// what `tidy` said of them.
+function rebuildBaseline(old, current, renamed, found) {
+  const config = { ...starterConfig(found), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
+    ...(UPDATE_CHANNELS.includes(old?.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
+    // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
+    ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
+  for (const [n, s] of Object.entries(current ?? {})) if (config.subscriptions[n]) {
+    if (s?.enabled === false) config.subscriptions[n].enabled = false;
+    // A rebuild must not silently change where the person permits routine spending.
+    for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
+  }
+  // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
+  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+  const settings = structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
+  return { config: settings, ...tidy(settings, renamed) };
+}
+
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
@@ -194,11 +234,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // Only a harness that is installed AND signed in, or has an extra account that is (takesSettings), can be set up:
   // one signed out gets no work until the user signs in.
   const found = Object.keys(r.harnesses).filter((n) => takesSettings(r, n));
-  // Installed but not signed in, and not set up (--force sets up nothing that was): said in every kind of run (--json
-  // too), so an agent can tell the person.
-  const kept = args.includes("--force") ? [] : r.config.subscriptions;
-  const leftOut = Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
-    .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   // An extra account: one this run adds must be on an installed harness and signed in from its folder, as a harness
   // must be; routr says what to run and never signs in. A setting named for one is for an account the config has, or
   // one added now. From here on a flag's name is checked as its harness (`of`).
@@ -313,6 +348,17 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (unreadable) return { ok: false, error: `${path} is not valid JSON. Fix it, or rewrite it with: routr setup --force` };
     config = renamed.length ? { ...old, subscriptions: current } : old;
   }
+  // With no file kept as it is (a first run, or --force), the write starts from the rebuild baseline. A guided
+  // `--force` over an existing file is a rebuild: its screen starts from that baseline, and is given the file as it was
+  // (its subscriptions under their current names), to say what the rebuild itself changes.
+  const baseline = config ? null : rebuildBaseline(old, current, renamed, found);
+  const settingsObject = old && typeof old === "object" && !Array.isArray(old);
+  const rebuild = args.includes("--force") && r.config.exists ? { file: { ...(settingsObject ? old : {}), subscriptions: current },
+    said: [...(settingsObject ? [] : [`${path} ${unreadable ? "is not valid JSON" : "holds no settings object"}: the rebuild writes it anew`]), ...baseline.renamed] } : null;
+  // Installed but not signed in, and not in the file this run writes (--force keeps only what the rebuild keeps): said
+  // in every kind of run (--json too), so an agent can tell the person.
+  const leftOut = (kept) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
+    .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
@@ -337,13 +383,14 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // The decision model first, and its key: nothing routr advises works without one.
     if (!r.decision.some((k) => k.works)) {
       ui.note("Decision model", ["routr asks a small decision model about each piece of work. TypeSafe's Jev needs a TypeSafe key;", "Cloudflare's Clef runs on your Cloudflare account, or free on this machine through Ollama; OpenAI's GPT-6 Luna needs an OpenAI key."]);
-      const d = await askDecision(ui, decisionTargets(config ? loadConfig(path).config : null, {}));
+      // It starts from the saved list in its saved order, through the shared settings check, as the menu's question
+      // does and as the review compares it: an entry routr cannot use is never offered as the saved choice, nor read
+      // as another provider's, and Enter on both questions changes nothing.
+      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline.config : null)?.decision).decision }, {}, { localLast: false }));
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, config, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
-      // What a rebuild keeps of each subscription (below, where the file is rebuilt): the questions start from it.
-      kept: config ? {} : Object.fromEntries(Object.entries(current ?? {}).filter(([, s]) => s && typeof s === "object").map(([n, s]) => [n, { enabled: s.enabled, use: s.use, share: s.share, by_level: s.by_level }])),
+    choices = await guided({ ui, r, config: rebuild ? baseline.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n), folder, dir: configDirOf(folder) }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n), folder, dir: configDirOf(folder) }; released.delete(n); },
@@ -364,7 +411,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       if (did.length) ui.note("Done", did); // a sign-in run from the screen is said here too, with no setting changed
       if (skillFailures.length) ui.note("Failed", skillFailures);
       ui.outro("Your settings did not change."); ui.close();
-      return { ok: true, did, skipped: [...skipped, ...leftOut, "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
+      return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
     }
     for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n), folder, dir: configDirOf(folder) };
     for (const n of choices.removeAccounts ?? []) if (!removes.includes(n)) removes.push(n);
@@ -375,7 +422,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     Object.assign(launchShares, choices.shares);
     if (choices.channel) channel = choices.channel;
     if (choices.otelEndpoint !== undefined) otelEndpointValue = choices.otelEndpoint;
-    if (choices.decision) { decision = choices.decision; for (const entry of decision) await keyFor(entry); }
+    // The decision list as the screen ends with it: one chosen first and taken back there is not written.
+    decision = choices.decision; for (const entry of decision ?? []) await keyFor(entry);
   }
 
   skillStep();
@@ -394,25 +442,14 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // A choice or a flag always wins, for a new subscription or one already configured.
   for (const [n, v] of Object.entries(hardest)) settings[n] = { ...settings[n], hardest_work: v };
   for (const [n, v] of Object.entries(reserves)) settings[n] = { ...settings[n], reserve: v };
-  // --force rewrites the file from the suggestions, but keeps the person's own choices: telemetry, automatic updates
-  // and their channel, the decision model, and which subscriptions are turned off.
+  // A first run and --force write the rebuild baseline, with every choice and flag applied on top of it below.
+  const changed = [];
   if (!config) {
-    config = { ...starterConfig(found, models), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
-      ...(UPDATE_CHANNELS.includes(old?.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
-      // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
-      ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
+    config = baseline.config;
     if (old?.sure_at === 0.8) did.push(`dropped sure_at 0.8, an older setup's default: it now follows the decision model (if you chose 0.8 yourself, put "sure_at": 0.8 back in ${path})`);
-    for (const [n, s] of Object.entries(current)) if (config.subscriptions[n]) {
-      if (s?.enabled === false) config.subscriptions[n].enabled = false;
-      // A rebuild must not silently change where the person permits routine spending.
-      for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
-    }
-    // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-    for (const [n, s] of Object.entries(current)) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
   // Then every choice onto its subscription, new or old; what changed on an old one is said.
-  const changed = [];
   const otelChanged = otelOff || otelEndpointValue !== undefined;
   if (otelChanged) {
     if (otelOff) delete config.otel;
@@ -501,8 +538,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const moved = decisionLabel(was) !== decisionLabel(decision);
     const entries = decision.map(({ provider, model }) => ({ provider, model: model === decisionTarget({ decision: { provider } }, {}).model ? null : model }));
     if (moved || checked.problems.length) {
-      if (r.config.exists && !args.includes("--force")) changed.push(moved ? `decision ${decisionLabel(was)} → ${decisionLabel(decision)}`
-        : `decision file to remove ${checked.problems.length} dropped ${checked.problems.length === 1 ? "entry" : "entries"} (effective list stays ${decisionLabel(was)})`);
+      const dropped = `${checked.problems.length} dropped ${checked.problems.length === 1 ? "entry" : "entries"}`;
+      if (r.config.exists) changed.push(moved ? `decision ${decisionLabel(was)} → ${decisionLabel(decision)}${checked.problems.length ? ` (${dropped} removed from the file)` : ""}`
+        : `decision file to remove ${dropped} (effective list stays ${decisionLabel(was)})`);
       config.decision = entries;
       if (moved && config.sure_at === 0.8) { delete config.sure_at; changed.push("sure_at 0.8 removed: it now follows the decision model"); }
       for (const { provider, model } of decision) {
@@ -512,14 +550,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       }
     }
   }
-  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
-    delete sub[key]; changed.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
-  }
-  // A key under a harness's former id (config's readSubscriptions) is written under its current one, by any setup run.
-  // What is said follows what will be written, asked first: a --force rebuild keeps an entry only for a harness found
-  // now, so the current key may be gone from it, whether the file had the old key alone or both.
-  changed.push(...renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
-    : collision ? `subscriptions.${name} removed (subscriptions.${id} is used)` : `subscriptions.${name} renamed to subscriptions.${id}`));
+  // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them when it was built.
+  // Either way they are said here, after what the flags and answers changed.
+  { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
@@ -531,7 +564,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     otelStart({ home: otelHome, configPath: path }); // Only the sender removes old-consent files, including on off
   }
   if (channelMoved) did.push(channelNote(channel, ROUTR_VERSION, isStandalone(), updatesOff(config, { isStandalone, env }))); // what happens next; setup itself updates nothing
-  skipped.push(...leftOut);
+  skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
   // 2. Telemetry: off unless a person says yes. Asked once, default no; an agent's run never turns it on.
   if (!telemetryAsked && !envOff(env)) {

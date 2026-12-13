@@ -9,15 +9,15 @@ import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
 import { NOTICE } from "./telemetry.mjs";
 import { LEVEL_MEANING, modelWithEffort, RESERVE } from "./wording.mjs";
-import { isShare, levelModels, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
-import { decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
+import { isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { otelEndpoint } from "./otel.mjs";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply
 const NO_SHARE = "none"; // no launch share: the account counts as 1 beside one that has a share
 const PRESETS = [0, 0.1, 0.2, 0.25, 0.3, 0.5];
-const pct = (x) => `${Math.round(x * 100)}%`;
+const pct = (x) => `${Number((x * 100).toPrecision(12))}%`; // as it is, less floating-point noise: a reserve of 0.104 is 10.4%, not 10%
 const FIELDS = { model: "Everyday model", effort: "Everyday effort", hardest: "Hardest work", reserve: "Reserve", use: "Account use", share: "Launch share", byLevel: "Models by work level" };
 const levelModelLabel = (entry) => entry ? modelWithEffort(entry.model, entry.effort) : "no entry";
 const levelModelSummary = (table) => LEVELS.filter((level) => table?.[level]).map((level) => `${level} ${levelModelLabel(table[level])}`).join(", ");
@@ -40,10 +40,15 @@ export async function askDecision(ui, now) {
   const options = PROVIDER_NAMES.flatMap((p) => modelsHere(p).map((m) => ({ value: `${p}\u0000${m}`, label: `${PROVIDERS[p].label} · ${m}`, hint: PROVIDERS[p].models[m].hint })));
   const v = await ui.select({ message: `Which decision model reads each brief? ${ui.style.dim("(first choice; local models are tried after hosted models)")}`, initial: `${current[0].provider}\u0000${current[0].model}`, options });
   if (typeof v !== "string") return v;
-  const backup = await ui.select({ message: "Optional backup decision model?", initial: current[1] ? `${current[1].provider}\u0000${current[1].model}` : "none",
-    options: [{ value: "none", label: "No backup" }, ...options.filter((o) => o.value !== v)] });
+  // The saved backup stands as the choice only where it is offered: not when it was just chosen as the first.
+  const others = options.filter((o) => o.value !== v), saved = current[1] ? `${current[1].provider}\u0000${current[1].model}` : "none";
+  const backup = await ui.select({ message: "Optional backup decision model?", initial: others.some((o) => o.value === saved) ? saved : "none",
+    options: [{ value: "none", label: "No backup" }, ...others] });
   if (typeof backup !== "string") return backup;
-  return [v, ...(backup === "none" ? [] : [backup])].map((value) => { const [provider, model] = value.split("\u0000"); return { provider, model }; });
+  const chosen = [v, ...(backup === "none" ? [] : [backup])].map((value) => { const [provider, model] = value.split("\u0000"); return { provider, model }; });
+  // The two questions cover a first model and one backup. A longer saved list whose first two are kept keeps the rest.
+  const same = current.length > 2 && chosen.length === 2 && chosen.every((c, i) => c.provider === current[i].provider && c.model === current[i].model);
+  return same ? [...chosen, ...current.slice(2).map(({ provider, model }) => ({ provider, model }))] : chosen;
 }
 
 // One line per subscription: what it runs and what it takes.
@@ -59,13 +64,13 @@ export const describe = (n, s) => {
 export const takesSettings = (r, n) => r.harnesses[n]?.installed && (r.harnesses[n].signed_in || Object.values(r.accounts ?? {}).some((a) => a.harness === n && a.signed_in));
 // `r` is doctor's inspection, `config` the file as it is (null on a first run). `efforts(n, model)` lists a harness's
 // levels for a model. Returns the choices, or CANCEL when the person quits without writing.
-// `kept`: on a rebuild (--force, where `config` is null), what setup keeps of each subscription whatever is answered
-// here (whether it is off, its use, share and models by work level). The questions and the review start from those,
-// so the screen shows what the file will hold, and "no entry" or "no share" is a change from what is kept, which
-// removes it.
-export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, kept = {} }) {
+// `rebuild`: on a rebuild (--force over an existing file), `file`, the file as it was, and `said`, what setup says the
+// rebuild does that comparing the two cannot show (a key renamed, a file that was not JSON); `config` is then the
+// rebuild baseline, what setup writes when nothing is answered (setup.mjs). Every question is walked, as on a first run, and starts from
+// the baseline, every change is a change from it, and the review says first what the rebuild itself changes from the
+// file, then what was answered.
+export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }) {
   const file = config?.subscriptions ?? {};
-  const keptOf = (n) => (Object.hasOwn(kept, n) && kept[n] && typeof kept[n] === "object" ? kept[n] : {});
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
   // makes differ from its harness's is written for it. `accountsAdded`: accounts added in this run, with their folder.
@@ -90,7 +95,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
-  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels((current[n] ?? keptOf(n)).by_level);
+  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
     return LEVELS.filter((level) => !sameLevelModel(was?.[level], now?.[level])).map((level) => [level, was?.[level], now?.[level]]);
@@ -114,9 +119,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // The working copy: what is set now, or the suggestions for a harness routr has not set up yet.
   // An existing subscription is drafted as it is (no effort suggested where none is set: that would be a change the
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
-  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] }
-    : { ...starter(n), ...(typeof keptOf(n).use === "string" ? { use: keptOf(n).use } : {}), ...(keptOf(n).share != null ? { share: keptOf(n).share } : {}) }),
-    by_level: levelModels((current[n] ?? keptOf(n)).by_level), enabled: (current[n] ?? keptOf(n)).enabled !== false }]));
+  // A hardest work or reserve an entry does not hold. A run over the file as it is fills it with the suggestion when
+  // it saves (setup's write), so the draft holds the suggestion and the review says the fill. A rebuild fills nothing:
+  // its baseline is whole, but for an entry kept as it was, where a missing one reads as routr's default, is shown as
+  // that, and is no change until answered otherwise; there, one written as null is one not held.
+  // The write fills only a key that is missing, so a null stays as it is there.
+  const unheld = (n, k) => (rebuild ? current[n][k] ?? SUB_DEFAULTS[k] : current[n][k] === undefined ? H(n).suggested[k] : current[n][k]), unheldWas = (k) => (rebuild && (k === "hardest_work" || k === "reserve") ? SUB_DEFAULTS[k] : undefined);
+  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { ...current[n], hardest_work: unheld(n, "hardest_work"), reserve: unheld(n, "reserve") } : starter(n)),
+    by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
 
@@ -280,12 +290,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
 
   // Which subscriptions routr may hand work to. Unchecked, a new harness is kept, turned off, so it can be turned on later.
   // A harness not signed in says so on its own line of the list, so going back to this question does not repeat it.
+  // With none that can be ticked (none there, or each signed out and off), it is not asked: it could not be answered.
+  const open = (n) => !waiting.includes(n) && !locked(n);
   const choose = async () => {
-    if (!candidates.length) {
-      for (const n of waiting) ui.line(`${label(n)}: ${signInOf(n)}`, { dim: true });
+    if (!candidates.some(open)) {
+      for (const n of [...candidates, ...waiting]) ui.line(`${label(n)}: ${signInOf(n)}`, { dim: true });
       // A harness signed out on its default folder can still have another folder signed in: that account is offered.
       if (acct && multi.length) { const a = await askAccounts(); if (a === CANCEL) return CANCEL; }
-      if (!candidates.length) { ui.line("No harness is installed and signed in yet: sign in to one, then run routr setup again."); return "none"; }
+      if (!candidates.some(open)) { ui.line("No harness is installed and signed in yet: sign in to one, then run routr setup again."); return "none"; }
     }
     const v = await ui.multiselect({ message: "Which subscriptions may routr hand work to?", min: 1,
       options: [...candidates, ...waiting].map((n) => (waiting.includes(n) || locked(n)
@@ -298,8 +310,11 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // The update channel: one setting for the whole file, offered from the menu only (a first run keeps stable). A value
   // routr cannot read counts as stable, as loadConfig reads it.
   const channelNow = UPDATE_CHANNELS.includes(config?.update_channel) ? config.update_channel : "stable";
-  // The decision model in effect now, as loadConfig reads it (a first run's choice was made before the key: `decided`).
-  const decisionNow = decisionTargets(config, {}, { localLast: false }).map(({ provider, model }) => ({ provider, model }));
+  // The decision model in effect now, through the shared settings check as setup compares it, so an entry it leaves out
+  // never reads as the one in effect; `repair`: how many it leaves out, which saving a decision list takes out of the
+  // file (a first run's choice was made before the key: `decided`).
+  const checkedNow = decisionSettings(config?.decision), repair = checkedNow.problems.length;
+  const decisionNow = decisionTargets({ decision: checkedNow.decision }, {}, { localLast: false }).map(({ provider, model }) => ({ provider, model }));
   if (decided) answers.decision = decided;
   const askChannel = async () => {
     const v = await ui.select({ message: "Which releases should routr update to?", initial: answers.channel ?? channelNow, options: [
@@ -321,9 +336,11 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const askOtel = async () => {
     ui.line("OpenTelemetry sends traces, logs and a subscription headroom gauge to your endpoint, including repository names, relative paths and ids; never briefs, reports or secrets. Schema: https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md. Set authentication separately with routr key set otel-headers.", { dim: true });
     const v = await ui.confirm({ message: "Export OpenTelemetry to your own endpoint?", initial: false });
-    if (v === CANCEL || v === BACK || !v) return v;
+    if (v === CANCEL || v === BACK) return v;
+    // The last answer is the one applied: a No after a Yes and its endpoint takes the endpoint back.
+    if (!v) { answers.otel = { on: false }; return v; }
     const endpoint = await ui.text({ message: "OpenTelemetry endpoint", initial: "", parse: otelEndpoint });
-    if (typeof endpoint === "string") answers.otelEndpoint = endpoint;
+    if (typeof endpoint === "string") answers.otel = { on: true, endpoint };
     return endpoint;
   };
 
@@ -419,23 +436,50 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if (!was) { out.push(`${label(n)}: ${now.enabled || levelModelSummary(now.by_level) ? `added · ${describe(n, now)}` : "added, turned off"}`); continue; }
       if ((was.enabled !== false) !== now.enabled) out.push(`${label(n)}: ${now.enabled ? "turned on" : "turned off (settings kept)"}`);
       for (const [k, what] of [["default_model", "model"], ["default_effort", "effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"], ["use", "account use"], ["share", "launch share"]]) {
-        const a = was[k] ?? null, b = now[k] ?? null;
+        const a = was[k] ?? unheldWas(k) ?? null, b = now[k] ?? null;
         if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n).short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
-    if (answers.otelEndpoint !== undefined) out.push("OpenTelemetry export: on");
+    if (answers.otel?.on) out.push("OpenTelemetry export: on");
     if (answers.channel && answers.channel !== channelNow) out.push(`update channel: ${channelNow} ${ui.glyphs.arrow} ${answers.channel}`);
-    if (answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow)) out.push(`decision model: ${decisionLabel(decisionNow)} ${ui.glyphs.arrow} ${decisionLabel(answers.decision)}`);
+    const taken = repair ? `, and ${repair} ${repair === 1 ? "entry" : "entries"} routr cannot use ${repair === 1 ? "is" : "are"} taken out of the file` : "";
+    if (answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow)) out.push(`decision model: ${decisionLabel(decisionNow)} ${ui.glyphs.arrow} ${decisionLabel(answers.decision)}${taken}`);
+    else if (answers.decision && repair) out.push(`decision model: stays ${decisionLabel(decisionNow)}${taken}`);
+    return out;
+  };
+  // What a rebuild itself changes from the file as it was, before any answer: each everyday model, effort, hardest work
+  // and reserve that goes back to the suggestion, each subscription it adds or no longer writes, and any other setting
+  // it does not keep. A setting is compared as it reads: one left out reads as routr's default, so `enabled: true`
+  // going is no change.
+  const REBUILT = [["default_model", "everyday model"], ["default_effort", "everyday effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"]];
+  const rebuilt = () => {
+    if (!rebuild) return [];
+    const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
+    const shown = (k, v) => (k === "reserve" ? pct(v ?? 0) : v ?? "none");
+    for (const [n, entry] of Object.entries(before)) {
+      if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInOf(n)})` : ""}`); continue; }
+      const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
+      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${shown(k, was[k])} ${ui.glyphs.arrow} ${shown(k, now[k])}`);
+      const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
+      if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
+    }
+    for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
+    const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && json(rebuild.file[k]) !== json(config[k]));
+    for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
     return out;
   };
   // The end of the run: what changed, then the usual way out. Save is the default; nothing is written before it.
+  // A rebuild says what it changes itself first, then what was answered: together, all that saving changes.
   const finish = async () => {
-    const list = changes();
-    if (!list.length) return "nothing";
-    ui.note("Your changes", list);
+    const list = changes(), redone = rebuilt();
+    if (!list.length && !redone.length) return "nothing";
+    if (rebuild) {
+      ui.note("What --force changes", redone.length ? redone : ["nothing: the file keeps every setting it has"]);
+      ui.note("Your changes", list.length ? list : ["none"]);
+    } else ui.note("Your changes", list);
     return ui.select({ message: "Save your changes?", initial: "write", options: [
       { value: "write", label: "Save and exit", hint: config ? "the old file is kept as config.json.bak" : undefined },
       { value: "back", label: "Go back" }, { value: "quit", label: "Exit without saving" }] });
@@ -455,7 +499,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       else if (steps[s] === "extras") v = await extras();
       else { v = await finish(); if (v === "back") { s = 0; continue; } if (v === "quit") return CANCEL; if (v === "write" || v === "nothing") return v; }
       if (v === CANCEL) return CANCEL;
-      if (v === "none") return "none";
+      // A rebuild with no subscription to ask about still says what it changes, and can be saved.
+      if (v === "none") { if (!rebuild) return "none"; s = steps.indexOf("extras"); continue; }
       if (v === BACK) { s = Math.max(0, s - 1); continue; }
       s++;
     }
@@ -534,12 +579,16 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     }
   };
 
-  const outcome = config ? await menu() : await full();
+  const outcome = config && !rebuild ? await menu() : await full();
   if (outcome === CANCEL) return CANCEL;
   // In the flags' shape, so setup applies them as it applies --model, --effort, --hardest, --reserve, --enable/--disable.
-  const out = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...answers, write: outcome === "write" };
+  // Each setting is sent from the draft as it stands, against what setup writes without it: an answer given and then
+  // taken back or cleared is sent as what it ends as, or not at all.
+  const { otel, ...given } = answers;
+  const out = { models: {}, efforts: {}, byLevel: Object.fromEntries(LEVELS.map((level) => [level, {}])), hardest: {}, reserves: {}, switches: {}, uses: {}, shares: {}, accounts: { ...accountsAdded }, removeAccounts: [...removed], ...given,
+    ...(otel?.on ? { otelEndpoint: otel.endpoint } : {}), write: outcome === "write" };
   if (out.channel === channelNow) delete out.channel; // as --channel: only a change is applied
-  if (out.decision && decisionLabel(out.decision) === decisionLabel(decisionNow)) delete out.decision; // as --decision
+  if (out.decision && decisionLabel(out.decision) === decisionLabel(decisionNow) && !repair) delete out.decision; // as --decision
   sync();
   for (const n of candidates) {
     const d = draft[n];
@@ -548,7 +597,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       // Only what the person answered, and only where it differs from what the account would read anyway.
       const base = (k) => (Object.hasOwn(ownOf(n), k) ? ownOf(n)[k] : harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : null)) ?? null, differs = (k) => touched[n]?.has(k) && (d[k] ?? null) !== (k === "use" ? base(k) ?? "normal" : base(k));
       if (differs("default_model")) out.models[n] = d.default_model || null;
-      if (differs("default_effort") && d.default_effort) out.efforts[n] = d.default_effort;
+      if (differs("default_effort")) out.efforts[n] = d.default_effort ?? null; // cleared, as the review says: none of its own
       if (differs("hardest_work")) out.hardest[n] = d.hardest_work;
       if (differs("reserve")) out.reserves[n] = d.reserve;
       if (differs("use")) out.uses[n] = d.use;
@@ -556,12 +605,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if ((current[n].enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
       continue;
     }
-    const was = current[n] ?? { share: keptOf(n).share };
-    if (d.default_model !== (was.default_model ?? undefined) && d.default_model) out.models[n] = d.default_model;
-    if (d.default_model === null && was.default_model) out.models[n] = null;
-    if (TAKES_EFFORT.includes(n) && d.default_effort && d.default_effort !== was.default_effort) out.efforts[n] = d.default_effort;
-    if (d.hardest_work !== was.hardest_work) out.hardest[n] = d.hardest_work;
-    if (d.reserve !== was.reserve) out.reserves[n] = d.reserve;
+    // A harness not in the file is written as the starter settings (Kiro's carry a model): its answers are changes
+    // from those, so "leave it to the lead agent" is sent, and takes the starter's model out.
+    const was = current[n] ?? starter(n);
+    if ((d.default_model ?? null) !== (was.default_model ?? null)) out.models[n] = d.default_model || null;
+    if (TAKES_EFFORT.includes(n) && (d.default_effort ?? null) !== (was.default_effort ?? null)) out.efforts[n] = d.default_effort ?? null; // cleared too
+    if (d.hardest_work !== (was.hardest_work ?? unheldWas("hardest_work"))) out.hardest[n] = d.hardest_work;
+    if (d.reserve !== (was.reserve ?? unheldWas("reserve"))) out.reserves[n] = d.reserve;
     if (!current[n] || (was.enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
     if (d.use && d.use !== was.use) out.uses[n] = d.use;
     if ((d.share ?? null) !== (was.share ?? null)) out.shares[n] = d.share ?? "off";

@@ -129,8 +129,19 @@ from every account; those old keys do nothing. Reading settings leaves the file 
 name in routr before it was `grok`, is read as `subscriptions.grok`, with a note; any `routr setup` run that reaches
 the file, `routr setup --yes` included, renames the key and says so. If both keys are present, the `grok` entry is used
 and setup removes the old key. Every write keeps the old file as
-`config.json.bak`. `--force` rebuilds it from the suggestions, keeping telemetry, updates and channel, the decision
-models, which subscriptions are off, and account use, billing, launch share and models by work level for the subscriptions it keeps; its guided questions start from which of those are off and from the use, share and models it keeps. **To change a setting later**, run
+`config.json.bak`. `--force` rebuilds it from the suggestions for the harnesses found now, keeping telemetry, updates
+and channel, the decision models, the OpenTelemetry export, a `sure_at` the user set (but 0.8, which an older setup
+wrote by default: the rebuild drops it and says so, so a user who chose 0.8 puts it back by hand), and for each
+subscription it writes whether it is off, its account use, billing, launch share, models by work level and extra
+accounts. A harness not found now is left out of the file, unless extra accounts are listed under it: then its entry
+stays as it was, but for `metered_rank` and `assumed_headroom`, which do nothing. Run in a terminal, `routr setup
+--force` walks every question, as the first run does, and each starts from what the rebuild would write with nothing
+answered, its kept extra accounts included; when no subscription can be turned on, it goes on to the review. Its
+review then lists two things, in this order: what the rebuild itself changes in the file (an everyday model, effort,
+hardest work or reserve going back to the suggestion, a subscription added or no longer written, a key under Grok
+Build's former name renamed or removed, a file that was not JSON written anew, any other setting not kept), then what
+was answered, as changes from the rebuild. Saving writes exactly that, and with only the rebuild's own changes there
+is still something to save. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.
