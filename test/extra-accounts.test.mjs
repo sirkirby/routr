@@ -669,6 +669,16 @@ test("doctor asks each extra account afresh with its folder: a signed-in harness
   expect(doc.next_steps).toContain(`claude-work is set up in routr but gets no work: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${WORK}`);
 }, 60_000); // starts doctor, a process with harness probes: slow on Windows
 
+test("a second inspection in one run reads a harness's models again when the sign-in it reads through changed: a removed account's list is not shown as the next one's", () => {
+  const dir = scratch("accounts-removed"), path = configFile({ codex: sub({ accounts: { b: CODEX_B, c: OUT } }) });
+  fakeExecutable(dir, "codex", `const a = process.argv.slice(2), b = process.env.CODEX_HOME === ${JSON.stringify(CODEX_B)}, c = process.env.CODEX_HOME === ${JSON.stringify(OUT)};
+if (a[0] === "login") { console.log(b || c ? "Logged in using ChatGPT" : "Not logged in"); process.exit(b || c ? 0 : 1); }
+a[0] === "debug" ? console.log(JSON.stringify({ models: [{ slug: b ? "m-b" : c ? "m-c" : "m-own" }] })) : process.exit(1);`);
+  const x = Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--remove-account", "codex-b", "--config", path], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) });
+  const lines = x.stdout.toString().split("\n"), at = lines.findIndex((l) => l.includes("codex-c codex account"));
+  expect([x.exitCode, at > -1, lines[at + 1]?.trim()]).toEqual([0, true, "models: m-c"]); // not m-b, read before codex-b was removed
+}, 60_000);
+
 test("a harness signed out on its own lists its models through its first signed-in account, so doctor shows them and setup takes its settings, turned off too", async () => {
   const dir = scratch("accounts-doctor"), path = configFile({ claude: sub({ enabled: false, accounts: { work: WORK, out: { folder: OUT, enabled: false } } }), codex: sub({ accounts: { b: CODEX_B, c: OUT } }) });
   fakeExecutable(dir, "codex", `const a = process.argv.slice(2), b = process.env.CODEX_HOME === ${JSON.stringify(CODEX_B)}, c = process.env.CODEX_HOME === ${JSON.stringify(OUT)};
