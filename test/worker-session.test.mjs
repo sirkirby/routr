@@ -74,41 +74,47 @@ test("a worker's id: what its runner assigned, else found, else why not; a found
   });
 });
 
-test("Codex: a session filed just after midnight is found from a runner started just before it, whenever it is looked for and whatever clock paces the wait", async () => {
-  // Fixed local times either side of a midnight. Launch paces its wait with a clock that counts from the start of its
-  // own process, which is no date; nothing here reads a clock for the day.
-  const before = new Date(2026, 5, 10, 23, 59, 50).getTime(), after = new Date(2026, 5, 11, 0, 0, 10).getTime(), message = firstMessage("/runs/b-late/prompt.md");
-  const w = { kind: "codex", name: "b-late" };
+test("Codex: a session is found under the day its runner started, the calendar day after, or the day of the lookup, whatever clock paces the wait", async () => {
+  // Fixed local times either side of a midnight, and a fixed day for every lookup. Launch paces its wait with a clock
+  // that counts from the start of its own process, which is no date.
+  const at = (...d) => new Date(...d).getTime(), before = at(2026, 5, 10, 23, 59, 50), after = at(2026, 5, 11, 0, 0, 10), message = firstMessage("/runs/b-late/prompt.md");
+  const w = { kind: "codex", name: "b-late" }, find = (since, today) => findSession(w, { message, since, today });
   await withHome(async (home) => {
-    expect(await workerSession(w, { message, since: before, now: () => 1234 })).toEqual({ missing: "not_found" });
+    const look = () => workerSession(w, { message, since: before, now: () => 1234, today: () => after + 5000 });
+    expect(await look()).toEqual({ missing: "not_found" });
     writeRollout(join(home, ".codex"), "rollout-late.jsonl", rollout(V7, after, [message]), after);
-    expect(await workerSession(w, { message, since: before, now: () => 1234 })).toEqual({ session: V7 });
-    expect(findSession(w, { message, since: before })).toBe(V7); // days later the same: the lookup asks no clock
+    expect(await look()).toEqual({ session: V7 });
+    expect(find(before, at(2026, 8, 1, 12))).toBe(V7); // months later: the day after the runner's is read whenever it is looked for
   });
-  // Filed under the runner's own day.
+  // Filed under the runner's own day, looked for later.
   await withHome(async (home) => {
     writeRollout(join(home, ".codex"), "rollout-early.jsonl", rollout(V7, before + 6000, [message]), before + 6000);
-    expect(findSession(w, { message, since: before })).toBe(V7);
+    expect(find(before, at(2026, 8, 1, 12))).toBe(V7);
   });
   // A runner started just after midnight: its own day, and the day before for a session started within the slack before it.
-  for (const at of [1500, -1500]) await withHome(async (home) => {
-    const start = new Date(2026, 5, 11, 0, 0, 1).getTime();
-    writeRollout(join(home, ".codex"), "rollout-edge.jsonl", rollout(V7, start + at, [message]), start + at);
-    expect([at, findSession(w, { message, since: start })]).toEqual([at, V7]);
+  for (const shift of [1500, -1500]) await withHome(async (home) => {
+    const start = at(2026, 5, 11, 0, 0, 1);
+    writeRollout(join(home, ".codex"), "rollout-edge.jsonl", rollout(V7, start + shift, [message]), start + shift);
+    expect([shift, find(start, at(2026, 8, 1, 12))]).toEqual([shift, V7]);
   });
-  // A session two days on is not this worker's start, whatever it holds: its day is not read.
+  // A session that started two days on (the machine slept): found on the day it was filed, as it was before, and
+  // not from another day, whose lookup reads neither its folder nor any other but the three above.
   await withHome(async (home) => {
-    const later = new Date(2026, 5, 12, 9, 0, 0).getTime();
-    writeRollout(join(home, ".codex"), "rollout-other.jsonl", rollout(OTHER, later, ["something else", message]), later);
-    expect(findSession(w, { message, since: before })).toBeNull();
+    const later = at(2026, 5, 12, 9, 0, 0);
+    writeRollout(join(home, ".codex"), "rollout-slept.jsonl", rollout(V7, later, [message]), later);
+    expect([find(before, later + 60000), find(before, at(2026, 5, 13, 9)), find(before, at(2026, 8, 1, 12))]).toEqual([V7, null, null]);
+    expect(await workerSession(w, { message, since: before, now: () => 1234, today: () => later + 60000 })).toEqual({ session: V7 }); // the day given, not the pacing clock
+    // Nor is the machine's own clock read beside the day given: a session filed under the real today stays unread.
+    writeRollout(join(home, ".codex"), "rollout-now.jsonl", rollout(OTHER, Date.now(), [message]), Date.now());
+    expect(find(before, at(2026, 5, 13, 9))).toBeNull();
   });
   // The clocks change (a 23-hour local day): the day after is still the next calendar day.
   const was = process.env.TZ; process.env.TZ = "America/Detroit";
   try {
     await withHome(async (home) => {
-      const late = new Date(2026, 2, 7, 23, 59, 50).getTime(), next = new Date(2026, 2, 8, 0, 0, 10).getTime();
+      const late = at(2026, 2, 7, 23, 59, 50), next = at(2026, 2, 8, 0, 0, 10);
       writeRollout(join(home, ".codex"), "rollout-dst.jsonl", rollout(V7, next, [message]), next);
-      expect(findSession(w, { message, since: late })).toBe(V7);
+      expect(find(late, at(2026, 8, 1, 12))).toBe(V7);
     });
   } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
 });

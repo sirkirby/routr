@@ -49,14 +49,15 @@ const only = (found) => (new Set(found.map((f) => f.id)).size === 1 ? found[0].i
 // is a `response_item` user message. The folder is the worker's account's, or the one launch saved for it.
 const codexHome = (w) => (typeof w.subscription === "string" && typeof w.config_dir === "string" ? w.config_dir : savedConfigLocations(w.config ?? {}).CODEX_HOME ?? join(home(), ".codex"));
 const dayDir = (root, t) => { const d = new Date(t); return join(root, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")); };
-// Codex files a session as it starts, seconds after the worker's runner did: under the day the runner started (the
-// slack before it counted too), or, for a start just before midnight, the calendar day after. No clock is asked: when
-// the lookup runs does not change where the session was filed. The day is read in this process's time zone; a
-// terminal in another zone can file under a day this does not read.
+// Codex files a session as it starts, usually seconds after the worker's runner did: under the day the runner started
+// (the slack before it counted too) or, for a start just before midnight, the calendar day after, whenever it is looked
+// for. The day of the lookup (`today`, a calendar time) is read as well, for a session that started late (a machine
+// asleep in between). Days are read in this process's time zone; a terminal in another zone can file under a day this
+// does not read.
 const dayAfter = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(); };
-function findCodex(w, message, since) {
+function findCodex(w, message, since, today) {
   const root = join(codexHome(w), "sessions"), found = [];
-  for (const dir of new Set([since - SLACK_MS, since, dayAfter(since)].map((t) => dayDir(root, t)))) {
+  for (const dir of new Set([since - SLACK_MS, since, dayAfter(since), today].map((t) => dayDir(root, t)))) {
     let names; try { names = readdirSync(dir); } catch { continue; }
     for (const name of names) {
       if (!/^rollout-.*\.jsonl$/.test(name)) continue;
@@ -96,23 +97,23 @@ const FINDERS = { codex: findCodex, agy: findAgy };
 
 // For a `find` harness, the id its record holds for the worker whose first message is `message`, in a session that
 // started at or after `since` (ms): null until the harness has written it. Never throws.
-export function findSession(w, { message, since }) {
+export function findSession(w, { message, since, today = Date.now() }) {
   const how = sessionSource(w?.kind)?.find;
   if (!FINDERS[how] || typeof message !== "string" || !Number.isFinite(since)) return null;
-  try { return FINDERS[how](w, message, since); } catch { return null; }
+  try { return FINDERS[how](w, message, since, today); } catch { return null; }
 }
 
 // A worker's id as it stands: `{ session }` or `{ missing }`. `assigned`: what the runner recorded for an `assign`
 // harness. `wait` (ms): how long to look again for a `find` harness's id the harness has not written yet. Launch waits
 // only when a span is to carry the id; everything else looks once. `now` only paces that wait and may be any clock
-// (launch's counts from the start of its process): it is never read as a date.
-export async function workerSession(w, { assigned = null, message, since, wait = 0, sleep, now = () => Date.now() } = {}) {
+// (launch's counts from the start of its process): it is never read as a date. `today` is the calendar's.
+export async function workerSession(w, { assigned = null, message, since, wait = 0, sleep, now = () => Date.now(), today = () => Date.now() } = {}) {
   const src = sessionSource(w?.kind);
   if (src?.assign) return sessionId(assigned?.session) ? { session: assigned.session } : { missing: MISSING.includes(assigned?.missing) ? assigned.missing : "not_assigned" };
   if (!src?.find) return { missing: "no_source" };
   const until = now() + wait;
   for (;;) {
-    const id = findSession(w, { message, since });
+    const id = findSession(w, { message, since, today: today() });
     if (id) return { session: id };
     if (now() >= until || !sleep) return { missing: "not_found" };
     await sleep(250);
