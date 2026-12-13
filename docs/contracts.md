@@ -2056,7 +2056,8 @@ or malformed values with the fixed warning `--lead-session was ignored: no valid
 Repeated valid ids are dropped with that same warning. These optional identity checks never refuse the command.
 A valid measured environment source takes precedence. The flag changes no command result field except warnings,
 a recovery command in `next` that repeats the launch as it was typed, this flag and its id included, and a `screen`,
-where the id is replaced by `<carrier>`:
+where the lead's session id routr settled on (this one, unless the environment gave another) is replaced by
+`<carrier>`:
 it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span,
 and, on `launch`, the worker's `BAGGAGE` member `gen_ai.conversation.id` with export on or off (above). The
 [published schema](opentelemetry.md#signals) lists the environment sources, lineage, launch index and every sent

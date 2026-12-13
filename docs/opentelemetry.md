@@ -212,9 +212,9 @@ the lead wins and a worker that launches a worker names itself; every other memb
 two. With no lead session id known, an inherited `gen_ai.conversation.id` passes through. An inherited `BAGGAGE`
 outside routr's limits is replaced by routr's members alone (warning `baggage_replaced`); one their addition would
 take past 8192 bytes or 180 members is passed as it was inherited (`baggage_unnamed`). Existing panes and adopted
-agents get no member from the launch, as they get no carrier. So, but for that full inherited value, a worker's own
-session can read its name, and its lead when routr knew one, from its environment at start, with or without a
-receiver for routr's spans: [guarantees](guarantees.md#trace-context). Every pane routr opens sets **all three
+agents get no member from the launch, as they get no carrier. So a worker whose launch gave it carriers can, but for
+that full inherited value, read its name, and its lead when routr knew one, from its environment at start, with or
+without a receiver for routr's spans: [guarantees](guarantees.md#trace-context). Every pane routr opens sets **all three
 carrier names**, empty where none is passed. A herdr worktree's first pane comes from the server environment,
 which can hold stale context; routr replaces it with a pane carrying these explicit entries before starting the
 worker. Shell startup files may still change the environment.
