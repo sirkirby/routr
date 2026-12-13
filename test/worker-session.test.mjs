@@ -105,6 +105,7 @@ test("Codex: a session is found under the day its runner started, the calendar d
     expect([find(before, later + 60000), find(before, at(2026, 5, 13, 9)), find(before, at(2026, 8, 1, 12))]).toEqual([V7, null, null]);
     expect(await workerSession(w, { message, since: before, now: () => 1234, today: () => later + 60000 })).toEqual({ session: V7 }); // the day given, not the pacing clock
     // Nor is the machine's own clock read beside the day given: a session filed under the real today stays unread.
+    // (Every day this test names is in June 2026, behind the real clock, so the real today is never one of them.)
     writeRollout(join(home, ".codex"), "rollout-now.jsonl", rollout(OTHER, Date.now(), [message]), Date.now());
     expect(find(before, at(2026, 5, 13, 9))).toBeNull();
   });
