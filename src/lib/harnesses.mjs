@@ -113,12 +113,21 @@ export const modelsInHelp = (help) => {
   const aliases = desc.match(/alias[^(]*\(([^)]*)\)/i)?.[1].match(/'([a-z0-9.-]+)'/gi)?.map((q) => q.slice(1, -1));
   return aliases?.length ? aliases : null;
 };
-// `claude --help`, read once per run: its model aliases and its effort levels come from the same text.
-let claudeHelp = null;
-const readClaudeHelp = ({ account } = {}) => (claudeHelp ??= run("claude", ["--help"], { timeoutMs: 10000, account: account?.env }));
-// `codex debug models`, read once per run: the model list and each model's own effort levels come from the same answer.
-let codexModels = null;
-const readCodexModels = ({ account } = {}) => (codexModels ??= run("codex", ["debug", "models"], { timeoutMs: 15000, account: account?.env }).then((out) => { try { const o = JSON.parse(out); return o.models ?? o; } catch { return null; } }));
+// A harness answer several lists come from, read once per run and per sign-in. A read that names a sign-in (`o`, as
+// the inspection gives it) other than the one remembered reads again: a second inspection in one run, after an account
+// was removed, must not show that account's list as the next one's. A read that names none takes the one there is.
+const bySignIn = (read) => {
+  let key = "null", value = null;
+  return (o) => {
+    const k = o ? JSON.stringify(o.account?.env ?? null) : key;
+    if (value === null || k !== key) { key = k; value = read(o?.account?.env); }
+    return value;
+  };
+};
+// `claude --help`: its model aliases and its effort levels come from the same text.
+const readClaudeHelp = bySignIn((account) => run("claude", ["--help"], { timeoutMs: 10000, account }));
+// `codex debug models`: the model list and each model's own effort levels come from the same answer.
+const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then((out) => { try { const o = JSON.parse(out); return o.models ?? o; } catch { return null; } }));
 const lines = async (cmd, args, pattern) => ((await run(cmd, args, { timeoutMs: 20000 })) ?? "").split("\n").map((l) => l.match(pattern)?.[1]).filter(Boolean);
 
 // What `claude auth status` says about billing (Claude's `auth.billing`). Measured 2026-10-07 (Claude Code,

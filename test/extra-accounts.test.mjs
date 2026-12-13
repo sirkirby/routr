@@ -533,6 +533,40 @@ test("setup --force rebuilds the settings and keeps accounts", async () => {
   expect([saved.subscriptions.claude.accounts, saved.subscriptions.codex?.accounts]).toEqual([{ team: "~/claude-team", work: "~/.claude-work" }, { b: "~/codex-b" }]);
 });
 
+test("doctor's text lists a harness's models under the sign-in they were read through", async () => {
+  const { render } = await import("../src/lib/doctor.mjs");
+  const out = "not signed in: run `claude auth login`";
+  const report = (harnesses, accounts) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, core: { path: null, inside_terminal: false }, herdr: { path: "/bin/herdr", skill: true }, skill: [], harnesses, accounts, decision: [],
+    config: { path: "/c.json", exists: true, subscriptions: [...Object.keys(harnesses), ...Object.keys(accounts)], off: ["codex-off"], problems: [], notes: [] }, auto_update: { on: false, why_off: "running from source" }, next_steps: [] });
+  const text = (r) => render(r).replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+  const under = (lines, start) => { const i = lines.findIndex((l) => l.includes(start)); return i < 0 ? "absent" : (lines[i + 1] ?? "").trim(); };
+  const lines = text(report({
+    claude: { command: "claude", installed: true, signed_in: false, sign_in: `\`claude\` ${out}`, models: ["haiku", "sonnet"] },
+    codex: { command: "codex", installed: true, signed_in: false, sign_in: "`codex` not signed in: run `codex login`", models: ["c-1"] },
+    grok: { command: "grok", installed: true, signed_in: true, usage: "live: 80% left", models: ["g-1"] },
+    kiro: { command: "kiro-cli", installed: true, signed_in: false, sign_in: "`kiro-cli` not signed in", models: null },
+  }, {
+    "claude-out": { harness: "claude", signed_in: false, sign_in: out }, "claude-work": { harness: "claude", signed_in: true, usage: "69% left" }, "claude-max": { harness: "claude", signed_in: true, usage: "50% left" },
+    "codex-off": { harness: "codex", signed_in: true, usage: "10% left" }, "grok-b": { harness: "grok", signed_in: true, usage: "20% left" },
+  }));
+  // Signed out on its own: not under its own line, but under its first account signed in, and under no other.
+  expect(under(lines, "claude  `claude` found, but")).not.toStartWith("models:");
+  expect(under(lines, "claude-work claude account")).toBe("models: haiku, sonnet");
+  expect([under(lines, "claude-out claude account"), under(lines, "claude-max claude account")].some((l) => l.startsWith("models:"))).toBe(false);
+  // That account may be one turned off: the list was read through it all the same.
+  expect(under(lines, "codex-off codex account")).toBe("models: c-1");
+  // Signed in on its own: under its own line, and not under its account.
+  expect([under(lines, "grok    `grok` found"), under(lines, "grok-b grok account").startsWith("models:")]).toEqual(["models: g-1", false]);
+  expect(lines.filter((l) => l.trim().startsWith("models:")).length).toBe(3); // each list once; none where none was read
+  // A list too long to show names where the rest is: the harness's own command under its own sign-in; under an
+  // account, this answer's JSON, since that command would ask the default login, the one signed out.
+  const many = Array.from({ length: 15 }, (_, i) => `m-${i}`);
+  const long = text(report({ codex: { command: "codex", installed: true, signed_in: false, sign_in: "`codex` not signed in: run `codex login`", models: many }, grok: { command: "grok", installed: true, signed_in: true, usage: "live: 80% left", models: many } },
+    { "codex-b": { harness: "codex", signed_in: true, usage: "10% left" } }));
+  expect(under(long, "codex-b codex account")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; this command with \`--json\` has the rest)`);
+  expect(under(long, "grok    `grok` found")).toBe(`models: ${many.slice(0, 12).join(", ")}, … (15 in all; run \`grok models\` for the rest)`);
+});
+
 test("routr statusline saves one snapshot per folder Claude Code runs with: the default folder's where it always was", () => {
   const dir = scratch("accounts-statusline"), cache = join(dir, ".cache/routr");
   const runWith = (env) => {
@@ -634,6 +668,16 @@ test("doctor asks each extra account afresh with its folder: a signed-in harness
   expect([doc.harnesses.claude.signed_in, doc.accounts["claude-work"].signed_in]).toEqual([true, false]);
   expect(doc.next_steps).toContain(`claude-work is set up in routr but gets no work: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${WORK}`);
 }, 60_000); // starts doctor, a process with harness probes: slow on Windows
+
+test("a second inspection in one run reads a harness's models again when the sign-in it reads through changed: a removed account's list is not shown as the next one's", () => {
+  const dir = scratch("accounts-removed"), path = configFile({ codex: sub({ accounts: { b: CODEX_B, c: OUT } }) });
+  fakeExecutable(dir, "codex", `const a = process.argv.slice(2), b = process.env.CODEX_HOME === ${JSON.stringify(CODEX_B)}, c = process.env.CODEX_HOME === ${JSON.stringify(OUT)};
+if (a[0] === "login") { console.log(b || c ? "Logged in using ChatGPT" : "Not logged in"); process.exit(b || c ? 0 : 1); }
+a[0] === "debug" ? console.log(JSON.stringify({ models: [{ slug: b ? "m-b" : c ? "m-c" : "m-own" }] })) : process.exit(1);`);
+  const x = Bun.spawnSync([process.execPath, SCRIPT, "setup", "--yes", "--remove-account", "codex-b", "--config", path], { env: cliEnv(dir, { PATH: dir, ROUTR_NO_UPDATE: "1" }) });
+  const lines = x.stdout.toString().split("\n"), at = lines.findIndex((l) => l.includes("codex-c codex account"));
+  expect([x.exitCode, at > -1, lines[at + 1]?.trim()]).toEqual([0, true, "models: m-c"]); // not m-b, read before codex-b was removed
+}, 60_000);
 
 test("a harness signed out on its own lists its models through its first signed-in account, so doctor shows them and setup takes its settings, turned off too", async () => {
   const dir = scratch("accounts-doctor"), path = configFile({ claude: sub({ enabled: false, accounts: { work: WORK, out: { folder: OUT, enabled: false } } }), codex: sub({ accounts: { b: CODEX_B, c: OUT } }) });
