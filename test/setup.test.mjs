@@ -316,7 +316,9 @@ test("guided setup --force keeps a subscription off and a launch share as the re
 
 // A guided --force run is given the rebuild baseline, what the rebuild writes when nothing is answered: its questions
 // start from it, and its review says what the rebuild changes from the file, then what was answered.
-const reviewed = (said) => said.join("\n").replace(/\n[│|]\s+/g, " ");
+// What the screen printed, on one line per note. The arrow is plain where the terminal draws no symbols (the old Windows
+// console): read here as the one arrow, so a test says a line once.
+const reviewed = (said) => said.join("\n").replace(/\n[│|]\s+/g, " ").replaceAll(" -> ", " → ");
 test("guided setup --force reviews what the rebuild itself changes, before the answers, including a subscription it no longer writes", async () => {
   const said = [], config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after" }, kiro: { hardest_work: "basic", reserve: 0 } } };
   // Which subscriptions; Grok Build's model, effort, hardest work, reserve 30% (the 5th preset), use; Antigravity's

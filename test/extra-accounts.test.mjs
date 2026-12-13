@@ -938,7 +938,7 @@ test("guided setup --force: a new account under a kept entry that holds no reser
     expect([kept.r.ok, kept.left, kept.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, accounts: { old: B, new: "/acct/new" } }]);
     expect(kept.said).not.toContain("Claude Code · new: reserve");
     expect([own.r.ok, own.left, own.saved.claude.accounts.new]).toEqual([true, 0, { folder: "/acct/new", reserve: 0.25 }]);
-    expect(own.said).toContain("Claude Code · new: reserve 0% → 25%");
+    expect(own.said).toMatch(/Claude Code · new: reserve 0% (→|->) 25%/); // the arrow is plain where the terminal draws no symbols
   }
 });
 
