@@ -4,19 +4,49 @@
 import { chmodSync, closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 
 // The user's home, read when asked: HOME (USERPROFILE on Windows), as Node's os.homedir() reads it. Bun's os.homedir()
 // ignores a HOME changed while it runs (measured 2026-09-26, Bun 1.3.13), so a test's scratch home reached only the CLIs
 // it spawned, not routr's own code in the test process.
 export const home = () => (process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME) || homedir();
 
-export const CACHE_DIR = (h = home()) => join(h, ".cache/routr");
+// ROUTR_HOME: a folder that stands in for the home folder for routr's own four folders, and for nothing else. A harness's
+// sign-in, the skills and the binary stay where the home folder puts them, so a test, or a second routr setup, keeps its
+// own settings, ledger and workers while using the same signed-in harnesses. Unset or empty: the home folder. Set to
+// anything but a full path: no folder at all, since falling back to the home folder would put a test's rows in the
+// ledger the setting was there to keep them out of. The entry refuses every command then (routrHomeProblem), and a
+// folder asked for anyway throws. A full path, never `~/…`: a worker reads the same value, and a terminal worker's home
+// folder may be another (worker-env.mjs). So on Windows it names its drive or its whole share: `\\routr` is a folder
+// on whichever drive the process is on, another for a worker started elsewhere. And no `..` in it: path joins drop
+// `x/..` as text, while the file system follows a link at `x` first, so the two can name different folders.
+export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it (on Windows, one that starts at a drive or a share), or unset it";
+export const routrHomeDir = (v, { platform = process.platform } = {}) => {
+  const p = platform === "win32" ? win32 : posix;
+  if (typeof v !== "string" || !/^[^\0-\x1f\x7f]{1,4096}$/.test(v) || !p.isAbsolute(v) || v.split(platform === "win32" ? /[\\/]/ : "/").includes("..")) return null;
+  // A drive or a share, never a device name (`\\\\?\\…`, `\\\\.\\pipe\\…`), which parses as a share and is no folder of a disk.
+  if (platform === "win32" && (/^[\\/]{2}[?.][\\/]/.test(v) || !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]?)$/.test(p.parse(v).root))) return null;
+  return p.resolve(v);
+};
+// The variable by its name, in any case on Windows, as its environment is.
+const routrHome = (env, platform = process.platform) => {
+  const v = platform === "win32" ? Object.entries(env).find(([k]) => k.toUpperCase() === "ROUTR_HOME")?.[1] : env.ROUTR_HOME;
+  return v == null || v === "" ? null : { dir: routrHomeDir(v, { platform }) };
+};
+export const routrHomeSet = (env = process.env, platform = process.platform) => routrHome(env, platform) !== null;
+export const routrHomeProblem = (env = process.env, platform = process.platform) => (routrHome(env, platform)?.dir === null ? ROUTR_HOME_PROBLEM : null);
+// The folder routr's own folders are under: ROUTR_HOME when set, else `h`, the home folder the caller named.
+export const ownRoot = (h = home(), env = process.env) => {
+  const set = routrHome(env);
+  if (set && !set.dir) throw new Error(ROUTR_HOME_PROBLEM);
+  return set ? set.dir : h;
+};
+export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
 // Headless workers: each one's run folder, and the sockets of their channels (channel.mjs, headless.mjs).
-export const STATE_DIR = (h = home()) => join(h, ".local/state/routr");
+export const STATE_DIR = (h = home()) => join(ownRoot(h), ".local/state/routr");
 // The user's settings and keys, and routr's ledger and headless worktrees.
-export const CONFIG_DIR = (h = home()) => join(h, ".config/routr");
-export const DATA_DIR = (h = home()) => join(h, ".local/share/routr");
+export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");
+export const DATA_DIR = (h = home()) => join(ownRoot(h), ".local/share/routr");
 export const WORKTREES_DIR = (h = home()) => join(DATA_DIR(h), "worktrees"); // headless launches' git worktrees
 // The folder name a headless launch gives a branch's worktree, under WORKTREES_DIR.
 export const worktreeFolder = (branch) => branch.replace(/[\\/]/g, "-");
@@ -30,7 +60,11 @@ export const folderId = (path, { link = false } = {}) => { try { const st = (lin
 export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
 export const UPDATE_STAMP = () => join(CACHE_DIR(), "update-check");
 export const TELEMETRY_LOG = () => join(CACHE_DIR(), "telemetry.log");
+// Two locks. The daily job's is each setup's own: its stamp, its send and its result are, and "is my job running"
+// is asked of it. The binary's is the home folder's whatever ROUTR_HOME says: every setup on the machine shares the
+// one binary, and two updaters under two folders would otherwise each hold a lock of its own and swap the same file.
 export const UPDATE_LOCK = () => join(CACHE_DIR(), "update.lock");
+export const BINARY_LOCK = () => join(home(), ".cache/routr", "binary.lock");
 // Written by `routr statusline` on each Claude Code turn, read by the usage reader.
 // One per folder Claude Code runs with (`dir`: its CLAUDE_CONFIG_DIR, or none), so one account's is never read as
 // another's. The default folder's keeps the name it always had.

@@ -1,7 +1,7 @@
 // The herdr process transport and the pane and shell helpers used by the worker commands.
 import { stripVTControlCharacters } from "node:util";
 import { callHerdr } from "./process-boundary.mjs";
-import { CARRIERS, FORWARDED } from "./worker-env.mjs";
+import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.mjs";
 import { realPath } from "./state-files.mjs";
 import { start } from "./processes.mjs";
 
@@ -171,11 +171,12 @@ export const paneView = (call, pane) => ({
 // environment-carrier rules read an empty value as absent. herdr is started directly, never through a shell, so nothing
 // here is quoted. `shown: true` is the same command as output may carry it: each forwarded value replaced by FORWARDED
 // (an empty one has nothing to hide). smoke:carriers splits with this too.
-// Other launch environment (subagent fallbacks) uses the same split boundary, with its values shown normally.
+// Other launch environment (subagent fallbacks) uses the same split boundary, with its values shown normally, but for
+// the lead's ROUTR_HOME, a path, shown as FORWARDED like a config location.
 export const splitArgs = (direction, cwd, carriers = {}, { shown = false, pane = null, env = {} } = {}) => ["pane", "split", ...(pane ? [pane] : ["--current"]),
   "--direction", direction, "--cwd", cwd, "--no-focus",
   ...CARRIERS.flatMap((name) => ["--env", `${name}=${!Object.hasOwn(carriers, name) ? "" : shown ? FORWARDED : carriers[name]}`]),
-  ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${value}`])];
+  ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${shown && name === OWN_FOLDERS ? FORWARDED : value}`])];
 
 // One split through `call(args, shown, tolerate)` (one herdr command, which throws on failure unless `tolerate`; `shown`
 // is the command as output may carry it): the new pane's id.

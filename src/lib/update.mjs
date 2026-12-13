@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { loadConfig } from "./config.mjs";
-import { CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "./state-files.mjs";
+import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "./state-files.mjs";
 import { spawnSelf, standalone, startSync } from "./processes.mjs";
 import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "./telemetry.mjs";
 import { newer, ROUTR_VERSION } from "./version.mjs";
@@ -178,14 +178,31 @@ export function skillOutcome(res) {
     ...(kept.length ? { skill_repair: `routr's skills were not reinstalled at ${kept.map((k) => `${k.where} (${k.why})`).join("; ")}. Move or clear each, then run \`routr skill install\`` } : {}) };
 }
 
-// Manual `routr update` takes the same lock as the daily job (backgroundUpdate), so the two never swap at once.
-// A manual update must not bypass the daily job's lock. A look (--check) swaps nothing and takes none. `lock` is a seam.
-export async function lockedUpdate(opts = {}, { lock = LOCK(), run = update } = {}) {
+// The locks a run holds, taken in the order given: all of them, or none. `busy` names the one it could not take, and
+// `unusable` says no live update holds that one: it is not there, or its owner is gone and it still could not be
+// taken, so it could not be written. A release that fails leaves a lock whose owner is gone once this process
+// exits, which the next run takes over.
+const unheld = (file) => { if (!existsSync(file)) return true; try { return lockIsStale(file); } catch { return false; } };
+const hold = (files) => {
+  const held = [], release = () => { for (const h of held.reverse()) releaseFileLock(h.file, h.token); };
+  for (const file of files) {
+    try { ensureParent(file); } catch {}
+    if (!takeLock(file, (f) => lockIsStale(f))) { release(); return { busy: file, unusable: unheld(file) }; }
+    held.push({ file, token: lockToken(file) });
+  }
+  return { owned: () => held.every((h) => lockOwned(h.file, h.token)), release };
+};
+const DEFERRED = "another routr setup was updating the binary, so this one looked for no release";
+const unusableLock = (file) => `routr could not write its update lock (${file}): nothing was changed`;
+
+// Manual `routr update` takes the daily job's lock (backgroundUpdate) and the binary's, so no two ever swap at once:
+// not this setup's two, and not two setups' (ROUTR_HOME), which share the binary. A look (--check) swaps nothing and
+// takes none. `locks` is a seam.
+export async function lockedUpdate(opts = {}, { locks = [LOCK(), BINARY_LOCK()], run = update } = {}) {
   if (opts.checkOnly) return run(opts);
-  try { ensureParent(lock); } catch {}
-  if (!takeLock(lock, (f) => lockIsStale(f))) return { ok: false, updated: false, error: `another routr update is running (${lock}): nothing was changed. Try again once it finishes` };
-  const token = lockToken(lock);
-  try { return await run(opts, { owned: () => lockOwned(lock, token) }); } finally { releaseFileLock(lock, token); }
+  const got = hold(locks);
+  if (got.busy) return { ok: false, updated: false, error: got.unusable ? unusableLock(got.busy) : `another routr update is running (${got.busy}): nothing was changed. Try again once it finishes` };
+  try { return await run(opts, { owned: got.owned }); } finally { got.release(); }
 }
 
 // `self`, `fetchFn`, `spawn`, `isStandalone` and `current` are seams: a test drives a real swap on a scratch file, with no
@@ -314,9 +331,8 @@ export const updateRecord = (r, channel, at = new Date().toISOString()) =>
 
 // `run` is a seam: a test drives the job with a fake update, and no network.
 export async function backgroundUpdate({ run = update } = {}) {
-  ensureParent(LOCK());
-  if (!takeLock(LOCK(), (f) => lockIsStale(f))) return; // one updater at a time
-  const token = lockToken(LOCK());
+  const job = hold([LOCK()]);
+  if (job.busy) return; // one daily job at a time in a setup
   try {
     writeFileSync(UPDATE_STAMP(), new Date().toISOString() + "\n"); // first, so a failing check is not retried on every command
     const { config } = loadConfig();
@@ -324,9 +340,13 @@ export async function backgroundUpdate({ run = update } = {}) {
     forgetConsentUnlessOn(config);
     if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
     if (!updatesOn(config)) return;
-    const r = await run({ channel: config.update_channel }, { owned: () => lockOwned(LOCK(), token) });
-    if (lockOwned(LOCK(), token)) writeJsonAtomic(UPDATE_LOG(), updateRecord(r, config.update_channel), { preserveOnError: true }); // whole and never missing: status reads it
-  } finally { releaseFileLock(LOCK(), token); }
+    // The binary is every setup's: while another setup's updater has it, this one swaps nothing, and records that it
+    // looked for no release, so the stamp written above is not read as a check of one.
+    const binary = hold([BINARY_LOCK()]);
+    const record = (r) => { if (job.owned()) writeJsonAtomic(UPDATE_LOG(), updateRecord(r, config.update_channel), { preserveOnError: true }); }; // whole and never missing: status reads it
+    if (binary.busy) { record(binary.unusable ? { ok: false, updated: false, error: unusableLock(binary.busy) } : { ok: true, updated: false, note: DEFERRED }); return; }
+    try { record(await run({ channel: config.update_channel }, { owned: () => job.owned() && binary.owned() })); } finally { binary.release(); }
+  } finally { job.release(); }
 }
 
 // Whether automatic updates are on and why not, when the daily job last checked, its last result, and the update it saw

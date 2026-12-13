@@ -103,7 +103,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `key set [typesafe\|cloudflare\|openai]` | Store your decision model's key (TypeSafe's API key, a Cloudflare API token and account ID, or an OpenAI API key): typed without echo, saved readable only by you, then tested. Ollama needs none. |
 | `update` | Update to the newest release on your update channel now (routr also does this by itself in the background, at most once a day). |
 | `setup` | Your settings. At a terminal, a guided screen for which subscriptions routr uses, then each one's everyday model and effort, hardest work, optional models by work level, reserve and account use. Add another Claude Code or Codex account if you have one. Set a launch share for metered accounts in normal use. Run it again to change one setting or add an account. An agent reads the settings with `--show` and changes them with a flag (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable`, `--disable`, `--account`, `--remove-account`, `--channel`, `--decision`). |
-| `uninstall` | Remove routr: the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there (`cleanup --worker` finishes it), or when `--purge` would remove a worktree under routr's data folder. |
+| `uninstall` | Remove routr: the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there under your home folder (`cleanup --worker` finishes it; it does not look in a folder `ROUTR_HOME` named), or when `--purge` would remove a worktree under routr's data folder. |
 | `doctor` | Check the setup: harnesses found, live usage, every decision-list entry in order, config, each harness's current model list (for Claude Code, its aliases), and what to do next. Changes nothing. |
 
 The advice commands change nothing of yours and never block an agent: with no network or no key they still answer
@@ -177,7 +177,8 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 To remove it, run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
 for a later reinstall unless you choose `--purge`. Finish each worker with `routr cleanup --worker <name>` first.
-Uninstall refuses while a worker's run folder remains.
+Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
+`ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
 
 Where the lead runs decides how you see its workers:
 

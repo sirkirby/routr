@@ -29,10 +29,12 @@ again before its POST. A request already in flight can finish under the consent 
 propagation stays unchanged. `OTEL_EXPORTER_OTLP_*` variables do not configure routr, and
 `OTEL_RESOURCE_ATTRIBUTES` does not add resource attributes. `DO_NOT_TRACK` and CI do **not** turn this export off.
 
-Export is intended for the default config, `~/.config/routr/config.json`. `launch` does not accept `--config`;
+Export is intended for the default config, `~/.config/routr/config.json`. (With `ROUTR_HOME` set, that file, `~/.config/routr/env` and every
+`~/.cache/routr` and `~/.local/state/routr` path on this page are under that folder instead: a separate setup has its
+own consent, queue and sender.) `launch` does not accept `--config`;
 headless holders also read the default config on each turn. For commands that accept `--config`, their own signals
 use that file's export setting; it does not change the config used by a headless holder.
-There is one queue per install, while
+There is one queue per set of routr's folders (one per install, unless `ROUTR_HOME` names another), while
 consent belongs to a config file. A sender started with another `--config` removes batches made under a different
 consent, including batches from the default config. Separate config files do not give you separate queues.
 
@@ -57,7 +59,7 @@ A rejected value is never printed.
 
 The headers are stored losslessly as `ROUTR_OTEL_HEADERS` in `~/.config/routr/env`, alongside provider secrets.
 Only letters, digits and `-._~` are left unencoded within names and values. The file is owner-only on macOS and
-Linux; Windows uses the access your home folder gives, without additional ACLs. No environment variable overrides
+Linux; Windows uses the access the folder it is in gives (your home folder's, or that of the folder `ROUTR_HOME` names), without additional ACLs. No environment variable overrides
 these headers. Saving them makes no test request. They are read again when sending and never appear in command
 output, logs, queue files, sender state, the ledger or anonymous telemetry.
 Headers are read and parsed before claiming a batch. An invalid saved value leaves the batch queued, records
@@ -145,6 +147,7 @@ A crash after acceptance can resend a batch with the same ids. Delivery can ther
 counts or duration aggregates a receiver derives from spans. No exactly-once claim is made.
 
 Uninstall reports a running sender and sets a lock that the sender checks before each request and state write.
+It looks only under your home folder: the sender of a setup under `ROUTR_HOME` is not seen and not stopped.
 A request already in flight can finish within its deadline. Removed folders are never recreated by its writes.
 A removal race can show FAILED with ENOTEMPTY; run uninstall again to finish it. On Windows the binary can be
 removed once that sender exits, about a minute. Uninstall reports that path as `kept_binary` and says removal is
@@ -543,6 +546,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `carrier_withheld` | Carrier exceeds forwarding limits. |
 | `launch_parent_replaced` | Inherited parent replaced by launch span. |
 | `carriers_not_passed` | Launch passed no carriers to an existing or adopted pane. |
+| `routr_home_not_passed` | Existing pane keeps its own ROUTR_HOME. |
 | `sandbox` | Sandbox may limit harness access. |
 | `branch_unowned` | Branch ownership cannot be proved. |
 | `worktree_left` | Launch worktree was left. |

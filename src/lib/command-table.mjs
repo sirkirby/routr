@@ -50,6 +50,10 @@ export function danglingFlag(args, valueFlags) {
   for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
   return undefined;
 }
+// A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
+// --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
+export const runnerLine = (line) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
+
 export const COMMANDS = {
   subagent: {
     name: "subagent",
@@ -181,7 +185,7 @@ export const COMMANDS = {
     trace: { state: true, lead: false, links: true, untraced: (line) => ["--hold", "--run"].includes(line[1]) && Boolean(line[2]) },
     run: async ({ args, settings, print }) => {
       if (args[0] === "--hold" && args[1]) { await (await import("./headless.mjs")).hold(args[1]); return null; }
-      if (args[0] === "--run" && args[1] && args[2] === "--id" && args[3]) return await (await import("./backend-terminal.mjs")).runWorker(args[1], args[3]);
+      if (runnerLine(["workers", ...args])) return await (await import("./backend-terminal.mjs")).runWorker(args[1], args[3]);
       print(await (await import("./workers.mjs")).workersCommand(args, settings)); return 0;
     },
   },
