@@ -3,7 +3,7 @@
 // adapter's (the headless adapter's classification is tested at the end, against a stubbed channel); what the commands
 // answer from what an adapter says is tested here.
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
 import { watchCommand } from "../src/lib/watch.mjs";
@@ -462,45 +462,64 @@ test("the place a command is run from is the pane or terminal its environment na
   expect(samePlace(null, null)).toBe(false);
 });
 
-test("a wait with no names, run from a herdr pane or a core terminal, covers the workers launched from that place and leaves another lead's news for that lead", async () => {
+test("a wait with no names, run from a herdr pane or a core terminal, covers the workers launched from that place and asks nothing of another lead's", async () => {
   const root = scratch("worker-own"), store = recordStore(root);
   const A = { HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock" }, B = { ...A, HERDR_SOCKET_PATH: "/tmp/b.sock" }, C = { HC_TERMINAL_ID: "t6", HC_TERMINAL_SOCKET: "/core.sock" };
-  // One worker of each lead, one launched outside both, and one a routr before this one launched: neither says where.
-  const add = (name, env, where = { backend: "pane", pane: "w1:p9", pane_terminal: "term_9", pane_opened: true }) => {
+  const PANE = { backend: "pane", pane: "w1:p9", pane_terminal: "term_9", pane_opened: true }, TERMINAL = { backend: "terminal", terminal_name: "c", config: {} };
+  const add = (name, env, where = PANE) => {
     const dir = store.runDir(name); mkdirSync(dir, { recursive: true });
     store.write(dir, newRecord({ name, kind: "claude", model: "m", cwd: "/work", ...(env ? { lead: leadPlace(env) } : {}) }, where)); return dir;
   };
-  const dirs = { a: add("a", A), b: add("b", B), c: add("c", C, { backend: "terminal", terminal_name: "c", config: {} }), d: add("d", null, { backend: "headless" }), e: add("e", null) };
-  // Each has finished a turn, and is watched until a wait has reported it.
-  const done = { state: "idle", turns: [{ turn: 1, outcome: "finished", report: "/r/turn-1.md", delivered: 0 }] }, f = fake({ looks: [done] });
-  const adapter = { ...f.adapter, pending: (me, reported) => reported < 1 }, ws = () => workers({ root, adapters: { headless: adapter, pane: adapter, terminal: adapter } });
+  // One worker of each lead, and one launched outside both, which is headless and says no place.
+  const dirs = { a: add("a", A), b: add("b", B), c: add("c", C, TERMINAL), d: add("d", null, { backend: "headless" }) };
+  // Each has finished a turn, and is watched until a wait has reported it. `asked`: every worker anything was asked of.
+  const done = { state: "idle", turns: [{ turn: 1, outcome: "finished", report: "/r/turn-1.md", delivered: 0 }] }, f = fake({ looks: [done] }), asked = [];
+  const adapter = { ...f.adapter, pending: (me, reported) => { asked.push(me.record.name); return reported < 1; }, look: async (me, ...rest) => { asked.push(me.record.name); return f.adapter.look(me, ...rest); } };
+  const ws = () => workers({ root, adapters: { headless: adapter, pane: adapter, terminal: adapter } });
   const seen = () => Object.keys(dirs).filter((n) => existsSync(join(dirs[n], "seen.json")));
+  // Everything in a worker's run folder, with what each file holds.
+  const folder = (n) => Object.fromEntries(readdirSync(dirs[n], { recursive: true }).map(String).sort().filter((x) => statSync(join(dirs[n], x)).isFile()).map((x) => [x, readFileSync(join(dirs[n], x), "utf8")]));
+  const others = () => Object.fromEntries(["b", "c", "d"].map((n) => [n, folder(n)])), before = others();
   const wait = (env, args = []) => waitCommand([...args, "--timeout", "0"], opts(ws(), { env }));
+  const ELSEWHERE = (n, names, place = "pane") => `routr: no worker launched from this ${place} to wait on; ${n} ${n > 1 ? "were" : "was"} launched elsewhere (${names}). Wait by name only on one you launched: its news is reported once, to whoever asks first`;
 
   const first = await wait(A);
-  expect([first.state, first.headline, first.workers.map((w) => w.name), first.elsewhere, seen()]).toEqual(["finished", "routr: a finished a turn", ["a"], ["b", "c", "d", "e"], ["a"]]);
-  // Its own reported, lead A has nothing to wait on, and is told what runs elsewhere and how to wait on one.
+  expect([first.state, first.headline, first.workers.map((w) => w.name), first.elsewhere, seen()]).toEqual(["finished", "routr: a finished a turn", ["a"], ["b", "c", "d"], ["a"]]);
+  // Its own reported, lead A has nothing to wait on. It is told which workers were launched elsewhere, with no word on
+  // what they are doing and no invitation to wait on them: nothing was asked of them, and nothing of theirs changed.
   const none = await wait(A);
-  expect([none.ok, none.state, none.workers, none.elsewhere, none.headline]).toEqual([true, "none", [], ["b", "c", "d", "e"],
-    "routr: no worker launched from this pane to wait on; 4 launched elsewhere are running or have a turn not yet reported (b, c, d, e): wait on one by name"]);
-  expect(seen()).toEqual(["a"]);
+  expect([none.ok, none.state, none.workers, none.elsewhere, none.headline, none.next]).toEqual([true, "none", [], ["b", "c", "d"], ELSEWHERE(3, "b, c, d"), []]);
+  expect([[...new Set(asked)], others(), seen()]).toEqual([["a"], before, ["a"]]);
   // The pane of the same id in another herdr session is another place: lead B still hears of its own worker.
   const second = await wait(B);
-  expect([second.headline, second.workers.map((w) => w.name), second.elsewhere, seen()]).toEqual(["routr: b finished a turn", ["b"], ["c", "d", "e"], ["a", "b"]]);
-  // A name is waited on from anywhere: the place plays no part, and nothing is said of the others.
+  expect([second.headline, second.workers.map((w) => w.name), second.elsewhere, seen()]).toEqual(["routr: b finished a turn", ["b"], ["a", "c", "d"], ["a", "b"]]);
+  // A name is waited on from anywhere: the place plays no part, nothing is said of the others, and the news is used up.
   const namedWait = await wait(A, ["--name", "c"]);
   expect([namedWait.headline, namedWait.workers.map((w) => w.name), namedWait.elsewhere, seen()]).toEqual(["routr: c finished a turn", ["c"], [], ["a", "b", "c"]]);
-  // From a core terminal with one left elsewhere, the words are for one, and for a terminal.
-  rmSync(dirs.e, { recursive: true });
-  expect((await wait(C)).headline).toBe("routr: no worker launched from this terminal to wait on; 1 launched elsewhere is running or has a turn not yet reported (d): wait on one by name");
+  // From a core terminal: its own worker has been reported, by that named wait, and the words are for a terminal.
+  expect((await wait(C)).headline).toBe(ELSEWHERE(3, "a, b, d", "terminal"));
   // Outside both, nothing names a place: every worker is watched, as before.
   const outside = await wait({});
   expect([outside.headline, outside.workers.map((w) => w.name), outside.elsewhere, seen()]).toEqual(["routr: d finished a turn", ["d"], [], ["a", "b", "c", "d"]]);
-  expect((await wait(A)).headline).toBe("routr: no worker to wait on");
+  for (const n of ["b", "c"]) rmSync(dirs[n], { recursive: true });
+  expect((await wait(A)).headline).toBe(ELSEWHERE(1, "d"));
 
+  // A pane or terminal worker whose record names no place was launched by a routr from before places were saved:
+  // every wait covered it then, and every place's wait still does, beside that place's own.
+  rmSync(dirs.a, { recursive: true }); add("mine", A); add("old-pane", null); add("old-tab", null, TERMINAL);
+  const fromTab = await wait(C);
+  expect([fromTab.workers.map((w) => w.name).sort(), fromTab.elsewhere]).toEqual([["old-pane", "old-tab"], ["d", "mine"]]);
+  add("old-2", null);
+  const fromPane = await wait(A);
+  expect([fromPane.workers.map((w) => w.name).sort(), fromPane.elsewhere]).toEqual([["mine", "old-2"], ["d"]]);
+  // A place of another shape (a record changed by hand) is another place, and breaks nothing.
+  const odd = store.runDir("odd"); mkdirSync(odd, { recursive: true });
+  writeFileSync(join(odd, "worker.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(store.runDir("mine"), "worker.json"), "utf8")), name: "odd", lead: "w1:p1" }));
+  expect((await wait(A)).elsewhere).toEqual(["d", "odd"]);
+  rmSync(odd, { recursive: true });
   // One whose record cannot be read is watched from any place: whose it is cannot be told.
   const torn = store.runDir("torn"); mkdirSync(torn, { recursive: true }); writeFileSync(join(torn, "worker.json"), "{");
   const unread = await wait(A);
-  expect([unread.workers.map((w) => [w.name, w.state]), unread.elsewhere]).toEqual([[["torn", "unreadable"]], []]);
+  expect([unread.workers.map((w) => [w.name, w.state]).filter(([n]) => n === "torn"), unread.elsewhere]).toEqual([[["torn", "unreadable"]], ["d"]]);
 });
 

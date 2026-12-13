@@ -10,7 +10,7 @@ result against the project's own standards, not just the brief.
   when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
   report. Name your workers. A wait with no names covers the workers launched from your own herdr pane or Herdr app
   terminal and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
-  too, and news it reports is not reported again to that lead. Give it a message with `routr send --name <worker> --task-file <file>`; a turn a pane worker took another
+  too. News a wait reports is not reported again, so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --task-file <file>`; a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use
   routr to send corrections so they count toward the run's rounds. Supply your own observed count if you sent
   work another way. `needs_input` means the agent is

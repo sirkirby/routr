@@ -1147,14 +1147,24 @@ worker to wait on`.
 launched from that same place, and no other lead's. The place is what the environment names: `HERDR_PANE_ID` in the
 herdr session `HERDR_SOCKET_PATH` names, or `HC_TERMINAL_ID` on the core `HC_TERMINAL_SOCKET` names. A pane or terminal
 launch saves it in the worker's record, and the wait compares its own with it; no herdr or hc call is made for this.
-Every other worker still running or with a turn not yet reported is named in `elsewhere` and left as it is: nothing of
-it is looked at further or marked reported, so the wait its own lead runs still reports it. That includes a worker
-launched from another pane or terminal, from outside both, or by a routr from before the place was saved. A worker
-whose record cannot be read is watched from any place, since whose it is cannot be told. With nothing of its own to
-watch and some elsewhere, `state` is `none` and the headline says `routr: no worker launched from this pane (or this
-terminal) to wait on; N launched elsewhere are running or have a turn not yet reported (<names>): wait on one by name`.
-Run anywhere else, nothing names the place: it covers every worker, and `elsewhere` is empty. A wait with names
-covers exactly those, from anywhere, and `elsewhere` is empty.
+Every other worker is named in `elsewhere`, whatever it is doing, and nothing is asked of it: it is not looked at, not
+even for whether it has news, and nothing of it is marked reported, so the wait its own lead runs still reports it.
+Those are the workers launched from another pane or terminal, and headless workers, whose launch was run outside
+both. Two kinds are watched from any place, since whose they are cannot be told: a worker whose record cannot be
+read, and a pane or terminal worker whose record names no place, which a routr from before places were saved
+launched. With nothing of its own to watch and some elsewhere, `state` is `none`, `next` is empty and the headline
+says `routr: no worker launched from this pane (or this terminal) to wait on; N were launched elsewhere (<names>).
+Wait by name only on one you launched: its news is reported once, to whoever asks first`. Run anywhere else, nothing
+names the place: it covers every worker, and `elsewhere` is empty. A wait with names covers exactly those, from
+anywhere, and `elsewhere` is empty: it reports a named worker's news to whoever runs it, and not again to the lead
+that launched the worker.
+
+A place is only what the environment said at launch. A lead that has moved to another pane or terminal is in
+another place, and waits on its earlier workers by name. A launch into a worker's own pane (`--pane`) or over a
+worker stopped at a startup question writes the record again, with the place that launch was run from: the worker is
+then that lead's. And a later lead in a pane or terminal that was given an earlier one's id, in the same herdr session
+or on the same core, covers what the earlier lead left there; whether either gives an id out twice is in
+docs/harnesses.md.
 
 Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of worker names, always present; above), `workers` (each as `workers` prints it, plus `gen`, the holder generation, and `turns` holding
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
@@ -1186,7 +1196,8 @@ with no send and no question, status `idle` or none is state `starting`, which i
 answered, hc reports idle at turn 0 until the harness takes up its prompt. A wait that times out on it says the worker
 has not started its task yet. Its program finishing is the existing `stopped` notice; its terminal disappearing
 is the existing `lost` notice, with `routr cleanup --worker <name>` in `next`; an unknown hc reading is `unreachable`.
-Each notice is reported once. An unnamed wait includes every terminal worker, including an
+Each notice is reported once. An unnamed wait includes every terminal worker it covers ("Whose workers a wait with
+no names covers", above), including an
 idle one, because its current status and turn are known only after the hc look. `workers` keeps its terminal row and
 states unchanged.
 
@@ -1215,7 +1226,8 @@ startup-input rule, as at launch, and that launch template. A pane with no agent
 `routr cleanup --worker <name>`; its terminal in no pane of this herdr session is the `lost` notice, with `routr
 cleanup --worker <name>`; a worker that cannot be seen (herdr not answering, another harness in its pane, a wait run
 outside herdr or in another herdr session) is `unreachable`. An unnamed wait includes a pane worker only when it runs
-in that worker's herdr session.
+in that worker's herdr session, and, run from a pane, only when it covers that worker ("Whose workers a wait with no
+names covers", above).
 
 ## send
 

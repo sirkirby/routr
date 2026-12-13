@@ -81,20 +81,24 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     // Unnamed: every worker still running, or with a turn this wait has not reported yet.
     // One whose state cannot be read just now is watched: it may be running.
     // A folder that is not a worker of routr's and reads as running is not passed over: the wait says so, as for a name.
-    // Run from a herdr pane or a core terminal, those are the ones launched from that same place: another lead's are
-    // named in `elsewhere` and left as they are, their news unreported, for the wait that lead runs. One with no
-    // readable record is watched all the same, since whose it is cannot be told. Anywhere else nothing names the
-    // place, and every worker is watched.
+    // Run from a herdr pane or a core terminal, those are the ones launched from that same place: every other worker
+    // is named in `elsewhere` and nothing is asked of it, not even whether it has news, which stays for the wait its
+    // own lead runs. Two kinds are watched from any place, since whose they are cannot be told: one with no readable
+    // record, and a pane or terminal worker whose record names no place (a routr from before places were saved
+    // launched it, and every wait covered it then). A headless worker's record never names one: its launch was run
+    // outside both. Anywhere else nothing names the place, and every worker is watched.
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
-    const waiting = o.names.length ? [] : ws.all({ strangers: true }).filter((w) => w.pending(seenOf(w).turn));
-    const own = (w) => !here || !w.record || samePlace(w.record.lead, here);
-    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : waiting.filter(own);
-    out.elsewhere = waiting.filter((w) => !own(w)).map((w) => w.name);
+    const all = o.names.length ? [] : ws.all({ strangers: true });
+    const own = (w) => !here || !w.record || samePlace(w.record.lead, here) || (w.record.lead == null && w.record.backend !== "headless");
+    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w) && w.pending(seenOf(w).turn));
+    out.elsewhere = all.filter((w) => !own(w)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
     if (!watched.length) {
       const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
       out.ok = true; out.state = "none";
-      out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} launched elsewhere ${n > 1 ? "are running or have" : "is running or has"} a turn not yet reported (${out.elsewhere.join(", ")}): wait on one by name` : "routr: no worker to wait on";
+      // No word on what those are doing: nothing was asked of them. And no invitation to wait on one by name, which
+      // would report another lead's news here and not again to that lead.
+      out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} ${n > 1 ? "were" : "was"} launched elsewhere (${out.elsewhere.join(", ")}). Wait by name only on one you launched: its news is reported once, to whoever asks first` : "routr: no worker to wait on";
       return answer(out);
     }
     const deadline = now() + timeout;

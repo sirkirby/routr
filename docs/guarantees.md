@@ -648,7 +648,8 @@ through all of these commands in a pane. What that means on your machine:
   worker's record gives way only when herdr shows its terminal gone or its harness ended and no worktree launch made
   for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
   the pane it runs in (`--pane`: finishing a launch that stopped at a question, or giving its agent a new run): that launch keeps what the earlier one
-  recorded about who opened the pane and its worktree, and the session id that one started the harness under only
+  recorded about who opened the pane and its worktree, replaces the place the earlier one was run from with its own
+  (the worker is then covered by the wait with no names run from there), and the session id that one started the harness under only
   where that launch had handed over no task. A launch that adopts an agent in any other case takes that id out of
   every pane worker's record naming the agent's terminal (every pane worker's record, where herdr names no terminal
   for the agent), and sends its task only once it has: a session two runs worked in is neither's to be counted by.
@@ -658,8 +659,12 @@ through all of these commands in a pane. What that means on your machine:
   keeps the worktree, and launch says the earlier pane is left for you to close.
 - **A wait with no names** watches a pane worker only from the herdr session it runs in, and, run from a pane, only
   the workers launched from that pane: a launch from a pane saves the pane's id and 12 hex characters of a hash of its
-  session's socket path in the worker's record, as the place it was run from. Another lead's workers are named and
-  left alone. Outside herdr and the Herdr app nothing names the place, and it watches every worker.
+  session's socket path in the worker's record, as the place it was run from. Every other worker is named and
+  nothing is asked of it. A pane worker whose record names no place (a routr from before places were saved launched
+  it) is watched from every place, as it was. Outside herdr and the Herdr app nothing names the place, and it watches
+  every worker. The place is the pane's id as your lead's environment had it at launch: a lead moved to another pane
+  waits on its earlier workers by name, and a later lead in a pane given the same id in the same session would cover
+  them (docs/harnesses.md has what was measured of that).
 - **What it cannot see.** A command the worker started that outlived its harness; a pane you closed yourself (the
   record stays until `cleanup --worker` removes it, or, when no worktree of it is left, the next launch under that
   name); and whether a pane you named
@@ -683,9 +688,9 @@ Windows is not measured. What that means on your machine:
   new terminal, launch removes what it made. If it does not answer then, a terminal may be there, so launch keeps what it
   made, and `cleanup --worker` finishes it.
 - **Its run folder and worktree.** As a headless worker's ("Headless workers", above), under the same names, and with
-  `--worktree` the same git worktree and `--copy`. The record also holds, as the place the launch was run from, your lead's terminal address and 12 hex characters of a
+  `--worktree` the same git worktree and `--copy`. The record also holds, as the place the launch was run from, your lead's terminal as its environment names it (`HC_TERMINAL_ID`) and 12 hex characters of a
   hash of its core's socket path (never the path): a wait with no names run from a terminal watches only the workers
-  launched from that terminal. It also holds `backend: "terminal"`, the terminal's address and
+  launched from that terminal, and a terminal worker whose record names no place. It also holds `backend: "terminal"`, the terminal's address and
   name, and the config locations below.
 - **The prompt file.** The whole prompt (launch's opening, your task and rules, the closing line) is written to
   `prompt-<id>.md` in the run folder (`<id>` the worker record's), 0600 on macOS and Linux in a 0700 folder (on Windows it takes the access your home folder

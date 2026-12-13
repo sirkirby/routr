@@ -1884,8 +1884,9 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   expect(r.ran).toContain("herdr pane get w1:p2");
   // The pane the launch was run from is kept when the environment names it, with which session by a hash of its
   // socket's path: what an unnamed wait from that pane goes by.
-  const led = await launch([...named("piece-a-led"), "--task", "x"], { ...fakeHerdr().deps, env: { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/tmp/herdr-a.sock", HERDR_PANE_ID: "w1:p1" } });
-  expect([led.ok, workerFile("piece-a-led").lead]).toEqual([true, { in: "pane", id: "w1:p1", session: createHash("sha256").update("/tmp/herdr-a.sock").digest("hex").slice(0, 12) }]);
+  const session = createHash("sha256").update("/tmp/herdr-a.sock").digest("hex").slice(0, 12), ledHerdr = fakeHerdr(), from = (pane) => ({ ...ledHerdr.deps, env: { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/tmp/herdr-a.sock", HERDR_PANE_ID: pane } });
+  const led = await launch([...named("piece-a-led"), "--task", "x"], from("w1:p1"));
+  expect([led.ok, workerFile("piece-a-led").lead]).toEqual([true, { in: "pane", id: "w1:p1", session }]);
   // No task sent: no turn is owed. A pane the lead named is not routr's to close.
   await launch([...named("piece-b"), "--pane", "w1:p9", "--cwd", process.cwd()], inSession(fakeHerdr()));
   expect(workerFile("piece-b")).toMatchObject({ pane: "w1:p9", pane_terminal: "term_w1p9", pane_opened: false });
@@ -1936,19 +1937,23 @@ test("a name is one worker: a pane launch is refused, before any pane is opened,
   expect(held.calls).toEqual([]);
 });
 
-test("a launch that finishes an earlier one in its own pane keeps what that launch recorded: that routr opened the pane, and its worktree", async () => {
+test("a launch that finishes an earlier one in its own pane keeps what that launch recorded: that routr opened the pane, and its worktree; the place it was launched from becomes this launch's", async () => {
   const here = process.cwd(), dir = join(process.env.HOME, ".local/state/routr/workers", "piece-f");
   mkdirSync(dir, { recursive: true });
   const worktree = { branch: "piece-f", path: here, source: "/repo", folder: "1:2:3" };
   const prior = { format: 1, id: "b".repeat(32), name: "piece-f", backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
-    worktree, pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock", pane_session: "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f" };
+    worktree, pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, herdr_socket: "/tmp/herdr-a.sock", pane_session: "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f",
+    lead: { in: "pane", id: "w9:p9", session: "0".repeat(12) } }; // another lead's launch
   writeFileSync(join(dir, "worker.json"), JSON.stringify(prior));
   writeFileSync(join(dir, "pane.json"), JSON.stringify({ turns: 0, owed: false, sent: false, seq: null, startup: true })); // that launch stopped at a question: no task handed over
   const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w5:p2" ? herdrOK({ agent: { agent: "claude", agent_status: "idle", interactive_ready: true, cwd: here, terminal_id: "term_w5p2" } }) : a[1] === "prompt" ? herdrOK({}) : undefined) });
-  const r = await relaunch([...named("piece-f"), "--pane", "w5:p2", "--cwd", here, "--task", "Task"], inSession(f));
+  const mine = { ...inSession(f), env: { ...inSession(f).env, HERDR_PANE_ID: "w5:p1" } };
+  const r = await relaunch([...named("piece-f"), "--pane", "w5:p2", "--cwd", here, "--task", "Task"], mine);
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w5:p2", worker: { name: "piece-f", backend: "pane" } });
   const now = workerFile("piece-f");
   expect(now.id).not.toBe(prior.id);
+  // The worker is this launch's now: the wait with no names run from where this launch was run covers it.
+  expect(now.lead).toEqual({ in: "pane", id: "w5:p1", session: createHash("sha256").update("/tmp/herdr-a.sock").digest("hex").slice(0, 12) });
   // and the session id that launch started the harness under, which is still the agent's unless herdr says otherwise at cleanup.
   expect(now).toMatchObject({ pane: "w5:p2", pane_terminal: "term_w5p2", pane_opened: true, worktree, pane_session: prior.pane_session });
   expect(workerFile("piece-f", "pane.json").owed).toBe(true);

@@ -107,7 +107,8 @@ turns, a terminal worker's prompt, and a headless worker's reports. It can also 
 **Worker record**:
 What routr saved about a worker when it launched: its name, harness, model, backend and folder, and where it runs (a
 pane worker's pane, the terminal in it, and its herdr session), and, for a launch run from a herdr pane or a Herdr app
-terminal, that place: a wait with no names covers the workers launched from the place it is run in. A name is one
+terminal, that place: a wait with no names covers the workers launched from the place it is run in, and outside
+both every worker. A name is one
 worker until that worker is cleaned up.
 
 **Where**:

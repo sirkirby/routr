@@ -723,8 +723,12 @@ routr follows a pane worker by two values in herdr's own answers, and by herdr's
 - `terminal_id`, in `pane get`, `pane list` and `agent get`: herdr's id for the terminal in a pane, made when the
   terminal is (`term_`, then the time in microseconds and a counter, in hexadecimal). It stays with the terminal while a
   pane's id (`w1:p2`) names a place: another session has the same pane ids. routr takes the terminal as the worker
-  and the pane id as where it was. Whether herdr gives a closed pane's id to a later pane is not measured; routr
-  does not depend on it.
+  and the pane id as where it was. routr also saves the id of the pane a launch was run from,
+  as the place a wait with no names covers, so a closed pane's id given to a later pane would hand that pane's lead
+  the earlier one's leftover workers. Measured 2026-12-13 on herdr 0.9.5, in one run of a session's server: after
+  `w1:p2` was closed, the next two panes were `w1:p3` and `w1:p4`. Across a restart of that server it is not measured.
+  The same for a terminal of herdr-core: on hc 0.1.23, addresses went on counting up (`t155` to `t159`) after
+  earlier ones were removed, in one run of the core; across a restart of the core it is not measured.
 - `state_change_seq`, in `agent get`: herdr keeps one counter for a session, and each time an agent's state changes
   (`idle`, `working`, `blocked`, or none it knows) it adds one and stamps the terminal with the new value. `done` is
   `idle` the person has not looked at yet: looking at a pane changes no state and moves no number. herdr's own
