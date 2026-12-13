@@ -1180,9 +1180,9 @@ A place is only what the environment said at launch. A lead that has moved to an
 another place, and waits on its earlier workers by name. A launch into a worker's own pane (`--pane`) or over a
 worker stopped at a startup question writes the record again, with the place that launch was run from: the worker is
 then that lead's. A wait with no names that was watching it from another pane or terminal stops watching it and
-names it in `elsewhere`. It asks before each look and again before it reports, so it reports and marks that worker
-only when the launch lands in the moment between that last question and its mark; a look already begun when the
-launch landed is of the earlier worker, and counts nothing for the new one. A wait by name, and one run outside
+names it in `elsewhere`. It asks before each look and again before it reports. What that leaves is a launch that lands in
+the moment between one of its checks and the write that check guards: its count of a pane worker's turn, made by a
+look already begun, and its mark of what it reported. routr holds no lock across a launch and a look. A wait by name, and one run outside
 herdr and the app, follow the name. And a later lead in a pane or terminal that was given an earlier one's id, in the same herdr session
 or on the same core, covers what the earlier lead left there; whether either gives an id out twice is in
 docs/harnesses.md.

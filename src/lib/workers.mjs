@@ -106,7 +106,8 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     // reported here. Such a name is that lead's now and leaves the watch for `elsewhere`: a look reads the record
     // and asks whether this place covers it in one step, so none is made of that lead's worker, and every watched
     // name is asked again once the looks are back, for a launch that landed during one. What that leaves: a launch
-    // that lands after that last question and before the mark below is written, a moment with nothing awaited in it.
+    // that lands between a check and the write it guards (a pane worker's turn count, the mark below), a moment with
+    // nothing awaited in it. Closing it would take a lock held by every launch and every look.
     const scoped = Boolean(here) && !o.names.length, only = scoped ? (record) => own({ record }) : undefined;
     const theirs = (w) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
     const deadline = now() + timeout;
@@ -115,14 +116,19 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
+      const unlooked = [];
       views = (await Promise.all(watched.map(async (w) => {
         const l = await w.look({ check, kept: true, wait: true, at: now(), only });
+        if (l?.left) unlooked.push(w);
         return { w, v: l?.view, next: l?.next ?? [], still: l?.still, outsideTurns: l?.outsideTurns };
       }))).filter((x) => x.v);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
       if (!watched.length) return none(); // every one it watched is another lead's now
-      if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
+      // One not looked at as another lead's, and this lead's again by now (launched over twice): it is looked at
+      // next round, not taken for a worker with nothing running.
+      const again = unlooked.some((w) => watched.includes(w));
+      if (views.some(({ w, v }) => isNews(v, seenOf(w))) || (!again && !views.some(({ v }) => pending(v))) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
     const done = [];
