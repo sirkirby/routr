@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Guided setup's "Models by work level": `routr setup --force` starts from the table and the account use it keeps, so "no entry" removes a level; an extra account that walks its harness's table and changes nothing goes on following it; and a saved effort the model no longer lists is said in the question, where another choice was shown as if it were the saved one. (#NNN)
+
 ## v0.22.0 — 2026-12-13
 
 [Full notes](docs/releases/v0.22.0.md)

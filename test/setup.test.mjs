@@ -279,6 +279,36 @@ test("guided setup, run again: the per-level question names the table already sa
   expect([changed.left, changed.saved.subscriptions.grok.by_level]).toEqual([0, { basic: { model: "two" }, standard: { model: "two" } }]);
 });
 
+test("guided setup --force starts from the table and the use the rebuild keeps, and no entry removes a level", async () => {
+  const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, default_model: "one", use: "fallback", by_level: { basic: { model: "one" }, standard: { model: "two" } } } } };
+  const opts = { config, found: ["grok"], models: { grok: ["one", "two"] }, skipLevelModels: false, args: ["--force"] };
+  // Which subscriptions, model, effort, hardest work; the table left as it is; reserve, use; then Save.
+  const kept = await runSetup({ ...opts, answers: ["", "", "", "", "", "", "", ""] });
+  expect(kept.asked.find((s) => s.includes("per work level?"))).toStartWith("Grok Build: change its models per work level? (now basic one, standard two; No keeps them)");
+  expect(kept.asked.find((s) => s.startsWith("Grok Build: how may routr use this account?"))).toContain("Fallback (use when normal accounts cannot suitably take the work) [current]");
+  expect([kept.left, kept.saved.subscriptions.grok.by_level, kept.saved.subscriptions.grok.use]).toEqual([0, config.subscriptions.grok.by_level, "fallback"]);
+  // Yes, then "no entry" for basic and standard kept: the level goes from the file.
+  const removed = await runSetup({ ...opts, answers: ["", "", "", "", "y", "1", "", "", "", ""] });
+  expect([removed.left, removed.saved.subscriptions.grok.by_level, removed.saved.subscriptions.grok.use]).toEqual([0, { standard: { model: "two" } }, "fallback"]);
+  // And every level taken out leaves no table.
+  const none = await runSetup({ ...opts, answers: ["", "", "", "", "y", "1", "1", "", "", ""] });
+  expect([none.left, Object.hasOwn(none.saved.subscriptions.grok, "by_level")]).toEqual([0, false]);
+});
+
+test("guided setup says when a saved effort is one the model no longer lists, in place of showing another as saved", async () => {
+  const config = { telemetry: false, subscriptions: { codex: { hardest_work: "basic", reserve: 0.1, default_model: "one", default_effort: "max", by_level: { basic: { model: "one", effort: "max" } } } } };
+  const opts = { config, found: ["codex"], models: { codex: ["one", "two"] }, efforts: async () => ["low", "high"], skipLevelModels: false };
+  // Subscriptions → Codex → Models by work level (6th) → Yes → model kept → effort: low → Back twice → Save.
+  const x = await runSetup({ ...opts, answers: ["", "", "6", "y", "", "2", "b", "b", "7"] });
+  expect(x.asked.find((s) => s.startsWith("Codex: effort for basic work"))).toStartWith("Codex: effort for basic work (max is saved, and one does not list it: choose one that is)");
+  expect([x.left, x.saved.subscriptions.codex.by_level]).toEqual([0, { basic: { model: "one", effort: "low" } }]);
+  // The everyday effort says the same, and one that is listed says nothing.
+  const everyday = await runSetup({ ...opts, answers: ["", "", "2", "", "b", "b", "7"] });
+  expect(everyday.asked.find((s) => s.startsWith("Codex: everyday effort"))).toStartWith("Codex: everyday effort (max is saved, and one does not list it: choose one that is)");
+  const listed = await runSetup({ ...opts, config: { telemetry: false, subscriptions: { codex: { ...config.subscriptions.codex, default_effort: "high" } } }, answers: ["", "", "2", "", "b", "b", "7"] });
+  expect(listed.asked.find((s) => s.startsWith("Codex: everyday effort")).split("\n")[0]).toBe("Codex: everyday effort");
+});
+
 test("guided setup offers no per-level effort for a harness that lists none and keeps nothing on cancel", async () => {
   const opts = { found: ["grok"], models: { grok: ["one"] }, skipLevelModels: false };
   const set = await runSetup({ ...opts, answers: ["", "", "", "2", "y", "2", "1", "", "", "n", ""] });

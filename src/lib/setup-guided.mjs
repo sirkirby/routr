@@ -59,8 +59,12 @@ export const describe = (n, s) => {
 export const takesSettings = (r, n) => r.harnesses[n]?.installed && (r.harnesses[n].signed_in || Object.values(r.accounts ?? {}).some((a) => a.harness === n && a.signed_in));
 // `r` is doctor's inspection, `config` the file as it is (null on a first run). `efforts(n, model)` lists a harness's
 // levels for a model. Returns the choices, or CANCEL when the person quits without writing.
-export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null }) {
+// `kept`: on a rebuild (--force, where `config` is null), what setup keeps of each subscription whatever is answered
+// here (its use, share and models by work level). The questions and the review start from those, so the screen shows
+// what the file will hold, and a level's "no entry" is a change from the kept table, which removes it.
+export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, kept = {} }) {
   const file = config?.subscriptions ?? {};
+  const keptOf = (n) => (Object.hasOwn(kept, n) && kept[n] && typeof kept[n] === "object" ? kept[n] : {});
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
   // makes differ from its harness's is written for it. `accountsAdded`: accounts added in this run, with their folder.
@@ -85,7 +89,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
-  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
+  const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels((current[n] ?? keptOf(n)).by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
     return LEVELS.filter((level) => !sameLevelModel(was?.[level], now?.[level])).map((level) => [level, was?.[level], now?.[level]]);
@@ -110,8 +114,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // An existing subscription is drafted as it is (no effort suggested where none is set: that would be a change the
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
   const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] }
-    : starter(n)),
-    by_level: levelModels(current[n]?.by_level), enabled: current[n] ? current[n].enabled !== false : true }]));
+    : { ...starter(n), ...(typeof keptOf(n).use === "string" ? { use: keptOf(n).use } : {}), ...(keptOf(n).share != null ? { share: keptOf(n).share } : {}) }),
+    by_level: levelModels((current[n] ?? keptOf(n)).by_level), enabled: current[n] ? current[n].enabled !== false : true }]));
   sync();
   const answers = {};
 
@@ -123,6 +127,9 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     return ui.search({ message, options, initial: now, pinned: [{ value: LEAVE, ...none }], typed: Boolean(H(n).openList) });
   };
   const effortOptions = (n, levels) => levels.map((l) => ({ value: l, label: l, hint: l === H(n).autoEffort ? H(n).autoEffortMeans : undefined }));
+  // An effort already saved that the harness does not list for the model cannot be the choice shown: the question
+  // says so, so the one shown in its place is not read as what was saved.
+  const unlisted = (saved, levels, model) => (saved && !levels.includes(saved) ? ` ${ui.style.dim(`(${saved} is saved, and ${model ? `${model} does not list it` : "it is not listed"}: choose one that is)`)}` : "");
   // Each field is its own question; each returns BACK or CANCEL as the tui does.
   const ask = {
     model: async (n) => {
@@ -153,7 +160,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       const levels = await efforts(of(n), draft[n].default_model);
       if (!levels?.length) return SKIP;
       const now = levels.includes(draft[n].default_effort) ? draft[n].default_effort : levels.includes("medium") ? "medium" : levels[0];
-      const v = await ui.select({ message: `${label(n)}: everyday effort`, initial: now,
+      const v = await ui.select({ message: `${label(n)}: everyday effort${unlisted(draft[n].default_effort, levels, draft[n].default_model)}`, initial: now,
         options: effortOptions(n, levels) });
       if (typeof v === "string") draft[n].default_effort = v;
       return v;
@@ -181,14 +188,17 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
           const allowed = await efforts(of(n), entry.model);
           if (!allowed?.length) return SKIP;
           const options = [{ value: LEAVE, label: "none" }, ...effortOptions(n, allowed)];
-          const v = await ui.select({ message: `${label(n)}: effort for ${level} work`, initial: allowed.includes(entry.effort) ? entry.effort : LEAVE, options });
+          const v = await ui.select({ message: `${label(n)}: effort for ${level} work${unlisted(entry.effort, allowed, entry.model)}`, initial: allowed.includes(entry.effort) ? entry.effort : LEAVE, options });
           if (typeof v === "string") table[level] = v ? { model: entry.model, effort: v } : { model: entry.model };
           return v;
         }]));
         if (result === CANCEL) return CANCEL;
         if (result === BACK) continue;
+        // An account's table is its own answer only where it differs from the one it would read anyway: walked and
+        // left as it was, it goes on following its harness's, changes made to that later in this run included.
+        const same = LEVELS.every((level) => sameLevelModel(baseByLevel(n)?.[level], table[level]));
         draft[n].by_level = table;
-        if (isAccount(n)) (touched[n] ??= new Set()).add("by_level");
+        if (isAccount(n)) { if (same) touched[n]?.delete("by_level"); else (touched[n] ??= new Set()).add("by_level"); }
         sync();
         return result;
       }
