@@ -845,15 +845,15 @@ context can link a worker to the session that launched it:
   on, a sampled launch replaces a withheld inherited parent with its own launch span and says so. An inherited
   `BAGGAGE` outside the limits is replaced by one holding only routr's members, and launch says so
   (`baggage_replaced`). When routr's two members would take an inherited `BAGGAGE` past 8192 bytes, or past the 180
-  members the W3C grammar allows, it is passed as it was, without them, and launch says so (`baggage_unnamed`);
-  neither warning holds a value. routr does not check an inherited member against the grammar: one that was not
+  members the W3C grammar allows, it is passed as it was inherited, and launch says so (`baggage_unnamed`): that
+  worker's `BAGGAGE` names it and its lead only if the inherited value already did. Neither warning holds a value. routr does not check an inherited member against the grammar: one that was not
   valid stays as it came.
 - **Never a value in output.** No carrier's value is printed, logged, or put in the ledger or telemetry (trace ids enter OpenTelemetry parentage only): launch shows
   each one passed as `<forwarded>`, in `start.env` and in the split command it shows (`--env NAME=<forwarded>`; an
   empty one shows as `--env NAME=`, as it is). A
   pane's screen that launch returns (a question before the task was sent, or the last lines after a failure) has the
   value of every carrier routr found or generated, passed or withheld, replaced by `<carrier>`, also where the pane wrapped it
-  across lines; a value the screen drew with something inside it (a colour code) is not recognised.
+  across lines, and so has each of the two `BAGGAGE` members launch sets, and the lead's session id on its own; a value the screen drew with something inside it (a colour code) is not recognised, nor is one this launch does not hold: what an earlier launch gave a pane it split, printed again in a `--pane` rerun.
 - **Headless.** Launch saves the carriers it passes in the worker's settings file, in its run folder (0600 on macOS
   and Linux), and every turn starts from those, whoever starts the next one: a `send` from another environment does
   not replace them. Saved carriers are checked against the limits again on each read: only the three names are

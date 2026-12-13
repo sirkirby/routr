@@ -113,6 +113,27 @@ test("a pane screen redacts the generated launch carrier as well as inherited ca
   expect(r.screen).toContain("other=1"); // only routr's members go, not the line they stood on
 });
 
+test("a rerun into an existing pane redacts the members this launch would set, and not an earlier launch's it does not hold", async () => {
+  const lead = "0123456789abcdef0123456789abcdef", x = exporting({ HERDR_ENV: "1", BAGGAGE: "team=green" }); let ticks = 0;
+  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--pane", "w1:p2", "--lead-session", lead], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+    const ok = (result) => ({ ok: true, data: { result } });
+    if (a[1] === "read") return ok({ text: [`gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,team=blue`, `session ${lead}`, "Source it? [y/N]"].join("\n") });
+    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
+    return ok({});
+  } });
+  // The pane was split by an earlier launch and prints what that one gave it. With the same lead, this launch holds
+  // the same two members and replaces them, beside another inherited member than its own.
+  expect([r.state, r.screen]).toEqual(["needs_input", "<carrier>,<carrier>,team=blue\nsession <carrier>\nSource it? [y/N]"]);
+  // Another lead's id is not one this launch holds: it stays, as the contract says.
+  const other = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--pane", "w1:p2"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+    const ok = (result) => ({ ok: true, data: { result } });
+    if (a[1] === "read") return ok({ text: `gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture\nSource it? [y/N]` });
+    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
+    return ok({});
+  } });
+  expect(other.screen).toBe(`gen_ai.conversation.id=${lead},<carrier>\nSource it? [y/N]`);
+});
+
 const attrs = (s) => Object.fromEntries(s.attributes.map(({ key, value }) => [key, value.stringValue ?? value.boolValue ?? (value.intValue == null ? value.doubleValue ?? value.arrayValue?.values.map((v) => v.stringValue) : Number(value.intValue))]));
 test("dispatch's classify child exports observed usage, requested and named response model, never reply text", async () => {
   const x = exporting({ TRACEPARENT: parent });

@@ -649,7 +649,9 @@ started with, and routr never types a carrier into a shell". A dry run plans and
 output: `start.env` lists each carrier passed as `"<forwarded>"` (and none that is empty), and `ran` and `would_run`
 show the split's `--env NAME=<forwarded>`, or `--env NAME=` for an empty one. `screen` has the value of every carrier
 launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps; so has each of the
-two `BAGGAGE` members below, and the lead's session id on its own.
+two `BAGGAGE` members below, and the lead's session id on its own. That is what this launch holds: a pane an earlier
+launch split can print what that launch gave it (another lead's session id, its launch span), which this one does not
+know and does not replace.
 
 Every launch that gives its worker carriers (a pane it splits, a headless worker, a terminal worker), with export on
 or off, sets two members in the `BAGGAGE` it gives: `gen_ai.conversation.id=<lead session id>` when routr knows the
@@ -663,7 +665,7 @@ is replaced by one holding only routr's members, with the warning (`baggage_repl
 exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone:
 gen_ai.agent.name, and gen_ai.conversation.id when routr knows its lead's session" in place of the withheld one.
 When routr's members would take the inherited value past 8192 bytes, or past the 180 members the W3C grammar allows,
-it is passed as it was, without them, with the warning (`baggage_unnamed`) "routr's members (gen_ai.conversation.id,
+it is passed as it was inherited, with the warning (`baggage_unnamed`) "routr's members (gen_ai.conversation.id,
 gen_ai.agent.name) were not set in the worker's BAGGAGE: with them the inherited value would pass a limit (8192
 bytes, 180 members), so it is left as it was inherited". Both are said as the other carrier warnings are, when launch works out
 what to pass, so a launch that fails after that has them too. A `--pane` and an adopted agent get no member from
@@ -2053,7 +2055,8 @@ otherwise both remain in the brief, with the usual looks-like-a-flag note. Launc
 or malformed values with the fixed warning `--lead-session was ignored: no valid session id was supplied`.
 Repeated valid ids are dropped with that same warning. These optional identity checks never refuse the command.
 A valid measured environment source takes precedence. The flag changes no command result field except warnings,
-and a recovery command in `next` that repeats the launch as it was typed, this flag and its id included:
+a recovery command in `next` that repeats the launch as it was typed, this flag and its id included, and a `screen`,
+where the id is replaced by `<carrier>`:
 it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span,
 and, on `launch`, the worker's `BAGGAGE` member `gen_ai.conversation.id` with export on or off (above). The
 [published schema](opentelemetry.md#signals) lists the environment sources, lineage, launch index and every sent

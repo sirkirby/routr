@@ -137,6 +137,8 @@ test("BAGGAGE out of routr's limits is replaced by routr's members alone; one th
   expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: many(178) }).split(",")).toHaveLength(180);
   expect(launchFound({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: many(179) }, { name: "w1" })).toEqual({ carriers: { BAGGAGE: many(179) }, withheld: [], baggage: "full" });
   expect(baggageOf({ BAGGAGE: many(179) }).split(",")).toHaveLength(180); // no lead known: one member to set
+  // Members routr replaces do not count twice: 178 others and an inherited one of each of routr's keys stay 180.
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: `${many(178)},gen_ai.agent.name=old,gen_ai.conversation.id=old` })).toBe(`gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1,${many(178)}`);
   // An inherited member is not checked against the grammar: one with no `=` stays as it came.
   expect(baggageOf({ BAGGAGE: "a=1,bare" })).toBe("gen_ai.agent.name=w1,a=1,bare");
   for (const text of said.flat()) for (const value of [LEAD, "vvvv", "w1", "a\nb"]) expect([value, text.includes(value)]).toEqual([value, false]);
