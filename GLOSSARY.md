@@ -99,6 +99,11 @@ A worker whose harness runs with no screen, held by a holder, because the lead i
 **Holder**:
 The routr process that owns a headless worker's harness and answers the worker commands about it.
 
+**routr's folders**:
+The four folders routr keeps what is its own in: settings and keys, the ledger and worktrees, worker records, and the
+cache. Under the home folder, or under the folder `ROUTR_HOME` names, a full path: then a separate routr setup with
+its own settings, ledger and workers, on the same signed-in harnesses, skills and binary. A worker gets its lead's.
+
 **Run folder**:
 The folder routr keeps for one worker: its record, which turns a wait has reported, a pane worker's count of its
 turns, a terminal worker's prompt, and a headless worker's reports. It can also hold the ledger row link

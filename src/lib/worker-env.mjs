@@ -83,7 +83,10 @@ export const workerEnv = (carriers, extra = {}, env = process.env, account = nul
 // not its lead's (measured 2026-11-03, hc 0.1.17: variables set on the `hc run` client did not arrive), so a lead on a
 // sandboxed account would get workers on the core's account without these. Exactly these names, only when the caller
 // set them, saved with the worker and checked again on every load. Paths: no key or token is among them.
-export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]);
+// ROUTR_HOME goes with them: where routr keeps its own folders (state-files.mjs), so a routr command the worker runs
+// reads the settings and writes the ledger its lead's does.
+export const OWN_FOLDERS = "ROUTR_HOME";
+export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", OWN_FOLDERS]);
 const LOCATION = /^[^\0-\x1f\x7f]{1,4096}$/;
 const locations = (get) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([, v]) => typeof v === "string" && LOCATION.test(v)));
 export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform));
@@ -151,10 +154,19 @@ const paneCarriers = (pane, out, found) => {
     : PASSED_NONE(present)));
   return {};
 };
+// ROUTR_HOME for a pane worker. A pane's shell starts from herdr's environment, not the lead's, so a pane this launch
+// splits is given the lead's; an existing pane keeps what its shell has, said once, like a carrier.
+const paneOwnFolders = (pane, out, env, platform) => {
+  const dir = configLocations(env, { platform })[OWN_FOLDERS];
+  if (!dir) return {};
+  if (!pane) { out.start.env = { ...out.start.env, [OWN_FOLDERS]: FORWARDED }; return { [OWN_FOLDERS]: dir }; }
+  out.warnings.push(warning("routr_home_not_passed", `This launch did not pass ${OWN_FOLDERS} to the worker: an existing pane keeps the environment its shell, or the agent already running there, started with, so a routr command the worker runs uses the folders that environment names`));
+  return {};
+};
 // A pane worker's environment, for the split that makes its pane: `carried`, the carriers (`found`, as traces'
-// launchCarriers gives them), and `extraEnv`, what its plan gives it there (subagent fallbacks, an effort). Both are empty for an existing pane (launch
-// --pane), while `fallbacks` is always what the plan had to give. Updates the answer's warnings and marks carriers
-// shown in `out.start.env` as FORWARDED.
-export const paneEnv = ({ pane, found, plan }, out) => {
-  return { carried: paneCarriers(pane, out, found), extraEnv: paneFallbacks(pane, out, plan), fallbacks: plan };
+// launchCarriers gives them), and `extraEnv`, what its plan gives it there (subagent fallbacks, an effort) and the
+// lead's ROUTR_HOME. Both are empty for an existing pane (launch --pane), while `fallbacks` is always what the plan had
+// to give. Updates the answer's warnings and marks carriers and ROUTR_HOME shown in `out.start.env` as FORWARDED.
+export const paneEnv = ({ pane, found, plan, env = process.env, platform = process.platform }, out) => {
+  return { carried: paneCarriers(pane, out, found), extraEnv: { ...paneFallbacks(pane, out, plan), ...paneOwnFolders(pane, out, env, platform) }, fallbacks: plan };
 };

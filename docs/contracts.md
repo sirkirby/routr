@@ -27,6 +27,11 @@ same five things in the same fields, first in the object:
 `launch`, `cleanup`, `wait`, `send` and `stop` also return `state`, one word for the outcome, from a fixed list per
 command.
 
+One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
+ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path, or unset it" on
+stderr, prints nothing on stdout and exits 2, having read and written nothing (`--help` still prints). What the setting
+does is in docs/guarantees.md.
+
 Names that mean one thing everywhere:
 
 - `why`: the reason for the entry it sits in (a `next` step, an `unavailable` entry, an excluded subscription, a
@@ -641,6 +646,14 @@ started with, and routr never types a carrier into a shell". A dry run plans and
 output: `start.env` lists each carrier passed as `"<forwarded>"` (and none that is empty), and `ran` and `would_run`
 show the split's `--env NAME=<forwarded>`, or `--env NAME=` for an empty one. `screen` has the value of every carrier
 launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps.
+
+`ROUTR_HOME` (docs/guarantees.md, "routr's folders somewhere other than your home folder"), when the lead has it set,
+goes to a pane the launch splits the same way: `start.env` has `ROUTR_HOME: "<forwarded>"`, and `ran` and `would_run`
+show `--env ROUTR_HOME=<forwarded>`, never the path. A `--pane` gets none, with the warning "This launch did not pass
+ROUTR_HOME to the worker: an existing pane keeps the environment its shell, or the agent already running there,
+started with, so a routr command the worker runs uses the folders that environment names". A lead without it passes
+and says nothing. In a herdr-core terminal it is one of the config locations `start.env` lists; a headless worker
+inherits it.
 
 With export on and a sampled launch, the worker receives the routr launch span as `TRACEPARENT`. If inherited
 `TRACEPARENT` was withheld, its warning instead says "The inherited TRACEPARENT exceeded routr's forwarding limits;

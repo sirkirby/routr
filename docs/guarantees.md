@@ -453,6 +453,41 @@ and so does the empty reservation of a launch that backed out after the sweep: u
 it. A lock an earlier uninstall left when it was stopped is never taken
 over: uninstall names the file to remove (launches treat it as free).
 
+## routr's folders somewhere other than your home folder
+
+Set `ROUTR_HOME` to a full path, and routr keeps its own four folders under that folder in place of your home folder:
+`.config/routr`, `.cache/routr`, `.local/share/routr` and `.local/state/routr`, under the same names. Wherever this page
+says `~/.config/routr` and the rest, read that folder for `~`. It is for a test that must not touch your settings,
+ledger or workers, and for a second, separate routr setup on one machine. What that means:
+
+- **Only routr's own folders move.** A harness still signs in from your home folder, or the folder its own variable
+  names. Skills are installed where harnesses read them, and the binary is where it was installed: both are shared
+  with a routr run without the setting.
+- **A new folder starts empty.** No settings, no saved decision provider key, no ledger, and telemetry and
+  OpenTelemetry export off, until you set them up there or copy them in. routr makes the folders when it first writes
+  to them.
+- **Each has its own workers.** A worker launched under one set of folders is listed, waited for, sent to, stopped and
+  cleaned up only by commands run with the same setting.
+- **A value routr cannot use stops it.** Unset or empty means your home folder. Any other value that is not a full
+  path (a relative path, `~/…`, one with a control character) stops every command before it reads or writes anything,
+  with one line on stderr and exit 2: routr never falls back to your home folder. `--help` still prints. `routr
+  statusline` and the detached OpenTelemetry sender print and write nothing.
+- **Workers get it.** A headless worker inherits it. A worker in a herdr-core terminal has it saved in its record with
+  its config locations, checked again on each load. A pane that launch splits is given it in the split, shown as
+  `--env ROUTR_HOME=<forwarded>`. So a routr command a worker runs reads the settings and writes the ledger its lead's
+  does. An existing pane (`--pane`) keeps what its shell has, and launch warns that it passed none. When your lead does
+  not set it, a pane worker has whatever herdr's server has, and a terminal worker whatever the core has.
+- **The statusline.** Claude Code runs `routr statusline` in its own environment. A Claude Code session started
+  without the setting writes its usage snapshot under your home folder, where a routr run with the setting does not
+  read it.
+- **Updates.** The update check keeps its once-a-day stamp and its lock in the cache folder, so each set of folders
+  checks for itself; all of them update the one binary.
+- **Uninstall.** `routr uninstall` removes nothing while `ROUTR_HOME` is set, and says to run it without: it removes the
+  one binary and the skills, and its check for workers reads the folders under your home folder. It never looks in a
+  folder `ROUTR_HOME` named: that folder, and any worker still recorded there, is yours to finish and remove first.
+- **Fixed text.** Help, and a few sentences that name a default place (`~/.config/routr/config.json`), say the home
+  folder's path whatever the setting. `routr doctor` prints the settings file's real path.
+
 ## Processes and platforms
 
 Detached background work starts routr's own compiled binary, or its source entry resolved from the module that starts its processes.
@@ -713,8 +748,8 @@ Windows is not measured. What that means on your machine:
   filter as every harness start, so a lead's identity a core picked up from the shell it started in is removed. Then the
   terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so an `hc` command the harness runs names its own terminal. Then only what
   launch saved: the checked trace-context carriers; exactly `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
-  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when your lead has them set (they choose which
-  sign-in a harness uses; each is checked again on load, and shown as `<forwarded>`, never its path); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no
+  `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `ROUTR_HOME` when your lead has them set (the first six choose which
+  sign-in a harness uses, and the last where a routr command the worker runs finds routr's folders; each is checked again on load, and shown as `<forwarded>`, never its path); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no
   key or token is saved. Keys and tokens a worker uses come from the core's environment, as a pane's do from herdr's
   server. A config location the core has and your lead does not set stays the core's, and so does `HOME`: a harness finds
   its sign-in under the core's `HOME` unless a config location says otherwise.

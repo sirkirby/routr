@@ -83,10 +83,13 @@ export function uninstallPlan({ home = userHome(), purge = false, binary = null,
 const removePath = (p) => { if (lstatSync(p).isSymbolicLink()) unlinkSync(p); else rmSync(p, { recursive: true, force: true }); };
 
 const keepBinary = (entry, platform, senderRunning) => platform === "win32" && senderRunning && (entry.binary || entry.path === process.execPath);
-export async function uninstall(args, { home = userHome(), platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
+export async function uninstall(args, { home = userHome(), env = process.env, platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
   // Each extra account's skills folder, from the config as it is before anything is removed: routr's links there go too.
   accounts = (() => { try { return accountSkillFolders(loadConfig(CONFIG_PATH(home)).config); } catch { return []; } })() } = {}) {
   const json = args.includes("--json"), dry = args.includes("--dry-run");
+  // Uninstall removes the one routr on this machine, binary and skills, and its checks for workers read one set of
+  // folders: under ROUTR_HOME those are not the home folder's, where workers it would break may be.
+  if (env.ROUTR_HOME) return { ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME; the folder ROUTR_HOME names is yours to remove" };
   const say = (s) => { if (!json) print(s); };
   const interactive = Boolean(process.stdin.isTTY) && !args.includes("--yes");
   let purge = args.includes("--purge");

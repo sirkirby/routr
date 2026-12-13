@@ -11,12 +11,28 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 // it spawned, not routr's own code in the test process.
 export const home = () => (process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME) || homedir();
 
-export const CACHE_DIR = (h = home()) => join(h, ".cache/routr");
+// ROUTR_HOME: a folder that stands in for the home folder for routr's own four folders, and for nothing else. A harness's
+// sign-in, the skills and the binary stay where the home folder puts them, so a test, or a second routr setup, keeps its
+// own settings, ledger and workers while using the same signed-in harnesses. Unset or empty: the home folder. Set to
+// anything but a full path: no folder at all, since falling back to the home folder would put a test's rows in the
+// ledger the setting was there to keep them out of. The entry refuses every command then (routrHomeProblem), and a
+// folder asked for anyway throws. A full path, never `~/…`: a worker reads the same value, and a terminal worker's home
+// folder may be another (worker-env.mjs).
+export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path, or unset it";
+const routrHome = (env) => { const v = env.ROUTR_HOME; return v == null || v === "" ? null : { dir: /^[^\0-\x1f\x7f]{1,4096}$/.test(v) && isAbsolute(v) ? resolve(v) : null }; };
+export const routrHomeProblem = (env = process.env) => (routrHome(env)?.dir === null ? ROUTR_HOME_PROBLEM : null);
+// The folder routr's own folders are under: ROUTR_HOME when set, else `h`, the home folder the caller named.
+export const ownRoot = (h = home(), env = process.env) => {
+  const set = routrHome(env);
+  if (set && !set.dir) throw new Error(ROUTR_HOME_PROBLEM);
+  return set ? set.dir : h;
+};
+export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
 // Headless workers: each one's run folder, and the sockets of their channels (channel.mjs, headless.mjs).
-export const STATE_DIR = (h = home()) => join(h, ".local/state/routr");
+export const STATE_DIR = (h = home()) => join(ownRoot(h), ".local/state/routr");
 // The user's settings and keys, and routr's ledger and headless worktrees.
-export const CONFIG_DIR = (h = home()) => join(h, ".config/routr");
-export const DATA_DIR = (h = home()) => join(h, ".local/share/routr");
+export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");
+export const DATA_DIR = (h = home()) => join(ownRoot(h), ".local/share/routr");
 export const WORKTREES_DIR = (h = home()) => join(DATA_DIR(h), "worktrees"); // headless launches' git worktrees
 // The folder name a headless launch gives a branch's worktree, under WORKTREES_DIR.
 export const worktreeFolder = (branch) => branch.replace(/[\\/]/g, "-");

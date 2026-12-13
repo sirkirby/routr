@@ -543,6 +543,7 @@ producer, including config and input notes forwarded into `warnings`.
 | `carrier_withheld` | Carrier exceeds forwarding limits. |
 | `launch_parent_replaced` | Inherited parent replaced by launch span. |
 | `carriers_not_passed` | Launch passed no carriers to an existing or adopted pane. |
+| `routr_home_not_passed` | Existing pane keeps its own ROUTR_HOME. |
 | `sandbox` | Sandbox may limit harness access. |
 | `branch_unowned` | Branch ownership cannot be proved. |
 | `worktree_left` | Launch worktree was left. |

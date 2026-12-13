@@ -8,12 +8,15 @@
 // Each command's code is loaded only when that command runs: `statusline` runs on every Claude Code turn, so it and the
 // detached OTLP sender are reached before the table loads.
 const argv = process.argv.slice(2);
+// A ROUTR_HOME routr cannot use: nothing reads or writes under the home folder in its place. The sender and the
+// statusline say nothing (the statusline's output is a line of Claude Code's screen); every command but help refuses.
+const homeProblem = (await import("./lib/state-files.mjs")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  await (await import("./lib/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem) await (await import("./lib/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
-if (argv[0] === "statusline" && !asksHelp(argv)) { (await import("./lib/statusline.mjs")).statusline(); process.exit(0); }
+if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./lib/statusline.mjs")).statusline(); process.exit(0); }
 
 const { COMMANDS } = await import("./lib/command-table.mjs");
 const { guardRefusal, route } = await import("./lib/command-line.mjs");
@@ -24,6 +27,7 @@ if (way.to === "help") {
   console.log(way.entry ? formatCommandHelp(way.entry) : formatTopLevelHelp());
   process.exit(0);
 }
+if (homeProblem) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 let traceOutput = () => {};
 const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };
