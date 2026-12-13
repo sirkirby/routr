@@ -74,27 +74,43 @@ test("a worker's id: what its runner assigned, else found, else why not; a found
   });
 });
 
-test("Codex: a session is found under whichever day Codex filed it, whatever clock paces the wait", async () => {
+test("Codex: a session filed just after midnight is found from a runner started just before it, whenever it is looked for and whatever clock paces the wait", async () => {
   // Fixed local times either side of a midnight. Launch paces its wait with a clock that counts from the start of its
-  // own process, which is no date: the day comes from the calendar (`today`).
+  // own process, which is no date; nothing here reads a clock for the day.
   const before = new Date(2026, 5, 10, 23, 59, 50).getTime(), after = new Date(2026, 5, 11, 0, 0, 10).getTime(), message = firstMessage("/runs/b-late/prompt.md");
-  const w = { kind: "codex", name: "b-late" }, look = (since, at) => workerSession(w, { message, since, now: () => 1234, today: () => at });
-  // The runner started before midnight; Codex filed its session after it.
+  const w = { kind: "codex", name: "b-late" };
   await withHome(async (home) => {
+    expect(await workerSession(w, { message, since: before, now: () => 1234 })).toEqual({ missing: "not_found" });
     writeRollout(join(home, ".codex"), "rollout-late.jsonl", rollout(V7, after, [message]), after);
-    expect(await look(before, after + 5000)).toEqual({ session: V7 });
+    expect(await workerSession(w, { message, since: before, now: () => 1234 })).toEqual({ session: V7 });
+    expect(findSession(w, { message, since: before })).toBe(V7); // days later the same: the lookup asks no clock
   });
-  // Filed under the runner's own day, looked for the next day.
+  // Filed under the runner's own day.
   await withHome(async (home) => {
     writeRollout(join(home, ".codex"), "rollout-early.jsonl", rollout(V7, before + 6000, [message]), before + 6000);
-    expect(await look(before, after)).toEqual({ session: V7 });
+    expect(findSession(w, { message, since: before })).toBe(V7);
   });
-  // A terminal in a time zone ahead of, or behind, this one files under the next day, or the one before.
-  for (const shift of [1, -1]) await withHome(async (home) => {
-    const noon = new Date(2026, 5, 10, 12, 0, 0).getTime(), f = writeRollout(join(home, ".codex"), "rollout-zone.jsonl", rollout(V7, noon + 1000, [message]), noon + shift * 24 * 3600 * 1000);
-    utimesSync(f, (noon + 1000) / 1000, (noon + 1000) / 1000);
-    expect(await look(noon, noon + 2000)).toEqual({ session: V7 });
+  // A runner started just after midnight: its own day, and the day before for a session started within the slack before it.
+  for (const at of [1500, -1500]) await withHome(async (home) => {
+    const start = new Date(2026, 5, 11, 0, 0, 1).getTime();
+    writeRollout(join(home, ".codex"), "rollout-edge.jsonl", rollout(V7, start + at, [message]), start + at);
+    expect([at, findSession(w, { message, since: start })]).toEqual([at, V7]);
   });
+  // A session two days on is not this worker's start, whatever it holds: its day is not read.
+  await withHome(async (home) => {
+    const later = new Date(2026, 5, 12, 9, 0, 0).getTime();
+    writeRollout(join(home, ".codex"), "rollout-other.jsonl", rollout(OTHER, later, ["something else", message]), later);
+    expect(findSession(w, { message, since: before })).toBeNull();
+  });
+  // The clocks change (a 23-hour local day): the day after is still the next calendar day.
+  const was = process.env.TZ; process.env.TZ = "America/Detroit";
+  try {
+    await withHome(async (home) => {
+      const late = new Date(2026, 2, 7, 23, 59, 50).getTime(), next = new Date(2026, 2, 8, 0, 0, 10).getTime();
+      writeRollout(join(home, ".codex"), "rollout-dst.jsonl", rollout(V7, next, [message]), next);
+      expect(findSession(w, { message, since: late })).toBe(V7);
+    });
+  } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
 });
 
 test("assigning: a fresh UUIDv4 for Claude Code and for Grok, nothing for the others", async () => {
