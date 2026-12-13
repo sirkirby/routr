@@ -21,7 +21,7 @@ import { launch } from "../src/lib/launch.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
 import { read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
 import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
-import { CARRIERS } from "../src/lib/worker-env.mjs";
+import { CARRIERS, launchCarrierWarnings } from "../src/lib/worker-env.mjs";
 import { installedAt, start, stop } from "../src/lib/processes.mjs";
 import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
 
@@ -347,7 +347,7 @@ test("headless subagent defaults reach fixture harnesses unchanged, independentl
         expect([kind, flags, l.state, l.error]).toEqual([kind, flags, "prompted", undefined]);
         const hasModel = flags.includes("--subagent-model"), hasEffort = flags.includes("--subagent-effort");
         const expected = kind === "claude" ? { ...(hasModel ? { CLAUDE_CODE_SUBAGENT_MODEL: child } : {}), ...(hasEffort ? { CLAUDE_CODE_SUBAGENT_EFFORT: child } : {}) } : {};
-        expect(l.start.env).toEqual(expected);
+        expect(l.start.env).toEqual({ ...expected, BAGGAGE: "<forwarded>" }); // BAGGAGE names every worker launch starts
         const record = JSON.parse(readFileSync(join(w.runDir("defaults"), "worker.json"), "utf8"));
         expect(record.subagent_model).toBe(hasModel ? child : undefined); expect(record.subagent_effort).toBe(hasEffort ? child : undefined);
         expect(w.run(["wait", "--name", "defaults", "--timeout", "20000ms"]).state).toBe("finished");
@@ -1330,7 +1330,8 @@ test("every headless adapter removes every lead session name on its initial and 
       for (const row of rows) {
         const { env } = row;
         for (const k of Object.keys(LEAD_ENV)) { expect(env).not.toHaveProperty(k); expect(env).not.toHaveProperty(k.toLowerCase()); }
-        const config = { ...CONFIG_ENV };
+        // A turn's BAGGAGE names its worker: none of the lead's session variables above is a session id routr takes.
+        const config = { ...CONFIG_ENV, ...(turns.includes(row) ? { BAGGAGE: nameIn("env") } : {}) };
         // Grok deliberately replaces the config location for its worker, while every other setting passes intact.
         expect(env).toEqual(config);
       }
@@ -1413,6 +1414,8 @@ test("a headless Antigravity worker's row holds what its stream said the convers
 
 const turnsOf = (kind, rows) => rows.filter(({ argv }) => kind === "codex" ? argv[0] === "app-server" && argv.includes("check_for_update_on_startup=false") : kind === "kiro" ? argv[0] === "acp" : kind === "agy" ? argv.includes("--print=") : kind === "claude" ? argv.includes("--input-format") : argv.includes("-p") && argv.includes("--trust"));
 const carriersIn = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => /^(traceparent|tracestate|baggage)$/i.test(k)));
+// The BAGGAGE a launch saves for a worker: its name first, then what it inherited (worker-env's launchFound).
+const nameIn = (name, inherited) => `gen_ai.agent.name=${name}${inherited ? `,${inherited}` : ""}`;
 
 test("every headless adapter's turns get the launch's carriers, a process per turn or a long-lived one, and a holder send restarts gets the launch's, not the sender's", async () => {
   for (const kind of Object.keys(ADAPTERS)) {
@@ -1424,7 +1427,8 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
       const l = w.launch("tc", w.task(`${BRIEF} HOLD`), [], undefined, kind);
       expect([kind, l.state, l.error]).toEqual([kind, "prompted", undefined]);
       expect([kind, l.start.env]).toEqual([kind, { TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" }]);
-      expect(JSON.parse(readFileSync(join(w.runDir("tc"), "worker.json"), "utf8")).carriers).toEqual(LAUNCHED);
+      const saved = { ...LAUNCHED, BAGGAGE: nameIn("tc", LAUNCHED.BAGGAGE) };
+      expect(JSON.parse(readFileSync(join(w.runDir("tc"), "worker.json"), "utf8")).carriers).toEqual(saved);
       expect(w.run(["send", "--name", "tc", "--task", SENT], { BAGGAGE: "sender=mid-turn" }).ok).toBe(true);
       w.release();
       expect(w.run(["wait", "--name", "tc", "--timeout", "20000ms"]).state).toBe("finished");
@@ -1436,7 +1440,7 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
       expect(await w.settled("tc")).toBe(true);
       const rows = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)), turns = turnsOf(kind, rows);
       expect([kind, turns.length >= 2]).toEqual([kind, true]);
-      for (const t of turns) expect([kind, carriersIn(t.env)]).toEqual([kind, LAUNCHED]);
+      for (const t of turns) expect([kind, carriersIn(t.env)]).toEqual([kind, saved]);
       if (["codex", "kiro"].includes(kind)) for (const r of rpcs(w)) { expect(r).not.toHaveProperty("trace"); expect(r).not.toHaveProperty("_meta"); }
       // A harness read (its sign-in status, a model list) is not a worker: none.
       for (const r of rows.filter((x) => !turns.includes(x))) expect([kind, carriersIn(r.env)]).toEqual([kind, {}]);
@@ -1457,15 +1461,38 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
   }
 }, 180000);
 
+test("a headless worker's turns get BAGGAGE naming its lead and itself, kept with the worker; inherited members kept, the lead's replaced", async () => {
+  const LEAD = "8d997247-4335-4a7b-8a2e-d883ab27799f", OTHER = "0198c2d1-7f3e-7a10-9b2c-3d4e5f607182";
+  const w = world({ BAGGAGE: "gen_ai.conversation.id=set-by-hand,a=1;p=2,gen_ai.agent.name=lead" }), log = join(w.home, "env.jsonl");
+  Object.assign(w.env, { FAKE_ENV: log, CLAUDE_CODE_SESSION_ID: LEAD });
+  try {
+    const l = w.launch("bl", w.task(BRIEF));
+    expect([l.state, l.start.env]).toEqual(["prompted", { BAGGAGE: "<forwarded>" }]);
+    const named = `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=bl,a=1;p=2`;
+    expect(JSON.parse(readFileSync(join(w.runDir("bl"), "worker.json"), "utf8")).carriers).toEqual({ BAGGAGE: named });
+    w.run(["wait", "--name", "bl", "--timeout", "20000ms"]); expect(await w.settled("bl")).toBe(true);
+    // A later turn, from a sender whose own BAGGAGE differs, gets the launch's.
+    expect(w.run(["send", "--name", "bl", "--task", SENT], { BAGGAGE: "sender=1" }).state).toBe("resumed");
+    w.run(["wait", "--name", "bl", "--timeout", "20000ms"]); expect(await w.settled("bl")).toBe(true);
+    expect(turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x))).map((t) => carriersIn(t.env))).toEqual([{ BAGGAGE: named }, { BAGGAGE: named }]);
+    // Without the harness's session, the --lead-session given.
+    delete w.env.CLAUDE_CODE_SESSION_ID;
+    expect(w.launch("bk", w.task(BRIEF, "k.md"), ["--lead-session", OTHER]).state).toBe("prompted");
+    expect(JSON.parse(readFileSync(join(w.runDir("bk"), "worker.json"), "utf8")).carriers).toEqual({ BAGGAGE: `gen_ai.conversation.id=${OTHER},gen_ai.agent.name=bk,a=1;p=2` });
+  } finally { for (const n of ["bl", "bk"]) { w.run(["stop", "--name", n]); w.run(["cleanup", "--worker", n]); } }
+  for (const o of w.outputs) expect(/gen_ai\.(?:conversation\.id|agent\.name)=|a=1;p=2|sender=1/.test(o)).toBe(false);
+}, 60000);
+
 test("a headless worker's saved carriers are checked on every load: a bad one is withheld and said, an older worker gets none", async () => {
   const w = world({ TRACEPARENT: LAUNCHED.TRACEPARENT, BAGGAGE: "a=\x1b[2J" }), log = join(w.home, "env.jsonl");
   w.env.FAKE_ENV = log;
   try {
     const l = w.launch("tb", w.task(BRIEF));
-    // Launch withholds the one outside routr's limits, says so by name, and lists only the one it passes.
-    expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>" }]);
-    expect(l.warnings).toContain("BAGGAGE was not passed to the worker: routr passes it only when it is at most 8192 bytes of printable ASCII or tabs");
-    expect(JSON.parse(readFileSync(join(w.runDir("tb"), "worker.json"), "utf8")).carriers).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT });
+    // Launch replaces the BAGGAGE outside routr's limits by one naming the worker alone, and says so, never with a value.
+    expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>" }]);
+    expect(l.warnings).toEqual(expect.arrayContaining(launchCarrierWarnings({ withheld: [], baggage: "replaced" })));
+    expect(l.warnings.join("\n")).not.toContain("\x1b");
+    expect(JSON.parse(readFileSync(join(w.runDir("tb"), "worker.json"), "utf8")).carriers).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT, BAGGAGE: nameIn("tb") });
     w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
     // worker.json changed since: unknown keys ignored, a non-string and a control character withheld, the rest used.
     const file = join(w.runDir("tb"), "worker.json"), saved = JSON.parse(readFileSync(file, "utf8"));
@@ -1478,7 +1505,7 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
     expect(w.state("tb").carriers_withheld).toEqual(["TRACEPARENT", "TRACESTATE"]);
     expect(w.run(["workers", "--name", "tb"]).workers[0].carriers_withheld).toEqual(["TRACEPARENT", "TRACESTATE"]);
     let turns = turnsOf("claude", readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)));
-    expect(turns.map((t) => carriersIn(t.env))).toEqual([{ TRACEPARENT: LAUNCHED.TRACEPARENT }, { BAGGAGE: "k=v" }]);
+    expect(turns.map((t) => carriersIn(t.env))).toEqual([{ TRACEPARENT: LAUNCHED.TRACEPARENT, BAGGAGE: nameIn("tb") }, { BAGGAGE: "k=v" }]);
     expect(turns.at(-1).env).not.toHaveProperty("NODE_OPTIONS");
     // A worker launched before carriers were saved has none, whatever the sender's environment holds.
     delete saved.carriers; writeFileSync(file, JSON.stringify(saved));
@@ -1568,8 +1595,9 @@ test("every adapter gets the causing process span and the current turn through i
       }
       const processes = turnsOf(kind, readFileSync(w.env.FAKE_ENV, "utf8").trim().split("\n").map(JSON.parse));
       expect([kind, processes.map((p) => p.argv)]).toEqual([kind, Array.from({ length: kind === "grok" ? 3 : 2 }, () => expect.any(Array))]);
-      expect(carriersIn(processes[0].env)).toEqual({ ...inherited, TRACEPARENT: spanCarrier(kind === "grok" ? turns[0] : launched) });
-      expect(carriersIn(processes.at(-1).env)).toEqual({ ...inherited, TRACEPARENT: spanCarrier(turns.at(-1)) });
+      const baggage = nameIn("channels", inherited.BAGGAGE);
+      expect(carriersIn(processes[0].env)).toEqual({ ...inherited, BAGGAGE: baggage, TRACEPARENT: spanCarrier(kind === "grok" ? turns[0] : launched) });
+      expect(carriersIn(processes.at(-1).env)).toEqual({ ...inherited, BAGGAGE: baggage, TRACEPARENT: spanCarrier(turns.at(-1)) });
       if (kind === "grok") expect(processes.map((p) => p.env.TRACEPARENT)).toEqual(turns.map(spanCarrier));
       const rpc = existsSync(join(w.home, "rpc.jsonl")) ? readFileSync(join(w.home, "rpc.jsonl"), "utf8").trim().split("\n").map(JSON.parse) : [];
       if (kind === "codex") {
@@ -1586,7 +1614,7 @@ test("every adapter gets the causing process span and the current turn through i
         for (const r of rpc) if (!r.worker) expect(r.trace).toBeUndefined();
       }
       if (kind === "kiro") {
-        expect(rpc.filter((r) => r.method === "session/prompt").map((r) => r._meta)).toEqual(turns.map((t) => ({ traceparent: spanCarrier(t), tracestate: inherited.TRACESTATE, baggage: inherited.BAGGAGE })));
+        expect(rpc.filter((r) => r.method === "session/prompt").map((r) => r._meta)).toEqual(turns.map((t) => ({ traceparent: spanCarrier(t), tracestate: inherited.TRACESTATE, baggage })));
         expect(rpc.find((r) => r.method === "session/new")._meta.traceparent).toBe(spanCarrier(launched));
         expect(rpc.find((r) => r.method === "session/load")._meta.traceparent).toBe(spanCarrier(turns.at(-1)));
       }
@@ -1697,8 +1725,9 @@ test("workers launched with export off record independent root turns after opt-i
         expect(wireAttrs(t)).toMatchObject({ "routr.turn.outcome": "finished", "routr.turn.messages": 1 });
       }
       const processes = turnsOf(kind, readFileSync(w.env.FAKE_ENV, "utf8").trim().split("\n").map(JSON.parse));
-      expect(processes).toHaveLength(3); expect(carriersIn(processes[0].env)).toEqual(saved);
-      expect(processes.slice(1).map((p) => carriersIn(p.env))).toEqual(turns.map((s) => ({ TRACEPARENT: spanCarrier(s), BAGGAGE: saved.BAGGAGE })));
+      const baggage = nameIn("roots", saved.BAGGAGE);
+      expect(processes).toHaveLength(3); expect(carriersIn(processes[0].env)).toEqual({ ...saved, BAGGAGE: baggage });
+      expect(processes.slice(1).map((p) => carriersIn(p.env))).toEqual(turns.map((s) => ({ TRACEPARENT: spanCarrier(s), BAGGAGE: baggage })));
       expect(JSON.stringify(w.batches())).not.toMatch(/PRIVATE-BRIEF|PRIVATE-SEND|PRIVATE_STATE|PRIVATE_BAGGAGE/);
     } finally { w.release(); w.run(["stop", "--name", "roots"]); await w.settled("roots"); w.run(["cleanup", "--worker", "roots"]); }
   }
@@ -1721,7 +1750,7 @@ test("an unsampled launch saves its sampling decision and every adapter keeps it
       if (["codex", "kiro"].includes(kind)) for (const r of rpcs(w)) { expect(r).not.toHaveProperty("trace"); expect(r).not.toHaveProperty("_meta"); }
       const processes = turnsOf(kind, readFileSync(w.env.FAKE_ENV, "utf8").trim().split("\n").map(JSON.parse));
       expect(processes).toHaveLength(3);
-      for (const p of processes) expect(carriersIn(p.env)).toEqual(saved);
+      for (const p of processes) expect(carriersIn(p.env)).toEqual({ ...saved, BAGGAGE: nameIn("unsampled", saved.BAGGAGE) });
     } finally { w.run(["stop", "--name", "unsampled"]); await w.settled("unsampled"); w.run(["cleanup", "--worker", "unsampled"]); }
   }
 }, 60000);

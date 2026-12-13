@@ -33,9 +33,10 @@ function logCommand(log, text) {
 export const usualShell = () => (process.platform === "win32" ? "powershell" : "posix");
 // The line that gives an extra account's variable (`dir`, or null to remove it) to a pane's shell.
 const accountLine = (shell, fish, name, dir) => (dir === null ? SHELLS[shell].unset(name) : SHELLS[shell].set(name, dir, fish));
-// A new pane gets the checked carriers and the plan's environment: subagent fallbacks, and an effort the harness takes
-// there (launch gives no such effort to a pane that already exists, and plans none).
-export const paneEnvOf = (o, out, env, p) => paneEnv({ pane: o.pane, found: launchCarriers(env), plan: p.env, env }, out);
+// A new pane gets the checked carriers, BAGGAGE naming the worker and its lead among them, and the plan's environment:
+// subagent fallbacks, and an effort the harness takes there (launch gives no such effort to a pane that already exists,
+// and plans none). An existing pane gets no carrier, so launch names only those it inherited when it says so.
+export const paneEnvOf = (o, out, env, p) => paneEnv({ pane: o.pane, found: launchCarriers(env, o.pane ? null : o), plan: p.env, env }, out);
 export const paneStartArgs = (o, p, pane, timeout) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
 export const panePromptArgs = (prompt, pane, timeout) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];
@@ -71,7 +72,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   // Every screen launch returns goes through here: a shell's startup line can print the trace-context carriers
   // routr holds (found, generated, passed or withheld). The generated launch parent belongs to the same
   // redaction set.
-  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env).carriers)], shown = (text) => redactCarriers(text, hidden);
+  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env, o).carriers)], shown = (text) => redactCarriers(text, hidden);
   let createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
   // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.

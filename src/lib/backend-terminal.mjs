@@ -172,7 +172,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
   let w;
   const store = recordStore(), save = (patch) => { w = amend(w, patch); store.write(dir, w); };
   const file = promptFile(dir, id);
-  const found = launchCarriers(env), locations = configLocations(env);
+  const found = launchCarriers(env, o), locations = configLocations(env);
   let shown;
   try {
     const launchTrace = currentLaunch(config, env);

@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, rmSync } from "node:fs";
 import { displayCommand } from "../src/lib/next.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
-import { CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
+import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
 import { probe, run } from "../src/lib/processes.mjs";
 import { runHerdr } from "../src/lib/herdr.mjs";
 import { CONFIG_ENV, LEAD_ENV } from "./helpers.mjs";
@@ -84,6 +84,56 @@ test("carriers saved with a worker are checked again on every load: unknown keys
   expect(workerEnv({ BAGGAGE: null, TRACEPARENT: TP }, {}, { PATH: "/bin" })).toEqual({ PATH: "/bin", TRACEPARENT: TP });
 });
 
+
+// ---- BAGGAGE naming a launched worker and its lead ---------------------------------------------------------------------
+const LEAD = "8d997247-4335-4a7b-8a2e-d883ab27799f", OTHER = "0198c2d1-7f3e-7a10-9b2c-3d4e5f607182";
+const baggageOf = (env, o = { name: "w1" }, opts) => launchFound(env, o, opts).carriers.BAGGAGE;
+
+test("a launch names the worker, and its lead's session when routr knows it, in BAGGAGE: the harness's own session first, else --lead-session", () => {
+  expect(BAGGAGE_MEMBERS).toEqual({ lead: "gen_ai.conversation.id", name: "gen_ai.agent.name" });
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD })).toBe(`gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1`);
+  expect(baggageOf({ CODEX_THREAD_ID: OTHER })).toBe(`gen_ai.conversation.id=${OTHER},gen_ai.agent.name=w1`);
+  expect(baggageOf({}, { name: "w1", lead: OTHER })).toBe(`gen_ai.conversation.id=${OTHER},gen_ai.agent.name=w1`);
+  // The same reader as the command's span: the harness's environment wins over the flag; an id it does not take is unknown.
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD }, { name: "w1", lead: OTHER })).toBe(`gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1`);
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: "lead-session" }, { name: "w1", lead: "not an id" })).toBe("gen_ai.agent.name=w1");
+  expect(launchFound({ TRACEPARENT: TP }, { name: "w1" })).toEqual({ carriers: { TRACEPARENT: TP, BAGGAGE: "gen_ai.agent.name=w1" }, withheld: [] });
+  // Nothing to name (no launch options): the inherited carriers, as carriersFrom has them.
+  expect(launchFound({ BAGGAGE: "k=v" }, {})).toEqual(carriersFrom({ BAGGAGE: "k=v" }));
+  // A value is written as it is, never encoded: one with a character W3C Baggage does not allow in a value is left out.
+  for (const bad of ["a b", "a,b", "a;b", "a\"b", "a\\b", "é", ""]) expect([bad, baggageOf({}, { name: bad })]).toEqual([bad, undefined]);
+});
+
+test("inherited members are kept byte for byte, in their order, after routr's two; either key routr sets is replaced wherever it stands", () => {
+  const inherited = "a=1;p=2, gen_ai.conversation.id=old;q=1,b=%2C\t , gen_ai.agent.name = parent ;x,c=3,";
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: inherited })).toBe(`gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1,a=1;p=2,b=%2C\t ,c=3`);
+  // Keys compare exactly: a longer key, another case, or the value of another member is not one of routr's.
+  const near = "gen_ai.conversation.idx=1,GEN_AI.AGENT.NAME=2,k=gen_ai.agent.name";
+  expect(baggageOf({ BAGGAGE: near })).toBe(`gen_ai.agent.name=w1,${near}`);
+  // No lead session known: an inherited conversation member passes as it came; the worker's name still replaces its lead's.
+  expect(baggageOf({ BAGGAGE: "gen_ai.conversation.id=set-by-hand,gen_ai.agent.name=lead,k=v" })).toBe("gen_ai.agent.name=w1,gen_ai.conversation.id=set-by-hand,k=v");
+  // A worker that launches a worker names itself: its own session, the new worker's name, and its lead's members gone.
+  const worker = { CODEX_THREAD_ID: OTHER, BAGGAGE: baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: "k=v" }) };
+  expect(baggageOf(worker, { name: "w2" })).toBe(`gen_ai.conversation.id=${OTHER},gen_ai.agent.name=w2,k=v`);
+  // Windows: the inherited BAGGAGE under any case is the one named.
+  expect(launchFound({ baggage: "k=v" }, { name: "w1" }, { platform: "win32" }).carriers).toEqual({ BAGGAGE: "gen_ai.agent.name=w1,k=v" });
+});
+
+test("BAGGAGE out of routr's limits is replaced by routr's members alone; one they would take past the limit goes as it was; each said by a fixed warning", () => {
+  const replaced = launchFound({ CLAUDE_CODE_SESSION_ID: LEAD, TRACESTATE: "a\nb", BAGGAGE: `k=${"v".repeat(9000)}` }, { name: "w1" });
+  expect(replaced).toEqual({ carriers: { BAGGAGE: `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1` }, withheld: ["TRACESTATE"], baggage: "replaced" });
+  const bad = launchFound({ BAGGAGE: "a\x1bb" }, { name: "w1" });
+  expect([bad.carriers, bad.baggage]).toEqual([{ BAGGAGE: "gen_ai.agent.name=w1" }, "replaced"]);
+  // At the limit with routr's members it is named; a byte more and the inherited value goes alone, unchanged.
+  const room = 8192 - `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=w1,`.length;
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: `k=${"v".repeat(room - 2)}` })).toHaveLength(8192);
+  const full = `k=${"v".repeat(room - 1)}`, kept = launchFound({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: full }, { name: "w1" });
+  expect(kept).toEqual({ carriers: { BAGGAGE: full }, withheld: [], baggage: "full" });
+  const said = [launchCarrierWarnings(replaced), launchCarrierWarnings(kept)];
+  expect(said.map((w) => w.map(warningCode))).toEqual([["carrier_withheld", "baggage_replaced"], ["baggage_unnamed"]]);
+  expect(said[1][0]).toContain("8192");
+  for (const text of said.flat()) for (const value of [LEAD, "vvvv", "w1", "a\nb"]) expect([value, text.includes(value)]).toEqual([value, false]);
+});
 
 // ---- a pane worker ----------------------------------------------------------------------------------------------------
 const answer = () => ({ warnings: [], start: { env: { CLAUDE_CODE_SUBAGENT_MODEL: "s" } } });

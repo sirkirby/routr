@@ -803,14 +803,27 @@ Windows is not measured. What that means on your machine:
 
 routr hands on the OpenTelemetry context carriers it finds in its own environment, `TRACEPARENT`, `TRACESTATE` and
 `BAGGAGE` (W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names them),
-so a tool that reads OpenTelemetry context can link a worker to the session that launched it:
+and names in `BAGGAGE` the session that launched a worker and the worker itself, so a tool that reads OpenTelemetry
+context can link a worker to the session that launched it:
 
-- **Export off: unchanged.** A carrier is passed exactly as routr found it, without parsing or generating context.
-  Names match the platform (any case on Windows); an empty one is absent. This forwarding makes no network call.
+- **Export off: as found, but for two `BAGGAGE` members.** `TRACEPARENT` and `TRACESTATE` are passed exactly as routr
+  found them, without parsing or generating context; `BAGGAGE` is passed with the two members below set. Names match
+  the platform (any case on Windows); an empty one is absent. This forwarding makes no network call.
+- **`BAGGAGE` names the lead and the worker.** Whether export is on or off, a launch that starts a worker with
+  carriers sets two members in that worker's `BAGGAGE`: `gen_ai.conversation.id`, the lead's session id, and
+  `gen_ai.agent.name`, the worker's name. The session id is the one routr's own launch span carries: the lead's harness
+  environment where routr reads one ([OpenTelemetry schema](opentelemetry.md#parentage-and-workers) lists which), else
+  the `--lead-session` given. routr's knowledge of the lead wins: an inherited member with either key is replaced, so a
+  worker that launches its own workers names itself and its own session, not its lead. Every other inherited member is
+  kept as it came, in its order, with its properties, after routr's two. When routr knows no lead session id, it sets
+  no conversation member, and an inherited one, set by hand by a lead, passes through unchanged; routr cannot tell
+  whether that value names the session that launched the worker. Both values are written as they are: a session id
+  routr accepts and a worker name hold only characters W3C Baggage allows in a value. routr cannot see whether a
+  harness or a recorder reads `BAGGAGE`, or whether the worker's own shell changes it (below).
 - **Export on: launch parentage.** A valid inherited W3C `TRACEPARENT` parents routr's command span. An invalid or
   absent parent starts a new sampled trace and drops inherited `TRACESTATE`. A recorded launch hands its own span
-  as the worker's `TRACEPARENT`; valid-parent `TRACESTATE` and `BAGGAGE` remain unchanged. An unsampled parent
-  produces no traces, logs or launch index and keeps its carriers unchanged. With export on, commands still queue
+  as the worker's `TRACEPARENT`; valid-parent `TRACESTATE` remains unchanged and `BAGGAGE` is named as with export off.
+  An unsampled parent produces no traces, logs or launch index and keeps its carriers as export off passes them. With export on, commands still queue
   headroom observations regardless of trace sampling. Both process off switches preserve export-off forwarding.
   [OpenTelemetry schema](opentelemetry.md#signals) lists every sent field.
 - **Which workers get them.** A headless worker gets them on every turn, a terminal worker from its runner, and a worker in a pane `routr launch` makes
@@ -818,8 +831,8 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
   worktree. For a worktree, launch splits the pane herdr opened with the worktree and closes that first pane, because
   herdr's worktree create takes no environment. A worker in an existing pane (`--pane`), and an agent already running
   there that launch adopts, get none: that pane's shell, or that agent, already started with its own environment, and
-  routr never types a carrier into a shell. When carriers or a generated launch span are present,
-  launch says which context it did not pass, and why. A pane routr split earlier already has them in its shell, so a `--pane` rerun into it is not left without them.
+  routr never types a carrier into a shell, so such a worker's `BAGGAGE` does not name it or its lead either. When
+  carriers or a generated launch span are present, launch says which context it did not pass, and why. A pane routr split earlier already has them in its shell, so a `--pane` rerun into it is not left without them.
 - **Never the herdr server's.** A pane herdr makes starts from the environment herdr's server started with, which can
   hold a trace context from another session. So every pane launch makes gets all three names: the value routr passes,
   or an empty value for each one it does not pass, absent or withheld. OpenTelemetry treats an empty carrier as
@@ -829,7 +842,10 @@ so a tool that reads OpenTelemetry context can link a worker to the session that
 - **Limits.** routr passes a carrier only when every character is printable ASCII or a tab, and it is at most 512
   bytes (`TRACEPARENT`, `TRACESTATE`) or 8192 (`BAGGAGE`). This is routr's own limit on what it hands on, not the W3C
   grammar. One outside it is not passed, and a warning names it, never its value; the others still go. With export
-  on, a sampled launch replaces a withheld inherited parent with its own launch span and says so.
+  on, a sampled launch replaces a withheld inherited parent with its own launch span and says so. An inherited
+  `BAGGAGE` outside the limits is replaced by one holding only routr's members, and launch says so
+  (`baggage_replaced`). When routr's two members would take an inherited `BAGGAGE` past 8192 bytes, it is passed as
+  it was, without them, and launch says so (`baggage_unnamed`); neither warning holds a value.
 - **Never a value in output.** No carrier's value is printed, logged, or put in the ledger or telemetry (trace ids enter OpenTelemetry parentage only): launch shows
   each one passed as `<forwarded>`, in `start.env` and in the split command it shows (`--env NAME=<forwarded>`; an
   empty one shows as `--env NAME=`, as it is). A

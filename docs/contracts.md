@@ -649,6 +649,21 @@ output: `start.env` lists each carrier passed as `"<forwarded>"` (and none that 
 show the split's `--env NAME=<forwarded>`, or `--env NAME=` for an empty one. `screen` has the value of every carrier
 launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps.
 
+Every launch that gives its worker carriers (a pane it splits, a headless worker, a terminal worker), with export on
+or off, sets two members in the `BAGGAGE` it gives: `gen_ai.conversation.id=<lead session id>` when routr knows the
+lead's session (the harness environment, else `--lead-session`: the id the launch span carries) and
+`gen_ai.agent.name=<name>`. They come first; every other inherited member follows as it came, in its order, and an
+inherited member with either key is replaced. With no lead session known, an inherited `gen_ai.conversation.id`
+passes through. So `BAGGAGE` is passed, and `start.env` lists `BAGGAGE: "<forwarded>"`, on every such launch, inherited
+or not. An inherited `BAGGAGE` outside routr's limits is replaced by one holding only routr's members, with the
+warning (`baggage_replaced`) "The inherited BAGGAGE exceeded routr's forwarding limits; the worker gets one holding
+only routr's members: gen_ai.agent.name, and gen_ai.conversation.id when routr knows its lead's session" in place of
+the withheld one. When routr's members would take the inherited value past 8192 bytes, it is passed as it was, with
+the warning (`baggage_unnamed`) "BAGGAGE was passed to the worker as it was inherited: with gen_ai.conversation.id
+and gen_ai.agent.name added it would pass routr's limit of 8192 bytes, so it does not name this worker or its lead".
+A `--pane` and an adopted agent get no member, as they get no carrier: launch's "passed none" warning names only the
+carriers it found.
+
 `ROUTR_HOME` (docs/guarantees.md, "routr's folders somewhere other than your home folder"), when the lead has it set,
 goes to a pane the launch splits the same way: `start.env` has `ROUTR_HOME: "<forwarded>"`, and `ran` and `would_run`
 show `--env ROUTR_HOME=<forwarded>`. The path is not otherwise hidden: `screen` shows it when the pane printed it, and
@@ -671,7 +686,7 @@ launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
 config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
-that may have been submitted, a rename that failed, a trace-context carrier withheld or not passed (above), each as a
+that may have been submitted, a rename that failed, a trace-context carrier withheld, replaced or not passed, or a `BAGGAGE` too full to name the worker (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
 the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
 <pass|fail|none> --cause <cause>`. With a null `run_id` the template uses the full advice and worker-choice form,
@@ -2032,9 +2047,10 @@ otherwise both remain in the brief, with the usual looks-like-a-flag note. Launc
 or malformed values with the fixed warning `--lead-session was ignored: no valid session id was supplied`.
 Repeated valid ids are dropped with that same warning. These optional identity checks never refuse the command.
 A valid measured environment source takes precedence. The flag changes no command result field except warnings:
-it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span. The
+it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span,
+and, on `launch`, the worker's `BAGGAGE` member `gen_ai.conversation.id` with export on or off (above). The
 [published schema](opentelemetry.md#signals) lists the environment sources, lineage, launch index and every sent
-attribute. Export-off command behavior and carrier forwarding are unchanged.
+attribute. Export-off command behavior is otherwise unchanged.
 
 Headless worker metadata saves `launch: { launch_id, traceId, spanId }` for a recorded sampled launch, or
 `launch: { sampled: false }` when an enabled launch inherits an unsampled parent. With export off at launch,

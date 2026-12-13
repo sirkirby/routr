@@ -197,12 +197,23 @@ Sampling is ParentBased(AlwaysOn). A valid inherited `TRACEPARENT` supplies a co
 rejects version ff, uppercase hex, malformed fields and all-zero ids; v00 has exactly four fields, while a higher
 version can append fields after the first four. An absent or invalid parent starts a sampled trace; its inherited
 `TRACESTATE` is then dropped. A valid unsampled parent produces no traces, logs or launch index and retains its carriers
-unchanged. Transport limits still apply ([guarantees](guarantees.md#trace-context)).
+as export off passes them. Transport limits still apply ([guarantees](guarantees.md#trace-context)).
 
-With export on and a sampled launch, workers get `TRACEPARENT` naming `routr launch`. Valid-parent `TRACESTATE` and
-`BAGGAGE` pass unchanged; routr adds no baggage member. Export off, including either process off switch, keeps
-pass-through behavior. Headless workers' first process (except Grok Build) and pane workers get this launch context. Existing panes
-and adopted agents keep their own environment; launch says it passed none. Every pane routr opens sets **all three
+With export on and a sampled launch, workers get `TRACEPARENT` naming `routr launch`. Valid-parent `TRACESTATE` passes
+unchanged. Export off, including either process off switch, keeps pass-through behavior for `TRACEPARENT` and
+`TRACESTATE`. Headless workers' first process (except Grok Build) and pane workers get this launch context. Existing panes
+and adopted agents keep their own environment; launch says it passed none.
+
+`BAGGAGE` is not exported, and with export on or off a launch sets two members in the `BAGGAGE` it gives the worker
+it starts (headless, a terminal worker's runner, a pane it splits): `gen_ai.conversation.id`, the lead's session id
+that the launch span carries as `gen_ai.conversation.id` (below), when routr knows one, and `gen_ai.agent.name`, the
+worker's name, as the launch span carries it. Inherited members with either key are replaced, so routr's knowledge of
+the lead wins and a worker that launches a worker names itself; every other member is kept as it came, after routr's
+two. With no lead session id known, an inherited `gen_ai.conversation.id` passes through. An inherited `BAGGAGE`
+outside routr's limits is replaced by routr's members alone (warning `baggage_replaced`); one their addition would
+take past 8192 bytes is passed as it was (`baggage_unnamed`). Existing panes and adopted agents get no member, as they
+get no carrier. A worker's own session reads its lead from its environment at start, with or without a receiver
+for routr's spans: [guarantees](guarantees.md#trace-context). Every pane routr opens sets **all three
 carrier names**, empty where none is passed. A herdr worktree's first pane comes from the server environment,
 which can hold stale context; routr replaces it with a pane carrying these explicit entries before starting the
 worker. Shell startup files may still change the environment.
@@ -237,7 +248,8 @@ and `session/load` carry the process's context there. These protocol fields are 
 generated: a turn span, or the recorded launch span for the first process. With export off or an unsampled
 parent, requests carry neither Codex `trace` nor Kiro `_meta`; their process environments retain the saved
 carriers unchanged. Absent carriers are omitted. `TRACESTATE` is forwarded only with a
-valid inherited parent when routr generates context, and `BAGGAGE` remains unchanged.
+valid inherited parent when routr generates context, and `BAGGAGE` is the one launch saved, naming the worker and its
+lead as above, in the environment and in Kiro's `_meta.baggage` alike.
 
 With its own tracing enabled, headless Claude nests under the span that started its process: the launch
 initially, or the resuming turn after a restart; a process started for a recorded turn nests under that turn. Codex
@@ -283,7 +295,8 @@ written since. routr keeps the id the worker started with: when the harness move
 worker (Claude Code's `/clear`, Codex's `/new`), later spans still name the first one. routr cannot see that move.
 
 Command spans of `dispatch`, `subagent`, `launch` and `send` carry the lead's id as `gen_ai.conversation.id`: the
-command runs in the lead's conversation. A worker's own conversation is only ever on an `invoke_agent` span below
+command runs in the lead's conversation. `launch` also puts that id in the worker's `BAGGAGE` (above), never on a span
+of the worker's. A worker's own conversation is only ever on an `invoke_agent` span below
 it. routr checks the measured Claude Code, Codex, Grok Build and Antigravity environment sources first. If none is
 valid, `--lead-session` on `dispatch`, `subagent` or `launch` can supply a known UUIDv4, UUIDv7 or lowercase
 hexadecimal id of 16–64 characters; `send` reads only the environment.
@@ -397,7 +410,7 @@ send them. Model/effort and outcome fields typed by a lead are projected through
 | `routr.turn.outcome` | `string` | `finished`, `failed`, `not_started`, `no_finish`, `stopped`; unknown becomes `other`. |
 | `routr.turn.messages` | `int` | Messages taken into the turn: its task or resume prompt plus delivered follow-ups; automatic harness turns can have zero. |
 | `routr.advice.matched` | `boolean` | Whether supplied advice matched the task (`true` or `false`); omitted if no match result. |
-| `routr.carriers.forwarded` | `string[]` | Names passed to a new worker: `TRACEPARENT`, `TRACESTATE`, `BAGGAGE`; never their values. |
+| `routr.carriers.forwarded` | `string[]` | Names passed to a new worker: `TRACEPARENT`, `TRACESTATE`, `BAGGAGE`; never their values. `BAGGAGE` is among them on every launch that starts its worker with carriers (not into an existing pane), inherited or not, since launch names the worker there. |
 | `routr.assessment.names_location` | `double` | Probability, 0–1, for the fixed `names_location` question. |
 | `routr.assessment.approach_open` | `double` | Probability, 0–1, for the fixed `approach_open` question. |
 | `routr.assessment.cause_unknown` | `double` | Probability, 0–1, for the fixed `cause_unknown` question. |
@@ -545,6 +558,8 @@ producer, including config and input notes forwarded into `warnings`.
 | `effort_not_passed` | Existing pane keeps its effort. |
 | `carrier_withheld` | Carrier exceeds forwarding limits. |
 | `launch_parent_replaced` | Inherited parent replaced by launch span. |
+| `baggage_replaced` | Inherited baggage replaced by routr's members. |
+| `baggage_unnamed` | Baggage too full to name the worker. |
 | `carriers_not_passed` | Launch passed no carriers to an existing or adopted pane. |
 | `routr_home_not_passed` | Existing pane keeps its own ROUTR_HOME. |
 | `sandbox` | Sandbox may limit harness access. |
