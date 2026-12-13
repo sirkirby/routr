@@ -151,6 +151,11 @@ test("guided setup chooses a first model and an optional backup; the flag preser
     const r = await askDecision({ style: { dim: (s) => s }, select: async (screen) => { screens.push(screen); return values.shift(); } }, [ts]);
     expect(r).toEqual(backup === "none" ? [ts] : [ts, cf]); expect(screens[0].message).toContain("local models are tried after hosted models");
   }
+  // The backup question starts on a choice it offers: the saved backup, unless it was just chosen as the first.
+  const starts = async (saved, first) => { const screens = []; await askDecision({ style: { dim: (s) => s }, select: async (screen) => { screens.push(screen); return screens.length === 1 ? first : screen.initial; } }, saved); return [screens[1].initial, screens[1].options.some((o) => o.value === screens[1].initial)]; };
+  expect(await starts([ts, cf], "typesafe\u0000jev-1.14.0")).toEqual(["cloudflare\u0000clef", true]);
+  expect(await starts([ts, cf], "cloudflare\u0000clef")).toEqual(["none", true]);
+  expect(await starts([ts, ts], "typesafe\u0000jev-1.14.0")).toEqual(["none", true]);
 });
 
 test("source CLI: dispatch/check/doctor/setup/key, launch and record preserve backup readings without leaking markers", () => {

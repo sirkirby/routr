@@ -40,8 +40,10 @@ export async function askDecision(ui, now) {
   const options = PROVIDER_NAMES.flatMap((p) => modelsHere(p).map((m) => ({ value: `${p}\u0000${m}`, label: `${PROVIDERS[p].label} · ${m}`, hint: PROVIDERS[p].models[m].hint })));
   const v = await ui.select({ message: `Which decision model reads each brief? ${ui.style.dim("(first choice; local models are tried after hosted models)")}`, initial: `${current[0].provider}\u0000${current[0].model}`, options });
   if (typeof v !== "string") return v;
-  const backup = await ui.select({ message: "Optional backup decision model?", initial: current[1] ? `${current[1].provider}\u0000${current[1].model}` : "none",
-    options: [{ value: "none", label: "No backup" }, ...options.filter((o) => o.value !== v)] });
+  // The saved backup stands as the choice only where it is offered: not when it was just chosen as the first.
+  const others = options.filter((o) => o.value !== v), saved = current[1] ? `${current[1].provider}\u0000${current[1].model}` : "none";
+  const backup = await ui.select({ message: "Optional backup decision model?", initial: others.some((o) => o.value === saved) ? saved : "none",
+    options: [{ value: "none", label: "No backup" }, ...others] });
   if (typeof backup !== "string") return backup;
   return [v, ...(backup === "none" ? [] : [backup])].map((value) => { const [provider, model] = value.split("\u0000"); return { provider, model }; });
 }
