@@ -4,6 +4,7 @@
 // a pane routr splits. The pane, headless and terminal backends all build their workers' environments here.
 import { warning } from "./warnings.mjs";
 import { routrHomeDir } from "./state-files.mjs";
+import { leadSession } from "./trace-context.mjs";
 
 // A variable by name, case-insensitively, as Windows' environment is.
 export const envGet = (env, name) => { const k = Object.keys(env).find((key) => key.toLowerCase() === name.toLowerCase()); return k ? env[k] : undefined; };
@@ -26,9 +27,10 @@ export const envGet = (env, name) => { const k = Object.keys(env).find((key) => 
 const LEAD_SESSION = /^(?:HERDR_(?:ENV|SOCKET_PATH|CLIENT_SOCKET_PATH|SESSION|BIN_PATH|WORKSPACE_ID|TAB_ID|PANE_ID)|HC_(?:TERMINAL_ID|TERMINAL_SOCKET|SCOPE)|CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_CODE_(?:ENTRYPOINT|EXECPATH|SESSION_ID|SESSION_ATTENDED|CHILD_SESSION|BRIDGE_SESSION_ID|MESSAGING_SOCKET|MESSAGING_TOKEN|SSE_PORT)|CODEX_THREAD_ID|CODEX_SESSION_ID|CODEX_TOOL_CALL_ID|CODEX_SANDBOX|CODEX_SANDBOX_NETWORK_DISABLED|CURSOR_CONVERSATION_ID|CURSOR_REQUEST_ID|CURSOR_AGENT|CURSOR_ASKPASS_SOCKET|CURSOR_ASKPASS_SECRET|CURSOR_AGENT_STORE_FILES_DIR|CURSOR_AGENT_STORE_SHARED_PATHS|CURSOR_SANDBOX|AGENT_TRANSCRIPTS|ANTIGRAVITY_CONVERSATION_ID|KIRO_SESSION_ID)$/i;
 
 // W3C trace context, as OpenTelemetry's "environment variables as context propagation carriers" names it: routr hands
-// the carriers in its own environment on to workers unchanged when export is off. This transport boundary checks
-// opaque strings; traces owns W3C parsing and sampled launch parentage. Harness reads and detached routr jobs get none
-// (harnessEnv); a worker start adds the checked ones back (workerEnv).
+// the carriers in its own environment on to workers, unchanged but for two BAGGAGE members a launch sets (launchFound).
+// This transport boundary checks opaque strings, and splits BAGGAGE into its members only to set those two; traces owns
+// TRACEPARENT's parsing and sampled launch parentage. Harness reads and detached routr jobs get none (harnessEnv); a
+// worker start adds the checked ones back (workerEnv).
 export const CARRIERS = ["TRACEPARENT", "TRACESTATE", "BAGGAGE"];
 const CARRIER = new RegExp(`^(?:${CARRIERS.join("|")})$`, "i");
 // routr's own limit on what it hands on, not the W3C grammar: printable ASCII and horizontal tab (Baggage's optional
@@ -54,6 +56,40 @@ const checked = (get, present = (v) => v != null && v !== "") => {
 // value is absent, as an unset variable.
 const carrierIn = (env, name, platform) => (platform === "win32" ? envGet(env, name) : env[name]);
 export const carriersFrom = (env = process.env, { platform = process.platform } = {}) => checked((n) => carrierIn(env, n, platform));
+// The two BAGGAGE members a launch sets, the GenAI attributes routr's own spans carry: the lead's session, as the
+// command's span reads it (trace-context's leadSession), and the worker's own name. A worker that launches a worker
+// names itself, not its own lead. Each value is written as it is: a session id routr accepts is lower-case hex and
+// dashes, and a worker name lower-case letters, digits, `_` and `-`, all W3C baggage-octets, so nothing needs
+// percent-encoding. A value outside them is left out (a guard: neither grammar admits one).
+export const BAGGAGE_MEMBERS = Object.freeze({ lead: "gen_ai.conversation.id", name: "gen_ai.agent.name" });
+const BAGGAGE_OCTETS = /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/;
+// A list member's key: what comes before its `=` (or a property's `;`), without the optional whitespace around it.
+const memberKey = (member) => member.split(/[=;]/, 1)[0].replace(/^[ \t]+|[ \t]+$/g, "");
+// The carriers a launch hands its worker: those in its environment within the limits (carriersFrom), with BAGGAGE
+// naming the worker (`name`) and, when routr knows it, its lead's session (from the lead's harness environment, else
+// `lead`, the --lead-session given). An inherited member of either key is replaced, so routr's knowledge of the lead
+// wins over an inherited conversation id; every other inherited member is kept as it was, in its order, after routr's
+// two (first, so a reader that keeps only the leading members still has them). With no lead session known, an inherited
+// conversation member passes as it came. An inherited BAGGAGE outside the limits is replaced by routr's members alone
+// (`baggage: "replaced"`); one that routr's members would take past a limit (its bytes, or the 180 members the W3C
+// grammar allows a baggage-string) is passed as it was (`baggage: "full"`). An inherited member is not checked against
+// that grammar: one that was not valid stays as it came.
+export const BAGGAGE_MEMBERS_MAX = 180;
+const launchMembers = (env, { lead, name } = {}) => [[BAGGAGE_MEMBERS.lead, leadSession(env, lead)], [BAGGAGE_MEMBERS.name, name]].filter(([, v]) => typeof v === "string" && BAGGAGE_OCTETS.test(v));
+// What a pane's screen is redacted of beside the whole carriers: each member a launch sets, and the lead's session id
+// on its own, since a shell's startup line may print the members apart, and a pane split by an earlier launch holds
+// them beside other inherited members than this launch's.
+export const launchMemberValues = (env = process.env, o = {}) => launchMembers(env, o).flatMap(([k, v]) => (k === BAGGAGE_MEMBERS.lead ? [`${k}=${v}`, v] : [`${k}=${v}`]));
+export function launchFound(env = process.env, { lead, name } = {}, { platform = process.platform } = {}) {
+  const found = carriersFrom(env, { platform });
+  const ours = launchMembers(env, { lead, name });
+  if (!ours.length) return found;
+  const keys = ours.map(([k]) => k), inherited = found.carriers.BAGGAGE ?? "";
+  const members = [...ours.map(([k, v]) => `${k}=${v}`), ...inherited.split(",").filter((m) => m.trim() !== "" && !keys.includes(memberKey(m)))], value = members.join(",");
+  if (value.length > CARRIER_MAX.BAGGAGE || members.length > BAGGAGE_MEMBERS_MAX) return { ...found, baggage: "full" };
+  const replaced = found.withheld.includes("BAGGAGE");
+  return { carriers: { ...found.carriers, BAGGAGE: value }, withheld: found.withheld.filter((n) => n !== "BAGGAGE"), ...(replaced ? { baggage: "replaced" } : {}) };
+}
 // The carriers a worker was saved with (headless worker.json), checked again on every load: only the three names, and
 // only own keys; anything else in the object is ignored. Only an absent key is absent: launch saves no other kind, so
 // one present that is not a non-empty string (null, "", a number) was changed since, and is withheld and named.
@@ -128,9 +164,12 @@ export const terminalEnv = ({ carriers, config, fallbacks = {}, account = {} }, 
 // The warnings for carriers a launch could not hand on: each withheld carrier by name and limit, never its value. A
 // TRACEPARENT out of limits under a routr launch span is replaced by that span (traces' launchCarriers says which).
 export const carrierWithheld = (name) => warning("carrier_withheld", `${name} was not passed to the worker: routr passes it only when it is at most ${CARRIER_MAX[name]} bytes of printable ASCII or tabs`);
-export const launchCarrierWarnings = (found) => found.withheld.map((n) => found.launchSpan && n === "TRACEPARENT"
+// BAGGAGE that launchFound could not name the worker in, or replaced, is said by a fixed warning, never with a value.
+export const launchCarrierWarnings = (found) => [...found.withheld.map((n) => found.launchSpan && n === "TRACEPARENT"
   ? warning("launch_parent_replaced", "The inherited TRACEPARENT exceeded routr's forwarding limits; the worker gets this routr launch span instead")
-  : carrierWithheld(n));
+  : carrierWithheld(n)),
+...(found.baggage === "replaced" ? [warning("baggage_replaced", `The inherited BAGGAGE exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone: ${BAGGAGE_MEMBERS.name}, and ${BAGGAGE_MEMBERS.lead} when routr knows its lead's session`)] : []),
+...(found.baggage === "full" ? [warning("baggage_unnamed", `routr's members (${BAGGAGE_MEMBERS.lead}, ${BAGGAGE_MEMBERS.name}) were not set in the worker's BAGGAGE: with them the inherited value would pass a limit (${CARRIER_MAX.BAGGAGE} bytes, ${BAGGAGE_MEMBERS_MAX} members), so it is left as it was inherited`)] : [])];
 
 // Trace-context carriers reach only a pane launch splits (herdr's `pane split --env`), beside the caller or in a new
 // worktree. In an existing pane (--pane, an adopted agent) this fixed warning says the launch passed none: never that the

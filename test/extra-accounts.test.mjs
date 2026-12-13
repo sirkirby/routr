@@ -185,11 +185,11 @@ test("two and three accounts under one harness work from entry alone: config, si
   expect(rankSubscriptions("standard", rows, config).ranked.map((r) => [r.subscription, r.usable])).toEqual([["testy-b", 0.7], ["testy-home", 0.35], ["testy", 0.2]]);
   const dryB = await launch(["--subscription", "testy-b", "--name", "tb", ...taskFiles().flags, "--direction", "right", "--dry-run"], { env: { HERDR_ENV: "1" }, settings: () => ({ config }) });
   expect(dryB.ok).toBe(true);
-  expect(dryB.start.env).toEqual({ TESTY_HOME: "<forwarded>" });
+  expect(dryB.start.env).toEqual({ TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" });
   expect(dryB.would_run.find((c) => c.includes("pane run"))).toContain("TESTY_HOME=");
   const dryHome = await launch(["--subscription", "testy-home", "--name", "th", ...taskFiles().flags, "--direction", "right", "--dry-run"], { env: { HERDR_ENV: "1" }, settings: () => ({ config }) });
   expect(dryHome.ok).toBe(true);
-  expect(dryHome.start.env).toEqual({ TESTY_HOME: null });
+  expect(dryHome.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>" });
   expect(dryHome.would_run.find((c) => c.includes("pane split"))).not.toContain("TESTY_HOME");
   expect(dryHome.would_run.some((c) => c.includes("pane run") && c.includes(SHELLS[SHELL].unset("TESTY_HOME")))).toBe(true);
 }));
@@ -350,12 +350,12 @@ test("launch --subscription takes the account's name: a pane routr splits is giv
   const settings = () => ({ config, notes: [] }), t = taskFiles();
   const go = async (kind, more = [], shellName) => { const f = fakeHerdr(t.dir, "testy", shellName); const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, ...more], { env: { HERDR_ENV: "1" }, settings, run: f.run, now: f.now, sleep: f.sleep, home: scratch("accounts-history") }); return { r, f }; };
   const b = await go("testy-b", ["--direction", "right"]);
-  expect([b.r.ok, b.r.state, b.r.kind, b.r.start.env, b.r.headline]).toEqual([true, "prompted", "testy", { TESTY_HOME: "<forwarded>" }, "routr: p1 (testy) took its task in pane w1:p2"]);
+  expect([b.r.ok, b.r.state, b.r.kind, b.r.start.env, b.r.headline]).toEqual([true, "prompted", "testy", { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, "routr: p1 (testy) took its task in pane w1:p2"]);
   expect(b.r.next.find((n) => n.template?.startsWith("routr record")).template).toContain(`--launch ${b.r.launch_id}`);
   const tree = await go("testy-b", ["--worktree", "wt-b"]);
   expect([tree.r.state, tree.f.text()]).toEqual(["prompted", expect.arrayContaining([`pane run w1:p2 ${SHELLS[SHELL].set("TESTY_HOME", B)}`])]);
   const homeLaunch = await go("testy-home", ["--direction", "right"]);
-  expect(homeLaunch.r.start.env).toEqual({ TESTY_HOME: null });
+  expect(homeLaunch.r.start.env).toEqual({ TESTY_HOME: null, BAGGAGE: "<forwarded>" });
   expect(homeLaunch.f.calls.find((a) => a[1] === "split")).not.toContain("TESTY_HOME");
   expect(homeLaunch.f.text().some((c) => c.includes("pane run") && c.includes(SHELLS[SHELL].unset("TESTY_HOME")))).toBe(true);
   expect(homeLaunch.r.steps).toContainEqual({ step: "unset_env", ok: true, detail: `Removed TESTY_HOME from the pane's ${SHELL} shell` });
@@ -404,9 +404,9 @@ test("in the Herdr app, the worker's record keeps its account, and its runner st
     const code = await runWorker(dir, w.id, { env: { ...process.env, TESTY_HOME: "/core/testy" }, say: () => {}, on: () => {}, begin: (cmd, args, opts, seams) => start(cmd, ["whoami"], { ...opts, stdio: "ignore" }, seams) });
     seen[name].ran = [code, started().map((s) => s.dir)];
   }
-  expect(seen.tb).toEqual({ start: { TESTY_HOME: "<forwarded>" }, subscription: "testy-b", config_dir: B, default_folder: false, ran: [0, [B]] });
-  expect(seen.th).toEqual({ start: { TESTY_HOME: null }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
-  expect(seen.tp).toEqual({ start: {}, subscription: undefined, config_dir: undefined, default_folder: undefined, ran: [0, ["/core/testy"]] });
+  expect(seen.tb).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, subscription: "testy-b", config_dir: B, default_folder: false, ran: [0, [B]] });
+  expect(seen.th).toEqual({ start: { TESTY_HOME: null, BAGGAGE: "<forwarded>" }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
+  expect(seen.tp).toEqual({ start: { BAGGAGE: "<forwarded>" }, subscription: undefined, config_dir: undefined, default_folder: undefined, ran: [0, ["/core/testy"]] });
   // Its runner in a core whose home folder is another: the refusal, said, and nothing started.
   const was = [process.env.HOME, process.env.USERPROFILE], said = [];
   process.env.HOME = process.env.USERPROFILE = scratch("accounts-other-home");

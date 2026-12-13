@@ -49,9 +49,12 @@ const only = (found) => (new Set(found.map((f) => f.id)).size === 1 ? found[0].i
 // is a `response_item` user message. The folder is the worker's account's, or the one launch saved for it.
 const codexHome = (w) => (typeof w.subscription === "string" && typeof w.config_dir === "string" ? w.config_dir : savedConfigLocations(w.config ?? {}).CODEX_HOME ?? join(home(), ".codex"));
 const dayDir = (root, t) => { const d = new Date(t); return join(root, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")); };
+// The day is Codex's own local date, in a terminal whose time zone need not be the one this lookup runs in: the days
+// from the one before its runner started to the one after now are read, which covers any two zones.
+const DAY_MS = 24 * 3600 * 1000;
 function findCodex(w, message, since, now) {
   const root = join(codexHome(w), "sessions"), found = [];
-  for (const dir of new Set([dayDir(root, since), dayDir(root, now)])) {
+  for (const dir of new Set([since - DAY_MS, since, now, now + DAY_MS].map((t) => dayDir(root, t)))) {
     let names; try { names = readdirSync(dir); } catch { continue; }
     for (const name of names) {
       if (!/^rollout-.*\.jsonl$/.test(name)) continue;

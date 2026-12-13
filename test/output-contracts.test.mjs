@@ -18,6 +18,9 @@ const TAG_MARK = "lead-tag-marker-9c61"; // a cause detail is a slug, so it cann
 // Trace-context carriers in routr's environment: handed on, never shown, logged or stored (docs/guarantees.md).
 const CARRIER_MARK = "CARRIER_MARKER_3b7e";
 const CARRIED = { TRACEPARENT: `00-${CARRIER_MARK}-tp-01`, TRACESTATE: `k=${CARRIER_MARK},\tz="%x%"`, BAGGAGE: `b=${CARRIER_MARK};p=1,c=d e!&'` };
+// The lead's session, as its harness names it: a launch names it and the worker in the worker's BAGGAGE. A baggage
+// member routr writes is never printed: only the names of the carriers.
+const LEAD = "3b7e0000-1111-4222-8333-444455556666", MEMBER = /gen_ai\.(?:conversation\.id|agent\.name)=/;
 const failure = () => ({ ok: false, data: { error: { code: MARK, message: MARK }, other: MARK } });
 const base = ["--subscription", "claude", "--name", "worker", "--model", "model"];
 const adviceFixture = () => {
@@ -374,7 +377,7 @@ else if (a.join(' ') === 'usage --json') {
   const fields = Object.fromEntries(Object.entries(COMMANDS).filter(([, c]) => c.contract?.fields).map(([n, c]) => [n, c.contract.fields]));
   const invoked = new Set();
   const split = join(f.dir, "split.json");
-  const env = cliEnv(f.dir, { PATH: bin + delimiter + dirname(process.execPath), HERDR_ENV: "1", FAKE_CWD: f.dir, FAKE_SENT: sent, FAKE_REPO: repo, FAKE_WORKER: worker, FAKE_SPLIT: split, ...CARRIED });
+  const env = cliEnv(f.dir, { PATH: bin + delimiter + dirname(process.execPath), HERDR_ENV: "1", FAKE_CWD: f.dir, FAKE_SENT: sent, FAKE_REPO: repo, FAKE_WORKER: worker, FAKE_SPLIT: split, ...CARRIED, CLAUDE_CODE_SESSION_ID: LEAD });
   const invoke = (command, args = [], mode = "ordinary", input) => {
     const result = Bun.spawnSync([process.execPath, SCRIPT, command, ...args], { env: { ...env, FAKE_MODE: mode }, stdin: input == null ? "ignore" : Buffer.from(input) });
     expect(result.stderr.toString()).toBe("");
@@ -384,6 +387,7 @@ else if (a.join(' ') === 'usage --json') {
     for (const key of Object.keys(r)) expect(allowed.has(key)).toBe(true);
     expect(withoutScreen(r)).not.toContain(MARK);
     expect(result.stdout.toString() + result.stderr.toString()).not.toContain(CARRIER_MARK);
+    expect(result.stdout.toString() + result.stderr.toString()).not.toMatch(MEMBER);
     return { r, code: result.exitCode };
   };
   for (const command of ["subagent", "dispatch"]) {
@@ -466,9 +470,10 @@ else if (a.join(' ') === 'usage --json') {
   // (The fake pane never shows a shell, so the launch then stops at its timeout: the split is what is checked.)
   const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right", "--timeout", "1500ms"]).r;
   expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" });
-  expect(JSON.parse(readFileSync(split, "utf8")).slice(-6)).toEqual(Object.entries(CARRIED).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
+  const named = { ...CARRIED, BAGGAGE: `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=worker,${CARRIED.BAGGAGE}` };
+  expect(JSON.parse(readFileSync(split, "utf8")).slice(-6)).toEqual(Object.entries(named).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
   const rows = read(f.ledger);
-  for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); }
+  for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); expect(value).not.toMatch(MEMBER); }
   // The worker commands, with no worker of that name: what they say about one that is not there.
   invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());

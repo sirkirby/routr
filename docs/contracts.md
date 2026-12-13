@@ -640,14 +640,37 @@ Windows; an empty one is absent) go to every pane launch splits (beside the call
 `--env NAME=VALUE` on that `herdr pane split`. Each is passed only within routr's limits: printable ASCII or tab, at
 most 512 bytes (`TRACEPARENT`, `TRACESTATE`) or 8192 (`BAGGAGE`). One outside them is not passed, and a warning names
 it, never its value: "`<NAME>` was not passed to the worker: routr passes it only when it is at most `<limit>` bytes of
-printable ASCII or tabs"; the others still go. Every split names all three: each one not passed, absent or withheld,
+printable ASCII or tabs" (for `BAGGAGE` to a worker launch starts, the `baggage_replaced` warning below takes its
+place); the others still go. Every split names all three: each one not passed, absent or withheld,
 is `--env NAME=` (empty), so the pane does not inherit one from herdr's server; OpenTelemetry treats an empty carrier
 as absent. A `--pane` and an adopted agent get none: when any is present, one warning says "This launch passed none
 of `<names>` to the worker: an existing pane keeps the environment its shell, or the agent already running there,
 started with, and routr never types a carrier into a shell". A dry run plans and warns the same way. No value is ever
 output: `start.env` lists each carrier passed as `"<forwarded>"` (and none that is empty), and `ran` and `would_run`
 show the split's `--env NAME=<forwarded>`, or `--env NAME=` for an empty one. `screen` has the value of every carrier
-launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps.
+launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps; so has each of the
+two `BAGGAGE` members below, and the lead's session id on its own. That is what this launch holds: a pane an earlier
+launch split can print what that launch gave it (another lead's session id, its launch span), which this one does not
+know and does not replace.
+
+Every launch that gives its worker carriers (a pane it splits, a headless worker, a terminal worker), with export on
+or off, sets two members in the `BAGGAGE` it gives: `gen_ai.conversation.id=<lead session id>` when routr knows the
+lead's session (the harness environment, else `--lead-session`: the id the launch span carries) and
+`gen_ai.agent.name=<name>`. They come first; every other inherited member follows as it came, in its order, and an
+inherited member with either key is replaced. With no lead session known, an inherited `gen_ai.conversation.id`
+passes through, and the worker's `BAGGAGE` then names it but not, from routr, its lead. An inherited member is not
+checked against the W3C grammar: one that was not valid stays as it came. So `BAGGAGE` is passed, and `start.env`
+lists `BAGGAGE: "<forwarded>"`, on every such launch, inherited or not. An inherited `BAGGAGE` outside routr's limits
+is replaced by one holding only routr's members, with the warning (`baggage_replaced`) "The inherited BAGGAGE
+exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone:
+gen_ai.agent.name, and gen_ai.conversation.id when routr knows its lead's session" in place of the withheld one.
+When routr's members would take the inherited value past 8192 bytes, or past the 180 members the W3C grammar allows,
+it is passed as it was inherited, with the warning (`baggage_unnamed`) "routr's members (gen_ai.conversation.id,
+gen_ai.agent.name) were not set in the worker's BAGGAGE: with them the inherited value would pass a limit (8192
+bytes, 180 members), so it is left as it was inherited". Both are said as the other carrier warnings are, when launch works out
+what to pass, so a launch that fails after that has them too. A `--pane` and an adopted agent get no member from
+this launch, as they get no carrier: launch's "passed none" warning names only the carriers it found. A pane an
+earlier launch split still has the `BAGGAGE` that launch gave it.
 
 `ROUTR_HOME` (docs/guarantees.md, "routr's folders somewhere other than your home folder"), when the lead has it set,
 goes to a pane the launch splits the same way: `start.env` has `ROUTR_HOME: "<forwarded>"`, and `ran` and `would_run`
@@ -671,7 +694,7 @@ launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
 config warnings (a setting it could not use), harness notes (an effort the harness remembers, one routr could not check, or one an existing pane was not given), a skipped `--copy`, a pane left behind, a prompt
-that may have been submitted, a rename that failed, a trace-context carrier withheld or not passed (above), each as a
+that may have been submitted, a rename that failed, a trace-context carrier withheld, replaced or not passed, or a `BAGGAGE` too full to name the worker (above), each as a
   fact. `next` supplies recovery, recording and cleanup when applicable. With matching task advice and a non-null `run_id`,
 the record template is `routr record --launch <launch_id> --level <level> --verdict <done|partial|blocked> --check
 <pass|fail|none> --cause <cause>`. With a null `run_id` the template uses the full advice and worker-choice form,
@@ -2031,10 +2054,14 @@ hex characters. Inline advice consumes `--lead-session` and its next word only w
 otherwise both remain in the brief, with the usual looks-like-a-flag note. Launch and file-based advice drop missing
 or malformed values with the fixed warning `--lead-session was ignored: no valid session id was supplied`.
 Repeated valid ids are dropped with that same warning. These optional identity checks never refuse the command.
-A valid measured environment source takes precedence. The flag changes no command result field except warnings:
-it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span. The
+A valid measured environment source takes precedence. The flag changes no command result field except warnings,
+a recovery command in `next` that repeats the launch as it was typed, this flag and its id included, and a `screen`,
+where the lead's session id routr settled on (this one, unless the environment gave another) is replaced by
+`<carrier>`:
+it supplies the command span's `gen_ai.conversation.id` only when OpenTelemetry export is on and the command records a span,
+and, on `launch`, the worker's `BAGGAGE` member `gen_ai.conversation.id` with export on or off (above). The
 [published schema](opentelemetry.md#signals) lists the environment sources, lineage, launch index and every sent
-attribute. Export-off command behavior and carrier forwarding are unchanged.
+attribute. Export-off command behavior is otherwise unchanged.
 
 Headless worker metadata saves `launch: { launch_id, traceId, spanId }` for a recorded sampled launch, or
 `launch: { sampled: false }` when an enabled launch inherits an unsampled parent. With export off at launch,

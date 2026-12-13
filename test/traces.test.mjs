@@ -45,13 +45,15 @@ test("usage queues an inherited span with the pinned resource and no success sta
   expect(x.spawned).toHaveLength(1);
 });
 
+// Export off: no endpoint (off), or either process switch with one configured. BAGGAGE names the worker either way.
+const SWITCHED_OFF = { routr_otel: { ROUTR_OTEL: "0" }, sdk_disabled: { OTEL_SDK_DISABLED: "true" } };
 test("launch hands its sampled span to panes, drops orphan tracestate, and leaves off/unsampled forwarding alone", async () => {
-  for (const target of ["split", "worktree"]) for (const mode of ["inherited", "invalid", "none", "unsampled", "off"]) {
-    const env = { HERDR_ENV: "1", ...(mode === "none" ? {} : { TRACEPARENT: mode === "invalid" ? "invalid" : mode === "unsampled" ? parent.slice(0, -2) + "00" : parent }), TRACESTATE: "vendor=STATE_MARKER", BAGGAGE: "BAGGAGE_MARKER" };
+  for (const target of ["split", "worktree"]) for (const mode of ["inherited", "invalid", "none", "unsampled", "off", ...Object.keys(SWITCHED_OFF)]) {
+    const env = { HERDR_ENV: "1", ...(mode === "none" ? {} : { TRACEPARENT: mode === "invalid" ? "invalid" : mode === "unsampled" ? parent.slice(0, -2) + "00" : parent }), TRACESTATE: "vendor=STATE_MARKER", BAGGAGE: "BAGGAGE_MARKER", ...SWITCHED_OFF[mode] };
     const x = exporting(env);
     if (mode === "off") { delete x.config.otel; writeFileSync(x.otel.configPath, JSON.stringify(x.config)); }
     let split;
-    const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "sonnet", ...(target === "worktree" ? ["--worktree", "branch"] : ["--direction", "right"])], {
+    const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "sonnet", "--lead-session", "0123456789abcdef0123456789abcdef", ...(target === "worktree" ? ["--worktree", "branch"] : ["--direction", "right"])], {
       env, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, otel: x.otel,
       run: async (args) => {
         if (args[0] === "worktree" && args[1] === "create") return { ok: true, data: { result: { root_pane: { pane_id: "w1:p1" }, worktree: { path: x.home }, workspace: { workspace_id: "w1" } } } };
@@ -61,7 +63,7 @@ test("launch hands its sampled span to panes, drops orphan tracestate, and leave
     });
     expect(r.state).toBe("failed"); // the fixture refuses after observing the actual pane environment
     expect(split).toBeDefined();
-    if (["off", "unsampled"].includes(mode)) {
+    if (["off", "unsampled", ...Object.keys(SWITCHED_OFF)].includes(mode)) {
       expect(x.spans()).toHaveLength(0);
       expect(split).toContain(`TRACEPARENT=${env.TRACEPARENT}`);
       expect(split).toContain("TRACESTATE=vendor=STATE_MARKER");
@@ -72,8 +74,8 @@ test("launch hands its sampled span to panes, drops orphan tracestate, and leave
       expect(split).toContain(mode === "inherited" ? "TRACESTATE=vendor=STATE_MARKER" : "TRACESTATE=");
       expect(s.parentSpanId).toBe(mode === "inherited" ? "00f067aa0ba902b7" : undefined);
     }
-    expect(split).toContain("BAGGAGE=BAGGAGE_MARKER");
-    expect(JSON.stringify(x.batches())).not.toMatch(/BAGGAGE_MARKER|STATE_MARKER/);
+    expect(split).toContain("BAGGAGE=gen_ai.conversation.id=0123456789abcdef0123456789abcdef,gen_ai.agent.name=fixture,BAGGAGE_MARKER"); // the lead and the name in every mode
+    expect(JSON.stringify(x.batches())).not.toMatch(/BAGGAGE_MARKER|STATE_MARKER|gen_ai\.agent\.name=|gen_ai\.conversation\.id=/);
   }
 });
 
@@ -86,19 +88,50 @@ test("launch warnings distinguish its own span from inherited context", async ()
   const inherited = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, TRACEPARENT: "x".repeat(513) } });
   expect(inherited.warnings.join(" ")).toContain("routr launch span");
   expect(inherited.warnings.join(" ")).not.toContain("TRACEPARENT was not passed to the worker");
+  // BAGGAGE under a launch span is named as without one: replaced when out of limits, kept when too full, each said.
+  for (const [baggage, code] of [["x".repeat(8193), "baggage_replaced"], [`k=${"v".repeat(8190)}`, "baggage_unnamed"]]) {
+    const r = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, BAGGAGE: baggage } });
+    expect([code, r.warnings.map(warningCode).filter((c) => c?.startsWith("baggage_"))]).toEqual([code, [code]]);
+  }
 });
 
 test("a pane screen redacts the generated launch carrier as well as inherited carrier values", async () => {
-  const x = exporting({ HERDR_ENV: "1", TRACEPARENT: parent }); let generated, ticks = 0;
-  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+  // The pane prints what it started with: the generated parent, the BAGGAGE routr composed whole, its members each on
+  // a line of their own, and, as a pane split by an earlier launch would, routr's members beside other inherited ones.
+  const lead = "0123456789abcdef0123456789abcdef", x = exporting({ HERDR_ENV: "1", TRACEPARENT: parent, BAGGAGE: "team=blue" }); let generated, baggage, ticks = 0;
+  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right", "--lead-session", lead], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
     const ok = (result) => ({ ok: true, data: { result } });
-    if (a[1] === "split") { generated = a.find((v) => v.startsWith("TRACEPARENT=")).slice(12); return ok({ pane: { pane_id: "w1:p2" } }); }
-    if (a[1] === "read") return ok({ text: generated + "\nSource it? [y/N]" });
+    if (a[1] === "split") { generated = a.find((v) => v.startsWith("TRACEPARENT=")).slice(12); baggage = a.find((v) => v.startsWith("BAGGAGE=")).slice(8); return ok({ pane: { pane_id: "w1:p2" } }); }
+    if (a[1] === "read") return ok({ text: [generated, baggage, ...baggage.split(","), `gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,other=1`, `session ${lead}`, "Source it? [y/N]"].join("\n") });
     if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
     return ok({});
   } });
   expect(r.state).toBe("needs_input"); expect(generated).toBeDefined();
+  expect(baggage).toBe(`gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,team=blue`);
   expect(JSON.stringify(r)).not.toContain(generated);
+  expect(JSON.stringify({ ...r, next: [] })).not.toMatch(new RegExp(`gen_ai\\.conversation\\.id=|gen_ai\\.agent\\.name=|${lead}`)); // `next` repeats the launch as typed, its --lead-session too
+  expect(r.screen).toContain("other=1"); // only routr's members go, not the line they stood on
+});
+
+test("a rerun into an existing pane redacts the members this launch would set, and not an earlier launch's it does not hold", async () => {
+  const lead = "0123456789abcdef0123456789abcdef", x = exporting({ HERDR_ENV: "1", BAGGAGE: "team=green" }); let ticks = 0;
+  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--pane", "w1:p2", "--lead-session", lead], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+    const ok = (result) => ({ ok: true, data: { result } });
+    if (a[1] === "read") return ok({ text: [`gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,team=blue`, `session ${lead}`, "Source it? [y/N]"].join("\n") });
+    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
+    return ok({});
+  } });
+  // The pane was split by an earlier launch and prints what that one gave it. With the same lead, this launch holds
+  // the same two members and replaces them, beside another inherited member than its own.
+  expect([r.state, r.screen]).toEqual(["needs_input", "<carrier>,<carrier>,team=blue\nsession <carrier>\nSource it? [y/N]"]);
+  // Another lead's id is not one this launch holds: it stays, as the contract says.
+  const other = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--pane", "w1:p2"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+    const ok = (result) => ({ ok: true, data: { result } });
+    if (a[1] === "read") return ok({ text: `gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture\nSource it? [y/N]` });
+    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
+    return ok({});
+  } });
+  expect(other.screen).toBe(`gen_ai.conversation.id=${lead},<carrier>\nSource it? [y/N]`);
 });
 
 const attrs = (s) => Object.fromEntries(s.attributes.map(({ key, value }) => [key, value.stringValue ?? value.boolValue ?? (value.intValue == null ? value.doubleValue ?? value.arrayValue?.values.map((v) => v.stringValue) : Number(value.intValue))]));
@@ -643,7 +676,7 @@ test("every command's queue, launch index and worker metadata exclude content an
     expect(Object.keys(saved).sort()).toEqual(["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers", "launch", "subagent_model", "subagent_effort"].sort());
     const { cwd, carriers, subagent_model, subagent_effort, ...metadata } = saved;
     expect([subagent_model, subagent_effort]).toEqual(["PRIVATE_SUBAGENT_MODEL", "PRIVATE_SUBAGENT_EFFORT"]);
-    expect(cwd).toBe(x.home); expect(carriers.BAGGAGE).toBe(markers[3]); expect(carriers.TRACESTATE).toBe(x.env.TRACESTATE);
+    expect(cwd).toBe(x.home); expect(carriers.BAGGAGE).toBe(`gen_ai.agent.name=metadata,${markers[3]}`); expect(carriers.TRACESTATE).toBe(x.env.TRACESTATE);
     expect(carriers.TRACEPARENT).toBe(`00-${metadata.launch.traceId}-${metadata.launch.spanId}-01`);
     for (const marker of [...markers, x.home]) expect(JSON.stringify(metadata)).not.toContain(marker);
     for (const marker of markers.filter((_, i) => ![2, 3].includes(i))) expect(JSON.stringify(saved)).not.toContain(marker);

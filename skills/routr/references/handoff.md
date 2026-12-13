@@ -40,15 +40,19 @@ text; only follow-up steps go in `next`.
 ## Trace context
 
 routr gives headless workers, terminal workers, and workers in a pane it makes (a split or a new worktree), the OpenTelemetry context
-carriers (`TRACEPARENT`, `TRACESTATE`, `BAGGAGE`) from its environment. With export off they pass unchanged. With
+carriers (`TRACEPARENT`, `TRACESTATE`, `BAGGAGE`) from its environment. With export off they pass unchanged, but
+for two `BAGGAGE` members launch sets: `gen_ai.conversation.id`, your session id when routr knows it, and
+`gen_ai.agent.name`, the worker's name; they replace any you inherited, and other members are kept. When they would
+not fit beside what you inherited, it passes as it was; a `BAGGAGE` outside routr's limits is not passed, and what
+routr sets goes alone. A warning says either. With
 export on, a sampled launch passes its launch span as the parent; an invalid inherited parent starts a new trace
 and drops inherited tracestate. Existing panes keep their own environment; launch says it passed none. Every pane
 routr opens sets all three names, empty for a carrier it does not pass, excluding herdr's stale server context.
 
 On `dispatch`, `subagent` and `launch`, pass `--lead-session <your session id>` when routr cannot read your id from
 the harness environment and you know it. Never invent an id. This joins the lead to its launches in the person's
-OpenTelemetry receiver as each command span's `gen_ai.conversation.id`; a worker's own conversation id goes only on
-the `invoke_agent` span for what it was handed. Inline advice consumes the flag and
+OpenTelemetry receiver as each command span's `gen_ai.conversation.id`, and names you in each worker's `BAGGAGE`;
+a worker's own conversation id goes only on the `invoke_agent` span for what it was handed. Inline advice consumes the flag and
 next word only when that word is a valid id; otherwise they remain in the brief with a flag-like note. Launch and
 file-based advice ignore malformed values with a fixed warning. A dry-run launch may queue its planned span while
 export is on, but creates no index entry.

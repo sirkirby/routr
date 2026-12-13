@@ -74,13 +74,26 @@ test("a worker's id: what its runner assigned, else found, else why not; a found
   });
 });
 
-test("Codex: a session filed under the day after its runner started is found, whatever clock paces the wait", async () => {
+test("Codex: a session is found under whichever day Codex filed it, whatever clock paces the wait", async () => {
+  // Fixed local times either side of a midnight. Launch paces its wait with a clock that counts from the start of its
+  // own process, which is no date: the day comes from the calendar (`today`).
+  const before = new Date(2026, 5, 10, 23, 59, 50).getTime(), after = new Date(2026, 5, 11, 0, 0, 10).getTime(), message = firstMessage("/runs/b-late/prompt.md");
+  const w = { kind: "codex", name: "b-late" }, look = (since, at) => workerSession(w, { message, since, now: () => 1234, today: () => at });
+  // The runner started before midnight; Codex filed its session after it.
   await withHome(async (home) => {
-    // The runner started late yesterday; Codex filed its session under today. Launch paces its wait with a clock that
-    // counts from the start of its own process, which is no date.
-    const today = Date.now(), since = today - 24 * 3600 * 1000, message = firstMessage("/runs/b-late/prompt.md");
-    writeRollout(join(home, ".codex"), "rollout-late.jsonl", rollout(V7, today, [message]), today);
-    expect(await workerSession({ kind: "codex", name: "b-late" }, { message, since, now: () => 1234 })).toEqual({ session: V7 });
+    writeRollout(join(home, ".codex"), "rollout-late.jsonl", rollout(V7, after, [message]), after);
+    expect(await look(before, after + 5000)).toEqual({ session: V7 });
+  });
+  // Filed under the runner's own day, looked for the next day.
+  await withHome(async (home) => {
+    writeRollout(join(home, ".codex"), "rollout-early.jsonl", rollout(V7, before + 6000, [message]), before + 6000);
+    expect(await look(before, after)).toEqual({ session: V7 });
+  });
+  // A terminal in a time zone ahead of, or behind, this one files under the next day, or the one before.
+  for (const shift of [1, -1]) await withHome(async (home) => {
+    const noon = new Date(2026, 5, 10, 12, 0, 0).getTime(), f = writeRollout(join(home, ".codex"), "rollout-zone.jsonl", rollout(V7, noon + 1000, [message]), noon + shift * 24 * 3600 * 1000);
+    utimesSync(f, (noon + 1000) / 1000, (noon + 1000) / 1000);
+    expect(await look(noon, noon + 2000)).toEqual({ session: V7 });
   });
 });
 

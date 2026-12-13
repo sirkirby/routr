@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { encodeTraces, encodeLogs, headroomObservation, otelSession, otelSwitch } from "./otel.mjs";
 import { loadConfig } from "./config.mjs";
-import { CARRIERS, carriersFrom, savedCarriers } from "./worker-env.mjs";
+import { CARRIERS, carriersFrom, launchFound, savedCarriers } from "./worker-env.mjs";
 import { WORKER_NAME } from "./worker-record.mjs";
 import { parseTraceparent, leadSession, sessionId } from "./trace-context.mjs";
 import { pick, modelName, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.mjs";
@@ -259,11 +259,13 @@ const spanCarriers = (saved, span, inherited) => {
   if (!inherited || inherited.traceId !== span.traceId) delete carriers.TRACESTATE;
   return carriers;
 };
-export function launchCarriers(env) {
-  const found = carriersFrom(env), c = context.getStore();
+// The carriers a launch hands the worker `o` names (its launch options): BAGGAGE naming it and its lead (worker-env's
+// launchFound), and under a routr launch span, that span as its TRACEPARENT. Without `o` (an existing pane, which gets
+// none), the inherited ones as they are.
+export function launchCarriers(env, o) {
+  const found = o ? launchFound(env, { lead: o["lead-session"], name: o.name }) : carriersFrom(env), c = context.getStore();
   if (!c?.span || c.span.name !== "routr launch") return found;
-  const carriers = spanCarriers(found.carriers, c.span, c.inherited);
-  return { carriers, withheld: found.withheld, launchSpan: true };
+  return { ...found, carriers: spanCarriers(found.carriers, c.span, c.inherited), launchSpan: true };
 }
 // Headless turn consent: fresh consent per turn; missing launch uses saved-parent sampling, or a root
 // without one.
