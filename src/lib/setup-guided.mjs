@@ -116,7 +116,12 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // The working copy: what is set now, or the suggestions for a harness routr has not set up yet.
   // An existing subscription is drafted as it is (no effort suggested where none is set: that would be a change the
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
-  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] } : starter(n)),
+  // A hardest work or reserve an entry does not hold. A run over the file as it is fills it with the suggestion when
+  // it saves (setup's write), so the draft holds the suggestion and the review says the fill. A rebuild fills nothing:
+  // its baseline is whole, but for an entry kept as it was, where a missing one reads as routr's default, is shown as
+  // that, and is no change until answered otherwise.
+  const unheld = (n, k) => (rebuild ? SUB_DEFAULTS[k] : H(n).suggested[k]), unheldWas = (k) => (rebuild && (k === "hardest_work" || k === "reserve") ? SUB_DEFAULTS[k] : undefined);
+  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: unheld(n, "hardest_work"), reserve: unheld(n, "reserve"), ...current[n] } : starter(n)),
     by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
@@ -255,13 +260,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // An answer for an account is its own from then on, whatever its harness's value is or becomes. A model answer can
   // move its effort too.
   const FIELD_KEY = { model: "default_model", effort: "default_effort", hardest: "hardest_work", reserve: "reserve", use: "use", share: "share" };
-  // A harness's entry that holds no hardest work or reserve is drafted with the suggestion, for its question to start
-  // from. Until that question is answered it is no change: an entry not walked (signed out, kept for its accounts)
-  // gains neither.
-  const asked = {}, unasked = (n, k) => !isAccount(n) && Boolean(current[n]) && (k === "hardest_work" || k === "reserve") && current[n][k] === undefined && !asked[n]?.has(k);
   for (const f of Object.keys(FIELD_KEY)) { const inner = ask[f]; ask[f] = async (n) => {
     const effort = draft[n].default_effort, v = await inner(n);
-    if (v !== BACK && v !== CANCEL && v !== SKIP) (asked[n] ??= new Set()).add(FIELD_KEY[f]);
     if (isAccount(n) && v !== BACK && v !== CANCEL && v !== SKIP) { (touched[n] ??= new Set()).add(FIELD_KEY[f]); if (draft[n].default_effort !== effort) touched[n].add("default_effort"); }
     sync();
     return v;
@@ -432,8 +432,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if (!was) { out.push(`${label(n)}: ${now.enabled || levelModelSummary(now.by_level) ? `added · ${describe(n, now)}` : "added, turned off"}`); continue; }
       if ((was.enabled !== false) !== now.enabled) out.push(`${label(n)}: ${now.enabled ? "turned on" : "turned off (settings kept)"}`);
       for (const [k, what] of [["default_model", "model"], ["default_effort", "effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"], ["use", "account use"], ["share", "launch share"]]) {
-        const a = was[k] ?? null, b = now[k] ?? null;
-        if (a !== b && !unasked(n, k)) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
+        const a = was[k] ?? unheldWas(k) ?? null, b = now[k] ?? null;
+        if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
@@ -606,8 +606,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     const was = current[n] ?? starter(n);
     if ((d.default_model ?? null) !== (was.default_model ?? null)) out.models[n] = d.default_model || null;
     if (TAKES_EFFORT.includes(n) && (d.default_effort ?? null) !== (was.default_effort ?? null)) out.efforts[n] = d.default_effort ?? null; // cleared too
-    if (d.hardest_work !== was.hardest_work && !unasked(n, "hardest_work")) out.hardest[n] = d.hardest_work;
-    if (d.reserve !== was.reserve && !unasked(n, "reserve")) out.reserves[n] = d.reserve;
+    if (d.hardest_work !== (was.hardest_work ?? unheldWas("hardest_work"))) out.hardest[n] = d.hardest_work;
+    if (d.reserve !== (was.reserve ?? unheldWas("reserve"))) out.reserves[n] = d.reserve;
     if (!current[n] || (was.enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
     if (d.use && d.use !== was.use) out.uses[n] = d.use;
     if ((d.share ?? null) !== (was.share ?? null)) out.shares[n] = d.share ?? "off";

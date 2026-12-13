@@ -446,6 +446,16 @@ test("guided setup --force reviews and reports a decision list it repairs", asyn
   expect(reviewed(kept)).toMatch(/decision model: stays OpenAI · \S+, and 1 entry routr cannot use is taken out of the file/);
 });
 
+test("guided setup: the decision question before the screen starts from the saved order, so Enter changes nothing", async () => {
+  const { modelsHere } = await import("../src/lib/providers.mjs");
+  if (!modelsHere("ollama").length) return; // a local model saved first needs a machine that offers one
+  const said = [], config = { telemetry: false, decision: [{ provider: "ollama", model: null }, { provider: "openai", model: null }], subscriptions: { grok: GROK } };
+  // Both decision questions kept with Enter; which subscriptions; Grok Build's five, reserve 30%; Save.
+  const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: ["", "", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.decision]).toEqual([true, 0, config.decision]);
+  expect(reviewed(said)).not.toContain("decision model:");
+});
+
 test("guided setup reviews and makes the repair of a decision list whose effective list stays as it is", async () => {
   const said = [], config = { telemetry: false, decision: [{ provider: "openai" }, { provider: "openai" }], subscriptions: { grok: GROK } };
   // The decision model kept with Enter, "No backup" (1); which subscriptions; Grok Build's five, reserve 30%; Save.
@@ -481,14 +491,17 @@ test("setup --force does not call a harness left out when the rebuild keeps its 
   expect(plain.r.skipped.join("\n")).not.toContain("Codex left out");
 });
 
-test("guided setup writes no hardest work or reserve into an entry it did not ask about", async () => {
+test("guided setup --force writes no hardest work or reserve into an entry it keeps as it was; a run over the file fills them and says so", async () => {
   const said = [], config = { telemetry: false, subscriptions: { grok: GROK, codex: { accounts: { work: "/acct/w" } } } };
   const x = await runSetup({ config, found: ["grok"], signedOut: ["codex"], args: ["--force"], answers: ["", "", "", "", "5", "", ""], print: (t) => said.push(t) });
   expect([x.r.ok, x.left, x.saved.subscriptions.codex, x.saved.subscriptions.grok.reserve]).toEqual([true, 0, config.subscriptions.codex, 0.3]);
   expect(reviewed(said).split("Your changes").at(-1)).not.toContain("Codex");
-  // One it did ask about is written: Grok Build's entry holds neither, its questions are answered with Enter.
-  const y = await runSetup({ config: { telemetry: false, subscriptions: { grok: { use: "normal" } } }, found: ["grok"], answers: ["1", "1", "3", "", "b", "4", "", "b", "b", "7"] });
+  // A run over the file as it is fills them when it saves, as setup always has, and its review says the fill: here
+  // only the update channel is changed (the menu's 3rd, then beta, then Save and exit).
+  const fill = [], y = await runSetup({ config: { telemetry: false, subscriptions: { grok: { use: "normal" } } }, found: ["grok"], answers: ["3", "2", "7"], print: (t) => fill.push(t) });
   expect([y.r.ok, y.left, y.saved.subscriptions.grok]).toEqual([true, 0, { use: "normal", hardest_work: "standard", reserve: 0.1 }]);
+  expect(reviewed(fill)).toContain("Grok Build: hardest work none → standard");
+  expect(reviewed(fill)).toContain("Grok Build: reserve 0% → 10%");
 });
 
 test("setup --force says its unasked steps after what the flags changed", async () => {

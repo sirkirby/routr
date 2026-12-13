@@ -111,7 +111,7 @@ request to judge missing readings applies only to true fallback or unavailable u
 
 - `setup --decision <provider>[:<model>],...` accepts an ordered comma-separated list, for example
   `typesafe,cloudflare:clef-flash`. The guided screen chooses a first model and an optional backup, each
-  starting from the list in effect, and explains that local models run last. The command writes a list, reports the change in `did`, preserves a backup of an
+  starting from the saved list in its order, less any entry routr cannot use, and explains that local models run last. The command writes a list, reports the change in `did`, preserves a backup of an
   existing settings file and says which keys or local models still need attention in `skipped`. Duplicate flag
   entries are dropped with their warnings in `skipped`. An equivalent list (including an older single-object
   setting or an omitted default) changes nothing and creates no backup when all entries are valid. A file with

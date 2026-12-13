@@ -383,9 +383,10 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // The decision model first, and its key: nothing routr advises works without one.
     if (!r.decision.some((k) => k.works)) {
       ui.note("Decision model", ["routr asks a small decision model about each piece of work. TypeSafe's Jev needs a TypeSafe key;", "Cloudflare's Clef runs on your Cloudflare account, or free on this machine through Ollama; OpenAI's GPT-6 Luna needs an OpenAI key."]);
-      // It starts from the list in effect, through the shared settings check, as the review compares it: an entry routr
-      // cannot use is never offered as the saved choice, nor read as another provider's.
-      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline.config : null)?.decision).decision }, {}));
+      // It starts from the saved list in its saved order, through the shared settings check, as the menu's question
+      // does and as the review compares it: an entry routr cannot use is never offered as the saved choice, nor read
+      // as another provider's, and Enter on both questions changes nothing.
+      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline.config : null)?.decision).decision }, {}, { localLast: false }));
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
