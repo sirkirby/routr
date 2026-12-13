@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr wait` with no names, run from a herdr pane or a terminal of the Herdr app, covers only the workers launched
+  from that pane or terminal, and lists the rest in `elsewhere`. It reported every worker on the machine, so one
+  lead's wait used up another lead's news. Outside herdr and the app it still covers every worker. A pane or terminal
+  worker launched before this change is covered from everywhere, as it was. (#233)
 - `ROUTR_HOME=<full path>` keeps routr's settings, keys, ledger, worker records and cache under that folder in place
   of your home folder, for a test or a second setup that must not touch your own. Harness sign-ins, skills and the
   binary stay shared, and workers routr starts get the same value (one put in an existing pane keeps that pane's).

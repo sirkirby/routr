@@ -5,6 +5,7 @@
 // hc runs routr's own runner in the terminal, never the harness: core gives a terminal its server's environment, not
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
 import { warning } from "./warnings.mjs";
+import { leadPlace } from "./backends.mjs";
 import { delivered, handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "./traces.mjs";
 import { assignSession, sessionSource, workerSession } from "./worker-session.mjs";
 import { sessionId } from "./trace-context.mjs";
@@ -184,7 +185,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
     w = newRecord({ id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
-      subagent_model: o["subagent-model"] || null, subagent_effort: o["subagent-effort"] || null, launch: launchTrace, worktree: worktreeRecord(wt).worktree },
+      subagent_model: o["subagent-model"] || null, subagent_effort: o["subagent-effort"] || null, launch: launchTrace, worktree: worktreeRecord(wt).worktree, lead: leadPlace(env) },
     { backend: "terminal", terminal_name: o.name, config: locations });
     save({});
   } catch (e) { await unreserve(); throw e; }

@@ -27,6 +27,9 @@ export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 // environment named one) and `pane_session` (the session id its launch started the harness under, for a harness that
 // takes one from routr: what cleanup compares herdr's report with before it asks what the session used; the writer and the read each
 // check that it is a session id).
+// One launched from a herdr pane or a core terminal (a pane or a terminal worker: a headless launch is run from
+// neither) has `lead`, that place (backends' leadPlace): the pane or terminal its launch was run from, which is not
+// where the worker runs. An unnamed wait covers the workers of its own place.
 // One launched on an extra account also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
 // whether its variable was removed: the account is made again from them at every start (harnesses' workerAccount).
 const str = (v) => typeof v === "string" && v !== "";
@@ -40,13 +43,14 @@ const SHAPE = {
   worktree: (v) => plain(v) && ["branch", "path", "source"].every((k) => str(v[k])),
   pane: str, pane_terminal: str, pane_opened: (v) => typeof v === "boolean", herdr_socket: str, pane_session: str,
   terminal: str, terminal_name: str, config: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
+  lead: (v) => plain(v) && ["pane", "terminal"].includes(v.in) && str(v.id) && (!Object.hasOwn(v, "session") || /^[0-9a-f]{12}$/.test(v.session)) && Object.keys(v).every((k) => ["in", "id", "session"].includes(k)),
 };
 const REQUIRED = { headless: ["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers"] };
 REQUIRED.terminal = [...REQUIRED.headless, "terminal_name", "config"];
 const ONLY = { headless: new Set([...REQUIRED.headless, "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
-ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal"]);
+ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal", "lead"]);
 REQUIRED.pane = [...REQUIRED.headless, "pane", "pane_terminal", "pane_opened"];
-ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session"]);
+ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session", "lead"]);
 // Strict: a field missing, of the wrong kind, or not of this backend is a mistake in routr, never the user's input.
 const built = (r) => {
   const backend = RECORD_BACKENDS.includes(r.backend) ? r.backend : null;
@@ -59,9 +63,9 @@ const given = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 // `common`: what every launch decides. `where`: { backend: "headless" }, { backend: "terminal", terminal_name, config }
 // or { backend: "pane", pane, pane_terminal, pane_opened, herdr_socket, pane_session }.
 // `id` is made here unless launch needed it first (a terminal's program carries it).
-export function newRecord({ id, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree }, { backend, ...where }) {
+export function newRecord({ id, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree, lead }, { backend, ...where }) {
   return built({ format: FORMAT, id: id ?? randomUUID().replace(/-/g, ""), name, backend, kind, model, effort: effort ?? null, cwd, created_at: new Date().toISOString(), carriers,
-    ...given({ subscription, config_dir, default_folder, subagent_model, subagent_effort }), ...given(where), ...given({ launch, worktree }) });
+    ...given({ subscription, config_dir, default_folder, subagent_model, subagent_effort }), ...given(where), ...given({ launch, worktree, lead }) });
 }
 // A record launch built, with what it learned since (a terminal's address and name), checked again as a whole.
 export const amend = (record, patch) => built({ ...record, ...patch });

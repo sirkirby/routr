@@ -13,6 +13,7 @@
 // One look, then one herdr command: herdr's commands take a pane and not a terminal, so every action here looks for
 // the terminal right before the single command it sends, and the moment between the two is the limit that is left.
 import { existsSync, rmSync } from "node:fs";
+import { leadPlace } from "./backends.mjs";
 import { realOr } from "./state-files.mjs";
 import { join } from "node:path";
 import { runHerdr } from "./herdr.mjs";
@@ -396,7 +397,7 @@ export async function recordPaneWorker(o, out, outcome, { run, env = process.env
       if (!noteTurns(dir, { turns: 0, owed, sent: submitted, seq, ...(startup ? { startup: true } : {}), ...(submitted && !took ? { uncertain: true } : {}) })) throw new Error("turn count not written");
       const started = sessionId(session) ?? (outcome.adopted && claimed?.unstarted ? sessionId(earlier?.pane_session) : null) ?? null;
       // Its account as every backend keeps one, so that what cleanup asks its harness is asked where the worker ran.
-      store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}) },
+      store.write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, ...savedAccount(o.account), ...(worktree ? { worktree } : {}), lead: leadPlace(env) },
         { backend: "pane", pane: out.pane, pane_terminal: terminal, pane_opened: opened, ...(env.HERDR_SOCKET_PATH ? { herdr_socket: env.HERDR_SOCKET_PATH } : {}), ...(started ? { pane_session: started } : {}) }));
     } catch { try { rmSync(dir, { recursive: true, force: true }); } catch {} return byPane("routr could not write its worker record"); }
     if (claimed?.left && claimed.left !== out.pane) out.next.push(doNext(`Pane ${claimed.left}, where the earlier launch of ${o.name} stopped, is left as it is: close it once nothing in it is needed.`, templateCommand(["herdr", "pane", "close", claimed.left])));
