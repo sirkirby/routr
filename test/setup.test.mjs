@@ -507,6 +507,9 @@ test("guided setup --force writes no hardest work or reserve into an entry it ke
   expect([y.r.ok, y.left, y.saved.subscriptions.grok]).toEqual([true, 0, { use: "normal", hardest_work: "standard", reserve: 0.1 }]);
   expect(reviewed(fill)).toContain("Grok Build: hardest work none → standard");
   expect(reviewed(fill)).toContain("Grok Build: reserve 0% → 10%");
+  // One written as null is not missing: the write leaves it, and so does the screen.
+  const nulls = { use: "normal", hardest_work: null, reserve: null }, kept = [], z = await runSetup({ config: { telemetry: false, subscriptions: { grok: nulls } }, found: ["grok"], answers: ["3", "2", "7"], print: (t) => kept.push(t) });
+  expect([z.r.ok, z.left, z.saved.subscriptions.grok, z.saved.update_channel, reviewed(kept).includes("Grok Build:")]).toEqual([true, 0, nulls, "beta", false]);
 });
 
 test("setup --force says its unasked steps after what the flags changed", async () => {

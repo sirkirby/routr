@@ -122,9 +122,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // A hardest work or reserve an entry does not hold. A run over the file as it is fills it with the suggestion when
   // it saves (setup's write), so the draft holds the suggestion and the review says the fill. A rebuild fills nothing:
   // its baseline is whole, but for an entry kept as it was, where a missing one reads as routr's default, is shown as
-  // that, and is no change until answered otherwise. One written as null is one not held.
-  const unheld = (n, k) => (rebuild ? SUB_DEFAULTS[k] : H(n).suggested[k]), unheldWas = (k) => (rebuild && (k === "hardest_work" || k === "reserve") ? SUB_DEFAULTS[k] : undefined);
-  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { ...current[n], hardest_work: current[n].hardest_work ?? unheld(n, "hardest_work"), reserve: current[n].reserve ?? unheld(n, "reserve") } : starter(n)),
+  // that, and is no change until answered otherwise; there, one written as null is one not held.
+  // The write fills only a key that is missing, so a null stays as it is there.
+  const unheld = (n, k) => (rebuild ? current[n][k] ?? SUB_DEFAULTS[k] : current[n][k] === undefined ? H(n).suggested[k] : current[n][k]), unheldWas = (k) => (rebuild && (k === "hardest_work" || k === "reserve") ? SUB_DEFAULTS[k] : undefined);
+  const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { ...current[n], hardest_work: unheld(n, "hardest_work"), reserve: unheld(n, "reserve") } : starter(n)),
     by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
