@@ -512,6 +512,38 @@ test("a wait with no names, run from a herdr pane or a core terminal, covers the
   add("old-2", null);
   const fromPane = await wait(A);
   expect([fromPane.workers.map((w) => w.name).sort(), fromPane.elsewhere]).toEqual([["mine", "old-2"], ["d"]]);
+  // Another lead launches over a watched name while the wait runs (a launch into that worker's pane): the worker is
+  // that lead's from then on. Seen before a look, nothing is asked of it; seen after one, it is not reported or marked.
+  for (const when of ["before", "after"]) {
+    const name = `swap-${when}`, dir = add(name, A); let looks = 0;
+    const taken = () => store.write(dir, newRecord({ name, kind: "claude", model: "m", cwd: "/work", lead: leadPlace(B) }, PANE));
+    const swapping = { ...adapter, look: async (me, ...rest) => { if (me.record.name === name) { looks++; if (when === "after") taken(); } return adapter.look(me, ...rest); },
+      pending: (me, reported) => { const p = adapter.pending(me, reported); if (me.record.name === name && when === "before") taken(); return p; } };
+    const r = await waitCommand(["--timeout", "0"], opts(workers({ root, adapters: { headless: swapping, pane: swapping, terminal: swapping } }), { env: A }));
+    expect([when, r.workers.map((w) => w.name).includes(name), r.elsewhere.includes(name), existsSync(join(dir, "seen.json")), looks]).toEqual([when, false, true, false, when === "before" ? 0 : 1]);
+    // To its new lead it is a worker like any other, its turn still to report.
+    const theirs = await wait(B);
+    expect([theirs.workers.map((w) => w.name).includes(name), existsSync(join(dir, "seen.json"))]).toEqual([true, true]);
+    rmSync(dir, { recursive: true });
+  }
+  // Not so for the same lead launching again under its own worker's name, nor for a wait by name: each goes on
+  // following the name, as a wait did before.
+  for (const [what, to, args] of [["relaunched by its own lead", A, []], ["waited on by name", B, ["--name", "kept"]]]) {
+    const dir = add("kept", A);
+    const again = { ...adapter, look: async (me, ...rest) => { if (me.record.name === "kept") store.write(dir, newRecord({ name: "kept", kind: "claude", model: "m", cwd: "/work", lead: leadPlace(to) }, PANE)); return adapter.look(me, ...rest); } };
+    const r = await waitCommand([...args, "--timeout", "0"], opts(workers({ root, adapters: { headless: again, pane: again, terminal: again } }), { env: A }));
+    expect([what, r.workers.map((w) => w.name).includes("kept"), r.elsewhere.includes("kept")]).toEqual([what, true, false]);
+    rmSync(dir, { recursive: true });
+  }
+  // The only worker it watched, taken over: the wait has none of its own left, and says so.
+  {
+    const lone = scratch("worker-own-lone"), s2 = recordStore(lone), dir = s2.runDir("solo"); mkdirSync(dir, { recursive: true });
+    const write = (env) => s2.write(dir, newRecord({ name: "solo", kind: "claude", model: "m", cwd: "/work", lead: leadPlace(env) }, PANE));
+    write(A);
+    const swapping = { ...adapter, look: async (me, ...rest) => { write(B); return adapter.look(me, ...rest); } };
+    const r = await waitCommand(["--timeout", "0"], opts(workers({ root: lone, adapters: { pane: swapping } }), { env: A }));
+    expect([r.ok, r.state, r.workers, r.elsewhere, r.headline, existsSync(join(dir, "seen.json"))]).toEqual([true, "none", [], ["solo"], ELSEWHERE(1, "solo"), false]);
+  }
   // A place of another shape (a record changed by hand) is another place, and breaks nothing.
   const odd = store.runDir("odd"); mkdirSync(odd, { recursive: true });
   writeFileSync(join(odd, "worker.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(store.runDir("mine"), "worker.json"), "utf8")), name: "odd", lead: "w1:p1" }));

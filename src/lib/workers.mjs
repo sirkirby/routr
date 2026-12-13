@@ -93,24 +93,38 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w) && w.pending(seenOf(w).turn));
     out.elsewhere = all.filter((w) => !own(w)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
-    if (!watched.length) {
+    const none = () => {
       const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
       out.ok = true; out.state = "none";
       // No word on what those are doing: nothing was asked of them. And no invitation to wait on one by name, which
       // would report another lead's news here and not again to that lead.
       out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} ${n > 1 ? "were" : "was"} launched elsewhere (${out.elsewhere.join(", ")}). Wait by name only on one you launched: its news is reported once, to whoever asks first` : "routr: no worker to wait on";
       return answer(out);
-    }
+    };
+    if (!watched.length) return none();
+    // A look follows the name, so a worker another lead launches over a watched name while this wait runs would be
+    // reported here. Such a name is that lead's now: it leaves the watch for `elsewhere`, before a look where the
+    // change is seen in time, and unreported and unmarked where a look had already begun.
+    const takenOver = (w) => {
+      if (o.names.length || !here || !w.record || w.still() === "same") return false;
+      let current; try { current = ws.one(w.name); } catch { return false; }
+      return !own(current);
+    };
+    const leave = (w) => { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); };
     const deadline = now() + timeout;
     let views = [], lastCheck = -Infinity;
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
+      for (const w of watched.filter(takenOver)) leave(w);
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
       views = (await Promise.all(watched.map(async (w) => {
         const l = await w.look({ check, kept: true, wait: true, at: now() });
         return { w, v: l?.view, next: l?.next ?? [], still: l?.still, outsideTurns: l?.outsideTurns };
       }))).filter((x) => x.v);
+      for (const { w } of views.filter(({ w }) => takenOver(w))) leave(w);
+      views = views.filter(({ w }) => watched.includes(w));
+      if (!watched.length) return none(); // every one it watched is another lead's now
       if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
