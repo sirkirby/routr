@@ -34,7 +34,7 @@ Export is intended for the default config, `~/.config/routr/config.json`. (With 
 own consent, queue and sender.) `launch` does not accept `--config`;
 headless holders also read the default config on each turn. For commands that accept `--config`, their own signals
 use that file's export setting; it does not change the config used by a headless holder.
-There is one queue per install, while
+There is one queue per set of routr's folders (one per install, unless `ROUTR_HOME` names another), while
 consent belongs to a config file. A sender started with another `--config` removes batches made under a different
 consent, including batches from the default config. Separate config files do not give you separate queues.
 
@@ -147,6 +147,7 @@ A crash after acceptance can resend a batch with the same ids. Delivery can ther
 counts or duration aggregates a receiver derives from spans. No exactly-once claim is made.
 
 Uninstall reports a running sender and sets a lock that the sender checks before each request and state write.
+It looks only under your home folder: the sender of a setup under `ROUTR_HOME` is not seen and not stopped.
 A request already in flight can finish within its deadline. Removed folders are never recreated by its writes.
 A removal race can show FAILED with ENOTEMPTY; run uninstall again to finish it. On Windows the binary can be
 removed once that sender exits, about a minute. Uninstall reports that path as `kept_binary` and says removal is

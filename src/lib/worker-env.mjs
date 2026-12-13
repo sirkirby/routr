@@ -90,9 +90,12 @@ export const OWN_FOLDERS = "ROUTR_HOME";
 export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", OWN_FOLDERS]);
 const LOCATION = /^[^\0-\x1f\x7f]{1,4096}$/;
 // ROUTR_HOME only as routr itself takes it (a full path): a record changed since launch hands a worker no other.
-const locations = (get) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([n, v]) => typeof v === "string" && LOCATION.test(v) && (n !== OWN_FOLDERS || routrHomeDir(v) !== null)));
-export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform));
-export const savedConfigLocations = (saved) => locations((n) => (own(saved, n) ? saved[n] : undefined));
+const locations = (get, platform) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([n, v]) => typeof v === "string" && LOCATION.test(v) && (n !== OWN_FOLDERS || routrHomeDir(v, { platform }) !== null)));
+export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform), platform);
+export const savedConfigLocations = (saved, { platform = process.platform } = {}) => locations((n) => (own(saved, n) ? saved[n] : undefined), platform);
+// A record that holds a ROUTR_HOME routr would refuse: its worker is not started. Left out, the worker's own routr
+// commands would use the core's folders, or the home folder's, where its lead's are neither.
+export const savedOwnFoldersUnusable = (saved, { platform = process.platform } = {}) => Boolean(own(saved, OWN_FOLDERS)) && savedConfigLocations(saved, { platform })[OWN_FOLDERS] === undefined;
 // A later layer wins its name; on Windows names differ only by case, so the name it replaces goes too.
 // A name a layer holds as null is removed, and nothing put in its place: the process must not have it (an extra
 // account's).
@@ -119,7 +122,7 @@ export const accountShownEnv = (account) => Object.fromEntries(Object.entries(ac
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
 export const terminalEnv = ({ carriers, config, fallbacks = {}, account = {} }, env = process.env, { platform = process.platform } = {}) => {
   const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, carrierIn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
-  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config), account, fallbacks);
+  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config, { platform }), account, fallbacks);
 };
 
 // The warnings for carriers a launch could not hand on: each withheld carrier by name and limit, never its value. A

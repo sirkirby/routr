@@ -477,8 +477,8 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
   program in a terminal worker's own terminal, which finds its record by the path launch gave it and uses none of
   these folders, since its environment is the core's and not your lead's.
 - **Workers routr starts get it.** A headless worker inherits it. A worker in a herdr-core terminal has it saved in its
-  record with its config locations, checked again on each load: one changed since to a value routr would refuse is
-  not handed on. A pane that launch splits is given it in the split. So a routr command a worker runs reads the
+  record with its config locations, checked again on each load: where the record has since come to hold a value
+  routr would refuse, the worker is not started, and its terminal says so. A pane that launch splits is given it in the split. So a routr command a worker runs reads the
   settings and writes the ledger its lead's does. An existing pane (`--pane`) keeps what its shell has, and launch
   warns that it passed none. When your lead does not set it, a pane worker has whatever herdr's server has, and a
   terminal worker whatever the core has.
@@ -488,15 +488,18 @@ ledger or workers, and for a second, separate routr setup on one machine. What t
 - **The statusline.** Claude Code runs `routr statusline` in its own environment. A Claude Code session started
   without the setting writes its usage snapshot under your home folder, where a routr run with the setting does not
   read it.
-- **Updates.** The update check keeps its once-a-day stamp and its result in the cache folder, so each set of folders
-  checks for itself. All of them update the one binary, so the lock that lets one updater at a time change it is
-  always `~/.cache/routr/update.lock` in your home folder: the one file of routr's own that does not move.
+- **Updates.** The daily job keeps its once-a-day stamp, its lock and its result in the cache folder, so each set of
+  folders checks, and sends what you turned on, for itself. All of them update the one binary, so a second lock, held
+  while one updater changes it, is always `~/.cache/routr/binary.lock` in your home folder: the one file of routr's
+  own that does not move. While another setup's updater holds it, an update here changes nothing: `routr update` says
+  another update is running, and the daily job leaves it to that one. Where that file cannot be written, `routr
+  update` says so and changes nothing.
 - **Uninstall.** `routr uninstall` removes nothing while `ROUTR_HOME` is set, and says to run it without: it removes the
   one binary and the skills, and its check for workers reads the folders under your home folder. Run without it,
   uninstall never looks in a folder `ROUTR_HOME` named. So it does not see a worker still recorded there, and removes
   the binary that worker runs on; a launch there does not wait for it; and a skill link in the skills folder of an
   extra account that only the settings there name stays. Finish each worker there with `routr cleanup --worker` under
-  the setting first, then remove what routr made under that folder yourself: `.config/routr`, `.cache/routr`,
+  the setting first, start none there while uninstall runs, then remove what routr made under that folder yourself: `.config/routr`, `.cache/routr`,
   `.local/share/routr` and `.local/state/routr`.
 - **Fixed text.** Help, and a few sentences that name a default place (`~/.config/routr/config.json`), say the home
   folder's path whatever the setting. `routr doctor` prints the settings file's real path.

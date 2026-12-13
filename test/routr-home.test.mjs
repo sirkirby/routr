@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { COMMANDS } from "../src/lib/command-table.mjs";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../src/lib/state-files.mjs";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, BINARY_LOCK, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../src/lib/state-files.mjs";
 import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
-import { configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
+import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
 import { splitArgs } from "../src/lib/herdr.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
 import { uninstall } from "../src/lib/uninstall.mjs";
@@ -30,8 +30,8 @@ test("ROUTR_HOME stands in for the home folder for routr's four folders, unset o
     expect([CONFIG_DIR(), DATA_DIR(), STATE_DIR(), CACHE_DIR(), WORKTREES_DIR()]).toEqual([join(own, ".config/routr"), join(own, ".local/share/routr"), join(own, ".local/state/routr"), join(own, ".cache/routr"), join(own, ".local/share/routr", "worktrees")]);
     // A caller that names the home folder still gets routr's own under ROUTR_HOME.
     expect([CONFIG_DIR(h), STATE_DIR(h), ownRoot(h)]).toEqual([join(own, ".config/routr"), join(own, ".local/state/routr"), own]);
-    // The update check's stamp is each setup's own; its lock guards the one binary they share, so it is the home folder's.
-    expect([UPDATE_STAMP(), UPDATE_LOCK()]).toEqual([join(own, ".cache/routr", "update-check"), join(process.env.HOME, ".cache/routr", "update.lock")]);
+    // The daily job's stamp and lock are each setup's own; the binary's lock is the home folder's, as the binary is every setup's.
+    expect([UPDATE_STAMP(), UPDATE_LOCK(), BINARY_LOCK()]).toEqual([join(own, ".cache/routr", "update-check"), join(own, ".cache/routr", "update.lock"), join(process.env.HOME, ".cache/routr", "binary.lock")]);
   });
   for (const unset of [undefined, ""]) withEnv(unset, () => {
     expect([CONFIG_DIR(h), DATA_DIR(h), STATE_DIR(h), CACHE_DIR(h)]).toEqual([join(h, ".config/routr"), join(h, ".local/share/routr"), join(h, ".local/state/routr"), join(h, ".cache/routr")]);
@@ -48,7 +48,7 @@ test("ROUTR_HOME stands in for the home folder for routr's four folders, unset o
   // is on, which a worker started elsewhere would read as another.
   const win = (v) => routrHomeDir(v, { platform: "win32" });
   expect([win("C:\\routr\\test"), win("d:/routr"), win("\\\\server\\share\\routr")]).toEqual(["C:\\routr\\test", "d:\\routr", "\\\\server\\share\\routr"]);
-  for (const bad of ["\\routr", "/routr", "D:routr", "\\\\server", "C:\\a\\..\\b", "C:/a/../b", "routr"]) expect([bad, win(bad)]).toEqual([bad, null]);
+  for (const bad of ["\\routr", "/routr", "D:routr", "\\\\server", "C:\\a\\..\\b", "C:/a/../b", "routr", "\\\\?\\UNC\\server", "\\\\?\\C:\\routr", "\\\\.\\pipe\\fixture", "//./pipe/x"]) expect([bad, win(bad)]).toEqual([bad, null]);
   // The variable is found by its name in any case there, as Windows' environment is; elsewhere only as written.
   expect([routrHomeProblem({ Routr_Home: "x" }, "win32"), routrHomeSet({ routr_home: "C:\\r" }, "win32"), routrHomeProblem({ Routr_Home: "x" }, "linux"), routrHomeSet({ routr_home: "/r" }, "linux")]).toEqual([ROUTR_HOME_PROBLEM, true, null, false]);
 });
@@ -113,6 +113,9 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
   // its record by the path it is given. Here there is none, and it says so itself.
   const runner = run(["workers", "--run", join(alt, "nested"), "--id", "0".repeat(32)], env, work);
   expect([runner.code, runner.out, runner.err]).toEqual([2, "", expect.stringContaining("does not hold the terminal worker launch started")]);
+  // Only that whole form: any other line with its words in it is refused as every command is.
+  for (const args of [["workers", "--run"], ["workers", "--version", "--run"], ["workers", "--hold", "probe", "--run"], ["workers", "--run", "x"], ["workers", "--run", "x", "--id"], ["workers", "--name", "w", "--run", "x", "--id", "y"], ["wait", "--run", "x", "--id", "y"]])
+    expect([args.join(" "), run(args, env, work)]).toEqual([args.join(" "), { code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` }]);
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
   // Given a Claude Code turn's usage, which it would otherwise print as a line and write as a snapshot.
@@ -149,7 +152,7 @@ test("uninstall removes nothing while ROUTR_HOME is set, and says to run it with
 }, 60_000);
 
 test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inherits it, a terminal worker's record holds it, and a pane this launch splits is given it", () => {
-  const own = "/tmp/routr own", lead = { PATH: "/bin", ROUTR_HOME: own, HERDR_ENV: "1", HC_TERMINAL_ID: "t1" };
+  const own = resolve(scratch("routr own")), lead = { PATH: "/bin", ROUTR_HOME: own, HERDR_ENV: "1", HC_TERMINAL_ID: "t1" };
   // Headless: the harness environment keeps it.
   expect(harnessEnv(lead).ROUTR_HOME).toBe(own);
   expect(workerEnv({}, {}, lead).ROUTR_HOME).toBe(own);
@@ -159,7 +162,11 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
   expect(savedConfigLocations({ ROUTR_HOME: own, HOME: "/x" })).toEqual({ ROUTR_HOME: own });
   expect(savedConfigLocations({ ROUTR_HOME: "/a\nb" })).toEqual({});
   // A record changed since launch to a value routr itself would refuse hands the worker none.
-  for (const bad of ["relative", "~/x", "/a/../b"]) expect([savedConfigLocations({ ROUTR_HOME: bad, CODEX_HOME: "relative" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: bad } }, { PATH: "/bin" }).ROUTR_HOME]).toEqual([{ CODEX_HOME: "relative" }, undefined]);
+  for (const bad of ["relative", "~/x", "/a/../b"]) expect([savedConfigLocations({ ROUTR_HOME: bad, CODEX_HOME: "relative" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: bad } }, { PATH: "/bin" }).ROUTR_HOME, savedOwnFoldersUnusable({ ROUTR_HOME: bad })]).toEqual([{ CODEX_HOME: "relative" }, undefined, true]);
+  expect([savedOwnFoldersUnusable({ ROUTR_HOME: own }), savedOwnFoldersUnusable({ CODEX_HOME: "x" }), savedOwnFoldersUnusable(undefined)]).toEqual([false, false, false]);
+  // The platform asked about decides both how the name is found and what a full path is.
+  expect([configLocations({ Routr_Home: "C:\\routr" }, { platform: "win32" }), configLocations({ ROUTR_HOME: "\\routr" }, { platform: "win32" }), savedConfigLocations({ ROUTR_HOME: "C:\\routr" }, { platform: "win32" }), savedOwnFoldersUnusable({ ROUTR_HOME: "/routr" }, { platform: "win32" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: "C:\\routr" } }, { PATH: "x" }, { platform: "win32" }).ROUTR_HOME])
+    .toEqual([{ ROUTR_HOME: "C:\\routr" }, {}, { ROUTR_HOME: "C:\\routr" }, true, "C:\\routr"]);
   expect(terminalEnv({ carriers: {}, config: { ROUTR_HOME: own } }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe(own);
   // One the lead did not set stays the core's.
   expect(terminalEnv({ carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe("/core");
@@ -178,3 +185,56 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
   // A lead without it: nothing passed, nothing said, in a new pane or an existing one.
   for (const pane of [undefined, "w1:p2"]) { const none = answer(); expect([paneEnv({ pane, found, plan: {}, env: { PATH: "/bin" } }, none).extraEnv, none]).toEqual([{}, answer()]); }
 });
+
+test("an update under ROUTR_HOME: the daily job's stamp, lock and result are that folder's and need nothing made first, and the swap waits on the home folder's lock, which every setup shares", async () => {
+  const { backgroundUpdate, lockedUpdate, UPDATE_LOG } = await import("../src/lib/update.mjs");
+  const own = resolve(scratch("own-update")), was = { home: process.env.ROUTR_HOME, off: process.env.ROUTR_NO_UPDATE };
+  process.env.ROUTR_HOME = own; delete process.env.ROUTR_NO_UPDATE;
+  try {
+    // A folder with nothing in it yet: the job stamps, runs holding both locks, records, and lets both go.
+    let during;
+    await backgroundUpdate({ run: async (o, { owned }) => { during = [existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK()), owned()]; return { ok: true, updated: false, latest: "0.7.0", note: "0.7.0 is available" }; } });
+    expect(during).toEqual([true, true, true]);
+    expect([existsSync(UPDATE_STAMP()), JSON.parse(readFileSync(UPDATE_LOG(), "utf8")).latest, existsSync(UPDATE_LOCK()), existsSync(BINARY_LOCK())]).toEqual([true, "0.7.0", false, false]);
+    expect(UPDATE_LOG()).toBe(join(own, ".cache/routr", "update.log"));
+    // Another setup's updater has the binary: this one's job still stamps, swaps nothing, records nothing new, and
+    // its own lock is free again, so "is my job running" stays this setup's question.
+    rmSync(UPDATE_STAMP()); rmSync(UPDATE_LOG());
+    writeFileSync(BINARY_LOCK(), String(process.pid));
+    let ran = 0; const run = async () => { ran++; return { ok: true }; };
+    await backgroundUpdate({ run });
+    expect([ran, existsSync(UPDATE_STAMP()), existsSync(UPDATE_LOG()), existsSync(UPDATE_LOCK())]).toEqual([0, true, false, false]);
+    expect(await lockedUpdate({}, { run })).toEqual({ ok: false, updated: false, error: `another routr update is running (${BINARY_LOCK()}): nothing was changed. Try again once it finishes` });
+    expect([ran, existsSync(UPDATE_LOCK()), readFileSync(BINARY_LOCK(), "utf8")]).toEqual([0, false, String(process.pid)]);
+    rmSync(BINARY_LOCK());
+    // This setup's job is running: a second one does nothing at all, the binary's lock untouched.
+    rmSync(UPDATE_STAMP()); writeFileSync(UPDATE_LOCK(), String(process.pid));
+    await backgroundUpdate({ run });
+    expect([ran, existsSync(UPDATE_STAMP()), existsSync(BINARY_LOCK())]).toEqual([0, false, false]);
+    rmSync(UPDATE_LOCK());
+  } finally {
+    for (const f of [BINARY_LOCK(), UPDATE_LOCK(), UPDATE_STAMP(), UPDATE_LOG()]) rmSync(f, { force: true });
+    if (was.home === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = was.home;
+    if (was.off !== undefined) process.env.ROUTR_NO_UPDATE = was.off;
+  }
+});
+
+test("a terminal worker whose record holds a ROUTR_HOME that is not a full path is not started", async () => {
+  const { runWorker } = await import("../src/lib/backend-terminal.mjs");
+  const work = scratch("runner-work"), said = [], started = [];
+  const record = (name, config) => {
+    const store = recordStore(join(resolve(scratch("runner-state")), name)), dir = store.runDir(name);
+    mkdirSync(dir, { recursive: true });
+    const w = newRecord({ name, kind: "claude", model: "m", cwd: work, carriers: {} }, { backend: "terminal", terminal_name: name, config });
+    store.write(dir, w); return [dir, w.id];
+  };
+  const go = (at) => runWorker(...at, { env: { PATH: "/bin" }, say: (s) => said.push(s), on: () => {}, begin: (...a) => { started.push(a); throw Object.assign(new Error("no harness here"), { code: "ENOENT" }); } });
+  for (const bad of ["relative", "~/x", "/a/../b"]) expect([bad, await go(record("wbad", { ROUTR_HOME: bad }))]).toEqual([bad, 2]);
+  expect([started.length, [...new Set(said)]]).toEqual([0, ["routr: wbad's record names a ROUTR_HOME that is not a full path; nothing was started"]]);
+  // One that is, or none, goes on to start the harness (none is here to start).
+  said.length = 0;
+  const own = resolve(scratch("runner-own"));
+  expect([await go(record("wgood", { ROUTR_HOME: own })), await go(record("wnone", {}))]).toEqual([127, 127]);
+  expect([started.length, started[0][2].env.ROUTR_HOME, started[1][2].env.ROUTR_HOME]).toEqual([2, own, undefined]);
+});
+

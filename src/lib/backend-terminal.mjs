@@ -21,7 +21,7 @@ import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { launchFailed, STARTUP_INPUT } from "./launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "./hc.mjs";
 import { leadTerminal, openTerminal } from "./core-tab.mjs";
-import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, terminalEnv } from "./worker-env.mjs";
+import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "./worker-env.mjs";
 import { processAlive, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { start } from "./processes.mjs";
 
@@ -249,6 +249,7 @@ export async function runWorker(dir, id, { env = process.env, begin = start, say
   const w = readRecordAt(dir);
   if (w?.backend !== "terminal" || w.id !== id) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
   let account; try { account = workerAccount(w)?.env; } catch (e) { say(`routr: ${e.message}; nothing was started`); return 2; }
+  if (savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
   // `id`: the record it ran for, so what it records is never read as a later worker's of the same name.
   const name = w.name, file = join(dir, RUN_FILE), began = { pid: process.pid, started_at: now(), id };
   // One runner per worker: a second start of it would be a second harness on the same work.

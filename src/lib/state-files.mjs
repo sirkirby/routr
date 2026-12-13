@@ -24,7 +24,8 @@ export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a
 export const routrHomeDir = (v, { platform = process.platform } = {}) => {
   const p = platform === "win32" ? win32 : posix;
   if (typeof v !== "string" || !/^[^\0-\x1f\x7f]{1,4096}$/.test(v) || !p.isAbsolute(v) || v.split(platform === "win32" ? /[\\/]/ : "/").includes("..")) return null;
-  if (platform === "win32" && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]?)$/.test(p.parse(v).root)) return null;
+  // A drive or a share, never a device name (`\\\\?\\…`, `\\\\.\\pipe\\…`), which parses as a share and is no folder of a disk.
+  if (platform === "win32" && (/^[\\/]{2}[?.][\\/]/.test(v) || !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]?)$/.test(p.parse(v).root))) return null;
   return p.resolve(v);
 };
 // The variable by its name, in any case on Windows, as its environment is.
@@ -59,9 +60,11 @@ export const folderId = (path, { link = false } = {}) => { try { const st = (lin
 export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
 export const UPDATE_STAMP = () => join(CACHE_DIR(), "update-check");
 export const TELEMETRY_LOG = () => join(CACHE_DIR(), "telemetry.log");
-// The update lock guards the one binary every setup on the machine shares, so it is the home folder's whatever
-// ROUTR_HOME says: two updaters under two folders would otherwise each hold a lock of its own and swap the same file.
-export const UPDATE_LOCK = () => join(home(), ".cache/routr", "update.lock");
+// Two locks. The daily job's is each setup's own: its stamp, its send and its result are, and "is my job running"
+// is asked of it. The binary's is the home folder's whatever ROUTR_HOME says: every setup on the machine shares the
+// one binary, and two updaters under two folders would otherwise each hold a lock of its own and swap the same file.
+export const UPDATE_LOCK = () => join(CACHE_DIR(), "update.lock");
+export const BINARY_LOCK = () => join(home(), ".cache/routr", "binary.lock");
 // Written by `routr statusline` on each Claude Code turn, read by the usage reader.
 // One per folder Claude Code runs with (`dir`: its CLAUDE_CONFIG_DIR, or none), so one account's is never read as
 // another's. The default folder's keeps the name it always had.

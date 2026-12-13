@@ -310,7 +310,7 @@ that must not touch the user's own settings, ledger or workers, and for a second
 folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Wherever this page names
 `~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
 worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
-launched under it: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).
+launched under it and with none being launched there: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).
 
 ## 6. PATH
 

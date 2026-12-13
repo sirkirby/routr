@@ -21,7 +21,7 @@ if (argv[0] === "--otel-sender") {
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
 if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./lib/statusline.mjs")).statusline(); process.exit(0); }
 
-const { COMMANDS } = await import("./lib/command-table.mjs");
+const { COMMANDS, runnerLine } = await import("./lib/command-table.mjs");
 const { guardRefusal, route } = await import("./lib/command-line.mjs");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const way = route(argv, COMMANDS);
@@ -30,7 +30,7 @@ if (way.to === "help") {
   console.log(way.entry ? formatCommandHelp(way.entry) : formatTopLevelHelp());
   process.exit(0);
 }
-if (homeProblem && !(argv[0] === "workers" && argv.includes("--run"))) { console.error(`routr: ${homeProblem}`); process.exit(2); }
+if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 let traceOutput = () => {};
 const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };

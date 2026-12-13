@@ -81,14 +81,26 @@ test("routr update by hand takes the daily job's lock; a look (--check) needs no
   const lock = join(scratch("ulock"), "update.lock");
   writeFileSync(lock, String(process.pid));                               // the daily job, alive, mid-update
   let ran = 0; const run = async () => { ran++; return { ok: true }; };
-  const held = await lockedUpdate({}, { lock, run });
+  const held = await lockedUpdate({}, { locks: [lock], run });
   expect(held).toMatchObject({ ok: false, updated: false }); expect(held.error).toContain("another routr update is running");
   expect(ran).toBe(0);
   expect(readFileSync(lock, "utf8")).toBe(String(process.pid));           // not taken over, not removed
-  expect(await lockedUpdate({ checkOnly: true }, { lock, run })).toEqual({ ok: true });
+  expect(await lockedUpdate({ checkOnly: true }, { locks: [lock], run })).toEqual({ ok: true });
   rmSync(lock);
-  expect(await lockedUpdate({}, { lock, run: async () => ({ ok: existsSync(lock) }) })).toEqual({ ok: true }); // held while it runs
+  expect(await lockedUpdate({}, { locks: [lock], run: async () => ({ ok: existsSync(lock) }) })).toEqual({ ok: true }); // held while it runs
   expect(existsSync(lock)).toBe(false);                                   // and let go after
+  // With the binary's lock, which every setup on the machine shares: both held while it runs, and neither kept when
+  // the second is another updater's.
+  const binary = join(scratch("ulock-binary"), "binary.lock");
+  expect(await lockedUpdate({}, { locks: [lock, binary], run: async (o, { owned }) => ({ ok: existsSync(lock) && existsSync(binary) && owned() }) })).toEqual({ ok: true });
+  expect([existsSync(lock), existsSync(binary)]).toEqual([false, false]);
+  writeFileSync(binary, String(process.pid));
+  expect(await lockedUpdate({}, { locks: [lock, binary], run })).toEqual({ ok: false, updated: false, error: `another routr update is running (${binary}): nothing was changed. Try again once it finishes` });
+  expect([ran, existsSync(lock), readFileSync(binary, "utf8")]).toEqual([1, false, String(process.pid)]); // the look alone ran
+  // A lock that cannot be written at all is said to be that, not another update.
+  const blocked = join(scratch("ulock-blocked"), "file"); writeFileSync(blocked, "");
+  expect(await lockedUpdate({}, { locks: [lock, join(blocked, "binary.lock")], run })).toEqual({ ok: false, updated: false, error: `routr could not write its update lock (${join(blocked, "binary.lock")}): nothing was changed` });
+  expect([ran, existsSync(lock)]).toEqual([1, false]);
 });
 
 test("an updater that loses its lock during download stops before swapping and keeps the new owner's lock", async () => {
@@ -100,7 +112,7 @@ test("an updater that loses its lock during download stops before swapping and k
     fetchFn: async (url) => {
       if (String(url).endsWith("SHA256SUMS")) { writeFileSync(lock, replacement); return served(Buffer.from(`${sum}  ${assetName()}\n`)); }
       return served(fresh);
-    } }, { lock });
+    } }, { locks: [lock] });
   expect(r).toMatchObject({ ok: false, updated: false }); expect(r.error).toContain("lock");
   expect(readFileSync(self, "utf8")).toBe("OLD"); expect(readFileSync(lock, "utf8")).toBe(replacement);
   expect(readdirSync(dir).some((n) => n.includes("download-") || n.endsWith(".new"))).toBe(false);
