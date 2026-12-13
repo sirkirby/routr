@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr doctor` lists a harness's models under the sign-in they were read through: under its extra account when the harness's own login is signed out, where they stood under the line saying routr leaves that login out. (#NNN)
+
 ## v0.22.0 — 2026-12-13
 
 [Full notes](docs/releases/v0.22.0.md)

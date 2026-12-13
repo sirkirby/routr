@@ -533,6 +533,33 @@ test("setup --force rebuilds the settings and keeps accounts", async () => {
   expect([saved.subscriptions.claude.accounts, saved.subscriptions.codex?.accounts]).toEqual([{ team: "~/claude-team", work: "~/.claude-work" }, { b: "~/codex-b" }]);
 });
 
+test("doctor's text lists a harness's models under the sign-in they were read through", async () => {
+  const { render } = await import("../src/lib/doctor.mjs");
+  const out = "not signed in: run `claude auth login`";
+  const report = (harnesses, accounts) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, core: { path: null, inside_terminal: false }, herdr: { path: "/bin/herdr", skill: true }, skill: [], harnesses, accounts, decision: [],
+    config: { path: "/c.json", exists: true, subscriptions: [...Object.keys(harnesses), ...Object.keys(accounts)], off: ["codex-off"], problems: [], notes: [] }, auto_update: { on: false, why_off: "running from source" }, next_steps: [] });
+  const text = (r) => render(r).replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+  const under = (lines, start) => { const i = lines.findIndex((l) => l.includes(start)); return i < 0 ? "absent" : (lines[i + 1] ?? "").trim(); };
+  const lines = text(report({
+    claude: { command: "claude", installed: true, signed_in: false, sign_in: `\`claude\` ${out}`, models: ["haiku", "sonnet"] },
+    codex: { command: "codex", installed: true, signed_in: false, sign_in: "`codex` not signed in: run `codex login`", models: ["c-1"] },
+    grok: { command: "grok", installed: true, signed_in: true, usage: "live: 80% left", models: ["g-1"] },
+    kiro: { command: "kiro-cli", installed: true, signed_in: false, sign_in: "`kiro-cli` not signed in", models: null },
+  }, {
+    "claude-out": { harness: "claude", signed_in: false, sign_in: out }, "claude-work": { harness: "claude", signed_in: true, usage: "69% left" }, "claude-max": { harness: "claude", signed_in: true, usage: "50% left" },
+    "codex-off": { harness: "codex", signed_in: true, usage: "10% left" }, "grok-b": { harness: "grok", signed_in: true, usage: "20% left" },
+  }));
+  // Signed out on its own: not under its own line, but under its first account signed in, and under no other.
+  expect(under(lines, "claude  `claude` found, but")).not.toStartWith("models:");
+  expect(under(lines, "claude-work claude account")).toBe("models: haiku, sonnet");
+  expect([under(lines, "claude-out claude account"), under(lines, "claude-max claude account")].some((l) => l.startsWith("models:"))).toBe(false);
+  // That account may be one turned off: the list was read through it all the same.
+  expect(under(lines, "codex-off codex account")).toBe("models: c-1");
+  // Signed in on its own: under its own line, and not under its account.
+  expect([under(lines, "grok    `grok` found"), under(lines, "grok-b grok account").startsWith("models:")]).toEqual(["models: g-1", false]);
+  expect(lines.filter((l) => l.trim().startsWith("models:")).length).toBe(3); // each list once; none where none was read
+});
+
 test("routr statusline saves one snapshot per folder Claude Code runs with: the default folder's where it always was", () => {
   const dir = scratch("accounts-statusline"), cache = join(dir, ".cache/routr");
   const runWith = (env) => {
