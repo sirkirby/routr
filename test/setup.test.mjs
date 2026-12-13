@@ -199,15 +199,16 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [] } = {}) {
+async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
   const { setup } = await import("../src/lib/setup.mjs");
   const dir = scratch("setup-run"), path = join(dir, "config.json");
   if (config) writeFileSync(path, JSON.stringify(config));
+  if (raw !== undefined) writeFileSync(path, raw); // a file as the person left it, valid JSON or not
   const asked = [], shared = [], installs = [], keys = [];
   const inspect = async () => {
-    const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+    let saved = null; try { saved = JSON.parse(readFileSync(path, "utf8")); } catch {}
     return { harnesses: Object.fromEntries(["claude", "codex", "grok", "agy", "kiro"].map((n) => [n, { installed: found.includes(n) || signedOut.includes(n), signed_in: found.includes(n), ...(signedOut.includes(n) ? { sign_in: `not signed in: run \`${n}-cli login\`` } : {}), models: models[n] ?? [], usage_class: usage[n] ?? "included", usage_note: usage[n] === "metered" ? "metered: unlimited credits" : undefined }])),
-      config: { path, exists: Boolean(saved), subscriptions: Object.keys(saved?.subscriptions ?? {}), off: Object.keys(saved?.subscriptions ?? {}).filter((n) => saved.subscriptions[n].enabled === false) }, skill,
+      config: { path, exists: existsSync(path), subscriptions: Object.keys(saved?.subscriptions ?? {}), off: Object.keys(saved?.subscriptions ?? {}).filter((n) => saved.subscriptions[n].enabled === false) }, skill,
       decision: [{ works: keyWorks }], next_steps: [] };
   };
   const queue = [...answers];
@@ -389,6 +390,90 @@ test("guided setup, first run: leaving Kiro's model to the lead agent is saved a
   const x = await runSetup({ found: ["kiro"], models: { kiro: ["auto", "glm-5"] }, answers: ["", "1", "", "", "", "n", ""], print: (t) => said.push(t) });
   expect([x.r.ok, x.left, Object.hasOwn(x.saved.subscriptions.kiro, "default_model")]).toEqual([true, 0, false]);
   expect(reviewed(said)).toContain("Kiro: added · model left to the lead agent");
+});
+
+// What the guided review shows is what is saved, in every corner of a rebuild and of the answers.
+const GROK = { default_effort: "medium", hardest_work: "standard", reserve: 0.1, use: "normal" }; // Grok Build's suggestions, use answered
+test("guided setup: an effort cleared on the way and left cleared after going back is saved cleared, as the review says", async () => {
+  const said = [], config = { telemetry: false, subscriptions: { grok: { ...GROK, default_model: "one" } } };
+  // Which subscriptions; model 3 (one-high: the effort is in the id); hardest work, reserve, use; Go back; the same with
+  // model 1 (leave it to the lead agent) and the effort kept empty; Save.
+  const x = await runSetup({ config, found: ["grok"], models: { grok: ["one", "one-high"] }, args: ["--force"], answers: ["", "3", "", "", "", "2", "", "1", "", "", "", "", "1"], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, Object.hasOwn(x.saved.subscriptions.grok, "default_effort")]).toEqual([true, 0, false]);
+  expect(reviewed(said).split("Your changes").at(-1)).toContain("Grok Build: effort medium → none");
+});
+
+test("guided setup --force with nothing that can be turned on goes on to the review and saves the rebuild", async () => {
+  const config = { telemetry: false, sure_at: 0.8, subscriptions: { codex: { hardest_work: "strong", reserve: 0.2, enabled: false, accounts: { b: { folder: "/acct/b", enabled: false } } } } };
+  const x = await runSetup({ config, found: [], args: ["--force"], answers: [""] });
+  expect([x.r.ok, x.left, x.saved.sure_at, x.saved.subscriptions.codex]).toEqual([true, 0, undefined, config.subscriptions.codex]);
+});
+
+test("guided setup --force over a file that is not JSON says so in the review, and saving rewrites it", async () => {
+  const said = [];
+  const x = await runSetup({ raw: "{not json", found: [], env: { ROUTR_TELEMETRY: "0" }, args: ["--force"], answers: [""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved?.subscriptions]).toEqual([true, 0, {}]);
+  expect(reviewed(said)).toContain("is not valid JSON: the rebuild writes it anew");
+});
+
+test("guided setup --force says a key under Grok Build's former name is renamed or removed, and saves it with nothing else changed", async () => {
+  for (const [subscriptions, line] of [[{ cursor: GROK }, "subscriptions.cursor renamed to subscriptions.grok"], [{ cursor: GROK, grok: GROK }, "subscriptions.cursor removed (subscriptions.grok is used)"]]) {
+    const said = [];
+    const x = await runSetup({ config: { telemetry: false, subscriptions }, found: ["grok"], args: ["--force"], answers: Array(7).fill(""), print: (t) => said.push(t) });
+    expect([x.r.ok, x.left, Object.keys(x.saved.subscriptions)]).toEqual([true, 0, ["grok"]]);
+    expect(reviewed(said).split("Your changes")[0]).toContain(line);
+  }
+});
+
+test("guided setup --force reviews and reports a decision list it repairs", async () => {
+  const said = [], config = { telemetry: false, decision: [{ provider: "openai", model: "not-measured" }], subscriptions: { grok: GROK } };
+  // The decision model and its backup kept with Enter; which subscriptions; Grok Build's five, reserve 30%; Save.
+  const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: ["", "", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.decision]).toEqual([true, 0, [{ provider: "openai", model: null }]]);
+  expect(reviewed(said)).toMatch(/decision model: TypeSafe · \S+ → OpenAI · \S+/);
+  expect(x.r.did.join("\n")).toMatch(/decision TypeSafe · \S+ → OpenAI · \S+/);
+});
+
+test("guided setup reviews and makes the repair of a decision list whose effective list stays as it is", async () => {
+  const said = [], config = { telemetry: false, decision: [{ provider: "openai" }, { provider: "openai" }], subscriptions: { grok: GROK } };
+  // The decision model kept with Enter, "No backup" (1); which subscriptions; Grok Build's five, reserve 30%; Save.
+  const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: ["", "1", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.decision]).toEqual([true, 0, [{ provider: "openai", model: null }]]);
+  expect(reviewed(said)).toMatch(/decision model: stays OpenAI · \S+, and 1 entry routr cannot use is taken out of the file/);
+  expect(x.r.did.join("\n")).toContain("decision file to remove 1 dropped entry");
+});
+
+test("guided setup: a decision model chosen first and changed back in the menu is not written", async () => {
+  const { modelsHere, PROVIDER_NAMES } = await import("../src/lib/providers.mjs");
+  const at = (p) => String(PROVIDER_NAMES.flatMap((n) => modelsHere(n).map(() => n)).indexOf(p) + 1);
+  const config = { telemetry: false, decision: [{ provider: "openai" }], subscriptions: { grok: GROK } };
+  // TypeSafe first, no backup; then Decision model (4th) back to OpenAI, no backup; Subscriptions → Grok Build →
+  // Reserve (4th) → 30% (5th); back twice; Save and exit (7th).
+  const x = await runSetup({ config, found: ["grok"], keyWorks: false, answers: [at("typesafe"), "", "4", at("openai"), "", "1", "1", "4", "5", "b", "b", "7"] });
+  expect([x.r.ok, x.left, x.saved.decision, x.saved.subscriptions.grok.reserve]).toEqual([true, 0, config.decision, 0.3]);
+});
+
+test("guided setup --force reviews the old keys it takes out of an entry it otherwise keeps as it was", async () => {
+  const said = [], config = { telemetry: false, subscriptions: { grok: GROK, claude: { hardest_work: "strong", reserve: 0.2, metered_rank: "after", accounts: { work: "/acct/w" } } } };
+  const x = await runSetup({ config, found: ["grok"], args: ["--force"], answers: ["", "", "", "", "5", "", ""], print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.subscriptions.claude]).toEqual([true, 0, { hardest_work: "strong", reserve: 0.2, accounts: { work: "/acct/w" } }]);
+  expect(reviewed(said).split("Your changes")[0]).toContain("Claude Code: metered_rank not kept");
+});
+
+test("setup --force does not call a harness left out when the rebuild keeps its entry for its extra accounts", async () => {
+  const config = { telemetry: false, subscriptions: { grok: GROK, codex: { hardest_work: "strong", reserve: 0.2, accounts: { b: "/acct/b" } } } };
+  const x = await runSetup({ config, found: ["grok"], signedOut: ["codex"], args: ["--force"], answers: ["", "", "", "", "5", "", ""] });
+  expect([x.r.ok, x.left, x.saved.subscriptions.codex]).toEqual([true, 0, config.subscriptions.codex]);
+  expect(x.r.skipped.join("\n")).not.toContain("Codex left out");
+  const plain = await runSetup({ config, found: ["grok"], signedOut: ["codex"], args: ["--yes", "--force"] });
+  expect(plain.r.skipped.join("\n")).not.toContain("Codex left out");
+});
+
+test("guided setup shows a reserve as it is, not rounded to a whole percent", async () => {
+  const said = [], config = { telemetry: false, subscriptions: { grok: { ...GROK, reserve: 0.104 } } };
+  const x = await runSetup({ config, found: ["grok"], args: ["--force"], answers: Array(7).fill(""), print: (t) => said.push(t) });
+  expect([x.r.ok, x.left, x.saved.subscriptions.grok.reserve]).toEqual([true, 0, 0.1]);
+  expect(reviewed(said)).toContain("Grok Build: reserve back to the suggestion, 10.4% → 10%");
 });
 
 test("guided setup says when a saved effort is one the model no longer lists, in place of showing another as saved", async () => {
