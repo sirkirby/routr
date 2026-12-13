@@ -5,17 +5,23 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr wait` with no names, run from a herdr pane or a terminal of the Herdr app, covers only the workers launched
-  from that pane or terminal, and lists the rest in `elsewhere`. It reported every worker on the machine, so one
+## v0.22.0 — 2026-12-13
+
+[Full notes](docs/releases/v0.22.0.md)
+
+- `routr wait` with no names, run from a herdr pane or a terminal of the Herdr app, covers the workers launched
+  from that pane or terminal, and lists the rest in `elsewhere`. It covered every lead's workers, so one
   lead's wait used up another lead's news. Outside herdr and the app it still covers every worker. A pane or terminal
-  worker launched before this change is covered from everywhere, as it was. (#233)
+  worker launched before this change is covered from everywhere, as it was. A worker another lead launches over
+  while such a wait runs leaves it, but for one moment the notes describe. (#233, #235)
 - `ROUTR_HOME=<full path>` keeps routr's settings, keys, ledger, worker records and cache under that folder in place
   of your home folder, for a test or a second setup that must not touch your own. Harness sign-ins, skills and the
   binary stay shared, and workers routr starts get the same value (one put in an existing pane keeps that pane's).
-  `routr uninstall` is run without it. (#232)
+  `routr uninstall` is run without it. A value that is not a full path is refused: routr says so and does not run. While an update
+  runs, a second lock, `~/.cache/routr/binary.lock`, is held, since every setup shares the one binary. (#232)
 - `routr doctor`, in a terminal of the Herdr app with no `hc` on PATH, says a launch starts no worker there and what to do; it said workers run headless. (#231)
-- `routr assess` says how long ago the latest run started on each row, for an account's model and for a project, so a large count from months ago is not read as today's habit. Projects are listed most runs first, as models are. (#230)
-- A model for each level of work: set one per account, with an effort if you like, in guided setup or with `routr setup --basic`, `--standard` and `--strong`. `routr dispatch` and `routr usage` show it beside that account as `your_choice`. (#229)
+- `routr assess` says how long ago the latest run started on each row (or was recorded, where a run has no launch time), for an account's model and for a project, so a large count from months ago is not read as today's habit. Projects are listed most runs first, as models are. A hand-edited ledger row whose project is a number no longer stops it, and its subagents count prints a model named like an object's own property (`constructor`) right. (#230)
+- A model for each level of work: set one per account, in guided setup or with `routr setup --basic`, `--standard` and `--strong`, which can name an effort too. `routr dispatch` and `routr usage` show it beside that account as `your_choice`. `routr doctor` says when a model named there is no longer on the harness's list. (#229, #236)
 - In guided setup, Esc goes back to the question asked before, past one that did not apply. `routr setup --model` refuses a second `=` instead of dropping what follows it. (#229)
 - `routr dispatch` says how long a worker's first report has taken on this machine for the kind of work it read, when the ledger has enough runs of that kind, and `routr dash` shows those times by kind of work and by account. The suggestion itself does not change. (#228)
 
