@@ -52,9 +52,11 @@ const settled = ({ turns, owed, sent, seq, outsideTurns }) => ({ turns, owed, se
 // Bookkeeping: a write that fails never fails the command. Answers whether it was written.
 const noteTurns = (dir, t) => { try { writeJsonAtomic(join(dir, TURNS_FILE), t, { mkdir: false, mode: 0o600 }); return true; } catch { return false; } };
 // Counted where a wait looks, and only at an idle reading: an agent that is working, asking or gone has ended nothing.
-function countTurns(dir, seen) {
+// `same`: the worker looked at is still the one under its name. A reading of one launched over meanwhile (a launch
+// into its pane, while herdr was answering) counts nothing: the file is the new worker's by then.
+function countTurns(dir, seen, same) {
   const t = turnsOf(dir);
-  if (seen.state !== "in_pane" || !["idle", "done"].includes(seen.status)) return t;
+  if (!same || seen.state !== "in_pane" || !["idle", "done"].includes(seen.status)) return t;
   // herdr's number only grows while its server runs, and a terminal does not outlive the server that made it: a
   // reading older than the one noted (two waits at once, the slower one last) is not a turn.
   const moved = t.seq != null && seen.seq != null && seen.seq > t.seq;
@@ -161,7 +163,7 @@ export const pane = {
     }
     // The headless-shaped view a wait reads: one report-less turn for each turn counted, as a terminal worker's has.
     // An idle agent that was never sent its task is `no_task`, as a headless worker no task came for: a notice, once.
-    const counted = countTurns(me.dir, seen), { turns } = counted, status = seen.status, fresh = untasked(counted);
+    const counted = countTurns(me.dir, seen, me.still() === "same"), { turns } = counted, status = seen.status, fresh = untasked(counted);
     const state = seen.state === "unknown" ? "unreachable" : seen.state === "gone" ? "lost" : seen.state === "finished" ? "stopped"
       : status === "blocked" ? "needs_input" : status === "idle" || status === "done" ? (fresh ? "no_task" : "idle") : "working";
     const next = state === "unreachable" ? unknownNext(w, seen) : state === "lost" ? [cleanupStep(w, "is gone")] : state === "stopped" ? [readStep(at), cleanupStep(w, "has no agent running")]

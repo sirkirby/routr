@@ -193,6 +193,18 @@ test("wait on a pane worker returns when herdr reads its turn ended, and reports
   expect([again.state, again.headline]).toEqual(["idle", "routr: nothing running: w1 idle"]);
 });
 
+test("a look still waiting on herdr when another worker is launched into the pane counts no turn for the new one", async () => {
+  const { dir } = paneWorker(), sim = herdrSim(); sim.set("idle");
+  // The launch lands while herdr is answering the look: a new record under the name, its own task just handed over.
+  let landed = false;
+  const herdr = { run: async (a) => { if (!landed && a[0] === "agent" && a[1] === "get") { landed = true; paneWorker(); } return sim.run(a); } };
+  await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr));
+  expect([landed, turnsAt(dir), existsSync(join(dir, "seen.json"))]).toEqual([true, { turns: 0, owed: true, sent: true, seq: null }, false]);
+  // The new worker's turn is counted, and reported, by the next look, which is of it.
+  const next = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(sim));
+  expect([next.state, turnsAt(dir).turns]).toEqual(["finished", 1]);
+});
+
 test("a pane worker still working when the wait ends is said to be running, with no turn reported", async () => {
   paneWorker();
   const waited = await waitCommand(["--name", "w1", "--timeout", "1s"], waiting(herdrSim()));

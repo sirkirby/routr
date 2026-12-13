@@ -702,7 +702,9 @@ through all of these commands in a pane. What that means on your machine:
   for it is left on disk (one with a worktree left is finished with `cleanup --worker` first), or when the launch is for
   the pane it runs in (`--pane`: finishing a launch that stopped at a question, or giving its agent a new run): that launch keeps what the earlier one
   recorded about who opened the pane and its worktree, replaces the place the earlier one was run from with its own
-  (the worker is then covered by the wait with no names run from there), and the session id that one started the harness under only
+  (the worker is then covered by the wait with no names run from there, and one with no names already running in
+  another pane or terminal stops watching it, but for a launch that lands in the moment between one of that wait's checks and what it then writes: its count of
+  the pane worker's turn, its mark of what it reported), and the session id that one started the harness under only
   where that launch had handed over no task. A launch that adopts an agent in any other case takes that id out of
   every pane worker's record naming the agent's terminal (every pane worker's record, where herdr names no terminal
   for the agent), and sends its task only once it has: a session two runs worked in is neither's to be counted by.

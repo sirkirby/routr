@@ -93,24 +93,43 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w) && w.pending(seenOf(w).turn));
     out.elsewhere = all.filter((w) => !own(w)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
-    if (!watched.length) {
+    const none = () => {
       const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
       out.ok = true; out.state = "none";
       // No word on what those are doing: nothing was asked of them. And no invitation to wait on one by name, which
       // would report another lead's news here and not again to that lead.
       out.headline = n ? `routr: no worker launched from ${place} to wait on; ${n} ${n > 1 ? "were" : "was"} launched elsewhere (${out.elsewhere.join(", ")}). Wait by name only on one you launched: its news is reported once, to whoever asks first` : "routr: no worker to wait on";
       return answer(out);
-    }
+    };
+    if (!watched.length) return none();
+    // A look follows the name, so a worker another lead launches over a watched name while this wait runs would be
+    // reported here. Such a name is that lead's now and leaves the watch for `elsewhere`: a look reads the record
+    // and asks whether this place covers it in one step, so none is made of that lead's worker, and every watched
+    // name is asked again once the looks are back, for a launch that landed during one. What that leaves: a launch
+    // that lands between a check and the write it guards (a pane worker's turn count, the mark below), a moment with
+    // nothing awaited in it. Closing it would take a lock held by every launch and every look.
+    const scoped = Boolean(here) && !o.names.length, only = scoped ? (record) => own({ record }) : undefined;
+    const theirs = (w) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
     const deadline = now() + timeout;
-    let views = [], lastCheck = -Infinity;
+    let views = [], lastCheck = -Infinity, relooked = false;
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
+      const unlooked = [];
       views = (await Promise.all(watched.map(async (w) => {
-        const l = await w.look({ check, kept: true, wait: true, at: now() });
+        const l = await w.look({ check, kept: true, wait: true, at: now(), only });
+        if (l?.left) unlooked.push(w);
         return { w, v: l?.view, next: l?.next ?? [], still: l?.still, outsideTurns: l?.outsideTurns };
       }))).filter((x) => x.v);
+      if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
+      views = views.filter(({ w }) => watched.includes(w));
+      if (!watched.length) return none(); // every one it watched is another lead's now
+      // One not looked at as another lead's, and still watched: this lead's again by now (launched over twice), or
+      // cleaned up. It is looked at before anything is answered, at once (a wait with no time left has no next
+      // round), and not taken for a worker with nothing running. Once in a wait: a name passed back and forth
+      // again is looked at in a later round where others are still running, and by the next wait where not.
+      if (!relooked && unlooked.some((w) => watched.includes(w))) { relooked = true; continue; }
       if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
