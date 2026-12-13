@@ -12,7 +12,7 @@ import { OFF } from "./wording.mjs";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "./herdr.mjs";
 import { callHerdr, processError, processSteps, stateWords } from "./process-boundary.mjs";
 import { launchFailed, STARTUP_INPUT } from "./launch-answer.mjs";
-import { carrierValues, FORWARDED, paneEnv, redactCarriers } from "./worker-env.mjs";
+import { carrierValues, FORWARDED, launchMemberValues, paneEnv, redactCarriers } from "./worker-env.mjs";
 import { realPath } from "./state-files.mjs";
 
 export const command = (args) => displayCommand(["herdr", ...args]);
@@ -72,7 +72,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   // Every screen launch returns goes through here: a shell's startup line can print the trace-context carriers
   // routr holds (found, generated, passed or withheld). The generated launch parent belongs to the same
   // redaction set.
-  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env, o).carriers)], shown = (text) => redactCarriers(text, hidden);
+  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env, o).carriers), ...launchMemberValues(env, { lead: o["lead-session"], name: o.name })], shown = (text) => redactCarriers(text, hidden);
   let createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
   let cleanupArgs = null, adopted = false;
   // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.

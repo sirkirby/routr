@@ -831,8 +831,8 @@ context can link a worker to the session that launched it:
   worktree. For a worktree, launch splits the pane herdr opened with the worktree and closes that first pane, because
   herdr's worktree create takes no environment. A worker in an existing pane (`--pane`), and an agent already running
   there that launch adopts, get none: that pane's shell, or that agent, already started with its own environment, and
-  routr never types a carrier into a shell, so such a worker's `BAGGAGE` does not name it or its lead either. When
-  carriers or a generated launch span are present, launch says which context it did not pass, and why. A pane routr split earlier already has them in its shell, so a `--pane` rerun into it is not left without them.
+  routr never types a carrier into a shell, so this launch does not name such a worker or its lead in its `BAGGAGE` either. When
+  carriers or a generated launch span are present, launch says which context it did not pass, and why. A pane routr split earlier already has them in its shell, the two `BAGGAGE` members of the launch that split it among them, so a `--pane` rerun into it is not left without them.
 - **Never the herdr server's.** A pane herdr makes starts from the environment herdr's server started with, which can
   hold a trace context from another session. So every pane launch makes gets all three names: the value routr passes,
   or an empty value for each one it does not pass, absent or withheld. OpenTelemetry treats an empty carrier as
@@ -844,8 +844,10 @@ context can link a worker to the session that launched it:
   grammar. One outside it is not passed, and a warning names it, never its value; the others still go. With export
   on, a sampled launch replaces a withheld inherited parent with its own launch span and says so. An inherited
   `BAGGAGE` outside the limits is replaced by one holding only routr's members, and launch says so
-  (`baggage_replaced`). When routr's two members would take an inherited `BAGGAGE` past 8192 bytes, it is passed as
-  it was, without them, and launch says so (`baggage_unnamed`); neither warning holds a value.
+  (`baggage_replaced`). When routr's two members would take an inherited `BAGGAGE` past 8192 bytes, or past the 180
+  members the W3C grammar allows, it is passed as it was, without them, and launch says so (`baggage_unnamed`);
+  neither warning holds a value. routr does not check an inherited member against the grammar: one that was not
+  valid stays as it came.
 - **Never a value in output.** No carrier's value is printed, logged, or put in the ledger or telemetry (trace ids enter OpenTelemetry parentage only): launch shows
   each one passed as `<forwarded>`, in `start.env` and in the split command it shows (`--env NAME=<forwarded>`; an
   empty one shows as `--env NAME=`, as it is). A

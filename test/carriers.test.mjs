@@ -132,6 +132,13 @@ test("BAGGAGE out of routr's limits is replaced by routr's members alone; one th
   const said = [launchCarrierWarnings(replaced), launchCarrierWarnings(kept)];
   expect(said.map((w) => w.map(warningCode))).toEqual([["carrier_withheld", "baggage_replaced"], ["baggage_unnamed"]]);
   expect(said[1][0]).toContain("8192");
+  // The W3C grammar allows a baggage-string 180 members: routr's two beside 178 are set, beside 179 they are not.
+  const many = (n) => Array.from({ length: n }, (_, i) => `k${i}=1`).join(",");
+  expect(baggageOf({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: many(178) }).split(",")).toHaveLength(180);
+  expect(launchFound({ CLAUDE_CODE_SESSION_ID: LEAD, BAGGAGE: many(179) }, { name: "w1" })).toEqual({ carriers: { BAGGAGE: many(179) }, withheld: [], baggage: "full" });
+  expect(baggageOf({ BAGGAGE: many(179) }).split(",")).toHaveLength(180); // no lead known: one member to set
+  // An inherited member is not checked against the grammar: one with no `=` stays as it came.
+  expect(baggageOf({ BAGGAGE: "a=1,bare" })).toBe("gen_ai.agent.name=w1,a=1,bare");
   for (const text of said.flat()) for (const value of [LEAD, "vvvv", "w1", "a\nb"]) expect([value, text.includes(value)]).toEqual([value, false]);
 });
 

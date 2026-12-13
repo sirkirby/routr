@@ -41,8 +41,9 @@ text; only follow-up steps go in `next`.
 
 routr gives headless workers, terminal workers, and workers in a pane it makes (a split or a new worktree), the OpenTelemetry context
 carriers (`TRACEPARENT`, `TRACESTATE`, `BAGGAGE`) from its environment. With export off they pass unchanged, but
-for two `BAGGAGE` members launch always sets: `gen_ai.conversation.id`, your session id when routr knows it, and
-`gen_ai.agent.name`, the worker's name; they replace any you inherited, and other members are kept. With
+for two `BAGGAGE` members launch sets: `gen_ai.conversation.id`, your session id when routr knows it, and
+`gen_ai.agent.name`, the worker's name; they replace any you inherited, and other members are kept. When they would
+not fit beside what you inherited, it passes as it was and a warning says so. With
 export on, a sampled launch passes its launch span as the parent; an invalid inherited parent starts a new trace
 and drops inherited tracestate. Existing panes keep their own environment; launch says it passed none. Every pane
 routr opens sets all three names, empty for a carrier it does not pass, excluding herdr's stale server context.

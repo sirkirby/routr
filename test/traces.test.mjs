@@ -53,7 +53,7 @@ test("launch hands its sampled span to panes, drops orphan tracestate, and leave
     const x = exporting(env);
     if (mode === "off") { delete x.config.otel; writeFileSync(x.otel.configPath, JSON.stringify(x.config)); }
     let split;
-    const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "sonnet", ...(target === "worktree" ? ["--worktree", "branch"] : ["--direction", "right"])], {
+    const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "sonnet", "--lead-session", "0123456789abcdef0123456789abcdef", ...(target === "worktree" ? ["--worktree", "branch"] : ["--direction", "right"])], {
       env, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, otel: x.otel,
       run: async (args) => {
         if (args[0] === "worktree" && args[1] === "create") return { ok: true, data: { result: { root_pane: { pane_id: "w1:p1" }, worktree: { path: x.home }, workspace: { workspace_id: "w1" } } } };
@@ -74,8 +74,8 @@ test("launch hands its sampled span to panes, drops orphan tracestate, and leave
       expect(split).toContain(mode === "inherited" ? "TRACESTATE=vendor=STATE_MARKER" : "TRACESTATE=");
       expect(s.parentSpanId).toBe(mode === "inherited" ? "00f067aa0ba902b7" : undefined);
     }
-    expect(split).toContain("BAGGAGE=gen_ai.agent.name=fixture,BAGGAGE_MARKER");
-    expect(JSON.stringify(x.batches())).not.toMatch(/BAGGAGE_MARKER|STATE_MARKER|gen_ai\.agent\.name=/);
+    expect(split).toContain("BAGGAGE=gen_ai.conversation.id=0123456789abcdef0123456789abcdef,gen_ai.agent.name=fixture,BAGGAGE_MARKER"); // the lead and the name in every mode
+    expect(JSON.stringify(x.batches())).not.toMatch(/BAGGAGE_MARKER|STATE_MARKER|gen_ai\.agent\.name=|gen_ai\.conversation\.id=/);
   }
 });
 
@@ -96,16 +96,21 @@ test("launch warnings distinguish its own span from inherited context", async ()
 });
 
 test("a pane screen redacts the generated launch carrier as well as inherited carrier values", async () => {
-  const x = exporting({ HERDR_ENV: "1", TRACEPARENT: parent }); let generated, ticks = 0;
-  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
+  // The pane prints what it started with: the generated parent, the BAGGAGE routr composed whole, its members each on
+  // a line of their own, and, as a pane split by an earlier launch would, routr's members beside other inherited ones.
+  const lead = "0123456789abcdef0123456789abcdef", x = exporting({ HERDR_ENV: "1", TRACEPARENT: parent, BAGGAGE: "team=blue" }); let generated, baggage, ticks = 0;
+  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right", "--lead-session", lead], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), ready: async () => null, models: async () => null, now: () => ticks, sleep: async (ms) => { ticks += ms; }, run: async (a) => {
     const ok = (result) => ({ ok: true, data: { result } });
-    if (a[1] === "split") { generated = a.find((v) => v.startsWith("TRACEPARENT=")).slice(12); return ok({ pane: { pane_id: "w1:p2" } }); }
-    if (a[1] === "read") return ok({ text: generated + "\nSource it? [y/N]" });
+    if (a[1] === "split") { generated = a.find((v) => v.startsWith("TRACEPARENT=")).slice(12); baggage = a.find((v) => v.startsWith("BAGGAGE=")).slice(8); return ok({ pane: { pane_id: "w1:p2" } }); }
+    if (a[1] === "read") return ok({ text: [generated, baggage, ...baggage.split(","), `gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,other=1`, `session ${lead}`, "Source it? [y/N]"].join("\n") });
     if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
     return ok({});
   } });
   expect(r.state).toBe("needs_input"); expect(generated).toBeDefined();
+  expect(baggage).toBe(`gen_ai.conversation.id=${lead},gen_ai.agent.name=fixture,team=blue`);
   expect(JSON.stringify(r)).not.toContain(generated);
+  expect(JSON.stringify({ ...r, next: [] })).not.toMatch(new RegExp(`gen_ai\\.conversation\\.id=|gen_ai\\.agent\\.name=|${lead}`)); // `next` repeats the launch as typed, its --lead-session too
+  expect(r.screen).toContain("other=1"); // only routr's members go, not the line they stood on
 });
 
 const attrs = (s) => Object.fromEntries(s.attributes.map(({ key, value }) => [key, value.stringValue ?? value.boolValue ?? (value.intValue == null ? value.doubleValue ?? value.arrayValue?.values.map((v) => v.stringValue) : Number(value.intValue))]));

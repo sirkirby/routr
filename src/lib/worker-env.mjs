@@ -71,14 +71,22 @@ const memberKey = (member) => member.split(/[=;]/, 1)[0].replace(/^[ \t]+|[ \t]+
 // wins over an inherited conversation id; every other inherited member is kept as it was, in its order, after routr's
 // two (first, so a reader that keeps only the leading members still has them). With no lead session known, an inherited
 // conversation member passes as it came. An inherited BAGGAGE outside the limits is replaced by routr's members alone
-// (`baggage: "replaced"`); one that routr's members would take past the limit is passed as it was (`baggage: "full"`).
+// (`baggage: "replaced"`); one that routr's members would take past a limit (its bytes, or the 180 members the W3C
+// grammar allows a baggage-string) is passed as it was (`baggage: "full"`). An inherited member is not checked against
+// that grammar: one that was not valid stays as it came.
+export const BAGGAGE_MEMBERS_MAX = 180;
+const launchMembers = (env, { lead, name } = {}) => [[BAGGAGE_MEMBERS.lead, leadSession(env, lead)], [BAGGAGE_MEMBERS.name, name]].filter(([, v]) => typeof v === "string" && BAGGAGE_OCTETS.test(v));
+// What a pane's screen is redacted of beside the whole carriers: each member a launch sets, and the lead's session id
+// on its own, since a shell's startup line may print the members apart, and a pane split by an earlier launch holds
+// them beside other inherited members than this launch's.
+export const launchMemberValues = (env = process.env, o = {}) => launchMembers(env, o).flatMap(([k, v]) => (k === BAGGAGE_MEMBERS.lead ? [`${k}=${v}`, v] : [`${k}=${v}`]));
 export function launchFound(env = process.env, { lead, name } = {}, { platform = process.platform } = {}) {
   const found = carriersFrom(env, { platform });
-  const ours = [[BAGGAGE_MEMBERS.lead, leadSession(env, lead)], [BAGGAGE_MEMBERS.name, name]].filter(([, v]) => typeof v === "string" && BAGGAGE_OCTETS.test(v));
+  const ours = launchMembers(env, { lead, name });
   if (!ours.length) return found;
   const keys = ours.map(([k]) => k), inherited = found.carriers.BAGGAGE ?? "";
-  const value = [...ours.map(([k, v]) => `${k}=${v}`), ...inherited.split(",").filter((m) => m.trim() !== "" && !keys.includes(memberKey(m)))].join(",");
-  if (value.length > CARRIER_MAX.BAGGAGE) return { ...found, baggage: "full" };
+  const members = [...ours.map(([k, v]) => `${k}=${v}`), ...inherited.split(",").filter((m) => m.trim() !== "" && !keys.includes(memberKey(m)))], value = members.join(",");
+  if (value.length > CARRIER_MAX.BAGGAGE || members.length > BAGGAGE_MEMBERS_MAX) return { ...found, baggage: "full" };
   const replaced = found.withheld.includes("BAGGAGE");
   return { carriers: { ...found.carriers, BAGGAGE: value }, withheld: found.withheld.filter((n) => n !== "BAGGAGE"), ...(replaced ? { baggage: "replaced" } : {}) };
 }
@@ -160,8 +168,8 @@ export const carrierWithheld = (name) => warning("carrier_withheld", `${name} wa
 export const launchCarrierWarnings = (found) => [...found.withheld.map((n) => found.launchSpan && n === "TRACEPARENT"
   ? warning("launch_parent_replaced", "The inherited TRACEPARENT exceeded routr's forwarding limits; the worker gets this routr launch span instead")
   : carrierWithheld(n)),
-...(found.baggage === "replaced" ? [warning("baggage_replaced", `The inherited BAGGAGE exceeded routr's forwarding limits; the worker gets one holding only routr's members: ${BAGGAGE_MEMBERS.name}, and ${BAGGAGE_MEMBERS.lead} when routr knows its lead's session`)] : []),
-...(found.baggage === "full" ? [warning("baggage_unnamed", `BAGGAGE was passed to the worker as it was inherited: with ${BAGGAGE_MEMBERS.lead} and ${BAGGAGE_MEMBERS.name} added it would pass routr's limit of ${CARRIER_MAX.BAGGAGE} bytes, so it does not name this worker or its lead`)] : [])];
+...(found.baggage === "replaced" ? [warning("baggage_replaced", `The inherited BAGGAGE exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone: ${BAGGAGE_MEMBERS.name}, and ${BAGGAGE_MEMBERS.lead} when routr knows its lead's session`)] : []),
+...(found.baggage === "full" ? [warning("baggage_unnamed", `routr's members (${BAGGAGE_MEMBERS.lead}, ${BAGGAGE_MEMBERS.name}) were not set in the worker's BAGGAGE: with them the inherited value would pass a limit (${CARRIER_MAX.BAGGAGE} bytes, ${BAGGAGE_MEMBERS_MAX} members), so it is left as it was inherited`)] : [])];
 
 // Trace-context carriers reach only a pane launch splits (herdr's `pane split --env`), beside the caller or in a new
 // worktree. In an existing pane (--pane, an adopted agent) this fixed warning says the launch passed none: never that the

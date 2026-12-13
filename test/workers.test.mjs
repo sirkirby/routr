@@ -21,7 +21,7 @@ import { launch } from "../src/lib/launch.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
 import { read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
 import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
-import { CARRIERS, launchCarrierWarnings } from "../src/lib/worker-env.mjs";
+import { CARRIERS } from "../src/lib/worker-env.mjs";
 import { installedAt, start, stop } from "../src/lib/processes.mjs";
 import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
 
@@ -1490,7 +1490,7 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
     const l = w.launch("tb", w.task(BRIEF));
     // Launch replaces the BAGGAGE outside routr's limits by one naming the worker alone, and says so, never with a value.
     expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>" }]);
-    expect(l.warnings).toEqual(expect.arrayContaining(launchCarrierWarnings({ withheld: [], baggage: "replaced" })));
+    expect(l.warnings.filter((x) => /BAGGAGE|TRACE/.test(x))).toEqual(["The inherited BAGGAGE exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone: gen_ai.agent.name, and gen_ai.conversation.id when routr knows its lead's session"]);
     expect(l.warnings.join("\n")).not.toContain("\x1b");
     expect(JSON.parse(readFileSync(join(w.runDir("tb"), "worker.json"), "utf8")).carriers).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT, BAGGAGE: nameIn("tb") });
     w.run(["wait", "--name", "tb", "--timeout", "20000ms"]); expect(await w.settled("tb")).toBe(true);
@@ -1615,8 +1615,8 @@ test("every adapter gets the causing process span and the current turn through i
       }
       if (kind === "kiro") {
         expect(rpc.filter((r) => r.method === "session/prompt").map((r) => r._meta)).toEqual(turns.map((t) => ({ traceparent: spanCarrier(t), tracestate: inherited.TRACESTATE, baggage })));
-        expect(rpc.find((r) => r.method === "session/new")._meta.traceparent).toBe(spanCarrier(launched));
-        expect(rpc.find((r) => r.method === "session/load")._meta.traceparent).toBe(spanCarrier(turns.at(-1)));
+        expect(rpc.find((r) => r.method === "session/new")._meta).toEqual({ traceparent: spanCarrier(launched), tracestate: inherited.TRACESTATE, baggage });
+        expect(rpc.find((r) => r.method === "session/load")._meta).toEqual({ traceparent: spanCarrier(turns.at(-1)), tracestate: inherited.TRACESTATE, baggage });
       }
       const resources = w.batches().filter((b) => b.resourceSpans[0].scopeSpans[0].spans[0].name === "invoke_agent channels").map((b) => wireAttrs({ attributes: b.resourceSpans[0].resource.attributes })["service.instance.id"]);
       expect(new Set(resources).size).toBe(2); // first holder's turns share an id; a resumed holder is a different process
