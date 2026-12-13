@@ -4,7 +4,7 @@
 import { chmodSync, closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, resolve, win32 } from "node:path";
 
 // The user's home, read when asked: HOME (USERPROFILE on Windows), as Node's os.homedir() reads it. Bun's os.homedir()
 // ignores a HOME changed while it runs (measured 2026-09-26, Bun 1.3.13), so a test's scratch home reached only the CLIs
@@ -17,10 +17,23 @@ export const home = () => (process.platform === "win32" ? process.env.USERPROFIL
 // anything but a full path: no folder at all, since falling back to the home folder would put a test's rows in the
 // ledger the setting was there to keep them out of. The entry refuses every command then (routrHomeProblem), and a
 // folder asked for anyway throws. A full path, never `~/…`: a worker reads the same value, and a terminal worker's home
-// folder may be another (worker-env.mjs).
-export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path, or unset it";
-const routrHome = (env) => { const v = env.ROUTR_HOME; return v == null || v === "" ? null : { dir: /^[^\0-\x1f\x7f]{1,4096}$/.test(v) && isAbsolute(v) ? resolve(v) : null }; };
-export const routrHomeProblem = (env = process.env) => (routrHome(env)?.dir === null ? ROUTR_HOME_PROBLEM : null);
+// folder may be another (worker-env.mjs). So on Windows it names its drive or its whole share: `\\routr` is a folder
+// on whichever drive the process is on, another for a worker started elsewhere. And no `..` in it: path joins drop
+// `x/..` as text, while the file system follows a link at `x` first, so the two can name different folders.
+export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it (on Windows, one that starts at a drive or a share), or unset it";
+export const routrHomeDir = (v, { platform = process.platform } = {}) => {
+  const p = platform === "win32" ? win32 : posix;
+  if (typeof v !== "string" || !/^[^\0-\x1f\x7f]{1,4096}$/.test(v) || !p.isAbsolute(v) || v.split(platform === "win32" ? /[\\/]/ : "/").includes("..")) return null;
+  if (platform === "win32" && !/^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]+[\\/]?)$/.test(p.parse(v).root)) return null;
+  return p.resolve(v);
+};
+// The variable by its name, in any case on Windows, as its environment is.
+const routrHome = (env, platform = process.platform) => {
+  const v = platform === "win32" ? Object.entries(env).find(([k]) => k.toUpperCase() === "ROUTR_HOME")?.[1] : env.ROUTR_HOME;
+  return v == null || v === "" ? null : { dir: routrHomeDir(v, { platform }) };
+};
+export const routrHomeSet = (env = process.env, platform = process.platform) => routrHome(env, platform) !== null;
+export const routrHomeProblem = (env = process.env, platform = process.platform) => (routrHome(env, platform)?.dir === null ? ROUTR_HOME_PROBLEM : null);
 // The folder routr's own folders are under: ROUTR_HOME when set, else `h`, the home folder the caller named.
 export const ownRoot = (h = home(), env = process.env) => {
   const set = routrHome(env);
@@ -46,7 +59,9 @@ export const folderId = (path, { link = false } = {}) => { try { const st = (lin
 export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
 export const UPDATE_STAMP = () => join(CACHE_DIR(), "update-check");
 export const TELEMETRY_LOG = () => join(CACHE_DIR(), "telemetry.log");
-export const UPDATE_LOCK = () => join(CACHE_DIR(), "update.lock");
+// The update lock guards the one binary every setup on the machine shares, so it is the home folder's whatever
+// ROUTR_HOME says: two updaters under two folders would otherwise each hold a lock of its own and swap the same file.
+export const UPDATE_LOCK = () => join(home(), ".cache/routr", "update.lock");
 // Written by `routr statusline` on each Claude Code turn, read by the usage reader.
 // One per folder Claude Code runs with (`dir`: its CLAUDE_CONFIG_DIR, or none), so one account's is never read as
 // another's. The default folder's keeps the name it always had.

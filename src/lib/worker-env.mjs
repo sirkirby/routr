@@ -3,6 +3,7 @@
 // they are not), the config locations, and what each backend adds on top: a headless turn, a terminal worker's runner,
 // a pane routr splits. The pane, headless and terminal backends all build their workers' environments here.
 import { warning } from "./warnings.mjs";
+import { routrHomeDir } from "./state-files.mjs";
 
 // A variable by name, case-insensitively, as Windows' environment is.
 export const envGet = (env, name) => { const k = Object.keys(env).find((key) => key.toLowerCase() === name.toLowerCase()); return k ? env[k] : undefined; };
@@ -88,7 +89,8 @@ export const workerEnv = (carriers, extra = {}, env = process.env, account = nul
 export const OWN_FOLDERS = "ROUTR_HOME";
 export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", OWN_FOLDERS]);
 const LOCATION = /^[^\0-\x1f\x7f]{1,4096}$/;
-const locations = (get) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([, v]) => typeof v === "string" && LOCATION.test(v)));
+// ROUTR_HOME only as routr itself takes it (a full path): a record changed since launch hands a worker no other.
+const locations = (get) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([n, v]) => typeof v === "string" && LOCATION.test(v) && (n !== OWN_FOLDERS || routrHomeDir(v) !== null)));
 export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform));
 export const savedConfigLocations = (saved) => locations((n) => (own(saved, n) ? saved[n] : undefined));
 // A later layer wins its name; on Windows names differ only by case, so the name it replaces goes too.

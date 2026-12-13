@@ -28,9 +28,11 @@ same five things in the same fields, first in the object:
 command.
 
 One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
-ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path, or unset it" on
-stderr, prints nothing on stdout and exits 2, having read and written nothing (`--help` still prints). What the setting
-does is in docs/guarantees.md.
+ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
+(on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,
+having read and written nothing. An empty value is an unset one. `--help` still prints; `routr statusline` and the
+detached OpenTelemetry sender exit 0 having read, printed and written nothing; and a terminal worker's own program
+(`workers --run`) runs, as it uses none of routr's folders. What the setting does is in docs/guarantees.md.
 
 Names that mean one thing everywhere:
 
@@ -649,7 +651,8 @@ launch found, passed or withheld, replaced by `<carrier>`, also across the pane'
 
 `ROUTR_HOME` (docs/guarantees.md, "routr's folders somewhere other than your home folder"), when the lead has it set,
 goes to a pane the launch splits the same way: `start.env` has `ROUTR_HOME: "<forwarded>"`, and `ran` and `would_run`
-show `--env ROUTR_HOME=<forwarded>`, never the path. A `--pane` gets none, with the warning "This launch did not pass
+show `--env ROUTR_HOME=<forwarded>`. The path is not otherwise hidden: `screen` shows it when the pane printed it, and
+paths inside that folder are printed as they are. A `--pane` gets none, with the warning "This launch did not pass
 ROUTR_HOME to the worker: an existing pane keeps the environment its shell, or the agent already running there,
 started with, so a routr command the worker runs uses the folders that environment names". A lead without it passes
 and says nothing. In a herdr-core terminal it is one of the config locations `start.env` lists; a headless worker

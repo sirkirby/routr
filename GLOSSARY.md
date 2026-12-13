@@ -102,7 +102,8 @@ The routr process that owns a headless worker's harness and answers the worker c
 **routr's folders**:
 The four folders routr keeps what is its own in: settings and keys, the ledger and worktrees, worker records, and the
 cache. Under the home folder, or under the folder `ROUTR_HOME` names, a full path: then a separate routr setup with
-its own settings, ledger and workers, on the same signed-in harnesses, skills and binary. A worker gets its lead's.
+its own settings, ledger and workers, on the same signed-in harnesses, skills and binary. A worker routr starts gets
+its lead's; one put in an existing pane keeps that pane's.
 
 **Run folder**:
 The folder routr keeps for one worker: its record, which turns a wait has reported, a pane worker's count of its

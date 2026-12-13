@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.mjs";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "./state-files.mjs";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "./state-files.mjs";
 import { standalone, start } from "./processes.mjs";
 import { recordStore } from "./worker-record.mjs";
 import { isOurStatusline } from "./statusline.mjs";
@@ -89,7 +89,7 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
   const json = args.includes("--json"), dry = args.includes("--dry-run");
   // Uninstall removes the one routr on this machine, binary and skills, and its checks for workers read one set of
   // folders: under ROUTR_HOME those are not the home folder's, where workers it would break may be.
-  if (env.ROUTR_HOME) return { ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME; the folder ROUTR_HOME names is yours to remove" };
+  if (routrHomeSet(env)) return { ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME, once no worker launched under ROUTR_HOME is left: uninstall does not look there. What routr made under that folder (.config/routr, .cache/routr, .local/share/routr, .local/state/routr) is yours to remove" };
   const say = (s) => { if (!json) print(s); };
   const interactive = Boolean(process.stdin.isTTY) && !args.includes("--yes");
   let purge = args.includes("--purge");

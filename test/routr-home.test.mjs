@@ -1,9 +1,10 @@
 // ROUTR_HOME: routr's own folders under a folder the person names, and nothing else of the home folder's.
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { COMMANDS } from "../src/lib/command-table.mjs";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeProblem, STATE_DIR, WORKTREES_DIR } from "../src/lib/state-files.mjs";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../src/lib/state-files.mjs";
+import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
 import { splitArgs } from "../src/lib/herdr.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
@@ -15,6 +16,8 @@ const run = (args, env, cwd) => { const r = Bun.spawnSync([process.execPath, SCR
 // Bun keeps a cache of its own under the home folder it is run with: not routr's, and not counted.
 const files = (dir, at = "") => (existsSync(join(dir, at)) ? readdirSync(join(dir, at), { withFileTypes: true }).filter((e) => at || !["Library", ".bun", ".cache"].includes(e.name) || e.name === ".cache" && existsSync(join(dir, ".cache/routr")))
   .flatMap((e) => (e.isDirectory() ? files(dir, join(at, e.name)) : [join(at, e.name)])) : []).sort();
+// The same, each with what it holds: a file changed in place is seen.
+const contents = (dir) => Object.fromEntries(files(dir).map((f) => [f, readFileSync(join(dir, f), "utf8")]));
 const withEnv = (value, fn) => {
   const before = process.env.ROUTR_HOME;
   if (value === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = value;
@@ -27,16 +30,27 @@ test("ROUTR_HOME stands in for the home folder for routr's four folders, unset o
     expect([CONFIG_DIR(), DATA_DIR(), STATE_DIR(), CACHE_DIR(), WORKTREES_DIR()]).toEqual([join(own, ".config/routr"), join(own, ".local/share/routr"), join(own, ".local/state/routr"), join(own, ".cache/routr"), join(own, ".local/share/routr", "worktrees")]);
     // A caller that names the home folder still gets routr's own under ROUTR_HOME.
     expect([CONFIG_DIR(h), STATE_DIR(h), ownRoot(h)]).toEqual([join(own, ".config/routr"), join(own, ".local/state/routr"), own]);
+    // The update check's stamp is each setup's own; its lock guards the one binary they share, so it is the home folder's.
+    expect([UPDATE_STAMP(), UPDATE_LOCK()]).toEqual([join(own, ".cache/routr", "update-check"), join(process.env.HOME, ".cache/routr", "update.lock")]);
   });
   for (const unset of [undefined, ""]) withEnv(unset, () => {
     expect([CONFIG_DIR(h), DATA_DIR(h), STATE_DIR(h), CACHE_DIR(h)]).toEqual([join(h, ".config/routr"), join(h, ".local/share/routr"), join(h, ".local/state/routr"), join(h, ".cache/routr")]);
     expect(routrHomeProblem()).toBeNull();
   });
-  for (const bad of ["scratch", "./x", "~/routr-test", " ", "/x\ny", "/".padEnd(4098, "a")]) {
+  for (const bad of ["scratch", "./x", "~/routr-test", " ", "/x\ny", "/".padEnd(4098, "a"), "/a/../b", `${own}${sep}x${sep}..`]) {
     expect(routrHomeProblem({ ROUTR_HOME: bad })).toBe(ROUTR_HOME_PROBLEM);
     withEnv(bad, () => { for (const dir of [CONFIG_DIR, DATA_DIR, STATE_DIR, CACHE_DIR]) expect(() => dir(h)).toThrow(ROUTR_HOME_PROBLEM); });
   }
   expect(routrHomeProblem({ ROUTR_HOME: own })).toBeNull();
+  // A name that only looks like `..`, and a `.`, change nothing.
+  expect([routrHomeDir("/a/..b/c", { platform: "linux" }), routrHomeDir("/a/./b/", { platform: "linux" })]).toEqual(["/a/..b/c", "/a/b"]);
+  // On Windows a full path names its drive or its whole share: one without is a folder on whichever drive the process
+  // is on, which a worker started elsewhere would read as another.
+  const win = (v) => routrHomeDir(v, { platform: "win32" });
+  expect([win("C:\\routr\\test"), win("d:/routr"), win("\\\\server\\share\\routr")]).toEqual(["C:\\routr\\test", "d:\\routr", "\\\\server\\share\\routr"]);
+  for (const bad of ["\\routr", "/routr", "D:routr", "\\\\server", "C:\\a\\..\\b", "C:/a/../b", "routr"]) expect([bad, win(bad)]).toEqual([bad, null]);
+  // The variable is found by its name in any case there, as Windows' environment is; elsewhere only as written.
+  expect([routrHomeProblem({ Routr_Home: "x" }, "win32"), routrHomeSet({ routr_home: "C:\\r" }, "win32"), routrHomeProblem({ Routr_Home: "x" }, "linux"), routrHomeSet({ routr_home: "/r" }, "linux")]).toEqual([ROUTR_HOME_PROBLEM, true, null, false]);
 });
 
 test("with ROUTR_HOME set, commands read and write routr's folders there and leave the home folder's alone", () => {
@@ -47,7 +61,7 @@ test("with ROUTR_HOME set, commands read and write routr's folders there and lea
   writeFileSync(join(home, ".config/routr/config.json"), JSON.stringify({ subscriptions: { claude: { hardest_work: "basic", reserve: 0.5 } } }));
   // Each has a ledger with one judged run, on a project of its own name.
   for (const [dir, project] of [[home, "home-project"], [own, "own-project"]]) { mkdirSync(join(dir, ".local/share/routr"), { recursive: true }); writeFileSync(join(dir, ".local/share/routr/ledger.jsonl"), JSON.stringify(row({ project })) + "\n" + JSON.stringify(row({ id: "abc12346", project: "other" })) + "\n"); }
-  const before = files(home), env = cliEnv(home, { PATH: bin, ROUTR_HOME: own, HERDR_ENV: "", HC_TERMINAL_ID: "" });
+  const before = contents(home), env = cliEnv(home, { PATH: bin, ROUTR_HOME: own, HERDR_ENV: "", HC_TERMINAL_ID: "" });
   const doctor = JSON.parse(run(["doctor", "--json"], env, work).out);
   expect(doctor.config).toMatchObject({ path: join(resolve(own), ".config/routr/config.json"), exists: false });
   // assess reads the ledger under ROUTR_HOME, and a command that writes settings writes them there.
@@ -58,7 +72,19 @@ test("with ROUTR_HOME set, commands read and write routr's folders there and lea
   expect(JSON.parse(run(["telemetry", "off"], env, work).out)).toMatchObject({ ok: true, config: join(resolve(own), ".config/routr/config.json") });
   expect(files(own)).toEqual([join(".config/routr", "config.json"), join(".local/share/routr", "ledger.jsonl"), join(".local/share/routr", "telemetry.json")].sort());
   // Nothing of the home folder's changed, and nothing was written beside the command.
-  expect(files(home)).toEqual(before);
+  expect(contents(home)).toEqual(before);
+  // A worker recorded under one set of folders is no worker under another, or under the home folder.
+  const store = recordStore(join(resolve(own), ".local/state/routr")), dir = store.runDir("w1");
+  mkdirSync(dir, { recursive: true }); store.write(dir, newRecord({ name: "w1", kind: "claude", model: "m", cwd: work }, { backend: "headless" }));
+  expect(JSON.parse(run(["workers"], env, work).out).workers.map((w) => w.name)).toEqual(["w1"]);
+  for (const other of [{ ROUTR_HOME: scratch("other-root") }, { ROUTR_HOME: "" }]) {
+    const elsewhere = { ...env, ...other };
+    expect(JSON.parse(run(["workers"], elsewhere, work).out).workers).toEqual([]);
+    for (const args of [["wait", "--name", "w1", "--timeout", "0"], ["send", "--name", "w1", "--task", "x"], ["stop", "--name", "w1"]]) expect([args[0], JSON.parse(run(args, elsewhere, work).out).error]).toEqual([args[0], "no worker named w1; routr workers lists them"]);
+    expect(JSON.parse(run(["cleanup", "--worker", "w1"], elsewhere, work).out).state).toBe("absent");
+  }
+  expect(existsSync(join(dir, "worker.json"))).toBe(true);
+  rmSync(dir, { recursive: true });
   expect(files(work)).toEqual([]);
   // The same commands without it use the home folder, where the settings are found.
   const plain = JSON.parse(run(["doctor", "--json"], cliEnv(home, { PATH: bin, ROUTR_HOME: "", HERDR_ENV: "", HC_TERMINAL_ID: "" }), work).out);
@@ -74,12 +100,28 @@ test("a ROUTR_HOME that is not a full path stops every command before it reads o
     expect([name, r.code, r.out, r.err.trim()]).toEqual([name, 2, "", `routr: ${ROUTR_HOME_PROBLEM}`]);
   }
   expect(run(["--version"], env, work)).toMatchObject({ code: 2, out: "" });
+  // With global flags first, and for a full path the file system would read as another folder: a link, then `..`.
+  for (const args of [["--config", join(home, "c.json"), "doctor"], ["--headroom", "claude=0.5", "dispatch", "x"]]) expect([args[0], run(args, env, work)]).toEqual([args[0], { code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` }]);
+  const alt = scratch("alt-root"); mkdirSync(join(alt, "nested"));
+  if (process.platform !== "win32") {
+    symlinkSync(join(alt, "nested"), join(home, "jump"));
+    expect(run(["dash", "--no-open"], { ...env, ROUTR_HOME: join(home, "jump") + "/.." }, work)).toEqual({ code: 2, out: "", err: `routr: ${ROUTR_HOME_PROBLEM}\n` });
+    expect([files(alt), files(home).filter((f) => !f.startsWith("jump"))]).toEqual([[], []]);
+    rmSync(join(home, "jump"));
+  }
+  // A terminal worker's runner is the one form that runs: its environment is the core's, not its lead's, and it finds
+  // its record by the path it is given. Here there is none, and it says so itself.
+  const runner = run(["workers", "--run", join(alt, "nested"), "--id", "0".repeat(32)], env, work);
+  expect([runner.code, runner.out, runner.err]).toEqual([2, "", expect.stringContaining("does not hold the terminal worker launch started")]);
   expect(run(["--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("routr") });
   expect(run(["dispatch", "--help"], env, work)).toMatchObject({ code: 0, out: expect.stringContaining("dispatch") });
   // Given a Claude Code turn's usage, which it would otherwise print as a line and write as a snapshot.
   const turn = Buffer.from(JSON.stringify({ model: { display_name: "Claude" }, rate_limits: { five_hour: { used_percentage: 10 } } }));
   const line = (over) => { const r = Bun.spawnSync([process.execPath, SCRIPT, "statusline"], { env: { ...env, ...over }, cwd: work, stdin: turn }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
   expect(line({})).toEqual({ code: 0, out: "", err: "" });
+  // Nor does it read its input: a turn it cannot make a line of would otherwise print an empty one.
+  const empty = Bun.spawnSync([process.execPath, SCRIPT, "statusline"], { env, cwd: work, stdin: Buffer.from("null") });
+  expect([empty.exitCode, empty.stdout.toString()]).toEqual([0, ""]);
   expect(files(home)).toEqual([]);
   // With a usable folder the same turn prints its line and writes its snapshot there.
   const own = scratch("own-line"), written = line({ ROUTR_HOME: own });
@@ -94,8 +136,11 @@ test("uninstall removes nothing while ROUTR_HOME is set, and says to run it with
   mkdirSync(join(home, ".config/routr"), { recursive: true }); writeFileSync(join(home, ".config/routr/config.json"), "{}");
   for (const args of [["--yes"], ["--yes", "--purge"], ["--dry-run"], ["--yes", "--json"]]) {
     const r = await uninstall(args, { home, env: { ROUTR_HOME: own }, binary: null, print: () => {} });
-    expect(r).toEqual({ ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME; the folder ROUTR_HOME names is yours to remove" });
+    expect(r).toEqual({ ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME, once no worker launched under ROUTR_HOME is left: uninstall does not look there. What routr made under that folder (.config/routr, .cache/routr, .local/share/routr, .local/state/routr) is yours to remove" });
   }
+  // Empty is unset: uninstall plans as it always has, for the home folder.
+  const plain = await uninstall(["--dry-run"], { home, env: { ROUTR_HOME: "" }, binary: null, print: () => {} });
+  expect([plain.ok, plain.error]).toEqual([true, undefined]);
   expect([files(own), files(home)]).toEqual([[join(".config/routr", "config.json")], [join(".config/routr", "config.json")]]);
   // Through the command, it exits 1 with the same answer.
   const r = run(["uninstall", "--yes", "--purge"], cliEnv(home, { PATH: join(home, "bin"), ROUTR_HOME: own }), home);
@@ -113,6 +158,8 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
   expect(configLocations({ PATH: "/bin", ROUTR_HOME: "" })).toEqual({});
   expect(savedConfigLocations({ ROUTR_HOME: own, HOME: "/x" })).toEqual({ ROUTR_HOME: own });
   expect(savedConfigLocations({ ROUTR_HOME: "/a\nb" })).toEqual({});
+  // A record changed since launch to a value routr itself would refuse hands the worker none.
+  for (const bad of ["relative", "~/x", "/a/../b"]) expect([savedConfigLocations({ ROUTR_HOME: bad, CODEX_HOME: "relative" }), terminalEnv({ carriers: {}, config: { ROUTR_HOME: bad } }, { PATH: "/bin" }).ROUTR_HOME]).toEqual([{ CODEX_HOME: "relative" }, undefined]);
   expect(terminalEnv({ carriers: {}, config: { ROUTR_HOME: own } }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe(own);
   // One the lead did not set stays the core's.
   expect(terminalEnv({ carriers: {}, config: {} }, { PATH: "/bin", ROUTR_HOME: "/core" }).ROUTR_HOME).toBe("/core");

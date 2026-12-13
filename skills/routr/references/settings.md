@@ -99,8 +99,9 @@ only with their yes.
 ## routr's folders somewhere else
 
 When `ROUTR_HOME` is set in your environment, routr's settings, keys, ledger, worker records and cache are under that
-folder, not the home folder: `routr doctor` prints the settings file's real path. Harness sign-ins and the skills stay
-where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
+folder, not the home folder: `routr doctor` prints the settings file's real path, and a path in this skill that
+starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.cache/routr` is under that folder.
+Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
 set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to something that is
 not a full path, every command stops with one line saying so: tell the user.

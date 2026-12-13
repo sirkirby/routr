@@ -307,8 +307,10 @@ decision model's API itself, and the only thing the user supplies is the key (or
 `ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
 place of the home folder, while harnesses sign in as before and the skills and binary stay shared. It is for a test
 that must not touch the user's own settings, ledger or workers, and for a second routr setup on one machine. A new
-folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Workers routr launches get
-the same value. What it does and does not move is in [guarantees.md](guarantees.md).
+folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Wherever this page names
+`~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
+worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
+launched under it: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).
 
 ## 6. PATH
 

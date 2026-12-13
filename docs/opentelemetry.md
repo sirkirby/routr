@@ -29,7 +29,9 @@ again before its POST. A request already in flight can finish under the consent 
 propagation stays unchanged. `OTEL_EXPORTER_OTLP_*` variables do not configure routr, and
 `OTEL_RESOURCE_ATTRIBUTES` does not add resource attributes. `DO_NOT_TRACK` and CI do **not** turn this export off.
 
-Export is intended for the default config, `~/.config/routr/config.json`. `launch` does not accept `--config`;
+Export is intended for the default config, `~/.config/routr/config.json`. (With `ROUTR_HOME` set, that file and every
+`~/.cache/routr` and `~/.local/state/routr` path on this page are under that folder instead: a separate setup has its
+own consent, queue and sender.) `launch` does not accept `--config`;
 headless holders also read the default config on each turn. For commands that accept `--config`, their own signals
 use that file's export setting; it does not change the config used by a headless holder.
 There is one queue per install, while

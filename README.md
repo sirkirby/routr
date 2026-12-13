@@ -177,7 +177,8 @@ keeps your beta until a stable release passes it; `routr update --force` switche
 
 To remove it, run `routr uninstall`. It shows what it will remove and asks first. Your config, key, and ledger stay
 for a later reinstall unless you choose `--purge`. Finish each worker with `routr cleanup --worker <name>` first.
-Uninstall refuses while a worker's run folder remains.
+Uninstall refuses while a worker's run folder remains under your home folder; it does not look in a folder
+`ROUTR_HOME` named ([guarantees](docs/guarantees.md)).
 
 Where the lead runs decides how you see its workers:
 
