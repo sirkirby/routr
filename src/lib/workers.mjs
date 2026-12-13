@@ -111,7 +111,7 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     const scoped = Boolean(here) && !o.names.length, only = scoped ? (record) => own({ record }) : undefined;
     const theirs = (w) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
     const deadline = now() + timeout;
-    let views = [], lastCheck = -Infinity;
+    let views = [], lastCheck = -Infinity, relooked = false;
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
@@ -125,10 +125,12 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
       if (!watched.length) return none(); // every one it watched is another lead's now
-      // One not looked at as another lead's, and this lead's again by now (launched over twice): it is looked at
-      // next round, not taken for a worker with nothing running.
-      const again = unlooked.some((w) => watched.includes(w));
-      if (views.some(({ w, v }) => isNews(v, seenOf(w))) || (!again && !views.some(({ v }) => pending(v))) || now() >= deadline) break;
+      // One not looked at as another lead's, and still watched: this lead's again by now (launched over twice), or
+      // cleaned up. It is looked at before anything is answered, at once (a wait with no time left has no next
+      // round), and not taken for a worker with nothing running. Once in a wait: a name passed back and forth
+      // again is looked at in a later round where others are still running, and by the next wait where not.
+      if (!relooked && unlooked.some((w) => watched.includes(w))) { relooked = true; continue; }
+      if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
     const done = [];

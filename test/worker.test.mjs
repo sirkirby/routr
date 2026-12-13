@@ -542,8 +542,8 @@ test("a wait with no names, run from a herdr pane or a core terminal, covers the
   }
   // Launched over twice within one round: another lead's when its look read it, this lead's again by the time the
   // looks are back. It was not looked at that round, so the wait looks again and does not answer that nothing runs.
-  {
-    const root5 = scratch("worker-own-twice"), s5 = recordStore(root5), dirOf = (n) => s5.runDir(n);
+  for (const timeout of ["5s", "0"]) {
+    const root5 = scratch(`worker-own-twice-${timeout}`), s5 = recordStore(root5), dirOf = (n) => s5.runDir(n);
     const write = (n, env) => { mkdirSync(dirOf(n), { recursive: true }); s5.write(dirOf(n), newRecord({ name: n, kind: "claude", model: "m", cwd: "/work", lead: leadPlace(env) }, PANE)); };
     write("flip", A); write("quiet", A);
     const f5 = fake({ looks: [done] }), looked = [];
@@ -551,8 +551,9 @@ test("a wait with no names, run from a herdr pane or a core terminal, covers the
       // Chosen as this lead's, then another lead's before the first look; this lead's again while `quiet` is looked at.
       pending: (me) => { if (me.record.name === "flip" && !looked.length) write("flip", B); return true; },
       look: async (me) => { looked.push(me.record.name); if (me.record.name === "quiet") { if (looked.length === 1) write("flip", A); return { view: viewOf(me, { state: "idle", turns: [] }), next: [] }; } return f5.adapter.look(me); } };
-    const r = await waitCommand(["--timeout", "5s"], opts(workers({ root: root5, adapters: { pane: twice } }), { env: A }));
-    expect([r.state, r.headline, r.elsewhere, looked]).toEqual(["finished", "routr: flip finished a turn", [], ["quiet", "flip", "quiet"]]);
+    let pauses = 0;
+    const r = await waitCommand(["--timeout", timeout], opts(workers({ root: root5, adapters: { pane: twice } }), { env: A, pause: async () => { pauses++; } }));
+    expect([timeout, r.state, r.headline, r.elsewhere, looked, pauses]).toEqual([timeout, "finished", "routr: flip finished a turn", [], ["quiet", "flip", "quiet"], 0]);
   }
   // A worker whose record could not be read when the wait began, and that turns out to be another lead's.
   {
