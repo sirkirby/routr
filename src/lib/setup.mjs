@@ -357,8 +357,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     said: [...(settingsObject ? [] : [`${path} ${unreadable ? "is not valid JSON" : "holds no settings object"}: the rebuild writes it anew`]), ...baseline.renamed] } : null;
   // Installed but not signed in, and not in the file this run writes (--force keeps only what the rebuild keeps): said
   // in every kind of run (--json too), so an agent can tell the person.
-  const kept = baseline ? Object.keys(baseline.config.subscriptions) : r.config.subscriptions;
-  const leftOut = Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
+  const leftOut = (kept) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
     .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   let choices = null;
@@ -384,7 +383,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // The decision model first, and its key: nothing routr advises works without one.
     if (!r.decision.some((k) => k.works)) {
       ui.note("Decision model", ["routr asks a small decision model about each piece of work. TypeSafe's Jev needs a TypeSafe key;", "Cloudflare's Clef runs on your Cloudflare account, or free on this machine through Ollama; OpenAI's GPT-6 Luna needs an OpenAI key."]);
-      const d = await askDecision(ui, decisionTargets(config ? loadConfig(path).config : rebuild ? baseline.config : null, {}));
+      // It starts from the list in effect, through the shared settings check, as the review compares it: an entry routr
+      // cannot use is never offered as the saved choice, nor read as another provider's.
+      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline.config : null)?.decision).decision }, {}));
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
@@ -409,7 +410,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       if (did.length) ui.note("Done", did); // a sign-in run from the screen is said here too, with no setting changed
       if (skillFailures.length) ui.note("Failed", skillFailures);
       ui.outro("Your settings did not change."); ui.close();
-      return { ok: true, did, skipped: [...skipped, ...leftOut, "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
+      return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
     }
     for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n), folder, dir: configDirOf(folder) };
     for (const n of choices.removeAccounts ?? []) if (!removes.includes(n)) removes.push(n);
@@ -444,7 +445,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const changed = [];
   if (!config) {
     config = baseline.config;
-    changed.push(...baseline.legacy, ...baseline.renamed);
     if (old?.sure_at === 0.8) did.push(`dropped sure_at 0.8, an older setup's default: it now follows the decision model (if you chose 0.8 yourself, put "sure_at": 0.8 back in ${path})`);
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
@@ -537,8 +537,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const moved = decisionLabel(was) !== decisionLabel(decision);
     const entries = decision.map(({ provider, model }) => ({ provider, model: model === decisionTarget({ decision: { provider } }, {}).model ? null : model }));
     if (moved || checked.problems.length) {
-      if (r.config.exists) changed.push(moved ? `decision ${decisionLabel(was)} → ${decisionLabel(decision)}`
-        : `decision file to remove ${checked.problems.length} dropped ${checked.problems.length === 1 ? "entry" : "entries"} (effective list stays ${decisionLabel(was)})`);
+      const dropped = `${checked.problems.length} dropped ${checked.problems.length === 1 ? "entry" : "entries"}`;
+      if (r.config.exists) changed.push(moved ? `decision ${decisionLabel(was)} → ${decisionLabel(decision)}${checked.problems.length ? ` (${dropped} removed from the file)` : ""}`
+        : `decision file to remove ${dropped} (effective list stays ${decisionLabel(was)})`);
       config.decision = entries;
       if (moved && config.sure_at === 0.8) { delete config.sure_at; changed.push("sure_at 0.8 removed: it now follows the decision model"); }
       for (const { provider, model } of decision) {
@@ -548,8 +549,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       }
     }
   }
-  // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them (above).
-  if (!baseline) { const t = tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
+  // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them when it was built.
+  // Either way they are said here, after what the flags and answers changed.
+  { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
@@ -561,7 +563,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     otelStart({ home: otelHome, configPath: path }); // Only the sender removes old-consent files, including on off
   }
   if (channelMoved) did.push(channelNote(channel, ROUTR_VERSION, isStandalone(), updatesOff(config, { isStandalone, env }))); // what happens next; setup itself updates nothing
-  skipped.push(...leftOut);
+  skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
   // 2. Telemetry: off unless a person says yes. Asked once, default no; an agent's run never turns it on.
   if (!telemetryAsked && !envOff(env)) {

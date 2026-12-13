@@ -926,6 +926,13 @@ test("guided setup --force: a new account under a kept harness entry is shown th
   expect(g.saved.claude).toEqual({ ...config.subscriptions.claude, accounts: { old: B, new: "/acct/new" } });
 });
 
+test("guided setup --force: a harness and its account, both off and signed out, cannot be ticked, so the first question is not asked and the rebuild can be saved", async () => {
+  const config = { telemetry: false, sure_at: 0.8, subscriptions: { claude: { ...BASE, enabled: false, accounts: { old: { folder: B, enabled: false } } } } };
+  // No more accounts; export No; Save.
+  const g = await guidedRun({ config, args: ["--force"], signedIn: false, signedOut: ["claude-old"], answers: ["1", "n", "1"] });
+  expect([g.r.ok, g.left, g.asked.some((q) => q.startsWith("Which subscriptions")), g.saved.claude]).toEqual([true, 0, false, config.subscriptions.claude]);
+});
+
 test("guided setup: a new account beside a metered one is asked its launch share, a folder another account lists is refused, and leaving without saving writes nothing", async () => {
   const config = { subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, share: 3, accounts: { work: WORK } } } };
   // Subscriptions, + Add (after Claude Code and its account), name, folder, three settings, its share, back, Exit without saving.
@@ -983,6 +990,19 @@ test("guided setup signs a new account in and opens its harness once, in the ter
   const r = await setup(["--config", path, "--yes", "--json", "--account", `claude-max2=${OUT}`], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: ["claude"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
     install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "no" }), accountLogin: async () => { started.push("login"); }, accountOpen: async () => { started.push("open"); } });
   expect([r.ok, started]).toEqual([false, []]);
+});
+test("setup --force calls no harness left out when an account flag gives it an entry in the file", async () => {
+  const dir = scratch("accounts-leftout"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE } }));
+  const inspect = async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] }, codex: { installed: true, signed_in: false, sign_in: "not signed in: run `codex login`", models: [] } }, accounts: {},
+    config: { path, exists: true, subscriptions: ["claude"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] });
+  const deps = { inspect, install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "yes" }) };
+  const r = await setup(["--config", path, "--yes", "--json", "--force", "--account", `codex-new=${WORK}`], deps);
+  expect([r.ok, r.error, Object.keys(JSON.parse(readFileSync(path, "utf8")).subscriptions.codex.accounts), r.skipped.filter((x) => x.includes("left out"))]).toEqual([true, undefined, ["new"], []]);
+  // Without the flag the file gets no Codex entry, and it is said as left out.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE } }));
+  const plain = await setup(["--config", path, "--yes", "--json", "--force"], deps);
+  expect(plain.skipped.filter((x) => x.includes("left out"))).toEqual(["Codex left out: not signed in: run `codex login`, then routr setup again"]);
 });
 test("an effort for an account with no model of its own is checked against no model, not its harness's", async () => {
   const dir = scratch("accounts-effort"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");

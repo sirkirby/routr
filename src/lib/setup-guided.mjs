@@ -17,7 +17,7 @@ const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply
 const NO_SHARE = "none"; // no launch share: the account counts as 1 beside one that has a share
 const PRESETS = [0, 0.1, 0.2, 0.25, 0.3, 0.5];
-const pct = (x) => `${Math.round(x * 10000) / 100}%`; // as it is: a reserve of 0.104 is 10.4%, not 10%
+const pct = (x) => `${Number((x * 100).toPrecision(12))}%`; // as it is, less floating-point noise: a reserve of 0.104 is 10.4%, not 10%
 const FIELDS = { model: "Everyday model", effort: "Everyday effort", hardest: "Hardest work", reserve: "Reserve", use: "Account use", share: "Launch share", byLevel: "Models by work level" };
 const levelModelLabel = (entry) => entry ? modelWithEffort(entry.model, entry.effort) : "no entry";
 const levelModelSummary = (table) => LEVELS.filter((level) => table?.[level]).map((level) => `${level} ${levelModelLabel(table[level])}`).join(", ");
@@ -255,8 +255,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // An answer for an account is its own from then on, whatever its harness's value is or becomes. A model answer can
   // move its effort too.
   const FIELD_KEY = { model: "default_model", effort: "default_effort", hardest: "hardest_work", reserve: "reserve", use: "use", share: "share" };
+  // A harness's entry that holds no hardest work or reserve is drafted with the suggestion, for its question to start
+  // from. Until that question is answered it is no change: an entry not walked (signed out, kept for its accounts)
+  // gains neither.
+  const asked = {}, unasked = (n, k) => !isAccount(n) && Boolean(current[n]) && (k === "hardest_work" || k === "reserve") && current[n][k] === undefined && !asked[n]?.has(k);
   for (const f of Object.keys(FIELD_KEY)) { const inner = ask[f]; ask[f] = async (n) => {
     const effort = draft[n].default_effort, v = await inner(n);
+    if (v !== BACK && v !== CANCEL && v !== SKIP) (asked[n] ??= new Set()).add(FIELD_KEY[f]);
     if (isAccount(n) && v !== BACK && v !== CANCEL && v !== SKIP) { (touched[n] ??= new Set()).add(FIELD_KEY[f]); if (draft[n].default_effort !== effort) touched[n].add("default_effort"); }
     sync();
     return v;
@@ -428,7 +433,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if ((was.enabled !== false) !== now.enabled) out.push(`${label(n)}: ${now.enabled ? "turned on" : "turned off (settings kept)"}`);
       for (const [k, what] of [["default_model", "model"], ["default_effort", "effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"], ["use", "account use"], ["share", "launch share"]]) {
         const a = was[k] ?? null, b = now[k] ?? null;
-        if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
+        if (a !== b && !unasked(n, k)) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
@@ -436,8 +441,9 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
     if (answers.otel?.on) out.push("OpenTelemetry export: on");
     if (answers.channel && answers.channel !== channelNow) out.push(`update channel: ${channelNow} ${ui.glyphs.arrow} ${answers.channel}`);
-    if (answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow)) out.push(`decision model: ${decisionLabel(decisionNow)} ${ui.glyphs.arrow} ${decisionLabel(answers.decision)}`);
-    else if (answers.decision && repair) out.push(`decision model: stays ${decisionLabel(decisionNow)}, and ${repair} ${repair === 1 ? "entry" : "entries"} routr cannot use ${repair === 1 ? "is" : "are"} taken out of the file`);
+    const taken = repair ? `, and ${repair} ${repair === 1 ? "entry" : "entries"} routr cannot use ${repair === 1 ? "is" : "are"} taken out of the file` : "";
+    if (answers.decision && decisionLabel(answers.decision) !== decisionLabel(decisionNow)) out.push(`decision model: ${decisionLabel(decisionNow)} ${ui.glyphs.arrow} ${decisionLabel(answers.decision)}${taken}`);
+    else if (answers.decision && repair) out.push(`decision model: stays ${decisionLabel(decisionNow)}${taken}`);
     return out;
   };
   // What a rebuild itself changes from the file as it was, before any answer: each everyday model, effort, hardest work
@@ -600,8 +606,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     const was = current[n] ?? starter(n);
     if ((d.default_model ?? null) !== (was.default_model ?? null)) out.models[n] = d.default_model || null;
     if (TAKES_EFFORT.includes(n) && (d.default_effort ?? null) !== (was.default_effort ?? null)) out.efforts[n] = d.default_effort ?? null; // cleared too
-    if (d.hardest_work !== was.hardest_work) out.hardest[n] = d.hardest_work;
-    if (d.reserve !== was.reserve) out.reserves[n] = d.reserve;
+    if (d.hardest_work !== was.hardest_work && !unasked(n, "hardest_work")) out.hardest[n] = d.hardest_work;
+    if (d.reserve !== was.reserve && !unasked(n, "reserve")) out.reserves[n] = d.reserve;
     if (!current[n] || (was.enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
     if (d.use && d.use !== was.use) out.uses[n] = d.use;
     if ((d.share ?? null) !== (was.share ?? null)) out.shares[n] = d.share ?? "off";
