@@ -160,7 +160,11 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     },
     byLevel: async (n) => {
       for (;;) {
-        const set = await ui.confirm({ message: `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
+        // With a table already there the question says so and names it: asked as "set one?" with No ahead, a saved
+        // table read as turned off. No keeps it either way.
+        const has = levelModelSummary(draft[n].by_level);
+        const set = await ui.confirm({ message: has ? `${label(n)}: change its models per work level? ${ui.style.dim(`(now ${has}; No keeps them)`)}`
+          : `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
         if (set !== true) return set;
         const table = { ...draft[n].by_level };
         const levels = LEVELS.slice(0, LEVELS.indexOf(draft[n].hardest_work) + 1);
