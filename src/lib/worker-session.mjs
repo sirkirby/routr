@@ -99,14 +99,15 @@ export function findSession(w, { message, since, now = Date.now() }) {
 
 // A worker's id as it stands: `{ session }` or `{ missing }`. `assigned`: what the runner recorded for an `assign`
 // harness. `wait` (ms): how long to look again for a `find` harness's id the harness has not written yet. Launch waits
-// only when a span is to carry the id; everything else looks once.
-export async function workerSession(w, { assigned = null, message, since, wait = 0, sleep, now = () => Date.now() } = {}) {
+// only when a span is to carry the id; everything else looks once. `now` paces that wait and may be any clock (launch's
+// counts from the start of its process); the day a session is looked for under is the calendar's, `today`.
+export async function workerSession(w, { assigned = null, message, since, wait = 0, sleep, now = () => Date.now(), today = () => Date.now() } = {}) {
   const src = sessionSource(w?.kind);
   if (src?.assign) return sessionId(assigned?.session) ? { session: assigned.session } : { missing: MISSING.includes(assigned?.missing) ? assigned.missing : "not_assigned" };
   if (!src?.find) return { missing: "no_source" };
   const until = now() + wait;
   for (;;) {
-    const id = findSession(w, { message, since, now: now() });
+    const id = findSession(w, { message, since, now: today() });
     if (id) return { session: id };
     if (now() >= until || !sleep) return { missing: "not_found" };
     await sleep(250);

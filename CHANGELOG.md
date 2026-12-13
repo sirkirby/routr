@@ -7,6 +7,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 - Guided `routr setup --force` starts from what the rebuild keeps of each subscription (whether it is off, its account use, launch share and models by work level), so Enter no longer turns one back on or moves it to normal use, and "no entry" or "no share" removes what was kept. An extra account that walks its harness's models by work level and changes nothing goes on following it. A saved effort the model no longer lists is said in the effort questions, when the harness lists efforts to choose from, where another choice was shown as if it were the saved one. (#237)
 - `routr doctor` lists a harness's models under its first signed-in extra account when the harness's own login is signed out, where they stood under the line saying routr leaves that login out. (#238)
+- `routr launch` finds the session of a Codex worker in a Herdr app tab when Codex files it under the day after the worker started (a launch just before midnight); launch looked under the wrong day and reported it not found. (#NNN)
 
 ## v0.22.0 — 2026-12-13
 

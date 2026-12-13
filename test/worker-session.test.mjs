@@ -74,6 +74,16 @@ test("a worker's id: what its runner assigned, else found, else why not; a found
   });
 });
 
+test("Codex: a session filed under the day after its runner started is found, whatever clock paces the wait", async () => {
+  await withHome(async (home) => {
+    // The runner started late yesterday; Codex filed its session under today. Launch paces its wait with a clock that
+    // counts from the start of its own process, which is no date.
+    const today = Date.now(), since = today - 24 * 3600 * 1000, message = firstMessage("/runs/b-late/prompt.md");
+    writeRollout(join(home, ".codex"), "rollout-late.jsonl", rollout(V7, today, [message]), today);
+    expect(await workerSession({ kind: "codex", name: "b-late" }, { message, since, now: () => 1234 })).toEqual({ session: V7 });
+  });
+});
+
 test("assigning: a fresh UUIDv4 for Claude Code and for Grok, nothing for the others", async () => {
   for (const kind of ["claude", "grok"]) {
     const a = await assignSession(kind);
