@@ -343,7 +343,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     }
     choices = await guided({ ui, r, config, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       // What a rebuild keeps of each subscription (below, where the file is rebuilt): the questions start from it.
-      kept: config ? {} : Object.fromEntries(Object.entries(current ?? {}).filter(([, s]) => s && typeof s === "object").map(([n, s]) => [n, { use: s.use, share: s.share, by_level: s.by_level }])),
+      kept: config ? {} : Object.fromEntries(Object.entries(current ?? {}).filter(([, s]) => s && typeof s === "object").map(([n, s]) => [n, { enabled: s.enabled, use: s.use, share: s.share, by_level: s.by_level }])),
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n), folder, dir: configDirOf(folder) }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n), folder, dir: configDirOf(folder) }; released.delete(n); },

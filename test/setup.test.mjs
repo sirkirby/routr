@@ -295,6 +295,24 @@ test("guided setup --force starts from the table and the use the rebuild keeps, 
   expect([none.left, Object.hasOwn(none.saved.subscriptions.grok, "by_level")]).toEqual([0, false]);
 });
 
+test("guided setup --force keeps a subscription off and a launch share as the rebuild does, and no share removes one", async () => {
+  const config = { telemetry: false, subscriptions: { grok: { hardest_work: "standard", reserve: 0.1, share: 3, enabled: false }, agy: { hardest_work: "standard", reserve: 0.1 }, codex: { hardest_work: "standard", reserve: 0.1, share: 2 } } };
+  const opts = { config, found: ["grok", "agy", "codex"], usage: { grok: "metered", agy: "metered", codex: "metered" }, args: ["--force"] };
+  // Every question answered with Enter: which subscriptions; Codex's and Antigravity's four each; the two launch
+  // shares; Save.
+  const kept = await runSetup({ ...opts, answers: Array(12).fill("") });
+  expect(kept.asked[0]).toContain("[ ] Grok Build"); // off in the file, so not ticked: Enter does not turn it on
+  expect(q(kept.asked, "Grok Build:")).toBe(0);
+  expect(kept.asked.find((s) => s.startsWith("Codex: launch share"))).toContain("2 [current]");
+  expect([kept.left, kept.saved.subscriptions.grok.enabled, kept.saved.subscriptions.grok.share, kept.saved.subscriptions.codex.share]).toEqual([0, false, 3, 2]);
+  // "no share" for Codex (the 10th answer) takes the kept one out of the file.
+  const cleared = await runSetup({ ...opts, answers: [...Array(9).fill(""), "1", "", ""] });
+  expect([cleared.left, Object.hasOwn(cleared.saved.subscriptions.codex, "share"), cleared.saved.subscriptions.grok.share]).toEqual([0, false, 3]);
+  // Ticking the one that was off turns it on, as a choice.
+  const on = await runSetup({ ...opts, answers: ["2", ...Array(20).fill("")] }).catch(() => null);
+  expect(on?.saved.subscriptions.grok.enabled).toBe(true);
+});
+
 test("guided setup says when a saved effort is one the model no longer lists, in place of showing another as saved", async () => {
   const config = { telemetry: false, subscriptions: { codex: { hardest_work: "basic", reserve: 0.1, default_model: "one", default_effort: "max", by_level: { basic: { model: "one", effort: "max" } } } } };
   const opts = { config, found: ["codex"], models: { codex: ["one", "two"] }, efforts: async () => ["low", "high"], skipLevelModels: false };
@@ -305,6 +323,9 @@ test("guided setup says when a saved effort is one the model no longer lists, in
   // The everyday effort says the same, and one that is listed says nothing.
   const everyday = await runSetup({ ...opts, answers: ["", "", "2", "", "b", "b", "7"] });
   expect(everyday.asked.find((s) => s.startsWith("Codex: everyday effort"))).toStartWith("Codex: everyday effort (max is saved, and one does not list it: choose one that is)");
+  // Walking through everything, the same model chosen again leaves the effort for its own question to say.
+  const walked = await runSetup({ ...opts, answers: ["5", ...Array(12).fill("")] }).catch((e) => ({ asked: [], err: e }));
+  expect(walked.asked.find((s) => s.startsWith("Codex: everyday effort"))).toStartWith("Codex: everyday effort (max is saved, and one does not list it: choose one that is)");
   const listed = await runSetup({ ...opts, config: { telemetry: false, subscriptions: { codex: { ...config.subscriptions.codex, default_effort: "high" } } }, answers: ["", "", "2", "", "b", "b", "7"] });
   expect(listed.asked.find((s) => s.startsWith("Codex: everyday effort")).split("\n")[0]).toBe("Codex: everyday effort");
 });

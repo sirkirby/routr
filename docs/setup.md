@@ -130,7 +130,7 @@ name in routr before it was `grok`, is read as `subscriptions.grok`, with a note
 the file, `routr setup --yes` included, renames the key and says so. If both keys are present, the `grok` entry is used
 and setup removes the old key. Every write keeps the old file as
 `config.json.bak`. `--force` rebuilds it from the suggestions, keeping telemetry, updates and channel, the decision
-models, which subscriptions are off, and account use, billing, launch share and models by work level for the subscriptions it keeps; its guided questions start from the use and the models it keeps. **To change a setting later**, run
+models, which subscriptions are off, and account use, billing, launch share and models by work level for the subscriptions it keeps; its guided questions start from which of those are off and from the use, share and models it keeps. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.

@@ -60,8 +60,9 @@ export const takesSettings = (r, n) => r.harnesses[n]?.installed && (r.harnesses
 // `r` is doctor's inspection, `config` the file as it is (null on a first run). `efforts(n, model)` lists a harness's
 // levels for a model. Returns the choices, or CANCEL when the person quits without writing.
 // `kept`: on a rebuild (--force, where `config` is null), what setup keeps of each subscription whatever is answered
-// here (its use, share and models by work level). The questions and the review start from those, so the screen shows
-// what the file will hold, and a level's "no entry" is a change from the kept table, which removes it.
+// here (whether it is off, its use, share and models by work level). The questions and the review start from those,
+// so the screen shows what the file will hold, and "no entry" or "no share" is a change from what is kept, which
+// removes it.
 export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, kept = {} }) {
   const file = config?.subscriptions ?? {};
   const keptOf = (n) => (Object.hasOwn(kept, n) && kept[n] && typeof kept[n] === "object" ? kept[n] : {});
@@ -115,7 +116,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // person did not make); `enabled` is computed last, the way loadConfig reads it.
   const draft = Object.fromEntries(candidates.map((n) => [n, { ...(current[n] ? { hardest_work: H(n).suggested.hardest_work, reserve: H(n).suggested.reserve, ...current[n] }
     : { ...starter(n), ...(typeof keptOf(n).use === "string" ? { use: keptOf(n).use } : {}), ...(keptOf(n).share != null ? { share: keptOf(n).share } : {}) }),
-    by_level: levelModels((current[n] ?? keptOf(n)).by_level), enabled: current[n] ? current[n].enabled !== false : true }]));
+    by_level: levelModels((current[n] ?? keptOf(n)).by_level), enabled: (current[n] ?? keptOf(n)).enabled !== false }]));
   sync();
   const answers = {};
 
@@ -136,10 +137,12 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       const v = await chooseModel(n, `${label(n)}: everyday model ${ui.style.dim("(your agents start here and go up or down with the work)")}`,
         draft[n].default_model ?? LEAVE, { label: "leave it to the lead agent", hint: "no default" });
       if (typeof v === "string") {
+        const moved = (v || null) !== (draft[n].default_model ?? null);
         draft[n].default_model = v || null;
         // A model that does not take the effort set gets one it does (medium where it can), before the list of changes is
-        // shown: the same rule setup applies to --model, so what is shown is what is saved.
-        const levels = v && TAKES_EFFORT.includes(of(n)) && draft[n].default_effort ? await efforts(of(n), v) : null;
+        // shown: the same rule setup applies to --model, so what is shown is what is saved. Only for a model that
+        // changed: the same one chosen again leaves the effort to its own question, which says when it is unlisted.
+        const levels = moved && v && TAKES_EFFORT.includes(of(n)) && draft[n].default_effort ? await efforts(of(n), v) : null;
         if (levels?.length && !levels.includes(draft[n].default_effort)) draft[n].default_effort = levels.includes("medium") ? "medium" : levels[0];
         // An id that ends in an effort is that effort: no everyday effort is kept beside it, and none is asked.
         if (effortInModel(of(n), v) && draft[n].default_effort != null) draft[n].default_effort = null;
@@ -553,7 +556,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if ((current[n].enabled !== false) !== d.enabled) out.switches[n] = d.enabled;
       continue;
     }
-    const was = current[n] ?? {};
+    const was = current[n] ?? { share: keptOf(n).share };
     if (d.default_model !== (was.default_model ?? undefined) && d.default_model) out.models[n] = d.default_model;
     if (d.default_model === null && was.default_model) out.models[n] = null;
     if (TAKES_EFFORT.includes(n) && d.default_effort && d.default_effort !== was.default_effort) out.efforts[n] = d.default_effort;
