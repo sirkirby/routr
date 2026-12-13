@@ -13,6 +13,7 @@ process.env.PATH = join(import.meta.dir, "fixtures", "no-herdr") + delimiter + w
 delete process.env.HERDR_ENV;
 // Run from a terminal of the Herdr app, a launch would otherwise go to its terminal backend, and to the real hc.
 for (const k of ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"]) delete process.env[k];
+delete process.env.ROUTR_HOME; // routr's folders are under each test's scratch home, never a folder the maintainer named
 process.env.ROUTR_NO_REFRESH = "1"; // no detached usage refresh, and nothing written to the real cache
 process.env.ROUTR_NO_UPDATE = "1";  // no release lookup, and no detached updater
 process.env.ROUTR_NO_USED_READ = "1"; // no harness asked what a session used when a test cleans a worker up

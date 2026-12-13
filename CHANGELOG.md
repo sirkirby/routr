@@ -9,6 +9,10 @@ A short history of what changed in each routr release, one line per change. Each
   from that pane or terminal, and lists the rest in `elsewhere`. It reported every worker on the machine, so one
   lead's wait used up another lead's news. Outside herdr and the app it still covers every worker. A pane or terminal
   worker launched before this change is covered from everywhere, as it was. (#233)
+- `ROUTR_HOME=<full path>` keeps routr's settings, keys, ledger, worker records and cache under that folder in place
+  of your home folder, for a test or a second setup that must not touch your own. Harness sign-ins, skills and the
+  binary stay shared, and workers routr starts get the same value (one put in an existing pane keeps that pane's).
+  `routr uninstall` is run without it. (#232)
 - `routr doctor`, in a terminal of the Herdr app with no `hc` on PATH, says a launch starts no worker there and what to do; it said workers run headless. (#231)
 - `routr assess` says how long ago the latest run started on each row, for an account's model and for a project, so a large count from months ago is not read as today's habit. Projects are listed most runs first, as models are. (#230)
 - A model for each level of work: set one per account, with an effort if you like, in guided setup or with `routr setup --basic`, `--standard` and `--strong`. `routr dispatch` and `routr usage` show it beside that account as `your_choice`. (#229)

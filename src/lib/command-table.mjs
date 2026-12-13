@@ -50,6 +50,10 @@ export function danglingFlag(args, valueFlags) {
   for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
   return undefined;
 }
+// A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
+// --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
+export const runnerLine = (line) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
+
 export const COMMANDS = {
   subagent: {
     name: "subagent",
@@ -151,7 +155,7 @@ export const COMMANDS = {
     contract: { fields: ["state", "workers", "elsewhere", "where"] },
     description: "wait for workers, wherever they run: headless ones, pane workers in herdr, and terminal workers; returns when one finishes a turn, fails, stops or is lost, when a pane or terminal worker waits at a question (needs input), or at the timeout with the ones still running; a headless turn has its report's path, while a pane turn says to read its pane with herdr and a terminal turn its tab with hc",
     flags: [
-      { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported, of those launched from this herdr pane or Herdr app terminal when run in one", repeatable: true },
+      { name: "--name", arg: "<name>", description: "a worker to wait on (repeatable)", required: false, default: "every worker still running or with a turn not yet reported; run in a herdr pane or Herdr app terminal, of those launched from it and any whose launch place is not known", repeatable: true },
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
@@ -181,7 +185,7 @@ export const COMMANDS = {
     trace: { state: true, lead: false, links: true, untraced: (line) => ["--hold", "--run"].includes(line[1]) && Boolean(line[2]) },
     run: async ({ args, settings, print }) => {
       if (args[0] === "--hold" && args[1]) { await (await import("./headless.mjs")).hold(args[1]); return null; }
-      if (args[0] === "--run" && args[1] && args[2] === "--id" && args[3]) return await (await import("./backend-terminal.mjs")).runWorker(args[1], args[3]);
+      if (runnerLine(["workers", ...args])) return await (await import("./backend-terminal.mjs")).runWorker(args[1], args[3]);
       print(await (await import("./workers.mjs")).workersCommand(args, settings)); return 0;
     },
   },

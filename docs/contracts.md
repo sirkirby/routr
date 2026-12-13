@@ -27,6 +27,13 @@ same five things in the same fields, first in the object:
 `launch`, `cleanup`, `wait`, `send` and `stop` also return `state`, one word for the outcome, from a fixed list per
 command.
 
+One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
+ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
+(on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,
+having read and written nothing. An empty value is an unset one. `--help` still prints; `routr statusline` and the
+detached OpenTelemetry sender exit 0 having read, printed and written nothing; and a terminal worker's own program
+(`workers --run`) runs, as it uses none of routr's folders. What the setting does is in docs/guarantees.md.
+
 Names that mean one thing everywhere:
 
 - `why`: the reason for the entry it sits in (a `next` step, an `unavailable` entry, an excluded subscription, a
@@ -642,6 +649,15 @@ output: `start.env` lists each carrier passed as `"<forwarded>"` (and none that 
 show the split's `--env NAME=<forwarded>`, or `--env NAME=` for an empty one. `screen` has the value of every carrier
 launch found, passed or withheld, replaced by `<carrier>`, also across the pane's line wraps.
 
+`ROUTR_HOME` (docs/guarantees.md, "routr's folders somewhere other than your home folder"), when the lead has it set,
+goes to a pane the launch splits the same way: `start.env` has `ROUTR_HOME: "<forwarded>"`, and `ran` and `would_run`
+show `--env ROUTR_HOME=<forwarded>`. The path is not otherwise hidden: `screen` shows it when the pane printed it, and
+paths inside that folder are printed as they are. A `--pane` gets none, with the warning "This launch did not pass
+ROUTR_HOME to the worker: an existing pane keeps the environment its shell, or the agent already running there,
+started with, so a routr command the worker runs uses the folders that environment names". A lead without it passes
+and says nothing. In a herdr-core terminal it is one of the config locations `start.env` lists; a headless worker
+inherits it.
+
 With export on and a sampled launch, the worker receives the routr launch span as `TRACEPARENT`. If inherited
 `TRACEPARENT` was withheld, its warning instead says "The inherited TRACEPARENT exceeded routr's forwarding limits;
 the worker gets this routr launch span instead". Existing panes get the warning "This launch did not pass its
@@ -1127,7 +1143,8 @@ that never started a turn) contributes no turn time, even when the state carries
 Wait writes no ledger line. The OpenTelemetry queue exception still applies when export is on.
 
 Inputs: used when given: `--name <name>` (repeatable; default: every worker still running or with a turn not yet
-reported, of those launched from the herdr pane or core terminal the wait is run in; see "Whose workers a wait with no
+reported, of those launched from the herdr pane or core terminal the wait is run in, with any whose launch place is
+not known; see "Whose workers a wait with no
 names covers", below), `--timeout <duration>` (default `90s`: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `90s` or `50m`; digits without a unit are refused, with each way to write them that routr would take (seconds and milliseconds, or milliseconds alone for a number too large in seconds), except `0`, which looks once and returns; any other spelling of a number, such as `1e3` or `1.5s`, is refused with examples; in a foreground call, keep it under the command limit of your own shell tool,
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
@@ -1151,8 +1168,8 @@ Every other worker is named in `elsewhere`, whatever it is doing, and nothing is
 even for whether it has news, and nothing of it is marked reported, so the wait its own lead runs still reports it.
 Those are the workers launched from another pane or terminal, and headless workers, whose launch was run outside
 both. Two kinds are watched from any place, since whose they are cannot be told: a worker whose record cannot be
-read, and a pane or terminal worker whose record names no place, which a routr from before places were saved
-launched. With nothing of its own to watch and some elsewhere, `state` is `none`, `next` is empty and the headline
+read, and a pane or terminal worker whose record names no place: a routr from before places were saved
+launched it, or its launch's environment named no pane or terminal. With nothing of its own to watch and some elsewhere, `state` is `none`, `next` is empty and the headline
 says `routr: no worker launched from this pane (or this terminal) to wait on; N were launched elsewhere (<names>).
 Wait by name only on one you launched: its news is reported once, to whoever asks first`. Run anywhere else, nothing
 names the place: it covers every worker, and `elsewhere` is empty. A wait with names covers exactly those, from

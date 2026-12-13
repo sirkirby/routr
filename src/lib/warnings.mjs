@@ -11,7 +11,7 @@ export const WARNING_CODES = Object.freeze({
   subagent_effort_version: "Vendor dates subagent effort to Claude Code 2.1.316",
   subagent_fallback_not_passed: "Existing pane or agent keeps its subagent fallback",
   carrier_withheld: "Carrier exceeds forwarding limits", launch_parent_replaced: "Inherited parent replaced by launch span",
-  carriers_not_passed: "Launch passed no carriers to an existing or adopted pane", sandbox: "Sandbox may limit harness access",
+  carriers_not_passed: "Launch passed no carriers to an existing or adopted pane", routr_home_not_passed: "Existing pane keeps its own ROUTR_HOME", sandbox: "Sandbox may limit harness access",
   branch_unowned: "Branch ownership cannot be proved", worktree_left: "Launch worktree was left", branch_changed: "Launch branch has changed",
   copy_missing: "Requested copy source is missing", messages_dropped: "Stopped worker had queued messages",
   terminal_left: "A finished worker terminal could not be removed",

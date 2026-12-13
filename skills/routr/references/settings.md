@@ -96,6 +96,16 @@ only with their yes.
   `null` for its `default_model`, `default_effort`, `by_level` or `share` means it has none where its harness has one.
   An account's own `by_level` replaces its harness's whole table.
 
+## routr's folders somewhere else
+
+When `ROUTR_HOME` is set in your environment, routr's settings, keys, ledger, worker records and cache are under that
+folder, not the home folder: `routr doctor` prints the settings file's real path, and a path in this skill that
+starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.cache/routr` is under that folder.
+Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
+keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
+set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to something that is
+not a full path, every command but help and `routr statusline` stops with one line saying so and exit 2: tell the user.
+
 ## Another account of the same harness
 
 Claude Code and Codex can each have more than one account, each signed in from its own folder.
