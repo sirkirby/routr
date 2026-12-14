@@ -89,7 +89,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // effort or share is none of its own).
   const holds = (k, v) => !Object.hasOwn(HOLDS, k) || HOLDS[k](v); // any other key is held as written
   const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => holds(k, v))) : {}; };
-  const current = { ...file }, accountsAdded = {};
+  // The rows: each harness's own entry, then the extra accounts routr reads under it. An entry of the file under any
+  // other name (a misspelt harness, an account written beside its harness) is none routr can set up, as setup's flags
+  // refuse its name: it is not a row, and a save leaves it as written.
+  const current = Object.fromEntries(Object.entries(file).filter(([n]) => Object.hasOwn(HARNESSES, n))), accountsAdded = {};
   for (const h of Object.keys(HARNESSES)) for (const short of Object.keys(file[h]?.accounts ?? {})) {
     if (!r.accounts?.[`${h}-${short}`]) continue; // one routr left out (doctor says why) is not offered
     current[`${h}-${short}`] = { ...inherited(h), ...without(own(h, short), ["folder"]) };
