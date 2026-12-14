@@ -10,7 +10,7 @@ import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
-import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
+import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
@@ -31,7 +31,7 @@ export function parseAccounts(args) {
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--account") continue;
     const at = (args[i + 1] ?? "").indexOf("="), name = (args[i + 1] ?? "").slice(0, Math.max(at, 0)), folder = (args[i + 1] ?? "").slice(at + 1), dir = configDirOf(folder);
-    if (at < 1 || !accountName(name)) throw new Error(`--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`);
+    if (at < 1 || !newAccountName(name)) throw new Error(`--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`);
     if (!dir) throw new Error(`--account ${name}=…: the folder must be a full path or one under ~/`);
     out[name] = { ...accountName(name), folder, dir };
   }

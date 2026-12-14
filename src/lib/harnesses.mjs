@@ -364,9 +364,11 @@ export function accountAt(name, kind, dir, saved) {
 // An extra account's name read as one (`claude-work`): its harness and its short name, or null. The shape alone, for
 // where no config says (a flag before the config is read, a ledger line sent later): launch takes only a harness or an
 // extra account, so a subscription named this way in the ledger is one.
-// The account's own part starts with a letter or a digit: `claude-` names none (setup's flag wrote one under an empty
-// name, and the settings reader took it).
-export const accountName = (name) => { const h = KINDS.find((k) => HARNESSES[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name)) && /^[a-z0-9]/.test(String(name).slice(k.length + 1))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
+export const accountName = (name) => { const h = KINDS.find((k) => HARNESSES[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
+// The same for an account being added: its own part starts with a letter or a digit. Narrower than what is read, so
+// an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
+// removed by that name; no new one is written.
+export const newAccountName = (name) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
 // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
 // whatever the environment names, and nothing that takes an account treats it differently than before there were any.
 export const accountOf = (name, config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
