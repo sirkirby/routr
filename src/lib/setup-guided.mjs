@@ -243,7 +243,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       const options = [...new Set([...PRESETS, now])].sort((a, b) => a - b).map((x) => ({ value: x, label: pct(x), hint: x === 0 ? "hold nothing back" : undefined }));
       let v = await ui.select({ message: `${label(n)}: reserve ${ui.style.dim(`(${RESERVE.rule})`)}`, initial: now, options: [...options, { value: "other", label: "another share…" }] });
       if (v === "other") v = await ui.text({ message: `${label(n)}: reserve, 0 to 100%`, initial: pct(now),
-        parse: (t) => { const s = String(t).trim(), x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Number(x.toPrecision(12)); } }); // as typed, less floating-point noise: Enter on a saved 10.4% keeps it
+        parse: (t) => { const s = String(t).trim(); if (s === pct(now)) return now; const x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Number(x.toPrecision(12)); } }); // the share shown keeps the saved value, and a typed one its fraction of a percent, less floating-point noise
       if (typeof v === "number") draft[n].reserve = v;
       return v;
     },
@@ -365,14 +365,17 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // here, so an account added beside it could take its name or its folder and write over what it saved: none is added
   // for that harness until the file is corrected, and the screen says so once, with the config loader's reason.
   const takesAccounts = (h) => HARNESSES[h].folder && r.harnesses[h]?.installed;
-  const unread = (h) => { const a = file[h]?.accounts; return a != null && (typeof a !== "object" || Array.isArray(a) || Object.keys(a).some((short) => !r.accounts?.[`${h}-${short}`])); };
+  const leftOut = (h) => { const a = file[h]?.accounts; return a == null ? [] : typeof a !== "object" || Array.isArray(a) ? [`subscriptions.${h}.accounts`] : Object.keys(a).filter((short) => !r.accounts?.[`${h}-${short}`]).map((short) => `subscriptions.${h}.accounts.${short}`); };
+  const unread = (h) => leftOut(h).length > 0;
   const multi = Object.keys(HARNESSES).filter((h) => takesAccounts(h) && !unread(h));
   let toldUnread = false;
   const tellUnread = () => {
     if (toldUnread || !acct) return;
     toldUnread = true;
     for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x))) {
-      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && x.startsWith(`subscriptions.${h}.accounts`));
+      // The loader's note for each entry left out, and no other: one about a setting of an account it reads is no
+      // reason. A name is the file's text, so a control character in it is not drawn.
+      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && leftOut(h).some((target) => x.startsWith(`${target}: `))).map((x) => x.replace(/[\x00-\x1f\x7f]/g, "?"));
       ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file${why.length ? `: ${why.join("; ")}` : " (routr doctor says why)"}`, { dim: true });
     }
   };
