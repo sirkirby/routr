@@ -139,7 +139,7 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 // is said of each.
 function tidy(config, renamed) {
   const legacy = [];
-  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (Object.hasOwn(HARNESSES, n) && sub?.[key] !== undefined) {
+  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
     delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
   return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
@@ -167,7 +167,7 @@ function rebuildBaseline(old, current, renamed, found) {
     for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
   }
   // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && HARNESSES[n]?.folder && s?.accounts != null) config.subscriptions[n] = s;
+  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
   const settings = structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
   return { config: settings, ...tidy(settings, renamed) };
 }
@@ -437,8 +437,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const suggest = (n) => HARNESSES[n].suggested;
   // A harness's entry written before setup asked gets the suggestion for whichever of hardest_work and reserve it
   // lacks, and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to
-  // the suggested 0.25 until 0.18.3). An entry under a name that is no harness is none setup writes to: it stays as
-  // written (a save stopped with an error on one that lacked either).
+  // the suggested 0.25 until 0.18.3). An entry under a name that is no harness is none setup gives settings to (a save
+  // stopped with an error on one that lacked either).
   const PAIR = ["hardest_work", "reserve"];
   const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => Object.hasOwn(HARNESSES, n) && PAIR.some((k) => config.subscriptions[n]?.[k] === undefined));
   const settings = Object.fromEntries([...fresh.map((n) => [n, { hardest_work: suggest(n).hardest_work, reserve: suggest(n).reserve }]),

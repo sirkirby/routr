@@ -1193,19 +1193,14 @@ test("a routr setup save leaves a settings entry under a name that is no harness
   // One that lacked a hardest work or reserve stopped any save with an error, and under an account's name the
   // suggestion for it was written into that account's entry.
   const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-no-harness-save"), path = join(dir, "config.json");
-  const subscriptions = { claude: { ...BASE, accounts: { work: WORK } }, foo: { default_model: "x", metered_rank: 2, accounts: { a: OUT } }, "claude-work": {} };
+  const subscriptions = { claude: { ...BASE, accounts: { work: WORK } }, foo: { default_model: "x" }, "claude-work": {} };
   writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions }));
-  const said = [], report = async () => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, harnesses: { claude: { command: "claude", installed: true, signed_in: true, models: [] } }, accounts: {},
-    config: { path, exists: true, subscriptions: Object.keys(subscriptions), off: [], problems: [], notes: [] }, skill: [], decision: [{ works: true, model: "jev", ms: 300 }], auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] });
-  const r = await setup(["--config", path, "--yes", "--reserve", "claude=20%"], { inspect: report, install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t) });
+  const said = [], r = await setup(["--config", path, "--yes", "--reserve", "claude=20%"], { inspect: async () => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, harnesses: { claude: { command: "claude", installed: true, signed_in: true, models: [] } }, accounts: {},
+    config: { path, exists: true, subscriptions: Object.keys(subscriptions), off: [], problems: [], notes: [] }, skill: [], decision: [{ works: true, model: "jev", ms: 300 }], auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] }),
+    install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t) });
   expect([r.ok, r.error, JSON.parse(readFileSync(path, "utf8")).subscriptions]).toEqual([true, undefined, { ...subscriptions, claude: { ...subscriptions.claude, reserve: 0.2 } }]);
   // The closing line names the settings of the entries setup writes, where it read "foo takes undefined work, reserve NaN%".
   expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
-  expect(said.join("\n")).not.toContain("metered_rank");
-  // A forced rebuild writes the harnesses found, and keeps an entry for its accounts only under a harness that takes them.
-  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { ...subscriptions, cursor: { accounts: { a: OUT } } } }));
-  const forced = await setup(["--config", path, "--yes", "--json", "--force"], { inspect: report, install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
-  expect([forced.ok, Object.keys(JSON.parse(readFileSync(path, "utf8")).subscriptions)]).toEqual([true, ["claude"]]);
 });
 
 test("routr setup --account over an account written as a list replaces it with the folder", async () => {

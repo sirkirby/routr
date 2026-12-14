@@ -123,7 +123,7 @@ without `--force` leaves it in the file as written until that question is answer
 hardest work or reserve that is missing as the suggestion its save writes. An entry under `subscriptions` whose name is
 no harness (a misspelt one, an account written beside its harness instead of under its `accounts`) is none setup sets
 up: the guided screen does not list it, and a run without `--force`, guided or with flags, leaves it in the file as
-written.
+written, but for `metered_rank` and `assumed_headroom`, which do nothing and are removed from any entry.
 Arrow keys choose, Esc goes back,
 Ctrl+C stops without writing. `ACCESSIBLE=1` asks the same questions as numbered lines, for a screen reader. Suggest it
 to a user who would rather click through than tell you each setting; you cannot drive it yourself, because it needs a
@@ -141,8 +141,8 @@ and setup removes the old key. Every write keeps the old file as
 and channel, the decision models, the OpenTelemetry export, a `sure_at` the user set (but 0.8, which an older setup
 wrote by default: the rebuild drops it and says so, so a user who chose 0.8 puts it back by hand), and for each
 subscription it writes whether it is off, its account use, billing, launch share, models by work level and extra
-accounts. A harness not found now is left out of the file, unless it is one that takes extra accounts and some are
-listed under it: then its entry stays as it was, but for `metered_rank` and `assumed_headroom`, which do nothing. Run in a terminal, `routr setup
+accounts. A harness not found now is left out of the file, unless extra accounts are listed under it: then its entry
+stays as it was, but for `metered_rank` and `assumed_headroom`, which do nothing. Run in a terminal, `routr setup
 --force` walks every question, as the first run does, and each starts from what the rebuild would write with nothing
 answered, its kept extra accounts included; when no subscription can be turned on, it goes on to the review. Its
 review then lists two things, in this order: what the rebuild itself changes in the file (an everyday model, effort,
@@ -224,7 +224,7 @@ the command that fixes it.
     so an account added beside it could take its name or its folder. Correct or delete the entry in the file, then
     run `routr setup` again. `routr setup --account <name>=<folder>` over an entry written as neither a folder nor an
     object (a list, a number) puts the folder in its place, and is refused while `accounts` itself is written as
-    anything but an object. The harness's own entry runs on the folder the
+    anything but an object (`null` is none). The harness's own entry runs on the folder the
     environment names (Claude Code's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME`), or on its default. Where that is an
     extra account's folder, the two are one login and routr ranks it once, as the account. Claude Code's own
     `~/.claude` is run with the variable unset, which is how Claude Code finds that folder's sign-in.
