@@ -16,7 +16,7 @@ import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
 import { updatesOff } from "./update.mjs";
 import { installSkill } from "./skill-install.mjs";
-import { askDecision, decisionLabel, guided, takesSettings } from "./setup-guided.mjs";
+import { askDecision, decisionLabel, guided, rebuildChanges, takesSettings } from "./setup-guided.mjs";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { secretsFor } from "./systemone.mjs";
 import { CANCEL, createUI } from "./tui.mjs";
@@ -373,6 +373,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const leftOut = (kept) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
     .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
+  // A forced run with flags has no review, so it says what the rebuild itself changes where it says what it did, in
+  // the review's words (it said only which harnesses it wrote). What `tidy` says of the file is said with the rest.
+  const forced = rebuild && !guidedRun ? rebuildChanges({ ...rebuild, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) }, baseline.config, r) : [];
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -571,6 +574,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
+    did.push(...forced.map((line) => `--force: ${line}`));
     if (changed.length) did.push(`changed ${changed.join(", ")}`);
     did.push(`wrote ${path}${fresh.length ? ` with ${fresh.join(", ")}` : changed.length ? "" : " (no harness found yet: run `routr setup` again after installing one)"}`);
   } else skipped.push(`config ${path} already covers every harness found: kept as it is`);

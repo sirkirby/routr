@@ -319,6 +319,22 @@ test("guided setup --force keeps a subscription off and a launch share as the re
 // What the screen printed, on one line per note. The arrow is plain where the terminal draws no symbols (the old Windows
 // console): read here as the one arrow, so a test says a line once.
 const reviewed = (said) => said.join("\n").replace(/\n[│|]\s+/g, " ").replaceAll(" -> ", " → ");
+test("routr setup --yes --force says what the rebuild itself changed, in the guided review's words", async () => {
+  // It said which harnesses it wrote, and nothing of an entry it dropped or a setting it put back to the suggestion.
+  const config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after", use: "fallback" }, kiro: { hardest_work: "basic", reserve: 0 }, foo: { reserve: 0.5 } } };
+  const x = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], models: { grok: ["one", "two"] }, args: ["--yes", "--json", "--force"] });
+  expect([x.r.ok, Object.keys(x.saved.subscriptions), x.saved.subscriptions.grok.use]).toEqual([true, ["grok", "agy"], "fallback"]);
+  expect(x.r.did.filter((d) => d.startsWith("--force: "))).toEqual(["Grok Build: everyday model back to the suggestion, one → none", "Grok Build: everyday effort back to the suggestion, none → medium", "Grok Build: hardest work back to the suggestion, strong → standard",
+    "Grok Build: reserve back to the suggestion, 20% → 10%", "Grok Build: metered_rank not kept", "Kiro: no longer in the file, with its settings (not signed in: run `kiro-cli login`)",
+    "foo: no longer in the file, with its settings", "Antigravity: added · model left to the lead agent · standard work · reserve 10%", "sure_at 0.8: not kept"].map((line) => `--force: ${line}`));
+  // A flag given with it is applied on top, and said as before; a file the rebuild leaves as it is draws no such line.
+  const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force", "--reserve", "grok=30%"] });
+  expect([same.r.ok, same.saved.subscriptions.grok.reserve, same.r.did.filter((d) => d.startsWith("--force: "))]).toEqual([true, 0.3, []]);
+  // Without --force nothing is rebuilt, and nothing is said of one.
+  const plain = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], args: ["--yes", "--json", "--reserve", "grok=30%"] });
+  expect(plain.r.did.filter((d) => d.startsWith("--force: "))).toEqual([]);
+});
+
 test("guided setup --force reviews what the rebuild itself changes, before the answers, including a subscription it no longer writes", async () => {
   const said = [], config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after" }, kiro: { hardest_work: "basic", reserve: 0 } } };
   // Which subscriptions; Grok Build's model, effort, hardest work, reserve 30% (the 5th preset), use; Antigravity's

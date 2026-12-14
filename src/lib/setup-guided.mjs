@@ -68,6 +68,35 @@ export const describe = (n, entry) => {
 // A harness setup can take settings for: installed and signed in, or signed out on its own with an extra account signed
 // in, which takes its settings.
 export const takesSettings = (r, n) => r.harnesses[n]?.installed && (r.harnesses[n].signed_in || Object.values(r.accounts ?? {}).some((a) => a.harness === n && a.signed_in));
+// A setting's value on a review line. One the file holds that routr does not read (a misspelt level, a reserve in
+// quotes, a share of 0) is said as it is written, so it is not taken for the value it resembles. A reserve that is
+// missing or null is said as the 0% routr reads.
+const readable = (k, v) => v == null || (Object.hasOwn(HOLDS, k) ? HOLDS[k](v) : k === "share" ? isShare(v) : typeof v === "string");
+const said = (k, v) => (!readable(k, v) ? JSON.stringify(v) : k === "reserve" ? pct(v ?? 0) : String(v ?? "none"));
+// Why a harness or an extra account cannot be used now, from the inspection `r`.
+const signInText = (r, n) => (!Object.hasOwn(HARNESSES, n) ? r.accounts?.[n]?.sign_in ?? "not signed in" : r.harnesses[n]?.installed ? r.harnesses[n].sign_in ?? "not signed in" : reportWhy(r, n));
+// What a rebuild itself changes from the file as it was, before any answer or flag: each everyday model, effort,
+// hardest work and reserve that goes back to the suggestion, each subscription it adds or no longer writes, and any
+// other setting it does not keep. A setting is compared as it reads: one left out reads as routr's default, so
+// `enabled: true` going is no change. `rebuild` is the file as it was and what was already said of it (setup.mjs),
+// `config` the rebuild baseline. The guided review shows it, and a forced run with flags says it: one list.
+const REBUILT = [["default_model", "everyday model"], ["default_effort", "everyday effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"]];
+export function rebuildChanges(rebuild, config, r, arrow = "→") {
+  const file = config?.subscriptions ?? {};
+  const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
+  for (const [n, entry] of Object.entries(before)) {
+    if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
+    const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
+    for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${arrow} ${said(k, now[k])}`);
+    const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
+    if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
+  }
+  for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
+  const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && json(rebuild.file[k]) !== json(config[k]));
+  for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
+  return out;
+}
+
 // `r` is doctor's inspection, `config` the file as it is (null on a first run). `efforts(n, model)` lists a harness's
 // levels for a model. Returns the choices, or CANCEL when the person quits without writing.
 // `rebuild`: on a rebuild (--force over an existing file), `file`, the file as it was, and `said`, what setup says the
@@ -129,7 +158,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // Installed but not signed in, and not set up: listed with what to run, never offered until the sign-in is done.
   // So is one that is not here while the tool it replaces is (the report's `before`): listed with what to do.
   const waiting = Object.keys(HARNESSES).filter((n) => !current[n] && (r.harnesses[n]?.installed ? !signedIn(n) : r.harnesses[n]?.before));
-  const signInOf = (n) => (isAccount(n) ? r.accounts?.[n]?.sign_in ?? "not signed in" : r.harnesses[n]?.installed ? r.harnesses[n].sign_in ?? "not signed in" : reportWhy(r, n));
+  const signInOf = (n) => signInText(r, n);
   // One set up but not signed in (or not installed) keeps its settings and can be turned off, but not turned on, and
   // its settings are not walked: the model list and the effort levels come from the harness, and asking a harness that
   // is not signed in can open its sign-in (signin.mjs).
@@ -461,8 +490,6 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // quotes, a share of 0) is said as it is written, so it is not taken for the value it resembles. A reserve that is
   // missing or null is said as the 0% routr reads; where the answer is 0% too, the line says none (`changes`): the
   // file changes there, and what routr reads does not.
-  const readable = (k, v) => v == null || (Object.hasOwn(HOLDS, k) ? HOLDS[k](v) : k === "share" ? isShare(v) : typeof v === "string");
-  const said = (k, v) => (!readable(k, v) ? JSON.stringify(v) : k === "reserve" ? pct(v ?? 0) : String(v ?? "none"));
   // What would change, one line each: the review, and the count on the menu.
   const changes = () => {
     const out = [];
@@ -492,26 +519,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     else if (answers.decision && repair) out.push(`decision model: stays ${decisionLabel(decisionNow)}${taken}`);
     return out;
   };
-  // What a rebuild itself changes from the file as it was, before any answer: each everyday model, effort, hardest work
-  // and reserve that goes back to the suggestion, each subscription it adds or no longer writes, and any other setting
-  // it does not keep. A setting is compared as it reads: one left out reads as routr's default, so `enabled: true`
-  // going is no change.
-  const REBUILT = [["default_model", "everyday model"], ["default_effort", "everyday effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"]];
-  const rebuilt = () => {
-    if (!rebuild) return [];
-    const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
-    for (const [n, entry] of Object.entries(before)) {
-      if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInOf(n)})` : ""}`); continue; }
-      const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
-      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${ui.glyphs.arrow} ${said(k, now[k])}`);
-      const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
-      if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
-    }
-    for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
-    const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && json(rebuild.file[k]) !== json(config[k]));
-    for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
-    return out;
-  };
+  const rebuilt = () => (rebuild ? rebuildChanges(rebuild, config, r, ui.glyphs.arrow) : []);
   // The end of the run: what changed, then the usual way out. Save is the default; nothing is written before it.
   // A rebuild says what it changes itself first, then what was answered: together, all that saving changes.
   const finish = async () => {
