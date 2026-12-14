@@ -490,7 +490,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // replaced by the folder. A harness with no entry yet (signed out on its own) gets the suggested one.
   for (const [n, a] of Object.entries(adds)) {
     // Said in a forced run with flags, which has just said the rebuild writes no entry for that harness.
-    if (!config.subscriptions[a.harness]) { config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness]; if (forcedRun) changed.push(`${a.harness} written again with the suggested settings, for ${n}`); }
+    if (!config.subscriptions[a.harness]) { config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness]; if (forcedRun) changed.push(`${a.harness} written with the suggested settings, for ${n}`); }
     const list = (config.subscriptions[a.harness].accounts ??= {}), was = list[a.short];
     if (was && typeof was === "object" && !Array.isArray(was)) { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
     else if (was !== a.folder) { changed.push(was === undefined ? `added ${n}, signed in from ${a.folder}, with ${HARNESSES[a.harness].label}'s settings` : `${n}'s folder ${JSON.stringify(was)} → ${JSON.stringify(a.folder)}`); list[a.short] = a.folder; }
