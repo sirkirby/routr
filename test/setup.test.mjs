@@ -335,11 +335,12 @@ test("routr setup --yes --force says what the rebuild itself changed, in the gui
   const flags = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], models: { grok: ["one", "two"] }, args: ["--yes", "--json", "--force", "--reserve", "grok=30%", "--hardest", "grok=strong"] });
   expect([flags.saved.subscriptions.grok.reserve, flags.saved.subscriptions.grok.hardest_work, forced(flags.r.did)]).toEqual([0.3, "strong", forced(x.r.did)]);
   expect(rest(flags.r.did)[1]).toBe('changed grok.hardest_work "standard" → "strong", grok.reserve 0.1 → 0.3');
-  // A key under a former name keeps the line it has in any run, after what the flags changed; a key that does
-  // nothing, on an entry kept for its extra accounts, is said in the list. Each once.
-  const kept = await runSetup({ config: { telemetry: false, subscriptions: { cursor: { reserve: 0.2 }, codex: { hardest_work: "strong", reserve: 0.1, metered_rank: "first", accounts: { b: "~/codex-b" } } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
-  expect([forced(kept.r.did), rest(kept.r.did)]).toEqual([["Grok Build: no longer in the file, with its settings (`grok` was not found on this machine)", "Codex: metered_rank not kept",
-    "Antigravity: added · model left to the lead agent · standard work · reserve 10%"], ["changed subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)"]]);
+  // What a run says in a line it has in any run is left out of the list, so each thing is said once: an entry under a
+  // former name that the rebuild writes no entry for, and a key that does nothing on an entry kept for its extra
+  // accounts, one written as null too.
+  const kept = await runSetup({ config: { telemetry: false, subscriptions: { cursor: { reserve: 0.2 }, codex: { hardest_work: "strong", reserve: 0.1, metered_rank: "first", assumed_headroom: null, accounts: { b: "~/codex-b" } } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
+  expect([forced(kept.r.did), rest(kept.r.did)]).toEqual([["Antigravity: added · model left to the lead agent · standard work · reserve 10%"],
+    ["changed codex.metered_rank removed (no longer used); this seat now takes everyday work unless --use codex=fallback is set, codex.assumed_headroom removed (no longer used), subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)"]]);
   // A rebuild that changes nothing draws no such line, and without --force nothing is rebuilt.
   const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force"] });
   const plain = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], args: ["--yes", "--json", "--reserve", "grok=30%"] });

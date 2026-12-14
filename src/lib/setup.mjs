@@ -144,11 +144,11 @@ const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(re
 // rebuild while it builds its baseline, so its review shows them, any other run on the file as it stands. Returns what
 // is said of each.
 function tidy(config, renamed) {
-  const legacy = [];
+  const legacy = [], keys = [];
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
-    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" && Object.hasOwn(HARNESSES, n) ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
+    delete sub[key]; keys.push([n, key]); legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" && Object.hasOwn(HARNESSES, n) ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
-  return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
+  return { legacy, keys, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
     : collision ? `subscriptions.${name} removed (subscriptions.${id} is used)` : `subscriptions.${name} renamed to subscriptions.${id}`) };
 }
 
@@ -176,6 +176,16 @@ function rebuildBaseline(old, current, renamed, found) {
   for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
   const settings = structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
   return { config: settings, ...tidy(settings, renamed) };
+}
+
+// What the review's list is given to say in a forced run with flags, so each thing is said once: the file as it was
+// (`rebuild`), less what such a run says in a line it has in any run. Those are a sure_at of 0.8, a key `tidy` took
+// out of an entry the rebuild kept, and an entry under a former name that the rebuild writes no entry for.
+function saidInList(rebuild, baseline, renamed) {
+  const gone = renamed.filter((was) => !was.collision && !baseline.config.subscriptions?.[was.id]).map((was) => was.id);
+  const less = (n, entry) => (entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).filter(([k]) => !baseline.keys.some(([name, key]) => name === n && key === k))) : entry);
+  const subscriptions = Object.fromEntries(Object.entries(rebuild.file.subscriptions ?? {}).filter(([n]) => !gone.includes(n)).map(([n, entry]) => [n, less(n, entry)]));
+  return { file: { ...Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), subscriptions }, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) };
 }
 
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
@@ -374,12 +384,10 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   // A forced run with flags has no review, so it says what the rebuild itself changes where it says what it did, in
-  // the review's words. It said the keys renamed or removed and which harnesses it wrote, nothing of an entry dropped
-  // or a setting put back to the suggestion, and nothing of what a flag given with --force changed. Each thing is said
-  // once: a key under a former name and a sure_at of 0.8 keep the lines they have in any run, so they are left out of
-  // this list, and a key that does nothing is said in it and not again below.
+  // the review's words, then what its flags changed. It said the keys renamed or removed and which harnesses it wrote:
+  // nothing of an entry dropped, of a setting put back to the suggestion, or of what a flag given with --force changed.
   const forcedRun = Boolean(rebuild) && !guidedRun;
-  const forced = forcedRun ? rebuildChanges({ file: Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) }, baseline.config, r) : [];
+  const forced = forcedRun ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline.config, r) : [];
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -481,7 +489,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // folder given, its own settings kept. An entry written as anything but a folder or an object holds neither, and is
   // replaced by the folder. A harness with no entry yet (signed out on its own) gets the suggested one.
   for (const [n, a] of Object.entries(adds)) {
-    if (!config.subscriptions[a.harness]) config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness];
+    // Said in a forced run with flags, which has just said the rebuild writes no entry for that harness.
+    if (!config.subscriptions[a.harness]) { config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness]; if (forcedRun) changed.push(`${a.harness} written again with the suggested settings, for ${n}`); }
     const list = (config.subscriptions[a.harness].accounts ??= {}), was = list[a.short];
     if (was && typeof was === "object" && !Array.isArray(was)) { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
     else if (was !== a.folder) { changed.push(was === undefined ? `added ${n}, signed in from ${a.folder}, with ${HARNESSES[a.harness].label}'s settings` : `${n}'s folder ${JSON.stringify(was)} → ${JSON.stringify(a.folder)}`); list[a.short] = a.folder; }
@@ -575,7 +584,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   }
   // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them when it was built.
   // Either way they are said here, after what the flags and answers changed.
-  { const t = baseline ?? tidy(config, renamed); changed.push(...(forcedRun ? [] : t.legacy), ...t.renamed); }
+  { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.

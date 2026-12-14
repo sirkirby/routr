@@ -1079,6 +1079,19 @@ test("setup --force calls no harness left out when an account flag gives it an e
   const plain = await setup(["--config", path, "--yes", "--json", "--force"], deps);
   expect(plain.skipped.filter((x) => x.includes("left out"))).toEqual(["Codex left out: not signed in: run `codex login`, then routr setup again"]);
 });
+test("setup --force with an account flag says the harness entry it writes again for the account", async () => {
+  // The rebuild writes no entry for a harness that is signed out, and says so; the account flag then writes one for
+  // the account to stand under, with the suggested settings, which went unsaid beside "no longer in the file".
+  const dir = scratch("accounts-forced-parent"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE, codex: { hardest_work: "basic", reserve: 0.77 } } }));
+  const inspect = async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] }, codex: { installed: true, signed_in: false, sign_in: "not signed in: run `codex login`", models: [] } }, accounts: {},
+    config: { path, exists: true, subscriptions: ["claude", "codex"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] });
+  const r = await setup(["--config", path, "--yes", "--json", "--force", "--account", `codex-new=${WORK}`], { inspect, install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "yes" }) });
+  const codex = JSON.parse(readFileSync(path, "utf8")).subscriptions.codex;
+  expect([r.ok, codex.reserve === 0.77, codex.accounts]).toEqual([true, false, { new: WORK }]);
+  expect(r.did.filter((d) => d.includes("Codex") || d.includes("codex"))).toEqual(["--force: Codex: no longer in the file, with its settings (not signed in: run `codex login`)",
+    `changed codex written again with the suggested settings, for codex-new, added codex-new, signed in from ${WORK}, with Codex's settings`]);
+});
 test("an effort for an account with no model of its own is checked against no model, not its harness's", async () => {
   const dir = scratch("accounts-effort"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
   writeFileSync(path, JSON.stringify({ subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, default_model: null }, same: OUT } } } }));
