@@ -151,7 +151,10 @@ review then lists two things, in this order: what the rebuild itself changes in 
 hardest work or reserve going back to the suggestion, a subscription added or no longer written, a key under Grok
 Build's former name renamed or removed, a file that was not JSON written anew, any other setting not kept), then what
 was answered, as changes from the rebuild. Saving writes exactly that, and with only the rebuild's own changes there
-is still something to save. **To change a setting later**, run
+is still something to save. A forced run with `--yes` or flags has no review: it says the same first list where it
+says what it did, each line starting `--force: `, then what its flags changed, as changes from the rebuild. Each thing is said once:
+what a run says in a line it has in any run (a `sure_at` of 0.8 dropped, a key under Grok Build's former name renamed
+or removed, `metered_rank` or `assumed_headroom` taken out of an entry that is kept) is left out of that list. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.
