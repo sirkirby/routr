@@ -51,11 +51,17 @@ export async function askDecision(ui, now) {
   return same ? [...chosen, ...current.slice(2).map(({ provider, model }) => ({ provider, model }))] : chosen;
 }
 
+// A subscription's settings as routr reads them. A hardest work, reserve, account use or launch share its entry does
+// not hold (null, misspelt, a reserve in quotes or above 1, a share of 0) is routr's default, as the config loader
+// reads it: what the lists and each question's starting answer show, since that is what work is sent on. The review
+// and the save are of the file as it is written.
+const asRead = (s) => ({ ...s, hardest_work: HOLDS.hardest_work(s.hardest_work) ? s.hardest_work : SUB_DEFAULTS.hardest_work, reserve: HOLDS.reserve(s.reserve) ? s.reserve : SUB_DEFAULTS.reserve,
+  use: HOLDS.use(s.use) ? s.use : SUB_DEFAULTS.use, share: isShare(s.share) ? s.share : SUB_DEFAULTS.share });
 // One line per subscription: what it runs and what it takes.
-export const describe = (n, s) => {
-  const byLevel = levelModelSummary(s.by_level);
+export const describe = (n, entry) => {
+  const s = asRead(entry), byLevel = levelModelSummary(s.by_level);
   const settings = s.enabled === false ? "off (settings kept)"
-    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve ?? 0)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
+    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
   return byLevel ? `${settings} · ${byLevel}` : settings;
 };
 
@@ -138,6 +144,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
+  const read = (n) => asRead(draft[n]); // what a list or a question's starting answer shows
 
   const chooseModel = (n, message, now, none) => {
     const list = r.harnesses[of(n)]?.models ?? [];
@@ -196,7 +203,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
           : `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
         if (set !== true) return set;
         const table = { ...draft[n].by_level };
-        const levels = LEVELS.slice(0, LEVELS.indexOf(draft[n].hardest_work) + 1);
+        const levels = LEVELS.slice(0, LEVELS.indexOf(read(n).hardest_work) + 1);
         const result = await walk(levels.flatMap((level) => [async () => {
           const v = await chooseModel(n, `${label(n)}: model for ${level} work`, table[level]?.model ?? LEAVE, { label: "no entry" });
           if (typeof v === "string") {
@@ -226,13 +233,13 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       }
     },
     hardest: async (n) => {
-      const v = await ui.select({ message: `${label(n)}: the hardest work routr may send there`, initial: draft[n].hardest_work,
+      const v = await ui.select({ message: `${label(n)}: the hardest work routr may send there`, initial: read(n).hardest_work,
         options: LEVELS.map((l) => ({ value: l, label: l, hint: LEVEL_MEANING[l] })) });
       if (typeof v === "string") draft[n].hardest_work = v;
       return v;
     },
     reserve: async (n) => {
-      const now = draft[n].reserve ?? 0;
+      const now = read(n).reserve;
       const options = [...new Set([...PRESETS, now])].sort((a, b) => a - b).map((x) => ({ value: x, label: pct(x), hint: x === 0 ? "hold nothing back" : undefined }));
       let v = await ui.select({ message: `${label(n)}: reserve ${ui.style.dim(`(${RESERVE.rule})`)}`, initial: now, options: [...options, { value: "other", label: "another share…" }] });
       if (v === "other") v = await ui.text({ message: `${label(n)}: reserve, 0 to 100%`, initial: pct(now),
@@ -241,7 +248,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       return v;
     },
   };
-  const useOf = (n) => draft[n].use ?? "normal";
+  const useOf = (n) => read(n).use ?? "normal";
   ask.use = async (n) => {
     const v = await ui.select({ message: `${label(n)}: how may routr use this account?`, initial: useOf(n), options: [
       { value: "normal", label: "Normal use", hint: "consider it for everyday work, including funded enterprise usage" },
@@ -260,7 +267,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const sharer = (x) => draft[x].enabled && (reads(x) === "metered" || Boolean(accountsAdded[x])) && useOf(x) === "normal";
   const shares = (n) => sharer(n) && candidates.filter(sharer).length >= 2 && candidates.some((x) => sharer(x) && !accountsAdded[x]);
   ask.share = async (n) => {
-    const now = draft[n].share ?? NO_SHARE;
+    const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));
     let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim("(its weight in how you split launches between these accounts: 3 here and 1 on another is about three for every one)")}`,
       initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1 when another account in the ratio has one" }, ...options, { value: "other", label: "another weight…" }] });
@@ -379,7 +386,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   };
   const askAccount = async (h) => {
     const short = await ui.text({ message: `${HARNESSES[h].label}: a name for this account ${ui.style.dim(`(for example work or personal2: routr calls it ${h}-<name>)`)}`, initial: "",
-      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`); return v; } });
+      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`);
+        // An entry routr left out as it is written (doctor says why) keeps its settings: added here it was written over with this run's answers.
+        if (file[h]?.accounts?.[v] !== undefined) throw new Error(`${n} is in your settings file, written in a way routr cannot use (routr doctor says why): routr setup --account ${n}=<folder> points it at a folder and keeps its settings`);
+        return v; } });
     if (typeof short !== "string") return short;
     const n = `${h}-${short}`, folder = await ui.text({ message: `Its folder ${ui.style.dim(`(where ${HARNESSES[h].label} keeps this login, apart from your others: Enter takes the one shown, or give one already signed in)`)}`, initial: `~/${HARNESSES[h].folder.default}-${short}`,
       parse: (t) => { const v = String(t).trim(); if (!configDirOf(v)) throw new Error("a full path, or one under ~/"); return v; } });
@@ -449,7 +459,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         // An account with no use of its own or its harness's reads normal, which is what the write compares its answer
         // with: said as none here, an answer of normal was a change on the review that the file never held.
         const unsaid = k === "use" && isAccount(n) ? "normal" : null, a = was[k] ?? unheldWas(k) ?? unsaid, b = now[k] ?? unsaid;
-        if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
+        // A reserve the file did not hold is said as routr read it, 0%. Where that prints as the answer does (0%
+        // chosen over a reserve of null), it is said as none: the file changes, and what routr reads does not.
+        const say = (v) => String(k === "reserve" ? pct(HOLDS.reserve(v) ? v : 0) : v ?? "none");
+        if (a !== b) out.push(`${label(n)}: ${what} ${say(a) === say(b) ? "none" : say(a)} ${ui.glyphs.arrow} ${say(b)}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
@@ -577,7 +590,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         if (!signedIn(n)) { ui.line(`${label(n)}: ${signInOf(n)}, then change its settings here.`, { dim: true }); continue; }
         let f = "model";
         for (;;) {
-          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, byLevel: levelModelSummary(draft[n].by_level) || "none", reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
+          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: read(n).hardest_work, byLevel: levelModelSummary(draft[n].by_level) || "none", reserve: pct(read(n).reserve), use: useOf(n), share: read(n).share ?? "none" };
           f = await ui.select({ message: `${label(n)}: which setting?`, initial: f, options: [
             ...fieldsOf(n).map((k) => ({ value: k, label: FIELDS[k], hint: now[k] })),
             ...(isAccount(n) ? [{ value: "remove", label: "Remove this account from routr", hint: "its folder and sign-in stay as they are" }] : []),

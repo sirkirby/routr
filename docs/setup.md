@@ -116,7 +116,9 @@ share (no share, 1 to 5, or another weight up to 99; no share removes it), then 
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, or
 walking through everything, then
-Save and exit or Exit without saving. Arrow keys choose, Esc goes back,
+Save and exit or Exit without saving. A hardest work, reserve, account use or launch share the file holds in a way
+routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
+answer, as routr reads it, which is its default; the file keeps what it has until that question is answered. Arrow keys choose, Esc goes back,
 Ctrl+C stops without writing. `ACCESSIBLE=1` asks the same questions as numbered lines, for a screen reader. Suggest it
 to a user who would rather click through than tell you each setting; you cannot drive it yourself, because it needs a
 terminal.
@@ -210,7 +212,9 @@ the command that fixes it.
     means it has none where its harness has one (guided setup writes it for "leave it to the lead agent" and "no share"). It is turned on or off on its own: turning the harness off
     leaves its accounts as they are. `accounts` takes Claude Code and Codex only. An account routr cannot use (a
     folder that is not a full path or under `~/`, a name already taken, a folder another account lists) is left out
-    with a note saying why, which doctor shows, and launch refuses it. The harness's own entry runs on the folder the
+    with a note saying why, which doctor shows, and launch refuses it. Guided setup does not list one left out for
+    its folder, and does not add an account under its name, which would write over its saved settings:
+    `routr setup --yes --account <name>=<folder>` points it at a folder and keeps them. The harness's own entry runs on the folder the
     environment names (Claude Code's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME`), or on its default. Where that is an
     extra account's folder, the two are one login and routr ranks it once, as the account. Claude Code's own
     `~/.claude` is run with the variable unset, which is how Claude Code finds that folder's sign-in.
