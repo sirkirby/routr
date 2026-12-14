@@ -342,6 +342,12 @@ test("guided setup --force reviews what the rebuild itself changes, before the a
   expect(text).toContain("Grok Build: reserve 10% → 30%");
   expect(text.indexOf("What --force changes")).toBeLessThan(text.indexOf("Your changes"));
   expect(text.indexOf("Kiro: no longer in the file")).toBeLessThan(text.indexOf("Your changes"));
+  // A value the old file held that routr did not read is said as it was written: a reserve in quotes that spells the
+  // suggestion is not "10% → 10%", nor a misspelt level a level.
+  const odd = [], y = await runSetup({ config: { telemetry: false, subscriptions: { grok: { hardest_work: "extreme", reserve: "0.1" } } }, found: ["grok"], args: ["--force"], answers: ["", "", "", "", "", "", ""], print: (t) => odd.push(t) });
+  expect([y.r.ok, y.left, y.saved.subscriptions.grok.hardest_work, y.saved.subscriptions.grok.reserve]).toEqual([true, 0, "standard", 0.1]);
+  expect(reviewed(odd)).toContain('Grok Build: hardest work back to the suggestion, "extreme" → standard');
+  expect(reviewed(odd)).toContain('Grok Build: reserve back to the suggestion, "0.1" → 10%');
 });
 
 test("guided setup --force with no subscription found still reviews the rebuild and saves it", async () => {

@@ -109,7 +109,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // What an account takes from its harness. A use, hardest work or reserve the harness does not hold is what will be
   // read there: the suggestion the write fills a missing hardest work or reserve with, else routr's default, since
   // the write leaves a null or any other value as it is.
-  const fromHarness = (n, k) => { const v = harnessNow(n, k); return holds(k, v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
+  const fromHarness = (n, k) => { const v = harnessNow(n, k); if (k === "share") return isShare(v) ? v : SUB_DEFAULTS.share; return holds(k, v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
   const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
@@ -387,8 +387,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const askAccount = async (h) => {
     const short = await ui.text({ message: `${HARNESSES[h].label}: a name for this account ${ui.style.dim(`(for example work or personal2: routr calls it ${h}-<name>)`)}`, initial: "",
       parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`);
-        // An entry routr left out as it is written (doctor says why) keeps its settings: added here it was written over with this run's answers.
-        if (file[h]?.accounts?.[v] !== undefined) throw new Error(`${n} is in your settings file, written in a way routr cannot use (routr doctor says why): routr setup --account ${n}=<folder> points it at a folder and keeps its settings`);
+        // An entry routr left out as it is written is not listed here, and keeps its settings: added under its name, it was written over with this run's answers.
+        const held = file[h]?.accounts; if (held && typeof held === "object" && Object.hasOwn(held, v)) throw new Error(`${n} is in your settings file, written in a way routr cannot use: routr doctor says why. Correct or delete that entry in the file, then add it here`);
         return v; } });
     if (typeof short !== "string") return short;
     const n = `${h}-${short}`, folder = await ui.text({ message: `Its folder ${ui.style.dim(`(where ${HARNESSES[h].label} keeps this login, apart from your others: Enter takes the one shown, or give one already signed in)`)}`, initial: `~/${HARNESSES[h].folder.default}-${short}`,
@@ -443,6 +443,12 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     }
   };
 
+  // A setting's value on a review line. One the file holds that routr does not read (a misspelt level, a reserve in
+  // quotes, a share of 0) is said as it is written, so it is not taken for the value it resembles. A reserve that is
+  // missing or null is said as the 0% routr reads; where the answer is 0% too, the line says none (`changes`): the
+  // file changes there, and what routr reads does not.
+  const readable = (k, v) => v == null || (Object.hasOwn(HOLDS, k) ? HOLDS[k](v) : k === "share" ? isShare(v) : typeof v === "string");
+  const said = (k, v) => (!readable(k, v) ? JSON.stringify(v) : k === "reserve" ? pct(v ?? 0) : String(v ?? "none"));
   // What would change, one line each: the review, and the count on the menu.
   const changes = () => {
     const out = [];
@@ -459,10 +465,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         // An account with no use of its own or its harness's reads normal, which is what the write compares its answer
         // with: said as none here, an answer of normal was a change on the review that the file never held.
         const unsaid = k === "use" && isAccount(n) ? "normal" : null, a = was[k] ?? unheldWas(k) ?? unsaid, b = now[k] ?? unsaid;
-        // A reserve the file did not hold is said as routr read it, 0%. Where that prints as the answer does (0%
-        // chosen over a reserve of null), it is said as none: the file changes, and what routr reads does not.
-        const say = (v) => String(k === "reserve" ? pct(HOLDS.reserve(v) ? v : 0) : v ?? "none");
-        if (a !== b) out.push(`${label(n)}: ${what} ${say(a) === say(b) ? "none" : say(a)} ${ui.glyphs.arrow} ${say(b)}`);
+        if (a !== b) out.push(`${label(n)}: ${what} ${a == null && said(k, a) === said(k, b) ? "none" : said(k, a)} ${ui.glyphs.arrow} ${said(k, b)}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
@@ -483,11 +486,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const rebuilt = () => {
     if (!rebuild) return [];
     const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
-    const shown = (k, v) => (k === "reserve" ? pct(v ?? 0) : v ?? "none");
     for (const [n, entry] of Object.entries(before)) {
       if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInOf(n)})` : ""}`); continue; }
       const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
-      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${shown(k, was[k])} ${ui.glyphs.arrow} ${shown(k, now[k])}`);
+      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${ui.glyphs.arrow} ${said(k, now[k])}`);
       const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
       if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
     }
