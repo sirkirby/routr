@@ -110,8 +110,10 @@ Grok Build's name in routr is `grok`; it was `cursor` while the harness was the 
 the old name is still read, and only the settings file is ever rewritten for it:
 
 - **Settings.** A `subscriptions.cursor` entry is read as `subscriptions.grok`, with a note that says so. If both
-  keys are present, the `grok` entry is used and the note says the old one is left out. Reading never writes. Any
-  `routr setup` run that reaches the settings file writes the entry under `grok` only, keeps the old file as
+  keys are present, the `grok` entry is the one read and the note says the old one is left out; a `grok` entry that
+  holds no settings is left out too, as any harness's is. Reading never writes. Any
+  `routr setup` run that writes the settings file (`--show` only reads, and a run refused over an entry that holds
+  no settings writes nothing) writes the entry under `grok` only, keeps the old file as
   `config.json.bak`, and says what it renamed or removed. A `--force` rebuild keeps of it what it keeps of any
   entry, and none of it when Grok Build is not found on the machine.
 - **The ledger.** A row that names the subscription `cursor`, in its choice or in its usage readings, is read as

@@ -5,7 +5,7 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
@@ -132,6 +132,12 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
   return `update channel: stable. ${pre ? `You stay on ${running} until a stable release is newer; \`routr update --force\` installs the newest stable now${auto ? "" : later}` : `\`routr update\` installs the newest stable release now${later}`}`;
 }
 
+// What setup answers over a harness's entry in the settings file that is not an object (text, a number, a list, null):
+// one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
+// is a reading of the file's subscriptions; null when every harness entry holds settings.
+const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
+const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(null); } };
+
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
 // do anything are taken out, and a key read under a harness's former id (config's readSubscriptions) is said as renamed,
 // or as removed where the current key is used or the rebuild writes no entry for it. Every write runs them once: a
@@ -215,6 +221,12 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // --show only reads: with a change flag beside it, an agent could take the settings printed for the change made.
   if (args.includes("--show")) return flagged || args.includes("--force")
     ? { ok: false, error: "--show only reads your settings: run the change without it, then --show again to see it" } : showSettings(path, { home: otelHome, env });
+
+  // A harness's entry written as anything but an object holds no settings and takes none. A save over text or a
+  // number stopped with an error, and one over a list said it set what the file did not keep. Refused here, before
+  // anything is inspected, asked or written, and again at the read the write is made from (below): the file may have
+  // changed while the harnesses were asked. A rebuild writes every entry anew, so --force goes on.
+  if (!args.includes("--force")) { const refused = notSettingsRefusal(subscriptionsAt(path), path); if (refused) return refused; }
 
   const guidedRun = interactive && !flagged;
   // Scripted answers (a test, or a caller with its own line reader) drive the tui's accessible mode: numbered questions.
@@ -308,8 +320,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
-  // An account is written under its harness's `accounts`. Written as anything but an object, that holds none and takes
-  // none: the run said the account was added, and the file kept the list.
+  if (!args.includes("--force")) { const refused = notSettingsRefusal({ subscriptions: current, renamed }, path); if (refused) return refused; }
   for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];

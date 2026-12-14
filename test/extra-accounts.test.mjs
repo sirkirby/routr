@@ -1209,6 +1209,44 @@ test("a routr setup save leaves a settings entry under a name that is no harness
   expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
 });
 
+test("a harness entry written as anything but settings is left out with a note, and routr setup is refused over it with the file as written", async () => {
+  // The settings reader read one as a subscription with nothing set, and named setup flags for it. A save over text
+  // or a number stopped with an error, and one over a list or null said it set what the file did not keep.
+  const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("harness-entry-not-settings"), path = join(dir, "config.json");
+  let inspected = 0;
+  const run = (written, flags) => {
+    writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { ...written, codex: BASE } }));
+    return setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => { inspected++; return { harnesses: { claude: { installed: true, signed_in: true, models: [] }, codex: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: ["codex"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }; },
+      install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+  };
+  const file = () => JSON.parse(readFileSync(path, "utf8")).subscriptions;
+  for (const written of [{ claude: "legacy" }, { claude: [1] }, { claude: 0 }, { claude: null }, { cursor: 5 }]) for (const flags of [["--reserve", "codex=20%"], ["--hardest", "claude=basic"], ["--account", `claude-work=${WORK}`], []]) {
+    const r = await run(written, flags), [key] = Object.keys(written);
+    expect([r.ok, r.error]).toEqual([false, `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
+    expect([file(), inspected]).toEqual([{ ...written, codex: BASE }, 0]); // refused before anything is inspected
+    // Named as the file has it, and nothing says setup renames a key it will not touch.
+    const read = loadConfig(path);
+    expect([Object.keys(read.config.subscriptions), read.notes]).toEqual([["codex"], [`subscriptions.${key}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`]]);
+  }
+  // Beside a former name's entry, the current name's is the one read, so neither is used, and neither is said to be.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { cursor: BASE, grok: null, codex: BASE } }));
+  expect(loadConfig(path).notes).toEqual(["subscriptions.cursor is left out, as subscriptions.grok is in the file: delete one of the two by hand", "subscriptions.grok: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file"]);
+  // The file is read again for the write, after the harnesses are asked: one changed meanwhile is refused there.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE, codex: BASE } }));
+  const changed = JSON.stringify({ telemetry: false, subscriptions: { claude: [1], codex: BASE } });
+  const late = await setup(["--config", path, "--yes", "--json", "--reserve", "claude=20%"], { inspect: async () => { writeFileSync(path, changed); return { harnesses: { claude: { installed: true, signed_in: true, models: [] }, codex: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: ["claude", "codex"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }; },
+    install: () => { throw new Error("nothing is installed in a refused run"); }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+  expect([late.ok, late.error.startsWith(`subscriptions.claude in ${path} is not written as settings`), readFileSync(path, "utf8")]).toEqual([false, true, changed]);
+  // A former name's entry that is left out for the current one is not what stops a save: the save removes it.
+  const both = await run({ cursor: 5, grok: BASE }, ["--reserve", "codex=20%"]);
+  expect([both.ok, Object.hasOwn(file(), "cursor"), file().grok, file().codex]).toEqual([true, false, BASE, { ...BASE, reserve: 0.2 }]);
+  // --show only reads, and a rebuild writes every entry anew.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: "legacy", codex: BASE } }));
+  expect((await setup(["--config", path, "--show", "--json"], { print: () => {} })).ok).toBe(true);
+  const rebuilt = await run({ claude: "legacy" }, ["--force"]);
+  expect([rebuilt.ok, typeof file().claude, file().claude.hardest_work]).toEqual([true, "object", "strong"]);
+});
+
 test("routr setup --account over an account written as a list replaces it with the folder", async () => {
   // The folder was set on the list, which the file does not keep: the run said the folder changed, and the entry stayed.
   const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-list-entry"), path = join(dir, "config.json");
