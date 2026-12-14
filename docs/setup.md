@@ -120,7 +120,11 @@ Save and exit or Exit without saving. A hardest work, reserve, account use or la
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
 without `--force` leaves it in the file as written until that question is answered, and lists a harness's
-hardest work or reserve that is missing as the suggestion its save writes. Arrow keys choose, Esc goes back,
+hardest work or reserve that is missing as the suggestion its save writes. An entry under `subscriptions` whose name is
+no harness (a misspelt one, an account written beside its harness instead of under its `accounts`) is none setup sets
+up: the guided screen does not list it among the subscriptions, and a run without `--force`, guided or with flags, leaves it in the file as
+written, but for `metered_rank` and `assumed_headroom`, which do nothing and are removed from any entry.
+Arrow keys choose, Esc goes back,
 Ctrl+C stops without writing. `ACCESSIBLE=1` asks the same questions as numbered lines, for a screen reader. Suggest it
 to a user who would rather click through than tell you each setting; you cannot drive it yourself, because it needs a
 terminal.
@@ -218,7 +222,9 @@ the command that fixes it.
     left out, or are written as anything but an object (`null` is none), guided setup adds no account for that
     harness and says so, and `routr doctor` says why: the screen does not list that entry,
     so an account added beside it could take its name or its folder. Correct or delete the entry in the file, then
-    run `routr setup` again. The harness's own entry runs on the folder the
+    run `routr setup` again. `routr setup --account <name>=<folder>` over an entry written as neither a folder nor an
+    object (a list, a number) puts the folder in its place, and is refused while `accounts` itself is written as
+    anything but an object (`null` is none). The harness's own entry runs on the folder the
     environment names (Claude Code's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME`), or on its default. Where that is an
     extra account's folder, the two are one login and routr ranks it once, as the account. Claude Code's own
     `~/.claude` is run with the variable unset, which is how Claude Code finds that folder's sign-in.

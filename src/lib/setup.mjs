@@ -5,7 +5,7 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, readSubscriptions, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
@@ -309,6 +309,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
+  // An account is written under its harness's `accounts`. Written as anything but an object, that holds none and takes
+  // none: the run said the account was added, and the file kept the list.
+  for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
     // An extra account's null is an explicit choice. Only an absent model takes the harness's.
@@ -431,12 +434,13 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // 1. The config. An existing file is kept; harnesses found since then are added (turned off when the person left
   // them unticked), and each choice or flag is applied; nothing else is touched.
   const fresh = found.filter((n) => !config?.subscriptions?.[n]);
-  const suggest = (n) => HARNESSES[n]?.suggested ?? { hardest_work: SUB_DEFAULTS.hardest_work, reserve: SUB_DEFAULTS.reserve };
-  // A subscription written before setup asked gets the suggestion for whichever of hardest_work and reserve it lacks,
-  // and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to the
-  // suggested 0.25 until 0.18.3).
+  const suggest = (n) => HARNESSES[n].suggested;
+  // A harness's entry written before setup asked gets the suggestion for whichever of hardest_work and reserve it
+  // lacks, and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to
+  // the suggested 0.25 until 0.18.3). An entry under a name that is no harness is none setup gives settings to (a save
+  // stopped with an error on one that lacked either).
   const PAIR = ["hardest_work", "reserve"];
-  const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => PAIR.some((k) => config.subscriptions[n]?.[k] === undefined));
+  const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => Object.hasOwn(HARNESSES, n) && PAIR.some((k) => config.subscriptions[n]?.[k] === undefined));
   const settings = Object.fromEntries([...fresh.map((n) => [n, { hardest_work: suggest(n).hardest_work, reserve: suggest(n).reserve }]),
     ...unset.map((n) => [n, Object.fromEntries(PAIR.filter((k) => config.subscriptions[n]?.[k] === undefined).map((k) => [k, suggest(n)[k]]))])]);
   // A choice or a flag always wins, for a new subscription or one already configured.
@@ -457,11 +461,12 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     changed.push(`OpenTelemetry export ${otelOff ? "off" : "on"}`);
   }
   // The accounts this run adds, under their harness's entry: a new one as its folder, one already there pointed at the
-  // folder given, its own settings kept. A harness with no entry yet (signed out on its own) gets the suggested one.
+  // folder given, its own settings kept. An entry written as anything but a folder or an object holds neither, and is
+  // replaced by the folder. A harness with no entry yet (signed out on its own) gets the suggested one.
   for (const [n, a] of Object.entries(adds)) {
     if (!config.subscriptions[a.harness]) config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness];
     const list = (config.subscriptions[a.harness].accounts ??= {}), was = list[a.short];
-    if (was && typeof was === "object") { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
+    if (was && typeof was === "object" && !Array.isArray(was)) { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
     else if (was !== a.folder) { changed.push(was === undefined ? `added ${n}, signed in from ${a.folder}, with ${HARNESSES[a.harness].label}'s settings` : `${n}'s folder ${JSON.stringify(was)} → ${JSON.stringify(a.folder)}`); list[a.short] = a.folder; }
   }
   // An account taken out: its entry goes, and nothing else of its is touched (its folder, its sign-in, routr's skills
@@ -590,6 +595,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   if (args.includes("--json")) return result;
   say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after)}`);
   if (!interactive && !args.includes("--yes") && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
-  if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).map(([n, x]) => settingSummary(n, x)).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
+  if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, x)).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
   return result;
 }

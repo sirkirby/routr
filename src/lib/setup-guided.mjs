@@ -89,7 +89,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // effort or share is none of its own).
   const holds = (k, v) => !Object.hasOwn(HOLDS, k) || HOLDS[k](v); // any other key is held as written
   const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => holds(k, v))) : {}; };
-  const current = { ...file }, accountsAdded = {};
+  // The rows: each harness's own entry, then the extra accounts routr reads under it. An entry of the file under any
+  // other name (a misspelt harness, an account written beside its harness) is none routr can set up, as setup's flags
+  // refuse its name: it is not a row, and a save gives it no settings.
+  const current = Object.fromEntries(Object.entries(file).filter(([n]) => Object.hasOwn(HARNESSES, n))), accountsAdded = {};
   for (const h of Object.keys(HARNESSES)) for (const short of Object.keys(file[h]?.accounts ?? {})) {
     if (!r.accounts?.[`${h}-${short}`]) continue; // one routr left out (doctor says why) is not offered
     current[`${h}-${short}`] = { ...inherited(h), ...without(own(h, short), ["folder"]) };
@@ -399,7 +402,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   };
   const askAccount = async (h) => {
     const short = await ui.text({ message: `${HARNESSES[h].label}: a name for this account ${ui.style.dim(`(for example work or personal2: routr calls it ${h}-<name>)`)}`, initial: "",
-      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`); return v; } });
+      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(file, n) || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`); return v; } });
     if (typeof short !== "string") return short;
     const n = `${h}-${short}`, folder = await ui.text({ message: `Its folder ${ui.style.dim(`(where ${HARNESSES[h].label} keeps this login, apart from your others: Enter takes the one shown, or give one already signed in)`)}`, initial: `~/${HARNESSES[h].folder.default}-${short}`,
       parse: (t) => { const v = String(t).trim(); if (!configDirOf(v)) throw new Error("a full path, or one under ~/"); return v; } });

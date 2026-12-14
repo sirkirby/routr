@@ -1168,6 +1168,60 @@ test("guided setup adds no account for a harness while its saved accounts hold o
   expect([g.r.ok, g.left, g.saved.claude.accounts, g.said.includes(told)]).toEqual([true, 0, { home: OUT, constructor: WORK }, false]);
 });
 
+test("guided setup draws no row for a settings entry under a name that is no harness, and a save leaves it as written", async () => {
+  // `claude-work` beside Claude Code's own entry was drawn as an account row, with the folder of the entry under
+  // `accounts` and settings of both, and a name that reads as no account (`foo`) stopped the screen with an error.
+  const top = { hardest_work: "basic", reserve: 0.5, default_model: "m-top" }, work = { folder: WORK, default_model: "m2" };
+  for (const others of [{ "claude-work": top }, { foo: top }, { "claude-work": top, foo: { accounts: { a: WORK } } }]) {
+    const config = { subscriptions: { claude: { ...BASE, accounts: { work } }, ...others } }, taken = Object.hasOwn(others, "claude-work");
+    // The config loader reads the entry at the top as `claude-work`, and leaves the account of that name out.
+    expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]?.harness).toBe(taken ? undefined : "claude");
+    // Subscriptions, Claude Code, its use to fallback, Back, Back, Save.
+    const g = await guidedRun({ config, leftOut: taken ? ["claude-work"] : [], answers: ["1", "1", "5", "2", "b", "b", "8"] });
+    expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { ...config.subscriptions, claude: { ...config.subscriptions.claude, use: "fallback" } }]);
+    expect(g.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, "")))
+      .toEqual(["Subscriptions", "1. Claude Code", ...(taken ? [] : ["2. Claude Code · work", "3. + Add another Claude Code account"]), `${taken ? 2 : 4}. Back`, "Number [Enter = 1]"]);
+    expect([g.said.includes("m-top"), g.said.includes("Claude Code · work")]).toEqual([false, !taken]);
+  }
+  // A name the file holds at the top is refused where it is typed, before a folder is asked for: + Add another, the
+  // name work, back, Back, Exit.
+  const named = await guidedRun({ config: { subscriptions: { claude: BASE, "claude-work": top } }, answers: ["1", "2", "work", "b", "3", "8"] });
+  expect([named.r.ok, named.left, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder"))]).toEqual([true, 0, true, []]);
+});
+
+test("a routr setup save leaves a settings entry under a name that is no harness as written", async () => {
+  // One that lacked a hardest work or reserve stopped any save with an error, and under an account's name the
+  // suggestion for it was written into that account's entry.
+  const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-no-harness-save"), path = join(dir, "config.json");
+  const subscriptions = { claude: { ...BASE, accounts: { work: WORK } }, foo: { default_model: "x" }, "claude-work": {} };
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions }));
+  const said = [], r = await setup(["--config", path, "--yes", "--reserve", "claude=20%"], { inspect: async () => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, harnesses: { claude: { command: "claude", installed: true, signed_in: true, models: [] } }, accounts: {},
+    config: { path, exists: true, subscriptions: Object.keys(subscriptions), off: [], problems: [], notes: [] }, skill: [], decision: [{ works: true, model: "jev", ms: 300 }], auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] }),
+    install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t) });
+  expect([r.ok, r.error, JSON.parse(readFileSync(path, "utf8")).subscriptions]).toEqual([true, undefined, { ...subscriptions, claude: { ...subscriptions.claude, reserve: 0.2 } }]);
+  // The closing line names the settings of the entries setup writes, where it read "foo takes undefined work, reserve NaN%".
+  expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
+});
+
+test("routr setup --account over an account written as a list replaces it with the folder", async () => {
+  // The folder was set on the list, which the file does not keep: the run said the folder changed, and the entry stayed.
+  const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-list-entry"), path = join(dir, "config.json");
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: { ...BASE, accounts: { work: ["x"], home: { folder: OUT, reserve: 0.4 } } } } }));
+  const r = await setup(["--config", path, "--yes", "--json", "--account", `claude-work=${WORK}`], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: { "claude-home": { harness: "claude", signed_in: true } }, config: { path, exists: true, subscriptions: ["claude", "claude-home"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
+    install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "yes" }) });
+  expect([r.ok, r.did.filter((d) => d.includes("claude-work"))]).toEqual([true, [`changed claude-work's folder ["x"] → ${JSON.stringify(WORK)}`]]);
+  expect(JSON.parse(readFileSync(path, "utf8")).subscriptions.claude.accounts).toEqual({ work: WORK, home: { folder: OUT, reserve: 0.4 } });
+  expect(loadConfig(path).config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", config_dir: WORK });
+  // `accounts` itself written as a list or as text holds no account and takes none: refused, and the file is as it was
+  // (the run said the account was added and the list stayed, or stopped with an error).
+  for (const accounts of [["old"], "old"]) {
+    const text = JSON.stringify({ telemetry: false, subscriptions: { claude: { ...BASE, accounts } } }); writeFileSync(path, text);
+    const no = await setup(["--config", path, "--yes", "--json", "--account", `claude-work=${WORK}`], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: ["claude"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
+      install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "yes" }) });
+    expect([no.ok, no.error, readFileSync(path, "utf8")]).toEqual([false, `--account claude-work=…: subscriptions.claude.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first`, text]);
+  }
+});
+
 test("a harness command run in the person's terminal gets the account's folder, and routr waits for it and takes its exit code", async () => {
   const { attended } = await import("../src/lib/processes.mjs");
   const dir = scratch("accounts-attended"), out = join(dir, "seen");

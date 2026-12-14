@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr setup` without `--force` no longer stops with an error over a settings file that holds an entry under a name that is no harness (a misspelt one, say): guided setup stopped before its menu, and a save stopped where the entry lacked a hardest work or reserve. Such an entry is given no settings. One under an extra account's name (`claude-work`, beside the account under `accounts`) is no longer drawn by the guided screen as a row mixing the two, and a save no longer writes a suggested hardest work or reserve into that account. `routr setup --account` over an account written as a list puts the folder in its place, where it reported a folder change the file did not keep; where `accounts` itself is written as a list or as text it is refused, where it reported an account the file did not keep or stopped with an error. (#245)
+
 ## v0.23.0 — 2026-12-14
 
 [Full notes](docs/releases/v0.23.0.md)
