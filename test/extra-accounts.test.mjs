@@ -102,17 +102,21 @@ test("the config gives a subscription its accounts and folders, expanding them i
   const subscriptions = { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work", "Bad Name": "~/bad", rel: "claude-rel" } }), codex: sub({ accounts: { b: resolve("/srv/codex-b") } }),
     grok: sub({ accounts: { team: "~/grok-team" } }), agy: sub({ accounts: { team: "~/agy-team" } }), kiro: sub({ accounts: "~/kiro-team" }), plain: sub(), "codex-b": sub() };
   const { config, notes } = loadConfig(configFile(subscriptions));
-  expect(Object.keys(config.subscriptions)).toEqual(["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b", "claude-team", "claude-work"]);
+  // An entry at the top under a name that is no harness is no subscription, so it takes no account's name either.
+  expect(Object.keys(config.subscriptions)).toEqual(["claude", "codex", "grok", "agy", "kiro", "claude-team", "claude-work", "codex-b"]);
+  expect(config.subscriptions["codex-b"]).toMatchObject({ harness: "codex", config_dir: resolve("/srv/codex-b") });
   expect(config.subscriptions["claude-team"]).toMatchObject({ harness: "claude", config_dir: join(home(), "claude-team"), hardest_work: "strong", reserve: 0.1 });
   expect(config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", config_dir: join(home(), ".claude-work") });
-  for (const n of ["claude", "codex", "grok", "agy", "kiro", "plain", "codex-b"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "by_level", "billing", "use", "share"]);
-  expect(notes).toEqual(["subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
-    'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/', "subscriptions.codex.accounts.b: codex-b is already used by another subscription",
+  for (const n of ["claude", "codex", "grok", "agy", "kiro"]) expect(Object.keys(config.subscriptions[n])).toEqual(["enabled", "hardest_work", "reserve", "default_model", "default_effort", "by_level", "billing", "use", "share"]);
+  const names = Object.keys(HARNESSES).join(", ");
+  expect(notes).toEqual([`subscriptions.plain: "plain" is not a harness (${names})`, `subscriptions.codex-b: "codex-b" is not a harness (${names}), so it is left out; an extra account is written under its harness's accounts`,
+    "subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
+    'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/',
     "subscriptions.grok.accounts.team: Grok Build has no folder setting routr knows",
     "subscriptions.agy.accounts.team: Antigravity has no folder setting routr knows",
-    "subscriptions.kiro.accounts: accounts must be an object of <name>: <folder>"].map((note) => `${note}, so it is left out`));
-  const before = loadConfig(configFile({ claude: sub(), codex: sub(), plain: sub() }));
-  expect([Object.keys(before.config.subscriptions), before.notes]).toEqual([["claude", "codex", "plain"], []]);
+    "subscriptions.kiro.accounts: accounts must be an object of <name>: <folder>"].map((note) => (note.includes("so it is left out") ? note : `${note}, so it is left out`)));
+  const before = loadConfig(configFile({ claude: sub(), codex: sub() }));
+  expect([Object.keys(before.config.subscriptions), before.notes]).toEqual([["claude", "codex"], []]);
 });
 
 test("an account takes its harness's settings but for the ones it states, and is turned off on its own", () => {
@@ -1173,20 +1177,20 @@ test("guided setup draws no row for a settings entry under a name that is no har
   // `accounts` and settings of both, and a name that reads as no account (`foo`) stopped the screen with an error.
   const top = { hardest_work: "basic", reserve: 0.5, default_model: "m-top" }, work = { folder: WORK, default_model: "m2" };
   for (const others of [{ "claude-work": top }, { foo: top }, { "claude-work": top, foo: { accounts: { a: WORK } } }]) {
-    const config = { subscriptions: { claude: { ...BASE, accounts: { work } }, ...others } }, taken = Object.hasOwn(others, "claude-work");
-    // The config loader reads the entry at the top as `claude-work`, and leaves the account of that name out.
-    expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]?.harness).toBe(taken ? undefined : "claude");
+    const config = { subscriptions: { claude: { ...BASE, accounts: { work } }, ...others } };
+    // The config loader leaves the entry at the top out, and reads the account under `accounts` whatever its name.
+    expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", default_model: "m2" });
     // Subscriptions, Claude Code, its use to fallback, Back, Back, Save.
-    const g = await guidedRun({ config, leftOut: taken ? ["claude-work"] : [], answers: ["1", "1", "5", "2", "b", "b", "8"] });
+    const g = await guidedRun({ config, answers: ["1", "1", "5", "2", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { ...config.subscriptions, claude: { ...config.subscriptions.claude, use: "fallback" } }]);
     expect(g.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, "")))
-      .toEqual(["Subscriptions", "1. Claude Code", ...(taken ? [] : ["2. Claude Code · work", "3. + Add another Claude Code account"]), `${taken ? 2 : 4}. Back`, "Number [Enter = 1]"]);
-    expect([g.said.includes("m-top"), g.said.includes("Claude Code · work")]).toEqual([false, !taken]);
+      .toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · work", "3. + Add another Claude Code account", "4. Back", "Number [Enter = 1]"]);
+    expect([g.said.includes("m-top"), g.said.includes("Claude Code · work")]).toEqual([false, true]);
   }
-  // A name the file holds at the top is refused where it is typed, before a folder is asked for: + Add another, the
-  // name work, back, Back, Exit.
+  // A name the file holds at the top is free, as the entry there is no subscription: + Add another, the name work,
+  // then back at its folder, Back, Exit.
   const named = await guidedRun({ config: { subscriptions: { claude: BASE, "claude-work": top } }, answers: ["1", "2", "work", "b", "3", "8"] });
-  expect([named.r.ok, named.left, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder"))]).toEqual([true, 0, true, []]);
+  expect([named.r.ok, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder")).length]).toEqual([true, false, 1]);
 });
 
 test("a routr setup save leaves a settings entry under a name that is no harness as written", async () => {
@@ -1194,11 +1198,13 @@ test("a routr setup save leaves a settings entry under a name that is no harness
   // suggestion for it was written into that account's entry.
   const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-no-harness-save"), path = join(dir, "config.json");
   const subscriptions = { claude: { ...BASE, accounts: { work: WORK } }, foo: { default_model: "x" }, "claude-work": {} };
-  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions }));
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { ...subscriptions, foo: { ...subscriptions.foo, metered_rank: "first" } } }));
   const said = [], r = await setup(["--config", path, "--yes", "--reserve", "claude=20%"], { inspect: async () => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, harnesses: { claude: { command: "claude", installed: true, signed_in: true, models: [] } }, accounts: {},
     config: { path, exists: true, subscriptions: Object.keys(subscriptions), off: [], problems: [], notes: [] }, skill: [], decision: [{ works: true, model: "jev", ms: 300 }], auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] }),
     install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t) });
   expect([r.ok, r.error, JSON.parse(readFileSync(path, "utf8")).subscriptions]).toEqual([true, undefined, { ...subscriptions, claude: { ...subscriptions.claude, reserve: 0.2 } }]);
+  // The key that does nothing goes from any entry, and no flag is suggested for a name setup's flags refuse.
+  expect(r.did.join("\n").match(/foo\.metered_rank removed[^,\n]*/)?.[0]).toBe("foo.metered_rank removed (no longer used)");
   // The closing line names the settings of the entries setup writes, where it read "foo takes undefined work, reserve NaN%".
   expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
 });

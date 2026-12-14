@@ -145,7 +145,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(down.subscriptions).toBeUndefined();
   expect(down.notes).toEqual([]); expect(down.next[0].why).toContain("Judge the level yourself");
   const none = await adviseCommand("dispatch", "x", { config: { ...cfg(), subscriptions: {} }, notes: [] }, {}, { askFn: jev, read });
-  expect(none.subscriptions.note).toContain("routr setup has not been run");
+  expect(none.subscriptions.note).toContain("no subscriptions are configured: routr setup sets them up");
   // Another model's answers are read with its own profile: its sure_at, and its own record in the torn note.
   const clef = { sure_at: 0.7, torn: { right: 26, of: 36, low: 5, high: 5 } };
   const c = await adviseCommand("subagent", "x", { config: cfg(), notes: [] }, {}, { askFn: async () => ({ provider: "cloudflare", model: "clef", latencyMs: 400, answers: fact(ans(1.4, 0.75), {}), profile: clef }) });

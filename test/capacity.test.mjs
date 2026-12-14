@@ -52,7 +52,7 @@ const situations = [
     name: "an unconfigured routr says so, in the ranking's note and as the first step",
     input: ["standard", [], config({}), null],
     check: (view) => {
-      expect(view.subscriptions.note).toBe("no subscriptions are configured: routr setup has not been run");
+      expect(view.subscriptions.note).toBe("no subscriptions are configured: routr setup sets them up");
       expect(view.next[0].why).toBe("Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile");
     },
   },

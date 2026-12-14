@@ -307,7 +307,7 @@ plain, with `--level`, or named):
 | `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first; use fallback when none suitably takes the work" (part of dispatch's choose step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
-| `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup has not been run" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
+| `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
 | a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom grok=<share left>`, with that row's `usage` entry |
 | a Claude row's note "… set `billing: \"metered\"` for claude in the config" | reworded as the remedy: "a seat with no quota is set with `billing: \"metered\"`" | (none: the user's setting) |
 | `unavailable` `internal_error` why "… Read capacity yourself before choosing an account." | "An internal error stopped routr from ranking usage." | "Read capacity yourself before choosing an account" |
@@ -894,7 +894,9 @@ record work with no launch row.
 - If the selected ledger has no row for `--launch` and a run folder still links that launch to a different ledger,
   record refuses and names that ledger. Otherwise use the full form: give `--advice <file>` or pipe advice on stdin,
   and give `--subscription`, `--model` and `--effort`. This covers pre-upgrade launches and failed launch appends.
-  `--subscription` takes a current harness id or an extra account's name.
+  `--subscription` takes a current harness id or an extra account's name (`<harness>-<name>`, in the settings or
+  not); any other name is refused, and nothing is recorded. A revision, with `--launch` or `--run-id`, names its
+  row's own subscription, whatever name an older routr recorded it under, but for a harness's former id.
   A short call that cannot find the row says which launch and ledger it checked and asks for those inputs. A
   successful full-form record with an unmatched `--launch` creates a new row and always warns `launch_not_found`.
   The full form also applies without `--launch`.

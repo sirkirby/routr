@@ -24,7 +24,7 @@ import { ADVICE_STEPS, count } from "./wording.mjs";
 import { recentLaunches } from "./shares.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { enabledSubscriptions } from "./config.mjs";
-import { HARNESSES, kindError, SOURCES } from "./harnesses.mjs";
+import { accountName, HARNESSES, kindError, SOURCES } from "./harnesses.mjs";
 import { formerHarnessIds } from "./harness-ids.mjs";
 import { failedUsage, servedRow } from "./usage.mjs";
 import { usageReaders, usageReadings } from "./usage-readings.mjs";
@@ -203,7 +203,9 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (!run) for (const flag of required) if (!valid(flag)) return refusal("nothing recorded", launch_id ? fallback : `record requires --${flag}`, warnings);
     for (const flag of ["verdict", "check"]) if (!valid(flag)) throw new Error(`record requires --${flag}`);
     if (run) for (const flag of required) if (o[flag] != null && !valid(flag)) throw new Error(`--${flag} requires a value`);
-    if (formerName(o.subscription)) throw kindError();
+    // A new row names a harness or an extra account. A revision, of a launch's run or by run id, names its row's own
+    // subscription, whatever an older routr took, and is held to it where the row is found.
+    if (formerName(o.subscription) || (!run && o.run_id == null && o.subscription != null && !Object.hasOwn(HARNESSES, o.subscription) && !accountName(o.subscription))) throw kindError();
     if (!run || o.advice != null) {
       try { advice = readAdvice(o.advice ?? 0); }
       catch (e) {

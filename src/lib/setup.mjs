@@ -140,7 +140,7 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 function tidy(config, renamed) {
   const legacy = [];
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
-    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
+    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" && Object.hasOwn(HARNESSES, n) ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
   return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
     : collision ? `subscriptions.${name} removed (subscriptions.${id} is used)` : `subscriptions.${name} renamed to subscriptions.${id}`) };
@@ -246,7 +246,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // `{ why }`, with `signedOut: true` when the only thing wrong is that the folder is not signed in.
   const cannotAdd = async (n, a, again) => {
     if (!r.harnesses[a.harness]?.installed) return { why: reportWhy(r, a.harness) };
-    if (r.config.subscriptions.includes(n) && r.accounts?.[n] === undefined) return { why: `${n} is already a subscription of its own in your config` };
     // One folder is one account: the config loader would leave a second name on it out, so it is refused here.
     const same = [...Object.entries(loadConfig(path).config.subscriptions).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.config_dir]), ...Object.entries({ ...adds, ...pending }).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.dir])]
       .find(([x, dir]) => x !== n && !released.has(x) && !removes.includes(x) && realOr(dir) === realOr(a.dir));
