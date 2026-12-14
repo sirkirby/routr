@@ -81,7 +81,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // What an account states itself. A use, hardest work or reserve it does not hold (null, a reserve in quotes) is read
   // as its harness's, so it is not one of them: asked, compared and written as a setting left out (a null model,
   // effort or share is none of its own).
-  const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => !HOLDS[k] || HOLDS[k](v))) : {}; };
+  const holds = (k, v) => !Object.hasOwn(HOLDS, k) || HOLDS[k](v); // any other key is held as written
+  const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => holds(k, v))) : {}; };
   const current = { ...file }, accountsAdded = {};
   for (const h of Object.keys(HARNESSES)) for (const short of Object.keys(file[h]?.accounts ?? {})) {
     if (!r.accounts?.[`${h}-${short}`]) continue; // one routr left out (doctor says why) is not offered
@@ -102,7 +103,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // What an account takes from its harness. A use, hardest work or reserve the harness does not hold is what will be
   // read there: the suggestion the write fills a missing hardest work or reserve with, else routr's default, since
   // the write leaves a null or any other value as it is.
-  const fromHarness = (n, k) => { const v = harnessNow(n, k); return !HOLDS[k] || HOLDS[k](v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
+  const fromHarness = (n, k) => { const v = harnessNow(n, k); return holds(k, v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
   const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
@@ -397,8 +398,9 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (fresh && await offerOpen(n, `${HARNESSES[h].label} · ${short}`, folder) === CANCEL) return CANCEL;
     acct.keep?.(n, folder); // from here it is this run's: its folder is taken until it is saved or removed
     accountsAdded[n] = folder; current[n] = { ...inherited(h), ...Object.fromEntries(KEYS.filter((k) => draft[h]?.[k] !== undefined).map((k) => [k, draft[h][k]])) };
-    draft[n] = { ...current[n], hardest_work: current[n].hardest_work ?? HARNESSES[h].suggested.hardest_work, reserve: current[n].reserve ?? HARNESSES[h].suggested.reserve, enabled: true };
+    draft[n] = { ...current[n], enabled: true };
     candidates.splice(Math.max(candidates.indexOf(h), ...candidates.map((x, i) => (isAccount(x) && of(x) === h ? i : -1))) + 1, 0, n);
+    sync(); // its first question starts from what it takes from its harness, as every later one does
     ui.line(`${label(n)} is signed in from ${folder}. It starts with ${HARNESSES[h].label}'s settings, model and effort included: change those under Subscriptions.`, { dim: true });
     // Asked now: what usually differs between two accounts of one harness. Its everyday model and effort stay its harness's
     // until changed, so answering nothing writes nothing of its own.

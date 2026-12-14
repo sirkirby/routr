@@ -1024,6 +1024,16 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
   // A reserve in quotes is not held either: under a harness read at 0%, 25% for the account (the 4th) is a change from 0%.
   const quoted = await guidedRun({ config: { subscriptions: { claude: { default_model: "m-own", hardest_work: "strong", reserve: null, accounts: { work: { folder: WORK, reserve: "0.25" } } } } }, answers: ["1", "2", "4", "4", "b", "b", "8"] });
   expect([quoted.r.ok, quoted.left, quoted.saved.claude.reserve, quoted.saved.claude.accounts.work, line(quoted, "reserve")]).toEqual([true, 0, null, { folder: WORK, reserve: 0.25 }, ["Claude Code · work: reserve 0% → 25%"]]);
+  // A key of the account's that is no setting is carried as it is, whatever its name.
+  const odd = { subscriptions: { claude: { ...BASE, accounts: { work: JSON.parse(`{"folder":"${WORK}","__proto__":null}`) } } } };
+  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "2", "b", "b", "8"] });
+  expect([kept.r.ok, kept.left, JSON.stringify(kept.saved.claude.accounts)]).toEqual([true, 0, JSON.stringify(odd.subscriptions.claude.accounts)]);
+  // An account added under a harness whose hardest work is no level starts its first question from the strong routr
+  // reads there: Enter takes it, and nothing of its own is written.
+  const level = { subscriptions: { claude: { ...BASE, hardest_work: "advanced" } } };
+  const added = await guidedRun({ config: level, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
+  expect([added.r.ok, added.left, added.saved.claude]).toEqual([true, 0, { ...level.subscriptions.claude, accounts: { work: WORK } }]);
+  expect(added.said).not.toContain("Claude Code · work: hardest work");
   // A rebuild: Claude Code's reserve goes back to the suggested 25%, which the account read until it is given 0% (the 1st).
   // Which subscriptions; Claude Code's model, effort, hardest work, reserve, use; the account's five; No more; export No; Save.
   const forced = await guidedRun({ config: { telemetry: false, ...nulls({ reserve: null }) }, args: ["--force"], answers: ["", "", "", "", "", "", "", "", "", "1", "", "1", "n", "1"] });
