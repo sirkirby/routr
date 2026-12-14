@@ -211,7 +211,8 @@ the command that fixes it.
     for it (Launch share) when two or more enabled accounts read metered and are in normal use;
     a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
   - `accounts`: more accounts of that harness, each a name and the folder it is signed in from. A new account's name
-    is a-z, 0-9, `-` and `_`, starts with a letter or a digit, and is 32 characters at most with the harness's name. A person adds one in
+    is a-z, 0-9, `-` and `_`, starts with a letter or a digit, and is 32 characters at most with the harness's name
+    (one already in the file under another name is used, pointed at another folder and removed as it is named). A person adds one in
     guided setup, without leaving it: Subscriptions, then "+ Add another Claude Code account" (or Codex). It asks a
     name and suggests the folder (`~/.claude-<name>`); where that folder is not signed in it offers to run the
     harness's own sign-in there and then, and for Claude Code to open it once for its first-run screens; then its

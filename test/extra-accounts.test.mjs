@@ -1081,15 +1081,19 @@ test("setup --force calls no harness left out when an account flag gives it an e
   const plain = await setup(["--config", path, "--yes", "--json", "--force"], deps);
   expect(plain.skipped.filter((x) => x.includes("left out"))).toEqual(["Codex left out: not signed in: run `codex login`, then routr setup again"]);
 });
-test("an account an older routr wrote under an empty name is still read, and removed by that name", async () => {
+test("an account an older routr wrote under an empty name is still read, pointed at another folder and removed by that name", async () => {
   // No new one is written (the flag's refusals, above); one in the file stays an account, so nothing that ran on it
-  // or recorded it changes, and routr can take it out.
+  // or recorded it changes, and routr can move it and take it out.
   const dir = scratch("accounts-empty-name"), path = join(dir, "config.json"), { setup } = await import("../src/lib/setup.mjs");
   writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: { ...BASE, accounts: { "": WORK } } } }));
   expect([loadConfig(path).config.subscriptions["claude-"]?.config_dir, loadConfig(path).notes]).toEqual([WORK, []]);
-  const r = await setup(["--config", path, "--yes", "--json", "--remove-account", "claude-"], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: { "claude-": { harness: "claude", signed_in: true } },
-    config: { path, exists: true, subscriptions: ["claude", "claude-"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }), install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
-  expect([r.ok, r.error, JSON.parse(readFileSync(path, "utf8")).subscriptions.claude.accounts]).toEqual([true, undefined, undefined]);
+  const run = (flags) => setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: { "claude-": { harness: "claude", signed_in: true } },
+    config: { path, exists: true, subscriptions: ["claude", "claude-"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }), install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {}, accountSignIn: async () => ({ state: "yes" }) });
+  const accounts = () => JSON.parse(readFileSync(path, "utf8")).subscriptions.claude.accounts;
+  const moved = await run(["--account", `claude-=${OUT}`]), other = await run(["--account", `claude--x=${WORK}`]);
+  expect([moved.ok, moved.error, accounts(), other.ok, other.error.startsWith("--account takes <harness>-<name>=<folder>")]).toEqual([true, undefined, { "": OUT }, false, true]);
+  const r = await run(["--remove-account", "claude-"]);
+  expect([r.ok, r.error, accounts()]).toEqual([true, undefined, undefined]);
 });
 test("setup --force with an account flag says the harness entry it writes for the account", async () => {
   // The rebuild writes no entry for a harness that is signed out, and says so; the account flag then writes one for

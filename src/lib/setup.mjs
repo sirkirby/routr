@@ -25,13 +25,14 @@ import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, star
 
 const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
 const NAMES = `one of: ${Object.keys(HARNESSES).join(", ")}, or an extra account's name (<harness>-<name>)`;
+const accountFlagTakes = () => `--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`;
 // `--account claude-work=~/.claude-work`: another account of a harness, signed in from that folder (repeatable).
 export function parseAccounts(args) {
   const out = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--account") continue;
     const at = (args[i + 1] ?? "").indexOf("="), name = (args[i + 1] ?? "").slice(0, Math.max(at, 0)), folder = (args[i + 1] ?? "").slice(at + 1), dir = configDirOf(folder);
-    if (at < 1 || !newAccountName(name)) throw new Error(`--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`);
+    if (at < 1 || !accountName(name)) throw new Error(accountFlagTakes());
     if (!dir) throw new Error(`--account ${name}=…: the folder must be a full path or one under ~/`);
     out[name] = { ...accountName(name), folder, dir };
   }
@@ -275,6 +276,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const account = accountAt(n, a.harness, a.dir), { state } = await accountSignIn(account);
     return state === "yes" ? null : { why: `${signInWhy(account, state)}, then ${again}`, signedOut: state === "no" };
   };
+  // A new account's own name starts with a letter or a digit; one the file already has under another keeps its flag,
+  // to point it at another folder.
+  for (const n of Object.keys(adds)) if (r.accounts?.[n] === undefined && !newAccountName(n)) return { ok: false, error: accountFlagTakes() };
   for (const [n, a] of Object.entries(adds)) { const why = await cannotAdd(n, a, `routr setup --account ${n}=${a.folder} again`); if (why) return { ok: false, error: `--account ${n}=…: ${why.why}` }; }
   for (const n of removes) {
     if (Object.hasOwn(adds, n)) return { ok: false, error: `--remove-account ${n}: it is added by --account in the same run` };
