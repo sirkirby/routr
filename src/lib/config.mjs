@@ -34,6 +34,9 @@ export const SUB_DEFAULTS = { enabled: true, hardest_work: "strong", reserve: 0,
 const BILLING = ["included", "metered"];
 export const ACCOUNT_USE = ["normal", "fallback"];
 const isLevel = (v) => LEVELS.includes(v);
+// Whether an entry holds a hardest work, reserve or account use: a value routr reads as written. Any other (missing,
+// null, a reserve in quotes) is read as the default, or for an extra account as its harness's.
+export const HOLDS = { hardest_work: isLevel, reserve: (v) => typeof v === "number" && v >= 0 && v <= 1, use: (v) => ACCOUNT_USE.includes(v) };
 const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // A table replaces the inherited table as a whole. Only an absent or ignored table inherits. With `kind`, its harness,
@@ -101,7 +104,7 @@ function settingsOf(s, name, where, notes, base = null, kind = name) {
   const none = (k) => Boolean(base) && s?.[k] === null;
   // The two settings that decide where work may go are the user's: a missing or invalid one is a problem to fix, and
   // the note says how. Until then the router still answers, on the stand-in named.
-  const validReserve = typeof s?.reserve === "number" && s.reserve >= 0 && s.reserve <= 1;
+  const validReserve = HOLDS.reserve(s?.reserve);
   if (s?.hardest_work === undefined) { if (!base) notes.push(warning("config_hardest", `${HARDEST.unset(name)}. ${HARDEST.choose(name)}`)); }
   else if (!isLevel(s.hardest_work)) notes.push(warning("config_hardest", base ? `${where}.hardest_work: ${JSON.stringify(s.hardest_work)} is not a level, so its harness's is used` : `${HARDEST.invalid(name, s.hardest_work)}. ${HARDEST.choose(name)}`));
   if (s?.reserve === undefined) { if (!base) notes.push(warning("config_reserve", `${RESERVE.unset(name)}. ${RESERVE.choose(name)}`)); }

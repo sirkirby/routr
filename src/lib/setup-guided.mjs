@@ -9,7 +9,7 @@ import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
 import { NOTICE } from "./telemetry.mjs";
 import { LEVEL_MEANING, modelWithEffort, RESERVE } from "./wording.mjs";
-import { isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { otelEndpoint } from "./otel.mjs";
 
@@ -78,10 +78,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const label = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : `${H(n).label} · ${accountName(n).short}`);
   const without = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !keys.includes(k)));
   const inherited = (h) => without(file[h], ["accounts", "enabled"]);
-  // What an account states itself. A null use, hardest work or reserve is read as its harness's, so it is not one of
-  // them: asked, compared and written as a setting left out (a null model, effort or share is none of its own).
-  const AS_HARNESS = ["hardest_work", "reserve", "use"];
-  const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => !(v === null && AS_HARNESS.includes(k)))) : {}; };
+  // What an account states itself. A use, hardest work or reserve it does not hold (null, a reserve in quotes) is read
+  // as its harness's, so it is not one of them: asked, compared and written as a setting left out (a null model,
+  // effort or share is none of its own).
+  const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => !HOLDS[k] || HOLDS[k](v))) : {}; };
   const current = { ...file }, accountsAdded = {};
   for (const h of Object.keys(HARNESSES)) for (const short of Object.keys(file[h]?.accounts ?? {})) {
     if (!r.accounts?.[`${h}-${short}`]) continue; // one routr left out (doctor says why) is not offered
@@ -99,9 +99,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
-  // What an account takes from its harness. A hardest work or reserve the harness does not hold is what will be read
-  // there: the suggestion the write fills a missing one with, routr's default for a null, which the write leaves.
-  const fromHarness = (n, k) => { const v = harnessNow(n, k); return k !== "hardest_work" && k !== "reserve" ? v : v === undefined ? H(n).suggested[k] : v ?? SUB_DEFAULTS[k]; };
+  // What an account takes from its harness. A use, hardest work or reserve the harness does not hold is what will be
+  // read there: the suggestion the write fills a missing hardest work or reserve with, else routr's default, since
+  // the write leaves a null or any other value as it is.
+  const fromHarness = (n, k) => { const v = harnessNow(n, k); return !HOLDS[k] || HOLDS[k](v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
   const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
