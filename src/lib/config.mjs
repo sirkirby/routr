@@ -142,6 +142,10 @@ export function readSubscriptions(raw) {
   }));
   return { subscriptions, renamed };
 }
+// The key the file has for the entry read as `id`: a former id's where that one is read as it.
+export const writtenAs = (id, renamed) => renamed.find((was) => was.id === id && !was.collision)?.name ?? id;
+// The harness entries of a reading (readSubscriptions) that hold no settings, each under the key the file has for it.
+export const notSettings = ({ subscriptions, renamed }) => Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => writtenAs(n, renamed));
 
 // Never throws: a missing or broken config means defaults plus a note, so the router still answers.
 export function loadConfig(path = CONFIG_PATH()) {
@@ -177,6 +181,9 @@ export function loadConfig(path = CONFIG_PATH()) {
   const { subscriptions, renamed } = readSubscriptions(raw.subscriptions);
   for (const { name, id, collision } of renamed) {
     const old = `subscriptions.${name}`, now = `subscriptions.${id}`;
+    // An entry that holds no settings is left out below, under the key the file has: setup renames and removes
+    // nothing over one, so nothing here says it does, or that the entry is used.
+    if (!isSettings(subscriptions[id])) { if (collision) notes.push(warning("config_renamed", `${old} is left out, as ${now} is in the file: delete one of the two by hand`)); continue; }
     notes.push(warning("config_renamed", collision
       ? `${now} is used and ${old} is left out: routr setup --yes removes ${old}, or delete it by hand`
       : `${old} is read as ${now}: routr setup --yes renames the key, or rename it by hand`));
@@ -188,7 +195,7 @@ export function loadConfig(path = CONFIG_PATH()) {
   for (const [name, s] of Object.entries(subscriptions)) {
     // A harness's entry that is not an object holds no settings to read: left out too, not read as one with none
     // set, which named setup flags for it that setup cannot apply.
-    if (Object.hasOwn(HARNESSES, name)) { if (isSettings(s)) own[name] = s; else notes.push(warning("config_choice", `subscriptions.${name}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`)); }
+    if (Object.hasOwn(HARNESSES, name)) { if (isSettings(s)) own[name] = s; else notes.push(warning("config_choice", `subscriptions.${writtenAs(name, renamed)}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`)); }
     else notes.push(warning("config_choice", `subscriptions.${name}: ${JSON.stringify(name)} is not a harness (${Object.keys(HARNESSES).join(", ")}), so it is left out${accountName(name) ? `; an extra account is written under its harness's accounts` : ""}`));
   }
   for (const [name, s] of Object.entries(own)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);

@@ -134,9 +134,9 @@ live list; one with no `--hardest` or `--reserve` gets the suggestion. An existi
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
 from every account; those old keys do nothing. Reading settings leaves the file alone. A `subscriptions.cursor` entry, Grok Build's
-name in routr before it was `grok`, is read as `subscriptions.grok`, with a note; any `routr setup` run that reaches
-the file, `routr setup --yes` included, renames the key and says so (a run refused over an entry that holds no
-settings, below, writes nothing). If both keys are present, the `grok` entry is used
+name in routr before it was `grok`, is read as `subscriptions.grok`, with a note; any `routr setup` run that writes
+the file, `routr setup --yes` included, renames the key and says so (`--show` only reads, and a run refused over an
+entry that holds no settings, below, writes nothing). If both keys are present, the `grok` entry is used
 and setup removes the old key. Every write keeps the old file as
 `config.json.bak`. `--force` rebuilds it from the suggestions for the harnesses found now, keeping telemetry, updates
 and channel, the decision models, the OpenTelemetry export, a `sure_at` the user set (but 0.8, which an older setup

@@ -1221,13 +1221,22 @@ test("a harness entry written as anything but settings is left out with a note, 
   };
   const file = () => JSON.parse(readFileSync(path, "utf8")).subscriptions;
   for (const written of [{ claude: "legacy" }, { claude: [1] }, { claude: 0 }, { claude: null }, { cursor: 5 }]) for (const flags of [["--reserve", "codex=20%"], ["--hardest", "claude=basic"], ["--account", `claude-work=${WORK}`], []]) {
-    const r = await run(written, flags), [key] = Object.keys(written), id = key === "cursor" ? "grok" : key;
+    const r = await run(written, flags), [key] = Object.keys(written);
     expect([r.ok, r.error]).toEqual([false, `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
     expect([file(), inspected]).toEqual([{ ...written, codex: BASE }, 0]); // refused before anything is inspected
+    // Named as the file has it, and nothing says setup renames a key it will not touch.
     const read = loadConfig(path);
-    expect([Object.keys(read.config.subscriptions), read.notes.filter((n) => n.includes(`subscriptions.${id}`) && !n.includes("is read as"))])
-      .toEqual([["codex"], [`subscriptions.${id}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`]]);
+    expect([Object.keys(read.config.subscriptions), read.notes]).toEqual([["codex"], [`subscriptions.${key}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`]]);
   }
+  // Beside a former name's entry, the current name's is the one read, so neither is used, and neither is said to be.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { cursor: BASE, grok: null, codex: BASE } }));
+  expect(loadConfig(path).notes).toEqual(["subscriptions.cursor is left out, as subscriptions.grok is in the file: delete one of the two by hand", "subscriptions.grok: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file"]);
+  // The file is read again for the write, after the harnesses are asked: one changed meanwhile is refused there.
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE, codex: BASE } }));
+  const changed = JSON.stringify({ telemetry: false, subscriptions: { claude: [1], codex: BASE } });
+  const late = await setup(["--config", path, "--yes", "--json", "--reserve", "claude=20%"], { inspect: async () => { writeFileSync(path, changed); return { harnesses: { claude: { installed: true, signed_in: true, models: [] }, codex: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: ["claude", "codex"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }; },
+    install: () => { throw new Error("nothing is installed in a refused run"); }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+  expect([late.ok, late.error.startsWith(`subscriptions.claude in ${path} is not written as settings`), readFileSync(path, "utf8")]).toEqual([false, true, changed]);
   // A former name's entry that is left out for the current one is not what stops a save: the save removes it.
   const both = await run({ cursor: 5, grok: BASE }, ["--reserve", "codex=20%"]);
   expect([both.ok, Object.hasOwn(file(), "cursor"), file().grok, file().codex]).toEqual([true, false, BASE, { ...BASE, reserve: 0.2 }]);
