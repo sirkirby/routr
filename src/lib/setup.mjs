@@ -25,7 +25,7 @@ import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, star
 
 const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
 const NAMES = `one of: ${Object.keys(HARNESSES).join(", ")}, or an extra account's name (<harness>-<name>)`;
-const accountFlagTakes = () => `--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`;
+const accountFlagTakes = () => `--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most, and <name> starts with a letter or a digit`;
 // `--account claude-work=~/.claude-work`: another account of a harness, signed in from that folder (repeatable).
 export function parseAccounts(args) {
   const out = {};

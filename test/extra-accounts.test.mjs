@@ -722,7 +722,7 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   // A new account's own name starts with a letter or a digit: one with no name, or one that starts with a sign, was
   // written under "" or "-x", and read as claude- and claude--x. Refused before its sign-in is looked at: a folder
   // that is signed out draws the name's refusal, not a command to sign in and run the same flag again.
-  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude--x=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${OUT}`], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
+  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude--x=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${OUT}`], "a-z, 0-9, - and _, 32 characters at most, and <name> starts with a letter or a digit"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
     [["--reserve", "claude-work=0.1"], "claude-work is not an account in your config; add it first: routr setup --account claude-work=<folder>"], [["--disable", "claude-nope"], "claude-nope is not an account in your config"]])
     expect((await run(flags)).error).toContain(why);
   // Added as its folder alone: its harness's settings. A setting given with it, or later, is its own.
