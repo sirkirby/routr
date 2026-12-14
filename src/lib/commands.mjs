@@ -203,9 +203,9 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (!run) for (const flag of required) if (!valid(flag)) return refusal("nothing recorded", launch_id ? fallback : `record requires --${flag}`, warnings);
     for (const flag of ["verdict", "check"]) if (!valid(flag)) throw new Error(`record requires --${flag}`);
     if (run) for (const flag of required) if (o[flag] != null && !valid(flag)) throw new Error(`--${flag} requires a value`);
-    // A new row names a harness or an extra account. A revision by run id names its row's own subscription, whatever
-    // an older routr took, and is held to it where the row is found.
-    if (formerName(o.subscription) || (o.run_id == null && o.subscription != null && !Object.hasOwn(HARNESSES, o.subscription) && !accountName(o.subscription))) throw kindError();
+    // A new row names a harness or an extra account. A revision, of a launch's run or by run id, names its row's own
+    // subscription, whatever an older routr took, and is held to it where the row is found.
+    if (formerName(o.subscription) || (!run && o.run_id == null && o.subscription != null && !Object.hasOwn(HARNESSES, o.subscription) && !accountName(o.subscription))) throw kindError();
     if (!run || o.advice != null) {
       try { advice = readAdvice(o.advice ?? 0); }
       catch (e) {

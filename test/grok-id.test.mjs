@@ -97,6 +97,13 @@ test("a settings entry under a name that is no harness is no subscription: the a
   expect(readFileSync(older, "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((e) => [e.chose.subscription, e.outcome?.verdict ?? e.verdict])).toEqual([["foo", "partial"], ["foo", "done"]]);
   expect(revise("bar")).toMatchObject({ ok: false });
   expect(readFileSync(older, "utf8").trim().split("\n")).toHaveLength(2);
+  // The same for a row that carries a launch id, revised by it.
+  const launched = join(home, "launched.jsonl"), id = "0f0e0d0c-0b0a-4a09-8807-060504030201", full = ["--config", path, "--ledger", launched, "--launch", id];
+  expect(answer(home, "record", ...full, "--advice", advice, "--subscription", "claude", "--model", "fixture", "--effort", "low", "--verdict", "partial", "--check", "none")).toMatchObject({ ok: true });
+  writeFileSync(launched, readFileSync(launched, "utf8").replace('"subscription":"claude"', '"subscription":"foo"'));
+  expect(answer(home, "record", ...full, "--subscription", "foo", "--verdict", "done", "--check", "pass")).toMatchObject({ ok: true });
+  expect(answer(home, "record", ...full, "--subscription", "bar", "--verdict", "done", "--check", "pass")).toMatchObject({ ok: false });
+  expect(readFileSync(launched, "utf8").trim().split("\n").map((l) => JSON.parse(l).chose.subscription)).toEqual(["foo", "foo"]);
 });
 
 test("a --force rebuild that drops the renamed entry says it removed it, with the old key alone or both", () => {
