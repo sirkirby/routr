@@ -436,7 +436,9 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       if (!was) { out.push(`${label(n)}: ${now.enabled || levelModelSummary(now.by_level) ? `added · ${describe(n, now)}` : "added, turned off"}`); continue; }
       if ((was.enabled !== false) !== now.enabled) out.push(`${label(n)}: ${now.enabled ? "turned on" : "turned off (settings kept)"}`);
       for (const [k, what] of [["default_model", "model"], ["default_effort", "effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"], ["use", "account use"], ["share", "launch share"]]) {
-        const a = was[k] ?? unheldWas(k) ?? null, b = now[k] ?? null;
+        // An account with no use of its own or its harness's reads normal, which is what the write compares its answer
+        // with: said as none here, an answer of normal was a change on the review that the file never held.
+        const unsaid = k === "use" && isAccount(n) ? "normal" : null, a = was[k] ?? unheldWas(k) ?? unsaid, b = now[k] ?? unsaid;
         if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);

@@ -985,6 +985,24 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   expect(gone.said).toContain(`Claude Code · work: removed from routr (its folder ${WORK} is left as it is)`);
 });
 
+test("guided setup's review says an account's use only where the file will hold it: kept as normal use it is no change", async () => {
+  const use = (g) => (g.said.match(/Claude Code · work: account use \S+ (→|->) \S+/g) ?? []).map((l) => l.replace(" -> ", " → "));
+  // + Add, name, folder, then hardest work, reserve and account use as offered: nothing of its own is written, or said.
+  const kept = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
+  expect([kept.r.ok, kept.left, kept.saved.claude.accounts, use(kept)]).toEqual([true, 0, { work: WORK }, []]);
+  // Fallback is written, and said from the normal use it had.
+  const fallback = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "2", "b", "8"] });
+  expect([fallback.saved.claude.accounts.work, use(fallback)]).toEqual([{ folder: WORK, use: "fallback" }, ["Claude Code · work: account use normal → fallback"]]);
+  // An account already listed, its use opened and left as it is.
+  const listed = { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } };
+  const opened = await guidedRun({ config: listed, answers: ["1", "2", "5", "", "b", "b", "8"] });
+  expect([opened.left, opened.saved, use(opened)]).toEqual([0, listed.subscriptions, []]);
+  // Under a harness kept for fallback, normal is the account's own, written and said.
+  const under = { subscriptions: { claude: { ...BASE, use: "fallback", accounts: { work: WORK } } } };
+  const normal = await guidedRun({ config: under, answers: ["1", "2", "5", "1", "b", "b", "8"] });
+  expect([normal.left, normal.saved.claude.accounts.work, use(normal)]).toEqual([0, { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
+});
+
 test("guided setup signs a new account in and opens its harness once, in the terminal, only on the person's yes", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
   // The folder is not signed in: yes to signing in, yes to opening Claude Code once, then its settings.
