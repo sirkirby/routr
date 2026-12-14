@@ -243,7 +243,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       const options = [...new Set([...PRESETS, now])].sort((a, b) => a - b).map((x) => ({ value: x, label: pct(x), hint: x === 0 ? "hold nothing back" : undefined }));
       let v = await ui.select({ message: `${label(n)}: reserve ${ui.style.dim(`(${RESERVE.rule})`)}`, initial: now, options: [...options, { value: "other", label: "another share…" }] });
       if (v === "other") v = await ui.text({ message: `${label(n)}: reserve, 0 to 100%`, initial: pct(now),
-        parse: (t) => { const s = String(t).trim(), x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Math.round(x * 100) / 100; } });
+        parse: (t) => { const s = String(t).trim(), x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Number(x.toPrecision(12)); } }); // as typed, less floating-point noise: Enter on a saved 10.4% keeps it
       if (typeof v === "number") draft[n].reserve = v;
       return v;
     },
@@ -312,7 +312,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (!candidates.some(open)) {
       for (const n of [...candidates, ...waiting]) ui.line(`${label(n)}: ${signInOf(n)}`, { dim: true });
       // A harness signed out on its default folder can still have another folder signed in: that account is offered.
-      if (acct && multi.length) { const a = await askAccounts(); if (a === CANCEL) return CANCEL; }
+      if (acct) { const a = await askAccounts(); if (a === CANCEL) return CANCEL; }
       if (!candidates.some(open)) { ui.line("No harness is installed and signed in yet: sign in to one, then run routr setup again."); return "none"; }
     }
     const v = await ui.multiselect({ message: "Which subscriptions may routr hand work to?", min: 1,
@@ -360,8 +360,22 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     return endpoint;
   };
 
-  // The harnesses that can have another account: one with a folder setting, installed here.
-  const multi = Object.keys(HARNESSES).filter((h) => HARNESSES[h].folder && r.harnesses[h]?.installed);
+  // The harnesses that can have another account: one with a folder setting, installed here, whose saved accounts routr
+  // reads whole. One it left out (the inspection has none of that name), or `accounts` that is no object, is not listed
+  // here, so an account added beside it could take its name or its folder and write over what it saved: none is added
+  // for that harness until the file is corrected, and the screen says so once, with the config loader's reason.
+  const takesAccounts = (h) => HARNESSES[h].folder && r.harnesses[h]?.installed;
+  const unread = (h) => { const a = file[h]?.accounts; return a != null && (typeof a !== "object" || Array.isArray(a) || Object.keys(a).some((short) => !r.accounts?.[`${h}-${short}`])); };
+  const multi = Object.keys(HARNESSES).filter((h) => takesAccounts(h) && !unread(h));
+  let toldUnread = false;
+  const tellUnread = () => {
+    if (toldUnread || !acct) return;
+    toldUnread = true;
+    for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x))) {
+      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && x.startsWith(`subscriptions.${h}.accounts`));
+      ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file${why.length ? `: ${why.join("; ")}` : " (routr doctor says why)"}`, { dim: true });
+    }
+  };
   // The folder an account is signed in from, as written: one added in this run, or the config's.
   const folderOf = (n) => { if (accountsAdded[n]) return accountsAdded[n]; const a = accountName(n), e = file[a.harness]?.accounts?.[a.short]; return e && typeof e === "object" ? e.folder : e; };
   // An account's line in a list: its folder beside its name, so two accounts of one harness can be told apart at a glance.
@@ -386,10 +400,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   };
   const askAccount = async (h) => {
     const short = await ui.text({ message: `${HARNESSES[h].label}: a name for this account ${ui.style.dim(`(for example work or personal2: routr calls it ${h}-<name>)`)}`, initial: "",
-      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`);
-        // An entry routr left out as it is written is not listed here, and keeps its settings: added under its name, it was written over with this run's answers.
-        const held = file[h]?.accounts; if (held && typeof held === "object" && Object.hasOwn(held, v)) throw new Error(`${n} is in your settings file, written in a way routr cannot use: routr doctor says why. Correct or delete that entry in the file, then add it here`);
-        return v; } });
+      parse: (t) => { const v = String(t).trim(), n = `${h}-${v}`; if (!/^[a-z0-9][a-z0-9_-]*$/.test(v) || n.length > 32) throw new Error("a-z, 0-9, - and _, and 32 characters at most with the harness's name"); if (removed.includes(n)) throw new Error(`${n} is being removed in this run: save, then add it again`); if (current[n] || Object.hasOwn(HARNESSES, n)) throw new Error(`${n} is already a subscription`); return v; } });
     if (typeof short !== "string") return short;
     const n = `${h}-${short}`, folder = await ui.text({ message: `Its folder ${ui.style.dim(`(where ${HARNESSES[h].label} keeps this login, apart from your others: Enter takes the one shown, or give one already signed in)`)}`, initial: `~/${HARNESSES[h].folder.default}-${short}`,
       parse: (t) => { const v = String(t).trim(); if (!configDirOf(v)) throw new Error("a full path, or one under ~/"); return v; } });
@@ -433,6 +444,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // A first run offers it after the subscriptions are chosen, as a list with "no" first: one line per harness that can
   // have another account.
   const askAccounts = async () => {
+    tellUnread();
     if (!acct || !multi.length) return "done";
     for (;;) {
       const v = await ui.select({ message: `Do you have another ${multi.map((h) => HARNESSES[h].label).join(" or ")} subscription to use too? ${ui.style.dim("(a second login of the same harness, kept in a folder of its own)")}`, initial: "no",
@@ -567,6 +579,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       let n = candidates[0];
       for (;;) {
         // The list is where an account is added too: one line per harness that can have another, after the subscriptions.
+        tellUnread();
         const adds = acct ? multi.map((h) => ({ value: `+${h}`, label: addLabel(h), hint: "another subscription of it, signed in from a folder of its own" })) : [];
         const picked = await ui.select({ message: "Subscriptions", initial: candidates.includes(n) ? n : candidates[0], options: [
           ...candidates.map((x) => ({ value: x, label: listed(x), hint: signedIn(x) ? describe(x, draft[x]) : `${describe(x, draft[x])} · ${signInOf(x)}` })), ...adds, { value: BACK, label: "Back" }] });
