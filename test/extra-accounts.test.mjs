@@ -1013,6 +1013,14 @@ test("guided setup reads an account's null use, hardest work or reserve as its h
   const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "8"] }); // Claude Code's reserve to 25%
   expect([alone.r.ok, alone.left, alone.saved.claude.reserve, alone.saved.claude.accounts.work]).toEqual([true, 0, 0.25, { folder: WORK, use: null, reserve: null, hardest_work: null }]);
   expect(alone.said).not.toContain("Claude Code · work:");
+  // Its harness holds null too, which routr reads as strong work and 0% and a save leaves: the account is asked and
+  // compared with those, so nothing is said of it, and 0% chosen for it (the 1st) is what it read already.
+  const both = { subscriptions: { claude: { default_model: "m-own", hardest_work: null, reserve: null, accounts: { work: { folder: WORK, hardest_work: null, reserve: null } } } } };
+  for (const answers of [["1", "1", "5", "2", "b", "b", "8"], ["1", "2", "4", "1", "b", "1", "5", "2", "b", "b", "8"]]) { // Claude Code to fallback use; before it, the account's reserve
+    const g = await guidedRun({ config: both, answers });
+    expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...both.subscriptions.claude, use: "fallback" }]);
+    expect(g.said).not.toContain("Claude Code · work:");
+  }
   // A rebuild: Claude Code's reserve goes back to the suggested 25%, which the account read until it is given 0% (the 1st).
   // Which subscriptions; Claude Code's model, effort, hardest work, reserve, use; the account's five; No more; export No; Save.
   const forced = await guidedRun({ config: { telemetry: false, ...nulls({ reserve: null }) }, args: ["--force"], answers: ["", "", "", "", "", "", "", "", "", "1", "", "1", "n", "1"] });

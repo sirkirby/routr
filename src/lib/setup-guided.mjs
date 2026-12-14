@@ -99,13 +99,16 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // the account is shown and compared against that.
   const starter = (h) => ({ ...HARNESSES[h].suggested, ...(TAKES_EFFORT.includes(h) ? { default_effort: HARNESSES[h].suggested.default_effort ?? "medium" } : {}) });
   const harnessNow = (n, k) => (draft[of(n)] ?? file[of(n)] ?? starter(of(n)))[k];
+  // What an account takes from its harness. A hardest work or reserve the harness does not hold is what will be read
+  // there: the suggestion the write fills a missing one with, routr's default for a null, which the write leaves.
+  const fromHarness = (n, k) => { const v = harnessNow(n, k); return k !== "hardest_work" && k !== "reserve" ? v : v === undefined ? H(n).suggested[k] : v ?? SUB_DEFAULTS[k]; };
   const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
     return LEVELS.filter((level) => !sameLevelModel(was?.[level], now?.[level])).map((level) => [level, was?.[level], now?.[level]]);
   };
   const sync = () => { for (const n of candidates) if (isAccount(n)) {
-    for (const k of KEYS) if (!stated(n, k)) draft[n][k] = harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : undefined);
+    for (const k of KEYS) if (!stated(n, k)) draft[n][k] = fromHarness(n, k);
     if (!touched[n]?.has("by_level")) draft[n].by_level = baseByLevel(n);
   } };
   const signedNow = new Set(); // accounts signed in from this screen, after the inspection found them signed out
@@ -433,7 +436,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     for (const n of candidates) {
       // An account is compared with what it would read without this run's answers for it: its own settings, else its
       // harness's as they now stand.
-      const now = draft[n], was = isAccount(n) && current[n] ? { ...current[n], ...Object.fromEntries(KEYS.filter((k) => !Object.hasOwn(ownOf(n), k)).map((k) => [k, harnessNow(n, k)])) } : current[n];
+      const now = draft[n], was = isAccount(n) && current[n] ? { ...current[n], ...Object.fromEntries(KEYS.filter((k) => !Object.hasOwn(ownOf(n), k)).map((k) => [k, fromHarness(n, k)])) } : current[n];
       // Its harness with no entry yet gets one, which the account's unanswered settings are read from: said, with them.
       if (accountsAdded[n] && !file[of(n)] && !draft[of(n)] && !out.some((l) => l.startsWith(`${H(n).label}: `))) out.push(`${H(n).label}: added for its account · ${describe(of(n), { ...starter(of(n)), enabled: true })}`);
       if (accountsAdded[n]) out.push(`${label(n)}: added, signed in from ${accountsAdded[n]}`);
@@ -601,7 +604,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     for (const [level, , entry] of levelChanges(n)) out.byLevel[level][n] = entry ?? "off";
     if (isAccount(n)) {
       // Only what the person answered, and only where it differs from what the account would read anyway.
-      const base = (k) => (Object.hasOwn(ownOf(n), k) ? ownOf(n)[k] : harnessNow(n, k) ?? (k === "hardest_work" || k === "reserve" ? H(n).suggested[k] : null)) ?? null, differs = (k) => touched[n]?.has(k) && (d[k] ?? null) !== (k === "use" ? base(k) ?? "normal" : base(k));
+      const base = (k) => (Object.hasOwn(ownOf(n), k) ? ownOf(n)[k] : fromHarness(n, k)) ?? null, differs = (k) => touched[n]?.has(k) && (d[k] ?? null) !== (k === "use" ? base(k) ?? "normal" : base(k));
       if (differs("default_model")) out.models[n] = d.default_model || null;
       if (differs("default_effort")) out.efforts[n] = d.default_effort ?? null; // cleared, as the review says: none of its own
       if (differs("hardest_work")) out.hardest[n] = d.hardest_work;
