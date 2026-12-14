@@ -374,8 +374,12 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   // A forced run with flags has no review, so it says what the rebuild itself changes where it says what it did, in
-  // the review's words (it said only which harnesses it wrote). What `tidy` says of the file is said with the rest.
-  const forced = rebuild && !guidedRun ? rebuildChanges({ ...rebuild, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) }, baseline.config, r) : [];
+  // the review's words. It said the keys renamed or removed and which harnesses it wrote, nothing of an entry dropped
+  // or a setting put back to the suggestion, and nothing of what a flag given with --force changed. Each thing is said
+  // once: a key under a former name and a sure_at of 0.8 keep the lines they have in any run, so they are left out of
+  // this list, and a key that does nothing is said in it and not again below.
+  const forcedRun = Boolean(rebuild) && !guidedRun;
+  const forced = forcedRun ? rebuildChanges({ file: Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) }, baseline.config, r) : [];
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -504,7 +508,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (!entryOf(n) || v === undefined || entryOf(n)[k] === v) return;
     if (v === null && entryOf(n)[k] === undefined && isAccount(n) && config.subscriptions[of(n)]?.[k] == null) return; // none already, as its harness
     const sub = entryOf(n, true);
-    if (!fresh.includes(n) && r.config.exists && !args.includes("--force")) changed.push(`${n}.${k} ${sub[k] === undefined ? "set to" : `${JSON.stringify(sub[k])} →`} ${JSON.stringify(v)}`);
+    // A forced run with flags says each as a change from the rebuild, as the guided review says each answer.
+    if (forcedRun || (!fresh.includes(n) && r.config.exists && !args.includes("--force"))) changed.push(`${n}.${k} ${sub[k] === undefined ? "set to" : `${JSON.stringify(sub[k])} →`} ${JSON.stringify(v)}`);
     // Nothing of its own: the key goes. For an account whose harness has that setting, null is written, which is how
     // it has none where its harness has one (config.mjs).
     if (v === null && !(isAccount(n) && config.subscriptions[of(n)]?.[k] != null)) delete sub[k]; else sub[k] = v;
@@ -546,7 +551,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const channelWas = UPDATE_CHANNELS.includes(config.update_channel) ? config.update_channel : "stable";
   const channelMoved = channel !== undefined && channel !== channelWas;
   if (channelMoved || (channel !== undefined && config.update_channel !== undefined && config.update_channel !== channel)) {
-    if (r.config.exists && !args.includes("--force")) changed.push(`update_channel ${config.update_channel === undefined ? "set to" : `${JSON.stringify(config.update_channel)} →`} ${JSON.stringify(channel)}`);
+    if (forcedRun || (r.config.exists && !args.includes("--force"))) changed.push(`update_channel ${config.update_channel === undefined ? "set to" : `${JSON.stringify(config.update_channel)} →`} ${JSON.stringify(channel)}`);
     config.update_channel = channel;
   }
   // Default model pins follow routr's measured registry; an explicitly different model keeps its name.
@@ -570,7 +575,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   }
   // A file kept as it is gets the steps that take no answer here; a rebuild's baseline had them when it was built.
   // Either way they are said here, after what the flags and answers changed.
-  { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
+  { const t = baseline ?? tidy(config, renamed); changed.push(...(forcedRun ? [] : t.legacy), ...t.renamed); }
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     if (r.config.exists) copyFileSync(path, `${path}.bak`);
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.

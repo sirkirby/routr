@@ -319,20 +319,31 @@ test("guided setup --force keeps a subscription off and a launch share as the re
 // What the screen printed, on one line per note. The arrow is plain where the terminal draws no symbols (the old Windows
 // console): read here as the one arrow, so a test says a line once.
 const reviewed = (said) => said.join("\n").replace(/\n[│|]\s+/g, " ").replaceAll(" -> ", " → ");
-test("routr setup --yes --force says what the rebuild itself changed, in the guided review's words", async () => {
-  // It said which harnesses it wrote, and nothing of an entry it dropped or a setting it put back to the suggestion.
-  const config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after", use: "fallback" }, kiro: { hardest_work: "basic", reserve: 0 }, foo: { reserve: 0.5 } } };
+test("routr setup --yes --force says what the rebuild itself changed, in the guided review's words, then what its flags changed", async () => {
+  // It said the keys it renamed or removed and which harnesses it wrote: nothing of an entry it dropped, of a setting
+  // it put back to the suggestion, or of what a flag given with --force changed.
+  const config = { telemetry: false, sure_at: 0.8, subscriptions: { grok: { hardest_work: "strong", reserve: 0.2, default_model: "one", metered_rank: "after", use: "fallback" }, kiro: { hardest_work: "basic", reserve: 0 }, foo: { reserve: 0.5 }, constructor: { reserve: 0.4 } } };
+  const forced = (did) => did.filter((d) => d.startsWith("--force: ")).map((d) => d.slice(9)), rest = (did) => did.filter((d) => !d.startsWith("--force: ") && !d.startsWith("wrote "));
   const x = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], models: { grok: ["one", "two"] }, args: ["--yes", "--json", "--force"] });
   expect([x.r.ok, Object.keys(x.saved.subscriptions), x.saved.subscriptions.grok.use]).toEqual([true, ["grok", "agy"], "fallback"]);
-  expect(x.r.did.filter((d) => d.startsWith("--force: "))).toEqual(["Grok Build: everyday model back to the suggestion, one → none", "Grok Build: everyday effort back to the suggestion, none → medium", "Grok Build: hardest work back to the suggestion, strong → standard",
+  expect(forced(x.r.did)).toEqual(["Grok Build: everyday model back to the suggestion, one → none", "Grok Build: everyday effort back to the suggestion, none → medium", "Grok Build: hardest work back to the suggestion, strong → standard",
     "Grok Build: reserve back to the suggestion, 20% → 10%", "Grok Build: metered_rank not kept", "Kiro: no longer in the file, with its settings (not signed in: run `kiro-cli login`)",
-    "foo: no longer in the file, with its settings", "Antigravity: added · model left to the lead agent · standard work · reserve 10%", "sure_at 0.8: not kept"].map((line) => `--force: ${line}`));
-  // A flag given with it is applied on top, and said as before; a file the rebuild leaves as it is draws no such line.
-  const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force", "--reserve", "grok=30%"] });
-  expect([same.r.ok, same.saved.subscriptions.grok.reserve, same.r.did.filter((d) => d.startsWith("--force: "))]).toEqual([true, 0.3, []]);
-  // Without --force nothing is rebuilt, and nothing is said of one.
+    "foo: no longer in the file, with its settings", "constructor: no longer in the file, with its settings", "Antigravity: added · model left to the lead agent · standard work · reserve 10%"]);
+  // Each thing is said once: a sure_at of 0.8 in its own line, which says how to put it back.
+  expect(rest(x.r.did)).toEqual([expect.stringMatching(/^dropped sure_at 0\.8, an older setup's default/)]);
+  // A flag given with --force is applied on top, and said as a change from the rebuild: the file holds 30% and strong.
+  const flags = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], models: { grok: ["one", "two"] }, args: ["--yes", "--json", "--force", "--reserve", "grok=30%", "--hardest", "grok=strong"] });
+  expect([flags.saved.subscriptions.grok.reserve, flags.saved.subscriptions.grok.hardest_work, forced(flags.r.did)]).toEqual([0.3, "strong", forced(x.r.did)]);
+  expect(rest(flags.r.did)[1]).toBe('changed grok.hardest_work "standard" → "strong", grok.reserve 0.1 → 0.3');
+  // A key under a former name keeps the line it has in any run, after what the flags changed; a key that does
+  // nothing, on an entry kept for its extra accounts, is said in the list. Each once.
+  const kept = await runSetup({ config: { telemetry: false, subscriptions: { cursor: { reserve: 0.2 }, codex: { hardest_work: "strong", reserve: 0.1, metered_rank: "first", accounts: { b: "~/codex-b" } } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
+  expect([forced(kept.r.did), rest(kept.r.did)]).toEqual([["Grok Build: no longer in the file, with its settings (`grok` was not found on this machine)", "Codex: metered_rank not kept",
+    "Antigravity: added · model left to the lead agent · standard work · reserve 10%"], ["changed subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)"]]);
+  // A rebuild that changes nothing draws no such line, and without --force nothing is rebuilt.
+  const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force"] });
   const plain = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], args: ["--yes", "--json", "--reserve", "grok=30%"] });
-  expect(plain.r.did.filter((d) => d.startsWith("--force: "))).toEqual([]);
+  expect([same.r.ok, forced(same.r.did), forced(plain.r.did)]).toEqual([true, [], []]);
 });
 
 test("guided setup --force reviews what the rebuild itself changes, before the answers, including a subscription it no longer writes", async () => {

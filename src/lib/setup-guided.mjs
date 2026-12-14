@@ -85,7 +85,7 @@ export function rebuildChanges(rebuild, config, r, arrow = "→") {
   const file = config?.subscriptions ?? {};
   const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
   for (const [n, entry] of Object.entries(before)) {
-    if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
+    if (!Object.hasOwn(file, n)) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
     const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
     for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${arrow} ${said(k, now[k])}`);
     const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));

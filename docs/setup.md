@@ -152,7 +152,8 @@ hardest work or reserve going back to the suggestion, a subscription added or no
 Build's former name renamed or removed, a file that was not JSON written anew, any other setting not kept), then what
 was answered, as changes from the rebuild. Saving writes exactly that, and with only the rebuild's own changes there
 is still something to save. A forced run with `--yes` or flags has no review: it says the same first list where it
-says what it did, each line starting `--force: `, then what its flags changed. **To change a setting later**, run
+says what it did, each line starting `--force: ` (but a `sure_at` of 0.8 and a key under Grok Build's former name, which have the
+lines they have in any run), then what its flags changed, as changes from the rebuild. **To change a setting later**, run
 setup with just that flag, for example `routr setup --yes --hardest grok=strong`. Unset `use` means normal, whatever the reading. Every value is
 the user's preference, and none describes a model. `routr doctor` flags a setting that is missing or invalid, with
 the command that fixes it.
