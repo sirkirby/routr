@@ -139,7 +139,7 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 // is said of each.
 function tidy(config, renamed) {
   const legacy = [];
-  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
+  for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (Object.hasOwn(HARNESSES, n) && sub?.[key] !== undefined) {
     delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
   return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
@@ -167,7 +167,7 @@ function rebuildBaseline(old, current, renamed, found) {
     for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
   }
   // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && HARNESSES[n]?.folder && s?.accounts != null) config.subscriptions[n] = s;
   const settings = structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
   return { config: settings, ...tidy(settings, renamed) };
 }
@@ -309,6 +309,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
+  // An account is written under its harness's `accounts`. Written as anything but an object, that holds none and takes
+  // none: the run said the account was added, and the file kept the list.
+  for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
     // An extra account's null is an explicit choice. Only an absent model takes the harness's.
