@@ -1134,8 +1134,8 @@ test("guided setup shows a hardest work, reserve, use or launch share the file d
   expect([same.r.ok, same.left, same.saved, review(same)]).toEqual([true, 0, fine.subscriptions, []]);
   const exact = sub({ hardest_work: "strong", reserve: 0.250000000000001 }), shown = await guidedRun({ config: exact, answers: ["1", "1", "4", "8", "", "b", "b", "8"] }); // it stands beside the 25% preset, so another share is the 8th here too
   expect([shown.r.ok, shown.left, shown.saved, review(shown)]).toEqual([true, 0, exact.subscriptions, []]);
-  const typed = await guidedRun({ config: fine, answers: ["1", "1", "4", "8", "12.5%", "b", "b", "8"] });
-  expect([typed.r.ok, typed.left, typed.saved.claude.reserve, review(typed)]).toEqual([true, 0, 0.125, ["Claude Code: reserve 10.4% → 12.5%"]]);
+  const typed = await guidedRun({ config: fine, answers: ["1", "1", "4", "8", "12.3456%", "b", "b", "8"] });
+  expect([typed.r.ok, typed.left, typed.saved.claude.reserve, review(typed)]).toEqual([true, 0, 0.123456, ["Claude Code: reserve 10.4% → 12.3456%"]]);
   // Its models by work level are asked up to the hardest work routr reads, strong: three levels, not none.
   const levels = await guidedRun({ config: nulls, skipLevelModels: false, answers: ["1", "1", "6", "y", "", "", "", "b", "b", "8"] });
   expect([levels.r.ok, levels.left, levels.asked.filter((q) => q.startsWith("Claude Code: model for"))]).toEqual([true, 0, ["Claude Code: model for basic work", "Claude Code: model for standard work", "Claude Code: model for strong work"]]);
@@ -1150,22 +1150,22 @@ test("guided setup adds no account for a harness while its saved accounts hold o
   const told = "Claude Code: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file";
   // Subscriptions (Claude Code, its account home, Back: no line to add one), Claude Code's use to fallback, Back, Back, Save.
   // Only the note of the entry left out is a reason: not another harness's, nor one about a setting of an account read.
-  for (const [problems, tail] of [[[why, "subscriptions.codex.accounts.b: another harness's", "subscriptions.claude.accounts.home.reserve: another account's"], `: ${why}`], [[], " (routr doctor says why)"]]) {
+  for (const [problems, tail] of [[[why, "subscriptions.codex.accounts.b: another harness's", "subscriptions.claude.accounts.home.reserve: another account's", "subscriptions.claude.accounts.work: a note of its that is no leaving out"], `: ${why}`], [[], " (routr doctor says why)"]]) {
     const g = await guidedRun({ config, leftOut: ["claude-work"], problems, answers: ["1", "1", "5", "2", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, use: "fallback" }]);
     expect(g.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, ""))).toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · home", "3. Back", "Number [Enter = 1]"]);
     expect(g.shown[0]).toContain("1. Subscriptions (change a subscription's settings)");
     expect(g.said.split(told).length).toBe(2); // said once, however often the list is drawn
     expect(g.said).toContain(told + tail);
-    expect(g.said).not.toMatch(/another (harness|account)'s/);
+    expect(g.said).not.toMatch(/another (harness|account)'s|no leaving out/);
   }
   // A walk of every question (--force: which subscriptions, Claude Code's five settings, the export, Save) asks for no
   // added account either, and says why where it would have asked.
   const walked = await guidedRun({ config: { telemetry: false, subscriptions: { claude: { ...BASE, accounts: { work } } } }, leftOut: ["claude-work"], args: ["--force"], answers: ["", "", "", "", "", "", "n", "1"] });
   expect([walked.r.ok, walked.left, walked.saved.claude.accounts, walked.asked.filter((q) => q.startsWith("Do you have another")), walked.said.split(told).length]).toEqual([true, 0, { work }, [], 2]);
   // A name is the file's text: a control character in one is not drawn.
-  const bell = "ba\u0007d", rung = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { [bell]: WORK } } } }, leftOut: [`claude-${bell}`], problems: [`subscriptions.claude.accounts.${bell}: claude-${bell} is not a name routr takes, so it is left out`], answers: ["1", "2", "8"] });
-  expect([rung.r.ok, rung.left, rung.said.includes("\u0007"), rung.said.includes(`${told}: subscriptions.claude.accounts.ba?d: claude-ba?d is not a name routr takes, so it is left out`)]).toEqual([true, 0, false, true]);
+  const bell = "b\u0085a\u0007d", rung = await guidedRun({ config: { subscriptions: { claude: { ...BASE, accounts: { [bell]: WORK } } } }, leftOut: [`claude-${bell}`], problems: [`subscriptions.claude.accounts.${bell}: claude-${bell} is not a name routr takes, so it is left out`], answers: ["1", "2", "8"] });
+  expect([rung.r.ok, rung.left, /\p{Cc}/u.test(rung.said.replaceAll("\n", "")), rung.said.includes(`${told}: subscriptions.claude.accounts.b?a?d: claude-b?a?d is not a name routr takes, so it is left out`)]).toEqual([true, 0, false, true]);
   // `accounts` that is no object at all: the same, where a name taken as one of its keys reached a save that threw.
   for (const accounts of ["x", [], ""]) {
     const text = { subscriptions: { claude: { ...BASE, accounts } } };

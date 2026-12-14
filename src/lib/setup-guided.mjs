@@ -374,8 +374,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     toldUnread = true;
     for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x))) {
       // The loader's note for each entry left out, and no other: one about a setting of an account it reads is no
-      // reason. A name is the file's text, so a control character in it is not drawn.
-      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && leftOut(h).some((target) => x.startsWith(`${target}: `))).map((x) => x.replace(/[\x00-\x1f\x7f]/g, "?"));
+      // reason, whatever that account is called. A name is the file's text, so a control character in it is not drawn.
+      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && x.endsWith(", so it is left out") && leftOut(h).some((target) => x.startsWith(`${target}: `))).map((x) => x.replace(/\p{Cc}/gu, "?"));
       ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file${why.length ? `: ${why.join("; ")}` : " (routr doctor says why)"}`, { dim: true });
     }
   };
