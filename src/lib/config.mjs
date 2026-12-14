@@ -7,7 +7,6 @@ import { HARDEST, NO_CONFIG, RESERVE } from "./wording.mjs";
 import { CONFIG_DIR, configDirOf, realOr } from "./state-files.mjs";
 import { accountName, effortInModel, HARNESSES } from "./harnesses.mjs";
 import { currentHarnessId } from "./harness-ids.mjs";
-import { SUBSCRIPTION } from "./ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "./providers.mjs";
 import { otelSwitch } from "./otel-settings.mjs";
 
