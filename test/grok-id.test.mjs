@@ -75,16 +75,20 @@ test("typed former ids receive the ordinary refusals", () => {
   expect(existsSync(`${path}.bak`)).toBe(false);
 });
 
-test("a settings name that is no harness is still taken where it is typed", () => {
+test("a settings entry under a name that is no harness is no subscription: the advice does not rank it, and record refuses the name", () => {
   const home = scratch("grok-other-names"), path = join(home, "config.json"), ledger = join(home, "ledger.jsonl");
-  writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions: { foo: { hardest_work: "strong", reserve: 0 } } }));
+  writeFileSync(path, JSON.stringify({ telemetry: false, auto_update: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0 }, foo: { hardest_work: "strong", reserve: 0 } } }));
   const usage = answer(home, "usage", "--headroom", "foo=0.5", "--config", path);
-  expect(usage.warnings.join(" ")).not.toContain("--headroom");
-  expect(usage.subscriptions.ranked.find((r) => r.subscription === "foo")).toMatchObject({ usable: 0.5, usage: "given" });
+  expect(JSON.stringify([usage.subscriptions, usage.unavailable])).not.toContain('"foo"'); // not ranked, excluded or read: it was ranked from the headroom given
+  expect(usage.warnings).toContain('subscriptions.foo: "foo" is not a harness (claude, codex, grok, agy, kiro), so it is left out');
   const advice = join(home, "advice.json");
   writeFileSync(advice, JSON.stringify({ id: "eaadd002", mode: "dispatch", brief_sha: "abcdef012345", level: "basic" }));
-  expect(answer(home, "record", "--config", path, "--advice", advice, "--ledger", ledger, "--subscription", "foo", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass")).toMatchObject({ ok: true });
-  expect(JSON.parse(readFileSync(ledger, "utf8")).chose.subscription).toBe("foo");
+  const record = (name) => answer(home, "record", "--config", path, "--advice", advice, "--ledger", ledger, "--subscription", name, "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass");
+  expect(record("foo")).toMatchObject({ ok: false, error: expect.stringContaining("must be claude, codex, grok, agy, or kiro") });
+  expect(existsSync(ledger)).toBe(false);
+  // An extra account's name is taken by its shape: a run on one the settings no longer hold can still be recorded.
+  expect(record("claude-gone")).toMatchObject({ ok: true });
+  expect(JSON.parse(readFileSync(ledger, "utf8")).chose.subscription).toBe("claude-gone");
 });
 
 test("a --force rebuild that drops the renamed entry says it removed it, with the old key alone or both", () => {

@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A settings entry under a name that is no harness (a misspelt one, an account written beside its harness instead of under its `accounts`) is left out, with a note `routr doctor` shows: the advice ranked it and `routr usage` listed it, though `routr launch` and setup's flags refused the name. An account under `accounts` is read whatever the top level holds, where an entry there under its name (`claude-work`) hid it. `routr record --subscription` takes a harness or an extra account's name and refuses any other, where it wrote a ledger row under it. (#246)
 - `routr setup` without `--force` no longer stops with an error over a settings file that holds an entry under a name that is no harness (a misspelt one, say): guided setup stopped before its menu, and a save stopped where the entry lacked a hardest work or reserve. Such an entry is given no settings. One under an extra account's name (`claude-work`, beside the account under `accounts`) is no longer drawn by the guided screen as a row mixing the two, and a save no longer writes a suggested hardest work or reserve into that account. `routr setup --account` over an account written as a list puts the folder in its place, where it reported a folder change the file did not keep; where `accounts` itself is written as a list or as text it is refused, where it reported an account the file did not keep or stopped with an error. (#245)
 
 ## v0.23.0 — 2026-12-14

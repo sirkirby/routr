@@ -155,6 +155,8 @@ the user's preference, and none describes a model. `routr doctor` flags a settin
 the command that fixes it.
 
 - `subscriptions`: one entry per subscription the orchestrator may launch on, named `claude`, `codex`, `grok`, `agy`, `kiro`.
+  An entry under any other name is no subscription: routr leaves it out with a note, which doctor shows, reads no
+  settings from it, and the advice does not rank it.
   - `reserve`: the share of that subscription routr never hands to workers, so the orchestrator and anything the user
     runs outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model
@@ -217,7 +219,7 @@ the command that fixes it.
     and every setting it leaves out stays its harness's. An account's own `by_level` replaces the whole table. `null` for its `default_model`, `default_effort`, `by_level` or `share`
     means it has none where its harness has one (guided setup writes it for "leave it to the lead agent" and "no share"). It is turned on or off on its own: turning the harness off
     leaves its accounts as they are. `accounts` takes Claude Code and Codex only. An account routr cannot use (a
-    folder that is not a full path or under `~/`, a name already taken, a folder another account lists) is left out
+    folder that is not a full path or under `~/`, a folder another account lists) is left out
     with a note saying why, which doctor shows, and launch refuses it. While an installed harness's `accounts` hold one
     left out, or are written as anything but an object (`null` is none), guided setup adds no account for that
     harness and says so, and `routr doctor` says why: the screen does not list that entry,

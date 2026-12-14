@@ -246,7 +246,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // `{ why }`, with `signedOut: true` when the only thing wrong is that the folder is not signed in.
   const cannotAdd = async (n, a, again) => {
     if (!r.harnesses[a.harness]?.installed) return { why: reportWhy(r, a.harness) };
-    if (r.config.subscriptions.includes(n) && r.accounts?.[n] === undefined) return { why: `${n} is already a subscription of its own in your config` };
     // One folder is one account: the config loader would leave a second name on it out, so it is refused here.
     const same = [...Object.entries(loadConfig(path).config.subscriptions).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.config_dir]), ...Object.entries({ ...adds, ...pending }).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.dir])]
       .find(([x, dir]) => x !== n && !released.has(x) && !removes.includes(x) && realOr(dir) === realOr(a.dir));

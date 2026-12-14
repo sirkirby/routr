@@ -5,21 +5,21 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { DEFAULTS, loadConfig } from "../src/lib/config.mjs";
 import { SCRATCH, scratch } from "./helpers.mjs";
 test("billing is validated and removed settings warn without rewriting config", () => {
-  const odd = join(SCRATCH, "odd2.json"), raw = JSON.stringify({ subscriptions: { x: { hardest_work: "strong", reserve: 0.1, billing: "free", metered_rank: "first", assumed_headroom: 0.9 }, y: { hardest_work: "strong", reserve: 0.1, billing: "metered" } } });
+  const odd = join(SCRATCH, "odd2.json"), raw = JSON.stringify({ subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, billing: "free", metered_rank: "first", assumed_headroom: 0.9 }, codex: { hardest_work: "strong", reserve: 0.1, billing: "metered" } } });
   writeFileSync(odd, raw);
   const r = loadConfig(odd);
-  expect(r.config.subscriptions.x.billing).toBeNull(); expect(r.config.subscriptions.y.billing).toBe("metered");
-  expect(r.config.subscriptions.x).not.toHaveProperty("metered_rank"); expect(r.config.subscriptions.x).not.toHaveProperty("assumed_headroom");
-  expect(r.notes).toHaveLength(2); expect(r.notes.join(" ")).toContain("routr setup --use x=fallback");
+  expect(r.config.subscriptions.claude.billing).toBeNull(); expect(r.config.subscriptions.codex.billing).toBe("metered");
+  expect(r.config.subscriptions.claude).not.toHaveProperty("metered_rank"); expect(r.config.subscriptions.claude).not.toHaveProperty("assumed_headroom");
+  expect(r.notes).toHaveLength(2); expect(r.notes.join(" ")).toContain("routr setup --use claude=fallback");
   expect(readFileSync(odd, "utf8")).toBe(raw);
 });
 
 test("broken or missing config falls back to defaults with a note", () => {
   const bad = join(SCRATCH, "bad.json"); writeFileSync(bad, "{ not json");
   for (const path of [bad, "/nonexistent/config.json"]) { const r = loadConfig(path); expect(r.config.fallback_level).toBe("standard"); expect(r.notes.length).toBe(1); }
-  const odd = join(SCRATCH, "odd.json"); writeFileSync(odd, JSON.stringify({ prefer: { debug: "huge" }, subscriptions: { x: { reserve: 0.3 } } }));
-  const r = loadConfig(odd); expect(r.config.prefer.debug).toBeUndefined(); expect(r.config.subscriptions.x.hardest_work).toBe("strong"); expect(r.notes.length).toBe(2);
-  expect(r.notes.find((n) => n.includes("hardest_work is not set"))).toContain("routr setup --hardest x=basic|standard|strong"); // the user's to set: the note says how
+  const odd = join(SCRATCH, "odd.json"); writeFileSync(odd, JSON.stringify({ prefer: { debug: "huge" }, subscriptions: { claude: { reserve: 0.3 } } }));
+  const r = loadConfig(odd); expect(r.config.prefer.debug).toBeUndefined(); expect(r.config.subscriptions.claude.hardest_work).toBe("strong"); expect(r.notes.length).toBe(2);
+  expect(r.notes.find((n) => n.includes("hardest_work is not set"))).toContain("routr setup --hardest claude=basic|standard|strong"); // the user's to set: the note says how
 });
 
 test("a config share outside 0..1 is reported and replaced: a negative reserve must not create capacity", () => {

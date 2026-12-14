@@ -894,7 +894,8 @@ record work with no launch row.
 - If the selected ledger has no row for `--launch` and a run folder still links that launch to a different ledger,
   record refuses and names that ledger. Otherwise use the full form: give `--advice <file>` or pipe advice on stdin,
   and give `--subscription`, `--model` and `--effort`. This covers pre-upgrade launches and failed launch appends.
-  `--subscription` takes a current harness id or an extra account's name.
+  `--subscription` takes a current harness id or an extra account's name (`<harness>-<name>`, in the settings or
+  not); any other name is refused, and nothing is recorded.
   A short call that cannot find the row says which launch and ledger it checked and asks for those inputs. A
   successful full-form record with an unmatched `--launch` creates a new row and always warns `launch_not_found`.
   The full form also applies without `--launch`.

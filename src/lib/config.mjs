@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LEVELS } from "./questions.mjs";
 import { HARDEST, NO_CONFIG, RESERVE } from "./wording.mjs";
 import { CONFIG_DIR, configDirOf, realOr } from "./state-files.mjs";
-import { effortInModel, HARNESSES } from "./harnesses.mjs";
+import { accountName, effortInModel, HARNESSES } from "./harnesses.mjs";
 import { currentHarnessId } from "./harness-ids.mjs";
 import { SUBSCRIPTION } from "./ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "./providers.mjs";
@@ -72,7 +72,8 @@ function launchShare(v, name, notes) {
 
 // The extra accounts under a harness's own entry (subscriptions.<harness>.accounts), by subscription name. Each is
 // written as its folder, or as `{ folder, ...settings }` where it differs from its harness: `{ harness, config_dir, own }`,
-// `own` the settings it states. One routr cannot use is left out, with a note saying why.
+// `own` the settings it states. One routr cannot use is left out, with a note saying why. `subs`: the harnesses' own
+// entries, the only ones routr reads accounts under.
 function accounts(subs, notes) {
   const out = {};
   const leave = (target, why) => notes.push(warning("config_choice", `${target}: ${why}, so it is left out`));
@@ -82,10 +83,9 @@ function accounts(subs, notes) {
     for (const [short, v] of Object.entries(s.accounts)) {
       const name = `${h}-${short}`, target = `subscriptions.${h}.accounts.${short}`;
       const own = v && typeof v === "object" && !Array.isArray(v) ? v : null, folder = own ? own.folder : v, dir = configDirOf(folder);
-      if (!Object.hasOwn(HARNESSES, h)) leave(target, `harness ${JSON.stringify(h)} is not one of ${Object.keys(HARNESSES).join(", ")}`);
-      else if (!HARNESSES[h].folder) leave(target, `${HARNESSES[h].label} has no folder setting routr knows`);
+      if (!HARNESSES[h].folder) leave(target, `${HARNESSES[h].label} has no folder setting routr knows`);
       else if (!SUBSCRIPTION.test(name)) leave(target, `${name} is not a name routr takes: a-z, 0-9, - and _, 32 characters at most`);
-      else if (Object.hasOwn(subs, name) || Object.hasOwn(HARNESSES, name)) leave(target, `${name} is already used by another subscription`);
+      else if (Object.hasOwn(HARNESSES, name)) leave(target, `${name} is a harness's own name`);
       else if (!dir) leave(target, `folder ${JSON.stringify(folder)} is not a full path or one under ~/`);
       else if (Object.values(out).some((o) => o.harness === h && realOr(o.config_dir) === realOr(dir))) leave(target, `its folder is ${Object.keys(out).find((n) => out[n].harness === h && realOr(out[n].config_dir) === realOr(dir))}'s too, and one folder is one account`);
       else out[name] = { harness: h, config_dir: dir, own: own ?? {}, target };
@@ -179,8 +179,16 @@ export function loadConfig(path = CONFIG_PATH()) {
       ? `${now} is used and ${old} is left out: routr setup --yes removes ${old}, or delete it by hand`
       : `${old} is read as ${now}: routr setup --yes renames the key, or rename it by hand`));
   }
-  for (const [name, s] of Object.entries(subscriptions)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
-  for (const [name, { own, target, ...rec }] of Object.entries(accounts(subscriptions, notes))) config.subscriptions[name] = { ...settingsOf(own, name, target, notes, config.subscriptions[rec.harness], rec.harness), ...rec };
+  // A subscription is a harness's own entry, or an extra account under one. An entry under any other name (a
+  // misspelt harness, an account written beside its harness) is nothing routr can start a worker on: left out, with a
+  // note, so the advice never ranks it.
+  const own = {};
+  for (const [name, s] of Object.entries(subscriptions)) {
+    if (Object.hasOwn(HARNESSES, name)) own[name] = s;
+    else notes.push(warning("config_choice", `subscriptions.${name}: ${JSON.stringify(name)} is not a harness (${Object.keys(HARNESSES).join(", ")}), so it is left out${accountName(name) ? `; an extra account is written under its harness's accounts` : ""}`));
+  }
+  for (const [name, s] of Object.entries(own)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
+  for (const [name, { own: stated, target, ...rec }] of Object.entries(accounts(own, notes))) config.subscriptions[name] = { ...settingsOf(stated, name, target, notes, config.subscriptions[rec.harness], rec.harness), ...rec };
   return { config, notes };
 }
 
