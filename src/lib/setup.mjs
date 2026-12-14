@@ -5,12 +5,12 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
-import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
+import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "./harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "./processes.mjs";
 import { configDirOf, realOr, writeJsonAtomic } from "./state-files.mjs";
@@ -25,13 +25,14 @@ import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, star
 
 const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
 const NAMES = `one of: ${Object.keys(HARNESSES).join(", ")}, or an extra account's name (<harness>-<name>)`;
+const accountFlagTakes = () => `--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most, and <name> starts with a letter or a digit`;
 // `--account claude-work=~/.claude-work`: another account of a harness, signed in from that folder (repeatable).
 export function parseAccounts(args) {
   const out = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--account") continue;
     const at = (args[i + 1] ?? "").indexOf("="), name = (args[i + 1] ?? "").slice(0, Math.max(at, 0)), folder = (args[i + 1] ?? "").slice(at + 1), dir = configDirOf(folder);
-    if (at < 1 || !accountName(name)) throw new Error(`--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most`);
+    if (at < 1 || !accountName(name)) throw new Error(accountFlagTakes());
     if (!dir) throw new Error(`--account ${name}=…: the folder must be a full path or one under ~/`);
     out[name] = { ...accountName(name), folder, dir };
   }
@@ -136,6 +137,10 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 // one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
 // is a reading of the file's subscriptions; null when every harness entry holds settings.
 const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
+// A new account's own name starts with a letter or a digit. One the file already has under another keeps its flag, to
+// point it at another folder: asked of the file as written, since one the settings reader leaves out (a folder it
+// cannot take) is there to be repaired. Checked at both reads, as an entry that holds no settings is.
+const unnamedRefusal = (adds, { subscriptions }) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !(isSettings(subscriptions[a.harness]?.accounts) && Object.hasOwn(subscriptions[a.harness].accounts, a.short))) ? { ok: false, error: accountFlagTakes() } : null);
 const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(null); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
@@ -236,7 +241,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // number stopped with an error, and one over a list said it set what the file did not keep. Refused here, before
   // anything is inspected, asked or written, and again at the read the write is made from (below): the file may have
   // changed while the harnesses were asked. A rebuild writes every entry anew, so --force goes on.
-  if (!args.includes("--force")) { const refused = notSettingsRefusal(subscriptionsAt(path), path); if (refused) return refused; }
+  { const read = subscriptionsAt(path), refused = (!args.includes("--force") && notSettingsRefusal(read, path)) || unnamedRefusal(adds, read); if (refused) return refused; }
 
   const guidedRun = interactive && !flagged;
   // Scripted answers (a test, or a caller with its own line reader) drive the tui's accessible mode: numbered questions.
@@ -330,7 +335,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
-  if (!args.includes("--force")) { const refused = notSettingsRefusal({ subscriptions: current, renamed }, path); if (refused) return refused; }
+  { const refused = (!args.includes("--force") && notSettingsRefusal({ subscriptions: current, renamed }, path)) || unnamedRefusal(adds, { subscriptions: current }); if (refused) return refused; }
   for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
