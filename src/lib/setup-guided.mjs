@@ -363,21 +363,17 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // The harnesses that can have another account: one with a folder setting, installed here, whose saved accounts routr
   // reads whole. One it left out (the inspection has none of that name), or `accounts` that is no object, is not listed
   // here, so an account added beside it could take its name or its folder and write over what it saved: none is added
-  // for that harness until the file is corrected, and the screen says so once, with the config loader's reason.
+  // for that harness until the file is corrected, and the screen says so once. Why an entry is left out is doctor's
+  // to say: its notes are sentences, and one about an account's setting is not told from one about an entry here.
   const takesAccounts = (h) => HARNESSES[h].folder && r.harnesses[h]?.installed;
-  const leftOut = (h) => { const a = file[h]?.accounts; return a == null ? [] : typeof a !== "object" || Array.isArray(a) ? [`subscriptions.${h}.accounts`] : Object.keys(a).filter((short) => !r.accounts?.[`${h}-${short}`]).map((short) => `subscriptions.${h}.accounts.${short}`); };
-  const unread = (h) => leftOut(h).length > 0;
+  const unread = (h) => { const a = file[h]?.accounts; return a != null && (typeof a !== "object" || Array.isArray(a) || Object.keys(a).some((short) => !r.accounts?.[`${h}-${short}`])); };
   const multi = Object.keys(HARNESSES).filter((h) => takesAccounts(h) && !unread(h));
   let toldUnread = false;
   const tellUnread = () => {
     if (toldUnread || !acct) return;
     toldUnread = true;
-    for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x))) {
-      // The loader's note for each entry left out, and no other: one about a setting of an account it reads is no
-      // reason, whatever that account is called. A name is the file's text, so a control character in it is not drawn.
-      const why = (r.config?.problems ?? []).filter((x) => typeof x === "string" && x.endsWith(", so it is left out") && leftOut(h).some((target) => x.startsWith(`${target}: `))).map((x) => x.replace(/\p{Cc}/gu, "?"));
-      ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file${why.length ? `: ${why.join("; ")}` : " (routr doctor says why)"}`, { dim: true });
-    }
+    for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x)))
+      ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file (routr doctor says why)`, { dim: true });
   };
   // The folder an account is signed in from, as written: one added in this run, or the config's.
   const folderOf = (n) => { if (accountsAdded[n]) return accountsAdded[n]; const a = accountName(n), e = file[a.harness]?.accounts?.[a.short]; return e && typeof e === "object" ? e.folder : e; };

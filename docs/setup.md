@@ -216,7 +216,7 @@ the command that fixes it.
     folder that is not a full path or under `~/`, a name already taken, a folder another account lists) is left out
     with a note saying why, which doctor shows, and launch refuses it. While an installed harness's `accounts` hold one
     left out, or are written as anything but an object (`null` is none), guided setup adds no account for that
-    harness and says why: it does not list that entry,
+    harness and says so, and `routr doctor` says why: the screen does not list that entry,
     so an account added beside it could take its name or its folder. Correct or delete the entry in the file, then
     run `routr setup` again. The harness's own entry runs on the folder the
     environment names (Claude Code's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME`), or on its default. Where that is an
