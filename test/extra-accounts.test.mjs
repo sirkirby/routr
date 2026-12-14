@@ -985,6 +985,61 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   expect(gone.said).toContain(`Claude Code · work: removed from routr (its folder ${WORK} is left as it is)`);
 });
 
+test("guided setup's review says an account's use only where the file will hold it: kept as normal use it is no change", async () => {
+  const use = (g) => (g.said.match(/Claude Code · work: account use \S+ (→|->) \S+/g) ?? []).map((l) => l.replace(" -> ", " → "));
+  // + Add, name, folder, then hardest work, reserve and account use as offered: nothing of its own is written, or said.
+  const kept = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
+  expect([kept.r.ok, kept.left, kept.saved.claude.accounts, use(kept)]).toEqual([true, 0, { work: WORK }, []]);
+  // Fallback is written, and said from the normal use it had.
+  const fallback = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "2", "b", "8"] });
+  expect([fallback.saved.claude.accounts.work, use(fallback)]).toEqual([{ folder: WORK, use: "fallback" }, ["Claude Code · work: account use normal → fallback"]]);
+  // An account already listed, its use opened and left as it is.
+  const listed = { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } };
+  const opened = await guidedRun({ config: listed, answers: ["1", "2", "5", "", "b", "b", "8"] });
+  expect([opened.left, opened.saved, use(opened)]).toEqual([0, listed.subscriptions, []]);
+  // Under a harness kept for fallback, normal is the account's own, written and said.
+  const under = { subscriptions: { claude: { ...BASE, use: "fallback", accounts: { work: WORK } } } };
+  const normal = await guidedRun({ config: under, answers: ["1", "2", "5", "1", "b", "b", "8"] });
+  expect([normal.left, normal.saved.claude.accounts.work, use(normal)]).toEqual([0, { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
+});
+
+test("guided setup reads a use, hardest work or reserve an account does not hold as its harness's: an answer that differs is said and saved", async () => {
+  const line = (g, what) => (g.said.match(new RegExp(`Claude Code · work: ${what} \\S+ (→|->) \\S+`, "g")) ?? []).map((l) => l.replace(" -> ", " → "));
+  // Its use opened and kept at normal, then its harness moved to fallback: normal is now the account's own.
+  const nulls = (o) => ({ subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ...o } } } } });
+  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "2", "b", "b", "8"] });
+  expect([moved.r.ok, moved.left, moved.saved.claude.use, moved.saved.claude.accounts.work, line(moved, "account use")]).toEqual([true, 0, "fallback", { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
+  // Left alone, the null stays in the file and nothing is said of it.
+  const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "8"] }); // Claude Code's reserve to 25%
+  expect([alone.r.ok, alone.left, alone.saved.claude.reserve, alone.saved.claude.accounts.work]).toEqual([true, 0, 0.25, { folder: WORK, use: null, reserve: null, hardest_work: null }]);
+  expect(alone.said).not.toContain("Claude Code · work:");
+  // Its harness holds null too, which routr reads as strong work and 0% and a save leaves: the account is asked and
+  // compared with those, so nothing is said of it, and 0% chosen for it (the 1st) is what it read already.
+  const both = { subscriptions: { claude: { default_model: "m-own", hardest_work: null, reserve: null, accounts: { work: { folder: WORK, hardest_work: null, reserve: null } } } } };
+  for (const answers of [["1", "1", "5", "2", "b", "b", "8"], ["1", "2", "4", "1", "b", "1", "5", "2", "b", "b", "8"]]) { // Claude Code to fallback use; before it, the account's reserve
+    const g = await guidedRun({ config: both, answers });
+    expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...both.subscriptions.claude, use: "fallback" }]);
+    expect(g.said).not.toContain("Claude Code · work:");
+  }
+  // A reserve in quotes is not held either: under a harness read at 0%, 25% for the account (the 4th) is a change from 0%.
+  const quoted = await guidedRun({ config: { subscriptions: { claude: { default_model: "m-own", hardest_work: "strong", reserve: null, accounts: { work: { folder: WORK, reserve: "0.25" } } } } }, answers: ["1", "2", "4", "4", "b", "b", "8"] });
+  expect([quoted.r.ok, quoted.left, quoted.saved.claude.reserve, quoted.saved.claude.accounts.work, line(quoted, "reserve")]).toEqual([true, 0, null, { folder: WORK, reserve: 0.25 }, ["Claude Code · work: reserve 0% → 25%"]]);
+  // A key of the account's that is no setting is carried as it is, whatever its name.
+  const odd = { subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ["__proto__"]: null } } } } }; // computed: a key of its own, as JSON reads it
+  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "2", "b", "b", "8"] });
+  expect([kept.r.ok, kept.left, JSON.stringify(kept.saved.claude.accounts)]).toEqual([true, 0, JSON.stringify(odd.subscriptions.claude.accounts)]);
+  // An account added under a harness whose hardest work is no level starts its first question from the strong routr
+  // reads there: Enter takes it, and nothing of its own is written.
+  const level = { subscriptions: { claude: { ...BASE, hardest_work: "advanced" } } };
+  const added = await guidedRun({ config: level, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
+  expect([added.r.ok, added.left, added.saved.claude]).toEqual([true, 0, { ...level.subscriptions.claude, accounts: { work: WORK } }]);
+  expect(added.said).not.toContain("Claude Code · work: hardest work");
+  // A rebuild: Claude Code's reserve goes back to the suggested 25%, which the account read until it is given 0% (the 1st).
+  // Which subscriptions; Claude Code's model, effort, hardest work, reserve, use; the account's five; No more; export No; Save.
+  const forced = await guidedRun({ config: { telemetry: false, ...nulls({ reserve: null }) }, args: ["--force"], answers: ["", "", "", "", "", "", "", "", "", "1", "", "1", "n", "1"] });
+  expect([forced.r.ok, forced.left, forced.saved.claude.reserve, forced.saved.claude.accounts.work, line(forced, "reserve")]).toEqual([true, 0, 0.25, { folder: WORK, reserve: 0 }, ["Claude Code · work: reserve 25% → 0%"]]);
+});
+
 test("guided setup signs a new account in and opens its harness once, in the terminal, only on the person's yes", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
   // The folder is not signed in: yes to signing in, yes to opening Claude Code once, then its settings.
