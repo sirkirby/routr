@@ -89,6 +89,14 @@ test("a settings entry under a name that is no harness is no subscription: the a
   // An extra account's name is taken by its shape: a run on one the settings no longer hold can still be recorded.
   expect(record("claude-gone")).toMatchObject({ ok: true });
   expect(JSON.parse(readFileSync(ledger, "utf8")).chose.subscription).toBe("claude-gone");
+  // A row an older routr recorded under such a name can still be revised: the revision names the row's own subscription.
+  const older = join(home, "older.jsonl"), first = answer(home, "record", "--config", path, "--advice", advice, "--ledger", older, "--subscription", "claude", "--model", "fixture", "--effort", "low", "--verdict", "partial", "--check", "none");
+  writeFileSync(older, readFileSync(older, "utf8").replace('"subscription":"claude"', '"subscription":"foo"'));
+  const revise = (name) => answer(home, "record", "--config", path, "--advice", advice, "--ledger", older, "--run-id", first.run_id, "--subscription", name, "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass");
+  expect(revise("foo")).toMatchObject({ ok: true, run_id: first.run_id });
+  expect(readFileSync(older, "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((e) => [e.chose.subscription, e.outcome?.verdict ?? e.verdict])).toEqual([["foo", "partial"], ["foo", "done"]]);
+  expect(revise("bar")).toMatchObject({ ok: false });
+  expect(readFileSync(older, "utf8").trim().split("\n")).toHaveLength(2);
 });
 
 test("a --force rebuild that drops the renamed entry says it removed it, with the old key alone or both", () => {

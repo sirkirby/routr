@@ -140,7 +140,7 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 function tidy(config, renamed) {
   const legacy = [];
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
-    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
+    delete sub[key]; legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" && Object.hasOwn(HARNESSES, n) ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
   }
   return { legacy, renamed: renamed.map(({ name, id, collision }) => !config.subscriptions?.[id] ? `subscriptions.${name} removed (--force rebuilt the file, and ${HARNESSES[id]?.label ?? id} was not found)`
     : collision ? `subscriptions.${name} removed (subscriptions.${id} is used)` : `subscriptions.${name} renamed to subscriptions.${id}`) };

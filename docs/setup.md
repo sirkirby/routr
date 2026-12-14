@@ -156,7 +156,8 @@ the command that fixes it.
 
 - `subscriptions`: one entry per subscription the orchestrator may launch on, named `claude`, `codex`, `grok`, `agy`, `kiro`.
   An entry under any other name is no subscription: routr leaves it out with a note, which doctor shows, reads no
-  settings from it, and the advice does not rank it.
+  settings from it, and the advice does not rank it. The one exception is a harness's former name (`cursor`), read as
+  its current one (below).
   - `reserve`: the share of that subscription routr never hands to workers, so the orchestrator and anything the user
     runs outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model

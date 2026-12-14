@@ -1187,10 +1187,10 @@ test("guided setup draws no row for a settings entry under a name that is no har
       .toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · work", "3. + Add another Claude Code account", "4. Back", "Number [Enter = 1]"]);
     expect([g.said.includes("m-top"), g.said.includes("Claude Code · work")]).toEqual([false, true]);
   }
-  // A name the file holds at the top is refused where it is typed, before a folder is asked for: + Add another, the
-  // name work, back, Back, Exit.
+  // A name the file holds at the top is free, as the entry there is no subscription: + Add another, the name work,
+  // then back at its folder, Back, Exit.
   const named = await guidedRun({ config: { subscriptions: { claude: BASE, "claude-work": top } }, answers: ["1", "2", "work", "b", "3", "8"] });
-  expect([named.r.ok, named.left, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder"))]).toEqual([true, 0, true, []]);
+  expect([named.r.ok, named.said.includes("claude-work is already a subscription"), named.asked.filter((q) => q.startsWith("Its folder")).length]).toEqual([true, false, 1]);
 });
 
 test("a routr setup save leaves a settings entry under a name that is no harness as written", async () => {
@@ -1198,11 +1198,13 @@ test("a routr setup save leaves a settings entry under a name that is no harness
   // suggestion for it was written into that account's entry.
   const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("accounts-no-harness-save"), path = join(dir, "config.json");
   const subscriptions = { claude: { ...BASE, accounts: { work: WORK } }, foo: { default_model: "x" }, "claude-work": {} };
-  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions }));
+  writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { ...subscriptions, foo: { ...subscriptions.foo, metered_rank: "first" } } }));
   const said = [], r = await setup(["--config", path, "--yes", "--reserve", "claude=20%"], { inspect: async () => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, harnesses: { claude: { command: "claude", installed: true, signed_in: true, models: [] } }, accounts: {},
     config: { path, exists: true, subscriptions: Object.keys(subscriptions), off: [], problems: [], notes: [] }, skill: [], decision: [{ works: true, model: "jev", ms: 300 }], auto_update: { on: false, why_off: "running from source" }, telemetry: { on: false, why_off: "not turned on" }, next_steps: [] }),
     install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: (t) => said.push(t) });
   expect([r.ok, r.error, JSON.parse(readFileSync(path, "utf8")).subscriptions]).toEqual([true, undefined, { ...subscriptions, claude: { ...subscriptions.claude, reserve: 0.2 } }]);
+  // The key that does nothing goes from any entry, and no flag is suggested for a name setup's flags refuse.
+  expect(r.did.join("\n").match(/foo\.metered_rank removed[^,\n]*/)?.[0]).toBe("foo.metered_rank removed (no longer used)");
   // The closing line names the settings of the entries setup writes, where it read "foo takes undefined work, reserve NaN%".
   expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
 });

@@ -300,7 +300,7 @@ own. The harness's own entry is not one: it runs on the folder your environment 
   whatever environment; one with the variable removed is refused where the home folder's default is another folder.
   The folder shows as `<forwarded>` in launch's `start.env`.
 - **Never another account.** An account routr cannot use (a harness with no such variable, a folder that is not a
-  full path or under `~/`, a name routr cannot take or one already taken) is left out with a note, so `launch`
+  full path or under `~/`, a name routr cannot take) is left out with a note, so `launch`
   refuses its name. `launch` reads the default config, so it refuses a name its advice ranked from another folder
   (`dispatch --config` another file, or `accounts` changed since). An existing pane keeps the environment it started
   with, so `launch` refuses `--pane` for an account, except in the rerun it offers itself for a pane it split, and it
