@@ -720,8 +720,9 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   expect((await run(["--account", `claude-out=${OUT}`])).error).toBe(`--account claude-out=…: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${OUT}, then routr setup --account claude-out=${OUT} again`);
   expect([asked, saved().accounts]).toEqual([[{ CLAUDE_CONFIG_DIR: OUT }], undefined]);
   // A new account's own name starts with a letter or a digit: one with no name, or one that starts with a sign, was
-  // written under "" or "-x", and read as claude- and claude--x.
-  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude--x=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
+  // written under "" or "-x", and read as claude- and claude--x. Refused before its sign-in is looked at: a folder
+  // that is signed out draws the name's refusal, not a command to sign in and run the same flag again.
+  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude--x=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${OUT}`], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
     [["--reserve", "claude-work=0.1"], "claude-work is not an account in your config; add it first: routr setup --account claude-work=<folder>"], [["--disable", "claude-nope"], "claude-nope is not an account in your config"]])
     expect((await run(flags)).error).toContain(why);
   // Added as its folder alone: its harness's settings. A setting given with it, or later, is its own.
@@ -1094,6 +1095,15 @@ test("an account an older routr wrote under an empty name is still read, pointed
   expect([moved.ok, moved.error, accounts(), other.ok, other.error.startsWith("--account takes <harness>-<name>=<folder>")]).toEqual([true, undefined, { "": OUT }, false, true]);
   const r = await run(["--remove-account", "claude-"]);
   expect([r.ok, r.error, accounts()]).toEqual([true, undefined, undefined]);
+  // Whether the account is new is asked of the file as written: one the settings reader leaves out (a folder it
+  // cannot take) is repaired by its flag, and one taken out of the file while the sign-in was checked is new.
+  const write = (list) => writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: { ...BASE, accounts: list } } }));
+  write({ "": "relative" });
+  expect([loadConfig(path).config.subscriptions["claude-"], (await run(["--account", `claude-=${WORK}`])).ok, accounts()]).toEqual([undefined, true, { "": WORK }]);
+  const gone = await setup(["--config", path, "--yes", "--json", "--account", `claude-=${OUT}`], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: { "claude-": { harness: "claude", signed_in: true } },
+    config: { path, exists: true, subscriptions: ["claude", "claude-"], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }), install: () => { throw new Error("installed"); }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {},
+  accountSignIn: async () => { write(undefined); return { state: "yes" }; } });
+  expect([gone.ok, gone.error.startsWith("--account takes <harness>-<name>=<folder>"), accounts()]).toEqual([false, true, undefined]);
 });
 test("setup --force with an account flag says the harness entry it writes for the account", async () => {
   // The rebuild writes no entry for a harness that is signed out, and says so; the account flag then writes one for

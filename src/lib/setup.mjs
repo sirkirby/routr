@@ -5,7 +5,7 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
-import { ACCOUNT_USE, CONFIG_PATH, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "./questions.mjs";
 import { settingSummary } from "./wording.mjs";
 import { envOff, setTelemetry } from "./telemetry.mjs";
@@ -137,6 +137,10 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 // one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
 // is a reading of the file's subscriptions; null when every harness entry holds settings.
 const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
+// A new account's own name starts with a letter or a digit. One the file already has under another keeps its flag, to
+// point it at another folder: asked of the file as written, since one the settings reader leaves out (a folder it
+// cannot take) is there to be repaired. Checked at both reads, as an entry that holds no settings is.
+const unnamedRefusal = (adds, { subscriptions }) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !(isSettings(subscriptions[a.harness]?.accounts) && Object.hasOwn(subscriptions[a.harness].accounts, a.short))) ? { ok: false, error: accountFlagTakes() } : null);
 const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(null); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
@@ -237,7 +241,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // number stopped with an error, and one over a list said it set what the file did not keep. Refused here, before
   // anything is inspected, asked or written, and again at the read the write is made from (below): the file may have
   // changed while the harnesses were asked. A rebuild writes every entry anew, so --force goes on.
-  if (!args.includes("--force")) { const refused = notSettingsRefusal(subscriptionsAt(path), path); if (refused) return refused; }
+  { const read = subscriptionsAt(path), refused = (!args.includes("--force") && notSettingsRefusal(read, path)) || unnamedRefusal(adds, read); if (refused) return refused; }
 
   const guidedRun = interactive && !flagged;
   // Scripted answers (a test, or a caller with its own line reader) drive the tui's accessible mode: numbered questions.
@@ -276,9 +280,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const account = accountAt(n, a.harness, a.dir), { state } = await accountSignIn(account);
     return state === "yes" ? null : { why: `${signInWhy(account, state)}, then ${again}`, signedOut: state === "no" };
   };
-  // A new account's own name starts with a letter or a digit; one the file already has under another keeps its flag,
-  // to point it at another folder.
-  for (const n of Object.keys(adds)) if (r.accounts?.[n] === undefined && !newAccountName(n)) return { ok: false, error: accountFlagTakes() };
   for (const [n, a] of Object.entries(adds)) { const why = await cannotAdd(n, a, `routr setup --account ${n}=${a.folder} again`); if (why) return { ok: false, error: `--account ${n}=…: ${why.why}` }; }
   for (const n of removes) {
     if (Object.hasOwn(adds, n)) return { ok: false, error: `--remove-account ${n}: it is added by --account in the same run` };
@@ -334,7 +335,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
-  if (!args.includes("--force")) { const refused = notSettingsRefusal({ subscriptions: current, renamed }, path); if (refused) return refused; }
+  { const refused = (!args.includes("--force") && notSettingsRefusal({ subscriptions: current, renamed }, path)) || unnamedRefusal(adds, { subscriptions: current }); if (refused) return refused; }
   for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
