@@ -27,6 +27,11 @@ same five things in the same fields, first in the object:
 `launch`, `cleanup`, `wait`, `send` and `stop` also return `state`, one word for the outcome, from a fixed list per
 command.
 
+A routr command that a `warnings` line, a `why` or a `next` entry names is written for the settings file routr reads by
+default. After a run given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`,
+`dispatch`, `check`, `record`, `board` or `top` it names, or that command reads, and `setup` writes, the default file.
+`launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no `--config`: they read the default file.
+
 One refusal comes before any of this: with `ROUTR_HOME` set to anything but a full path, every command prints "routr:
 ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it
 (on Windows, one that starts at a drive or a share), or unset it" on stderr, prints nothing on stdout and exits 2,
