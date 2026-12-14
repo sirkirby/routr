@@ -51,11 +51,17 @@ export async function askDecision(ui, now) {
   return same ? [...chosen, ...current.slice(2).map(({ provider, model }) => ({ provider, model }))] : chosen;
 }
 
+// A subscription's settings as routr reads them. A hardest work, reserve, account use or launch share its entry does
+// not hold (null, misspelt, a reserve in quotes or above 1, a share of 0) is routr's default, as the config loader
+// reads it: what the lists and each question's starting answer show, since that is what work is sent on. The review
+// and the save are of the file as it is written.
+const asRead = (s) => ({ ...s, hardest_work: HOLDS.hardest_work(s.hardest_work) ? s.hardest_work : SUB_DEFAULTS.hardest_work, reserve: HOLDS.reserve(s.reserve) ? s.reserve : SUB_DEFAULTS.reserve,
+  use: HOLDS.use(s.use) ? s.use : SUB_DEFAULTS.use, share: isShare(s.share) ? s.share : SUB_DEFAULTS.share });
 // One line per subscription: what it runs and what it takes.
-export const describe = (n, s) => {
-  const byLevel = levelModelSummary(s.by_level);
+export const describe = (n, entry) => {
+  const s = asRead(entry), byLevel = levelModelSummary(s.by_level);
   const settings = s.enabled === false ? "off (settings kept)"
-    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve ?? 0)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
+    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
   return byLevel ? `${settings} · ${byLevel}` : settings;
 };
 
@@ -103,7 +109,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // What an account takes from its harness. A use, hardest work or reserve the harness does not hold is what will be
   // read there: the suggestion the write fills a missing hardest work or reserve with, else routr's default, since
   // the write leaves a null or any other value as it is.
-  const fromHarness = (n, k) => { const v = harnessNow(n, k); return holds(k, v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
+  const fromHarness = (n, k) => { const v = harnessNow(n, k); if (k === "share") return isShare(v) ? v : SUB_DEFAULTS.share; return holds(k, v) ? v : v === undefined && k !== "use" ? H(n).suggested[k] : SUB_DEFAULTS[k]; };
   const baseByLevel = (n) => isAccount(n) ? levelModels(ownOf(n).by_level, levelModels(harnessNow(n, "by_level"))) : levelModels(current[n]?.by_level);
   const levelChanges = (n) => {
     const was = baseByLevel(n), now = draft[n].by_level;
@@ -138,6 +144,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     by_level: levelModels(current[n]?.by_level), enabled: current[n]?.enabled !== false }]));
   sync();
   const answers = {};
+  const read = (n) => asRead(draft[n]); // what a list or a question's starting answer shows
 
   const chooseModel = (n, message, now, none) => {
     const list = r.harnesses[of(n)]?.models ?? [];
@@ -196,7 +203,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
           : `${label(n)}: set a model per work level? ${ui.style.dim("(optional: your agents start from it for work at that level)")}`, initial: false });
         if (set !== true) return set;
         const table = { ...draft[n].by_level };
-        const levels = LEVELS.slice(0, LEVELS.indexOf(draft[n].hardest_work) + 1);
+        const levels = LEVELS.slice(0, LEVELS.indexOf(read(n).hardest_work) + 1);
         const result = await walk(levels.flatMap((level) => [async () => {
           const v = await chooseModel(n, `${label(n)}: model for ${level} work`, table[level]?.model ?? LEAVE, { label: "no entry" });
           if (typeof v === "string") {
@@ -226,22 +233,22 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       }
     },
     hardest: async (n) => {
-      const v = await ui.select({ message: `${label(n)}: the hardest work routr may send there`, initial: draft[n].hardest_work,
+      const v = await ui.select({ message: `${label(n)}: the hardest work routr may send there`, initial: read(n).hardest_work,
         options: LEVELS.map((l) => ({ value: l, label: l, hint: LEVEL_MEANING[l] })) });
       if (typeof v === "string") draft[n].hardest_work = v;
       return v;
     },
     reserve: async (n) => {
-      const now = draft[n].reserve ?? 0;
+      const now = read(n).reserve;
       const options = [...new Set([...PRESETS, now])].sort((a, b) => a - b).map((x) => ({ value: x, label: pct(x), hint: x === 0 ? "hold nothing back" : undefined }));
       let v = await ui.select({ message: `${label(n)}: reserve ${ui.style.dim(`(${RESERVE.rule})`)}`, initial: now, options: [...options, { value: "other", label: "another share…" }] });
       if (v === "other") v = await ui.text({ message: `${label(n)}: reserve, 0 to 100%`, initial: pct(now),
-        parse: (t) => { const s = String(t).trim(), x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Math.round(x * 100) / 100; } });
+        parse: (t) => { const s = String(t).trim(); if (s === pct(now)) return now; const x = s.endsWith("%") ? Number(s.slice(0, -1)) / 100 : Number(s) > 1 ? Number(s) / 100 : Number(s); if (!s || !Number.isFinite(x) || x < 0 || x > 1) throw new Error("a share from 0% to 100%"); return Number(x.toPrecision(12)); } }); // the share shown keeps the saved value, and a typed one its fraction of a percent, less floating-point noise
       if (typeof v === "number") draft[n].reserve = v;
       return v;
     },
   };
-  const useOf = (n) => draft[n].use ?? "normal";
+  const useOf = (n) => read(n).use ?? "normal";
   ask.use = async (n) => {
     const v = await ui.select({ message: `${label(n)}: how may routr use this account?`, initial: useOf(n), options: [
       { value: "normal", label: "Normal use", hint: "consider it for everyday work, including funded enterprise usage" },
@@ -260,7 +267,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const sharer = (x) => draft[x].enabled && (reads(x) === "metered" || Boolean(accountsAdded[x])) && useOf(x) === "normal";
   const shares = (n) => sharer(n) && candidates.filter(sharer).length >= 2 && candidates.some((x) => sharer(x) && !accountsAdded[x]);
   ask.share = async (n) => {
-    const now = draft[n].share ?? NO_SHARE;
+    const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));
     let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim("(its weight in how you split launches between these accounts: 3 here and 1 on another is about three for every one)")}`,
       initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1 when another account in the ratio has one" }, ...options, { value: "other", label: "another weight…" }] });
@@ -305,7 +312,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (!candidates.some(open)) {
       for (const n of [...candidates, ...waiting]) ui.line(`${label(n)}: ${signInOf(n)}`, { dim: true });
       // A harness signed out on its default folder can still have another folder signed in: that account is offered.
-      if (acct && multi.length) { const a = await askAccounts(); if (a === CANCEL) return CANCEL; }
+      if (acct) { const a = await askAccounts(); if (a === CANCEL) return CANCEL; }
       if (!candidates.some(open)) { ui.line("No harness is installed and signed in yet: sign in to one, then run routr setup again."); return "none"; }
     }
     const v = await ui.multiselect({ message: "Which subscriptions may routr hand work to?", min: 1,
@@ -353,8 +360,21 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     return endpoint;
   };
 
-  // The harnesses that can have another account: one with a folder setting, installed here.
-  const multi = Object.keys(HARNESSES).filter((h) => HARNESSES[h].folder && r.harnesses[h]?.installed);
+  // The harnesses that can have another account: one with a folder setting, installed here, whose saved accounts routr
+  // reads whole. One it left out (the inspection has none of that name), or `accounts` that is no object, is not listed
+  // here, so an account added beside it could take its name or its folder and write over what it saved: none is added
+  // for that harness until the file is corrected, and the screen says so once. Why an entry is left out is doctor's
+  // to say: its notes are sentences, and one about an account's setting is not told from one about an entry here.
+  const takesAccounts = (h) => HARNESSES[h].folder && r.harnesses[h]?.installed;
+  const unread = (h) => { const a = file[h]?.accounts; return a != null && (typeof a !== "object" || Array.isArray(a) || Object.keys(a).some((short) => !r.accounts?.[`${h}-${short}`])); };
+  const multi = Object.keys(HARNESSES).filter((h) => takesAccounts(h) && !unread(h));
+  let toldUnread = false;
+  const tellUnread = () => {
+    if (toldUnread || !acct) return;
+    toldUnread = true;
+    for (const h of Object.keys(HARNESSES).filter((x) => takesAccounts(x) && unread(x)))
+      ui.line(`${HARNESSES[h].label}: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file (routr doctor says why)`, { dim: true });
+  };
   // The folder an account is signed in from, as written: one added in this run, or the config's.
   const folderOf = (n) => { if (accountsAdded[n]) return accountsAdded[n]; const a = accountName(n), e = file[a.harness]?.accounts?.[a.short]; return e && typeof e === "object" ? e.folder : e; };
   // An account's line in a list: its folder beside its name, so two accounts of one harness can be told apart at a glance.
@@ -423,6 +443,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // A first run offers it after the subscriptions are chosen, as a list with "no" first: one line per harness that can
   // have another account.
   const askAccounts = async () => {
+    tellUnread();
     if (!acct || !multi.length) return "done";
     for (;;) {
       const v = await ui.select({ message: `Do you have another ${multi.map((h) => HARNESSES[h].label).join(" or ")} subscription to use too? ${ui.style.dim("(a second login of the same harness, kept in a folder of its own)")}`, initial: "no",
@@ -433,6 +454,12 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     }
   };
 
+  // A setting's value on a review line. One the file holds that routr does not read (a misspelt level, a reserve in
+  // quotes, a share of 0) is said as it is written, so it is not taken for the value it resembles. A reserve that is
+  // missing or null is said as the 0% routr reads; where the answer is 0% too, the line says none (`changes`): the
+  // file changes there, and what routr reads does not.
+  const readable = (k, v) => v == null || (Object.hasOwn(HOLDS, k) ? HOLDS[k](v) : k === "share" ? isShare(v) : typeof v === "string");
+  const said = (k, v) => (!readable(k, v) ? JSON.stringify(v) : k === "reserve" ? pct(v ?? 0) : String(v ?? "none"));
   // What would change, one line each: the review, and the count on the menu.
   const changes = () => {
     const out = [];
@@ -449,7 +476,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         // An account with no use of its own or its harness's reads normal, which is what the write compares its answer
         // with: said as none here, an answer of normal was a change on the review that the file never held.
         const unsaid = k === "use" && isAccount(n) ? "normal" : null, a = was[k] ?? unheldWas(k) ?? unsaid, b = now[k] ?? unsaid;
-        if (a !== b) out.push(`${label(n)}: ${what} ${k === "reserve" ? pct(a ?? 0) : a ?? "none"} ${ui.glyphs.arrow} ${k === "reserve" ? pct(b ?? 0) : b ?? "none"}`);
+        if (a !== b) out.push(`${label(n)}: ${what} ${a == null && said(k, a) === said(k, b) ? "none" : said(k, a)} ${ui.glyphs.arrow} ${said(k, b)}`);
       }
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
@@ -470,11 +497,10 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const rebuilt = () => {
     if (!rebuild) return [];
     const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
-    const shown = (k, v) => (k === "reserve" ? pct(v ?? 0) : v ?? "none");
     for (const [n, entry] of Object.entries(before)) {
       if (!file[n]) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInOf(n)})` : ""}`); continue; }
       const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
-      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${shown(k, was[k])} ${ui.glyphs.arrow} ${shown(k, now[k])}`);
+      for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${ui.glyphs.arrow} ${said(k, now[k])}`);
       const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
       if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
     }
@@ -552,6 +578,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       let n = candidates[0];
       for (;;) {
         // The list is where an account is added too: one line per harness that can have another, after the subscriptions.
+        tellUnread();
         const adds = acct ? multi.map((h) => ({ value: `+${h}`, label: addLabel(h), hint: "another subscription of it, signed in from a folder of its own" })) : [];
         const picked = await ui.select({ message: "Subscriptions", initial: candidates.includes(n) ? n : candidates[0], options: [
           ...candidates.map((x) => ({ value: x, label: listed(x), hint: signedIn(x) ? describe(x, draft[x]) : `${describe(x, draft[x])} · ${signInOf(x)}` })), ...adds, { value: BACK, label: "Back" }] });
@@ -577,7 +604,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
         if (!signedIn(n)) { ui.line(`${label(n)}: ${signInOf(n)}, then change its settings here.`, { dim: true }); continue; }
         let f = "model";
         for (;;) {
-          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: draft[n].hardest_work, byLevel: levelModelSummary(draft[n].by_level) || "none", reserve: pct(draft[n].reserve ?? 0), use: useOf(n), share: draft[n].share ?? "none" };
+          const now = { model: draft[n].default_model || "left to the lead agent", effort: effortInModel(of(n), draft[n].default_model) ? `${effortInModel(of(n), draft[n].default_model)}, from the model id` : draft[n].default_effort ?? "not set", hardest: read(n).hardest_work, byLevel: levelModelSummary(draft[n].by_level) || "none", reserve: pct(read(n).reserve), use: useOf(n), share: read(n).share ?? "none" };
           f = await ui.select({ message: `${label(n)}: which setting?`, initial: f, options: [
             ...fieldsOf(n).map((k) => ({ value: k, label: FIELDS[k], hint: now[k] })),
             ...(isAccount(n) ? [{ value: "remove", label: "Remove this account from routr", hint: "its folder and sign-in stay as they are" }] : []),
