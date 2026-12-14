@@ -1003,6 +1003,22 @@ test("guided setup's review says an account's use only where the file will hold 
   expect([normal.left, normal.saved.claude.accounts.work, use(normal)]).toEqual([0, { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
 });
 
+test("guided setup reads an account's null use, hardest work or reserve as its harness's: an answer that differs is said and saved", async () => {
+  const line = (g, what) => (g.said.match(new RegExp(`Claude Code · work: ${what} \\S+ (→|->) \\S+`, "g")) ?? []).map((l) => l.replace(" -> ", " → "));
+  // Its use opened and kept at normal, then its harness moved to fallback: normal is now the account's own.
+  const nulls = (o) => ({ subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ...o } } } } });
+  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "2", "b", "b", "8"] });
+  expect([moved.r.ok, moved.left, moved.saved.claude.use, moved.saved.claude.accounts.work, line(moved, "account use")]).toEqual([true, 0, "fallback", { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
+  // Left alone, the null stays in the file and nothing is said of it.
+  const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "8"] }); // Claude Code's reserve to 25%
+  expect([alone.r.ok, alone.left, alone.saved.claude.reserve, alone.saved.claude.accounts.work]).toEqual([true, 0, 0.25, { folder: WORK, use: null, reserve: null, hardest_work: null }]);
+  expect(alone.said).not.toContain("Claude Code · work:");
+  // A rebuild: Claude Code's reserve goes back to the suggested 25%, which the account read until it is given 0% (the 1st).
+  // Which subscriptions; Claude Code's model, effort, hardest work, reserve, use; the account's five; No more; export No; Save.
+  const forced = await guidedRun({ config: { telemetry: false, ...nulls({ reserve: null }) }, args: ["--force"], answers: ["", "", "", "", "", "", "", "", "", "1", "", "1", "n", "1"] });
+  expect([forced.r.ok, forced.left, forced.saved.claude.reserve, forced.saved.claude.accounts.work, line(forced, "reserve")]).toEqual([true, 0, 0.25, { folder: WORK, reserve: 0 }, ["Claude Code · work: reserve 25% → 0%"]]);
+});
+
 test("guided setup signs a new account in and opens its harness once, in the terminal, only on the person's yes", async () => {
   const config = { subscriptions: { claude: { ...BASE } } };
   // The folder is not signed in: yes to signing in, yes to opening Claude Code once, then its settings.

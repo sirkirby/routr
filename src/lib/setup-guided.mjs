@@ -78,10 +78,14 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const label = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : `${H(n).label} · ${accountName(n).short}`);
   const without = (o, keys) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !keys.includes(k)));
   const inherited = (h) => without(file[h], ["accounts", "enabled"]);
+  // What an account states itself. A null use, hardest work or reserve is read as its harness's, so it is not one of
+  // them: asked, compared and written as a setting left out (a null model, effort or share is none of its own).
+  const AS_HARNESS = ["hardest_work", "reserve", "use"];
+  const own = (h, short) => { const e = file[h]?.accounts?.[short]; return e && typeof e === "object" ? Object.fromEntries(Object.entries(e).filter(([k, v]) => !(v === null && AS_HARNESS.includes(k)))) : {}; };
   const current = { ...file }, accountsAdded = {};
-  for (const h of Object.keys(HARNESSES)) for (const [short, e] of Object.entries(file[h]?.accounts ?? {})) {
+  for (const h of Object.keys(HARNESSES)) for (const short of Object.keys(file[h]?.accounts ?? {})) {
     if (!r.accounts?.[`${h}-${short}`]) continue; // one routr left out (doctor says why) is not offered
-    current[`${h}-${short}`] = { ...inherited(h), ...without(e && typeof e === "object" ? e : {}, ["folder"]) };
+    current[`${h}-${short}`] = { ...inherited(h), ...without(own(h, short), ["folder"]) };
   }
   const isAccount = (n) => !Object.hasOwn(HARNESSES, n);
   // What an account states itself, and what the person answered for it in this run (`touched`). Every other setting
@@ -89,7 +93,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // lists and the review show what will be read back, and an answer that matches the harness's old value is kept
   // when the harness moves.
   const KEYS = ["default_model", "default_effort", "hardest_work", "reserve", "use", "share"];
-  const ownOf = (n) => { const a = accountName(n), e = file[a.harness]?.accounts?.[a.short]; return e && typeof e === "object" ? e : {}; };
+  const ownOf = (n) => { const a = accountName(n); return own(a.harness, a.short); };
   const touched = {}, stated = (n, k) => touched[n]?.has(k) || Object.hasOwn(ownOf(n), k);
   // A harness with no entry yet (signed out on its default folder) gets the starter one when its account is saved:
   // the account is shown and compared against that.
