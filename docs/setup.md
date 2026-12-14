@@ -122,7 +122,7 @@ answer, as routr reads it: its default, or for an extra account's hardest work, 
 without `--force` leaves it in the file as written until that question is answered, and lists a harness's
 hardest work or reserve that is missing as the suggestion its save writes. An entry under `subscriptions` whose name is
 no harness (a misspelt one, an account written beside its harness instead of under its `accounts`) is none setup sets
-up: the guided screen does not list it, and a run without `--force`, guided or with flags, leaves it in the file as
+up: the guided screen does not list it among the subscriptions, and a run without `--force`, guided or with flags, leaves it in the file as
 written, but for `metered_rank` and `assumed_headroom`, which do nothing and are removed from any entry.
 Arrow keys choose, Esc goes back,
 Ctrl+C stops without writing. `ACCESSIBLE=1` asks the same questions as numbered lines, for a screen reader. Suggest it
