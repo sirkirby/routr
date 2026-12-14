@@ -84,7 +84,7 @@ function accounts(subs, notes) {
       const name = `${h}-${short}`, target = `subscriptions.${h}.accounts.${short}`;
       const own = v && typeof v === "object" && !Array.isArray(v) ? v : null, folder = own ? own.folder : v, dir = configDirOf(folder);
       if (!HARNESSES[h].folder) leave(target, `${HARNESSES[h].label} has no folder setting routr knows`);
-      else if (!SUBSCRIPTION.test(name)) leave(target, `${name} is not a name routr takes: a-z, 0-9, - and _, 32 characters at most`);
+      else if (!accountName(name)) leave(target, `${name} is not a name routr takes: a-z, 0-9, - and _, 32 characters at most`);
       else if (Object.hasOwn(HARNESSES, name)) leave(target, `${name} is a harness's own name`);
       else if (!dir) leave(target, `folder ${JSON.stringify(folder)} is not a full path or one under ~/`);
       else if (Object.values(out).some((o) => o.harness === h && realOr(o.config_dir) === realOr(dir))) leave(target, `its folder is ${Object.keys(out).find((n) => out[n].harness === h && realOr(out[n].config_dir) === realOr(dir))}'s too, and one folder is one account`);

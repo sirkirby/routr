@@ -99,7 +99,7 @@ const CORE = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE:
 
 test("the config gives a subscription its accounts and folders, expanding them into rows and leaving out invalid ones", () => {
   delete process.env.CLAUDE_CONFIG_DIR; delete process.env.CODEX_HOME;
-  const subscriptions = { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work", "Bad Name": "~/bad", rel: "claude-rel" } }), codex: sub({ accounts: { b: resolve("/srv/codex-b") } }),
+  const subscriptions = { claude: sub({ accounts: { team: "~/claude-team", work: "~/.claude-work", "Bad Name": "~/bad", "": "~/claude-none", "_x": "~/claude-x", rel: "claude-rel" } }), codex: sub({ accounts: { b: resolve("/srv/codex-b") } }),
     grok: sub({ accounts: { team: "~/grok-team" } }), agy: sub({ accounts: { team: "~/agy-team" } }), kiro: sub({ accounts: "~/kiro-team" }), plain: sub(), "codex-b": sub() };
   const { config, notes } = loadConfig(configFile(subscriptions));
   // An entry at the top under a name that is no harness is no subscription, so it takes no account's name either.
@@ -111,6 +111,7 @@ test("the config gives a subscription its accounts and folders, expanding them i
   const names = Object.keys(HARNESSES).join(", ");
   expect(notes).toEqual([`subscriptions.plain: "plain" is not a harness (${names})`, `subscriptions.codex-b: "codex-b" is not a harness (${names}), so it is left out; an extra account is written under its harness's accounts`,
     "subscriptions.claude.accounts.Bad Name: claude-Bad Name is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
+    "subscriptions.claude.accounts.: claude- is not a name routr takes: a-z, 0-9, - and _, 32 characters at most", "subscriptions.claude.accounts._x: claude-_x is not a name routr takes: a-z, 0-9, - and _, 32 characters at most",
     'subscriptions.claude.accounts.rel: folder "claude-rel" is not a full path or one under ~/',
     "subscriptions.grok.accounts.team: Grok Build has no folder setting routr knows",
     "subscriptions.agy.accounts.team: Antigravity has no folder setting routr knows",
@@ -719,7 +720,9 @@ a[0] === "auth" ? console.log(JSON.stringify({ loggedIn: w })) : a[0] === "--hel
   // Not signed in from that folder: refused with the command to run, and nothing written. routr never signs in.
   expect((await run(["--account", `claude-out=${OUT}`])).error).toBe(`--account claude-out=…: not signed in: run \`claude auth login\` with CLAUDE_CONFIG_DIR set to ${OUT}, then routr setup --account claude-out=${OUT} again`);
   expect([asked, saved().accounts]).toEqual([[{ CLAUDE_CONFIG_DIR: OUT }], undefined]);
-  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
+  // An account's own name starts with a letter or a digit: one with no name, or one that starts with a sign, was
+  // written under "" or "-x", and the settings reader took it as claude- and claude--x.
+  for (const [flags, why] of [[["--account", "grok-b=~/x"], "--account takes <harness>-<name>=<folder>"], [["--account", `claude-=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", `claude--x=${WORK}`], "--account takes <harness>-<name>=<folder>"], [["--account", "claude-work=relative"], "the folder must be a full path or one under ~/"],
     [["--reserve", "claude-work=0.1"], "claude-work is not an account in your config; add it first: routr setup --account claude-work=<folder>"], [["--disable", "claude-nope"], "claude-nope is not an account in your config"]])
     expect((await run(flags)).error).toContain(why);
   // Added as its folder alone: its harness's settings. A setting given with it, or later, is its own.
