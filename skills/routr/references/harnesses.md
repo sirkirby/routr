@@ -11,8 +11,9 @@ To see what a pane launch would do without starting a worker, run
 
 - **Workers run with permissive settings, because nobody watches them. You are the check.** Verify each result
   yourself: a status field or an exit code can say success when nothing was done.
-- **A harness whose check says it is signed out gets no work.** routr never starts a sign-in and neither do you:
-  routr names the command, and the user runs it.
+- **A harness whose check says it is signed out gets no work.** You never start a sign-in: routr names the command,
+  and the user runs it. routr starts one only in its guided setup screen, for an extra account, when the person
+  chooses it there.
 - **A startup question routr detects comes back as `needs_input`.** It is yours to decide by the rule in
   `launch.md`. A terms-of-service screen, a sign-in and a warning about trusting every tool are the user's to answer,
   never yours.
@@ -48,6 +49,9 @@ sign-in.
 
 ## Codex (`codex`)
 
+- **Signed in with an API key** (`codex login --with-api-key`), Codex counts as signed in and is ranked `metered`,
+  billed per token, with no limit to read: its room is unknown, so weigh the user's spending limits before you send
+  it work.
 - **In a pane or terminal worker, enabled hooks can run without a review prompt,** a repository's own
   `.codex/hooks.json` included. A headless worker skips a repository's hook the user has not trusted.
 - **A task sent while Codex is still starting can be held and start by itself.** herdr calls that prompt stalled:

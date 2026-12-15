@@ -1,9 +1,9 @@
 # routr orchestrator: in the Herdr app, terminal workers
 
-Read this when `HC_TERMINAL_ID` is set and `HERDR_ENV` is not. It says what differs from the steps; the loop is in the
-skill's `SKILL.md`.
+Read this when `where.execution` in a routr answer is `terminal` (`HC_TERMINAL_ID` is set and `HERDR_ENV` is not
+`1`). It says what differs from the steps; the loop is in the skill's `SKILL.md`.
 
-In the Herdr app, or any herdr-core terminal (`HC_TERMINAL_ID` is set and `HERDR_ENV` is not), `routr launch` runs the
+In the Herdr app, or any herdr-core terminal, `routr launch` runs the
 harness itself, interactively, in a terminal of its own: a tab in your space, named for the worker, so the user sees the
 real harness at work. Use `hc` for these workers as you use herdr's skill for panes (`hc --skill` is core's own guide).
 `routr launch` and `routr cleanup --worker` are routr's; `routr workers` says where each one's terminal is (asking `hc`);
@@ -14,7 +14,9 @@ differs:
 - **It starts with its task.** Launch needs `--task-file` (or `--task`) and `--advice`, and refuses `--pane` and
   `--direction`. `--worktree`, `--base` and `--copy` work as in step 3 (`launch.md`): routr makes the git worktree, under
   `~/.local/share/routr/worktrees`. Your task goes in a file only that worker reads, and its first message only says
-  where. Launch also refuses from inside a sandbox it can see, as for a headless worker.
+  where. Launch also refuses from inside a sandbox it can see, as for a headless worker. It needs `hc` on PATH: in a
+  terminal without it no worker starts here (launch does not fall back to headless), and `routr doctor` says where
+  `hc` is or that it was not found.
 - **`prompted` means it started.** Launch waits for `working`, `done`, or a turn count above zero. `worker.terminal` in its answer is the address you use with `hc`; call it `<t>` below.
 - **`needs_input` is yours to decide, as in step 3.** A harness at a question before it can start comes back `blocked`, as
   Antigravity at its folder trust and Kiro at its trust-all-tools warning. A harness that has run 20 seconds without
@@ -44,7 +46,8 @@ differs:
   terminal and run folder for cleanup.
 - **Finish with `routr cleanup --worker <name> [--delete-branch]`,** the step in launch's `next`. It refuses while hc says
   the worker is `working` or `blocked`. Otherwise it ends the terminal (`hc kill`, then `hc rm`), then removes the worktree
-  with the checks of step 6 (`cleanup.md`), and keeps it and the run folder when one fails. To give up on a working worker, run
+  with the checks of step 6 (`cleanup.md`). When a check fails it keeps the worktree and the run folder, though the
+  terminal is already ended; a terminal `hc rm` could not remove draws a warning. To give up on a working worker, run
   `routr stop --name <name>` first.
 - **A tab that has gone is still finished with `cleanup --worker`.** When its tab was closed, its harness exited, or a
   core restart lost it, `routr workers` says `finished` or `gone` and gives that step: cleanup then removes the worktree

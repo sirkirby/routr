@@ -19,6 +19,8 @@ fourth; you write the second and third.
        ~/.agents/skills/routr/references/worker.md. It is mandatory for this task: it says how to size each subagent
        before you spawn it and the exact report format the orchestrator parses.
 
+   Launch writes the path where the worker guide is installed on that machine in place of the one shown.
+
 2. The task: what to do and where; what the result must satisfy (the behaviour that must stay unchanged, the limits
    each part must keep, what it must not touch); what done looks like; and what is out of scope. For a fix, state the
    rule it must keep everywhere and where else that rule applies, not only the symptom you saw. A brief that names the

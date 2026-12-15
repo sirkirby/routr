@@ -60,4 +60,5 @@ record's revision template with its `--run-id`, original advice and worker choic
 done, check pass, one attempt and cause none. Its tables hold judged runs of any age: read a row's `last run`
 before its count, because the row with the most runs can be a model the user has since left. Check the actual work and reason for corrections before using
 past results to choose model, effort or account. Run ids, notes, causes and cause details stay local when sharing
-anonymous telemetry. Use `routr share` to see the eligible judgement fields as recorded.
+anonymous telemetry. `routr share` shows the judgement fields as telemetry would send them (an unknown attempt
+count reads 1 there); judge attempts from `routr assess`, which counts unknown ones as unknown.

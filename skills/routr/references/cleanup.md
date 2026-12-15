@@ -17,7 +17,8 @@ It removes the worker's worktree through the checks below, closes a pane routr o
 `--pane` is left open, and it says so), ends a tab, and removes the worker's record, which frees its name. Before
 it removes the record of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a
 pane it closes, it asks that harness what the worker's
-session used, for the run's row: there is nothing for you to do, and it can take a few seconds. A headless
+session used, for the run's row: there is nothing for you to do, and it can take a few seconds (the user can turn
+that read off with `ROUTR_NO_USED_READ=1` in the environment cleanup runs in). A headless
 Antigravity worker's count is one routr kept from the worker's own output, so it asks nothing. When a
 launch said it wrote no record for a pane worker, its `next` gives one of these instead, which also serve for a
 worktree or pane left from an earlier session:
@@ -37,8 +38,9 @@ worktree or pane left from an earlier session:
   Its `headline` says why; `next` says what to do; never discard a worker's changes to get past it, and never push. Work that
   failed your check stays where it is until the user decides.
 - `--delete-branch` deletes a branch only when git agrees it is merged; otherwise it is kept and `warnings` says so.
-- `routr cleanup --cwd <repo>` with no worker named lists every worktree of the repository and whether cleanup can
-  remove it. Run it before you finish, and remove what your session left behind.
+- `routr cleanup --cwd <repo>` with no worker named lists every linked worktree of the repository (not the main
+  checkout) and whether cleanup can remove it; removing one runs its checks again. Run it before you finish, and
+  remove what your session left behind.
 
 Finish by telling the user, per piece of work: what was done, on which subscription and model, your check, and where
 the result is.

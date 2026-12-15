@@ -3,6 +3,9 @@
 Read this when you launch a worker, and when a launch comes back `needs_input` or `failed`. The loop is in the skill's
 `SKILL.md`; writing the task is `task.md`.
 
+Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
+the sequence launch performs.
+
 **Every worker gets its own worktree.** Pass `--worktree <branch>` to `routr launch`: it creates a git worktree of the
 repository in `--cwd`, which herdr opens as a workspace nested under the repository in the sidebar, and launches the
 worker there. This is the rule for read-only workers too. The user can find every worker in one place and click into
@@ -25,7 +28,7 @@ object describing what it did.
 
     routr launch --subscription <subscription> --name <agent-name> \
         --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
-        [--rules-file <path>] --advice <file> [--dry-run]
+        [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
 
 `--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `grok`, `agy`, `kiro`) or an extra
 account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
@@ -34,10 +37,10 @@ keeps its own shell's environment, so the worker would run on another account.
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 
 - `--model` is required: never let a harness pick its own default, which may be its largest model. Effort goes in
-  `--effort` where the harness takes it separately. On Antigravity the model id already carries it, and routr says so
-  instead of passing a flag Antigravity refuses when it disagrees with the id. On Grok Build routr passes the level
-  without checking it, since Grok Build lists none, and warns; it refuses one beside a model id that ends in an
-  effort (its section of the harness notes says what to look for). On Kiro, `--effort auto` (its suggested default,
+  `--effort` where the harness takes it separately. On Antigravity the model id carries it: leave `--effort` off,
+  as routr refuses it there. On Grok Build routr passes the level without checking it, since Grok Build lists none,
+  and warns; it refuses one beside a model id that ends in an effort (its section of the harness notes says what to
+  look for), and passes none into an existing `--pane`, which keeps the environment it started with. On Kiro, `--effort auto` (its suggested default,
   with `--model auto`) passes no flag and leaves effort to the model; a level is passed, but Kiro remembers it as
   the user's default for that model, and a model without effort ignores it. Kiro also runs its default on a model id
   it does not know, without a word: launch checks the id against Kiro's own list (`kiro-cli chat --list-models`)
@@ -56,8 +59,9 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   when the effort flag is given, since an older Claude Code may not take it. For Grok Build, Antigravity and Kiro routr has no
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
   and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
-- `--task-file` holds your task alone (parts 2 and 3). With neither task form the pane is left ready and unprompted;
-  sending work later still requires matching advice.
+- `--task-file` holds your task alone (parts 2 and 3). Only a pane can be launched with no task (no `--task-file` or
+  `--task`): it is left ready and unprompted, and its first task goes through `routr launch --pane <pane>` again,
+  with that task's advice (`next` gives the command). A headless or Herdr app launch with no task is refused.
 - `--rules-file` holds your process rules, added after the task. routr passes them on without judging them, and
   `--advice` compares the task alone.
 - `--advice` takes the advice file you saved from `routr dispatch`. launch compares the text that advice was about
@@ -75,13 +79,18 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   folder into one: use a folder without them, or a pane running PowerShell. In a PowerShell or cmd pane it also refuses
   a folder path with a typographic quote (‘ ’) in the harness's command, which herdr would type broken; in a fish pane,
   one with a backslash before another backslash or a quote, or ending in one, which fish would read changed.
+- `--timeout <duration>` bounds how long launch waits for the shell and the agent: a whole number with its unit
+  (`120s`, `2m`; the default is 120s). Digits without a unit, and 0, are refused.
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
-  span when OpenTelemetry export is on, but creates no launch index entry. It returns `ok: false` and `error` when
-  a real launch would refuse its arguments, folder, task or advice; otherwise `ok: true`. It does not check the
-  environment, subscription settings or sign-in.
+  span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
+  and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task or advice. It does
+  not check the environment, subscription settings or sign-in, so a real launch can still refuse what a dry run
+  planned (a headless launch with no task).
 - Give `--ledger <file>` when the user wants this run in a separate ledger. Keep the record template's ledger
   argument so you judge the row where launch wrote it.
 - Read the JSON it prints. `state` is `planned` (from `--dry-run`), `ready`, `prompted`, `needs_input`, or `failed`.
+  When launch could not write a pane worker's record, `worker` is absent and `next` says to follow its pane with
+  herdr: `routr wait` and `routr send` by name cannot reach it, and cleanup takes the pane or worktree form.
   `headline` says what happened. `warnings` states facts about the call. `steps` says what it did, in order. Follow `next`: it includes
   the cleanup command (step 6, `cleanup.md`) and, after a start or task-submission attempt, this worker’s record template.
   Preflight refusals have no record template; dry runs with matching advice include the planned template. A failed
@@ -90,15 +99,16 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   any launch id and the ledger path together so you can record the check later (`recording.md`).
 - **`needs_input` is yours to decide.** Something in the pane waits for an answer routr does not give: a shell's own
   question, a harness's startup question, a worker that has not started. `screen` is top-level (what the pane shows; withheld once the task was sent, since it then shows the brief).
-  `needs_input` holds `why`, `herdr` (its reading: the state and the rule `herdr agent explain` matched; when a worker launch started
-  still read `blocked` but explain read its screen as another state until the timeout, `explained` holds that state
-  and `rule` is left out, since that rule is not the question's), a `note` from what routr knows
-  about that harness. `next` says how to carry on. Answer what is within the task's scope yourself, with
+  `needs_input` holds `why`; when herdr read the pane, `herdr` (its reading: the state and the rule `herdr agent
+  explain` matched; when a worker launch started still read `blocked` but explain read its screen as another state
+  until the timeout, `explained` holds that state and `rule` is left out, since that rule is not the question's); and
+  a `note` when routr knows something of that harness. Read `why` and `next` first. `next` says how to carry on. Answer what is within the task's scope yourself, with
   `herdr pane send-keys <pane> <keys>`: a question your own launch raised, a folder you created, the user's shell
   asking whether to load a file. Ask the user for anything that is not yours to answer: a password or other secret, a
   sign-in, a folder you did not create, anything that cannot be undone. Then follow `next`: before the task was sent it
-  is the same `routr launch` with `--pane <pane>`, which carries on from the shell, or adopts the agent already
-  running there and sends it the task. It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
+  is usually the same `routr launch` with `--pane <pane>`, which carries on from the shell, or adopts the agent already
+  running there and sends it the task (for an extra account whose harness has already started there, `next` asks for
+  a new pane instead, since that pane's environment is another account's). It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
   the model and effort it is running; it never waits on an agent it did not start, since one it waited for could have
   work of its own. Following `next` right after you answer works when herdr already reads the agent idle (launch checks
   herdr's live reading, so a `blocked` state herdr has not yet updated does not stop it). Otherwise it comes back as
@@ -124,9 +134,9 @@ The sequence below explains what launch performs; it is not a route around the a
    carriers as `--env`), close the root pane, and use the new one.
 2. Read the pane; wait for a clean shell prompt before typing ("For every harness" in `harnesses.md`).
 3. `herdr agent start <name> --kind <kind> --pane <id> -- <permissive flags>`.
-4. **Read the pane after every start**, whatever state herdr reports. A startup question may be showing: herdr
-   reports Claude's folder trust as `agent_not_ready`, then `blocked`, and `herdr agent explain <pane>` says what it
-   matched; a screen herdr's rules do not know reads as `idle`.
+4. **Read the pane after every start**, whatever state herdr reports. A startup question may be showing under any
+   state, and `herdr agent explain <pane>` says what herdr's rules matched; a screen they do not know reads as
+   `idle`.
 
    <!-- startup-input -->
    Read the pane and its options before sending keys: the default answer can be "No, exit". Accept folder trust only

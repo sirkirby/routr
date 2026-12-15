@@ -1,15 +1,14 @@
 ---
 name: routr
-description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Grok Build, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when your launch prompt says you are a routr worker; before a routr worker, a lead or any other agent spawns a subagent of its own harness; or when asked to set up, configure, or check routr.
+description: Spread coding work across several AI subscriptions and harnesses (Claude Code, Codex, Grok Build, Antigravity, Kiro) from one orchestrating agent, with workers in herdr panes, in tabs of the Herdr app, or headless; workers size their own subagents. Use when the user asks to orchestrate, fan out, or delegate work across panes, harnesses, or subscriptions; when an agent's launch prompt says it is a routr worker; before a routr worker, a lead or any other agent spawns a subagent of its own harness; or when asked to set up, configure, or check routr.
 metadata:
   version: "0.0.0-dev"
 ---
 
 # routr
 
-routr gives you a quick, calibrated read at the moment you hand out work. The first answering decision model in
-the user's ordered list (TypeSafe's Jev by default, Cloudflare's Clef, or OpenAI's GPT-6 Luna) reads the brief you are about to give and
-answers a fixed set of questions: facts about
+routr gives you a quick, calibrated read at the moment you hand out work. A decision model the user chose in setup
+(TypeSafe's Jev by default) reads the brief you are about to give and answers a fixed set of questions: facts about
 what the brief says, what kind of work it is, how costly a mistake would be, and an overall level. Code adds the
 live usage of each subscription. **You make the decision**: how much intelligence and reasoning the work needs, and
 so which model and effort. You know the codebase and the purpose of the work; routr does not. It gives you the same
@@ -29,13 +28,15 @@ curl -fsSL https://raw.githubusercontent.com/sirkirby/routr/main/install.sh | sh
 irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
-Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Someone working on routr
-itself can run it from their checkout with Bun instead: `bun src/routr.mjs doctor`.
+Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Until then the advice
+commands still answer, with fallback advice (below). Someone working on routr itself can run it from their checkout
+with Bun instead: `bun src/routr.mjs doctor`.
 
-The advice commands change nothing of the user's and never fail: if no configured model answers, they still print
-advice, with a `no reading` headline and one entry per failed decision model in `unavailable`. Matching fallback advice is valid for
-launch: read `unavailable`, tell the user in the launch line that the advice was a fallback and what was unavailable,
-and judge that part yourself.
+The advice commands change nothing of the user's and fail open: they exit 0, and if no decision model answers they
+still print advice, with a `no reading` headline and one entry per model that did not answer in `unavailable`.
+Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
+in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
+they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 ## Which part applies to you
 
@@ -68,8 +69,10 @@ routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry 
 worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
 `routr wait --name <worker> --timeout <duration>` until its turn ends or it needs input,
 `routr send --name <worker> --task-file <file>` to give it a message, `routr stop --name <worker>` to end it (in a
-pane that closes the pane, and its screen with it), and `routr cleanup --worker <worker>` to finish it. Each
-answer's `next` names the command that reads its screen (a pane with herdr, a tab with `hc`) or its report file. For
+pane routr opened, that closes the pane, and its screen with it; a pane you gave launch with `--pane` is left, and
+stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
+screen or a report to read, the answer's `next` names the command that reads it (a pane with herdr, a tab with `hc`,
+or the report file); a `wait` that timed out may offer only another wait. For
 anything else in a pane, use the herdr skill. In the Herdr app also read `references/herdr-app.md`; outside herdr and
 the app, `references/headless.md`. They say what else differs.
 
@@ -103,7 +106,7 @@ gone.
    review" and "Stop at the second round that finds the same kind of problem in the same place".
 5. **Record** (`references/recording.md`). After checking the work, fill launch's record template with the verdict,
    your check, the level and the cause. Keep its `--launch` and any `--ledger` so your judgement reaches that run.
-   If record cannot find the launch row, use the full form in the recording guide.
+   If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane
    instead. Work that failed your check stays where it is until the user decides. Before you finish,
@@ -121,7 +124,8 @@ produced what it is for; a stopped command also carries `error`. Follow `next` f
 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object: `headline` (the advice in one line:
 read it first), `unavailable` (what routr could not read: read it before deciding), `worker` (whether the work is
-worth handing out at all), `facts`, `level`, `notes`, `warnings` and, from `dispatch`, `subscriptions`.
+worth handing out at all; not in fallback advice), `facts`, `level`, `notes`, `warnings` and, from `dispatch`,
+`subscriptions`.
 `references/advice.md` says what each field holds and how to read it. Two facts are about your brief, not the work:
 `states_check` and `standalone`. When either reads `no`, fix the brief before you send it. routr never names a model
 for the work.
@@ -151,7 +155,7 @@ failures can justify stronger initial execution; a larger model needs a reason t
 
 You own the final choice within those boundaries. Before launch, state the advised and chosen level, model, effort
 and account, with separate reasons for model and effort; keep those reasons in the record's `--note`. After inspecting
-the result, you may change model, effort or harness when the evidence warrants it. The orchestrator guide covers
+the result, you may change model, effort or harness when the evidence warrants it. Steps 4 and 5 of the loop cover
 verification, recovery and recording.
 
 At every launch, say the level where the user will see it, also when you took the advised one:
