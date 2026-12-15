@@ -210,3 +210,11 @@ in the binary (`routr skill install`), so a guide change ships with the next rel
 
 Tests cover the pure parts: reading answers into advice, ranking subscriptions, the ledger, help text, the launch
 planner, and headless workers against fake harnesses. Nothing in the test suite calls a model or a real harness.
+
+The skill ships in the binary, so its guides are tested against it: every `routr` command and flag a guide writes
+exists, every one an agent uses is named in a guide or listed in the skill test as not for agents (with the
+reason), the harnesses, decision models and setting defaults the guides state are the code's, and the skill keeps
+its shape (frontmatter limits, `SKILL.md` size, a contents list in a long guide, no dates or versions). Those
+checks cannot tell a false sentence: a pull request that changes code, `docs/contracts.md` or `docs/guarantees.md`
+and no file under `skills/` says in its description why the guides need no change, in a line
+`Skill: no change because …`. The `skill` workflow checks for it on every edit of the description.

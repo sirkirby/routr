@@ -35,6 +35,10 @@ and verification. Do not turn skill creation or documentation work into a new re
 4. Check README, INSTALL, affected docs, bundled agent guides and CLI help against actual behavior. Agent guides
    are embedded in the binary; repository edits reach installed users at the next release. Updates reinstall
    the bundled skill, but an agent that already loaded it may need to reread it or start a new session.
+   Before a minor release (a new `X.Y.0`), have two workers read the whole skill against the code, the contract
+   and the release notes since the last minor release, one the orchestration guides and one the setup guides.
+   The skill check in `bun test` keeps commands, flags and one-source facts in step; it cannot read prose, so a
+   sentence that a later change made false is found only by reading. Fix what they find before the tag.
 5. Run `bun test` and the applicable gates from AGENTS.md and CONTRIBUTING.md. Match smoke checks to the changed
    behavior. Test installs from a clean clone into a throwaway home. Keep the real user's settings, credentials,
    ledger and installed binary out of artifact tests. If a live worker/eval is needed, smoke one item first and

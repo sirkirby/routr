@@ -1,0 +1,140 @@
+// The shipped skill against the binary it ships in. Each PR used to update the guide for what it added and not the
+// other guides its change affected; an audit before v0.23.2 found the commands and flags in step and the prose behind.
+// These checks keep what can be checked mechanically in step: every command and flag the guides write exists, every
+// one an agent uses is in a guide (or is listed here as not for agents, with the reason), facts with one source in the
+// code are the same in the guides, and the skill keeps the shape every harness can read whole.
+import { expect, test } from "bun:test";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { COMMANDS } from "../src/lib/command-table.mjs";
+import { FILES } from "../src/lib/skill-install.mjs";
+import { HARNESSES, KINDS } from "../src/lib/harnesses.mjs";
+import { OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
+import { DEFAULTS } from "../src/lib/config.mjs";
+
+const md = Object.entries(FILES).flatMap(([skill, files]) => Object.entries(files).filter(([p]) => p.endsWith(".md")).map(([p, text]) => ({ file: `${skill}/${p}`, text })));
+const all = md.map((f) => f.text).join("\n");
+const guide = (file) => md.find((f) => f.file === file).text;
+const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
+
+// What an agent never runs: a person runs it, or routr writes it into a command it hands back. Anything else the
+// command table has, a guide names. Adding a command or flag means deciding which this is.
+const NOT_FOR_AGENTS = {
+  feedback: "a note from the person to the maintainers, in their words",
+  uninstall: "the person removes routr",
+  "launch --continue": "routr's own, only in the rerun a launch's `next` gives",
+  "share --out": "the person keeps a copy of what telemetry would send",
+  "key --no-verify": "keys are set by the person, in their own terminal",
+  "setup --no-statusline": "does nothing, accepted for older scripts",
+  "setup --json": "for scripts; an agent reads `setup --show`",
+  "doctor --json": "for scripts; an agent reads doctor's text and its numbered next steps",
+  "record --project": "a label for a row with no launch; a lead records launches",
+  "dash --out": "where the person wants the page",
+  "dash --no-open": "the person's choice whether a browser opens",
+};
+const flagNames = (c) => (COMMANDS[c].flags ?? []).flatMap((f) => [f.name, ...(f.aliases ?? [])]).flatMap((n) => String(n).split(/[\s,|/]+/)).filter((n) => n.startsWith("--"));
+const named = (c) => new RegExp(`routr ${c}\\b|\`${c}\``).test(all);
+
+test("every file of the skill folders ships in the binary, and every reference is reached from SKILL.md", () => {
+  const root = join(import.meta.dir, "../skills");
+  const onDisk = []; const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : onDisk.push(relative(root, p).replace(/\\/g, "/")); } };
+  walk(root);
+  expect(onDisk.sort()).toEqual(Object.entries(FILES).flatMap(([s, files]) => Object.keys(files).map((p) => `${s}/${p}`)).sort());
+  for (const p of Object.keys(FILES.routr).filter((p) => p.startsWith("references/"))) expect([p, FILES.routr["SKILL.md"].includes(p.slice("references/".length))]).toEqual([p, true]);
+});
+
+test("every routr command and flag a guide writes is in the command table", () => {
+  const bad = [];
+  for (const { file, text } of md) {
+    // Commands as written for an agent to run: code spans, and indented lines of a code block.
+    const written = [...text.matchAll(/`(routr [^`]+)`/g), ...text.matchAll(/^ {4,}(routr [^\n]+)$/gm)].map((m) => m[1]);
+    for (const s of written) {
+      const [, cmd, ...rest] = s.split(/\s+/);
+      if (!cmd || /^[<-]/.test(cmd)) continue;
+      if (!COMMANDS[cmd]) { bad.push(`${file}: no command ${cmd} (${s})`); continue; }
+      const known = new Set([...flagNames(cmd), "--help"]);
+      for (const w of rest) { const flag = w.replace(/[=[\]),.;:'"].*$/, ""); if (/^--[a-z]/.test(flag) && !known.has(flag)) bad.push(`${file}: ${cmd} has no ${flag} (${s})`); }
+    }
+  }
+  expect(bad).toEqual([]);
+});
+
+test("every command and flag an agent uses is named in a guide; the rest are listed as not for agents", () => {
+  const missing = [];
+  for (const c of Object.keys(COMMANDS)) {
+    if (NOT_FOR_AGENTS[c]) { expect([c, named(c)]).toEqual([c, false]); continue; } // listed, so a guide that starts naming it unlists it
+    if (!named(c)) missing.push(c);
+    for (const f of flagNames(c)) if (!NOT_FOR_AGENTS[`${c} ${f}`] && !all.includes(f)) missing.push(`${c} ${f}`);
+  }
+  expect(missing).toEqual([]);
+  for (const k of Object.keys(NOT_FOR_AGENTS)) { const [c, f] = k.split(" "); expect([k, Boolean(COMMANDS[c] && (!f || flagNames(c).includes(f)))]).toEqual([k, true]); }
+});
+
+test("the harnesses and decision models in the guides are the ones routr has", () => {
+  const description = FILES.routr["SKILL.md"].match(/^description: (.*)$/m)[1];
+  const headings = [...guide("routr/references/harnesses.md").matchAll(/^## (.+) \(`([a-z]+)`\)$/gm)].map((m) => [m[1], m[2]]);
+  expect(headings).toEqual(KINDS.map((k) => [HARNESSES[k].label, k]));
+  const spawns = guide("routr/references/worker.md").match(/^\| [A-Z][^|]* \|/gm).map((r) => r.slice(2, -2)).filter((r) => r !== "Harness");
+  expect(spawns).toEqual(KINDS.map((k) => HARNESSES[k].label));
+  for (const k of KINDS) expect([k, description.includes(HARNESSES[k].label)]).toEqual([k, true]);
+  const decision = guide("routr/references/setup.md").split("## 2. Decision models")[1].split("\n## ")[0].replace(/\s+/g, " ");
+  const offered = [...decision.matchAll(/- \*\*[^*]+\*\* \(`([a-z]+)`/g)].map((m) => m[1]);
+  expect(offered.sort()).toEqual(Object.keys(PROVIDERS).sort());
+  expect(decision).toContain(`Ollama ${OLLAMA_MIN} or later`);
+});
+
+test("the defaults the settings guide states are the ones routr uses", () => {
+  const s = guide("routr/references/settings.md");
+  expect(s).toContain(`**\`risk_above\`** (${DEFAULTS.risk_above})`);
+  expect(s).toContain(`**\`fallback_level\`** (\`${DEFAULTS.fallback_level}\`)`);
+  expect(s).toContain(`**\`cause_repeat_days\`** (${DEFAULTS.cause_repeat_days})`);
+  expect(s).toContain(`**\`auto_update\`** (${DEFAULTS.auto_update ? "on" : "off"})`);
+  expect(s).toContain(`**\`update_channel\`** (\`${DEFAULTS.update_channel}\`)`);
+  const prefer = Object.entries(DEFAULTS.prefer);
+  expect(s).toContain(`Unset, it is ${prefer.map(([k]) => `\`${k}\``).join(" and ")} at \`${prefer[0][1]}\``);
+  expect(new Set(prefer.map(([, v]) => v)).size).toBe(1); // the sentence names one level for both
+});
+
+test("the skills keep the shape every harness reads: frontmatter limits, size, contents lists, no dated claims", () => {
+  for (const [skill, files] of Object.entries(FILES)) {
+    const front = files["SKILL.md"].match(/^---\n([\s\S]*?)\n---\n/)[1];
+    const name = front.match(/^name: (.*)$/m)[1], description = front.match(/^description: (.*)$/m)[1];
+    // The Agent Skills spec: a name of lowercase letters, digits and hyphens, at most 64, the folder's own; a
+    // description of at most 1,024 characters, in the third person (it goes into another agent's prompt).
+    expect([skill, name]).toEqual([skill, skill]);
+    expect(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64).toBe(true);
+    expect([skill, description.length > 0 && description.length <= 1024]).toEqual([skill, true]);
+    expect([skill, /\b(I|me|my|you|your)\b/.test(description.replace(/\(or \$[a-z-]+ in Codex\)/, ""))]).toEqual([skill, false]);
+    // Claude Code puts back the first 5,000 tokens of an invoked skill's SKILL.md after it compacts a session, and the
+    // spec asks for under 500 lines. Four characters a token is generous for this prose; keep a margin under both.
+    const b = body(files["SKILL.md"]);
+    expect([skill, b.split("\n").length < 300, b.length < 16000]).toEqual([skill, true, true]);
+  }
+  for (const { file, text } of md) {
+    const lines = text.split("\n");
+    // A reference over 100 lines says what it holds at the top, so an agent that reads part of it knows what is there.
+    if (!file.endsWith("SKILL.md") && lines.length > 100) expect([file, lines.slice(0, 12).some((l) => l.startsWith("Contents:"))]).toEqual([file, true]);
+    // A guide says what to do with a reason that stays true: a date, or a version of routr, a harness or a decision
+    // model, is a record for docs/evidence.md or docs/harnesses.md. The one version a guide needs is Ollama's minimum.
+    const b = body(text).replaceAll(OLLAMA_MIN, "");
+    const dated = [...b.matchAll(/\b(19|20)\d\d-\d\d(-\d\d)?\b|\b(January|February|March|April|May|June|July|August|September|October|November|December) (19|20)\d\d\b|\bv?\d+\.\d+\.\d+\b|\b[A-Z][a-z]+ \d+\.\d+\b/g)].map((m) => m[0]);
+    expect([file, dated.filter((d) => !/^PowerShell \d/.test(d))]).toEqual([file, []]);
+  }
+});
+
+test("a pull request that changes what routr does and not the skill says why, or the skill check fails", async () => {
+  const { skillGate } = await import("../scripts/skill-gate.mjs");
+  const reason = "Skill: no change because the refusal's text is not in any guide";
+  expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.0.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
+  expect(skillGate(["src/lib/launch.mjs", "skills/routr/references/launch.md"], "").ok).toBe(true);
+  for (const changed of [["src/lib/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
+    const r = skillGate(changed, "Fixes the launch answer.");
+    expect([changed, r.ok]).toEqual([changed, false]);
+    expect(r.why).toContain("Skill: no change because <the reason>");
+    expect(skillGate(changed, `Fixes the launch answer.\n\n${reason}\n`).ok).toBe(true);
+  }
+  // The line starts a line and gives a reason; a placeholder or a mention in passing is not one.
+  for (const body of ["Skill: no change because", "Skill: no change because <the reason>", "Skill: no change because ok"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, false]);
+  expect(skillGate(["src/a.mjs"], `see "${reason}"`).ok).toBe(false);
+  expect(skillGate(["src/a.mjs"], null).ok).toBe(false);
+});
