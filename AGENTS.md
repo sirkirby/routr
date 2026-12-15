@@ -90,8 +90,8 @@ page and its tests in the same PR.
 - A change to what routr does (code, `docs/contracts.md`, `docs/guarantees.md`) updates every guide of the skill
   it makes wrong, not only the one for what it adds, or its PR description says why none needs it, in a line
   `Skill: no change because …`. The `skill` check in CI refuses a PR that changes no guide and gives no reason;
-  which guides a change makes wrong it cannot tell, so the review reads for that. A command or flag no guide names
-  is listed in the skill test, with the reason none needs to.
+  which guides a change makes wrong it cannot tell, so the review reads for that. A command no guide names, or a flag
+  no guide naming its command mentions, is listed in the skill test with the reason none needs to.
 - Installs are tested from a clean clone into a throwaway `HOME`, never from a working checkout: installers copy
   untracked files, including `.env`.
 - A change to what telemetry sends passes `bun test` and `bun run smoke:telemetry` on an opted-in machine.

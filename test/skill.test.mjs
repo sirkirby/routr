@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import { COMMANDS } from "../src/lib/command-table.mjs";
 import { FILES } from "../src/lib/skill-install.mjs";
 import { HARNESSES, KINDS } from "../src/lib/harnesses.mjs";
-import { isModel, OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
+import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
 import { DEFAULTS } from "../src/lib/config.mjs";
 
 const md = Object.entries(FILES).flatMap(([skill, files]) => Object.entries(files).filter(([p]) => p.endsWith(".md")).map(([p, text]) => ({ file: `${skill}/${p}`, text })));
@@ -32,7 +32,24 @@ const UNNAMED = {
   "record --project": "a label for a row with no launch; a lead records launches",
   "dash --out": "where the person wants the page",
   "dash --no-open": "the person's choice whether a browser opens",
+  "dash --cwd": "the person runs dash; its default is the repository it runs in",
+  "top --cwd": "the person runs top beside the lead; its default is the repository it runs in",
+  "board --cwd": "its default is the repository it runs in, which is where a lead runs it",
+  "telemetry --config": "telemetry is the person's to turn on or off",
+  "skill --dry-run": "an agent runs `routr skill install` only to repair the link doctor names",
 };
+// Commands as written for an agent to run: code spans, and the lines of code blocks (indented, or fenced as a shell or
+// with no language), with a line continued by `\` joined to the next and a leading `$ ` dropped.
+const SHELL_FENCE = /^(|sh|bash|zsh|shell|console|powershell|pwsh|cmd)$/;
+function commandsIn(text) {
+  const blocks = [];
+  for (const m of text.matchAll(/^ *```([a-z]*)[^\n]*\n([\s\S]*?)^ *```/gm)) if (SHELL_FENCE.test(m[1])) blocks.push(m[2]);
+  for (const m of text.replace(/^ *```[\s\S]*?^ *```/gm, "").matchAll(/(?:^ {4,}\S[^\n]*\n?)+/gm)) blocks.push(m[0]);
+  const lines = blocks.flatMap((b) => b.replace(/\\\n\s*/g, " ").split("\n")).map((l) => l.trim().replace(/^\$ /, ""));
+  return [...[...text.matchAll(/`(routr [^`]+)`/g)].map((m) => m[1]), ...lines.filter((l) => l.startsWith("routr "))]
+    .map((s) => { const [, cmd, ...rest] = s.split(/\s+/); return { s, cmd, words: rest }; }).filter((c) => c.cmd && !/^[<-]/.test(c.cmd));
+}
+const flagOf = (w) => w.replace(/^[[(|]+/, "").replace(/[=[\]),.;:'"|].*$/, "");
 const flagNames = (c) => (COMMANDS[c].flags ?? []).flatMap((f) => [f.name, ...(f.aliases ?? [])]).flatMap((n) => String(n).split(/[\s,|/]+/)).filter((n) => n.startsWith("--"));
 const named = (c) => new RegExp(`routr ${c}\\b|\`${c}\``).test(all);
 
@@ -47,26 +64,23 @@ test("every file of the skill folders ships in the binary, and every reference i
 test("every routr command and flag a guide writes is in the command table", () => {
   const bad = [];
   for (const { file, text } of md) {
-    // Commands as written for an agent to run: code spans, indented lines of a code block, and lines of a fenced one.
-    const fenced = [...text.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)].flatMap((m) => m[1].split("\n")).map((l) => l.trim()).filter((l) => l.startsWith("routr "));
-    const written = [...[...text.matchAll(/`(routr [^`]+)`/g), ...text.matchAll(/^ {4,}(routr [^\n]+)$/gm)].map((m) => m[1]), ...fenced];
-    for (const s of written) {
-      const [, cmd, ...rest] = s.split(/\s+/);
-      if (!cmd || /^[<-]/.test(cmd)) continue;
+    for (const { s, cmd, words } of commandsIn(text)) {
       if (!COMMANDS[cmd]) { bad.push(`${file}: no command ${cmd} (${s})`); continue; }
       const known = new Set([...flagNames(cmd), "--help"]);
-      for (const w of rest) { const flag = w.replace(/[=[\]),.;:'"].*$/, ""); if (/^--[a-z]/.test(flag) && !known.has(flag)) bad.push(`${file}: ${cmd} has no ${flag} (${s})`); }
+      for (const flag of words.map(flagOf)) if (/^--[a-z]/.test(flag) && !known.has(flag)) bad.push(`${file}: ${cmd} has no ${flag} (${s})`);
     }
   }
   expect(bad).toEqual([]);
 });
 
 test("every command and flag is named in a guide, or listed with the reason none needs to", () => {
-  const missing = [];
+  const missing = [], written = md.flatMap((f) => commandsIn(f.text));
   for (const c of Object.keys(COMMANDS)) {
     if (UNNAMED[c]) { expect([c, named(c)]).toEqual([c, false]); continue; } // listed, so a guide that starts naming it unlists it
     if (!named(c)) missing.push(c);
-    for (const f of flagNames(c)) if (!UNNAMED[`${c} ${f}`] && !all.includes(f)) missing.push(`${c} ${f}`);
+    // A flag is named for its command: in a command written with it, or in a guide that names the command.
+    const about = md.map((f) => f.text).filter((t) => new RegExp(`routr ${c}\\b|\`${c}\``).test(t));
+    for (const f of flagNames(c)) if (!UNNAMED[`${c} ${f}`] && !written.some((w) => w.cmd === c && w.words.map(flagOf).includes(f)) && !about.some((p) => p.includes(f))) missing.push(`${c} ${f}`);
   }
   expect(missing).toEqual([]);
   for (const k of Object.keys(UNNAMED)) { const [c, f] = k.split(" "); expect([k, Boolean(COMMANDS[c] && (!f || flagNames(c).includes(f)))]).toEqual([k, true]); }
@@ -82,10 +96,10 @@ test("the harnesses and decision models in the guides are the ones routr has", (
   const decision = guide("routr/references/setup.md").split("## 2. Decision models")[1].split("\n## ")[0].replace(/\s+/g, " ");
   const offered = [...decision.matchAll(/- \*\*[^*]+\*\* \(`([a-z]+)`/g)].map((m) => m[1]);
   expect(offered.sort()).toEqual(Object.keys(PROVIDERS).sort());
-  // A decision model a guide names by provider and model (`--decision typesafe,cloudflare:clef-flash`) is one routr has.
-  const models = [...all.matchAll(new RegExp(`\\b(${Object.keys(PROVIDERS).join("|")}):([a-z0-9][a-z0-9._:-]*[a-z0-9])`, "g"))].map((m) => [m[1], m[2]]);
-  expect(models.length).toBeGreaterThan(0);
-  for (const [p, m] of models) expect([p, m, isModel(p, m)]).toEqual([p, m, true]);
+  // The decision models a written `--decision` names are ones routr has: each a provider, and its model when given.
+  const lists = md.flatMap((f) => commandsIn(f.text)).flatMap((c) => c.words.map((w, i) => (w === "--decision" ? c.words[i + 1] : w.startsWith("--decision=") ? w.slice(11) : null))).filter(Boolean);
+  expect(lists.length).toBeGreaterThan(0);
+  for (const e of lists.flatMap((l) => l.replace(/[`'".;)]+$/, "").split(","))) { const [p, ...m] = e.split(":"); expect([e, m.length ? isModel(p, m.join(":")) : isProvider(p)]).toEqual([e, true]); }
   expect(decision).toContain(`Ollama ${OLLAMA_MIN} or later`);
 });
 
@@ -137,12 +151,12 @@ test("a pull request that changes what routr does and not the skill says why, or
   for (const changed of [["src/lib/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
     const r = skillGate(changed, "Fixes the launch answer.");
     expect([changed, r.ok]).toEqual([changed, false]);
-    expect(r.why).toContain("Skill: no change because <the reason>");
+    expect(r.why).toContain("Skill: no change because <the reason, two words or more>");
     expect(skillGate(changed, `Fixes the launch answer.\n\n${reason}\n`).ok).toBe(true);
   }
   // The line starts a line and gives a reason; a placeholder or a mention in passing is not one.
   for (const body of ["Skill: no change because", "Skill: no change because <the reason>", "Skill: no change because ok", "<!--\nSkill: no change because it is hidden\n-->"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, false]);
-  for (const body of ["Skill: no change because typo fix", "Fix.\r\n\r\nSkill: no change because no guide says it\r\n"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, true]);
+  for (const body of ["Skill: no change because typo fix", "Fix.\r\n\r\nSkill: no change because no guide says it\r\n", "Strips `<!--` markers.\n\nSkill: no change because no guide describes them"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, true]);
   expect(skillGate(["src/a.mjs"], `see "${reason}"`).ok).toBe(false);
   expect(skillGate(["src/a.mjs"], null).ok).toBe(false);
 });
