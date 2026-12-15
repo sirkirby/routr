@@ -122,8 +122,9 @@ test("the skills keep the shape every harness reads: frontmatter limits, size, c
   for (const skill of Object.keys(FILES)) {
     const front = skillMd(skill).match(/^---\n([\s\S]*?)\n---\n/)[1];
     const name = front.match(/^name: (.*)$/m)[1], description = front.match(/^description: (.*)$/m)[1];
-    // The Agent Skills spec: a name of lowercase letters, digits and hyphens, at most 64, the folder's own; a
-    // description of at most 1,024 characters, in the third person (it goes into another agent's prompt).
+    // The Agent Skills spec: a name of lowercase letters, digits and hyphens, at most 64, the folder's own, and a
+    // description of at most 1,024 characters. Anthropic's guide to writing skills asks for the description in the
+    // third person, as it goes into another agent's prompt.
     expect([skill, name]).toEqual([skill, skill]);
     expect(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) && name.length <= 64).toBe(true);
     expect([skill, description.length > 0 && description.length <= 1024]).toEqual([skill, true]);

@@ -5,7 +5,11 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- The routr skill's guides say what routr does now. That covers correcting a settings file routr refuses (with what `routr setup --force` resets and keeps), fallback advice having no worker suggestion, Antigravity refusing `--effort`, `stop` leaving a pane the lead supplied, `launch --timeout`, a pane send's size limit, and following a `next` after `--config`. Stale decision-model figures are out of the advice guide. (#252)
+## v0.23.2 — 2026-12-15
+
+[Full notes](docs/releases/v0.23.2.md)
+
+- The routr skill's guides say what routr does now. That covers correcting a settings file routr refuses (with what `routr setup --force` resets and keeps), fallback advice having no worker suggestion, routr refusing `--effort` for Antigravity, `stop` leaving a pane the lead supplied, `launch --timeout`, a pane send's size limit, and following a `next` after `--config`. Stale decision-model figures are out of the advice guide. (#252)
 - The routr skill says that a run launched with `--ledger <file>` is recorded, assessed and shared with the same `--ledger`, and the routr-orchestrate skill's description is written for the agent that reads it. (#253)
 
 ## v0.23.1 — 2026-12-14
