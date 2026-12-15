@@ -46,8 +46,8 @@ differs:
   terminal and run folder for cleanup.
 - **Finish with `routr cleanup --worker <name> [--delete-branch]`,** the step in launch's `next`. It refuses while hc says
   the worker is `working` or `blocked`. Otherwise it ends the terminal (`hc kill`, then `hc rm`), then removes the worktree
-  with the checks of step 6 (`cleanup.md`). When a check fails it keeps the worktree and the run folder, though the
-  terminal is already ended; a terminal `hc rm` could not remove draws a warning. To give up on a working worker, run
+  with the checks of step 6 (`cleanup.md`). When one of those checks fails it keeps the worktree and the run folder,
+  though the terminal is already ended; a terminal `hc rm` could not remove draws a warning. To give up on a working worker, run
   `routr stop --name <name>` first.
 - **A tab that has gone is still finished with `cleanup --worker`.** When its tab was closed, its harness exited, or a
   core restart lost it, `routr workers` says `finished` or `gone` and gives that step: cleanup then removes the worktree
