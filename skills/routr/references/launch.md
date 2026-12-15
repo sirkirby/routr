@@ -81,9 +81,10 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   folder into one: use a folder without them, or a pane running PowerShell. In a PowerShell or cmd pane it also refuses
   a folder path with a typographic quote (‘ ’) in the harness's command, which herdr would type broken; in a fish pane,
   one with a backslash before another backslash or a quote, or ending in one, which fish would read changed.
-- `--timeout <duration>` is the time launch gives each step of getting the worker ready (in a pane, its shell, its
-  agent and the agent taking the task), not a bound on the whole command: a whole number with its unit (`120s`,
-  `2m`; the default is 120s). Digits without a unit, and 0, are refused.
+- `--timeout <duration>` is how long launch waits for the worker to get ready. In a pane it is one budget for its
+  shell, its agent and the agent taking the task, all together; in the Herdr app, the wait for the worker to start.
+  A headless launch keeps waits of its own, so it can take longer. A whole number with its unit (`120s`, `2m`; the
+  default is 120s). Digits without a unit, and 0, are refused.
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task or advice. It does
