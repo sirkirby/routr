@@ -10,10 +10,9 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 
 - **Follow it from any terminal.** Tell the user a worker can be followed with `routr watch --name <name>` in a terminal
   of their own: it shows state, tools and report paths, never the worker's text, and closing it stops nothing.
-- **Every harness, worktrees as in herdr.** A headless Kiro worker has run only against a
-  fake and a direct probe of its protocol, not yet end to end through routr: watch its first turn closely. A headless
-  Grok Build worker has run through routr on macOS only. `--pane` and `--direction` are refused outside
-  herdr. A headless Codex runs without `--dangerously-bypass-hook-trust`: hooks the user has not trusted in Codex do
+- **Every harness, worktrees as in herdr.** How a headless Kiro or Grok Build worker behaves through routr is less
+  known than the others (their entries in `harnesses.md`): watch its first turn closely. `--pane` and `--direction`
+  are refused outside herdr. A headless Codex runs without `--dangerously-bypass-hook-trust`: hooks the user has not trusted in Codex do
   not run, unlike in a pane.
   `--worktree <branch>` (with `--base` and `--copy`) works as in step 3 (`launch.md`): routr makes the git worktree itself, under
   `~/.local/share/routr/worktrees`, and the worker runs there. The branch must be new: an existing branch, or a
@@ -30,11 +29,13 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   does not answer (`unreachable`), or at
   its timeout with `state: "running"`: then wait again, as its `next` says. The default is 90 seconds. `--timeout` takes a
   whole number with its unit, `ms`, `s`, `m` or `h` (`--timeout 110s`, `--timeout 50m`); a number without a unit is
-  refused, except `0`, which looks once and returns. In a foreground call, keep it under your own shell tool's command limit (2 minutes by
-  default in Claude Code). A
+  refused, except `0`, which looks once and returns. In a foreground call, keep it under your own shell tool's
+  command limit. A
   wait running in the background can be as long as the work, but it is also the longest you go without hearing about a
   worker that hangs: a process that dies is still reported at once. Name several workers to get whichever finishes first.
-- **Read each turn's outcome and report.** A turn's `report` is a path to the worker's final message of that turn
+- **Read each turn's outcome and report.** A launch's `prompted` means the task reached the harness, not that the
+  worker started on it (for some harnesses, written to its input and not proven read): `wait` says how the turn went.
+  A turn's `report` is a path to the worker's final message of that turn
   (Codex: its final answer; Grok Build: its last assistant message, not the joined `result`; Kiro: the text it wrote after its last tool call, so a Kiro worker that runs a command
   after writing its report leaves only what follows: ask for the report with `routr send`), cut at 1 MB, or null when it wrote none. Read the file and run `routr check --brief <task file> --report <path>`. The final
   message is the report the worker guide asks for; when it is missing or cut short, ask the worker for it with
@@ -72,7 +73,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   process on the same session, and routr cannot see the first). Read its reports instead.
 - **Stop and clean up.** `routr stop --name <name>` ends a worker through its own process. Save the report and record your check before removing the run folder. Every worker ends with
   `routr cleanup --worker <name> [--delete-branch]`, the step in its launch result's `next`: it removes the worker's
-  worktree with the checks of step 6 (`cleanup.md`; and keeps everything when one fails), then its run folder and reports, so read
+  worktree with the checks of step 6 (`cleanup.md`; when one fails it stops, and its `steps` say anything already
+  removed, such as unchanged copies), then its run folder and reports, so read
   what you need first. It refuses while the worker runs or its recorded process group has members. Check separately for any commands
   that left that group before cleaning up. Finish a headless worker's worktree with `cleanup --worker`, which checks its
   process first, not with `--path`. Outside herdr, `routr cleanup --cwd <repo>` lists and removes other worktrees

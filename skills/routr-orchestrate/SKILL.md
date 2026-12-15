@@ -26,8 +26,8 @@ there is none, ask for it and stop.
    called "The orchestrator's loop", it is not the routr skill this command came with (an older one routr left in
    place because it holds a file routr did not write, or someone else's skill of the same name): run `routr doctor`,
    tell the user what it says about the routr skill, and stop here until it is fixed.
-2. Run `routr doctor`. If it reports something that blocks advice (no key, no config), tell the user and follow
-   the routr skill's `references/setup.md` first.
+2. Run `routr doctor`. If it reports no key or no config, tell the user and follow the routr skill's
+   `references/setup.md` first. Until it is set up, routr's advice may be a fallback, with no `worker` suggestion.
 3. `routr doctor` says where you are ("you are in …"), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
    Codex, Grok Build, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
@@ -43,7 +43,8 @@ there is none, ask for it and stop.
   Otherwise proceed.
 - Every worker starts with `routr launch` (in a git repository with `--worktree <branch>`, and `--base <ref>` to start it from another branch or
   commit) and ends with `routr cleanup`, the command in its launch result’s `next`, in herdr or not. Do not make, close
-  or remove a worker's worktree or pane with herdr or git yourself: closing its pane leaves its worktree behind.
+  or remove a worker's worktree or pane with herdr or git yourself, unless a routr answer's `next` asks you to:
+  closing its pane leaves its worktree behind.
 - Planning is work too: its research and reviews can be handed out, even when you will wait for the result. How
   large a piece is, and when to split one: "Size a piece by what one worker can carry, and be ambitious" in `references/deciding.md`. Keep for yourself what cannot be handed out:
   turning findings into the plan, the decisions that are the user's, checking each result, and integrating it.
@@ -51,7 +52,8 @@ there is none, ask for it and stop.
   call rather than copy. Size each review round to what it found: decisions to the user, behaviour changes back to
   the builder, trivial fixes checked by you. Before any send-back, read "One send-back for one review" and "Stop at
   the second round that finds the same kind of problem in the same place" in `references/judging.md`.
-- One line to the user per launch and one per result, as the orchestrator guide says.
+- One line to the user per launch and one per result, as "Keep the user able to follow" in `references/judging.md`
+  says.
 - Follow every result’s `next`. After verification, fill launch’s record template, keeping its launch id and any
   ledger path. Give the worker's verdict, your check, level, cause, note and report, and a cause detail for extra
   work. Revise with the same launch id and ledger. If you need the full form, use the advice saved for that exact

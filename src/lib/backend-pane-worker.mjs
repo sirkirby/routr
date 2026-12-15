@@ -211,7 +211,7 @@ export const pane = {
       }
       return asking();
     }
-    // Stalled or timed out: herdr typed it and did not see the agent start. Whether it took it is not known, and routr
+    // Stalled, timed out, or the herdr call failed: whether anything was typed, or taken, is not known, and routr
     // never sends it again; a turn herdr sees later is counted by its state number.
     if (same) noteTurns(me.dir, { ...turnsOf(me.dir), sent: true });
     const unknown = sentAs(w.name, w.kind, { code: "unknown" });

@@ -3,8 +3,9 @@
 You were launched by an orchestrator as one worker among several. Do the task in your prompt, within its scope.
 Nobody is there to answer you, even when your progress is on someone's screen, so do not stop to ask questions: make
 a reasonable choice, note it, and carry on.
-That includes your harness's own ask-the-user tool (Codex's question box, Claude's AskUserQuestion, Antigravity's ask_question): a question there
-waits for an answer no one will give, and run headless a question in your reply ends your turn unanswered. If you are truly blocked, finish with `VERDICT: blocked`, say exactly what you
+That includes your harness's own ask-the-user tool (Codex's question box, Claude's AskUserQuestion, Antigravity's ask_question): in a pane or
+tab a question there waits for an answer no one will give; run headless, the harness declines it or has no such
+tool, and a question in your reply ends your turn unanswered. If you are truly blocked, finish with `VERDICT: blocked`, say exactly what you
 need (a file, a value, a decision), and stop.
 
 If you change files, commit your work on the branch you were started on when it is done and verified. Never push,
@@ -17,8 +18,8 @@ sizes the work so you can choose. Before each subagent, ask it about the brief y
 
     routr subagent "<the brief you are about to give it>"
 
-Its `worker` field is a suggestion: `do it yourself` reads the work as one or two small edits or one command, and
-you decide. If it says `settle it with the user first`, the brief
+Its `worker` field is a suggestion, and only advice with a reading has one: `do it yourself` reads the work as one
+or two small edits or one command, and you decide. If it says `settle it with the user first`, the brief
 you wrote leaves open a decision that is the user's: do not pass that decision to a subagent. Settle it with the
 user first when you can reach them. A routr worker cannot, and does not make that decision itself: it does the parts that do
 not need it and reports `VERDICT: partial`, or `blocked` when nothing can be done without it, naming the decision. Otherwise decide how much intelligence and reasoning
@@ -42,8 +43,8 @@ is your harness's to choose. What each harness takes:
 | Antigravity | `Model` on `invoke_subagent`; when the agent's own file has a `model` line, set it there | no separate field |
 | Kiro | `model` on a `subagent` stage; Kiro decides what runs | no separate field |
 
-A skill that starts its own subagents (Claude Code's `/code-review`) names no model, so they follow the same rule:
-weigh that before you run one.
+A skill or command that starts its own subagents may name no model for them, so they follow the same rule: weigh
+that before you run one.
 
 ## Before you report
 
@@ -53,7 +54,8 @@ restate it. A subagent for this check is sized like any other: ask `routr subage
 
 ## Your report
 
-End with a report in this shape. The orchestrator reads it by machine, so keep the labelled lines exact. Make it your
+End with a report in this shape. The lead and routr read some of its lines by machine (routr reads `SUBAGENTS` when the
+lead records the run; a lead may wait for the `VERDICT` line on your screen), so keep the labelled lines exact. Make it your
 last message, after your last tool call: run headless, only that message is kept as your report, and a follow-up turn
 ends with a report of its own.
 

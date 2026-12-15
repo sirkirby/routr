@@ -4,6 +4,9 @@ Read this when the user asks to change a setting ("switch Grok Build to another 
 back more of Claude"), or asks what one means. Change it with its flag. A setting that has no flag is a line in
 `~/.config/routr/config.json` ("Settings with no flag" below).
 
+Contents: the flags (the table below); When the file itself needs correcting; What each setting means; Settings with
+no flag; routr's folders somewhere else; Another account of the same harness; OpenTelemetry export.
+
 Use `grok` for Grok Build in settings and command arguments.
 
 First read what is set now:
@@ -36,8 +39,30 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 | export OpenTelemetry to their endpoint, or stop | "OpenTelemetry export" below: only when the person asks |
 | add another Claude Code or Codex account, or remove one | "Another account of the same harness" below |
 
-When setup refuses a flag it says why: tell the user that, and do not work around it by editing the file. A
-subscription that is turned off keeps every setting and gets no work until it is on again.
+When setup refuses a flag it says why: tell the user that, and do not work around a refused flag by editing the
+file. A subscription that is turned off keeps every setting and gets no work until it is on again.
+
+## When the file itself needs correcting
+
+Some entries in the file routr cannot use, and leaves out: `routr doctor` lists each under the settings file, and
+`setup --show` names them only in its notes.
+
+- An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
+  harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is moved to `grok`.)
+- A harness's entry written as anything but an object (text, a number, a list, `null`). Until it is corrected or
+  deleted, every `routr setup` and `routr doctor --fix` that would change the settings is refused, and the refusal
+  says so; `routr setup --force` still runs. `routr setup --account` is also refused while that harness's
+  `accounts` is a list, text or a number, with `--force` too: that one is corrected in the file.
+
+Offer the correction: show the user the entry and what it should be, and write it only with their yes, as for a
+setting with no flag (below). The other way out is `routr setup --force`, which
+rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
+subscription's use, billing, share, models by work level, extra accounts and being off) and the update, telemetry,
+decision-model and OpenTelemetry choices; most other settings go back to routr's suggestion or default. A
+harness that is not installed and signed in loses its entry, with its settings, unless it holds extra accounts:
+tell the user which before you ask. It saves the old file beside it as `config.json.bak`. Run it
+only with the user's yes; afterwards compare `routr setup --show` with the backup, and tell the user each setting
+that changed.
 
 ## What each setting means
 
@@ -68,6 +93,7 @@ Every value is the user's preference. None describes a model.
   the seat has a quota.
 - **`prefer`:** the user's standing preference for a kind of work (`implement`, `debug`, `refactor`, `review`,
   `research`, `test_writing`, `docs`), such as `"research": "strong"`. Shown to agents as advice, never forced.
+  Unset, it is `research` and `review` at `strong`; a `prefer` written in the file replaces both.
 - **`sure_at`:** how confident the decision model must be for routr to call a level settled. Unset, it follows the
   model that answered; a value set here applies to every decision model.
 - **`risk_above`** (0.75): the decision model gives a probability that a mistake in the work would be costly to

@@ -3,6 +3,9 @@
 Walk the user through this. Ask before you write or install anything, and show what you are about to write. To
 change one setting later, or to explain one, read `references/settings.md`.
 
+Contents: installing routr (below); 1. Check; 2. Decision models; 3. Settings; 4. Usage; 5. Seeing workers; 6. PATH;
+7. Telemetry; 8. Confirm.
+
 routr needs its own command (`routr --version` shows it). If it is missing, install it first.
 
 macOS and Linux:
@@ -33,7 +36,9 @@ of what to do next.
   do, and the choice is theirs (switching changes their Cursor CLI).
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
-  is set. `routr doctor --fix` is the same command.
+  is set. `routr doctor --fix` is the same command. When it refuses over an entry in the file, or the user wants the
+  file rebuilt, read "When the file itself needs correcting" in `settings.md`: `routr setup --force` resets their
+  choices.
 
 ## 2. Decision models
 
@@ -52,8 +57,10 @@ for a first choice and an optional backup, and say what each needs and how it di
   and fewer of the real tasks right (26 of 36). On a few briefs it refuses a question every time, so give it a
   backup. Needs an OpenAI API key (https://platform.openai.com/api-keys).
 - **Clef Flash through Ollama** (`ollama`): free, and the brief goes only to the Ollama server they run, on their
-  own machine unless they have pointed routr at another. 70 to 72 of 104, more often too low. Needs Ollama and the
-  model build `routr doctor` names, which is a large download: never pull it for them without asking. No key.
+  own machine unless they have pointed routr at another. 70 to 72 of 104, more often too low. Needs Ollama 0.40.1
+  or later and the model build `routr doctor` names, which is a large download: never pull it for them without
+  asking (`routr setup --yes --decision ollama` checks both). Without a GPU or Apple Silicon a brief can take longer than routr waits. No
+  key.
 
 Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's

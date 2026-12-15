@@ -10,7 +10,7 @@ brief returns `ok: false`, without a reading, and points to a quoted brief or th
 command prints the brief.
 `launch` requires `--subscription` and `--name`, a model for a real start, and matching `--advice` whenever it sends a task.
 Advice files accept UTF-8 (with or without BOM) and UTF-16LE (with or without BOM), including PowerShell 5.1 output.
-For a worker started without a task, launch needs no advice. Use the launch id and ledger from the template when
+A pane worker started without a task needs no advice (only a pane can start without one). Use the launch id and ledger from the template when
 you record your check. Use the full form in `recording.md` when there is no launch row. Keep the dispatch advice
 and task for that case.
 
@@ -20,7 +20,10 @@ The commands a lead reads (`subagent`, `dispatch`, `check`, `launch`, `record`, 
 in `start` (`executable`, `argv`, `env`), and history in `ran` or dry-run `would_run`. Record returns the advice `id`
 and the row’s `run_id`. Launch also gives that run id when its ledger append succeeds.
 
-Follow every result’s `next` array. Each entry is one of:
+Follow every result’s `next` array. A command `next` names is written for the default settings file: after a run
+given `--config <path>`, add the same flag to a `setup`, `doctor`, `usage`, `subagent`, `dispatch`, `check`,
+`record`, `board` or `top` it names. `launch`, `cleanup`, `wait`, `send`, `workers`, `stop` and `watch` take no
+`--config`, and refuse it. Each entry is one of:
 
 - `kind: "run"`: `why`, exact `argv`, and `command`, a line for bash, PowerShell 5.1/7 and cmd. If any word falls
   outside the safe set, `command` is null: execute `argv` directly. `stdout_to`, when present, names the file to save
@@ -42,9 +45,10 @@ text; only follow-up steps go in `next`.
 routr gives headless workers, terminal workers, and workers in a pane it makes (a split or a new worktree), the OpenTelemetry context
 carriers (`TRACEPARENT`, `TRACESTATE`, `BAGGAGE`) from its environment. With export off they pass unchanged, but
 for two `BAGGAGE` members launch sets: `gen_ai.conversation.id`, your session id when routr knows it, and
-`gen_ai.agent.name`, the worker's name; they replace any you inherited, and other members are kept. When they would
-not fit beside what you inherited, it passes as it was; a `BAGGAGE` outside routr's limits is not passed, and what
-routr sets goes alone. A warning says either. With
+`gen_ai.agent.name`, the worker's name; they replace any you inherited, and other members are kept. When routr
+does not know your session, an inherited `gen_ai.conversation.id` passes as it was, so it may name another session.
+When they would not fit beside what you inherited, it passes as it was. A carrier outside routr's limits is not
+passed (for `BAGGAGE`, what routr sets goes alone). A warning says each. With
 export on, a sampled launch passes its launch span as the parent; an invalid inherited parent starts a new trace
 and drops inherited tracestate. Existing panes keep their own environment; launch says it passed none. Every pane
 routr opens sets all three names, empty for a carrier it does not pass, excluding herdr's stale server context.

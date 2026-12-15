@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- The routr skill's guides say what routr does now. That covers correcting a settings file routr refuses (with what `routr setup --force` resets and keeps), fallback advice having no worker suggestion, Antigravity refusing `--effort`, `stop` leaving a pane the lead supplied, `launch --timeout`, a pane send's size limit, and following a `next` after `--config`. Stale decision-model figures are out of the advice guide. (#252)
+
 ## v0.23.1 — 2026-12-14
 
 [Full notes](docs/releases/v0.23.1.md)

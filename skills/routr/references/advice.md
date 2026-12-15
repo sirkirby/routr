@@ -35,16 +35,16 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   meanwhile. For a worker in a pane or tab it is the time a `wait` looked, so it holds any gap before a lead looked.
 - `facts`: yes / no / unclear readings of what the brief says, each with its probability: does it name where to
   work, is the approach left open, is the cause unknown, is the change cross-cutting, are concurrency or stored data
-  involved, is it expensive to undo. In testing, 63 to 88% of these readings were decisive, and the same brief got
-  the same reading 107 times out of 108. `unclear` means the brief does not settle it: you can, from the codebase.
+  involved, is it expensive to undo. How decisive and how repeatable the readings are depends on the decision model
+  that answered. `unclear` means the brief does not settle it: you can, from the codebase.
   Two facts are about your brief, not the work: `states_check` and `standalone`. When either reads `no`, fix the
   brief before you send it.
 - `level`: a one-word summary: `basic` (rote or well-specified), `standard` (must find something out or choose an
   approach), or `strong` (a wrong or shallow result would be expensive and hard to notice). `sure: false` means routr
   was torn between the two levels in `between`; it then reports the more likely one (the lower, if they are equally likely; and when the model gives
-  no spread there is no `between`, and the level is its score rounded). Its note says how often that was right on 36
-  real tasks for the model that answered (`decision_model`), and which way it was wrong (Jev 1.14: right 28 times; when
-  wrong, one level too low 7 times and too high once). routr never names a model for the work.
+  no spread there is no `between`, and the level is its score rounded). When it was torn, its note can say how often
+  that was right on routr's real tasks for the model that answered (`decision_model`), and which way it was wrong. routr never names a model
+  for the work.
 - `notes`: the user's standing preferences and any risk warning, written for you to weigh. They are advice.
 - `warnings` (always a list): facts about this call: a config setting routr could not use, an input it ignored or
   read differently, a skipped check, or something left behind. Input examples include an unreadable `--headroom`,
