@@ -58,8 +58,9 @@ Offer the correction: show the user the entry and what it should be, and write i
 setting with no flag (below). The other way out is `routr setup --force`, which
 rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
 subscription's use, billing, share, models by work level, extra accounts and being off) and the update, telemetry,
-decision-model and OpenTelemetry choices; most other settings go back to routr's suggestion or default, and a
-subscription whose harness it does not find can go. It saves the old file beside it as `config.json.bak`. Run it
+decision-model and OpenTelemetry choices; most other settings go back to routr's suggestion or default. A
+harness that is not installed and signed in loses its entry, with its settings, unless it holds extra accounts:
+tell the user which before you ask. It saves the old file beside it as `config.json.bak`. Run it
 only with the user's yes; afterwards compare `routr setup --show` with the backup, and tell the user each setting
 that changed.
 
