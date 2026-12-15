@@ -1,6 +1,6 @@
 ---
 name: routr-orchestrate
-description: Start this session as the routr orchestrator for the work the user gives. Use ONLY when the user explicitly invokes /routr-orchestrate (or $routr-orchestrate in Codex); never select it on your own.
+description: Runs this session as the routr orchestrator for the work the user gives. Use ONLY when the user explicitly invokes /routr-orchestrate (or $routr-orchestrate in Codex); an agent never selects it on its own.
 disable-model-invocation: true
 argument-hint: "<the plan or task to orchestrate>"
 metadata:

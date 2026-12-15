@@ -61,4 +61,6 @@ done, check pass, one attempt and cause none. Its tables hold judged runs of any
 before its count, because the row with the most runs can be a model the user has since left. Check the actual work and reason for corrections before using
 past results to choose model, effort or account. Run ids, notes, causes and cause details stay local when sharing
 anonymous telemetry. `routr share` shows the judgement fields as telemetry would send them (an unknown attempt
-count reads 1 there); judge attempts from `routr assess`, which counts unknown ones as unknown.
+count reads 1 there); judge attempts from `routr assess`, which counts unknown ones as unknown. For a run launched
+with `--ledger <file>`, give `routr record`, `routr assess` and `routr share` the same `--ledger <file>`: each reads
+the default ledger otherwise.
