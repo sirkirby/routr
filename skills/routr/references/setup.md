@@ -59,7 +59,8 @@ for a first choice and an optional backup, and say what each needs and how it di
 - **Clef Flash through Ollama** (`ollama`): free, and the brief goes only to the Ollama server they run, on their
   own machine unless they have pointed routr at another. 70 to 72 of 104, more often too low. Needs Ollama 0.40.1
   or later and the model build `routr doctor` names, which is a large download: never pull it for them without
-  asking. It needs a GPU or Apple Silicon: on a CPU alone a brief takes longer than routr waits. No key.
+  asking (`routr doctor` checks both). Without a GPU or Apple Silicon a brief can take longer than routr waits. No
+  key.
 
 Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's

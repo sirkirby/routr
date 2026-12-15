@@ -29,11 +29,11 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Until then the advice
-commands still answer, with fallback advice (below). Someone working on routr itself can run it from their checkout
+commands still answer, with fallback advice (below) when no decision model can be reached. Someone working on routr itself can run it from their checkout
 with Bun instead: `bun src/routr.mjs doctor`.
 
 The advice commands change nothing of the user's and fail open: they exit 0, and if no decision model answers they
-still print advice, with a `no reading` headline and one entry per model that did not answer in `unavailable`.
+still print advice, with a `no reading` headline and `unavailable` naming what failed.
 Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
 in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
 they cannot use (an empty one) is refused: `ok: false`, with `error`.
@@ -69,8 +69,8 @@ routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry 
 worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
 `routr wait --name <worker> --timeout <duration>` until its turn ends or it needs input,
 `routr send --name <worker> --task-file <file>` to give it a message, `routr stop --name <worker>` to end it (in a
-pane routr opened, that closes the pane, and its screen with it; a pane you gave launch with `--pane` is left, and
-stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
+pane routr opened for that worker, that closes the pane, and its screen with it, also after a rerun in that pane; a
+pane of your own that you gave launch with `--pane` is left, and stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
 screen or a report to read, the answer's `next` names the command that reads it (a pane with herdr, a tab with `hc`,
 or the report file); a `wait` that timed out may offer only another wait. For
 anything else in a pane, use the herdr skill. In the Herdr app also read `references/herdr-app.md`; outside herdr and

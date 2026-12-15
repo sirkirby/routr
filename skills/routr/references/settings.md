@@ -48,19 +48,20 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
 `setup --show` names them only in its notes.
 
 - An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
-  harness instead of under its `accounts` (below). It gets no work, and setup leaves it as written.
+  harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is moved to `grok`.)
 - A harness's entry written as anything but an object (text, a number, a list, `null`). Until it is corrected or
   deleted, every `routr setup` and `routr doctor --fix` that would change the settings is refused, and the refusal
-  says so. The same for `routr setup --account` while that harness's `accounts` is a list, text or a number.
+  says so; `routr setup --force` still runs. `routr setup --account` is also refused while that harness's
+  `accounts` is a list, text or a number, with `--force` too: that one is corrected in the file.
 
 Offer the correction: show the user the entry and what it should be, and write it only with their yes, as for a
-setting with no flag (below). The other way out is `routr setup --force`, which rebuilds the whole file from what
-routr suggests. It puts each subscription's model, effort, hardest work and reserve back to the suggestion, drops a
-subscription whose harness it does not find (but for one holding extra accounts), and drops `prefer`, `risk_above`,
-`fallback_level` and `cause_repeat_days` (so they return to their defaults). It keeps each subscription's use, billing, share, models by work level,
-extra accounts and being off, and the update, telemetry, decision-model and OpenTelemetry choices. It saves the old
-file beside it as `config.json.bak` and says each change in a line starting `--force: `. Run it only with the
-user's yes, and read them those lines.
+setting with no flag (below). The other way out is `routr setup --force`, which
+rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
+subscription's use, billing, share, models by work level, extra accounts and being off) and the update, telemetry,
+decision-model and OpenTelemetry choices; most other settings go back to routr's suggestion or default, and a
+subscription whose harness it does not find can go. It saves the old file beside it as `config.json.bak`. Run it
+only with the user's yes; afterwards compare `routr setup --show` with the backup, and tell the user each setting
+that changed.
 
 ## What each setting means
 

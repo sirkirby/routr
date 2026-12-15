@@ -12,8 +12,8 @@ result against the project's own standards, not just the brief.
   report. Name your workers. A wait with no names covers the workers launched from your own herdr pane or Herdr app
   terminal and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
   too. News a wait reports is not reported again, so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --task-file <file>`
-  (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means herdr typed it and
-  did not see the agent start: read the pane before you send anything again); a turn a pane worker took another
+  (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
+  tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use
   routr to send corrections so they count toward the run's rounds. Supply your own observed count if you sent
   work another way. `needs_input` means the agent is

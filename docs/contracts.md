@@ -1335,8 +1335,9 @@ agent idle. An agent already working takes it into the turn it is in, or as the 
 nothing sent: when herdr reads the agent `blocked`, or refuses the prompt itself for that (`agent_blocked`), with
 `next` to read and answer the question (`herdr agent read`, a `herdr agent send-keys` template); when its pane has no
 agent or its terminal is in no pane (`message.why` `ended`, `next` `routr cleanup --worker <name>`); when it cannot be
-seen; and when its record was replaced. `state: "unknown"`, `message.code: "unknown"`, when herdr typed the message
-and did not see the agent start in time: `next` is `routr workers --name <name>` (run) and the read step, and routr
+seen; and when its record was replaced. `state: "unknown"`, `message.code: "unknown"`, when herdr's answer does not
+say it was delivered or refused (herdr typed it and did not see the agent start in time, or the herdr call itself
+failed), so routr cannot tell whether it arrived: `next` is `routr workers --name <name>` (run) and the read step, and routr
 never sends it again. A delivered message's headline is the one a headless Claude worker's has ("written to the
 running worker's input (not yet proven read)"). A message that, with the report reminder routr appends, is over
 30,000 bytes is refused (`error`): it is one argument of the `herdr` command, and that bound holds on every system.

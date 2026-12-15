@@ -54,8 +54,8 @@ restate it. A subagent for this check is sized like any other: ask `routr subage
 
 ## Your report
 
-End with a report in this shape. routr reads some of its lines by machine (`SUBAGENTS` when the lead records it, and
-`VERDICT` on some screens), so keep the labelled lines exact. Make it your
+End with a report in this shape. The lead and routr read some of its lines by machine (routr reads `SUBAGENTS` when the
+lead records the run; a lead may wait for the `VERDICT` line on your screen), so keep the labelled lines exact. Make it your
 last message, after your last tool call: run headless, only that message is kept as your report, and a follow-up turn
 ends with a report of its own.
 

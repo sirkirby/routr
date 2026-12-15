@@ -61,7 +61,9 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). Only a pane can be launched with no task (no `--task-file` or
   `--task`): it is left ready and unprompted, and its first task goes through `routr launch --pane <pane>` again,
-  with that task's advice (`next` gives the command). A headless or Herdr app launch with no task is refused.
+  with that task's advice (`routr workers --name <name>` gives the command). On an extra account that rerun is
+  refused once its harness runs in the pane (launch cannot tell which account it is on): launch an extra account
+  with its task. A headless or Herdr app launch with no task is refused.
 - `--rules-file` holds your process rules, added after the task. routr passes them on without judging them, and
   `--advice` compares the task alone.
 - `--advice` takes the advice file you saved from `routr dispatch`. launch compares the text that advice was about
@@ -79,8 +81,9 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   folder into one: use a folder without them, or a pane running PowerShell. In a PowerShell or cmd pane it also refuses
   a folder path with a typographic quote (‘ ’) in the harness's command, which herdr would type broken; in a fish pane,
   one with a backslash before another backslash or a quote, or ending in one, which fish would read changed.
-- `--timeout <duration>` bounds how long launch waits for the shell and the agent: a whole number with its unit
-  (`120s`, `2m`; the default is 120s). Digits without a unit, and 0, are refused.
+- `--timeout <duration>` bounds how long launch waits for the worker to be ready (in a pane, its shell and agent;
+  headless, its process and the handoff of the task; in the Herdr app, for it to report working): a whole number
+  with its unit (`120s`, `2m`; the default is 120s). Digits without a unit, and 0, are refused.
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task or advice. It does
@@ -114,7 +117,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   herdr's live reading, so a `blocked` state herdr has not yet updated does not stop it). Otherwise it comes back as
   `needs_input` (the agent is starting or working): wait until it is idle (`herdr agent wait <pane> --until idle`)
   and run it again. A task you gave inline with `--task` is never printed: give it again.
-- `prompted` means the worker took the prompt and started, not that it finished. Waiting for the work is step 4 (`judging.md`).
+- `prompted` in a pane or the Herdr app means the worker took the prompt and started, not that it finished
+  (headless, it can mean only that the task was written to the harness: `headless.md`). Waiting for the work is step 4 (`judging.md`).
 - launch sends the task once, and herdr's own state says whether the worker took it. When herdr sees no activity at
   first ("the prompt stalled": a harness still starting, a slow connection), launch waits for the agent to start
   (`steps` then holds `prompt_wait`) and never sends the task again or presses a key for it: herdr's rule is that a
