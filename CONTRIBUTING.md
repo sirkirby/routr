@@ -212,9 +212,10 @@ Tests cover the pure parts: reading answers into advice, ranking subscriptions, 
 planner, and headless workers against fake harnesses. Nothing in the test suite calls a model or a real harness.
 
 The skill ships in the binary, so its guides are tested against it: every `routr` command and flag a guide writes
-exists, every one an agent uses is named in a guide or listed in the skill test as not for agents (with the
-reason), the harnesses, decision models and setting defaults the guides state are the code's, and the skill keeps
+exists, every one is named in a guide or listed in the skill test with the reason none needs to (a person runs
+it, or an agent runs it only as routr writes it in a `next`), the harnesses, decision models and setting defaults the guides state are the code's, and the skill keeps
 its shape (frontmatter limits, `SKILL.md` size, a contents list in a long guide, no dates or versions). Those
 checks cannot tell a false sentence: a pull request that changes code, `docs/contracts.md` or `docs/guarantees.md`
-and no file under `skills/` says in its description why the guides need no change, in a line
-`Skill: no change because …`. The `skill` workflow checks for it on every edit of the description.
+and no guide under `skills/` says in its description why the guides need no change, in a line
+`Skill: no change because …`. The `skill` workflow checks for it on every edit of the description. It cannot
+tell whether the guides a PR changes are the ones its change made wrong: the review reads for that.

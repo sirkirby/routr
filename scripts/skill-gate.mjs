@@ -6,13 +6,18 @@ import { execFileSync } from "node:child_process";
 
 // What an agent's use of routr can depend on. Tests and release notes are not: they change no behaviour.
 export const ACTS = (path) => path.startsWith("src/") || path === "docs/contracts.md" || path === "docs/guarantees.md";
-export const REASON = /^Skill: no change because [^<\s].{9,}/m; // a reason, not the placeholder
+// A reason of at least two words, not the placeholder, on a line of its own, outside an HTML comment (which the
+// rendered description hides).
+export const REASON = /^Skill: no change because [^<\s]\S*[ \t]+\S/m;
+const shown = (body) => String(body ?? "").replace(/<!--[\s\S]*?(-->|$)/g, "");
+// A guide is a Markdown file of a skill: its other files (a harness's metadata) are not what an agent reads to act.
+const GUIDE = (path) => path.startsWith("skills/") && path.endsWith(".md");
 
 export function skillGate(changed, body) {
   const acts = changed.filter(ACTS);
-  if (!acts.length || changed.some((p) => p.startsWith("skills/"))) return { ok: true };
-  if (REASON.test(String(body ?? ""))) return { ok: true };
-  return { ok: false, why: `This pull request changes ${acts.length === 1 ? acts[0] : `${acts.length} files of what routr does (${acts.slice(0, 3).join(", ")}${acts.length > 3 ? ", …" : ""})`} and nothing under skills/. Update the guide an agent reads for it, or add a line to the description: "Skill: no change because <the reason>".` };
+  if (!acts.length || changed.some(GUIDE)) return { ok: true };
+  if (REASON.test(shown(body))) return { ok: true };
+  return { ok: false, why: `This pull request changes ${acts.length === 1 ? acts[0] : `${acts.length} files of what routr does (${acts.slice(0, 3).join(", ")}${acts.length > 3 ? ", …" : ""})`} and no guide under skills/. Update the guide an agent reads for it, or add a line to the description: "Skill: no change because <the reason>".` };
 }
 
 if (import.meta.main) {

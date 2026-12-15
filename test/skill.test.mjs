@@ -1,7 +1,7 @@
 // The shipped skill against the binary it ships in. Each PR used to update the guide for what it added and not the
 // other guides its change affected; an audit before v0.23.2 found the commands and flags in step and the prose behind.
 // These checks keep what can be checked mechanically in step: every command and flag the guides write exists, every
-// one an agent uses is in a guide (or is listed here as not for agents, with the reason), facts with one source in the
+// one is in a guide (or is listed here, with the reason no guide needs to name it), facts with one source in the
 // code are the same in the guides, and the skill keeps the shape every harness can read whole.
 import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 import { COMMANDS } from "../src/lib/command-table.mjs";
 import { FILES } from "../src/lib/skill-install.mjs";
 import { HARNESSES, KINDS } from "../src/lib/harnesses.mjs";
-import { OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
+import { isModel, OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
 import { DEFAULTS } from "../src/lib/config.mjs";
 
 const md = Object.entries(FILES).flatMap(([skill, files]) => Object.entries(files).filter(([p]) => p.endsWith(".md")).map(([p, text]) => ({ file: `${skill}/${p}`, text })));
@@ -17,12 +17,13 @@ const all = md.map((f) => f.text).join("\n");
 const guide = (file) => md.find((f) => f.file === file).text;
 const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
 
-// What an agent never runs: a person runs it, or routr writes it into a command it hands back. Anything else the
-// command table has, a guide names. Adding a command or flag means deciding which this is.
-const NOT_FOR_AGENTS = {
+// What no guide needs to name: a person runs it, or an agent runs it only as routr writes it in a `next` (the guides
+// say to follow `next` as given). Anything else the command table has, a guide names. Adding a command or flag means
+// deciding which this is.
+const UNNAMED = {
   feedback: "a note from the person to the maintainers, in their words",
   uninstall: "the person removes routr",
-  "launch --continue": "routr's own, only in the rerun a launch's `next` gives",
+  "launch --continue": "routr's own: an agent runs it only in the rerun a launch's `next` writes out",
   "share --out": "the person keeps a copy of what telemetry would send",
   "key --no-verify": "keys are set by the person, in their own terminal",
   "setup --no-statusline": "does nothing, accepted for older scripts",
@@ -46,8 +47,9 @@ test("every file of the skill folders ships in the binary, and every reference i
 test("every routr command and flag a guide writes is in the command table", () => {
   const bad = [];
   for (const { file, text } of md) {
-    // Commands as written for an agent to run: code spans, and indented lines of a code block.
-    const written = [...text.matchAll(/`(routr [^`]+)`/g), ...text.matchAll(/^ {4,}(routr [^\n]+)$/gm)].map((m) => m[1]);
+    // Commands as written for an agent to run: code spans, indented lines of a code block, and lines of a fenced one.
+    const fenced = [...text.matchAll(/^ *```[^\n]*\n([\s\S]*?)^ *```/gm)].flatMap((m) => m[1].split("\n")).map((l) => l.trim()).filter((l) => l.startsWith("routr "));
+    const written = [...[...text.matchAll(/`(routr [^`]+)`/g), ...text.matchAll(/^ {4,}(routr [^\n]+)$/gm)].map((m) => m[1]), ...fenced];
     for (const s of written) {
       const [, cmd, ...rest] = s.split(/\s+/);
       if (!cmd || /^[<-]/.test(cmd)) continue;
@@ -59,15 +61,15 @@ test("every routr command and flag a guide writes is in the command table", () =
   expect(bad).toEqual([]);
 });
 
-test("every command and flag an agent uses is named in a guide; the rest are listed as not for agents", () => {
+test("every command and flag is named in a guide, or listed with the reason none needs to", () => {
   const missing = [];
   for (const c of Object.keys(COMMANDS)) {
-    if (NOT_FOR_AGENTS[c]) { expect([c, named(c)]).toEqual([c, false]); continue; } // listed, so a guide that starts naming it unlists it
+    if (UNNAMED[c]) { expect([c, named(c)]).toEqual([c, false]); continue; } // listed, so a guide that starts naming it unlists it
     if (!named(c)) missing.push(c);
-    for (const f of flagNames(c)) if (!NOT_FOR_AGENTS[`${c} ${f}`] && !all.includes(f)) missing.push(`${c} ${f}`);
+    for (const f of flagNames(c)) if (!UNNAMED[`${c} ${f}`] && !all.includes(f)) missing.push(`${c} ${f}`);
   }
   expect(missing).toEqual([]);
-  for (const k of Object.keys(NOT_FOR_AGENTS)) { const [c, f] = k.split(" "); expect([k, Boolean(COMMANDS[c] && (!f || flagNames(c).includes(f)))]).toEqual([k, true]); }
+  for (const k of Object.keys(UNNAMED)) { const [c, f] = k.split(" "); expect([k, Boolean(COMMANDS[c] && (!f || flagNames(c).includes(f)))]).toEqual([k, true]); }
 });
 
 test("the harnesses and decision models in the guides are the ones routr has", () => {
@@ -80,6 +82,10 @@ test("the harnesses and decision models in the guides are the ones routr has", (
   const decision = guide("routr/references/setup.md").split("## 2. Decision models")[1].split("\n## ")[0].replace(/\s+/g, " ");
   const offered = [...decision.matchAll(/- \*\*[^*]+\*\* \(`([a-z]+)`/g)].map((m) => m[1]);
   expect(offered.sort()).toEqual(Object.keys(PROVIDERS).sort());
+  // A decision model a guide names by provider and model (`--decision typesafe,cloudflare:clef-flash`) is one routr has.
+  const models = [...all.matchAll(new RegExp(`\\b(${Object.keys(PROVIDERS).join("|")}):([a-z0-9][a-z0-9._:-]*[a-z0-9])`, "g"))].map((m) => [m[1], m[2]]);
+  expect(models.length).toBeGreaterThan(0);
+  for (const [p, m] of models) expect([p, m, isModel(p, m)]).toEqual([p, m, true]);
   expect(decision).toContain(`Ollama ${OLLAMA_MIN} or later`);
 });
 
@@ -127,6 +133,7 @@ test("a pull request that changes what routr does and not the skill says why, or
   const reason = "Skill: no change because the refusal's text is not in any guide";
   expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.0.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
   expect(skillGate(["src/lib/launch.mjs", "skills/routr/references/launch.md"], "").ok).toBe(true);
+  expect(skillGate(["src/lib/launch.mjs", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
   for (const changed of [["src/lib/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
     const r = skillGate(changed, "Fixes the launch answer.");
     expect([changed, r.ok]).toEqual([changed, false]);
@@ -134,7 +141,8 @@ test("a pull request that changes what routr does and not the skill says why, or
     expect(skillGate(changed, `Fixes the launch answer.\n\n${reason}\n`).ok).toBe(true);
   }
   // The line starts a line and gives a reason; a placeholder or a mention in passing is not one.
-  for (const body of ["Skill: no change because", "Skill: no change because <the reason>", "Skill: no change because ok"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, false]);
+  for (const body of ["Skill: no change because", "Skill: no change because <the reason>", "Skill: no change because ok", "<!--\nSkill: no change because it is hidden\n-->"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, false]);
+  for (const body of ["Skill: no change because typo fix", "Fix.\r\n\r\nSkill: no change because no guide says it\r\n"]) expect([body, skillGate(["src/a.mjs"], body).ok]).toEqual([body, true]);
   expect(skillGate(["src/a.mjs"], `see "${reason}"`).ok).toBe(false);
   expect(skillGate(["src/a.mjs"], null).ok).toBe(false);
 });
