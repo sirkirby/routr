@@ -12,7 +12,10 @@ import { HARNESSES, KINDS } from "../src/lib/harnesses.mjs";
 import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
 import { DEFAULTS } from "../src/lib/config.mjs";
 
-const md = Object.entries(FILES).flatMap(([skill, files]) => Object.entries(files).filter(([p]) => p.endsWith(".md")).map(([p, text]) => ({ file: `${skill}/${p}`, text })));
+// A Windows checkout can give the guides CRLF line endings: read them as the binary's skill install writes them, by line.
+const lf = (t) => t.replace(/\r\n/g, "\n");
+const md = Object.entries(FILES).flatMap(([skill, files]) => Object.entries(files).filter(([p]) => p.endsWith(".md")).map(([p, text]) => ({ file: `${skill}/${p}`, text: lf(text) })));
+const skillMd = (skill) => lf(FILES[skill]["SKILL.md"]);
 const all = md.map((f) => f.text).join("\n");
 const guide = (file) => md.find((f) => f.file === file).text;
 const body = (text) => text.replace(/^---\n[\s\S]*?\n---\n/, "");
@@ -58,7 +61,7 @@ test("every file of the skill folders ships in the binary, and every reference i
   const onDisk = []; const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : onDisk.push(relative(root, p).replace(/\\/g, "/")); } };
   walk(root);
   expect(onDisk.sort()).toEqual(Object.entries(FILES).flatMap(([s, files]) => Object.keys(files).map((p) => `${s}/${p}`)).sort());
-  for (const p of Object.keys(FILES.routr).filter((p) => p.startsWith("references/"))) expect([p, FILES.routr["SKILL.md"].includes(p.slice("references/".length))]).toEqual([p, true]);
+  for (const p of Object.keys(FILES.routr).filter((p) => p.startsWith("references/"))) expect([p, skillMd("routr").includes(p.slice("references/".length))]).toEqual([p, true]);
 });
 
 test("every routr command and flag a guide writes is in the command table", () => {
@@ -87,7 +90,7 @@ test("every command and flag is named in a guide, or listed with the reason none
 });
 
 test("the harnesses and decision models in the guides are the ones routr has", () => {
-  const description = FILES.routr["SKILL.md"].match(/^description: (.*)$/m)[1];
+  const description = skillMd("routr").match(/^description: (.*)$/m)[1];
   const headings = [...guide("routr/references/harnesses.md").matchAll(/^## (.+) \(`([a-z]+)`\)$/gm)].map((m) => [m[1], m[2]]);
   expect(headings).toEqual(KINDS.map((k) => [HARNESSES[k].label, k]));
   const spawns = guide("routr/references/worker.md").match(/^\| [A-Z][^|]* \|/gm).map((r) => r.slice(2, -2)).filter((r) => r !== "Harness");
@@ -116,8 +119,8 @@ test("the defaults the settings guide states are the ones routr uses", () => {
 });
 
 test("the skills keep the shape every harness reads: frontmatter limits, size, contents lists, no dated claims", () => {
-  for (const [skill, files] of Object.entries(FILES)) {
-    const front = files["SKILL.md"].match(/^---\n([\s\S]*?)\n---\n/)[1];
+  for (const skill of Object.keys(FILES)) {
+    const front = skillMd(skill).match(/^---\n([\s\S]*?)\n---\n/)[1];
     const name = front.match(/^name: (.*)$/m)[1], description = front.match(/^description: (.*)$/m)[1];
     // The Agent Skills spec: a name of lowercase letters, digits and hyphens, at most 64, the folder's own; a
     // description of at most 1,024 characters, in the third person (it goes into another agent's prompt).
@@ -127,7 +130,7 @@ test("the skills keep the shape every harness reads: frontmatter limits, size, c
     expect([skill, /\b(I|me|my|you|your)\b/.test(description.replace(/\(or \$[a-z-]+ in Codex\)/, ""))]).toEqual([skill, false]);
     // Claude Code puts back the first 5,000 tokens of an invoked skill's SKILL.md after it compacts a session, and the
     // spec asks for under 500 lines. Four characters a token is generous for this prose; keep a margin under both.
-    const b = body(files["SKILL.md"]);
+    const b = body(skillMd(skill));
     expect([skill, b.split("\n").length < 300, b.length < 16000]).toEqual([skill, true, true]);
   }
   for (const { file, text } of md) {
