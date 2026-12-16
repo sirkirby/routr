@@ -9,7 +9,7 @@ import { LEVELS } from "./questions.mjs";
 import { BACK, CANCEL } from "./tui.mjs";
 import { NOTICE } from "./telemetry.mjs";
 import { LEVEL_MEANING, modelWithEffort, RESERVE } from "./wording.mjs";
-import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
+import { DEFAULTS, HOLDS, isSettings, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "./providers.mjs";
 import { otelEndpoint } from "./otel.mjs";
 
@@ -85,15 +85,16 @@ export function rebuildChanges(rebuild, config, r, arrow = "→") {
   const file = config?.subscriptions ?? {};
   const out = [...rebuild.said ?? []], before = rebuild.file.subscriptions ?? {}, named = (n) => (Object.hasOwn(HARNESSES, n) ? HARNESSES[n].label : n), json = (v) => JSON.stringify(v ?? null);
   for (const [n, entry] of Object.entries(before)) {
-    if (!Object.hasOwn(file, n)) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
-    const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
+    if (!Object.hasOwn(file, n)) { out.push(`${named(n)}: no longer in the file${isSettings(entry) ? ", with its settings" : ""}${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
+    const was = isSettings(entry) ? entry : {}, now = file[n];
     for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${arrow} ${said(k, now[k])}`);
     // A setting written as null is the same as one left out; a key that is no setting is gone whatever it held.
     const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && (json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]) || (!Object.hasOwn(SUB_DEFAULTS, k) && !Object.hasOwn(now, k))));
     if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
   }
   for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
-  const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && json(rebuild.file[k]) !== json(config[k]));
+  const known = (k) => k === "otel" || Object.hasOwn(DEFAULTS, k); // the settings routr reads at the top of the file
+  const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && (json(rebuild.file[k]) !== json(config[k]) || (!known(k) && !Object.hasOwn(config, k))));
   for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
   return out;
 }

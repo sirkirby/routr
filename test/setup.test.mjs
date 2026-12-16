@@ -344,6 +344,12 @@ test("routr setup --yes --force says what the rebuild itself changed, in the gui
   // A key that is no setting is said to go whatever it held, null too; a setting written as null was none to lose.
   const nulls = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1, metered_rank: null, assumed_headroom: null, share: null, use: null } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
   expect(forced(nulls.r.did)).toEqual(["Antigravity: metered_rank, assumed_headroom not kept"]);
+  const top = await runSetup({ config: { ...nulls.saved, otel: null, sure_at: null, unknown_top: null }, found: ["agy"], args: ["--yes", "--json", "--force"] });
+  expect(forced(top.r.did)).toEqual(["unknown_top null: not kept"]);
+  // An entry that holds no settings had none to lose: a list's places are not named as settings.
+  const unheld = await runSetup({ config: { telemetry: false, subscriptions: { agy: [null, "x"], codex: "text" } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
+  expect(forced(unheld.r.did).filter((d) => /not kept|with its settings/.test(d))).toEqual([]);
+  expect(forced(unheld.r.did).some((d) => d.startsWith("Codex: no longer in the file ("))).toBe(true);
   // A rebuild that changes nothing draws no such line, and without --force nothing is rebuilt.
   const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force"] });
   const plain = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], args: ["--yes", "--json", "--reserve", "grok=30%"] });

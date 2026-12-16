@@ -1275,6 +1275,9 @@ test("a harness entry written as anything but settings is left out with a note, 
   writeFileSync(path, JSON.stringify({ update_channel: "nightly", subscriptions: { codex: { reserve: 0.1 }, grok: null } }));
   const ordered = loadConfig(path).notes;
   expect([ordered[0], ordered.slice(1).filter((n) => n.includes("routr setup --")).length]).toEqual([unheld, 2]);
+  // Two of them are in the order setup refuses over them, so correcting the first note's entry moves its refusal on.
+  writeFileSync(path, JSON.stringify({ subscriptions: { codex: null, cursor: [] } }));
+  expect(loadConfig(path).notes.map((n) => n.split(":")[0])).toEqual(["subscriptions.codex", "subscriptions.cursor"]);
   // The file is read again for the write, after the harnesses are asked: one changed meanwhile is refused there.
   writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE, codex: BASE } }));
   const changed = JSON.stringify({ telemetry: false, subscriptions: { claude: [1], codex: BASE } });
