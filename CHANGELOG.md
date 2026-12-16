@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr doctor` and every other note now put a harness entry that holds no settings first, and say `routr setup`
+  changes nothing until it is corrected, so no other suggested command is tried before it. `routr setup --force` says
+  when it drops a key routr does not use that was written as `null` (#256)
+
 ## v0.23.2 — 2026-12-15
 
 [Full notes](docs/releases/v0.23.2.md)

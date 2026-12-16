@@ -88,7 +88,8 @@ export function rebuildChanges(rebuild, config, r, arrow = "→") {
     if (!Object.hasOwn(file, n)) { out.push(`${named(n)}: no longer in the file, with its settings${Object.hasOwn(HARNESSES, n) ? ` (${signInText(r, n)})` : ""}`); continue; }
     const was = entry && typeof entry === "object" ? entry : {}, now = file[n];
     for (const [k, what] of REBUILT) if ((was[k] ?? null) !== (now[k] ?? null)) out.push(`${named(n)}: ${what} back to the suggestion, ${said(k, was[k])} ${arrow} ${said(k, now[k])}`);
-    const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]));
+    // A setting written as null is the same as one left out; a key that is no setting is gone whatever it held.
+    const dropped = Object.keys(was).filter((k) => !REBUILT.some(([x]) => x === k) && (json(was[k] ?? SUB_DEFAULTS[k]) !== json(now[k] ?? SUB_DEFAULTS[k]) || (!Object.hasOwn(SUB_DEFAULTS, k) && !Object.hasOwn(now, k))));
     if (dropped.length) out.push(`${named(n)}: ${dropped.join(", ")} not kept`);
   }
   for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);

@@ -1265,11 +1265,16 @@ test("a harness entry written as anything but settings is left out with a note, 
     expect([file(), inspected]).toEqual([{ ...written, codex: BASE }, 0]); // refused before anything is inspected
     // Named as the file has it, and nothing says setup renames a key it will not touch.
     const read = loadConfig(path);
-    expect([Object.keys(read.config.subscriptions), read.notes]).toEqual([["codex"], [`subscriptions.${key}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`]]);
+    expect([Object.keys(read.config.subscriptions), read.notes]).toEqual([["codex"], [`subscriptions.${key}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file`]]);
   }
   // Beside a former name's entry, the current name's is the one read, so neither is used, and neither is said to be.
   writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { cursor: BASE, grok: null, codex: BASE } }));
-  expect(loadConfig(path).notes).toEqual(["subscriptions.cursor is left out, as subscriptions.grok is in the file: delete one of the two by hand", "subscriptions.grok: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file"]);
+  const unheld = "subscriptions.grok: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file";
+  expect(loadConfig(path).notes).toEqual([unheld, "subscriptions.cursor is left out, as subscriptions.grok is in the file: delete one of the two by hand"]);
+  // It comes before every note that names a setup command, as that command is refused until the entry is corrected.
+  writeFileSync(path, JSON.stringify({ update_channel: "nightly", subscriptions: { codex: { reserve: 0.1 }, grok: null } }));
+  const ordered = loadConfig(path).notes;
+  expect([ordered[0], ordered.slice(1).filter((n) => n.includes("routr setup --")).length]).toEqual([unheld, 2]);
   // The file is read again for the write, after the harnesses are asked: one changed meanwhile is refused there.
   writeFileSync(path, JSON.stringify({ telemetry: false, subscriptions: { claude: BASE, codex: BASE } }));
   const changed = JSON.stringify({ telemetry: false, subscriptions: { claude: [1], codex: BASE } });

@@ -341,6 +341,9 @@ test("routr setup --yes --force says what the rebuild itself changed, in the gui
   const kept = await runSetup({ config: { telemetry: false, subscriptions: { cursor: { reserve: 0.2 }, codex: { hardest_work: "strong", reserve: 0.1, metered_rank: "first", assumed_headroom: null, accounts: { b: "~/codex-b" } } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
   expect([forced(kept.r.did), rest(kept.r.did)]).toEqual([["Antigravity: added · model left to the lead agent · standard work · reserve 10%"],
     ["changed codex.metered_rank removed (no longer used); this seat now takes everyday work unless --use codex=fallback is set, codex.assumed_headroom removed (no longer used), subscriptions.cursor removed (--force rebuilt the file, and Grok Build was not found)"]]);
+  // A key that is no setting is said to go whatever it held, null too; a setting written as null was none to lose.
+  const nulls = await runSetup({ config: { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1, metered_rank: null, assumed_headroom: null, share: null, use: null } } }, found: ["agy"], args: ["--yes", "--json", "--force"] });
+  expect(forced(nulls.r.did)).toEqual(["Antigravity: metered_rank, assumed_headroom not kept"]);
   // A rebuild that changes nothing draws no such line, and without --force nothing is rebuilt.
   const same = await runSetup({ config: x.saved, found: ["grok", "agy"], args: ["--yes", "--json", "--force"] });
   const plain = await runSetup({ config, found: ["grok", "agy"], signedOut: ["kiro"], args: ["--yes", "--json", "--reserve", "grok=30%"] });

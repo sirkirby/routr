@@ -194,8 +194,9 @@ export function loadConfig(path = CONFIG_PATH()) {
   const own = {};
   for (const [name, s] of Object.entries(subscriptions)) {
     // A harness's entry that is not an object holds no settings to read: left out too, not read as one with none
-    // set, which named setup flags for it that setup cannot apply.
-    if (Object.hasOwn(HARNESSES, name)) { if (isSettings(s)) own[name] = s; else notes.push(warning("config_choice", `subscriptions.${writtenAs(name, renamed)}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file`)); }
+    // set, which named setup flags for it that setup cannot apply. Its note comes before every other: setup refuses to
+    // save over such an entry (setup.mjs), so no command another note names works until it is corrected.
+    if (Object.hasOwn(HARNESSES, name)) { if (isSettings(s)) own[name] = s; else notes.unshift(warning("config_choice", `subscriptions.${writtenAs(name, renamed)}: its entry is not written as settings ({ … }), so it is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file`)); }
     else notes.push(warning("config_choice", `subscriptions.${name}: ${JSON.stringify(name)} is not a harness (${Object.keys(HARNESSES).join(", ")}), so it is left out${accountName(name) ? `; an extra account is written under its harness's accounts` : ""}`));
   }
   for (const [name, s] of Object.entries(own)) config.subscriptions[name] = settingsOf(s, name, `subscriptions.${name}`, notes);
