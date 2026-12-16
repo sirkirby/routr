@@ -115,7 +115,8 @@ the old name is still read, and only the settings file is ever rewritten for it:
   `routr setup` run that writes the settings file (`--show` only reads, and a run refused over an entry that holds
   no settings writes nothing) writes the entry under `grok` only, keeps the old file as
   `config.json.bak`, and says what it renamed or removed. A `--force` rebuild keeps of it what it keeps of any
-  entry, and none of it when Grok Build is not found on the machine.
+  entry, and none of it when Grok Build is not found on the
+  machine, unless extra accounts are listed under it: then the entry stays, under `grok`.
 - **The ledger.** A row that names the subscription `cursor`, in its choice or in its usage readings, is read as
   `grok` by every command that reads the ledger, `routr share` and telemetry included. The ledger file is not
   rewritten.

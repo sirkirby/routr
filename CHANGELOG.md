@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Of the notes on your settings, the one on a harness entry that holds no settings now comes first, and says `routr setup` changes nothing until that entry is corrected (or `--force` rebuilds the file). `routr setup --force` also says when it drops a key routr does not use that was written as `null`. (#256)
+
 ## v0.23.2 — 2026-12-15
 
 [Full notes](docs/releases/v0.23.2.md)
