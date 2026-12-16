@@ -291,7 +291,8 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
         const spaces = (await herdr(["workspace", "list"], true)).data?.result?.workspaces;
         if (!Array.isArray(spaces)) { missing("worktree", path); return { why: `herdr did not list its workspaces, so whether one is open on ${path} is not known`, next: [runNext("Look at herdr's workspaces.", ["herdr", "workspace", "list"])] }; }
         const panes = (await herdr(["pane", "list"], true)).data?.result?.panes;
-        if (!Array.isArray(panes) || panes.some((p) => typeof p?.pane_id !== "string")) { missing("worktree", path); return { why: `herdr did not list its panes, so what runs in ${path} is not known`, next: [runNext("Look at herdr's panes.", ["herdr", "pane", "list"])] }; }
+        // A pane whose workspace herdr does not say may be in this one: that is not a list to act on.
+        if (!Array.isArray(panes) || panes.some((p) => typeof p?.pane_id !== "string" || typeof p.workspace_id !== "string")) { missing("worktree", path); return { why: `herdr did not list its panes, so what runs in ${path} is not known`, next: [runNext("Look at herdr's panes.", ["herdr", "pane", "list"])] }; }
         const on = spaces.filter((x) => typeof x?.worktree?.checkout_path === "string" && samePath(x.worktree.checkout_path, path));
         for (const ws of on) {
           const listed = panes.filter((p) => p.workspace_id === ws.workspace_id);

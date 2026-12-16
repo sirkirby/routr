@@ -704,6 +704,20 @@ test("a cleanup that closes the leftover workspace and is then refused says it c
   expect([r.state, existsSync(join(f.path, "new.txt")), existsSync(f.dir)]).toEqual(["refused", true, true]);
   expect(r.steps.find((s) => s.step === "workspace")?.detail).toBe(`Closed workspace w5, which herdr had left open on ${f.path}`);
   expect(commands(r)).toContain("routr cleanup --worker w1");
+  // So does one that fails there: its lock taken over while herdr closed the workspace.
+  const g = halfRemoved("piece-p"), runG = g.herdr.run;
+  let lost = false;
+  g.herdr.run = async (a) => { const x = await runG(a); if (a[0] === "workspace" && a[1] === "close") { rmSync(`${g.dir}.lock`); lost = true; } return x; };
+  const failed = await cleanup(["--worker", "w1"], { run: g.herdr.run, env: ENV, settleMs: 200 });
+  expect([lost, failed.ok, existsSync(g.path), failed.steps.some((s) => s.step === "workspace")]).toEqual([true, false, true, true]);
+});
+
+test("a pane list that does not say which workspace a pane is in closes nothing", async () => {
+  const f = halfRemoved("piece-q"), run = f.herdr.run;
+  f.herdr.run = async (a) => { const r = await run(a); return a[0] === "pane" && a[1] === "list" && existsSync(f.path) && !readdirSync(f.path).length ? herdrOK({ panes: [{ pane_id: "w5:p4", terminal_id: "term_z", agent_status: "working" }] }) : r; };
+  const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
+  expect([r.state, f.at.closed, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", [], true, true]);
+  expect(r.headline).toContain("herdr did not list its panes");
 });
 
 test("a removal left part-way with something still in the folder keeps the folder, its workspace and the worker, and says what is there", async () => {
