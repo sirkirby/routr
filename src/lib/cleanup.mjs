@@ -16,7 +16,7 @@
 import { warning } from "./warnings.mjs";
 import { commandTrace, cleanupLink } from "./traces.mjs";
 import { configOf, oneReading } from "./config.mjs";
-import { lstatSync, readFileSync, readlinkSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "./herdr.mjs";
@@ -145,8 +145,9 @@ export function parseWorktreeHeads(text) {
 // two never act on different things. `ownFolder`: the identity of the folder launch made its worktree in (one made
 // again at that path is another, and is kept). `ownTerminal`: herdr's id for a pane worker's terminal: a pane named
 // here is closed only while it holds that terminal, and a worktree is removed only while that terminal is in the
-// worktree's own workspace, or in no pane at all.
-async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownWorkerName, ownFolder, ownTerminal } = {}) {
+// worktree's own workspace, or in no pane at all. `ownBranch`: the branch launch made that worktree on, for one whose
+// removal an earlier cleanup left part-way. `settleMs`: how long a folder something is still ending in is tried for.
+async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownWorkerName, ownFolder, ownBranch, ownTerminal, settleMs = 5000 } = {}) {
   // Outside herdr, worktrees are listed and removed through git alone (headless and terminal workers make theirs that
   // way). In herdr-core (the Herdr app) core's terminals show what runs in one, as herdr's panes do; anywhere else what
   // runs in a folder is not seen. The warning says which.
@@ -238,6 +239,46 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
   const unheld = (w, source, sha) => ({ why: `${w.path} is on a commit no branch or tag holds${sha ? ` (${sha.slice(0, 12)})` : ""}`,
     next: doNext("Keep the commit on a branch first, then run cleanup again.", templateCommand(["git", "-C", w.is_prunable ? source : w.path, "branch", "<name>", ...(sha ? [sha] : [])])) });
 
+  // `git worktree remove`, which herdr runs too, empties a worktree's folder and drops git's entry for it even when it
+  // then cannot take the folder itself: on Windows, while something still holds it (measured 2026-12-16, herdr 0.9.5: in
+  // 3 of 3 removals after Claude Code had run a turn there, herdr answered with an error and opened a new shell in the
+  // empty folder; docs/harnesses.md). What is left is the rest of a removal whose checks passed, so it is
+  // finished here: only while git lists no worktree there and the folder is the very one checked (`folder`, its
+  // identity) and empty. A workspace herdr still has open on it is closed once nothing but a shell runs in it, and rmdir
+  // takes only an empty folder. Returns { done, workspace }, or { done: false, why } with why null when what is there is
+  // not such a remainder.
+  const takeEmptied = async (source, path, folder, { dry = false } = {}) => {
+    const rest = () => { if (!existsSync(path)) return []; if (!folder || folderId(path, { link: true }) !== folder) return null; try { return readdirSync(path); } catch { return null; } };
+    const ls = await gitRun(source, ["worktree", "list", "--porcelain"]);
+    if (ls?.code !== 0 || worktreesFromGit(ls.out).worktrees.some((x) => real(x.path) === real(path))) return { done: false, why: null };
+    const there = rest();
+    if (!there) return { done: false, why: null };
+    if (there.length) return { done: false, why: `git no longer lists the worktree at ${path}, but could not remove everything in its folder (${there.length} left)` };
+    if (dry) return { done: true };
+    const unread = out.unavailable.length, until = Date.now() + settleMs;
+    let workspace = null, why = null, next = null;
+    for (;;) {
+      why = null; out.unavailable.length = unread;
+      const spaces = viaGit ? null : await herdr(["workspace", "list"], true);
+      if (spaces && !Array.isArray(spaces.data?.result?.workspaces)) why = `herdr did not say which workspace is open on ${path}`;
+      const open = why ? null : spaces?.data.result.workspaces.find((x) => x.worktree?.is_linked_worktree && x.worktree.checkout_path && real(x.worktree.checkout_path) === real(path));
+      if (open) {
+        const b = await busyIn(open.workspace_id).catch(() => ({ why: `herdr could not list the panes of workspace ${open.workspace_id}` }));
+        if (b) ({ why, next } = b);
+        else { assertOwned(); if ((await herdr(["workspace", "close", open.workspace_id], true)).ok) workspace = open.workspace_id; else why = `herdr did not close workspace ${open.workspace_id}`; }
+      }
+      if (!why) {
+        assertOwned();
+        if (!rest()) return { done: false, why: null };
+        try { if (existsSync(path)) rmdirSync(path); return { done: true, workspace }; }
+        catch (e) { why = `git no longer lists the worktree at ${path}, but its empty folder could not be removed (${e?.code ?? "unknown"}): something may still be in it`; next = null; }
+      }
+      if (Date.now() >= until) return { done: false, why, next };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  const leftNext = (path) => doNext(`Look at ${path}: close what still uses it, keep what you need, then ${ownWorkerName ? `run routr cleanup --worker ${ownWorkerName} again` : "remove that folder yourself"}.`);
+
   // What stands between a worktree and its removal. Returns { why, next } or { copies } (untracked exact copies).
   const check = async (w, source) => {
     // Where the worktree is, fixed before anything else is awaited, and shown to be a linked worktree and not the
@@ -284,7 +325,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const o = parseCleanupArgs(args);
     await cleanupLink(o, run);
     target = o.worktree ?? o.path;
-    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}), ...(run !== runHerdr ? { herdr: run } : {}) }).finish(o.worker, o, out);
+    if (o.worker != null) return await (await import("./worker.mjs")).workers({ env, ...(hc ? { hc } : {}), ...(run !== runHerdr ? { herdr: run } : {}) }).finish(o.worker, { ...o, settleMs }, out);
     if (o.pane != null) {
       out.pane = o.pane;
       const panes = await paneList([]);
@@ -341,6 +382,21 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       return out;
     }
 
+    // What follows a worktree's removal: the records of the workers it was for, and its branch when asked.
+    const removed = async (branch, tenants) => {
+      out.ok = true; out.state = "removed";
+      const gone = new Set(tenants.map((x) => x.id));
+      await forgetPaneWorkers((x) => gone.has(x.id), { env, own: ownWorker });
+      if (!branch) return;
+      if (!o.deleteBranch) { out.branch = { name: branch, deleted: false }; return; }
+      // -d, never -D: git deletes only a branch merged into the checkout's current branch (or its upstream).
+      assertOwned();
+      const d = await gitRun(source, ["branch", "-d", branch]);
+      out.branch = { name: branch, deleted: d?.code === 0 };
+      if (d?.code === 0) step("branch", true, `Deleted branch ${branch}`);
+      else { step("branch", false, `Kept branch ${branch}`); out.warnings.push(warning("branch_unmerged", `Branch ${branch} was kept: git deletes only a merged branch`)); }
+    };
+
     const w = o.worktree != null ? linked.find((x) => x.branch === o.worktree) : linked.find((x) => real(x.path) === real(resolve(o.path)));
     if (!w) {
       const main = (list.worktrees ?? []).find((x) => !x.is_linked_worktree);
@@ -355,6 +411,16 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
         const which = detached.length === 1 ? "this detached one" : `${count(detached.length, "detached worktree")} (${few(detached.map((x) => x.path))})`;
         return refuse(`no worktree is on branch ${o.worktree}, but ${which} may be its worker's`,
           detached.map((x) => runNext(`Check ${x.path} is this worker's, then remove it by its folder.`, ["routr", "cleanup", "--cwd", out.cwd, "--path", x.path])));
+      }
+      // This worker's own folder, emptied by a removal that could not take it: the rest of that removal. Anything else
+      // there is not known to be the worker's, and is answered as absent.
+      const path = resolve(o.path ?? "");
+      if (ownFolder && o.path != null && existsSync(path)) {
+        const t = await takeEmptied(source, path, ownFolder, { dry: o.dryRun });
+        if (t.done || t.why) out.worktree = brief({ path, branch: ownBranch });
+        if (t.why) return refuse(t.why, t.next ?? leftNext(path));
+        if (t.done && o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would remove ${path}, the empty folder an earlier removal left`); return out; }
+        if (t.done) { step("remove", true, `Removed ${path}, the empty folder an earlier removal left${t.workspace ? `, and closed workspace ${t.workspace}` : ""}`); await removed(ownBranch, viaGit ? [] : paneWorkersIn(path, env)); return out; }
       }
       out.ok = true; out.state = "absent";
       step("worktree", true, `No worktree of ${source} ${o.worktree != null ? `is on branch ${o.worktree}` : `at ${o.path}`}: nothing to remove`);
@@ -405,32 +471,27 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     if (notOwnFolder()) return madeAgain();
     // Never --force: if anything changed since the check, herdr and git refuse and the worktree stays.
     assertOwned();
+    const folder = w.is_prunable ? null : folderId(w.path, { link: true });
+    // One that failed may still have removed all but the folder: finished, or said for what it is.
+    const failed = async (by, code) => {
+      const t = folder ? await takeEmptied(source, w.path, folder) : {};
+      if (t.done) { step("remove", true, `Removed ${w.path}${t.workspace ? ` and closed workspace ${t.workspace}` : ""}: ${by} had left its empty folder (${code})`); return null; }
+      return t.why ? refuse(t.why, t.next ?? leftNext(w.path)) : refuse(`${by} refused worktree remove for ${w.path} (${code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
+    };
     if (w.open_workspace_id) {
       const r = await herdr(["worktree", "remove", "--workspace", w.open_workspace_id], true);
-      if (!r.ok) return refuse(`herdr refused worktree remove for ${w.path} (${r.code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
-      step("remove", true, `Removed ${w.path} and closed workspace ${w.open_workspace_id}`);
+      if (!r.ok) { const kept = await failed("herdr", r.code); if (kept) return kept; }
+      else step("remove", true, `Removed ${w.path} and closed workspace ${w.open_workspace_id}`);
     } else {
       const r = await gitRun(source, ["worktree", "remove", w.path]);
-      if (r?.code !== 0) return refuse(`git refused worktree remove for ${w.path} (${r.code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
-      step("remove", true, `Removed ${w.path} (no workspace was open for it)`);
+      if (r?.code !== 0) { const kept = await failed("git", r?.code); if (kept) return kept; }
+      else step("remove", true, `Removed ${w.path} (no workspace was open for it)`);
       // The repository's folder in routr's own worktrees folder, once its last worktree is gone: rmdir takes only an empty
       // one, and git makes it again for the next launch's worktree.
       const repo = dirname(w.path);
       if (real(dirname(repo)) === real(WORKTREES_DIR())) { try { rmdirSync(repo); step("folder", true, `Removed ${repo}, now empty`); } catch {} }
     }
-    out.ok = true; out.state = "removed";
-    const gone = new Set(tenants.map((x) => x.id));
-    await forgetPaneWorkers((x) => gone.has(x.id), { env, own: ownWorker });
-    if (w.branch) {
-      if (o.deleteBranch) {
-        // -d, never -D: git deletes only a branch merged into the checkout's current branch (or its upstream).
-        assertOwned();
-        const d = await gitRun(source, ["branch", "-d", w.branch]);
-        out.branch = { name: w.branch, deleted: d?.code === 0 };
-        if (d?.code === 0) step("branch", true, `Deleted branch ${w.branch}`);
-        else { step("branch", false, `Kept branch ${w.branch}`); out.warnings.push(warning("branch_unmerged", `Branch ${w.branch} was kept: git deletes only a merged branch`)); }
-      } else out.branch = { name: w.branch, deleted: false };
-    }
+    await removed(w.branch, tenants);
   } catch (e) {
     out.ok = false; out.state = "failed"; out.error = String(e?.message ?? e); step("failed", false, out.error);
   } finally {

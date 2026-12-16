@@ -716,6 +716,28 @@ and `worktree` when nothing is left (`feat/X_y` → `feat-x-y`). routr relies on
 worktree left detached from its branch, which `cleanup --worktree` keeps and names instead of calling absent; it
 never removes a folder on that name alone.
 
+## Claude Code workers in herdr panes on Windows (measured 2026-12-16, Windows 11 ARM64, herdr 0.9.5, Claude Code 2.1.330; routr-lab p80)
+
+`routr` run from source (Bun 1.4.3) in a private herdr session, model `haiku` at low effort, in PowerShell 5.1 panes
+and, where said, `cmd`:
+
+- Launch with a task, `wait`, a follow-up `send`, the second `wait`, `workers` and `cleanup --worker` worked in a
+  PowerShell pane. Launch, `wait`, `workers` and `cleanup --worker` worked in a `cmd` pane (herdr's `default_shell`).
+  A launch took 8 to 10 s.
+- A worker that asked a question was reported as needing input; `send` refused while it waited; answered with herdr's
+  `pane send-keys`, it finished its turn.
+- In a folder Claude Code did not trust yet, it stopped at its own folder question. `launch` said so and left the pane;
+  `stop` closed it and `cleanup --worker` removed the worker.
+- `cleanup --worker` kept a worktree with an uncommitted file. Once that was committed, herdr's `worktree remove` answered with an
+  error in 3 of 3 removals after Claude Code had run a turn there: git had dropped the worktree and emptied its folder,
+  the folder itself stayed, and herdr had opened a new shell in it. In 6 removals by herdr of a worktree no turn had run
+  in (3 with a shell, 3 with Claude Code open and idle) none failed. What held the folder was not found. routr left the
+  worker, pane and folder behind in the first of the three; it now finishes such a removal, which it did for that one
+  and for the other two.
+
+Not measured: another harness in a pane on Windows, PowerShell 7, `cmd` with a worktree that had run a turn, Windows on
+x64, and the count of what a session used (herdr's Claude Code hook was not installed, so no session was named).
+
 ## What routr reads from herdr about a pane worker (herdr 0.9.5's source, read 2026-12-02; fields seen live the same day, macOS)
 
 routr follows a pane worker by two values in herdr's own answers, and by herdr's lifecycle state, never by a screen.

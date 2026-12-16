@@ -90,6 +90,10 @@ a failure.
   started in a worktree's folder or has its program there now (`hc ls`, `hc get`), naming `cleanup --worker` for a
   routr worker's, and when hc cannot be read; other processes there are not seen. Anywhere else they cannot see
   whether anything runs in a worktree's folder. `warnings` says which.
+- A removal that stops part-way is finished only when what is left is certain: git lists no worktree there any more,
+  and the folder is the one cleanup checked (or launch made) and is empty. cleanup then closes the herdr workspace
+  still open on it, once nothing but a shell runs there, and removes the folder with `rmdir`, which takes only an empty
+  one. Anything left in the folder stays, and cleanup says so.
 - Once git has removed a worktree in routr's own worktrees folder, cleanup removes that repository's folder there if
   it is now empty (`rmdir`, which takes only an empty folder); the next launch's worktree makes it again.
 - `usage kiro` runs Kiro's own `/usage` in the system temp folder, deletes the empty session that leaves with Kiro's

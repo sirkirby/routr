@@ -35,6 +35,8 @@ worktree or pane left from an earlier session:
   main checkout's (what `--copy` brings in) goes with the worktree, and so does everything git ignores (build output,
   `node_modules`, a copied `.env`), as with `git worktree remove`: tell a worker to commit anything it must keep.
   cleanup cannot see a commit made, or a worker started, after its last check: run it only once the worker is done.
+  On Windows a removed worktree can leave its folder behind while something still holds it: cleanup removes that empty
+  folder itself. If it says it could not, close what is using the folder and run the same cleanup again.
   Its `headline` says why; `next` says what to do; never discard a worker's changes to get past it, and never push. Work that
   failed your check stays where it is until the user decides.
 - `--delete-branch` deletes a branch only when git agrees it is merged; otherwise it is kept and `warnings` says so.

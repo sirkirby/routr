@@ -2,7 +2,7 @@
 // acts only on the terminal launch saw, and every answer a lead reads first says where the lead is. A simulated herdr
 // only: no herdr, no hc and no harness runs here.
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { whereOf } from "../src/lib/backends.mjs";
 import { herdrResult } from "../src/lib/process-boundary.mjs";
@@ -626,6 +626,60 @@ test("a worktree is not removed from under a worker whose pane left its workspac
   herdr.run = run;
   const done = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
   expect([done.state, existsSync(path), existsSync(dir)]).toEqual(["removed", false, false]);
+});
+
+// Windows keeps a folder a program is in: git empties the worktree, drops its entry, and fails on the folder itself;
+// herdr answers with an error and opens a new shell there. `left`: what stays in the folder.
+const halfRemoved = (branch, { left = null } = {}) => {
+  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
+  const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), branch);
+  git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", branch, path);
+  const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch, path, source: repo, folder: folderId(path) } });
+  const herdr = herdrSim([{ pane_id: "w5:p2", terminal_id: "term_a", workspace_id: "w5", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
+  herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
+  const main = { branch: "main", path: repo, is_linked_worktree: false };
+  herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [main, { branch, path, is_linked_worktree: true, open_workspace_id: "w5" }] };
+  const sim = herdr.run, at = { shell: [{ pid: 1 }], closed: [] };
+  herdr.run = async (a) => {
+    if (a[0] === "worktree" && a[1] === "remove") {
+      herdr.calls.push(a); for (const f of readdirSync(path)) rmSync(join(path, f), { recursive: true });
+      if (left) writeFileSync(join(path, left), "x");
+      git(repo, "worktree", "prune"); herdr.worktrees = { ...herdr.worktrees, worktrees: [main] };
+      delete herdr.panes[0].agent; return herdrError("worktree_remove_failed");
+    }
+    if (a[0] === "pane" && a[1] === "process-info") { herdr.calls.push(a); return herdrOK({ process_info: { shell_pid: 1, foreground_processes: at.shell } }); }
+    if (a[0] === "workspace" && a[1] === "close") { herdr.calls.push(a); at.closed.push(a[2]); herdr.panes.length = 0; herdr.workspaces = []; return herdrOK({}); }
+    return sim(a);
+  };
+  return { git, repo, path, dir, herdr, at, finish: (...more) => cleanup(["--worker", "w1", ...more], { run: herdr.run, env: ENV, settleMs: 200 }) };
+};
+
+test("a removal herdr left part-way is finished: its workspace closed, the empty folder, the branch and the worker's record removed", async () => {
+  const f = halfRemoved("piece-h");
+  const r = await f.finish("--delete-branch");
+  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch]).toEqual(["removed", false, false, ["w5"], { name: "piece-h", deleted: true }]);
+  expect(r.steps.find((s) => s.step === "remove").detail).toBe(`Removed ${f.path} and closed workspace w5: herdr had left its empty folder (herdr_refused)`);
+});
+
+test("a removal left part-way is kept while a command runs in the shell herdr opened there, and a later cleanup finishes it", async () => {
+  const f = halfRemoved("piece-i"); f.at.shell = [{ pid: 1 }, { pid: 2 }];
+  const kept = await f.finish();
+  expect([kept.state, existsSync(f.path), existsSync(f.dir), f.at.closed]).toEqual(["refused", true, true, []]);
+  expect(kept.headline).toContain("w5:p2 is running 1 command besides its shell");
+  f.at.shell = [{ pid: 1 }];
+  expect((await f.finish("--dry-run")).state).toBe("planned"); expect(existsSync(f.path)).toBe(true);
+  const r = await f.finish("--delete-branch");
+  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch]).toEqual(["removed", false, false, ["w5"], { name: "piece-i", deleted: true }]);
+});
+
+test("a removal left part-way with something still in the folder keeps the folder, its workspace and the worker, and says what is there", async () => {
+  const f = halfRemoved("piece-j", { left: "locked.db" });
+  const r = await f.finish();
+  expect([r.state, existsSync(join(f.path, "locked.db")), existsSync(f.dir), f.at.closed]).toEqual(["refused", true, true, []]);
+  expect(r.headline).toBe(`routr: kept w1: git no longer lists the worktree at ${f.path}, but could not remove everything in its folder (1 left)`);
+  // Another folder at that path, empty or not, is not the one launch made.
+  rmSync(f.path, { recursive: true }); mkdirSync(join(f.path, "..", "spacer")); mkdirSync(f.path);
+  expect([(await f.finish()).state, existsSync(f.path)]).toEqual(["refused", true]);
 });
 
 test("a worktree worker in a pane routr did not open, outside its worktree's workspace, keeps its worktree: nothing is removed from under it", async () => {

@@ -180,7 +180,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     // backend's part comes first: a headless worker's holder must be gone, a terminal worker's terminal is ended.
     // `expect: { id, states }` is for an action that finishes one worker it was shown: refused unless, under the lock,
     // the record is still that id and its look is in one of `states`. `out` is cleanup's answer, filled in place.
-    async finish(name, { dryRun = false, deleteBranch = false, expect } = {}, out) {
+    async finish(name, { dryRun = false, deleteBranch = false, expect, settleMs } = {}, out) {
       const step = (s, ok, detail) => out.steps.push({ step: s, ok, detail });
       const refuse = (why, next) => { out.ok = false; out.state = "refused"; out.headline = `routr: kept ${name}: ${why}`; out.next.push(...[].concat(next)); step("refused", false, why); return out; };
       const dir = store.runDir(name);
@@ -226,7 +226,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           // panes and closes them with it (its adapter has checked this is the session it runs in).
           const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}), ...(env.HERDR_SOCKET_PATH ? { HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
           const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])],
-            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ownWorkerName: name, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}), ...(w.backend === "pane" ? { ownTerminal: w.pane_terminal } : {}) });
+            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ownWorkerName: name, ownBranch: w.worktree.branch, settleMs, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}), ...(w.backend === "pane" ? { ownTerminal: w.pane_terminal } : {}) });
           out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
           // The worker's own process and its harness's process group were checked above; what that cannot see is said here.
           const label = HARNESSES[w.kind]?.label ?? "the harness";

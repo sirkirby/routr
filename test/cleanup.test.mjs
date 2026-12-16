@@ -1,7 +1,7 @@
 // cleanup.mjs: finishing a worker, its worktree or its pane, without losing anything in it
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { templateCommand } from "../src/lib/next.mjs";
 import { cleanup, dropCopy, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads, sameFile } from "./contract.mjs";
@@ -253,6 +253,24 @@ test("a copy changed, or a worktree swapped for a link to the main checkout, whi
     expect(readFileSync(join(repo, "notes.txt"), "utf8")).toBe("same");
     expect(readFileSync(join(swap ? `${w}-real` : w, "notes.txt"), "utf8")).toBe(swap ? "same" : "the worker's own words");
     expect(f.gits.some((g) => g[1] === "worktree" && g[2] === "remove")).toBe(false);
+  }
+});
+
+// Outside herdr the same half-finished removal comes from git itself: the worktree's entry and files gone, its folder not.
+test("a worktree git emptied but could not take the folder of is finished; one git refused whole is kept", async () => {
+  for (const partial of [true, false]) {
+    const root = scratch("half"), repo = join(root, "repo"), w = join(root, "w");
+    mkdirSync(repo); mkdirSync(w); writeFileSync(join(w, "a.txt"), "a");
+    const f = fake(); f.deps.env = {}; f.deps.settleMs = 0;
+    let listed = true;
+    f.deps.git = ((git) => async (dir, a) => {
+      if (a[0] === "worktree" && a[1] === "list") return { out: `worktree ${repo}\nHEAD ${"a".repeat(40)}\nbranch refs/heads/main\n${listed ? `\nworktree ${w}\nHEAD ${"b".repeat(40)}\nbranch refs/heads/half\n` : ""}`, err: "", code: 0 };
+      if (a[0] === "worktree" && a[1] === "remove") { if (partial) { listed = false; rmSync(join(w, "a.txt")); } return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
+      return git(dir, a);
+    })(f.deps.git);
+    const r = await cleanup(["--cwd", repo, "--worktree", "half"], f.deps);
+    expect([r.state, existsSync(w)]).toEqual(partial ? ["removed", false] : ["refused", true]);
+    if (!partial) expect(r.headline).toContain("git refused worktree remove");
   }
 });
 
