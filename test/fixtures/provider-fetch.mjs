@@ -49,7 +49,7 @@ if (process.env.ROUTR_TEST_PROVIDER) {
   globalThis.fetch = replyFetch(process.env.ROUTR_TEST_PROVIDER, process.env.ROUTR_TEST_REPLY);
   if (["http429", "http529", "string_code", "unknown_code"].includes(process.env.ROUTR_TEST_REPLY)) {
     const { PROVIDERS } = await import("../../src/lib/providers.mjs");
-    PROVIDERS[process.env.ROUTR_TEST_PROVIDER].deadlineMs = 1;
+    PROVIDERS[process.env.ROUTR_TEST_PROVIDER].deadlineMs = 500; // the first retry waits 500 ms, so there is none, and a slow machine still gets its one reply
   }
   if (process.env.ROUTR_TEST_REPLY === "internal") {
     const { PROVIDERS } = await import("../../src/lib/providers.mjs");
