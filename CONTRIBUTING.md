@@ -209,8 +209,8 @@ in the binary (`routr skill install`), so a guide change ships with the next rel
     bun run test
 
 This is `bun test` with 30 seconds for each test that sets no limit of its own, and is what CI runs. Many tests start
-routr several times over, and a slow machine takes longer than Bun's own 5 seconds to do it; Bun reads that limit from
-the command line only. A test asserts how long something took only where the time is what it tests.
+routr several times over, and a slow machine takes longer than Bun's own 5 seconds to do it; Bun reads a limit for
+the whole suite from the command line only. A test asserts how long something took only where the time is what it tests.
 
 Tests cover the pure parts: reading answers into advice, ranking subscriptions, the ledger, help text, the launch
 planner, and headless workers against fake harnesses. Nothing in the test suite calls a model or a real harness.
