@@ -1587,7 +1587,9 @@ test("every adapter gets the causing process span and the current turn through i
       expect(w.run(["send", "--name", "channels", "--task", SENT], { TRACEPARENT: "bad-sender", BAGGAGE: "sender=PRIVATE" }).ok).toBe(true);
       expect(await w.settled("channels")).toBe(true);
       const spans = w.spans(), launched = spans.find((s) => s.name === "routr launch"), turns = spans.filter((s) => s.name === "invoke_agent channels").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
-      expect(turns).toHaveLength(beforeResume + 1);
+      // Once on a macOS runner a resumed turn's span was missing, cause not found: which harness, and what its worker says
+      // of its turns, are in the failure.
+      expect([kind, turns.length, w.state("channels").turns?.map((t) => t.outcome)]).toEqual([kind, beforeResume + 1, Array(beforeResume + 1).fill("finished")]);
       for (const [i, t] of turns.entries()) {
         expect(t).toMatchObject({ traceId: launched.traceId, parentSpanId: launched.spanId, kind: 3 });
         expect(wireAttrs(t)).toMatchObject({ "routr.kind": kind, "routr.turn": i + 1, "routr.turn.outcome": "finished", "routr.turn.messages": i === 0 && beforeResume === 1 ? 2 : 1, "gen_ai.provider.name": { claude: "anthropic", codex: "openai", grok: "x_ai", agy: "gcp.gen_ai", kiro: "kiro" }[kind] });

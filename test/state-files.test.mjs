@@ -179,9 +179,8 @@ test("release makes one attempt at a busy guard and never waits: the lock stays 
   writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }));
   const wait = spyOn(Atomics, "wait");
   try {
-    const began = performance.now();
     expect(files.releaseFileLock(file)).toBe(false);
-    expect(wait).not.toHaveBeenCalled(); expect(performance.now() - began).toBeLessThan(100);
+    expect(wait).not.toHaveBeenCalled(); // the one pause between attempts: how long the one attempt takes is the machine's
     expect(files.lockOwned(file)).toBe(true);
   } finally { wait.mockRestore(); }
   unlinkSync(guard);

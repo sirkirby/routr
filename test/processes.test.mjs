@@ -1,6 +1,6 @@
 // processes.mjs: every process routr starts, and how
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
 import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/lib/processes.mjs";
 import { realPath } from "../src/lib/state-files.mjs";
@@ -40,7 +40,8 @@ test("a compiled spawnSelf uses only its binary even when the caller names anoth
   const r = Bun.spawnSync([exe], { env: cliEnv(dir, { ROUTR_SELF_RESULT: out }) });
   expect(r.exitCode, r.stderr.toString()).toBe(0);
   expect(JSON.parse(r.stdout.toString())).toEqual({ standalone: true, started: true });
-  for (let i = 0; i < 100 && !existsSync(out); i++) await Bun.sleep(20);
+  // The detached child makes the file, then fills it: wait for what it wrote, not for the file.
+  for (let i = 0; i < 500 && !(existsSync(out) && statSync(out).size); i++) await Bun.sleep(20);
   const child = JSON.parse(readFileSync(out, "utf8"));
   expect(child.argv).toEqual(["--self-child", out]); expect(realPath(child.executable)).toBe(realPath(exe));
 }, 60000);
