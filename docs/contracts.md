@@ -996,8 +996,8 @@ Inputs:
   there (`cleanup_unseen`). When herdr or git answers the removal with an error, yet git no longer lists the worktree
   and its folder is there, empty, and the same folder cleanup checked (Windows keeps a folder something still holds),
   cleanup finishes the removal: it closes the workspace that removal was for, if herdr still has it open there with a
-  shell and nothing else in its panes (a `workspace` step), and removes the empty folder. It tries again for five
-  seconds, each try with every check. `removed` then, and the `remove` step says the folder had been left. It refuses,
+  shell and nothing else in its panes (a `workspace` step), and removes the empty folder. It starts no new try after
+  five seconds, and each try makes every check. `removed` then, and the `remove` step says the folder had been left. It refuses,
   and says why, when the folder is not empty, when another workspace is open there, when an agent or a command is in
   that workspace or a worker's terminal outside it has the folder, and in herdr-core when a terminal is in it. After git removes a worktree in routr's own worktrees folder, an empty repository folder
   left there is removed too (a `folder` step).
@@ -1018,7 +1018,8 @@ Inputs:
   rest of a removal that stopped part-way, which it finishes as above (the workspace it may close is then the one
   holding the worker's own terminal). It keeps the branch then, with `--delete-branch` too, and `next` says how to
   delete it: nothing shows that a branch of that name is still the one launch made. `--worktree` and `--path` do not
-  finish a removal an earlier run left: git no longer lists the worktree, so they answer `absent`. `headline` `routr: removed worker <name>`,
+  finish a removal an earlier run left: git no longer lists the worktree, so they answer `absent`, and a refusal of
+  theirs that leaves such a folder says in `next` to remove it yourself. `headline` `routr: removed worker <name>`,
   `routr: kept <name>: <why>`, `routr: would remove <folder>[ and <worktree path>]`, `routr: nothing to remove: no
   worker <name>`; a worktree it could not check is refused ("its worktree could not be checked"), and so is a run
   folder that is not one routr's launch wrote. For a worker launch gave a worktree, `warnings` says what it cannot

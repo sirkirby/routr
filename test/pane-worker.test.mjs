@@ -674,6 +674,7 @@ test("a removal left part-way is kept while a command runs in the shell herdr op
   // Its branch stays, asked or not: nothing says a branch of that name now is the one launch made.
   const r = await f.finish("--delete-branch");
   expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch, f.git(f.repo, "branch", "--list", "piece-i").trim()]).toEqual(["removed", false, false, ["w5"], { name: "piece-i", deleted: false }, "piece-i"]);
+  expect(r.next.map((n) => n.why).join(" ")).toContain("Delete branch piece-i yourself");
 });
 
 test("the workspace left on an emptied worktree is closed only when it is shown to be the one left, holding a shell and nothing else", async () => {
@@ -694,6 +695,15 @@ test("the workspace left on an emptied worktree is closed only when it is shown 
   expect(await refusal("piece-m", (f, p) => { p.agent = { agent: "claude", agent_status: "idle", state_change_seq: 9 }; p.terminal_id = "term_a"; })).toContain("herdr reads an agent as idle in w5:p2");
   // Another worker launched into that folder, whose terminal is elsewhere, would be left running with its record gone.
   expect(await refusal("piece-n", (f) => { paneWorker({ name: "w2", pane: "w7:p1", terminal: "term_c", cwd: f.path }); f.herdr.panes.push({ pane_id: "w7:p1", terminal_id: "term_c", workspace_id: "w7", agent: { agent: "claude", agent_status: "working", state_change_seq: 3 } }); }, true)).toContain("a worker's pane, w7:p1, is not in the workspace of");
+});
+
+test("a cleanup that closes the leftover workspace and is then refused says it closed it, and how to finish", async () => {
+  const f = halfRemoved("piece-o"), run = f.herdr.run;
+  f.herdr.run = async (a) => { const r = await run(a); if (a[0] === "workspace" && a[1] === "close") writeFileSync(join(f.path, "new.txt"), "x"); return r; };
+  const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
+  expect([r.state, existsSync(join(f.path, "new.txt")), existsSync(f.dir)]).toEqual(["refused", true, true]);
+  expect(r.steps.find((s) => s.step === "workspace")?.detail).toBe(`Closed workspace w5, which herdr had left open on ${f.path}`);
+  expect(commands(r)).toContain("routr cleanup --worker w1");
 });
 
 test("a removal left part-way with something still in the folder keeps the folder, its workspace and the worker, and says what is there", async () => {

@@ -265,7 +265,7 @@ test("a worktree git emptied but could not take the folder of is finished; one g
     let listed = true;
     f.deps.git = ((git) => async (dir, a) => {
       if (a[0] === "worktree" && a[1] === "list") return { out: `worktree ${repo}\nHEAD ${"a".repeat(40)}\nbranch refs/heads/main\n${listed ? `\nworktree ${w}\nHEAD ${"b".repeat(40)}\nbranch refs/heads/half\n` : ""}`, err: "", code: 0 };
-      if (a[0] === "worktree" && a[1] === "remove") { how(w, () => { listed = false; }); return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
+      if (a[0] === "worktree" && a[1] === "remove") { how(w, () => { listed = false; }, () => { listed = true; }); return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
       return git(dir, a);
     })(f.deps.git);
     const r = await cleanup(["--cwd", repo, "--worktree", "half"], f.deps);
@@ -278,6 +278,14 @@ test("a worktree git emptied but could not take the folder of is finished; one g
   expect([whole.r.state, existsSync(join(whole.w, "a.txt")), whole.r.headline.includes("git refused worktree remove")]).toEqual(["refused", true, true]);
   const replaced = await half((w, delist) => { delist(); renameSync(w, `${w}-old`); mkdirSync(w); });
   expect([replaced.r.state, existsSync(replaced.w)]).toEqual(["refused", true]);
+  // Something left in it: kept, and as git lists no worktree for another cleanup to find, the folder is the lead's to remove.
+  const rest = await half((w, delist) => delist());
+  expect([rest.r.state, existsSync(join(rest.w, "a.txt")), rest.r.next.map((n) => n.why).join(" ").includes("remove that folder yourself")]).toEqual(["refused", true, true]);
+  // git listing the worktree again between two tries stops the next one.
+  let lists = 0, relist;
+  const back = await half((w, delist, again) => { emptied(w, delist); relist = again; }, { settleMs: 300, env: { HC_TERMINAL_ID: "t1" },
+    hc: async () => { if (++lists === 3) { relist(); return { code: 1, out: "", err: "" }; } return { code: 0, err: "", out: JSON.stringify({ terminals: [] }) }; } });
+  expect([back.r.state, existsSync(back.w), lists]).toEqual(["refused", true, 3]);
   // In herdr-core, a terminal that has come into the folder since the first look keeps it.
   let looks = 0;
   const hc = async (_cmd, a) => { if (a[0] === "ls") looks += 1; return { code: 0, err: "", out: JSON.stringify(a[0] === "ls" ? { terminals: looks > 2 ? [{ address: "t9", state: "live", cwd: here }] : [] } : { terminal: { address: "t9", state: "live", cwd: here, foreground: { cwd: here } } }) }; };

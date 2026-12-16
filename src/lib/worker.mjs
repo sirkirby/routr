@@ -233,6 +233,8 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           out.warnings.push(...r.warnings.filter((x) => !/cannot see whether anything runs/.test(x)),
             warning("detached_unseen", `cleanup cannot see a command ${name} started that left ${label}'s process group or detached itself${process.platform === "win32" ? ` (on Windows, anything once ${label} has ended)` : ""}: stop any such command before cleanup`));
           const why = r.steps.find((x) => x.step === "refused")?.detail;
+          // What it did before it stopped is said too: a copy or a workspace it had already removed or closed.
+          if (r.state === "refused") out.steps.push(...r.steps.filter((x) => x.step !== "refused"));
           if (!["removed", "absent", "planned"].includes(r.state)) return refuse(r.state === "failed" ? `its worktree could not be checked (${r.error})` : why ?? r.headline, r.next);
           // git lists no worktree there, yet a folder is: whose it is cannot be told, so it and the worker's record stay.
           if (r.state === "absent" && existsSync(w.worktree.path)) return refuse(`git lists no worktree at ${w.worktree.path}, yet a folder is there: routr cannot tell it is the one launch made`, doNext(`Look at ${w.worktree.path}; remove it yourself if nothing in it is needed, then run cleanup again.`));
@@ -240,6 +242,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           out.worktree = r.worktree ?? { path: w.worktree.path, branch: w.worktree.branch };
           if (r.branch) out.branch = r.branch;
           for (const s of r.steps) out.steps.push(s);
+          if (r.state === "removed") out.next.push(...r.next);
         }
         if (dryRun) { out.ok = true; out.state = "planned"; out.headline = `routr: would remove ${dir}${w.worktree ? ` and ${w.worktree.path}` : ""}`; step("plan", true, `Would remove ${dir} and its reports`); return out; }
         assertOwned();

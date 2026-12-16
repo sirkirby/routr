@@ -244,9 +244,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
   const samePath = (a, b) => { const x = real(a), y = real(b); return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y; };
   // A pane worker of this folder whose terminal sits in a pane outside `workspace` (null: in any pane) would outlive
   // the folder's removal, with its record gone: the worker `--worker` names, and each worker in `tenants`.
-  const strayFrom = async (path, workspace, tenants) => {
+  const strayFrom = async (path, workspace, tenants, panes) => {
     if (viaGit || !(ownTerminal || tenants.length)) return null;
-    const panesNow = await paneList([]);
+    const panesNow = panes ?? await paneList([]);
     for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
       const at = panesNow.find((x) => x.terminal_id === terminal);
       if (at && at.workspace_id !== workspace) return { why: `a worker's pane, ${at.pane_id}, is not in the workspace of ${path}, so removing the worktree would leave it running`,
@@ -263,35 +263,38 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
   // identity, and `it.rootReal`, where it was) and empty. A herdr workspace on it is closed only when it is the one
   // herdr's own removal was for (`it.workspace`), or, on a later run, the one holding the worker's own terminal, and
   // only while its panes hold a shell and nothing else: no agent, no command, not your own. Workers whose record gives
-  // them the folder must have their terminal there or nowhere (`it.tenants`); in herdr-core, no terminal may be in it.
-  // A dry run makes every check and acts on none. Answers { remainder: false } when what is there is not such a
-  // remainder; otherwise { remainder: true } with { done, gone, closed } or { why, next }.
+  // them the folder must have their terminal there or nowhere; in herdr-core, no terminal may be in it. Every try makes
+  // every check anew, on one read of the panes, and a dry run makes them all and acts on none. As for any removal, what
+  // changes between the last look and the act is not seen. Answers { remainder: false } when what is there is not such a
+  // remainder; otherwise { remainder: true } with { done, gone, closing } or { why, next }.
+  // What a refused one leaves to do: `cleanup --worker` finishes it later, and nothing else does, as git no longer lists
+  // the worktree for a branch or a path to find.
+  const leftNext = (path, next) => (ownWorkerName ? [...[next ?? []].flat(), runNext(`Once nothing uses ${path} and nothing in it is needed, finish the worker again.`, ["routr", "cleanup", "--worker", ownWorkerName])]
+    : [...[next ?? []].flat().filter((n) => n.argv && n.argv[0] !== "routr"), doNext(`Once nothing uses ${path} and nothing in it is needed, remove that folder yourself: git no longer lists the worktree, so cleanup cannot find it again.`)]);
   const takeEmptied = async (source, it, { dry = false } = {}) => {
     const { path } = it;
-    const ls = await gitRun(source, ["worktree", "list", "--porcelain"]);
-    if (ls?.code !== 0 || worktreesFromGit(ls.out).worktrees.some((x) => samePath(x.path, path))) return { remainder: false };
     // What is at the path now: nothing, the folder checked with how much is in it, or null for anything else.
     const at = () => {
       try { lstatSync(path); } catch (e) { return e?.code === "ENOENT" ? { gone: true } : null; }
       if (!it.folder || folderId(path, { link: true }) !== it.folder || (it.rootReal && realOr(path) !== it.rootReal)) return null;
       try { return { entries: readdirSync(path).length }; } catch { return null; }
     };
-    const first = at();
-    if (!first) return { remainder: false };
-    if (first.entries) return { remainder: true, why: `git no longer lists the worktree at ${path}, but could not remove everything in its folder (${first.entries} left)` };
     const until = performance.now() + settleMs, unread = out.unavailable.length;
-    let closed = null;
     // One look and, unless something stands in the way, the act; again for a while, as a folder something is ending in
     // is let go of within seconds.
     const pass = async () => {
       let open = null;
+      const ls = await gitRun(source, ["worktree", "list", "--porcelain"]), first = at();
+      if (ls?.code !== 0 || worktreesFromGit(ls.out).worktrees.some((x) => samePath(x.path, path)) || !first) return { final: true, remainder: false };
+      if (first.entries) return { final: true, why: `git no longer lists the worktree at ${path}, but could not remove everything in its folder (${first.entries} left)` };
       if (!viaGit) {
         const spaces = (await herdr(["workspace", "list"], true)).data?.result?.workspaces;
         if (!Array.isArray(spaces)) { missing("worktree", path); return { why: `herdr did not list its workspaces, so whether one is open on ${path} is not known`, next: [runNext("Look at herdr's workspaces.", ["herdr", "workspace", "list"])] }; }
+        const panes = (await herdr(["pane", "list"], true)).data?.result?.panes;
+        if (!Array.isArray(panes) || panes.some((p) => typeof p?.pane_id !== "string")) { missing("worktree", path); return { why: `herdr did not list its panes, so what runs in ${path} is not known`, next: [runNext("Look at herdr's panes.", ["herdr", "pane", "list"])] }; }
         const on = spaces.filter((x) => typeof x?.worktree?.checkout_path === "string" && samePath(x.worktree.checkout_path, path));
         for (const ws of on) {
-          const listed = (await herdr(["pane", "list", "--workspace", ws.workspace_id], true)).data?.result?.panes;
-          if (!Array.isArray(listed)) { missing("worktree", path); return { why: `herdr did not list the panes of workspace ${ws.workspace_id}, open on ${path}`, next: [runNext("Look at them.", ["herdr", "pane", "list", "--workspace", ws.workspace_id])] }; }
+          const listed = panes.filter((p) => p.workspace_id === ws.workspace_id);
           const ours = (it.workspace ? ws.workspace_id === it.workspace : Boolean(it.terminal) && listed.some((p) => p.terminal_id === it.terminal))
             && (!ws.worktree.repo_root || samePath(ws.worktree.repo_root, source));
           if (!ours) return { final: true, why: `workspace ${ws.workspace_id} is open on ${path}, and routr cannot tell it is the one this worktree's removal left`,
@@ -305,18 +308,18 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
           if (b) return b;
           open = ws.workspace_id;
         }
-        const stray = await strayFrom(path, open, it.tenants);
+        const stray = await strayFrom(path, open, paneWorkersIn(path, env), panes);
         if (stray) return { final: true, ...stray };
       }
       if (core) { const b = await terminalIn(path); if (b) return b; }
-      if (dry) return { done: true, closing: open };
       // The last look, right before each act: still the folder checked, still empty.
       const still = () => { const now = at(); return now && !now.entries; };
       if (!still()) return { final: true, why: `${path} changed while cleanup was finishing its removal` };
+      if (dry) return { done: true, closing: open };
       if (open) {
         assertOwned();
         if (!(await herdr(["workspace", "close", open], true)).ok) return { why: `herdr did not close workspace ${open}, open on ${path}`, next: [runNext("Look at it.", ["herdr", "pane", "list", "--workspace", open])] };
-        closed = open; step("workspace", true, `Closed workspace ${open}, which herdr had left open on ${path}`);
+        step("workspace", true, `Closed workspace ${open}, which herdr had left open on ${path}`);
         if (!still()) return { final: true, why: `${path} changed while cleanup was finishing its removal` };
       }
       if (at().gone) return { done: true, gone: true };
@@ -327,7 +330,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     for (;;) {
       out.unavailable.length = unread;
       const r = await pass();
-      if (r.done || r.final || performance.now() >= until) return { remainder: true, closed, ...r };
+      if (r.done || r.final || performance.now() >= until) return { remainder: true, ...r, ...(r.done ? {} : { next: leftNext(path, r.next) }) };
       await new Promise((res) => setTimeout(res, 100));
     }
   };
@@ -476,10 +479,10 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       const path = resolve(o.path ?? "");
       if (ownFolder && o.path != null && existsSync(path)) {
         const tenants = viaGit ? [] : paneWorkersIn(path, env);
-        const t = await takeEmptied(source, { path, folder: ownFolder, terminal: ownTerminal, tenants }, { dry: o.dryRun });
+        const t = await takeEmptied(source, { path, folder: ownFolder, terminal: ownTerminal }, { dry: o.dryRun });
         if (t.remainder) {
           out.worktree = brief({ path, branch: ownBranch ?? null });
-          if (!t.done) return refuse(t.why, t.next ?? doNext(`Look at ${path}: keep what you need, then remove it yourself and run cleanup again.`));
+          if (!t.done) return refuse(t.why, t.next);
           if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would ${t.closing ? `close workspace ${t.closing} and ` : ""}remove ${path}, the empty folder an earlier removal left`); return out; }
           step("remove", true, t.gone ? `${path} is gone: an earlier removal had left it` : `Removed ${path}, the empty folder an earlier removal left`);
           emptyRepoFolder(path);
@@ -533,9 +536,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     assertOwned();
     // One that failed may still have removed all but the folder: finished, or said for what it is.
     const failed = async (by, code) => {
-      const t = c.folder ? await takeEmptied(source, { path: w.path, folder: c.folder, rootReal: c.rootReal, workspace: w.open_workspace_id, tenants }) : {};
+      const t = c.folder ? await takeEmptied(source, { path: w.path, folder: c.folder, rootReal: c.rootReal, workspace: w.open_workspace_id }) : {};
       if (t.done) { step("remove", true, t.gone ? `${w.path} is gone, though ${by} answered its removal with an error (${code})` : `Removed ${w.path}: ${by} had left its empty folder (${code})`); return null; }
-      if (t.remainder) return refuse(t.why, t.next ?? doNext(`Look at ${w.path}: keep what you need, then ${ownWorkerName ? `run routr cleanup --worker ${ownWorkerName} again` : "remove that folder yourself"}.`));
+      if (t.remainder) return refuse(t.why, t.next);
       return refuse(`${by} refused worktree remove for ${w.path} (${code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
     };
     if (w.open_workspace_id) {
