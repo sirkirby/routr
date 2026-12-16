@@ -994,10 +994,12 @@ Inputs:
   `cleanup --worker <name>` when this machine has its record. `--worker` makes the same check of its worktree, passing
   over its own terminal, which it ends first. `warnings` says what cleanup sees: core's terminals there (`cleanup_terminals_only`), or nothing that runs
   there (`cleanup_unseen`). When herdr or git answers the removal with an error, yet git no longer lists the worktree
-  and the folder checked is there, empty (Windows keeps a folder something still holds), cleanup finishes it: it
-  closes the workspace herdr still has open on that folder, once nothing but a shell runs in it, and removes the empty
-  folder, trying for about five seconds. `removed` then, and the `remove` step says the folder had been left. When it
-  cannot, or the folder is not empty, it refuses and says which. After git removes a worktree in routr's own worktrees folder, an empty repository folder
+  and its folder is there, empty, and the same folder cleanup checked (Windows keeps a folder something still holds),
+  cleanup finishes the removal: it closes the workspace that removal was for, if herdr still has it open there with a
+  shell and nothing else in its panes (a `workspace` step), and removes the empty folder. It tries again for five
+  seconds, each try with every check. `removed` then, and the `remove` step says the folder had been left. It refuses,
+  and says why, when the folder is not empty, when another workspace is open there, when an agent or a command is in
+  that workspace or a worker's terminal outside it has the folder, and in herdr-core when a terminal is in it. After git removes a worktree in routr's own worktrees folder, an empty repository folder
   left there is removed too (a `folder` step).
 - `--worktree <branch>` with no worktree on that branch refuses (`refused`) instead of answering `absent` when one or
   more of the repository's detached linked worktrees are in a folder with the name herdr or a headless launch gives
@@ -1013,7 +1015,10 @@ Inputs:
   branch than the one launch made (it is someone else's), when it is launch's own folder left detached (what it holds
   is not checked; `next` says to look at it and finish it with `cleanup --path`), when it is not the folder launch made (removed and made
   again there), or when git lists no worktree there but a folder is, unless that is launch's own folder, empty: the
-  rest of a removal that stopped part-way, which it finishes as above. `headline` `routr: removed worker <name>`,
+  rest of a removal that stopped part-way, which it finishes as above (the workspace it may close is then the one
+  holding the worker's own terminal). It keeps the branch then, with `--delete-branch` too, and `next` says how to
+  delete it: nothing shows that a branch of that name is still the one launch made. `--worktree` and `--path` do not
+  finish a removal an earlier run left: git no longer lists the worktree, so they answer `absent`. `headline` `routr: removed worker <name>`,
   `routr: kept <name>: <why>`, `routr: would remove <folder>[ and <worktree path>]`, `routr: nothing to remove: no
   worker <name>`; a worktree it could not check is refused ("its worktree could not be checked"), and so is a run
   folder that is not one routr's launch wrote. For a worker launch gave a worktree, `warnings` says what it cannot

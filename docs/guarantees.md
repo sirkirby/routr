@@ -90,10 +90,12 @@ a failure.
   started in a worktree's folder or has its program there now (`hc ls`, `hc get`), naming `cleanup --worker` for a
   routr worker's, and when hc cannot be read; other processes there are not seen. Anywhere else they cannot see
   whether anything runs in a worktree's folder. `warnings` says which.
-- A removal that stops part-way is finished only when what is left is certain: git lists no worktree there any more,
-  and the folder is the one cleanup checked (or launch made) and is empty. cleanup then closes the herdr workspace
-  still open on it, once nothing but a shell runs there, and removes the folder with `rmdir`, which takes only an empty
-  one. Anything left in the folder stays, and cleanup says so.
+- A removal that stops part-way (Windows keeps a folder something still holds) is finished only when what is left can
+  be shown to be its rest: git lists no worktree there any more, and the folder is the one cleanup checked, or launch
+  made, and is empty. cleanup then closes a herdr workspace on it only if that is the one the removal was for, or the
+  one holding the worker's own terminal, and its panes hold a shell and nothing else; and it removes the folder with
+  `rmdir`, which takes only an empty one. Anything else stays, and cleanup says what it is. As for every removal,
+  something that changes between its last look and the act is not seen.
 - Once git has removed a worktree in routr's own worktrees folder, cleanup removes that repository's folder there if
   it is now empty (`rmdir`, which takes only an empty folder); the next launch's worktree makes it again.
 - `usage kiro` runs Kiro's own `/usage` in the system temp folder, deletes the empty session that leaves with Kiro's
@@ -653,8 +655,8 @@ Inside herdr (`HERDR_ENV` is `1`), `routr launch` runs the harness in a pane, an
 wait`, `routr send` and `routr stop`, which use herdr's own commands; its screen is still read, and its questions
 answered, with herdr (`herdr agent read`, `herdr agent send-keys`). The record, the turn count and the checks below
 are tested against a simulated herdr, and the path was run with a real harness on macOS (`docs/harnesses.md`, "What
-routr reads from herdr about a pane worker"). Windows is not measured, and of the harnesses only Claude Code was run
-through all of these commands in a pane. What that means on your machine:
+routr reads from herdr about a pane worker") and on Windows ("Claude Code workers in herdr panes on Windows"). Of the
+harnesses only Claude Code was run through all of these commands in a pane. What that means on your machine:
 
 - **Its record.** A launch that opened a pane and left it, started a harness in a pane, or sent it a task writes a
   worker record in a run folder, `~/.local/state/routr/workers/<name>`, as for every worker: the worker's settings,

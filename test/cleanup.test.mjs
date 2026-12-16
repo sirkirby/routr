@@ -257,21 +257,33 @@ test("a copy changed, or a worktree swapped for a link to the main checkout, whi
 });
 
 // Outside herdr the same half-finished removal comes from git itself: the worktree's entry and files gone, its folder not.
-test("a worktree git emptied but could not take the folder of is finished; one git refused whole is kept", async () => {
-  for (const partial of [true, false]) {
+test("a worktree git emptied but could not take the folder of is finished; one git refused whole, or another folder put there, is kept", async () => {
+  const half = async (how, more = {}) => {
     const root = scratch("half"), repo = join(root, "repo"), w = join(root, "w");
     mkdirSync(repo); mkdirSync(w); writeFileSync(join(w, "a.txt"), "a");
-    const f = fake(); f.deps.env = {}; f.deps.settleMs = 0;
+    const f = fake(); Object.assign(f.deps, { env: {}, settleMs: 0, ...more });
     let listed = true;
     f.deps.git = ((git) => async (dir, a) => {
       if (a[0] === "worktree" && a[1] === "list") return { out: `worktree ${repo}\nHEAD ${"a".repeat(40)}\nbranch refs/heads/main\n${listed ? `\nworktree ${w}\nHEAD ${"b".repeat(40)}\nbranch refs/heads/half\n` : ""}`, err: "", code: 0 };
-      if (a[0] === "worktree" && a[1] === "remove") { if (partial) { listed = false; rmSync(join(w, "a.txt")); } return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
+      if (a[0] === "worktree" && a[1] === "remove") { how(w, () => { listed = false; }); return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
       return git(dir, a);
     })(f.deps.git);
     const r = await cleanup(["--cwd", repo, "--worktree", "half"], f.deps);
-    expect([r.state, existsSync(w)]).toEqual(partial ? ["removed", false] : ["refused", true]);
-    if (!partial) expect(r.headline).toContain("git refused worktree remove");
-  }
+    return { r, w, repo, deps: f.deps };
+  };
+  const emptied = (w, delist) => { delist(); rmSync(join(w, "a.txt")); };
+  const done = await half(emptied);
+  expect([done.r.state, existsSync(done.w)]).toEqual(["removed", false]);
+  const whole = await half(() => {});
+  expect([whole.r.state, existsSync(join(whole.w, "a.txt")), whole.r.headline.includes("git refused worktree remove")]).toEqual(["refused", true, true]);
+  const replaced = await half((w, delist) => { delist(); renameSync(w, `${w}-old`); mkdirSync(w); });
+  expect([replaced.r.state, existsSync(replaced.w)]).toEqual(["refused", true]);
+  // In herdr-core, a terminal that has come into the folder since the first look keeps it.
+  let looks = 0;
+  const hc = async (_cmd, a) => { if (a[0] === "ls") looks += 1; return { code: 0, err: "", out: JSON.stringify(a[0] === "ls" ? { terminals: looks > 2 ? [{ address: "t9", state: "live", cwd: here }] : [] } : { terminal: { address: "t9", state: "live", cwd: here, foreground: { cwd: here } } }) }; };
+  let here = "";
+  const inside = await half((w, delist) => { emptied(w, delist); here = w; }, { env: { HC_TERMINAL_ID: "t1" }, hc });
+  expect([inside.r.state, existsSync(inside.w), looks, inside.r.headline.includes("terminal t9 runs in")]).toEqual(["refused", true, 3, true]);
 });
 
 test("a commit made, or a worker started, after the check stops the removal; so does a pane list herdr did not give whole", async () => {

@@ -658,7 +658,7 @@ test("a removal herdr left part-way is finished: its workspace closed, the empty
   const f = halfRemoved("piece-h");
   const r = await f.finish("--delete-branch");
   expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch]).toEqual(["removed", false, false, ["w5"], { name: "piece-h", deleted: true }]);
-  expect(r.steps.find((s) => s.step === "remove").detail).toBe(`Removed ${f.path} and closed workspace w5: herdr had left its empty folder (herdr_refused)`);
+  expect(r.steps.map((s) => s.detail)).toEqual(expect.arrayContaining([`Closed workspace w5, which herdr had left open on ${f.path}`, `Removed ${f.path}: herdr had left its empty folder (herdr_refused)`]));
 });
 
 test("a removal left part-way is kept while a command runs in the shell herdr opened there, and a later cleanup finishes it", async () => {
@@ -666,10 +666,34 @@ test("a removal left part-way is kept while a command runs in the shell herdr op
   const kept = await f.finish();
   expect([kept.state, existsSync(f.path), existsSync(f.dir), f.at.closed]).toEqual(["refused", true, true, []]);
   expect(kept.headline).toContain("w5:p2 is running 1 command besides its shell");
+  // A dry run makes the same checks and acts on none of them.
+  const held = await f.finish("--dry-run");
+  expect([held.state, held.headline, f.at.closed]).toEqual(["refused", kept.headline, []]);
   f.at.shell = [{ pid: 1 }];
-  expect((await f.finish("--dry-run")).state).toBe("planned"); expect(existsSync(f.path)).toBe(true);
+  expect((await f.finish("--dry-run")).state).toBe("planned"); expect([existsSync(f.path), existsSync(f.dir), f.at.closed]).toEqual([true, true, []]);
+  // Its branch stays, asked or not: nothing says a branch of that name now is the one launch made.
   const r = await f.finish("--delete-branch");
-  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch]).toEqual(["removed", false, false, ["w5"], { name: "piece-i", deleted: true }]);
+  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed, r.branch, f.git(f.repo, "branch", "--list", "piece-i").trim()]).toEqual(["removed", false, false, ["w5"], { name: "piece-i", deleted: false }, "piece-i"]);
+});
+
+test("the workspace left on an emptied worktree is closed only when it is shown to be the one left, holding a shell and nothing else", async () => {
+  // `change` turns what the removal left into something else; nothing of it is closed, and folder and worker stay.
+  const refusal = async (branch, change, later = false) => {
+    const f = halfRemoved(branch);
+    const apply = () => change(f, f.herdr.panes[0]);
+    if (later) { f.at.shell = [{ pid: 1 }, { pid: 2 }]; await f.finish(); f.at.shell = [{ pid: 1 }]; apply(); }
+    else { const run = f.herdr.run; f.herdr.run = async (a) => { const r = await run(a); if (a[0] === "worktree" && a[1] === "remove") apply(); return r; }; }
+    const { finish } = f;
+    const r = await finish();
+    expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed]).toEqual(["refused", true, true, []]);
+    return r.headline;
+  };
+  const elsewhere = (f) => { f.herdr.workspaces = [{ workspace_id: "w8", worktree: { is_linked_worktree: true, checkout_path: f.path, repo_root: "/another/repo" } }]; f.herdr.panes[0].workspace_id = "w8"; };
+  expect(await refusal("piece-k", elsewhere)).toContain("workspace w8 is open on");
+  expect(await refusal("piece-l", (f, p) => { p.terminal_id = "term_b"; }, true)).toContain("workspace w5 is open on");
+  expect(await refusal("piece-m", (f, p) => { p.agent = { agent: "claude", agent_status: "idle", state_change_seq: 9 }; p.terminal_id = "term_a"; })).toContain("herdr reads an agent as idle in w5:p2");
+  // Another worker launched into that folder, whose terminal is elsewhere, would be left running with its record gone.
+  expect(await refusal("piece-n", (f) => { paneWorker({ name: "w2", pane: "w7:p1", terminal: "term_c", cwd: f.path }); f.herdr.panes.push({ pane_id: "w7:p1", terminal_id: "term_c", workspace_id: "w7", agent: { agent: "claude", agent_status: "working", state_change_seq: 3 } }); }, true)).toContain("a worker's pane, w7:p1, is not in the workspace of");
 });
 
 test("a removal left part-way with something still in the folder keeps the folder, its workspace and the worker, and says what is there", async () => {
