@@ -48,8 +48,8 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
 `setup --show` names them only in its notes.
 
 - An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
-  harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is read as `grok`, and
-  renamed by the next setup that writes the file; beside a `grok` entry, the `grok` one is read.)
+  harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is read as `grok`; beside
+  a `grok` entry, the `grok` one is read.)
 - A harness's entry written as anything but an object (text, a number, a list, `null`). Until it is corrected or
   deleted, every `routr setup` and `routr doctor --fix` that would change the settings is refused, and the refusal
   says so; `routr setup --force` still runs. `routr setup --account` is also refused while that harness's
@@ -140,7 +140,7 @@ Claude Code and Codex can each have more than one account, each signed in from i
 
 - **You never sign in for the user.** Add an account they have already signed in to with
   `routr setup --yes --account claude-work=~/.claude-work`, under a name no account has yet: the harness's name, `-`,
-  then lower-case letters, digits, `-` or `_`, starting with a letter or digit. routr checks that
+  then lower-case letters, digits, `-` or `_`, starting with a letter or digit, 32 characters in all at most. routr checks that
   folder's sign-in and refuses until it is signed in, saying what the user runs. For Codex the folder has to exist
   first: `mkdir -p <folder>`, then `CODEX_HOME=<folder> codex login`.
 - **A person can do all of it in the guided screen** (`routr setup`, then Subscriptions, then "+ Add another …

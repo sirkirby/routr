@@ -69,8 +69,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   `--advice` compares the task alone.
 - `--advice` takes the advice file you saved from `routr dispatch`. launch compares the text that advice was about
   with the task it sends. A task requires usable JSON advice (nonempty `id` and `brief_sha`, no `ok: false` or `error`)
-  with a matching `brief_sha`: otherwise launch refuses before any harness, pane or worktree call. Dry runs make the same checks, return `ok: false` with `error` on a refusal, and still plan.
-  A `--takes-over` id with no launch behind it is refused before any plan, also on a dry run.
+  with a matching `brief_sha`: otherwise launch refuses before any harness, pane or worktree call. Dry runs make the same checks, return `ok: false` with `error` on a refusal, and plan what they can.
   With no task (no `--task-file` or `--task`) there is nothing to compare, and no `advice` field.
 - routr answers no question: not the user's shell (its plugins and startup files ask their own), not a harness at
   startup. It passes each harness's own flags so none is asked (Kiro `--trust-tools=*` in a pane, Codex

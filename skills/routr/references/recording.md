@@ -23,7 +23,8 @@ would include unrelated waiting. A partial report alone establishes no count.
 
 record's `fixes` is another count: the fixes sent to this run's work, those a `--takes-over` launch carried over
 included, and your calls on them (`all: false` when there may be more than routr could count). Attempts count every
-message, an answer to a question too, so judge repeated corrections by `fixes`. `routr assess` adds them up, each call under the run it was made on.
+message, an answer to a question too, so judge repeated corrections by `fixes`. `routr assess` counts the runs that had fixes, and
+your calls by kind, each under the run it was made on.
 
 Classify extra work with repeatable `--cause` on every record. Use `execution` for correcting work against the
 agreed brief, including fixes you made, `brief` for missing or ambiguous context, `scope` for added requirements,

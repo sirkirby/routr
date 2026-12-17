@@ -33,7 +33,7 @@ commands still answer, with fallback advice (below) when no decision model can b
 with Bun instead: `bun src/routr.mjs doctor`.
 
 The advice commands change nothing of the user's and fail open: they exit 0 (only a `ROUTR_HOME` that is not a full
-path stops every command first, with exit 2), and if no decision model answers they
+path stops them first, with exit 2), and if no decision model answers they
 still print advice, with a `no reading` headline and `unavailable` naming what failed.
 Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
 in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief

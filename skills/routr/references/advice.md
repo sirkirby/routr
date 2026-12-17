@@ -4,7 +4,8 @@ Read this when you read `routr dispatch` or `routr subagent` output and a field 
 "Deciding" in the skill's `SKILL.md`.
 
 Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
-produced what it is for; a stopped command also carries `error`. Follow `next` for instructions.
+produced what it is for; a command stopped on an error also carries `error` (a refusal that is one of its outcomes,
+such as `send` waiting for your call, says why in its own fields). Follow `next` for instructions.
 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object. The brief can also be piped on stdin
 or read with `--task-file <path>`.

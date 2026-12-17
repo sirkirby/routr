@@ -45,8 +45,8 @@ result against the project's own standards, not just the brief.
   instance, so the builder fixes the rule and not the one case.
 - **Say what each message is.** `--kind fix` sends back work that came back short, whoever found it; `--kind other`
   is everything else: an answer, a question, a check you ask a reviewer for, the rest of a message you just sent.
-  Each `send` that looked answers with `fixes`, the fixes sent to that work so far: those delivered or queued, less
-  any a stop dropped. `all: false` means there may be more than routr could count, so question the fix yourself
+  `send` answers with `fixes`, the fixes routr has counted for that work, less any a stop dropped (null when it
+  refused before counting), and a `--takes-over` launch with the `fixes` it carried. `all: false` means there may be more than routr could count, so question the fix yourself
   without waiting for routr to ask. Send one fix at a time and read its answer first: a fix sent while another is on
   its way is checked without it.
 - **Question a fix before you repeat it.** At the third fix to a piece of work, or sooner when a review finds the
