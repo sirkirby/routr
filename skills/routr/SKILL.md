@@ -32,7 +32,8 @@ Then run `routr doctor`; if it reports no key or no config, read `references/set
 commands still answer, with fallback advice (below) when no decision model can be reached. Someone working on routr itself can run it from their checkout
 with Bun instead: `bun src/routr.mjs doctor`.
 
-The advice commands change nothing of the user's and fail open: they exit 0, and if no decision model answers they
+The advice commands change nothing of the user's and fail open: they exit 0 (only a `ROUTR_HOME` that is not a full
+path stops every command first, with exit 2), and if no decision model answers they
 still print advice, with a `no reading` headline and `unavailable` naming what failed.
 Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
 in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
@@ -120,7 +121,8 @@ with each harness: `references/harnesses.md`.
 ## Reading the advice
 
 Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
-produced what it is for; a stopped command also carries `error`. Follow `next` for instructions.
+produced what it is for; a command stopped on an error also carries `error`. A refusal that is one of a command's
+outcomes, such as `send` waiting for your call on a fix, says why in its own fields instead. Follow `next` for instructions.
 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object: `headline` (the advice in one line:
 read it first), `unavailable` (what routr could not read: read it before deciding), `worker` (whether the work is

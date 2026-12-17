@@ -75,5 +75,5 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   launches on these accounts in the default ledger over the last 7 days, how far it is below its target, and the counts) and `share_due` names the one furthest below. It is a ratio
   of launches the user asked for, not a budget or a headroom. A metered seat at its limit or reserve leaves the
   ratio; launches are shared among those left. Ratio order applies among these accounts, while `most_room` still
-  names the largest positive usable number on normal accounts, or on fallback when no normal account has a number.
+  names the largest positive usable number on normal accounts, or on fallback when no normal account has a positive one.
   Included accounts keep their positions.

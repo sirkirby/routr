@@ -9,7 +9,8 @@ the sequence launch performs.
 **Every worker gets its own worktree.** Pass `--worktree <branch>` to `routr launch`: it creates a git worktree of the
 repository in `--cwd`, which herdr opens as a workspace nested under the repository in the sidebar, and launches the
 worker there. This is the rule for read-only workers too. The user can find every worker in one place and click into
-it, your own tab stays clean, and no worker can touch the main checkout. A worktree holds tracked files only: if the
+it, your own tab stays clean, and no worker works in the main checkout. A worktree is not a fence: the harness runs
+with its own permissions, so the brief and your rules say which files a worker may change. A worktree holds tracked files only: if the
 work needs an untracked file or folder (a local config, test data), pass `--copy <path>` for each one and the
 launcher copies it across. Never copy a file holding secrets unless the task needs it. Worktrees live under
 `~/.herdr/worktrees`; Claude Code counts a worktree as its repository, so a worker is asked whether to trust the
@@ -69,6 +70,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
 - `--advice` takes the advice file you saved from `routr dispatch`. launch compares the text that advice was about
   with the task it sends. A task requires usable JSON advice (nonempty `id` and `brief_sha`, no `ok: false` or `error`)
   with a matching `brief_sha`: otherwise launch refuses before any harness, pane or worktree call. Dry runs make the same checks, return `ok: false` with `error` on a refusal, and still plan.
+  A `--takes-over` id with no launch behind it is refused before any plan, also on a dry run.
   With no task (no `--task-file` or `--task`) there is nothing to compare, and no `advice` field.
 - routr answers no question: not the user's shell (its plugins and startup files ask their own), not a harness at
   startup. It passes each harness's own flags so none is asked (Kiro `--trust-tools=*` in a pane, Codex
@@ -91,7 +93,9 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   not check the environment, subscription settings or sign-in, so a real launch can still refuse what a dry run
   planned (a headless launch with no task).
 - Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
-  goes on from there (`judging.md`). Leave it off for a reviewer and for new work.
+  goes on from there (`judging.md`). routr finds that launch in the ledger `--ledger` names, else the one the
+  earlier worker's folder names, else the default: when the earlier launch had `--ledger`, give the same one here and
+  on a retry, as its folder may be gone by then. Leave it off for a reviewer and for new work.
 - Give `--ledger <file>` when the user wants this run in a separate ledger. Keep the record template's ledger
   argument so you judge the row where launch wrote it.
 - Read the JSON it prints. `state` is `planned` (from `--dry-run`), `ready`, `prompted`, `needs_input`, or `failed`.
@@ -152,7 +156,7 @@ The sequence below explains what launch performs; it is not a route around the a
    or sign-in and leave the pane waiting.
    <!-- /startup-input -->
 
-5. `herdr agent prompt <name> "<text>" --wait`.
+5. `herdr agent prompt <pane> "<text>" --wait --until working --until idle --until done --until blocked --timeout <ms>`.
 
 Every worker is finished with `routr cleanup` (step 6, `cleanup.md`). Never reuse a pane
 for another worker: keys sent while an agent is exiting land in the wrong place.
