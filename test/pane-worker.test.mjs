@@ -714,12 +714,7 @@ test("an agent herdr still lists right after its own removal is looked at again;
   const g = lingering("piece-s", Infinity), kept = await g.finish();
   expect([kept.state, existsSync(g.path), existsSync(g.dir), g.at.closed]).toEqual(["refused", true, true, []]);
   expect(kept.headline).toContain("herdr reads an agent as idle in w5:p2");
-  expect(kept.steps).toContainEqual(expect.objectContaining({ step: "remove", ok: false, detail: `herdr answered the removal with an error (herdr_refused): git no longer lists ${g.path}, and its folder is still there` }));
-  // Folder gone too, but not the pane: the same step says so.
-  const h = lingering("piece-t", Infinity), run = h.herdr.run;
-  h.herdr.run = async (a) => { const x = await run(a); if (a[0] === "worktree" && a[1] === "remove") rmSync(h.path, { recursive: true }); return x; };
-  const both = await cleanup(["--worker", "w1"], { run: h.herdr.run, env: ENV, settleMs: 200 });
-  expect([both.state, h.at.closed, both.steps.find((s) => s.step === "remove")?.detail.endsWith("and its folder is gone")]).toEqual(["refused", [], true]);
+  expect(kept.steps).toContainEqual(expect.objectContaining({ step: "remove", ok: false, detail: `herdr answered the removal with an error (herdr_refused), yet git no longer lists ${g.path}` }));
 });
 
 test("an agent that comes into the leftover workspace while cleanup asks what runs in its panes keeps the workspace and the folder", async () => {

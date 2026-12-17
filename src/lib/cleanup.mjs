@@ -552,7 +552,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const failed = async (by, code) => {
       const t = c.folder ? await takeEmptied(source, { path: w.path, folder: c.folder, rootReal: c.rootReal, workspace: w.open_workspace_id }) : {};
       if (t.done) { step("remove", true, t.gone ? `${w.path} is gone, though ${by} answered its removal with an error (${code})` : `Removed ${w.path}: ${by} had left its empty folder (${code})`); return null; }
-      if (t.remainder) { step("remove", false, `${by} answered the removal with an error (${code}): git no longer lists ${w.path}, and its folder is ${existsSync(w.path) ? "still there" : "gone"}`); return refuse(t.why, t.next); }
+      if (t.remainder) { step("remove", false, `${by} answered the removal with an error (${code}), yet git no longer lists ${w.path}`); return refuse(t.why, t.next); }
       return refuse(`${by} refused worktree remove for ${w.path} (${code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
     };
     if (w.open_workspace_id) {
