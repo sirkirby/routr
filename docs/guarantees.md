@@ -697,7 +697,7 @@ harnesses only Claude Code was run through all of these commands in a pane. What
 - **Cleanup.** `cleanup --worker` refuses while herdr reads the agent working or at a question, or in a state it
   does not name. With a worktree whose workspace holds the worker's pane, it removes the worktree through herdr with
   cleanup's own checks, which closes the workspace and its pane, and keeps worktree, pane and record when a check
-  fails. Otherwise it closes a pane routr opened, as `cleanup --pane` would (never while a command runs in its shell),
+  fails before the removal; a removal that stops part-way keeps the record, so cleanup can finish it later. Otherwise it closes a pane routr opened, as `cleanup --pane` would (never while a command runs in its shell),
   and leaves one you named as it is, said; it refuses when leaving that pane would mean removing the worktree its
   harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder. `cleanup --pane` and cleanup of a
   worktree by branch or path, as before, also remove the record of a pane worker of this herdr session that was in

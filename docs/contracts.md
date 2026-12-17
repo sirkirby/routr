@@ -1040,8 +1040,8 @@ Inputs:
   herdr reads its agent `working` (`next`: `routr wait`), `blocked` (`next`: read and answer it with herdr) or in a
   state herdr does not name. Then, with a worktree whose open workspace holds the worker's pane (`herdr pane list`,
   `herdr workspace list`): it leaves the pane and removes the worktree as `--path` would inside herdr, through `herdr
-  worktree remove --workspace`, which closes the workspace and the pane with it; a check that fails keeps worktree,
-  pane and worker, and so does a last look, right before the removal, that finds the worker's terminal in another
+  worktree remove --workspace`, which closes the workspace and the pane with it; a check that fails before the removal keeps worktree,
+  pane and worker (one that stops part-way, above, can have closed them and keeps the worker), and so does a last look, right before the removal, that finds the worker's terminal in another
   workspace by then (`next`: close that pane, then cleanup again). It refuses when herdr does not say which workspace
   the pane is in (`next` looks again). Otherwise (no worktree, or a pane that has left its worktree's workspace): it
   closes the pane when routr opened it, as `--pane` closes one, so refused while a command runs in its shell besides
