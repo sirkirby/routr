@@ -143,7 +143,7 @@ test("record, assess, board and top show the fixes a run's work was sent and the
   const done = recordCommand({ launch: old.launch_id, ledger, verdict: "done", check: "pass" }, [], cfg());
   expect([done.fixes, JSON.stringify(done.next).includes("--takes-over")]).toEqual([unsaid, false]); // its send never said what it was
   const text = assess(read(ledger), cfg());
-  expect(text).toContain("1 runs with any, 1 with 3 or more; 1 may have more than routr could count. Your calls: design 1, edge-case 0, defect 0.");
+  expect(text).toContain("1 runs with any, 1 with 3 or more; 1 may have more than routr could count. Your calls, each under the run it was made on: design 1, edge-case 0, defect 0.");
   const b = await boardCommand([], cfg(), { ledger, usage: () => ({ rows: [], refreshing: [] }) });
   expect(b.decisions.map((d) => [d.name, d.fixes]).sort()).toEqual([["b", shown], ["c", unsaid]]);
   const detailOf = (d) => detailLines(d, { width: 100, g: { sep: " · ", more: "…" }, c: { bold: (s) => s, dim: (s) => s }, now: Date.now() }).join("\n"), detail = detailOf(b.decisions.find((d) => d.name === "b"));

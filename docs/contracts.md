@@ -887,7 +887,7 @@ launch as before.
   session_missing? }` (`run`: the run folder; `terminal`: its address; once it took its task, `session`: its harness's
   session id, or null with `session_missing` saying why, as `workers` says them). `steps`: `reserve`, `terminal`, `prompt` (Kiro: `model` first, when its list was read).
 - `next`: `routr wait --name <name>` (run); `hc read <t> --lines 200` (run);
-  `routr send --name <name> --task-file <file>` (a template); the record template; `routr cleanup --worker <name>`
+  `routr send --name <name> --kind <fix|other> --task-file <file>` (a template); the record template; `routr cleanup --worker <name>`
   (run).
 - The prompt file holds launch's composed prompt. `prompt_chars` is its length.
 
@@ -1331,8 +1331,8 @@ read the code and check the design first. With a call and a reason the fix goes,
 routr has no opinion on either, and sets no limit. It is asked before the message or the task file is read. When routr
 cannot tell every fix (a send noted by an earlier routr, notes it cannot read, such a count taken over) it counts
 those it knows and warns `fixes_unknown`, as it does when it could not note the fix it just sent. The question is asked
-on the count as the send starts: two fixes sent at the same moment are each checked without the other, and both are
-in the count after.
+on the count as the send starts: a fix sent while another is still on its way is checked without it, and both are in
+the count after. A fix routr could not note, or notes someone deleted, are missing from later counts.
 
 `state`: `delivered` (into the running worker. Claude: written into its input, `message.code` `handed_to_harness`, not
 proven read. Antigravity and Kiro, between turns: written into its input, or Kiro's `session/prompt` written
@@ -1754,7 +1754,8 @@ one attempt and explicitly no extra work. For a run opened by launch, telemetry 
 judgement with advice as written by `record`: no later line changes a judgement. `share` sends nothing itself. See [telemetry](telemetry.md).
 
 `assess` also says how many judged runs had a fix sent back, how many had three or more, how many may have had more
-than routr could count (a run with a send by an earlier routr, or whose notes are gone), and the lead's calls by kind.
+than routr could count (a run with a send by an earlier routr, or whose notes are gone), and the lead's calls by kind, each
+counted under the run it was made on and not again for a run that took its work over.
 
 `assess` prints text. Its table of runs by subscription and model, and one by project when the judged runs name
 more than one, hold every judged run of any age, most runs first. Each row ends with `last run`: how long ago the

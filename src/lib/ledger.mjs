@@ -429,7 +429,7 @@ export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at 
 // notes that could not be read, or a list cut at its bound.
 export function fixesOf(e) {
   const o = isObject(e?.observed) ? e.observed : {}, listed = Array.isArray(o.fixes), sends = Array.isArray(o.sends) ? o.sends.length : null;
-  const all = Boolean(o.launched_at) && (Boolean(o.ended_at) || o.followed !== true) && o.unread !== true && o.unsaid !== true && (listed ? o.fixes.length < OBSERVED_MAX : sends === 0);
+  const all = Boolean(o.launched_at) && (Boolean(o.ended_at) || o.followed !== true) && o.unread !== true && o.unsaid !== true && (listed ? o.truncated !== true || o.fixes.length < OBSERVED_MAX : sends === 0);
   return countFixes(listed ? o.fixes : [], o.takes_over, all);
 }
 // The task is the first round, for a launch that had one: its row holds the advice's reading (`advised`), which a
@@ -670,7 +670,7 @@ export function assess(entries, config = null, { now = Date.now(), fixes = fixes
   out.push(`\nattempts: ${entries.filter((e) => e.outcome.attempts > 1).length} runs with multiple attempts; ${entries.filter((e) => e.outcome.attempts == null).length} unknown. Multiple attempts alone do not establish execution corrections.`);
   const sentBack = entries.map((e) => fixes(e)), calls = sentBack.flatMap((f, i) => f.calls.slice(takesOver(entries[i].observed?.takes_over)?.fixes.calls.length ?? 0)); // a call is its own run's once, not again for each that took its work over
   out.push(`fixes sent back (routr send --kind fix, with those of the work a worker took over): ${sentBack.filter((f) => f.count).length} runs with any, ${sentBack.filter((f) => f.count >= FIX_CHECKPOINT).length} with ${FIX_CHECKPOINT} or more; ${sentBack.filter((f) => !f.all).length} may have more than routr could count.`
-    + (calls.length ? ` Your calls: ${FIX_CALLS.map((c) => `${c} ${calls.filter((x) => x === c).length}`).join(", ")}.` : ""));
+    + (calls.length ? ` Your calls, each under the run it was made on: ${FIX_CALLS.map((c) => `${c} ${calls.filter((x) => x === c).length}`).join(", ")}.` : ""));
   // "not recorded" is apart from unknown: a lead that gave no --cause said nothing, which is not "not established".
   out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => causesOf(e).includes(c)).length}`).join(", ")
     + `, not recorded ${entries.filter((e) => !Array.isArray(e.outcome.causes)).length}`);
