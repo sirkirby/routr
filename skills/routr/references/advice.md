@@ -4,7 +4,8 @@ Read this when you read `routr dispatch` or `routr subagent` output and a field 
 "Deciding" in the skill's `SKILL.md`.
 
 Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
-produced what it is for; a stopped command also carries `error`. Follow `next` for instructions.
+produced what it is for; a command stopped on an error also carries `error` (a refusal that is one of its outcomes,
+such as `send` waiting for your call, says why in its own fields). Follow `next` for instructions.
 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object. The brief can also be piped on stdin
 or read with `--task-file <path>`.
@@ -75,5 +76,5 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   launches on these accounts in the default ledger over the last 7 days, how far it is below its target, and the counts) and `share_due` names the one furthest below. It is a ratio
   of launches the user asked for, not a budget or a headroom. A metered seat at its limit or reserve leaves the
   ratio; launches are shared among those left. Ratio order applies among these accounts, while `most_room` still
-  names the largest positive usable number on normal accounts, or on fallback when no normal account has a number.
+  names the largest positive usable number on normal accounts, or on fallback when no normal account has a positive one.
   Included accounts keep their positions.

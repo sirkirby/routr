@@ -21,8 +21,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   writing worker that folder at a time. A `--dry-run` outside herdr still plans herdr's worktree create and does not
   check the branch.
 - **Not from inside a sandbox.** A worker started from your sandboxed shell cannot reach its provider or routr's
-  state, so launch refuses there, and so does a send that has to start the worker again; run those as commands outside
-  the sandbox. A send to a worker that is running goes over its channel as usual. `wait`, `workers` and `stop` still
+  state, so launch refuses inside one it can see (Claude Code's or Codex's), and so does a send that has to start
+  the worker again; run those as commands outside the sandbox. A send to a worker that is running goes over its channel as usual. `wait`, `workers` and `stop` still
   run there and warn that the sandbox may hide a worker's channel: `unreachable` then means the channel did not answer,
   and the worker may still be running.
 - **Wait with routr.** `routr wait --name <name>` returns when the worker finishes a turn, fails, stops, is lost or
@@ -81,7 +81,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   through git. In the Herdr app it refuses while a terminal is in the worktree; anywhere else it cannot see whether
   something runs in a worktree's folder: run it only for work that has ended. A
   worker launched without `--worktree` worked in `--cwd`: its changes are yours to integrate.
-- **Lost, or something left running.** If a worker's own process dies, `wait` and `workers` say `lost`. On macOS
+- **Lost, or something left running.** If a worker's own process dies while it starts, works or waits, `wait` and `workers` say `lost`. On macOS
   and Linux they name the process group its harness ran in while that group still has members (a lost harness, or a
   command that outlived it), and send and cleanup refuse until it is empty. routr never stops a process by a saved
   id: look at the group (`pgrep -lf -g <group>` on macOS, `pgrep -a -g <group>` on Linux), stop it if it is this worker's, then clean up.
