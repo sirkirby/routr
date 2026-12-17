@@ -343,7 +343,7 @@ test("redirects and other non-retriable statuses drop once, with fixed codes and
     const r = await receiver((req, res) => { res.statusCode = status; res.setHeader("Location", "/must-not-follow"); if (status === 101) { res.setHeader("Connection", "Upgrade"); res.setHeader("Upgrade", "other"); } res.end("HEADER_MARKER"); });
     try {
       const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
-      await otel.sendOtel({ ...f.opts, timeoutMs: 30 });
+      await otel.sendOtel(f.opts);
       expect(r.requests).toHaveLength(1);
       expect(otel.otelStatus(f.config, {}, f.opts)).toMatchObject({ queued_files: 0, dropped_total: 1, dropped_by_code: { [`http_${status}`]: 1 } });
       expect(readFileSync(join(f.root, "sender.json"), "utf8")).not.toContain("HEADER_MARKER");

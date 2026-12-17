@@ -1017,7 +1017,7 @@ Inputs:
   is not checked; `next` says to look at it and finish it with `cleanup --path`), when it is not the folder launch made (removed and made
   again there), or when git lists no worktree there but a folder is, unless that is launch's own folder, empty: the
   rest of a removal that stopped part-way, which it finishes as above (the workspace it may close is then the one
-  holding the worker's own terminal). It keeps the branch then, with `--delete-branch` too, and `next` says how to
+  holding the worker's own terminal). It keeps the branch then; with `--delete-branch`, `next` says how to
   delete it: nothing shows that a branch of that name is still the one launch made. `--worktree` and `--path` do not
   finish a removal an earlier run left: git no longer lists the worktree, so they answer `absent`, and a refusal of
   theirs that leaves such a folder says in `next` to remove it yourself. `headline` `routr: removed worker <name>`,
@@ -1040,8 +1040,8 @@ Inputs:
   herdr reads its agent `working` (`next`: `routr wait`), `blocked` (`next`: read and answer it with herdr) or in a
   state herdr does not name. Then, with a worktree whose open workspace holds the worker's pane (`herdr pane list`,
   `herdr workspace list`): it leaves the pane and removes the worktree as `--path` would inside herdr, through `herdr
-  worktree remove --workspace`, which closes the workspace and the pane with it; a check that fails keeps worktree,
-  pane and worker, and so does a last look, right before the removal, that finds the worker's terminal in another
+  worktree remove --workspace`, which closes the workspace and the pane with it; a check that fails before the removal keeps worktree,
+  pane and worker (a removal that then stops part-way, as above, can have closed the workspace and the pane; the worker's record stays), and so does a last look, right before the removal, that finds the worker's terminal in another
   workspace by then (`next`: close that pane, then cleanup again). It refuses when herdr does not say which workspace
   the pane is in (`next` looks again). Otherwise (no worktree, or a pane that has left its worktree's workspace): it
   closes the pane when routr opened it, as `--pane` closes one, so refused while a command runs in its shell besides
