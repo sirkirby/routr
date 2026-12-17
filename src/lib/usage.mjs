@@ -359,7 +359,7 @@ export async function readClaude({ account = null, configDir = account ? account
 // so the session-log reader stays as the fallback.
 // `account`: an extra account (harnesses' accountAt): the app server is started with its variables, and the session
 // log is its folder's.
-export async function readCodexLive({ account = null, exec = run, fallback = account ? () => readCodex({ sessions: join(account.dir, "sessions") }) : readCodex, nowSec = now() } = {}) {
+export async function readCodexLive({ account = null, exec = run, nowSec = now(), fallback = () => readCodex({ ...(account ? { sessions: join(account.dir, "sessions") } : {}), nowSec }) } = {}) {
   const msgs = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { jsonrpc: "2.0", method: "initialized", params: {} },

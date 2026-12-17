@@ -697,6 +697,26 @@ test("the workspace left on an emptied worktree is closed only when it is shown 
   expect(await refusal("piece-n", (f) => { paneWorker({ name: "w2", pane: "w7:p1", terminal: "term_c", cwd: f.path }); f.herdr.panes.push({ pane_id: "w7:p1", terminal_id: "term_c", workspace_id: "w7", agent: { agent: "claude", agent_status: "working", state_change_seq: 3 } }); }, true)).toContain("a worker's pane, w7:p1, is not in the workspace of");
 });
 
+// Windows, 2026-12-17: herdr ends the agent as it removes the worktree, and lists it as idle until its process is gone.
+test("an agent herdr still lists right after its own removal is looked at again; one still there at the end keeps the folder, and the output says what went", async () => {
+  const lingering = (branch, looks) => {
+    const f = halfRemoved(branch), run = f.herdr.run; let left = -1;
+    f.herdr.run = async (a) => {
+      if (a[0] === "pane" && a[1] === "list" && left > 0 && --left === 0) delete f.herdr.panes[0].agent;
+      const agent = f.herdr.panes[0]?.agent, r = await run(a);
+      if (a[0] === "worktree" && a[1] === "remove") { f.herdr.panes[0].agent = agent; left = looks; }
+      return r;
+    };
+    return { ...f, finish: () => cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: looks === Infinity ? 200 : 5000 }) };
+  };
+  const f = lingering("piece-r", 3), r = await f.finish();
+  expect([r.state, existsSync(f.path), existsSync(f.dir), f.at.closed]).toEqual(["removed", false, false, ["w5"]]);
+  const g = lingering("piece-s", Infinity), kept = await g.finish();
+  expect([kept.state, existsSync(g.path), existsSync(g.dir), g.at.closed]).toEqual(["refused", true, true, []]);
+  expect(kept.headline).toContain("herdr reads an agent as idle in w5:p2");
+  expect(kept.steps).toContainEqual(expect.objectContaining({ step: "remove", ok: false, detail: `herdr removed git's entry for ${g.path}, but not its folder (herdr_refused)` }));
+});
+
 test("a cleanup that closes the leftover workspace and is then refused says it closed it, and how to finish", async () => {
   const f = halfRemoved("piece-o"), run = f.herdr.run;
   f.herdr.run = async (a) => { const r = await run(a); if (a[0] === "workspace" && a[1] === "close") writeFileSync(join(f.path, "new.txt"), "x"); return r; };

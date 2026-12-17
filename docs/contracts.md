@@ -997,8 +997,9 @@ Inputs:
   and its folder is there, empty, and the same folder cleanup checked (Windows keeps a folder something still holds),
   cleanup finishes the removal: it closes the workspace that removal was for, if herdr still has it open there with a
   shell and nothing else in its panes (a `workspace` step), and removes the empty folder. It starts no new try after
-  five seconds, and each try makes every check. `removed` then, and the `remove` step says the folder had been left. It refuses,
-  and says why, when the folder is not empty, when another workspace is open there, when an agent or a command is in
+  ten seconds, and each try makes every check: herdr lists the agent it ended until its process is gone, so an agent
+  still listed there is looked at again until then. `removed` then, and the `remove` step says the folder had been left. It refuses,
+  with a `remove` step that is not `ok` and says only git's entry went, and says why, when the folder is not empty, when another workspace is open there, when an agent or a command is in
   that workspace or a worker's terminal outside it has the folder, and in herdr-core when a terminal is in it. After git removes a worktree in routr's own worktrees folder, an empty repository folder
   left there is removed too (a `folder` step).
 - `--worktree <branch>` with no worktree on that branch refuses (`refused`) instead of answering `absent` when one or

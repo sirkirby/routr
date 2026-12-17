@@ -716,7 +716,7 @@ and `worktree` when nothing is left (`feat/X_y` → `feat-x-y`). routr relies on
 worktree left detached from its branch, which `cleanup --worktree` keeps and names instead of calling absent; it
 never removes a folder on that name alone.
 
-## Claude Code workers in herdr panes on Windows (measured 2026-12-16, Windows 11 ARM64, herdr 0.9.5, Claude Code 2.1.330; routr-lab p80)
+## Claude Code workers in herdr panes on Windows (measured 2026-12-16 and 2026-12-17, Windows 11 ARM64, herdr 0.9.5, Claude Code 2.1.330 and 2.1.351; routr-lab p80)
 
 `routr` run from source (Bun 1.4.3) in a private herdr session, model `haiku` at low effort, in PowerShell 5.1 panes
 and, where said, `cmd`:
@@ -728,12 +728,18 @@ and, where said, `cmd`:
   `pane send-keys`, it finished its turn.
 - In a folder Claude Code did not trust yet, it stopped at its own folder question. `launch` said so and left the pane;
   `stop` closed it and `cleanup --worker` removed the worker.
-- `cleanup --worker` kept a worktree with an uncommitted file. Once that was committed, herdr's `worktree remove` answered with an
-  error in 3 of 3 removals after Claude Code had run a turn there: git had dropped the worktree and emptied its folder,
-  the folder itself stayed, and herdr had opened a new shell in it. In 6 removals by herdr of a worktree no turn had run
-  in (3 with a shell, 3 with Claude Code open and idle) none failed. What held the folder was not found. routr left the
-  worker, pane and folder behind in the first of the three; it now finishes such a removal, which it did for that one
-  and for the other two.
+- `cleanup --worker` kept a worktree with an uncommitted file, and removed it once that was committed.
+- herdr's `worktree remove` did not always finish with Claude Code open in the worktree: it answered with an error, git
+  had dropped the worktree and emptied its folder, and the folder itself stayed. With Claude Code 2.1.330 that was 3 of
+  3 removals after a turn, 0 of 3 of a worktree it had only been opened in, and 1 of 1 where a task was typed and not
+  taken, on a machine busy installing updates. After those updates, with 2.1.351, it was 0 of 2 after a turn and 0 of 1
+  without. What held the folder was not found. herdr then opened a new shell in the folder, or, in that last failure,
+  went on listing the agent as idle for about 4 s, until its process was gone.
+- routr now finishes such a removal. The version that does was run with 2.1.351, with a separate process holding
+  the folder: held for 5 s, one `cleanup --worker` finished it; held for 25 s, it stopped after 12 s, said git's entry
+  was gone and the folder was not, and the next `cleanup --worker` finished it.
+- On that busy machine one launch typed the task and Claude Code did not take it: `launch` said `needs_input` after
+  2.5 minutes, and that it never sends a task twice.
 
 Not measured: another harness in a pane on Windows, PowerShell 7, `cmd` with a worktree that had run a turn, Windows on
 x64, and the count of what a session used (herdr's Claude Code hook was not installed, so no session was named).

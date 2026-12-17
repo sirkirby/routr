@@ -147,7 +147,7 @@ export function parseWorktreeHeads(text) {
 // here is closed only while it holds that terminal, and a worktree is removed only while that terminal is in the
 // worktree's own workspace, or in no pane at all. `ownBranch`: the branch launch made that worktree on, for one whose
 // removal an earlier cleanup left part-way. `settleMs`: how long a folder something is still ending in is tried for.
-async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownWorkerName, ownFolder, ownBranch, ownTerminal, settleMs = 5000 } = {}) {
+async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.env, linked = linkedWorktree, assertOwned = () => {}, hc, ownWorker, ownWorkerName, ownFolder, ownBranch, ownTerminal, settleMs = 10_000 } = {}) {
   // Outside herdr, worktrees are listed and removed through git alone (headless and terminal workers make theirs that
   // way). In herdr-core (the Herdr app) core's terminals show what runs in one, as herdr's panes do; anywhere else what
   // runs in a folder is not seen. The warning says which.
@@ -256,9 +256,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
   };
 
   // `git worktree remove`, which herdr runs too, empties a worktree's folder and drops git's entry for it even when it
-  // then cannot take the folder itself: on Windows, while something still holds it (measured 2026-12-16, herdr 0.9.5: in
-  // 3 of 3 removals after Claude Code had run a turn there, herdr answered with an error and opened a new shell in the
-  // empty folder; docs/harnesses.md). What is left is the rest of a removal whose checks passed, finished here only on
+  // then cannot take the folder itself: on Windows, while something still holds it (seen 2026-12-16 and 17, herdr 0.9.5,
+  // with Claude Code open in the worktree: herdr answered with an error and the empty folder stayed, at times with a
+  // new shell in it; docs/harnesses.md). What is left is the rest of a removal whose checks passed, finished here only on
   // what can be shown: git lists no worktree at the path, and the folder there is the one checked (`it.folder`, its
   // identity, and `it.rootReal`, where it was) and empty. A herdr workspace on it is closed only when it is the one
   // herdr's own removal was for (`it.workspace`), or, on a later run, the one holding the worker's own terminal, and
@@ -302,7 +302,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
             next: doNext(`Look at workspace ${ws.workspace_id}; close it once nothing in it is needed, then remove ${path} yourself if it is still there.`) };
           for (const p of listed) {
             if (own && p.pane_id === own) return { final: true, why: `${p.pane_id}, open on ${path}, is your own pane`, next: doNext("Run cleanup from outside the worktree you are removing") };
-            if (p.agent_status && p.agent_status !== "unknown") return { final: true, why: `herdr reads an agent as ${p.agent_status} in ${p.pane_id}, open on ${path}`,
+            // Right after its own removal, herdr goes on listing the agent it ended until its process is gone (4.2 s,
+            // measured 2026-12-17 on a busy Windows VM): looked at again, and refused if it is still there at the end.
+            if (p.agent_status && p.agent_status !== "unknown") return { final: !it.workspace, why: `herdr reads an agent as ${p.agent_status} in ${p.pane_id}, open on ${path}`,
               next: [runNext("Read the pane before deciding what to do with it.", ["herdr", "pane", "read", p.pane_id]), doNext("Once nothing in it is needed, close it and run cleanup again.", templateCommand(["herdr", "pane", "close", p.pane_id]))] };
           }
           const b = await busy(listed);
@@ -539,7 +541,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const failed = async (by, code) => {
       const t = c.folder ? await takeEmptied(source, { path: w.path, folder: c.folder, rootReal: c.rootReal, workspace: w.open_workspace_id }) : {};
       if (t.done) { step("remove", true, t.gone ? `${w.path} is gone, though ${by} answered its removal with an error (${code})` : `Removed ${w.path}: ${by} had left its empty folder (${code})`); return null; }
-      if (t.remainder) return refuse(t.why, t.next);
+      if (t.remainder) { step("remove", false, `${by} removed git's entry for ${w.path}, but not its folder (${code})`); return refuse(t.why, t.next); }
       return refuse(`${by} refused worktree remove for ${w.path} (${code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
     };
     if (w.open_workspace_id) {
