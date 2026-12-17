@@ -1895,8 +1895,10 @@ test("an earlier request's late success keeps only the context it carried, not t
     expect(w.launch("late", w.task(`${BRIEF} HOLD`), [], undefined, "codex").ok).toBe(true);
     const p = await probe(w.runDir("late")); peer = await connect(w.runDir("late"), p.gen, p.ready.endpoint);
     const first = peer.request("send", { text: SENT }, 20000); first.catch(() => {});
-    expect(await until(() => existsSync(`${w.env.FAKE_REPLY_GATE}-pending`))).toBe(true);
     const state = () => { try { return JSON.parse(readFileSync(join(w.runDir("late"), "state.json"), "utf8")); } catch { return {}; } };
+    const pending = await until(() => existsSync(`${w.env.FAKE_REPLY_GATE}-pending`));
+    // Stalled once on Linux CI (2026-12-17) and in none of some 1,600 repeats there, so it says where everything stood.
+    if (!pending) throw new Error(`no second turn in 10 s: ${JSON.stringify({ refuseFirst, asked: rpcs(w).filter((r) => r.worker).map((r) => r.method), state: state(), ping: await peer.request("ping", {}, 3000).catch((e) => e.message), first: await Promise.race([first.catch((e) => e.message), Bun.sleep(100)]) ?? "unanswered" })}`);
     expect(await until(() => state().turns?.[1]?.outcome)).toBeTruthy();
     const second = peer.request("send", { text: `${SENT} second` }, 20000); second.catch(() => {});
     expect(await until(() => starts().length === 3)).toBe(true);
