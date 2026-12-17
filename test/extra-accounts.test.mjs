@@ -322,9 +322,10 @@ test("Claude Code and Codex read an account with its folder: its variables, its 
   expect(calls[1]).toEqual({ cmd: "claude", account: { CLAUDE_CONFIG_DIR: null } });
   expect((await readClaude({ account: accountAt("claude-s", "claude", join(dir, "shadow")), nowSec: T, exec, tmp: dir })).failure.code).toBe("command_shadowed");
   expect(calls).toHaveLength(2);
-  const sessions = join(dir, "codex-b", "sessions", "2027", "01", "15"); mkdirSync(sessions, { recursive: true });
-  writeFileSync(join(sessions, "rollout.jsonl"), JSON.stringify({ timestamp: new Date((T - 5) * 1000).toISOString(), payload: { type: "token_count", rate_limits: { primary: { used_percent: 40, window_minutes: 300, resets_at: T + 600 } } } }) + "\n");
-  const codex = await HARNESSES.codex.usage.read({ account: accountAt("codex-b", "codex", join(dir, "codex-b")), exec, nowSec: T });
+  // The session log is read at the time of the read itself, after the app server failed: its times are from now.
+  const sessions = join(dir, "codex-b", "sessions", "2027", "01", "15"), at = Math.floor(Date.now() / 1000); mkdirSync(sessions, { recursive: true });
+  writeFileSync(join(sessions, "rollout.jsonl"), JSON.stringify({ timestamp: new Date((at - 5) * 1000).toISOString(), payload: { type: "token_count", rate_limits: { primary: { used_percent: 40, window_minutes: 300, resets_at: at + 600 } } } }) + "\n");
+  const codex = await HARNESSES.codex.usage.read({ account: accountAt("codex-b", "codex", join(dir, "codex-b")), exec, nowSec: at });
   expect(calls[2]).toEqual({ cmd: "codex", account: { CODEX_HOME: join(dir, "codex-b") } });
   expect([codex.kept?.source ?? codex.note, Math.round(codex.headroom * 100)]).toEqual([expect.stringContaining("session log"), 60]);
   // Claude makes an empty project folder where it ran, in the folder it ran with: that one is removed.

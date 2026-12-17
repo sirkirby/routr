@@ -869,7 +869,7 @@ test("synthetic past-reset caps keep their counters and full reserve; plan windo
   for (const cls of ["included", "metered"]) {
     const row = summarize({ pool: "codex", source: "test", ts: t, cls, windows: windows.map((w) => ({ ...w, name: cls === "metered" ? "monthly_cap" : "primary" })), nowSec: t });
     expect(row.headroom).toBe(cls === "metered" ? 0.5 : 1);
-    const config = cfg(); config.subscriptions.codex.reserve = 0.2;
+    const config = { ...cfg(), now: NOW }; config.subscriptions.codex.reserve = 0.2;
     const rank = rankSubscriptions("strong", [row], config).ranked.find((r) => r.subscription === "codex");
     expect(rank.windows[0].reserve_now).toBe(0.2);
   }

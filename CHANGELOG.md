@@ -6,6 +6,7 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Of the notes on your settings, the one on a harness entry that holds no settings now comes first, and says `routr setup` changes nothing until that entry is corrected (or `--force` rebuilds the file). `routr setup --force` also says when it drops a key routr does not use that was written as `null`. (#256)
+- On Windows, `routr cleanup` finishes removing a worktree whose folder Windows still held when herdr or git removed it. With a Claude Code worker in a herdr pane, cleanup could stop with the worktree gone from git, and the worker, its pane and the empty folder left behind; running it again did not help. (#257)
 
 ## v0.23.2 — 2026-12-15
 

@@ -180,7 +180,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     // backend's part comes first: a headless worker's holder must be gone, a terminal worker's terminal is ended.
     // `expect: { id, states }` is for an action that finishes one worker it was shown: refused unless, under the lock,
     // the record is still that id and its look is in one of `states`. `out` is cleanup's answer, filled in place.
-    async finish(name, { dryRun = false, deleteBranch = false, expect } = {}, out) {
+    async finish(name, { dryRun = false, deleteBranch = false, expect, settleMs } = {}, out) {
       const step = (s, ok, detail) => out.steps.push({ step: s, ok, detail });
       const refuse = (why, next) => { out.ok = false; out.state = "refused"; out.headline = `routr: kept ${name}: ${why}`; out.next.push(...[].concat(next)); step("refused", false, why); return out; };
       const dir = store.runDir(name);
@@ -226,13 +226,15 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           // panes and closes them with it (its adapter has checked this is the session it runs in).
           const core = w.backend === "pane" ? { HERDR_ENV: "1", ...(env.HERDR_PANE_ID ? { HERDR_PANE_ID: env.HERDR_PANE_ID } : {}), ...(env.HERDR_SOCKET_PATH ? { HERDR_SOCKET_PATH: env.HERDR_SOCKET_PATH } : {}) } : inCore(env) ? { HC_TERMINAL_ID: env.HC_TERMINAL_ID } : {};
           const r = await cleanup(["--cwd", w.worktree.source, "--path", w.worktree.path, ...(deleteBranch ? ["--delete-branch"] : []), ...(dryRun ? ["--dry-run"] : [])],
-            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ownWorkerName: name, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}), ...(w.backend === "pane" ? { ownTerminal: w.pane_terminal } : {}) });
+            { env: core, assertOwned, ...(hc ? { hc } : {}), ...(herdr && w.backend === "pane" ? { run: herdr } : {}), ownWorker: w.id, ownWorkerName: name, ownBranch: w.worktree.branch, settleMs, ...(w.worktree.folder ? { ownFolder: w.worktree.folder } : {}), ...(w.backend === "pane" ? { ownTerminal: w.pane_terminal } : {}) });
           out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
           // The worker's own process and its harness's process group were checked above; what that cannot see is said here.
           const label = HARNESSES[w.kind]?.label ?? "the harness";
           out.warnings.push(...r.warnings.filter((x) => !/cannot see whether anything runs/.test(x)),
             warning("detached_unseen", `cleanup cannot see a command ${name} started that left ${label}'s process group or detached itself${process.platform === "win32" ? ` (on Windows, anything once ${label} has ended)` : ""}: stop any such command before cleanup`));
           const why = r.steps.find((x) => x.step === "refused")?.detail;
+          // What it did before it stopped is said too: a copy or a workspace it had already removed or closed.
+          if (["refused", "failed"].includes(r.state)) out.steps.push(...r.steps.filter((x) => x.step !== r.state));
           if (!["removed", "absent", "planned"].includes(r.state)) return refuse(r.state === "failed" ? `its worktree could not be checked (${r.error})` : why ?? r.headline, r.next);
           // git lists no worktree there, yet a folder is: whose it is cannot be told, so it and the worker's record stay.
           if (r.state === "absent" && existsSync(w.worktree.path)) return refuse(`git lists no worktree at ${w.worktree.path}, yet a folder is there: routr cannot tell it is the one launch made`, doNext(`Look at ${w.worktree.path}; remove it yourself if nothing in it is needed, then run cleanup again.`));
@@ -240,6 +242,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           out.worktree = r.worktree ?? { path: w.worktree.path, branch: w.worktree.branch };
           if (r.branch) out.branch = r.branch;
           for (const s of r.steps) out.steps.push(s);
+          if (r.state === "removed") out.next.push(...r.next);
         }
         if (dryRun) { out.ok = true; out.state = "planned"; out.headline = `routr: would remove ${dir}${w.worktree ? ` and ${w.worktree.path}` : ""}`; step("plan", true, `Would remove ${dir} and its reports`); return out; }
         assertOwned();

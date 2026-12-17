@@ -1,7 +1,7 @@
 // cleanup.mjs: finishing a worker, its worktree or its pane, without losing anything in it
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { templateCommand } from "../src/lib/next.mjs";
 import { cleanup, dropCopy, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads, sameFile } from "./contract.mjs";
@@ -254,6 +254,44 @@ test("a copy changed, or a worktree swapped for a link to the main checkout, whi
     expect(readFileSync(join(swap ? `${w}-real` : w, "notes.txt"), "utf8")).toBe(swap ? "same" : "the worker's own words");
     expect(f.gits.some((g) => g[1] === "worktree" && g[2] === "remove")).toBe(false);
   }
+});
+
+// Outside herdr the same half-finished removal comes from git itself: the worktree's entry and files gone, its folder not.
+test("a worktree git emptied but could not take the folder of is finished; one git refused whole, or another folder put there, is kept", async () => {
+  const half = async (how, more = {}) => {
+    const root = scratch("half"), repo = join(root, "repo"), w = join(root, "w");
+    mkdirSync(repo); mkdirSync(w); writeFileSync(join(w, "a.txt"), "a");
+    const f = fake(); Object.assign(f.deps, { env: {}, settleMs: 0, ...more });
+    let listed = true;
+    f.deps.git = ((git) => async (dir, a) => {
+      if (a[0] === "worktree" && a[1] === "list") return { out: `worktree ${repo}\nHEAD ${"a".repeat(40)}\nbranch refs/heads/main\n${listed ? `\nworktree ${w}\nHEAD ${"b".repeat(40)}\nbranch refs/heads/half\n` : ""}`, err: "", code: 0 };
+      if (a[0] === "worktree" && a[1] === "remove") { how(w, () => { listed = false; }, () => { listed = true; }); return { out: "", err: "error: failed to delete: Permission denied", code: 255 }; }
+      return git(dir, a);
+    })(f.deps.git);
+    const r = await cleanup(["--cwd", repo, "--worktree", "half"], f.deps);
+    return { r, w, repo, deps: f.deps };
+  };
+  const emptied = (w, delist) => { delist(); rmSync(join(w, "a.txt")); };
+  const done = await half(emptied);
+  expect([done.r.state, existsSync(done.w)]).toEqual(["removed", false]);
+  const whole = await half(() => {});
+  expect([whole.r.state, existsSync(join(whole.w, "a.txt")), whole.r.headline.includes("git refused worktree remove")]).toEqual(["refused", true, true]);
+  const replaced = await half((w, delist) => { delist(); renameSync(w, `${w}-old`); mkdirSync(w); });
+  expect([replaced.r.state, existsSync(replaced.w)]).toEqual(["refused", true]);
+  // Something left in it: kept, and as git lists no worktree for another cleanup to find, the folder is the lead's to remove.
+  const rest = await half((w, delist) => delist());
+  expect([rest.r.state, existsSync(join(rest.w, "a.txt")), rest.r.next.map((n) => n.why).join(" ").includes("remove that folder yourself")]).toEqual(["refused", true, true]);
+  // git listing the worktree again between two tries stops the next one.
+  let lists = 0, relist;
+  const back = await half((w, delist, again) => { emptied(w, delist); relist = again; }, { settleMs: 300, env: { HC_TERMINAL_ID: "t1" },
+    hc: async () => { if (++lists === 3) { relist(); return { code: 1, out: "", err: "" }; } return { code: 0, err: "", out: JSON.stringify({ terminals: [] }) }; } });
+  expect([back.r.state, existsSync(back.w), lists]).toEqual(["refused", true, 3]);
+  // In herdr-core, a terminal that has come into the folder since the first look keeps it.
+  let looks = 0;
+  const hc = async (_cmd, a) => { if (a[0] === "ls") looks += 1; return { code: 0, err: "", out: JSON.stringify(a[0] === "ls" ? { terminals: looks > 2 ? [{ address: "t9", state: "live", cwd: here }] : [] } : { terminal: { address: "t9", state: "live", cwd: here, foreground: { cwd: here } } }) }; };
+  let here = "";
+  const inside = await half((w, delist) => { emptied(w, delist); here = w; }, { env: { HC_TERMINAL_ID: "t1" }, hc });
+  expect([inside.r.state, existsSync(inside.w), looks, inside.r.headline.includes("terminal t9 runs in")]).toEqual(["refused", true, 3, true]);
 });
 
 test("a commit made, or a worker started, after the check stops the removal; so does a pane list herdr did not give whole", async () => {
