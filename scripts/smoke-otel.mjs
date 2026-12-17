@@ -319,7 +319,7 @@ async function runSmoke({ env: original, log }) {
     await cli(["wait", "--name", "fixture"]); await until(holderReleased, "first fixture holder release");
     const saved = JSON.parse(readFileSync(join(home, ".local/state/routr/workers/fixture/worker.json"), "utf8")), got = JSON.parse(readFileSync(env.ROUTR_SMOKE_ENV_FILE, "utf8").trim().split("\n")[0]);
     check(got.TRACEPARENT === `00-${saved.launch.traceId}-${saved.launch.spanId}-01` && got.BAGGAGE === `gen_ai.agent.name=fixture,${never[6]}` && got.TRACESTATE === "vendor=fixture", "first process carriers");
-    await cli(["send", "--name", "fixture", "--task", never[0]]); await cli(["wait", "--name", "fixture"]); await until(holderReleased, "resumed fixture holder release");
+    await cli(["send", "--name", "fixture", "--kind", "other", "--task", never[0]]); await cli(["wait", "--name", "fixture"]); await until(holderReleased, "resumed fixture holder release");
     await cli(["cleanup", "--worker", "fixture"]);
     await cli(["record", "--advice", advice, "--launch", launched.launch_id, "--task-file", task, "--subscription", "claude", "--model", "fixture", "--effort", "low", "--verdict", "done", "--check", "pass", "--note", never[3]]);
     if (original.HERDR_ENV === "1") {

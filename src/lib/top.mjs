@@ -149,6 +149,8 @@ export function detailLines(d, { width, g, c, now }) {
   field("chose", `${choiceOf(d, g) || "?"}${g.sep}level ${ch.level ? t(ch.level) : "not recorded yet"}`);
   field("outcome", o ? [t(o.verdict ?? "?"), `check ${t(o.check ?? "?")}`, Number.isInteger(o.attempts) && o.attempts > 0 ? `${o.attempts} attempt${o.attempts === 1 ? "" : "s"}` : null,
     Array.isArray(o.causes) && o.causes.length ? `extra work: ${o.causes.map(t).join(", ")}` : null, Number.isFinite(o.seconds) ? `${o.seconds}s` : null].filter(Boolean).join(g.sep) : "not recorded yet");
+  const f = d.fixes;
+  if (f && (f.count || !f.all)) field("fixes", [f.count ? `${f.all ? "" : "at least "}${f.count} sent back` : "not known", f.calls?.length ? `your calls: ${f.calls.map(t).join(", ")}` : null].filter(Boolean).join(g.sep));
   field("ids", [d.launch_id ? `launch ${t(d.launch_id).slice(0, 8)}` : null, d.run_id ? `run ${t(d.run_id).slice(0, 8)}` : null, d.id ? `advice ${t(d.id)}` : null].filter(Boolean).join(g.sep) || "none");
   return lines;
 }

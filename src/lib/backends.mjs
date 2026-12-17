@@ -34,5 +34,5 @@ const WHERE = {
 };
 export const whereOf = (env) => {
   const execution = executionFor(env);
-  return { execution, ...WHERE[execution], wait: "routr wait --name <worker>", send: "routr send --name <worker> --task-file <file>" };
+  return { execution, ...WHERE[execution], wait: "routr wait --name <worker>", send: "routr send --name <worker> --kind <fix|other> --task-file <file>" };
 };

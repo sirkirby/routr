@@ -20,6 +20,7 @@ export const WARNING_CODES = Object.freeze({
   other_worktrees: "Repository has other worktrees", branch_unmerged: "Unmerged branch was kept", detached_unseen: "Detached commands cannot be seen",
   work_kept: "Worker changes remain in the working folder",
   run_unjudged: "This run has no verdict yet",
+  fixes_unknown: "routr could not count every fix sent",
   attempts_unknown: "routr could not count this run's rounds",
   rename_failed: "Adopted agent could not be renamed",
   pane_left: "Launch pane was left alive", prompt_uncertain: "Prompt may have been submitted",

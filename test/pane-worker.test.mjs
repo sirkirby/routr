@@ -164,7 +164,7 @@ test("where the lead is, from the one rule, with the same two commands everywher
   expect([pane.execution, tab.execution, none.execution]).toEqual(["pane", "terminal", "headless"]);
   for (const w of [pane, tab, none]) {
     expect(Object.keys(w)).toEqual(["execution", "lead", "workers", "wait", "send"]);
-    expect([w.wait, w.send]).toEqual(["routr wait --name <worker>", "routr send --name <worker> --task-file <file>"]);
+    expect([w.wait, w.send]).toEqual(["routr wait --name <worker>", "routr send --name <worker> --kind <fix|other> --task-file <file>"]);
   }
   expect(new Set([pane.lead, tab.lead, none.lead]).size).toBe(3);
 });
@@ -257,7 +257,7 @@ test("a turn routr did not start is reported once: the lead prompted the pane wi
 
 test("send hands the message to herdr once and the wait after it reports the next turn", async () => {
   const { dir } = paneWorker({ owed: false }), herdr = herdrSim(); herdr.set("idle");
-  const sent = await sendCommand(["--name", "w1", "--task", "Also do the second thing."], opts(herdr));
+  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "Also do the second thing."], opts(herdr));
   expect([sent.ok, sent.state]).toEqual([true, "delivered"]);
   const prompts = herdr.calls.filter((a) => a[1] === "prompt");
   expect(prompts).toHaveLength(1);
@@ -273,7 +273,7 @@ test("send hands the message to herdr once and the wait after it reports the nex
 test("pane wait notes an outside turn, known sends and the first loss without writing the ledger", async () => {
   const worker = paneWorker(), { ledger, run } = linkedRow(worker), herdr = herdrSim(), args = ["--name", "w1"];
   const file = join(worker.dir, OBSERVED_FILE), wait = () => waitCommand([...args, "--timeout", "0"], opts(herdr));
-  const send = () => sendCommand([...args, "--task", "Private pane message"], opts(herdr));
+  const send = () => sendCommand([...args, "--kind", "other", "--task", "Private pane message"], opts(herdr));
   herdr.set("idle");
   await wait(); // launch's turn
   herdr.set("working"); herdr.set("idle");
@@ -297,7 +297,7 @@ test("pane wait notes an outside turn, known sends and the first loss without wr
   expect(lines).toEqual([
     { kind: "turn", turn: 1, by: "seen", at },
     { kind: "turn", turn: 2, by: "seen", outside: true, at },
-    { kind: "sent", at },
+    { kind: "sent", as: "other", at },
     { kind: "turn", turn: 3, by: "seen", at },
     { kind: "turn", turn: 4, by: "seen", at },
     { kind: "ended", end: "lost", at },
@@ -312,7 +312,7 @@ test("failed observation writes leave worker commands' answers intact", async ()
   const worker = paneWorker(), { ledger } = linkedRow(worker), herdr = herdrSim(), args = ["--name", "w1"];
   mkdirSync(join(worker.dir, OBSERVED_FILE));
   herdr.set("idle");
-  expect((await sendCommand([...args, "--task", "More"], opts(herdr))).state).toBe("delivered");
+  expect((await sendCommand([...args, "--kind", "other", "--task", "More"], opts(herdr))).state).toBe("delivered");
   herdr.set("idle");
   expect((await waitCommand([...args, "--timeout", "0"], opts(herdr))).headline).toBe("routr: w1 finished a turn");
   renameSync(ledger, ledger + ".bak");
@@ -327,7 +327,7 @@ test("failed observation writes leave worker commands' answers intact", async ()
 test("a message for a pane worker is bounded: it is one argument of the herdr command that types it", async () => {
   paneWorker();
   const herdr = herdrSim(); herdr.set("idle");
-  const refused = await sendCommand(["--name", "w1", "--task", "x".repeat(30001)], opts(herdr));
+  const refused = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x".repeat(30001)], opts(herdr));
   expect([refused.ok, refused.state]).toEqual([false, "failed"]);
   expect(refused.error).toContain("at most 30000 bytes");
   expect(herdr.words()).not.toContain("agent prompt");
@@ -336,16 +336,16 @@ test("a message for a pane worker is bounded: it is one argument of the herdr co
 test("send types nothing into a pane worker at a question, and never sends twice what herdr did not confirm", async () => {
   paneWorker();
   const asking = herdrSim(); asking.set("blocked");
-  const refused = await sendCommand(["--name", "w1", "--task", "x"], opts(asking));
+  const refused = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(asking));
   expect([refused.ok, refused.state, refused.headline]).toEqual([false, "refused", "routr: w1 is at a question; nothing was sent"]);
   expect(asking.words()).not.toContain("agent prompt");
   expect(commands(refused)).toEqual(expect.arrayContaining(["herdr agent read w1:p2", "herdr agent send-keys w1:p2 <keys>"]));
   // A question that came up between routr's look and herdr's prompt: herdr's own refusal, said the same way.
   const raced = herdrSim(); raced.onPrompt = () => herdrError("agent_blocked");
-  expect((await sendCommand(["--name", "w1", "--task", "x"], opts(raced))).headline).toBe("routr: w1 is at a question; nothing was sent");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(raced))).headline).toBe("routr: w1 is at a question; nothing was sent");
   // herdr typed it and did not see the agent start: not known, the pane to be read, nothing sent again, no turn owed.
   const { dir } = paneWorker({ name: "w2", owed: false }), stalled = herdrSim(); stalled.set("idle"); stalled.onPrompt = () => herdrError("agent_prompt_stalled");
-  const unknown = await sendCommand(["--name", "w2", "--task", "x"], opts(stalled));
+  const unknown = await sendCommand(["--name", "w2", "--kind", "other", "--task", "x"], opts(stalled));
   expect([unknown.ok, unknown.state]).toEqual([false, "unknown"]);
   expect(stalled.calls.filter((a) => a[1] === "prompt")).toHaveLength(1);
   expect(commands(unknown)).toContain("herdr agent read w1:p2");
@@ -361,7 +361,7 @@ test("the worker is the terminal launch saw: followed to the pane it is in now, 
     { pane_id: "w2:p5", terminal_id: "term_a", agent: { agent: "claude", agent_status: "idle", state_change_seq: 4 } }]);
   const listed = await workersCommand(["--name", "w1"], opts(moved));
   expect(listed.workers[0]).toMatchObject({ state: "in_pane", pane: "w2:p5", status: "idle" });
-  await sendCommand(["--name", "w1", "--task", "x"], opts(moved));
+  await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(moved));
   expect(moved.calls.find((a) => a[1] === "prompt")[2]).toBe("w2:p5");
   // Its terminal is in no pane: lost, with its cleanup, and the pane that has its old id is not touched.
   const gone = herdrSim([{ pane_id: "w1:p2", terminal_id: "term_other", agent: { agent: "claude", agent_status: "working", state_change_seq: 3 } }]);
@@ -370,7 +370,7 @@ test("the worker is the terminal launch saw: followed to the pane it is in now, 
   expect(commands(waited)).toContain("routr cleanup --worker w1");
   const stopped = await stopCommand(["--name", "w1"], opts(gone));
   expect([stopped.state, stopped.headline]).toEqual(["absent", "routr: w1 is not running"]);
-  expect((await sendCommand(["--name", "w1", "--task", "x"], opts(gone))).headline).toBe("routr: w1 is not running; nothing was sent");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(gone))).headline).toBe("routr: w1 is not running; nothing was sent");
   expect(gone.words().some((w) => ["pane close", "agent prompt"].includes(w))).toBe(false);
   // Another harness started in its pane after its own ended: routr does not speak for that pane.
   const other = herdrSim([{ pane_id: "w1:p2", terminal_id: "term_a", agent: { agent: "codex", agent_status: "working", state_change_seq: 9 } }]);
@@ -387,7 +387,7 @@ test("from another herdr session, or outside herdr, a pane worker is not seen, a
     const said = env.HERDR_ENV ? "another herdr session" : "a herdr session, and this command runs outside herdr";
     const listed = await workersCommand(["--name", "w1"], o);
     expect(listed.workers[0]).toMatchObject({ state: "unknown", why: `w1 runs in a pane of ${said}: follow it from the session that launched it` });
-    expect((await sendCommand(["--name", "w1", "--task", "x"], o)).state).toBe("refused");
+    expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], o)).state).toBe("refused");
     expect((await stopCommand(["--name", "w1"], o)).state).toBe("unknown");
     const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env });
     expect([kept.state, existsSync(dir)]).toEqual(["refused", true]);
@@ -494,7 +494,7 @@ test("workers shows a pane worker with what follows it, and watch sends the lead
   const herdr = herdrSim(), listed = await workersCommand([], opts(herdr));
   expect(listed.headline).toBe("routr: w1 in_pane");
   expect(listed.workers[0]).toEqual({ name: "w1", kind: "claude", model: "m", effort: null, cwd: process.env.HOME, backend: "pane", pane: "w1:p2", state: "in_pane", status: "working", session: null });
-  expect(commands(listed)).toEqual(["routr wait --name w1", "herdr agent read w1:p2", "routr send --name w1 --task-file <file>"]);
+  expect(commands(listed)).toEqual(["routr wait --name w1", "herdr agent read w1:p2", "routr send --name w1 --kind <fix|other> --task-file <file>"]);
   expect(listed.where.execution).toBe("pane");
   // Its harness ended and left a shell: finished, with its cleanup.
   herdr.panes[0].agent = null;
@@ -514,7 +514,7 @@ test("the last answer routr acts on names the worker's own terminal: a pane that
   herdr.run = async (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w2:p5" ? (herdr.calls.push(a), herdrOK({ agent: { agent: "claude", agent_status: "idle", terminal_id: "term_b", state_change_seq: 9 } })) : run(a));
   const listed = await workersCommand(["--name", "w1"], opts(herdr));
   expect(listed.workers[0]).toMatchObject({ state: "unknown", why: "pane w2:p5 changed hands while routr looked for w1: look again" });
-  expect((await sendCommand(["--name", "w1", "--task", "x"], opts(herdr))).state).toBe("refused");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(herdr))).state).toBe("refused");
   expect((await stopCommand(["--name", "w1"], opts(herdr))).state).toBe("unknown");
   expect(herdr.words().some((w) => ["pane close", "agent prompt"].includes(w))).toBe(false);
 });
@@ -572,7 +572,7 @@ test("a turn that ended, and was reported, before herdr answered the send is not
   let during = null;
   // The agent takes the message and finishes at once; a wait running beside the send reports that turn by herdr's number.
   herdr.onPrompt = async () => { herdr.set("working"); herdr.set("idle"); during = await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr)); return herdrOK({ state: "idle" }); };
-  const sent = await sendCommand(["--name", "w1", "--task", "x"], opts(herdr));
+  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "x"], opts(herdr));
   expect([sent.state, during.headline]).toEqual(["delivered", "routr: w1 finished a turn"]);
   expect(turnsAt(dir)).toMatchObject({ turns: 1, owed: false });
   expect((await waitCommand(["--name", "w1", "--timeout", "0s"], opts(herdr))).headline).toBe("routr: nothing running: w1 idle");

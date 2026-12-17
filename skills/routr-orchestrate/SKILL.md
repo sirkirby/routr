@@ -50,8 +50,8 @@ there is none, ask for it and stop.
   turning findings into the plan, the decisions that are the user's, checking each result, and integrating it.
 - Brief a fix by the rule it must keep everywhere, not the symptom you saw, and name the existing code the work must
   call rather than copy. Size each review round to what it found: decisions to the user, behaviour changes back to
-  the builder, trivial fixes checked by you. Before any send-back, read "One send-back for one review" and "Stop at
-  the second round that finds the same kind of problem in the same place" in `references/judging.md`.
+  the builder, trivial fixes checked by you. Before any send-back, read "One send-back for one review" and
+  "Question a fix before you repeat it" in `references/judging.md`.
 - One line to the user per launch and one per result, as "Keep the user able to follow" in `references/judging.md`
   says.
 - Follow every result’s `next`. After verification, fill launch’s record template, keeping its launch id and any

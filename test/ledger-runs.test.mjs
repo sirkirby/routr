@@ -177,7 +177,7 @@ test("a row is one appended line, and a ledger that cannot be written is said, n
 
 test("notes in a run folder become the row's sends and turns; a turn two waits both saw counts once, at its earlier time", () => {
   const dir = mkdtempSync(join(tmpdir(), "routr-notes-"));
-  expect(observedIn(dir)).toEqual({ sends: [], turns: [], ended: null });
+  expect(observedIn(dir)).toEqual({ sends: [], fixes: [], turns: [], ended: null });
   expect(note(dir, "turn", { at: T0 + 60000, by: "seen", turn: 1 })).toBe(true);
   expect(note(dir, "turn", { at: T0 + 50000, by: "seen", turn: 1 })).toBe(true);
   expect(note(dir, "sent", { at: T0 + 70000 })).toBe(true);
@@ -186,7 +186,7 @@ test("notes in a run folder become the row's sends and turns; a turn two waits b
   expect(note(dir, "typed", {})).toBe(false);
   expect(note(dir, "sent", { at: "not a time" })).toBe(false);
   expect(note(join(dir, "missing"), "sent")).toBe(false);
-  expect(observedIn(dir)).toEqual({ sends: ["2026-12-04T10:02:10.000Z"],
+  expect(observedIn(dir)).toEqual({ sends: ["2026-12-04T10:02:10.000Z"], fixes: [], unsaid: true, // as an earlier routr noted a send
     turns: [{ at: "2026-12-04T10:01:50.000Z", by: "seen" }, { at: "2026-12-04T10:03:00.000Z", by: "holder" }, { at: "2026-12-04T10:04:20.000Z", by: "seen", outside: true }], ended: null });
   // A damaged line is skipped; the notes hold a time and a kind, never text.
   writeFileSync(join(dir, OBSERVED_FILE), readFileSync(join(dir, OBSERVED_FILE), "utf8") + "{broken\n" + JSON.stringify({ at: "2026-12-04T10:09:00.000Z", kind: "sent", text: "secret" }) + "\n");

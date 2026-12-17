@@ -106,7 +106,7 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "worker", "where"] },
+    contract: { fields: ["state", "kind", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "worker", "where"] },
     description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
@@ -120,6 +120,7 @@ export const COMMANDS = {
       { name: "--rules-file", arg: "<path>", description: "your process rules for the worker (what it may do, how to report, git steps): added after the task, and never read by routr, which judges only the task", required: false },
       { name: "--advice", arg: "<file>", description: "the advice file from `routr dispatch`: launch refuses unreadable, malformed, nonmatching or `routr subagent` advice; dry runs refuse with ok:false and still plan", required: "required with a task" },
       { name: "--ledger", arg: "<file>", description: "write this run's row to the given ledger; later worker commands follow it through the run folder", required: false, default: "~/.local/share/routr/ledger.jsonl" },
+      { name: "--takes-over", arg: "<launch_id>", description: "the launch whose work this worker takes over: the count of fixes sent to that work goes on from there (routr send). Refused when routr has no such launch", required: false },
       { name: "--pane", arg: "<id>", description: "existing herdr pane to run in: at a shell prompt, or with an idle agent of the subscription's harness already running in --cwd (it is adopted, keeps its model and effort, and is sent the task; one not idle yet is never waited on: run the launch again once it is)", required: false },
       { name: "--continue", arg: null, description: "routr's own, in the rerun `next` gives for a pane this launch split on an extra account; refused without --pane and an extra account", required: false },
       { name: "--worktree", arg: "<branch>", description: "give the worker its own git worktree on a new branch (the rule for workers): in herdr, opened as a workspace nested under the repo; outside herdr, in the Herdr app too, made by routr under ~/.local/share/routr/worktrees", required: false },
@@ -163,10 +164,13 @@ export const COMMANDS = {
   },
   send: {
     name: "send",
-    contract: { fields: ["state", "name", "message"] },
-    description: "a correction or follow-up for a worker: through a headless worker's holder, through herdr to a pane worker (once, never typed into one at a question), or through hc to a terminal worker using a message file in its run folder (owner-only on macOS and Linux); new work is a new launch with its own advice",
+    contract: { fields: ["state", "name", "message", "fixes"] },
+    description: "a correction or follow-up for a worker: through a headless worker's holder, through herdr to a pane worker (once, never typed into one at a question), or through hc to a terminal worker using a message file in its run folder (owner-only on macOS and Linux); new work is a new launch with its own advice. It counts the fixes sent to a worker's work; from the third, it sends nothing until you give your call and a short reason, and then sends it",
     flags: [
       { name: "--name", arg: "<name>", description: "the worker", required: true },
+      { name: "--kind", arg: "<fix|other>", description: "what the message is: fix, work that came back short going back to be put right; other, anything else (an answer, a question, a check you ask for, more of the same message)", required: true },
+      { name: "--call", arg: "<design|edge-case|defect>", description: "with a fix: what you take it to be, a flaw in the design underneath, an edge case hardly anyone will meet, or a real new defect. Kept in the ledger, local only", required: "required from the third fix on" },
+      { name: "--why", arg: "<reason>", description: "with --call: your reason, in a line (at most 500 characters). Kept in the ledger, local only", required: "required with --call" },
       { name: "--task", arg: "<text>", description: "the message (mutually exclusive with --task-file)", required: false },
       { name: "--task-file", arg: "<path>", description: "file containing the message (mutually exclusive with --task)", required: false },
     ],
@@ -359,7 +363,7 @@ export const COMMANDS = {
   },
   record: {
     name: "record",
-    contract: { fields: ["id", "run_id", "ledger", "unjudged"] },
+    contract: { fields: ["id", "run_id", "ledger", "unjudged", "fixes"] },
     description: "record your judgement of a worker's run. A launch already in the ledger needs only --launch, --verdict and --check; otherwise give advice and the worker choice. Next includes a revision template and says when to integrate or send work back",
     flags: [
       { name: "--task-file", arg: "<path>", description: "compare this worker’s task with the advice before appending; omit only for inline tasks, or revisions when the original file is gone (say so in --note)", required: false },

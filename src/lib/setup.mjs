@@ -3,6 +3,7 @@
 // through its own `/usage` (usage.mjs), so routr no longer needs Claude's statusline slot. `--no-statusline` is
 // still accepted, and does nothing, for scripts written for an older routr.
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
+import { optionSaid } from "./next.mjs";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "./command-table.mjs";
 import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
@@ -205,7 +206,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--fix") continue; // doctor --fix forwards its arguments here
     const option = COMMANDS.setup.flags.find((f) => f.name === args[i]);
-    if (!option) return { ok: false, error: `Unknown setup flag or argument: ${args[i]}. See routr setup --help; account use is --use <name>=fallback or --use <name>=normal` };
+    if (!option) return { ok: false, error: `Unknown setup flag or argument: ${optionSaid(args[i])}. See routr setup --help; account use is --use <name>=fallback or --use <name>=normal` };
     if (option.arg) i++;
   }
   const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };

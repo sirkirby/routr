@@ -7,6 +7,7 @@
 import { resolve } from "node:path";
 import { readFlags } from "./command-line.mjs";
 import { answer, refusal } from "./output.mjs";
+import { fixesSoFar } from "./observed.mjs";
 import { firstTime, isJudged, judgedRuns, launchesWithin, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read, unjudgedRuns, ownLines } from "./ledger.mjs";
 import { usageReadings } from "./usage-readings.mjs";
 import { recentLaunches, SHARE_WINDOW_DAYS } from "./shares.mjs";
@@ -28,7 +29,7 @@ function decision(r) {
   return { at: Math.max(launched ?? 0, recorded ?? 0) || null, launch_id: r.launch_id ?? null, run_id: r.run_id ?? null, id: r.id ?? null,
     name: observed?.name ?? null, backend: observed?.backend ?? null, project: r.project ?? null,
     launched_at: iso(launched), recorded_at: iso(recorded),
-    advised: projectAdvised(r.advised), chose: projectChose(r.chose), outcome: isJudged(r) ? outcomeOf(r.outcome) : null };
+    advised: projectAdvised(r.advised), chose: projectChose(r.chose), fixes: fixesSoFar(r), outcome: isJudged(r) ? outcomeOf(r.outcome) : null };
 }
 
 // The 7-day counts, before the display limit: launches by launch time, and judged runs by first judgement time.

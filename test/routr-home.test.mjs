@@ -80,7 +80,7 @@ test("with ROUTR_HOME set, commands read and write routr's folders there and lea
   for (const other of [{ ROUTR_HOME: scratch("other-root") }, { ROUTR_HOME: "" }]) {
     const elsewhere = { ...env, ...other };
     expect(JSON.parse(run(["workers"], elsewhere, work).out).workers).toEqual([]);
-    for (const args of [["wait", "--name", "w1", "--timeout", "0"], ["send", "--name", "w1", "--task", "x"], ["stop", "--name", "w1"]]) expect([args[0], JSON.parse(run(args, elsewhere, work).out).error]).toEqual([args[0], "no worker named w1; routr workers lists them"]);
+    for (const args of [["wait", "--name", "w1", "--timeout", "0"], ["send", "--name", "w1", "--kind", "other", "--task", "x"], ["stop", "--name", "w1"]]) expect([args[0], JSON.parse(run(args, elsewhere, work).out).error]).toEqual([args[0], "no worker named w1; routr workers lists them"]);
     expect(JSON.parse(run(["cleanup", "--worker", "w1"], elsewhere, work).out).state).toBe("absent");
   }
   expect(existsSync(join(dir, "worker.json"))).toBe(true);

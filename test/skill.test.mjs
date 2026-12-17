@@ -89,6 +89,15 @@ test("every command and flag is named in a guide, or listed with the reason none
   for (const k of Object.keys(UNNAMED)) { const [c, f] = k.split(" "); expect([k, Boolean(COMMANDS[c] && (!f || flagNames(c).includes(f)))]).toEqual([k, true]); }
 });
 
+// A SKILL.md sends an agent to a rule by its name in quotes. One renamed or removed left two of them pointing at nothing.
+test("every rule a SKILL.md names in quotes is a heading or a rule of the guides", () => {
+  const fold = (t) => t.replace(/\s+/g, " ").trim();
+  const titles = md.flatMap((f) => [...f.text.matchAll(/^#+ (.+)$/gm), ...f.text.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => fold(m[1])));
+  const named = md.filter((f) => f.file.endsWith("/SKILL.md")).flatMap((f) => [...body(f.text).matchAll(/"([A-Z][^"]+)"/g)].map((m) => fold(m[1])));
+  expect(named.length).toBeGreaterThan(10);
+  expect(named.filter((n) => !titles.some((t) => t.startsWith(n)))).toEqual([]);
+});
+
 test("the harnesses and decision models in the guides are the ones routr has", () => {
   const description = skillMd("routr").match(/^description: (.*)$/m)[1];
   const headings = [...guide("routr/references/harnesses.md").matchAll(/^## (.+) \(`([a-z]+)`\)$/gm)].map((m) => [m[1], m[2]]);

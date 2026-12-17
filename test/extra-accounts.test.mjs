@@ -456,7 +456,7 @@ test("outside herdr, every turn of a worker runs on its account, whoever sends t
       expect([kind, l.state, l.error, l.start.env.CLAUDE_CONFIG_DIR]).toEqual([kind, "prompted", undefined, { "claude-team": "<forwarded>", "claude-mine": null }[kind]]);
       expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000ms"], at).state).toBe("finished");
       expect(await settled(`w-${kind}`)).toBe(true);
-      expect(cli(["send", "--name", `w-${kind}`, "--task-file", more], from("/sender/claude")).state).toBe("resumed");
+      expect(cli(["send", "--name", `w-${kind}`, "--kind", "other", "--task-file", more], from("/sender/claude")).state).toBe("resumed");
       expect(cli(["wait", "--name", `w-${kind}`, "--timeout", "20000ms"], at).state).toBe("finished");
       expect(await settled(`w-${kind}`)).toBe(true);
       turns[kind] = readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x));

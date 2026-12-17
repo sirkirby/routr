@@ -21,7 +21,7 @@ import { callHerdr } from "./process-boundary.mjs";
 import { sentAs } from "./backend-headless.mjs";
 import { HARNESSES, savedAccount } from "./harnesses.mjs";
 import { sessionId } from "./trace-context.mjs";
-import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
+import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "./next.mjs";
 import { folderId, readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { amend, newRecord, recordStore } from "./worker-record.mjs";
 import { ownedBy, reserve } from "./worker-start.mjs";
@@ -75,7 +75,7 @@ function countTurns(dir, seen, same) {
 // ---- what a lead is told to do -------------------------------------------------------------------------------------
 // Each takes the pane the worker's terminal is in now, which is the record's unless herdr moved it.
 const readStep = (pane) => runNext("Read what its pane shows.", ["herdr", "agent", "read", pane]);
-const messageStep = (w) => doNext("Send it a message with routr; end a correction by asking again for the report block.", templateCommand(["routr", "send", "--name", w.name, "--task-file", "<file>"]));
+const messageStep = (w) => doNext("Send it a message with routr; end a correction by asking again for the report block.", sendTemplate(w.name));
 const waitStep = (w) => runNext("Wait until its turn ends, it needs input or its pane ends (run it again after a timeout).", ["routr", "wait", "--name", w.name]);
 const answerStep = (pane) => doNext("Answer it within the task's scope, or ask the user and leave it waiting; ask the user for a secret or sign-in.", templateCommand(["herdr", "agent", "send-keys", pane, "<keys>"]));
 const cleanupStep = (w, said) => runNext(`${w.name}'s pane ${said}: finish the worker, which removes its worktree through its checks and then its record.`, ["routr", "cleanup", "--worker", w.name]);

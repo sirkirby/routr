@@ -43,7 +43,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 - **A headless worker cannot ask.** A question it writes ends its turn, and the report holds it: answer within scope
   with `routr send`, ask the user what is theirs to answer, then send that. A question the harness itself raises
   (Codex asking its client) is declined, and the turn goes on.
-- **Send back with `routr send`.** `routr send --name <name> --task-file <file>` sends a correction into the turn
+- **Send back with `routr send`.** `routr send --name <name> --kind fix --task-file <file>` sends a correction into the turn
   that is running (Codex: it joins that turn, and one that arrives just as the turn ends starts the next turn instead;
   Claude: written to its input, where Claude decides whether it joins the running turn or starts the next, not yet
   measured through routr; Grok Build, Antigravity and Kiro: routr holds it, `state: "queued"`, and it runs as a turn of its own once the

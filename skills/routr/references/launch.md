@@ -90,6 +90,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task or advice. It does
   not check the environment, subscription settings or sign-in, so a real launch can still refuse what a dry run
   planned (a headless launch with no task).
+- Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
+  goes on from there (`judging.md`). Leave it off for a reviewer and for new work.
 - Give `--ledger <file>` when the user wants this run in a separate ledger. Keep the record template's ledger
   argument so you judge the row where launch wrote it.
 - Read the JSON it prints. `state` is `planned` (from `--dry-run`), `ready`, `prompted`, `needs_input`, or `failed`.

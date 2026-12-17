@@ -165,6 +165,15 @@ counts the default ledger's launch rows by launch time.
 A run for which the lead recorded an `outcome` with a verdict and check. Reports count these runs for outcomes.
 A run awaits judgement if launch opened its row with a task and the lead has yet to judge it.
 
+**Fix**:
+A message its lead says sends work back to be put right (`routr send --kind fix`); any other message is `other`. Fixes
+are counted for the work, across the workers that took it over (`launch --takes-over`), and are not attempts, which
+count every message.
+
+**Checkpoint**:
+Where `routr send` hands nothing over until the lead says what it takes a fix to be (its call: `design`, `edge-case`
+or `defect`) and why: the third fix to a piece of work, and each later one. routr asks, and never judges the answer.
+
 **Observed**:
 What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when
 and how the run ended. The round count starts at one for the launch and adds each accepted send still counted
