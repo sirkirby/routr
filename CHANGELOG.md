@@ -5,7 +5,12 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.24.0 — 2026-12-17
+
+[Full notes](docs/releases/v0.24.0.md)
+
 - `routr send` now needs `--kind fix` or `--kind other`, and counts the fixes sent back to a piece of work. From the third, it sends nothing until the lead gives its call (`--call design`, `edge-case` or `defect`) and a short `--why`; then it goes, with no limit. `routr launch --takes-over <launch_id>` carries the count to a replacement worker, and `record`, `assess`, `board` and `top` show it. A script that calls `routr send` has to add `--kind`. (#262)
+- `routr send`, `wait`, `stop`, `workers`, `launch`, `cleanup` and `setup` name an argument they refuse by its option alone; they printed it whole, with any text given in it (`--tsk=<text>`). (#262)
 
 ## v0.23.3 — 2026-12-17
 
