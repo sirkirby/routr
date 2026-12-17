@@ -22,8 +22,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   check the branch.
 - **Not from inside a sandbox.** A worker started from your sandboxed shell cannot reach its provider or routr's
   state, so launch refuses inside one it can see (Claude Code's or Codex's), and so does a send that has to start
-  the worker again; run those as commands outside
-  the sandbox. A send to a worker that is running goes over its channel as usual. `wait`, `workers` and `stop` still
+  the worker again; run those as commands outside the sandbox. A send to a worker that is running goes over its channel as usual. `wait`, `workers` and `stop` still
   run there and warn that the sandbox may hide a worker's channel: `unreachable` then means the channel did not answer,
   and the worker may still be running.
 - **Wait with routr.** `routr wait --name <name>` returns when the worker finishes a turn, fails, stops, is lost or
