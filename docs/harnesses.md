@@ -732,11 +732,11 @@ and, where said, `cmd`:
 - herdr's `worktree remove` did not always finish with Claude Code open in the worktree: it answered with an error, git
   had dropped the worktree and emptied its folder, and the folder itself stayed. With Claude Code 2.1.330 that was 3 of
   3 removals after a turn, 0 of 3 of a worktree it had only been opened in, and 1 of 1 where a task was typed and not
-  taken, on a machine busy installing updates. After those updates, with 2.1.351, it was 0 of 2 after a turn and 0 of 1
-  without. What held the folder was not found. herdr then opened a new shell in the folder, or, in that last failure,
+  taken, on a machine busy installing updates. After those updates, with 2.1.351 and nothing else
+  in the folder, it was 0 of 2 after a turn and 0 of 1 without. What held the folder was not found. herdr then opened a new shell in the folder, or, in that last failure,
   went on listing the agent as idle for about 4 s, until its process was gone.
-- routr now finishes such a removal. The version that does was run with 2.1.351, with a separate process holding
-  the folder: held for 5 s, one `cleanup --worker` finished it; held for 25 s, it stopped after 12 s, said git's entry
+- routr now finishes such a removal. In two more runs with 2.1.351 and no turn, a separate process was made to hold the
+  folder: held for 5 s, one `cleanup --worker` finished it; held for 25 s, it stopped after 12 s, said git's entry
   was gone and the folder was not, and the next `cleanup --worker` finished it.
 - On that busy machine one launch typed the task and Claude Code did not take it: `launch` said `needs_input` after
   2.5 minutes, and that it never sends a task twice.

@@ -264,7 +264,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
   // herdr's own removal was for (`it.workspace`), or, on a later run, the one holding the worker's own terminal, and
   // only while its panes hold a shell and nothing else: no agent, no command, not your own. Workers whose record gives
   // them the folder must have their terminal there or nowhere; in herdr-core, no terminal may be in it. Every try makes
-  // every check anew, on one read of the panes, and a dry run makes them all and acts on none. As for any removal, what
+  // every check anew, and a dry run makes them all and acts on none. As for any removal, what
   // changes between the last look and the act is not seen. Answers { remainder: false } when what is there is not such a
   // remainder; otherwise { remainder: true } with { done, gone, closing } or { why, next }.
   // What a refused one leaves to do: `cleanup --worker` finishes it later, and nothing else does, as git no longer lists
@@ -290,9 +290,11 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
       if (!viaGit) {
         const spaces = (await herdr(["workspace", "list"], true)).data?.result?.workspaces;
         if (!Array.isArray(spaces)) { missing("worktree", path); return { why: `herdr did not list its workspaces, so whether one is open on ${path} is not known`, next: [runNext("Look at herdr's workspaces.", ["herdr", "workspace", "list"])] }; }
-        const panes = (await herdr(["pane", "list"], true)).data?.result?.panes;
         // A pane whose workspace herdr does not say may be in this one: that is not a list to act on.
-        if (!Array.isArray(panes) || panes.some((p) => typeof p?.pane_id !== "string" || typeof p.workspace_id !== "string")) { missing("worktree", path); return { why: `herdr did not list its panes, so what runs in ${path} is not known`, next: [runNext("Look at herdr's panes.", ["herdr", "pane", "list"])] }; }
+        const readPanes = async () => { const x = (await herdr(["pane", "list"], true)).data?.result?.panes; return Array.isArray(x) && x.every((p) => typeof p?.pane_id === "string" && typeof p.workspace_id === "string") ? x : null; };
+        const unreadPanes = () => { missing("worktree", path); return { why: `herdr did not list its panes, so what runs in ${path} is not known`, next: [runNext("Look at herdr's panes.", ["herdr", "pane", "list"])] }; };
+        let panes = await readPanes();
+        if (!panes) return unreadPanes();
         const on = spaces.filter((x) => typeof x?.worktree?.checkout_path === "string" && samePath(x.worktree.checkout_path, path));
         for (const ws of on) {
           const listed = panes.filter((p) => p.workspace_id === ws.workspace_id);
@@ -310,6 +312,14 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
           const b = await busy(listed);
           if (b) return b;
           open = ws.workspace_id;
+        }
+        // Asking herdr what runs in each pane takes a while: the panes are read once more, and have to be the same ones.
+        if (open) {
+          const ones = (list) => JSON.stringify(list.filter((p) => p.workspace_id === open).map((p) => [p.pane_id, p.terminal_id, p.agent_status]).sort());
+          const before = ones(panes);
+          panes = await readPanes();
+          if (!panes) return unreadPanes();
+          if (ones(panes) !== before) return { why: `the panes of workspace ${open}, open on ${path}, changed while cleanup looked at them`, next: [runNext("Look at them.", ["herdr", "pane", "list", "--workspace", open])] };
         }
         const stray = await strayFrom(path, open, paneWorkersIn(path, env), panes);
         if (stray) return { final: true, ...stray };
@@ -333,8 +343,9 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     for (;;) {
       out.unavailable.length = unread;
       const r = await pass();
-      if (r.done || r.final || performance.now() >= until) return { remainder: true, ...r, ...(r.done ? {} : { next: leftNext(path, r.next) }) };
-      await new Promise((res) => setTimeout(res, 100));
+      // Another try only with time left for the pause before it, and still time left after it.
+      if (!r.done && !r.final && performance.now() + 100 < until) { await new Promise((res) => setTimeout(res, 100)); if (performance.now() < until) continue; }
+      return { remainder: true, ...r, ...(r.done ? {} : { next: leftNext(path, r.next) }) };
     }
   };
 
@@ -541,7 +552,7 @@ async function cleanupBody(args, { run = runHerdr, git = gitIn, env = process.en
     const failed = async (by, code) => {
       const t = c.folder ? await takeEmptied(source, { path: w.path, folder: c.folder, rootReal: c.rootReal, workspace: w.open_workspace_id }) : {};
       if (t.done) { step("remove", true, t.gone ? `${w.path} is gone, though ${by} answered its removal with an error (${code})` : `Removed ${w.path}: ${by} had left its empty folder (${code})`); return null; }
-      if (t.remainder) { step("remove", false, `${by} removed git's entry for ${w.path}, but not its folder (${code})`); return refuse(t.why, t.next); }
+      if (t.remainder) { step("remove", false, `${by} answered the removal with an error (${code}): git no longer lists ${w.path}, and its folder is ${existsSync(w.path) ? "still there" : "gone"}`); return refuse(t.why, t.next); }
       return refuse(`${by} refused worktree remove for ${w.path} (${code})`, inspect("Read the worktree after removal was refused.", ["git", "-C", w.path, "status"]));
     };
     if (w.open_workspace_id) {

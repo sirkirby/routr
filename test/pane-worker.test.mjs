@@ -714,7 +714,29 @@ test("an agent herdr still lists right after its own removal is looked at again;
   const g = lingering("piece-s", Infinity), kept = await g.finish();
   expect([kept.state, existsSync(g.path), existsSync(g.dir), g.at.closed]).toEqual(["refused", true, true, []]);
   expect(kept.headline).toContain("herdr reads an agent as idle in w5:p2");
-  expect(kept.steps).toContainEqual(expect.objectContaining({ step: "remove", ok: false, detail: `herdr removed git's entry for ${g.path}, but not its folder (herdr_refused)` }));
+  expect(kept.steps).toContainEqual(expect.objectContaining({ step: "remove", ok: false, detail: `herdr answered the removal with an error (herdr_refused): git no longer lists ${g.path}, and its folder is still there` }));
+  // Folder gone too, but not the pane: the same step says so.
+  const h = lingering("piece-t", Infinity), run = h.herdr.run;
+  h.herdr.run = async (a) => { const x = await run(a); if (a[0] === "worktree" && a[1] === "remove") rmSync(h.path, { recursive: true }); return x; };
+  const both = await cleanup(["--worker", "w1"], { run: h.herdr.run, env: ENV, settleMs: 200 });
+  expect([both.state, h.at.closed, both.steps.find((s) => s.step === "remove")?.detail.endsWith("and its folder is gone")]).toEqual(["refused", [], true]);
+});
+
+test("an agent that comes into the leftover workspace while cleanup asks what runs in its panes keeps the workspace and the folder", async () => {
+  const f = halfRemoved("piece-u"), run = f.herdr.run; let asked = 0;
+  f.herdr.run = async (a) => {
+    const r = await run(a);
+    if (a[0] === "pane" && a[1] === "process-info" && !readdirSync(f.path).length && !asked++) f.herdr.panes.push({ pane_id: "w5:p9", terminal_id: "term_new", workspace_id: "w5", agent: { agent: "claude", agent_status: "working", state_change_seq: 1 } });
+    return r;
+  };
+  const r = await cleanup(["--worker", "w1"], { run: f.herdr.run, env: ENV, settleMs: 200 });
+  expect([asked > 0, r.state, f.at.closed, existsSync(f.path), existsSync(f.dir)]).toEqual([true, "refused", [], true, true]);
+  // The deadline holds: with no time left there is no second look.
+  const g = halfRemoved("piece-v"), runG = g.herdr.run; let looks = 0;
+  g.at.shell = [{ pid: 1 }, { pid: 2 }];
+  g.herdr.run = async (a) => { if (a[0] === "workspace" && a[1] === "list" && !readdirSync(g.path).length) { looks++; g.at.shell = looks > 1 ? [{ pid: 1 }] : g.at.shell; } return runG(a); };
+  const late = await cleanup(["--worker", "w1"], { run: g.herdr.run, env: ENV, settleMs: 40 });
+  expect([late.state, looks, existsSync(g.path)]).toEqual(["refused", 1, true]);
 });
 
 test("a cleanup that closes the leftover workspace and is then refused says it closed it, and how to finish", async () => {
