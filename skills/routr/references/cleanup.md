@@ -29,7 +29,8 @@ worktree or pane left from an earlier session:
 - If the user asked for the work to land, merge the worker's branch into the branch the user is on, run the project's
   checks again on the merged result, and then run cleanup with `--delete-branch`.
 - Otherwise run cleanup without it: the branch stays. Tell the user where it is and what your check showed.
-- cleanup refuses while the worker's agent is working or waiting at a question, or a command runs in its pane. It
+- cleanup refuses while the worker's agent is working or waiting at a question, or a command runs in its pane; in
+  the Herdr app it reads the worker's state from hc (`herdr-app.md`). It
   also refuses while the worktree holds uncommitted changes, untracked files the main checkout does not hold as they
   are, files git is told not to check, or a commit that no branch or tag holds. An untracked file identical to the
   main checkout's (what `--copy` brings in) goes with the worktree, and so does everything git ignores (build output,

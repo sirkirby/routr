@@ -11,7 +11,7 @@ result against the project's own standards, not just the brief.
   when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
   report. Name your workers. A wait with no names covers the workers launched from your own herdr pane or Herdr app
   terminal and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
-  too. News a wait reports is not reported again, so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
+  too. News a wait reports is not reported again (a worker still at a question is), so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use
@@ -45,7 +45,10 @@ result against the project's own standards, not just the brief.
   instance, so the builder fixes the rule and not the one case.
 - **Say what each message is.** `--kind fix` sends back work that came back short, whoever found it; `--kind other`
   is everything else: an answer, a question, a check you ask a reviewer for, the rest of a message you just sent.
-  Each `send` answers with the fixes sent to that work so far.
+  `send` answers with `fixes`, the fixes routr has counted for that work, less any a stop dropped (null when it
+  refused before counting), and a `--takes-over` launch with the `fixes` it carried. `all: false` means there may be more than routr could count, so question the fix yourself
+  without waiting for routr to ask. Send one fix at a time and read its answer first: a fix sent while another is on
+  its way is checked without it.
 - **Question a fix before you repeat it.** At the third fix to a piece of work, or sooner when a review finds the
   same kind of problem in the same place again, do not pass the next finding on. Decide first what it is:
   - the design underneath is wrong (`--call design`): change the design. Take the mechanism out or make it smaller,
@@ -53,7 +56,9 @@ result against the project's own standards, not just the brief.
   - an edge case hardly anyone will meet (`--call edge-case`): it may need no fix at all;
   - a real new defect (`--call defect`): send it.
 
-  From the third fix on, `routr send` hands nothing over until you give that call with `--why "<short reason>"`. Answer
+  From the third fix on, `routr send` hands nothing over until you give that call with `--why "<short reason>"`
+  (one line, at most 500 characters; both go with `--kind fix` only, and together, and you may give them sooner).
+  It answers `state: "refused"`, `message.why: "call_needed"` and the command to send again in `next`. Answer
   as the judge, not to get past it. From the fourth, read the code and check the design yourself before you send
   anything. Once you have answered, the fix goes: routr refuses no number of them.
 - **The count goes with the work, not the worker.** A new review does not start it again. When another worker takes the

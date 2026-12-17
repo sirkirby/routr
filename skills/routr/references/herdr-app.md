@@ -37,8 +37,8 @@ differs:
   your own shell tool's command limit.
 - **Read the report with `hc read <t> --lines <n>`,** save all of it, and run `routr check --brief <file> --report <file>`. Record your judgement of that launch
   after checking the result. A turn time routr saw tells you when wait first reported it.
-- **Send back with `routr send`.** It adds the report reminder, writes the message to an owner-only file in the
-  worker's run folder, and gives hc only a pointer to it, so the text does not appear in hc's argv. It types nothing
+- **Send back with `routr send`.** It adds the report reminder, writes the message to a file in the
+  worker's run folder (owner-only on macOS and Linux), and gives hc only a pointer to it, so the text does not appear in hc's argv. It types nothing
   into a harness that is at a question or has reported no status yet (typed at Claude Code's folder question, Enter
   picks "No, exit"): it says nothing was sent, and you read the question with `hc read`, answer it with `hc keys`
   when it is yours to answer, and send again. Never `hc send` into such a worker yourself.

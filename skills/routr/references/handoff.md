@@ -4,8 +4,8 @@ Read this when a command's answer or its `next` is unclear, or when you pass a s
 
 ## Handoff contracts
 
-`dispatch` and `subagent` require a nonempty brief: inline, stdin, or `--task-file <path>`. File input replaces the
-other forms; an unreadable file or a flag without a usable value is refused. Unknown flag-led input without a stdin
+`dispatch` and `subagent` require a nonempty brief: inline, stdin, or `--task-file <path>`. File input replaces stdin, and
+is refused beside an inline brief; an unreadable file or a flag without a usable value is refused. Unknown flag-led input without a stdin
 brief returns `ok: false`, without a reading, and points to a quoted brief or the file form in `next`. Neither
 command prints the brief.
 `launch` requires `--subscription` and `--name`, a model for a real start, and matching `--advice` whenever it sends a task.

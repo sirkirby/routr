@@ -89,7 +89,7 @@ refresh with `routr usage --level <chosen>` again. A changed brief needs new dis
 
 Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
 Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
-effort explicitly in the launch.
+effort explicitly in the launch (for Antigravity the effort is part of the model id: give no `--effort`).
 
 routr reads usage for each subscription itself; you pass nothing. `routr usage` shows the ranked view without a brief, and
 `routr usage <subscription>` narrows it to one account. Grok Build is read in the call. Kiro's reading is refreshed
