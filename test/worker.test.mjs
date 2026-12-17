@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
 import { watchCommand } from "../src/lib/watch.mjs";
 import { workers } from "../src/lib/worker.mjs";
-import { openRun } from "../src/lib/observed.mjs";
+import { closeRun, fixesSent, note, openRun, takenOver } from "../src/lib/observed.mjs";
+import { appendRow, closeEntry, fixesOf, read, runOfLaunch } from "../src/lib/ledger.mjs";
+import { warningCode } from "../src/lib/warnings.mjs";
 import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { leadPlace, samePlace } from "../src/lib/backends.mjs";
 import { CLOSING } from "../src/lib/wording.mjs";
@@ -79,7 +81,7 @@ test("a worker another backend follows is said, with that backend's steps, by se
   const root = scratch("worker-elsewhere"), f = fake();
   worker(root, "w1", { backend: "terminal", terminal_name: "w1", config: {} });
   const ws = workers({ root, adapters: { headless: f.adapter, terminal: elsewhere } });
-  const sent = await sendCommand(["--name", "w1", "--task", MARK], opts(ws));
+  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
   expect([sent.ok, sent.state, sent.headline, sent.next]).toEqual([false, "refused", "routr: w1 runs elsewhere; nothing was sent", [{ why: "follow send there" }]]);
   const stopped = await stopCommand(["--name", "w1"], opts(ws));
   expect([stopped.ok, stopped.state, stopped.headline, stopped.next]).toEqual([false, "refused", "routr: w1 runs elsewhere; nothing was stopped", [{ why: "follow stop there" }]]);
@@ -93,7 +95,7 @@ test("send reads the message only after the warnings that come before it, and ev
   worker(root);
   const delivered = { state: "delivered", ok: true, message: { code: "accepted" }, said: "w1: taken", next: [{ why: "wait" }] };
   let f = fake({ beforeSend: withheld, sent: delivered });
-  const ok = await sendCommand(["--name", "w1", "--task", `  ${MARK}  `], opts(workers({ root, adapters: { headless: f.adapter } })));
+  const ok = await sendCommand(["--name", "w1", "--kind", "other", "--task", `  ${MARK}  `], opts(workers({ root, adapters: { headless: f.adapter } })));
   expect([ok.ok, ok.state, ok.headline, ok.message, ok.warnings, ok.next]).toEqual([true, "delivered", "routr: w1: taken", { code: "accepted" }, withheld, [{ why: "wait" }]]);
   expect(f.calls).toEqual([["beforeSend"], ["send", `${MARK}\n\n${CLOSING}`]]);
   // A task file that cannot be read, an empty message, one over the adapter's limit, and the adapter's own refusal.
@@ -105,12 +107,12 @@ test("send reads the message only after the warnings that come before it, and ev
     [["--task", "x".repeat(20)], "too long", []],
     [["--task", "fine"], "w1's process does not answer", [{ why: "refusal step" }]],
   ]) {
-    const r = await sendCommand(["--name", "w1", ...args], opts(ws, { settings: () => ({ config: cfg(), notes: ["a settings note"] }) }));
+    const r = await sendCommand(["--name", "w1", "--kind", "other", ...args], opts(ws, { settings: () => ({ config: cfg(), notes: ["a settings note"] }) }));
     expect([r.ok, r.state, r.warnings, r.next]).toEqual([false, "failed", [...withheld, ...(args[1] === "fine" ? ["a settings note"] : [])], next]);
     expect(r.error).toContain(error);
   }
   // A harness turned off is refused after the settings notes are said.
-  const off = await sendCommand(["--name", "w1", "--task", "fine"], opts(ws, { settings: () => cfg({ subscriptions: { claude: { enabled: false } } }) }));
+  const off = await sendCommand(["--name", "w1", "--kind", "other", "--task", "fine"], opts(ws, { settings: () => cfg({ subscriptions: { claude: { enabled: false } } }) }));
   expect([off.ok, off.error.includes("off")]).toEqual([false, true]);
 });
 
@@ -146,7 +148,7 @@ test("a record that cannot be read is shown by every command, never acted on, an
   const waited = await waitCommand(["--timeout", "0"], opts(ws));
   expect([waited.state, waited.headline]).toEqual(["running", "routr: still running: w1 (its state could not be read)"]);
   const why = "w1's worker.json could not be read just now (not_json), so what it is doing is not known: try again in a moment";
-  const sent = await sendCommand(["--name", "w1", "--task", MARK], opts(ws));
+  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
   expect([sent.state, sent.error, sent.next.length]).toEqual(["failed", why, 2]);
   expect(sent.next[1].why).toContain(`keep what you need from ${dir}`);
   const stopped = await stopCommand(["--name", "w1"], opts(ws));
@@ -585,3 +587,108 @@ test("a wait with no names, run from a herdr pane or a core terminal, covers the
   expect([unread.workers.map((w) => [w.name, w.state]).filter(([n]) => n === "torn"), unread.elsewhere]).toEqual([[["torn", "unreadable"]], ["d"]]);
 });
 
+
+// ---- fixes, and the lead's checkpoint on them -------------------------------------------------------------------------
+const took = { state: "delivered", ok: true, message: { code: "accepted" }, said: "w1: taken", next: [] };
+const LAUNCHED = "0f0e0d0c-0b0a-4a09-8807-060504030201";
+const fixes = (root, f) => {
+  const ws = () => workers({ root, adapters: { headless: f.adapter } });
+  return (...args) => sendCommand(["--name", "w1", ...args], opts(ws()));
+};
+
+test("send needs to be told what the message is, and takes a call only whole and only with a fix", async () => {
+  const root = scratch("send-kind"); worker(root);
+  const f = fake({ sent: took }), send = fixes(root, f);
+  for (const [args, error] of [
+    [["--task", "x"], "--kind says what the message is, and send needs it"],
+    [["--kind", "rework", "--task", "x"], "--kind says what the message is, and send needs it"],
+    [["--kind", "other", "--call", "defect", "--why", "y", "--task", "x"], "--call and --why go with --kind fix"],
+    [["--kind", "fix", "--call", "defect", "--task", "x"], "--call and --why go together"],
+    [["--kind", "fix", "--why", "y", "--task", "x"], "--call and --why go together"],
+    [["--kind", "fix", "--call", "because", "--why", "y", "--task", "x"], "--call takes design|edge-case|defect"],
+    [["--kind", "fix", "--call", "defect", "--why", "y".repeat(501), "--task", "x"], "--why takes a short reason"],
+  ]) {
+    const r = await send(...args);
+    expect([r.ok, r.state, r.fixes]).toEqual([false, "failed", null]);
+    expect(r.error).toContain(error);
+  }
+  expect(f.calls).toEqual([]);
+});
+
+test("the third fix is sent only with the lead's call and reason, the fourth asks the lead to look itself, and nothing is refused once it has answered", async () => {
+  const root = scratch("send-checkpoint"), { dir } = worker(root), ledger = join(root, "ledger.jsonl");
+  openRun(null, { launch_id: LAUNCHED, subscription: "claude", backend: "headless", name: "w1" }, { ledger, dir });
+  const f = fake({ sent: took }), send = fixes(root, f), count = () => f.calls.filter((c) => c[0] === "send").length;
+  expect((await send("--kind", "fix", "--task", "one")).fixes).toEqual({ count: 1, calls: [] });
+  // Anything but a fix goes however many fixes there were, and adds none.
+  for (const t of ["a", "b", "c"]) expect((await send("--kind", "other", "--task", t)).fixes).toEqual({ count: 1, calls: [] });
+  expect((await send("--kind", "fix", "--task", "two")).fixes.count).toBe(2);
+  const before = count();
+  // Asked before the message is read: a file that is not there is not what is wrong yet.
+  const third = await send("--kind", "fix", "--task-file", join(root, "missing.md"));
+  expect([third.ok, third.state, third.message, third.fixes, third.error]).toEqual([false, "refused", { code: "refused", why: "call_needed" }, { count: 2, calls: [] }, undefined]);
+  expect(third.headline).toBe("routr: 2 fixes have gone to w1's work already; nothing was sent: say what this one is first");
+  expect(third.next[0].template).toBe("routr send --name w1 --kind fix --call <design|edge-case|defect> --why <reason> --task-file <file>");
+  for (const word of ["design", "edge-case", "defect"]) expect(third.next[0].why).toContain(word);
+  expect(third.next[0].why).not.toContain("read the code yourself");
+  expect(third.next[1].template).toBe(`routr launch "<its flags>" --takes-over ${LAUNCHED}`.replaceAll('"', ""));
+  expect((await send("--kind", "other", "--task", "still fine")).ok).toBe(true);
+  expect(count()).toBe(before + 1);
+  expect((await send("--kind", "fix", "--call", "defect", "--why", "  a new\n leak ", "--task", "three")).fixes).toEqual({ count: 3, calls: ["defect"] });
+  const fourth = await send("--kind", "fix", "--task", "four");
+  expect([fourth.state, fourth.fixes.count]).toEqual(["refused", 3]);
+  expect(fourth.next[0].why).toContain("read the code yourself and check the design");
+  // No limit: each later one goes with an answer, whatever the answer is.
+  for (let n = 4; n < 9; n++) expect((await send("--kind", "fix", "--call", "edge-case", "--why", "still", "--task", "more")).fixes.count).toBe(n);
+  // Kept with the run: the call and the reason, never the message.
+  closeRun(dir, { end: "cleaned_up" });
+  const run = runOfLaunch(read(ledger), LAUNCHED);
+  expect(run.observed.fixes.slice(0, 3)).toEqual([{ at: expect.any(String) }, { at: expect.any(String) }, { at: expect.any(String), call: "defect", why: "a new leak" }]);
+  expect([run.observed.sends.length, run.observed.fixes.length, fixesOf(run).count]).toEqual([12, 8, 8]);
+  expect(JSON.stringify(run)).not.toContain("three");
+});
+
+test("a fix the worker did not take is not counted, and one a stop dropped is taken back", async () => {
+  const root = scratch("send-uncounted"), { dir } = worker(root), f = fake({ sent: { ...took, ok: false, state: "unknown" } });
+  expect((await fixes(root, f)("--kind", "fix", "--task", "x")).fixes).toEqual({ count: 0, calls: [] });
+  const g = fake({ sent: { ...took, state: "queued" } }), send = fixes(root, g);
+  await send("--kind", "fix", "--task", "x");
+  expect((await send("--kind", "fix", "--task", "y")).fixes.count).toBe(2);
+  note(dir, "dropped", { at: Date.now() + 5, n: 1, of: 1 });
+  expect(fixesSent(dir)).toMatchObject({ count: 1, all: true });
+});
+
+test("a fix goes with a warning when routr cannot tell how many there were, counting those it knows", async () => {
+  const root = scratch("send-unsaid"), { dir } = worker(root), f = fake({ sent: took }), send = fixes(root, f);
+  note(dir, "sent", {}); // as an earlier routr noted it
+  const r = await send("--kind", "fix", "--task", "x");
+  expect([r.ok, r.fixes.count, r.warnings.map(warningCode)]).toEqual([true, 1, ["fixes_unknown"]]);
+  expect((await send("--kind", "other", "--task", "x")).warnings).toEqual([]);
+  await send("--kind", "fix", "--task", "x");
+  expect((await send("--kind", "fix", "--task", "x")).message.why).toBe("call_needed");
+});
+
+test("the count goes with the work: a worker that takes it over starts from it, and an unknown launch is refused", async () => {
+  const root = scratch("send-takeover"), { dir } = worker(root), ledger = join(root, "ledger.jsonl");
+  const open = (launch_id, where, takes_over) => openRun(null, { launch_id, subscription: "claude", backend: "headless", name: "w1", takes_over }, { ledger, dir: where });
+  open(LAUNCHED, dir);
+  note(dir, "sent", { as: "fix" }); note(dir, "sent", { as: "other" }); note(dir, "sent", { as: "fix" });
+  closeRun(dir, { end: "stopped" }); rmSync(dir, { recursive: true, force: true });
+  const over = takenOver(LAUNCHED, { ledger });
+  expect(over).toEqual({ launch_id: LAUNCHED, fixes: 2 });
+  const next = worker(root), second = "1f0e0d0c-0b0a-4a09-8807-060504030201";
+  open(second, next.dir, over);
+  const f = fake({ sent: took }), send = fixes(root, f);
+  expect((await send("--kind", "fix", "--task", "x")).message.why).toBe("call_needed");
+  expect((await send("--kind", "fix", "--call", "design", "--why", "y", "--task", "x")).fixes).toEqual({ count: 3, calls: ["design"] });
+  closeRun(next.dir, { end: "cleaned_up" });
+  const run = runOfLaunch(read(ledger), second);
+  expect([run.observed.takes_over, fixesOf(run)]).toEqual([over, { count: 3, calls: ["design"] }]);
+  // A third worker carries both; a row that cannot say is taken over as unknown, never as none.
+  expect(takenOver(second, { ledger }).fixes).toBe(3);
+  const old = { ...read(ledger)[0], run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: "4f0e0d0c-0b0a-4a09-8807-060504030201" };
+  appendRow(old, ledger); appendRow(closeEntry(old, { end: "cleaned_up", ended_at: Date.now(), sends: [Date.now()] }), ledger);
+  expect(takenOver(old.launch_id, { ledger }).fixes).toBe(null);
+  expect(() => takenOver("2f0e0d0c-0b0a-4a09-8807-060504030201", { ledger })).toThrow("so its count of fixes cannot be taken over");
+  expect(() => takenOver("w1", { ledger })).toThrow("--takes-over takes the launch_id field");
+});

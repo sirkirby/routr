@@ -595,6 +595,13 @@ pane keeps the environment it started with. A model id that ends in an effort is
 beside `--effort` with `error`, before any harness, pane or worktree call and on dry runs: the ending is the effort
 Grok Build runs at.
 
+`--takes-over <launch_id>` says this worker takes over the work of an earlier launch: the count of fixes sent to that
+work goes on from there ("send", the checkpoint). Launch counts them as it starts, with any that launch took over
+itself, writes `{ launch_id, fixes }` in the run's row and the worker's folder, and answers it as `takes_over`. It is refused
+with `error`, also on a dry run, when the id is not a launch id or the ledger (the one `--ledger` names, else the one the earlier worker's folder
+names, else the default) has no such launch. `fixes` is null, with warning `fixes_unknown`, when routr cannot count
+them. routr never finds a takeover by itself: it cannot tell that two briefs are the same work.
+
 `state`: `planned`, `ready`, `prompted`, `needs_input`, `failed`.
 
 A launch ending `prompted` or `ready`, or a herdr-core terminal launch ending `needs_input`, gets a
@@ -1298,17 +1305,30 @@ names covers", above).
 A correction or follow-up for a worker launched with advice; the original advice and rules carry
 over. The message is the text given, with the report reminder appended. A headless worker's message is at most 3 MB.
 For any backend, a successful `delivered`, `queued` or `resumed` is noted with its time in `observed.jsonl` if
-the worker record is still the same. A refused or unconfirmed send adds no send observation. When a headless stop
+the worker record is still the same, with what its lead said it was. A refused or unconfirmed send adds no send observation. When a headless stop
 reports dropped messages, routr subtracts them from these notes when it counts rounds. A queued message lost with
 its holder without a stop is still counted. A send noted after a stop resumes the same run: the stop is then not how the run
 ended, and its one closing line, written when cleanup removes the folder, holds what followed.
 
-Inputs: required: `--name`, and one of `--task` or `--task-file`. Refused (`error`): an unknown worker, an empty or too
+Inputs: required: `--name`, `--kind` and one of `--task` or `--task-file`. `--kind` says what the message is: `fix`
+(work that came back short, going back to be put right) or `other` (anything else); send refuses without it, as routr
+cannot tell them apart. Used when given, with a fix only, and only together: `--call` (`design`, `edge-case` or
+`defect`: what the lead takes the fix to be) and `--why` (its reason: whitespace is folded to one line, at most 500 characters). Refused (`error`): an unknown worker, an empty or too
 large message, the subscription turned off; and when a new holder must start: a worker whose process does not answer,
 a process group of its still running, a sandbox it can see, a worker with no session to resume, the harness not signed
 in, and a worker whose `worker.json` or `state.json` is there and cannot be read (whether it has a session, or a
 process group still running, is then not known: the `error` names the file and says to try again, never "no session",
 and `next` says what to do if it stays so). A holder never starts over a file it cannot read; send then says so.
+
+**The checkpoint.** routr counts the fixes the worker's work has been sent: those delivered to this worker, less any a
+stop dropped, plus those its launch took over (`launch --takes-over`). When the fix about to go would be the third or
+a later one and has no `--call`, nothing is sent: `state: "refused"`, `message: { code: "refused", why: "call_needed" }`,
+and `next` puts the question (is the design wrong, is it an edge case, is it a real new defect), with the same command
+as a template, and names `--takes-over` for a worker that replaces this one. From the fourth, it also asks the lead to read the code
+and check the design first. With a call and a reason the fix goes, whatever the call is and however many there were:
+routr has no opinion on either, and sets no limit. It is asked before the message or the task file is read. When routr
+cannot tell every fix (a send noted by an earlier routr, notes it cannot read, an unknown count taken over) it counts
+those it knows and warns `fixes_unknown`.
 
 `state`: `delivered` (into the running worker. Claude: written into its input, `message.code` `handed_to_harness`, not
 proven read. Antigravity and Kiro, between turns: written into its input, or Kiro's `session/prompt` written
@@ -1333,7 +1353,9 @@ the question (`hc read`, `hc keys`) when its harness has yet to report status or
 terminal is still starting), and `refused` "nothing was sent" when its terminal could not be looked at, is not this
 worker's, or has ended. `unknown` only when hc was asked to send and its answer did not say.
 
-`ok`: true for `delivered`, `queued`, `resumed`. Own fields: `state`, `name`, `message` `{ code, why? }`. `warnings`
+`ok`: true for `delivered`, `queued`, `resumed`. Own fields: `state`, `name`, `message` `{ code, why? }`, `fixes`
+`{ count, calls }` (the fixes counted so far, this one among them when it was taken, and the lead's calls on this worker's, in order;
+null when the send was refused before routr looked). `warnings`
 names each trace-context carrier saved with the worker that is now outside routr's limits, or saved as anything but
 a non-empty string (its run folder changed since launch), with launch's fixed warning: a holder this send starts
 withholds it. `next`:
@@ -1574,7 +1596,8 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   `{ subscription, model, effort, effort_from, level }`. The chosen level is null before judgement. Each field is its
   documented scalar or null: a level is `basic`, `standard` or `strong`, `between` a list of at most two levels, and
   `facts` holds short names and finite probabilities. Display strings are capped at 32 characters for a work type and
-  128 for a choice. `outcome` is `{ verdict, check, attempts, causes, seconds }` for a judged run, otherwise null.
+  128 for a choice. `fixes` is `{ count, calls }`, the fixes the run's work was sent
+  ("send"), or null when routr cannot tell; never the lead's reasons. `outcome` is `{ verdict, check, attempts, causes, seconds }` for a judged run, otherwise null.
 - `outcomes` over seven days, before the display limit: `launches` by `observed.launched_at` and `unjudged` among
   those launches. Launch times up to one minute ahead are accepted for clock skew. `recorded` counts runs whose
   first judgement is after the seven-day cutoff, once each. `done_first_time`, `level_changed`
@@ -1682,6 +1705,8 @@ takes the place of its earlier judgement.
 | `backend`, `name` | Where the worker runs (`pane`, `terminal` or `headless`) and its name. |
 | `launched_at` | ISO time at launch. |
 | `sends` | Accepted send times still counted after subtracting sends dropped by a headless stop, oldest first. |
+| `fixes` | The sends that were fixes, oldest first, each with `at`, and the lead's `call` and `why` when given. Absent when a send does not say what it was (noted by an earlier routr). |
+| `takes_over` | `{ launch_id, fixes }`: the launch whose work this run took over, and the fixes that work had been sent by then, null when not known. Absent without `launch --takes-over`. |
 | `turns` | Turn ends, oldest first, each with `at`, `by` (`holder` or `seen`), and `outside: true` for a pane turn known to have started outside routr. Headless times come only from `finished`, `failed` or `stopped` turns with an end time in the holder's record. |
 | `ended_at`, `end` | ISO time and `cleaned_up`, `stopped` or `lost`. Both are null before close. |
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
@@ -1691,12 +1716,12 @@ takes the place of its earlier judgement.
 
 
 An observation line in the run folder holds a time and kind (`sent`, `turn`, `ended` or `dropped`), plus
-any associated turn or end fields or the dropped count `n`. A `dropped` note takes back the latest `n`
+any associated turn or end fields, the dropped count `n`, or for a `sent` note `as` (`fix` or `other`) and the lead's `call` and `why`. A `dropped` note takes back the latest `n`
 sends already noted, up to the number available, once for the holder that dropped them however many commands
 noted its answer, and as of the time that stop was asked for. Each note starts on its own line, whatever the last
 write left; a line that is not a note as routr writes one (a known kind, an ISO time, a whole dropped count above
 0, a known end) is skipped and makes the notes damaged. A stop is noted with the time it was asked for, and an end stands only when
-it is later than every counted send: a message the worker took while a stop's answer was on its way resumed it. The observation lines contain no message or report text.
+it is later than every counted send: a message the worker took while a stop's answer was on its way resumed it. The observation lines contain no message or report text; `why` is the lead's own, and stays local like its note.
 The launch records the brief's hash and length. The launch and closing lines contain no brief, task, report
 or screen. The lead's note and subagent sizing evidence stay local.
 
@@ -1721,6 +1746,9 @@ task evidence are excluded. Acceptance, first-pass counts, cause repeats and the
 use judgements. The level review also reports the count awaiting judgement. First pass requires done, check pass,
 one attempt and explicitly no extra work. For a run opened by launch, telemetry and `share` use the latest
 judgement with advice as written by `record`: no later line changes a judgement. `share` sends nothing itself. See [telemetry](telemetry.md).
+
+`assess` also says how many judged runs had a fix sent back, how many had three or more, how many it cannot tell for
+(a run not closed yet, or with a send by an earlier routr), and the lead's calls by kind.
 
 `assess` prints text. Its table of runs by subscription and model, and one by project when the judged runs name
 more than one, hold every judged run of any age, most runs first. Each row ends with `last run`: how long ago the
@@ -1823,6 +1851,7 @@ Shared fields that are new to a command are listed as added.
 | `recorded: null` (on failure) | removed | `ok: false` and `error` already say nothing was recorded |
 | `run_id`, `ledger` | kept | the run judged, and where |
 | `unjudged` | added | runs still awaiting judgement in the selected ledger |
+| `fixes` | added | `{ count, calls }`: the fixes the run's work was sent ("send"), or null when routr cannot tell |
 | `warnings` | kept, with `launch_not_found` whenever the full form creates a row for an unmatched launch id | facts about the record; instructions go in `next` |
 | `next` | kept, with outcome-specific integration or rework, a filled revision template, and recovery for an unknown `run_id` | the lead can follow this answer for both new rows and revisions |
 | `error` | kept; includes unusable advice, missing required flags, an invalid level or a launch linked to another ledger when missing from the selected one | the refusal says why nothing was recorded |

@@ -12,7 +12,7 @@ import { doNext, launchNext, runNext } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
 import { BRANCH, runHerdr } from "./herdr.mjs";
 import { answer } from "./output.mjs";
-import { openRun } from "./observed.mjs";
+import { openRun, takenOver } from "./observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName } from "./ledger.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
@@ -45,7 +45,7 @@ export function composePrompt(task, guide = WORKER_GUIDE(), rules = null) {
 export function parseLaunchArgs(args, account = () => null) {
   const lead = takeLeadSession(args); args = lead.args;
   const o = { timeout: "120s", dryRun: false, ...(lead.lead ? { "lead-session": lead.lead } : {}), ...(lead.warnings.length ? { leadWarnings: lead.warnings } : {}) };
-  const values = ["subscription", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger"];
+  const values = ["subscription", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"];
   // PowerShell's IsSingleQuote/IsDoubleQuote (CharTraits.cs): ASCII quotes and U+2018–U+201E, but not U+201F.
   // Herdr encodes the command for the pane's shell; refuse these on all paths so the same launch stays portable.
   const choices = ["model", "effort", "subagent-model", "subagent-effort"];
@@ -109,6 +109,10 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     out.warnings.push(...(o.leadWarnings ?? []));
     subscription = o.subscription;
     Object.assign(out, { kind: o.kind ?? null, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
+    if (o["takes-over"] != null) {
+      out.takes_over = takenOver(o["takes-over"], { ledger });
+      if (out.takes_over.fixes == null) out.warnings.push(warning("fixes_unknown", "routr could not count the fixes the work this worker takes over was sent: only those sent from here on count"));
+    }
     if (!statSync(out.cwd).isDirectory()) throw new Error("--cwd must be a directory");
     // A harness that names its folder in its command (Antigravity's --add-dir) is planned for the worktree: a
     // placeholder until herdr has made it, then planned again for its path (issue #22: it was given the main checkout,
@@ -252,7 +256,7 @@ export function launch(args, opts = {}) {
     if (took) {
       r.launch_id = made;
       const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
-        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name }, { ledger, dir: r.worker?.run });
+        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over }, { ledger, dir: r.worker?.run });
       r.run_id = row?.run_id ?? null;
     }
     try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}

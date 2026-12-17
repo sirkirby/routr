@@ -72,7 +72,7 @@ row carrying a string longer than 80 characters.
 
 Your briefs or any other text, notes, worker reports, project or repository names, file paths, the ledger's own ids,
 hashes of briefs, usage numbers, your decision provider's key, or anything from your code. The run's
-`observed` fields stay in the local ledger.
+`observed` fields, with the fixes you sent back, your calls on them and your reasons, stay in the local ledger.
 
 ## Where it goes
 

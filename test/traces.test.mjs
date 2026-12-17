@@ -263,7 +263,7 @@ test("a terminal launch reports its backend, keeps its index entry, and cleanup 
   expect(BigInt(handed[0].startTimeUnixNano) >= BigInt(s.startTimeUnixNano) && BigInt(handed[0].endTimeUnixNano) <= BigInt(s.endTimeUnixNano)).toBe(true);
   // A message it took: the send span carries the lead's conversation, and its child the delivery, linked to the launch.
   const lead = "12345678-1234-4123-8123-123456789abd";
-  expect((await sendCommand(["--name", "traced", "--task", "MESSAGE_MARKER"], { ...opts, env: { ...x.env, CLAUDE_CODE_SESSION_ID: lead } })).state).toBe("delivered");
+  expect((await sendCommand(["--name", "traced", "--kind", "other", "--task", "MESSAGE_MARKER"], { ...opts, env: { ...x.env, CLAUDE_CODE_SESSION_ID: lead } })).state).toBe("delivered");
   const sent = x.spans().find((v) => v.name === "routr send"), child = x.spans().filter((v) => v.name === "invoke_agent traced").at(-1);
   expect(attrs(sent)).toMatchObject({ "gen_ai.conversation.id": lead, "routr.send.state": "delivered" });
   expect(sent.links).toEqual([{ traceId: s.traceId, spanId: s.spanId, attributes: [] }]);
@@ -304,7 +304,7 @@ test("a traced terminal Codex launch waits for the session its own record files 
   const s = x.spans().find((v) => v.name === "routr launch"), handed = x.spans().find((v) => v.name === "invoke_agent codexw");
   expect(handed.parentSpanId).toBe(s.spanId);
   expect(attrs(handed)["gen_ai.conversation.id"]).toBe(V7);
-  expect((await sendCommand(["--name", "codexw", "--task", "MESSAGE_MARKER"], opts)).state).toBe("delivered");
+  expect((await sendCommand(["--name", "codexw", "--kind", "other", "--task", "MESSAGE_MARKER"], opts)).state).toBe("delivered");
   expect(attrs(x.spans().filter((v) => v.name === "invoke_agent codexw").at(-1))["gen_ai.conversation.id"]).toBe(V7);
   expect((await workersCommand(["--name", "codexw"], { ...opts, hc })).workers[0]).toMatchObject({ session: V7 });
   expect((await cleanup(["--worker", "codexw"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), hc: async (cmd, a) => (a[0] === "get" && a[1] !== "t3" ? answer({ address: "t9", name: "codexw", state: "live", labels: { "routr.worker": label }, status: { state: "done" }, turn: 1 }) : hc(cmd, a)) })).state).toBe("removed");
@@ -704,7 +704,7 @@ test("headless commands link validated worker.json context and ignore malformed 
     const worker = { format: 1, name, id: "a".repeat(32), kind: "claude", cwd: x.home, model: "fixture", launch };
     writeFileSync(join(dir, "worker.json"), JSON.stringify(worker)); writeFileSync(join(dir, "state.json"), JSON.stringify({ state: "idle", turns: [] }));
     const opts = { env: {}, otel: x.otel, settings: () => ({ config: x.config }) };
-    await workersCommand(["--name", name], opts); await waitCommand(["--name", name, "--timeout", "0"], opts); await sendCommand(["--name", name, "--task", "BRIEF_MARKER"], opts);
+    await workersCommand(["--name", name], opts); await waitCommand(["--name", name, "--timeout", "0"], opts); await sendCommand(["--name", name, "--kind", "other", "--task", "BRIEF_MARKER"], opts);
     for (const s of x.spans()) expect(s.links).toContainEqual({ traceId: launch.traceId, spanId: launch.spanId, attributes: [] });
     // A headless worker's turns are its holder's spans: a send adds no invocation of its own.
     expect(x.spans().filter((s) => s.name.startsWith("invoke_agent"))).toEqual([]);

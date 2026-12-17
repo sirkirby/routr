@@ -8,7 +8,7 @@ import { headlessArgv } from "../src/lib/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/lib/herdr.mjs";
 import { briefSha, launchesWithin, read } from "../src/lib/ledger.mjs";
-import { rowLink } from "../src/lib/observed.mjs";
+import { closeRun, note, rowLink } from "../src/lib/observed.mjs";
 import { recordStore } from "../src/lib/worker-record.mjs";
 import { isLaunchId } from "../src/lib/launch-identity.mjs";
 import { displayCommand, templateCommand } from "../src/lib/next.mjs";
@@ -470,6 +470,22 @@ test("a worker that took its task counts once toward the launch share; a dry run
   const failed = await launch(args, { run: () => { throw new Error("herdr is gone"); } });
   expect(failed.state).toBe("failed");
   expect(read(ledger)).toHaveLength(1);
+});
+
+test("a launch that takes over earlier work carries its count of fixes in its answer, its row and the worker's folder; an unknown one starts nothing", async () => {
+  const ledger = join(scratch("launch-takeover"), "ledger.jsonl"), task = ["--task", "Fix the parser. Verify with bun test.", "--ledger", ledger];
+  const first = await launch([...launchArgs, ...task], fakeHerdr().deps);
+  note(first.worker.run, "sent", { as: "fix" }); note(first.worker.run, "sent", { as: "fix" });
+  rmSync(first.worker.run, { recursive: true, force: true }); // its folder gone with no closing line: the count is not known
+  const lost = await launch([...launchArgs, ...task, "--takes-over", first.launch_id, "--dry-run"], fakeHerdr().deps);
+  expect([lost.takes_over, lost.warnings.map(warningCode).includes("fixes_unknown")]).toEqual([{ launch_id: first.launch_id, fixes: null }, true]);
+  const again = await launch([...launchArgs, ...task], fakeHerdr().deps);
+  note(again.worker.run, "sent", { as: "fix" }); closeRun(again.worker.run, { end: "stopped" }); rmSync(again.worker.run, { recursive: true, force: true });
+  const next = await launch([...launchArgs, ...task, "--takes-over", again.launch_id], fakeHerdr().deps), over = { launch_id: again.launch_id, fixes: 1 };
+  expect([next.state, next.takes_over, rowLink(next.worker.run).takes_over, read(ledger).at(-1).observed.takes_over]).toEqual(["prompted", over, over, over]);
+  const rows = read(ledger).length, f = fakeHerdr(), wrong = await launch([...launchArgs, ...task, "--takes-over", "2f0e0d0c-0b0a-4a09-8807-060504030201"], f.deps);
+  expect([wrong.ok, wrong.state, read(ledger).length]).toEqual([false, "failed", rows]);
+  expect(wrong.error).toContain("so its count of fixes cannot be taken over");
 });
 
 test("a pane launch writes one linked row to its custom ledger without the task, paths or free text from saved advice", async () => {
@@ -1917,7 +1933,7 @@ test("a pane launch writes its worker down, and says how to follow and finish it
   expect(r.start.argv.slice(r.start.argv.indexOf("--session-id"), r.start.argv.indexOf("--session-id") + 2)).toEqual(["--session-id", record.pane_session]);
   expect(workerFile("piece-a", "pane.json")).toEqual({ turns: 0, owed: true, sent: true, seq: null }); // herdr saw it take its task: a turn is owed
   const said = r.next.map((n) => n.command ?? n.template);
-  expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --task-file <file>", "routr cleanup --worker piece-a"]));
+  expect(said).toEqual(expect.arrayContaining(["routr wait --name piece-a", "herdr agent read w1:p2", "routr send --name piece-a --kind <fix|other> --task-file <file>", "routr cleanup --worker piece-a"]));
   expect(r.ran).toContain("herdr pane get w1:p2");
   // The pane the launch was run from is kept when the environment names it, with which session by a hash of its
   // socket's path: what an unnamed wait from that pane goes by.

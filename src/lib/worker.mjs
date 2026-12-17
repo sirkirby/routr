@@ -16,13 +16,13 @@ import { pane } from "./backend-pane-worker.mjs";
 import { git } from "./worktree.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf } from "./config.mjs";
-import { displayCommand, doNext, recordNext, runNext } from "./next.mjs";
+import { displayCommand, doNext, recordNext, runNext, sendTemplate, templateCommand } from "./next.mjs";
 import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
-import { note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
+import { fixesSent, note, removeRunFolder, rowLink, runIn } from "./observed.mjs";
 import { usedBy, usedStep } from "./used.mjs";
-import { awaitsJudgement } from "./ledger.mjs";
+import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "./ledger.mjs";
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
@@ -43,6 +43,20 @@ const refusedWith = (e, warnings = [], next = []) => {
   if (e instanceof Refused) { e.warnings = [...warnings, ...e.warnings]; e.next = [...next, ...e.next]; return e; }
   return new Refused(String(e?.message ?? e), { warnings, next: [...next, ...(Array.isArray(e?.next) ? e.next : [])] });
 };
+
+// The lead's own checkpoint on repeated fixes: from the third, send hands nothing over until the lead says what it takes
+// the fix to be and why, and from the fourth it also asks the lead to look at the code itself. routr only asks, when the
+// fix is about to go: it has no opinion on the answer, and no number of fixes is refused once there is one. Why here: a
+// lead under load passed five tasks' review findings on 4 to 15 times, past a guide that said to step back (issue 261).
+function checkpoint(name, { count, launch_id }) {
+  const asked = "is the design underneath wrong (design: change that, not one more instance of it), is it an edge case hardly anyone will meet (edge-case: it may need no fix), or is it a real new defect (defect)?";
+  return { ok: false, state: "refused", message: { code: "refused", why: "call_needed" },
+    said: `${count} fixes have gone to ${name}'s work already; nothing was sent: say what this one is first`,
+    next: [doNext(count + 1 === FIX_CHECKPOINT ? `Question this fix before you send it: ${asked} Then send it with your call and a short reason, or do not send it.`
+      : `Get involved before another round: read the code yourself and check the design it rests on. Then question this fix: ${asked} Send it with your call and a short reason, or make the change another way.`,
+    sendTemplate(name, ["fix", "--call", `<${FIX_CALLS.join("|")}>`, "--why", "<reason>"])),
+    ...(launch_id ? [doNext("If another worker takes this work over, launch it with this, so the count goes with the work.", templateCommand(["routr", "launch", "<its flags>", "--takes-over", launch_id]))] : [])] };
+}
 
 // A worker file that stays unreadable (its permissions, or damage), and routr acts on none of the worker: what a person
 // does then. `w` is its record when that was read, for its worktree.
@@ -118,14 +132,17 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         if (now.unreadable) return true;
         return Boolean((now.worker ? adapterFor(adapters, now.worker) : adapters.headless).pending(now.worker ? meFor(now.worker) : { ...start.me, record: null }, reported, ctx));
       },
-      // A message for it, from `message()` (read only after the warnings that come before it). Answers
-      // { state, ok, message, said, warnings, next } or throws Refused.
-      async send(message, { settings }) {
+      // A message for it, from `message()` (read only after the warnings that come before it), and what its lead says it
+      // is (`as`, `call`, `why`). Answers { state, ok, message, said, warnings, next, fixes } or throws Refused.
+      async send(message, { settings, as, call, why }) {
         const warnings = [];
         try {
           const act = actorNow(name), { record, adapter, me } = act;
           if (act.unreadable) throw new Refused(unreadableWhy(name, "worker.json", act.unreadable), { next: me.damaged() });
           refuseIfFollowed(act, "send");
+          const sent = fixesSent(me.dir), fix = as === "fix" ? 1 : 0;
+          if (fix && !call && sent.count + 1 >= FIX_CHECKPOINT) return { ...checkpoint(name, sent), warnings, fixes: { count: sent.count, calls: sent.calls } };
+          if (fix && !sent.all) warnings.push(warning("fixes_unknown", `routr could not count every fix sent to ${name} (its notes do not say, or cannot be read): there may be more than ${sent.count}`));
           warnings.push(...(adapter.beforeSend?.(me) ?? []));
           const text = message();
           if (!text?.trim()) throw new Error("The message must not be empty");
@@ -137,8 +154,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           const r = await adapter.send(me, full, ctx);
           // Noted when the worker has the message, however it took it: into its running turn, queued as its next, or
           // by resuming its session. A refusal, or a delivery routr could not confirm, notes nothing.
-          if (r.ok === true && TAKEN.has(r.state) && me.still() === "same") note(me.dir, "sent");
-          return { ...r, warnings: [...warnings, ...(r.warnings ?? [])] };
+          const took = r.ok === true && TAKEN.has(r.state) && me.still() === "same";
+          if (took) note(me.dir, "sent", { as, call, why });
+          return { ...r, fixes: { count: sent.count + (took ? fix : 0), calls: [...sent.calls, ...(took && call ? [call] : [])] }, warnings: [...warnings, ...(r.warnings ?? [])] };
         } catch (e) { throw refusedWith(e, warnings); }
       },
       // Stop it: { state, ok, said, warnings, next }. A record that cannot be read is still stopped where the run folder

@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./backend-headless.mjs";
 import { leadPlace, samePlace, whereOf } from "./backends.mjs";
 import { workers as workersOf } from "./worker.mjs";
+import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "./ledger.mjs";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
@@ -182,14 +183,20 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
 // A correction or follow-up for a worker launched with advice: into the running turn where the harness takes it, or as
 // the next turn of the same session (a new holder resumes it). New work is a new launch with its own advice.
 async function sendCommandBody(args, { env = process.env, settings = () => loadConfig(), ready = notReady, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], state: "failed", name: null };
+  const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], state: "failed", name: null, fixes: null };
   try {
-    const o = parseNamed(args, "send", ["name", "task", "task-file"]);
+    const o = parseNamed(args, "send", ["name", "kind", "task", "task-file", "call", "why"]);
     if (o.names.length !== 1) throw new Error("send takes one --name");
+    if (!SEND_KINDS.includes(o.kind)) throw new Error("--kind says what the message is, and send needs it: fix (work that came back short, to be put right) or other (an answer, a question, a check you ask for)");
+    if ((o.call != null || o.why != null) && o.kind !== "fix") throw new Error("--call and --why go with --kind fix");
+    if ((o.call == null) !== (o.why == null)) throw new Error("--call and --why go together: what you take the fix to be, and why");
+    if (o.call != null && !FIX_CALLS.includes(o.call)) throw new Error(`--call takes ${FIX_CALLS.join("|")}`);
+    if (o.why != null && !whyOf(o.why)) throw new Error(`--why takes a short reason, at most ${WHY_MAX} characters`);
     if ((o.task == null) === (o["task-file"] == null)) throw new Error("Use one of --task and --task-file");
     const name = out.name = o.names[0], w = workersFor({ env, ready, ...opts }).one(name), off = w.follows("send");
     if (off) { out.state = "refused"; out.headline = `routr: ${off.why}; nothing was sent`; out.next.push(...off.next); return answer(out); }
-    const r = await w.send(() => (o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task), { settings });
+    const r = await w.send(() => (o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task), { settings, as: o.kind, call: o.call, why: o.why });
+    out.fixes = r.fixes ?? null;
     out.warnings.push(...r.warnings);
     out.message = r.message;
     out.ok = r.ok; out.state = r.state; out.headline = `routr: ${r.said}`;

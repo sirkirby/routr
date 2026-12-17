@@ -133,7 +133,7 @@ test("in the app a worker gets a tab of its own, running routr's runner, with it
   const steps = noted(r);
   expect(steps).toContain("routr wait --name w1");
   expect(steps).toContain("hc read t9");
-  expect(steps).toContain("routr send --name w1 --task-file <file>");
+  expect(steps).toContain("routr send --name w1 --kind <fix|other> --task-file <file>");
   expect(r.next.find((n) => n.argv?.[1] === "cleanup").argv).toEqual(["routr", "cleanup", "--worker", "w1"]);
   expect(r.steps.map((s) => s.step)).toEqual(["reserve", "terminal", "prompt"]);
 });
@@ -212,7 +212,7 @@ test("a blocked start comes back as needs_input, with the screen withheld as the
   expect(noted(r)).toContain("default answer can be");
   expect(noted(r)).toContain("do not launch it again");
   expect(noted(r)).toContain("routr wait --name w1");
-  expect(noted(r)).toContain("routr send --name w1 --task-file <file>");
+  expect(noted(r)).toContain("routr send --name w1 --kind <fix|other> --task-file <file>");
   expect(r.worker.terminal).toBe("t9");
   expect(r.next.find((n) => n.argv?.[1] === "cleanup").argv).toEqual(["routr", "cleanup", "--worker", "w1"]);
 });
@@ -706,7 +706,7 @@ test("send writes an owner-only message file and gives hc only its pointer, clas
   for (const [answer, ok, state, message] of cases) {
     await launched();
     const hc = fakeHc({ over: { send: answer } });
-    const r = await sendCommand(["--name", "w1", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
+    const r = await sendCommand(["--name", "w1", "--kind", "other", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
     expect([r.ok, r.state, r.message]).toEqual([ok, state, message]);
     const calls = hc.calls.filter((c) => c.cmd === "hc");
     expect(calls.map((c) => c.args[0])).toEqual(["get", "send"]);
@@ -732,7 +732,7 @@ test("send types nothing into a harness at a question, or one that has reported 
   for (const sees of [[{ status: null, turn: 0 }], [{ status: { state: "blocked", kind: "question" }, turn: 0 }]]) {
     await launched();
     const hc = fakeHc({ sees });
-    const r = await sendCommand(["--name", "w1", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
+    const r = await sendCommand(["--name", "w1", "--kind", "other", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
     expect([r.ok, r.state, r.headline.includes("nothing was sent"), hc.words()]).toEqual([false, "refused", true, ["get"]]);
     expect(r.next.map((n) => n.argv ?? n.template)).toEqual([["hc", "read", "t9", "--lines", "200"], "hc keys t9 <keys>"]);
     expect(readdirSync(runDir("w1")).filter((n) => n.startsWith("message-"))).toEqual([]);
@@ -741,7 +741,7 @@ test("send types nothing into a harness at a question, or one that has reported 
   // A terminal still starting: hc exits nonzero with its error on stderr, having typed nothing.
   await launched();
   const starting = fakeHc({ over: { send: { code: 5, out: "", err: JSON.stringify({ error: { kind: "unavailable", message: SECRET, hint: "nothing was typed" } }) } } });
-  const r = await sendCommand(["--name", "w1", "--task", "more"], { settings: () => cfg(), env: {}, hc: starting.run });
+  const r = await sendCommand(["--name", "w1", "--kind", "other", "--task", "more"], { settings: () => cfg(), env: {}, hc: starting.run });
   expect([r.ok, r.state, r.message]).toEqual([false, "refused", { code: "refused", why: "refused" }]);
   expect(JSON.stringify(r)).not.toContain(SECRET);
   rmSync(runDir("w1"), { recursive: true, force: true });
@@ -750,7 +750,7 @@ test("send types nothing into a harness at a question, or one that has reported 
 test("wait after send stays pending at the old idle turn until hc advances the turn", async () => {
   await launched();
   const sentHc = fakeHc({ sees: [{ status: { state: "idle" }, turn: 0 }], over: { send: { code: 0, out: JSON.stringify({ turn: 0 }) } } });
-  expect((await sendCommand(["--name", "w1", "--task", "more"], { settings: () => cfg(), env: {}, hc: sentHc.run })).state).toBe("delivered");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "more"], { settings: () => cfg(), env: {}, hc: sentHc.run })).state).toBe("delivered");
   const marker = join(runDir("w1"), "send.json");
   expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual({ turn: 0 });
   if (process.platform !== "win32") expect(statSync(marker).mode & 0o777).toBe(0o600);
@@ -767,14 +767,14 @@ test("terminal send and wait are closed into the launch's custom ledger at clean
   const l = await fixture("claude", { extra: ["--ledger", ledger] }).go();
   expect(ledgerRows(ledger)).toHaveLength(1);
   const terminalOpts = (o) => ({ env: {}, settings: () => cfg(), hc: fakeHc(o).run });
-  const sent = await sendCommand([...paths, "--task", "PRIVATE-FOLLOW-UP"], terminalOpts({ over: { send: { code: 0, out: '{"turn":1}' } } }));
+  const sent = await sendCommand([...paths, "--kind", "other", "--task", "PRIVATE-FOLLOW-UP"], terminalOpts({ over: { send: { code: 0, out: '{"turn":1}' } } }));
   expect(sent.state).toBe("delivered");
   const idle = { sees: [{ status: { state: "done" }, turn: 2 }] }, idleOpts = terminalOpts(idle);
   expect((await waitCommand([...paths, "--timeout", "0"], idleOpts)).workers[0].turns.map((t) => t.turn)).toEqual([1, 2]);
   expect((await waitCommand([...paths, "--timeout", "0"], idleOpts)).workers[0].turns).toEqual([]);
   const file = join(l.worker.run, OBSERVED_FILE), notes = readFileSync(file, "utf8");
   expect(notes.trim().split("\n").map((line) => JSON.parse(line))).toEqual([
-    { kind: "sent", at: expect.any(String) },
+    { kind: "sent", as: "other", at: expect.any(String) },
     { kind: "turn", at: expect.any(String), by: "seen", turn: 1 },
     { kind: "turn", at: expect.any(String), by: "seen", turn: 2 },
   ]);
@@ -801,13 +801,13 @@ test("terminal send and wait are closed into the launch's custom ledger at clean
 test("a send hc says did not start keeps no turn for wait; a status hc's --if cannot name is sent without it", async () => {
   await launched();
   const notStarted = fakeHc({ sees: [{ status: { state: "idle" }, turn: 2 }], over: { send: { code: 0, out: JSON.stringify({ started: false, status: "idle", turn: 2 }) } } });
-  expect((await sendCommand(["--name", "w1", "--task", "more"], { settings: () => cfg(), env: {}, hc: notStarted.run })).state).toBe("delivered");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "more"], { settings: () => cfg(), env: {}, hc: notStarted.run })).state).toBe("delivered");
   expect(existsSync(join(runDir("w1"), "send.json"))).toBe(false);
   expect(notStarted.calls.find((c) => c.args[0] === "send").args).toContain("idle");
   rmSync(runDir("w1"), { recursive: true, force: true });
   await launched();
   const done = fakeHc({ sees: [{ status: { state: "done" }, turn: 1 }], over: { send: { code: 0, out: JSON.stringify({ started: true, status: "working", turn: 1 }) } } });
-  expect((await sendCommand(["--name", "w1", "--task", "more"], { settings: () => cfg(), env: {}, hc: done.run })).state).toBe("delivered");
+  expect((await sendCommand(["--name", "w1", "--kind", "other", "--task", "more"], { settings: () => cfg(), env: {}, hc: done.run })).state).toBe("delivered");
   expect(done.calls.find((c) => c.args[0] === "send").args).not.toContain("--if");
   rmSync(runDir("w1"), { recursive: true, force: true });
 });
@@ -823,7 +823,7 @@ test("send says nothing was sent when lookup or identity stops it before hc send
   ];
   for (const hc of cases) {
     await launched();
-    const r = await sendCommand(["--name", "w1", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
+    const r = await sendCommand(["--name", "w1", "--kind", "other", "--task", SECRET], { settings: () => cfg(), env: {}, hc: hc.run });
     expect([r.ok, r.state, r.headline.includes("nothing was sent"), hc.words()]).toEqual([false, "refused", true, ["get"]]);
     expect(readdirSync(runDir("w1")).filter((n) => n.startsWith("message-"))).toEqual([]);
     expect(JSON.stringify(r)).not.toContain(SECRET);
@@ -844,7 +844,7 @@ test("send and stop act on nothing when the worker record is replaced after the 
       throw new Error("an action reached hc");
     };
     const r = command === "send"
-      ? await sendCommand(["--name", "w1", "--task", SECRET], { settings: () => cfg(), env: {}, hc })
+      ? await sendCommand(["--name", "w1", "--kind", "other", "--task", SECRET], { settings: () => cfg(), env: {}, hc })
       : await stopCommand(["--name", "w1"], { settings: () => cfg(), env: {}, hc });
     expect([r.ok, r.state, r.headline.includes(command === "send" ? "nothing was sent" : "nothing was stopped")]).toEqual([false, command === "send" ? "refused" : "unknown", true]);
     expect(calls.map((c) => c.args[0])).toEqual(["get"]);

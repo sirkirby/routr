@@ -18,7 +18,7 @@ import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } fro
 import { planWorktree } from "./worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "./worker-start.mjs";
 import { HARNESSES, savedAccount, terminalPlan, workerAccount } from "./harnesses.mjs";
-import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
+import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "./next.mjs";
 import { launchFailed, STARTUP_INPUT } from "./launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "./hc.mjs";
 import { leadTerminal, openTerminal } from "./core-tab.mjs";
@@ -50,7 +50,7 @@ const addressOf = (w) => w.terminal ?? w.terminal_name;
 const HC_WHY = { not_available: "hc did not answer", refused: "hc refused", not_found: "hc does not know this terminal", unreadable: "hc gave an answer routr cannot read" };
 // What launch, and every worker command, tells a lead to do with hc.
 const hcFor = (word, w) => ["hc", word, addressOf(w)];
-const messageStep = (w) => doNext("Send it a message with routr; end a correction by asking again for the report block.", templateCommand(["routr", "send", "--name", w.name, "--task-file", "<file>"]));
+const messageStep = (w) => doNext("Send it a message with routr; end a correction by asking again for the report block.", sendTemplate(w.name));
 const readStep = (w) => runNext("Read what its terminal shows.", [...hcFor("read", w), "--lines", "200"]);
 const followSteps = (w) => [runNext("Wait until its turn ends, it needs input or its terminal ends (run it again after a timeout).", ["routr", "wait", "--name", w.name]), readStep(w), messageStep(w)];
 // Where a terminal worker's terminal is, as hc and its runner say: the one reading `workers` shows and `cleanup --worker`
@@ -90,7 +90,7 @@ const checkedTarget = (me, t) => {
 };
 const lookAgain = (name) => [runNext("Look again in a moment.", ["routr", "workers", "--name", name])];
 const actionLook = (w, action) => [runNext(`Look for ${w.name}'s terminal from the core that started it.`, ["hc", "ls", "--all"]),
-  action === "send" ? doNext("Then send the message again.", templateCommand(["routr", "send", "--name", w.name, "--task-file", "<file>"]))
+  action === "send" ? doNext("Then send the message again.", sendTemplate(w.name))
     : action === "wait" ? runNext("Then wait for it again.", ["routr", "wait", "--name", w.name])
       : runNext("Then stop it again.", ["routr", "stop", "--name", w.name])];
 const cleanupStep = (w, state) => runNext(`${w.name}'s terminal ${state === "gone" ? "is gone" : "has finished"}: finish the worker, which removes its worktree through its checks and then its record.`, ["routr", "cleanup", "--worker", w.name]);

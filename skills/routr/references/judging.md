@@ -11,7 +11,7 @@ result against the project's own standards, not just the brief.
   when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
   report. Name your workers. A wait with no names covers the workers launched from your own herdr pane or Herdr app
   terminal and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
-  too. News a wait reports is not reported again, so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --task-file <file>`
+  too. News a wait reports is not reported again, so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
   tell whether it arrived: read the pane before you send anything again); a turn a pane worker took another
   way (a prompt you sent with herdr, something the user typed) can be reported once routr sees it idle. Use
@@ -42,10 +42,19 @@ result against the project's own standards, not just the brief.
   the user's still goes to the user, and a trivial fix is still yours ("Size each review round to what it found",
   below). Where several findings have one cause, state the rule they share and where else it applies, not each
   instance, so the builder fixes the rule and not the one case.
-- **Stop at the second round that finds the same kind of problem in the same place.** Do not send a third round at
-  the same mechanism: the point is to stop refining something that may itself be the problem. Step back instead: take the mechanism out or make it smaller, or rewrite the brief with the rule it missed. The builder can
-  make that change when the rest of its work is sound; then get one fresh independent review of what changed, which
-  starts the count again. A further round for a different reason is fine: say the reason in the send-back.
+- **Say what each message is.** `--kind fix` sends back work that came back short, whoever found it; `--kind other`
+  is everything else: an answer, a question, a check you ask a reviewer for, the rest of a message you just sent.
+  routr counts the fixes sent to a piece of work, across its reviewers, and each `send` answers with the count.
+- **Question a fix before you repeat it.** When a review finds the same kind of problem in the same place again, do
+  not send the next instance: what you are refining may itself be the problem. Take the mechanism out or make it smaller, or
+  give the builder the rule the brief missed, then get one fresh independent review of what changed. Whatever the
+  findings are, the third fix to a piece of work is your checkpoint: `routr send` hands nothing over until you say what
+  you take it to be, `--call design` (the design underneath is wrong), `--call edge-case` (hardly anyone will meet it) or
+  `--call defect` (a real new defect), with `--why "<short reason>"`. Answer it as the judge, not to get past it: a
+  design call means changing the design, and an edge case may need no fix at all. From the fourth, read the code and check the design yourself
+  before you send anything. No number of fixes is refused once you have answered.
+- **The count goes with the work, not the worker.** When another worker takes the work over, give its launch
+  `--takes-over <launch_id>`, the id of the launch it replaces. A reviewer takes nothing over.
 - **Same worker or a fresh one.** As a rule of thumb, related work goes back to the same worker, which already has the
   context. Unrelated work goes to a fresh worker, even when one is idle: every turn pays for everything a worker already
   carries.

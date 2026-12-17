@@ -6,7 +6,7 @@ import { warning } from "./warnings.mjs";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "./traces.mjs";
 import { matchAdvice, readAdvice, readTask } from "./advice-file.mjs";
 import { answer, refusal } from "./output.mjs";
-import { doNext, recordRevisionNext } from "./next.mjs";
+import { doNext, recordRevisionNext, templateCommand } from "./next.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +17,7 @@ import { DecisionError, decisionTarget, failedReading, readingModel } from "./pr
 import { append, appendRow, assess, briefSha, causeDetailsOf, causeRepeats, judgeEntry, LEDGER_PATH, latestRuns, parseReportSubagents, read, read as readLedger, firstReports, REPEAT_DAYS, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "./ledger.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "./telemetry.mjs";
 import { ensureParent, folderSha } from "./state-files.mjs";
-import { ledgerOfLaunch, roundsSoFar } from "./observed.mjs";
+import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "./observed.mjs";
 import { standalone } from "./processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "./questions.mjs";
 import { ADVICE_STEPS, count } from "./wording.mjs";
@@ -240,6 +240,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
     // Said, not silent: a count routr could not make is the lead's to give when it knows it.
     if (run && entry.outcome.attempts == null) warnings = [...warnings, warning("attempts_unknown", "routr could not count this run's rounds: its attempts are not recorded; give --attempts if you know them")];
+    const fixes = run ? fixesSoFar(run) : null;
     recordSpan(entry);
     // A cause detail seen again in this project: the second time is a missing rule, cheapest to add before the next
     // launch. Advice only, after the row is written: a ledger that cannot be read again costs the reminder, not the row.
@@ -252,13 +253,14 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
       repeats = causeRepeats(current, entry, { days }).filter(({ tag }) => !causeDetailsOf(before).includes(tag));
     } catch {}
     const revisionFlag = launch_id ? "--launch" : "--run-id", unchecked = !run && o.task_file == null;
-    return answer({ ok: true, headline: `routr: recorded run ${entry.run_id}${entry.id == null ? "" : ` (advice ${entry.id})`} in ${ledger}`, id: entry.id, run_id: entry.run_id, ledger, unjudged,
+    return answer({ ok: true, headline: `routr: recorded run ${entry.run_id}${entry.id == null ? "" : ` (advice ${entry.id})`} in ${ledger}`, id: entry.id, run_id: entry.run_id, ledger, unjudged, fixes,
       warnings: [...warnings, ...(unchecked ? [warning("advice_unchecked", "The advice was not checked against a task.")] : [])],
       next: [...repeats.map(({ tag, runs }) => doNext(`--cause-detail ${tag} is now on ${runs + 1} runs in ${entry.project} in the last ${days} days. A repeat is usually a rule the briefs are missing: before the next launch, add what would have caught it (a line in your brief template, or a check in the repository), then revise this row with ${revisionFlag} and say which in --note.`)),
         doNext(entry.outcome.verdict === "done" && entry.outcome.check === "pass"
         ? "Integrate the verified result, then follow launch’s cleanup step when this worker is finished."
         : "Send the work back or escalate, then verify and revise this row; no cleanup yet."),
-      ...(unchecked ? [doNext(`If this task came from a file, revise this row with ${revisionFlag} and --task-file; otherwise say why in --note`)] : []), recordRevisionNext(o, entry, ledger)] });
+      ...(unchecked ? [doNext(`If this task came from a file, revise this row with ${revisionFlag} and --task-file; otherwise say why in --note`)] : []), recordRevisionNext(o, entry, ledger),
+      ...(entry.launch_id && !(entry.outcome.verdict === "done" && entry.outcome.check === "pass") ? [doNext("If another worker takes this work over, launch it with this, so the count of fixes goes with the work.", templateCommand(["routr", "launch", "<its flags>", "--takes-over", entry.launch_id]))] : [])] });
   } catch (e) { return refusal("nothing recorded", short(e), warnings, e instanceof RunIdError ? [doNext(`Read the run_id field from record's earlier output, or from this worker's row for advice ${advice.id} in ${ledger}; retry with that run_id. Omit --run-id only for a new worker run.`)] : []); }
 }
 

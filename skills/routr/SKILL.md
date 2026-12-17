@@ -68,7 +68,7 @@ they pay for, without running any one of them hot, and to keep the user informed
 routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry `where` (where you run, and how a
 worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
 `routr wait --name <worker> --timeout <duration>` until its turn ends or it needs input,
-`routr send --name <worker> --task-file <file>` to give it a message, `routr stop --name <worker>` to end it (in a
+`routr send --name <worker> --kind <fix|other> --task-file <file>` to give it a message (`fix`: work sent back to be put right), `routr stop --name <worker>` to end it (in a
 pane routr opened for that worker, that closes the pane, and its screen with it, also after a rerun in that pane; a
 pane of your own that you gave launch with `--pane` is left, and stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
 screen or a report to read, the answer's `next` names the command that reads it (a pane with herdr, a tab with `hc`,

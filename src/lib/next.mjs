@@ -18,6 +18,9 @@ export const displayCommand = (argv) => argv.map((w) => safeWord(w) ? word(w) : 
 export const templateCommand = (argv) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>$/.test(w) ? w : safeWord(w) ? word(w)
   : `<${/^--[a-z][\w-]*$/.test(argv[i - 1] ?? "") ? argv[i - 1].slice(2) : `argument-${i + 1}`}>`).join(" ");
 
+// `routr send` as a step hands it back: `as` is what the message is, then what a fix at the checkpoint also needs.
+export const sendTemplate = (name, as = ["<fix|other>"]) => templateCommand(["routr", "send", "--name", name, "--kind", ...as, "--task-file", "<file>"]);
+
 // Causes are in both templates because a flag the template leaves out is a flag leads skip: on one ledger, 280 of 650
 // runs (2026-11-12) were recorded with no cause at all. A revision carries the run's own causes and details, so revising
 // it to say what changed keeps them.

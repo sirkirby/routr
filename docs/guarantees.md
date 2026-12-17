@@ -378,7 +378,8 @@ writes only:
   no run folder with which routr can close it. A row whose folder link could not be written has the same limit;
 - the worker's observations in that folder (`observed.jsonl`): times of accepted sends, new terminal or pane
   turn ends reported by wait, a stop or the first reported loss, and the number of queued messages a headless
-  stop reports it dropped. Each note is a time and kind with structured turn, end or dropped-count fields.
+  stop reports it dropped. Each note is a time and kind with structured turn, end or dropped-count fields, and for a
+  send whether its lead called it a fix, with the lead's own call and short reason when it gave them.
   A message sent outside routr, or a send whose delivery routr cannot confirm, contributes
   nothing to `sends`. A turn started outside routr contributes to `turns` with `outside: true` when routr can
   tell from a pane's state changes. Several pane turns between waits can count as one. For a pane or tab,
@@ -689,7 +690,8 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   or at a question). It types nothing into an agent at a question. When herdr does not see the agent start, the answer
   says whether it took the message is not known, and routr never sends it again. A message is at most 30,000 bytes. The message is an argument of the
   `herdr` command routr starts, as a pane launch's task is, so the system's process list holds it while that command
-  runs. The observation of a confirmed send holds only its time and kind.
+  runs. The observation of a confirmed send holds its time, whether the lead called it a fix, and the lead's call
+  and reason, never the message.
 - **Stopping.** herdr has no way to end what runs in a pane but closing it, so `routr stop` closes the pane, and its
   screen with it. Only a pane routr opened: for one you named with `--pane`, stop refuses and says how to close it.
   A successful stop notes the end; cleanup closes the linked row when it removes the

@@ -62,7 +62,7 @@ test("whole worker-command outputs discard terminal text and hc prose", async ()
   const outputs = [
     await workersCommand(["--name", "worker"], opts),
     await waitCommand(["--name", "worker", "--timeout", "0"], opts),
-    await sendCommand(["--name", "worker", "--task", MARK], opts),
+    await sendCommand(["--name", "worker", "--kind", "other", "--task", MARK], opts),
     await stopCommand(["--name", "worker"], opts),
   ];
   for (const output of outputs) expect(JSON.stringify(output)).not.toContain(MARK);
@@ -475,7 +475,7 @@ else if (a.join(' ') === 'usage --json') {
   const rows = read(f.ledger);
   for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); expect(value).not.toMatch(MEMBER); }
   // The worker commands, with no worker of that name: what they say about one that is not there.
-  invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
+  invoke("workers"); invoke("wait", ["--name", "nobody", "--timeout", "0"]); invoke("send", ["--name", "nobody", "--kind", "other", "--task", MARK]); invoke("stop", ["--name", "nobody"]);
   expect([...invoked].sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].contract).sort());
 }, 60000); // dozens of CLI runs: the Windows CI job takes about 5 s, past bun's default limit
 
