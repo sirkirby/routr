@@ -132,25 +132,38 @@ test("cause details never reach telemetry or share output", () => {
 test("record, assess, board and top show the fixes a run's work was sent and the lead's calls; its reasons stay in the ledger", async () => {
   const home = scratch("fixes-shown"), ledger = join(home, "ledger.jsonl"), WHY = "PRIVATE-REASON-4c1e", at = Date.now() - 60000;
   const advice = { id: "ab12cd34", mode: "dispatch", question_set: "q9", level: "standard", sure: true, work_type: "implement" };
-  const start = launchEntry(advice, { launch_id: randomUUID(), project: "p", subscription: "codex", model: "m", effort: "high", backend: "headless", name: "b", at, takes_over: { launch_id: randomUUID(), fixes: 1 } });
+  const start = launchEntry(advice, { launch_id: randomUUID(), project: "p", subscription: "codex", model: "m", effort: "high", backend: "headless", name: "b", at, takes_over: { launch_id: randomUUID(), fixes: { count: 1, calls: ["defect"], all: true } } });
   const fix = (n, more) => ({ at: at + n, ...more });
   const closed = closeEntry(start, { end: "cleaned_up", ended_at: at + 5000, sends: [at + 1, at + 2, at + 3], fixes: [fix(1), fix(3, { call: "design", why: WHY })] });
   const old = launchEntry(advice, { launch_id: randomUUID(), project: "p", subscription: "codex", model: "m", effort: "high", backend: "headless", name: "c", at });
   for (const r of [start, closed, old, closeEntry(old, { end: "cleaned_up", ended_at: at + 5000, sends: [at + 1] })]) appendRow(r, ledger);
-  const shown = { count: 3, calls: ["design"] };
+  const shown = { count: 3, calls: ["defect", "design"], all: true }, unsaid = { count: 0, calls: [], all: false };
   const said = recordCommand({ launch: start.launch_id, ledger, verdict: "partial", check: "fail" }, [], cfg());
   expect([said.fixes, said.next.at(-1).template]).toEqual([shown, `routr launch <its flags> --takes-over ${start.launch_id}`]);
   const done = recordCommand({ launch: old.launch_id, ledger, verdict: "done", check: "pass" }, [], cfg());
-  expect([done.fixes, JSON.stringify(done.next).includes("--takes-over")]).toEqual([null, false]); // its send never said what it was
+  expect([done.fixes, JSON.stringify(done.next).includes("--takes-over")]).toEqual([unsaid, false]); // its send never said what it was
   const text = assess(read(ledger), cfg());
-  expect(text).toContain("1 runs with any, 1 with 3 or more; 1 unknown. Your calls: design 1, edge-case 0, defect 0.");
+  expect(text).toContain("1 runs with any, 1 with 3 or more; 1 may have more than routr could count. Your calls: design 1, edge-case 0, defect 0.");
   const b = await boardCommand([], cfg(), { ledger, usage: () => ({ rows: [], refreshing: [] }) });
-  expect(b.decisions.map((d) => [d.name, d.fixes]).sort()).toEqual([["b", shown], ["c", null]]);
-  const detail = detailLines(b.decisions.find((d) => d.name === "b"), { width: 100, g: { sep: " · ", more: "…" }, c: { bold: (s) => s, dim: (s) => s }, now: Date.now() }).join("\n");
-  expect(detail).toContain("3 sent back · your calls: design");
+  expect(b.decisions.map((d) => [d.name, d.fixes]).sort()).toEqual([["b", shown], ["c", unsaid]]);
+  const detailOf = (d) => detailLines(d, { width: 100, g: { sep: " · ", more: "…" }, c: { bold: (s) => s, dim: (s) => s }, now: Date.now() }).join("\n"), detail = detailOf(b.decisions.find((d) => d.name === "b"));
+  expect(detail).toContain("3 sent back · your calls: defect, design");
+  expect(detailOf({ ...b.decisions[0], fixes: unsaid })).toContain("not known");
+  expect(detailOf({ ...b.decisions[0], fixes: { ...shown, all: false } })).toContain("at least 3 sent back");
   // The reason is the lead's own text: in the ledger, and in nothing routr prints or sends.
   expect(JSON.stringify(read(ledger))).toContain(WHY);
   const sent = JSON.stringify(telemetryRows(read(ledger), "fixture"));
   expect(sent).not.toMatch(/fixes|takes_over|design/);
   for (const out of [JSON.stringify(said), text, JSON.stringify(b), detail, sent]) expect(out).not.toContain(WHY);
+});
+
+test("assess counts a judged run whose worker is still there, and a damaged fix in a row hides neither the rest nor the board", async () => {
+  const ledger = join(scratch("fixes-live"), "ledger.jsonl"), at = Date.now() - 60000;
+  const start = launchEntry({ id: "ab12cd34", mode: "dispatch", level: "standard" }, { launch_id: randomUUID(), project: "p", subscription: "codex", model: "m", effort: "high", backend: "headless", name: "gone", at, followed: true });
+  appendRow(start, ledger);
+  recordCommand({ launch: start.launch_id, ledger, verdict: "done", check: "pass" }, [], cfg());
+  expect(assess(read(ledger), cfg(), { fixes: () => ({ count: 3, calls: ["design"], all: true }) })).toContain("1 runs with any, 1 with 3 or more; 0 may have more");
+  appendRow({ ...closeEntry(start, { end: "cleaned_up", ended_at: at + 1, sends: [at], fixes: [] }), observed: { backend: "headless", name: "gone", launched_at: new Date(at).toISOString(), sends: [], fixes: [null, { at: new Date(at).toISOString(), call: "design" }], ended_at: new Date(at + 1).toISOString(), end: "cleaned_up" } }, ledger);
+  const b = await boardCommand([], cfg(), { ledger, usage: () => ({ rows: [], refreshing: [] }) });
+  expect(b.decisions[0].fixes).toEqual({ count: 1, calls: ["design"], all: false });
 });

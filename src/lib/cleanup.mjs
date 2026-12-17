@@ -18,7 +18,7 @@ import { commandTrace, cleanupLink } from "./traces.mjs";
 import { configOf, oneReading } from "./config.mjs";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { displayCommand, doNext, runNext, templateCommand } from "./next.mjs";
+import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "./next.mjs";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "./herdr.mjs";
 import { count } from "./wording.mjs";
 import { answer } from "./output.mjs";
@@ -63,7 +63,7 @@ export function parseCleanupArgs(args) {
     const key = args[i].replace(/^--/, "");
     if (args[i] === "--dry-run") { o.dryRun = true; continue; }
     if (args[i] === "--delete-branch") { o.deleteBranch = true; continue; }
-    if (!args[i].startsWith("--") || !["cwd", "worktree", "path", "pane", "worker"].includes(key)) throw new Error(`Unknown cleanup option: ${args[i]}`);
+    if (!args[i].startsWith("--") || !["cwd", "worktree", "path", "pane", "worker"].includes(key)) throw new Error(`Unknown cleanup option: ${optionSaid(args[i])}`);
     if (seen.has(key)) throw new Error(`Repeated cleanup option: --${key}`);
     seen.add(key);
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);

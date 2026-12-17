@@ -478,10 +478,10 @@ test("a launch that takes over earlier work carries its count of fixes in its an
   note(first.worker.run, "sent", { as: "fix" }); note(first.worker.run, "sent", { as: "fix" });
   rmSync(first.worker.run, { recursive: true, force: true }); // its folder gone with no closing line: the count is not known
   const lost = await launch([...launchArgs, ...task, "--takes-over", first.launch_id, "--dry-run"], fakeHerdr().deps);
-  expect([lost.takes_over, lost.warnings.map(warningCode).includes("fixes_unknown")]).toEqual([{ launch_id: first.launch_id, fixes: null }, true]);
+  expect([lost.takes_over, lost.warnings.map(warningCode).includes("fixes_unknown")]).toEqual([{ launch_id: first.launch_id, fixes: { count: 0, calls: [], all: false } }, true]);
   const again = await launch([...launchArgs, ...task], fakeHerdr().deps);
   note(again.worker.run, "sent", { as: "fix" }); closeRun(again.worker.run, { end: "stopped" }); rmSync(again.worker.run, { recursive: true, force: true });
-  const next = await launch([...launchArgs, ...task, "--takes-over", again.launch_id], fakeHerdr().deps), over = { launch_id: again.launch_id, fixes: 1 };
+  const next = await launch([...launchArgs, ...task, "--takes-over", again.launch_id], fakeHerdr().deps), over = { launch_id: again.launch_id, fixes: { count: 1, calls: [], all: true } };
   expect([next.state, next.takes_over, rowLink(next.worker.run).takes_over, read(ledger).at(-1).observed.takes_over]).toEqual(["prompted", over, over, over]);
   const rows = read(ledger).length, f = fakeHerdr(), wrong = await launch([...launchArgs, ...task, "--takes-over", "2f0e0d0c-0b0a-4a09-8807-060504030201"], f.deps);
   expect([wrong.ok, wrong.state, read(ledger).length]).toEqual([false, "failed", rows]);

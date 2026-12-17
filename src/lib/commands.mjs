@@ -160,7 +160,7 @@ async function checkCommandBody({ brief: briefFile, report: reportFile }, { askF
 export function assessCommand({ ledger = LEDGER_PATH() }, config) {
   let entries;
   try { entries = read(ledger); } catch (e) { return `routr: could not read the ledger (${short(e, 120)}). Recorded and unjudged run counts are unknown.`; }
-  return assess(entries, config);
+  return assess(entries, config, { fixes: (e) => fixesSoFar(e) });
 }
 
 // When given again, the launch's advice and worker choice must agree with the ledger. The lead can change its judgement.
@@ -240,7 +240,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
     if (run && !appendRow(entry, ledger)) throw new Error(`could not append the judgement to ${ledger}`);
     // Said, not silent: a count routr could not make is the lead's to give when it knows it.
     if (run && entry.outcome.attempts == null) warnings = [...warnings, warning("attempts_unknown", "routr could not count this run's rounds: its attempts are not recorded; give --attempts if you know them")];
-    const fixes = run ? fixesSoFar(run) : null;
+    const fixes = fixesSoFar(run);
     recordSpan(entry);
     // A cause detail seen again in this project: the second time is a missing rule, cheapest to add before the next
     // launch. Advice only, after the row is written: a ledger that cannot be read again costs the reminder, not the row.

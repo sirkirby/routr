@@ -48,7 +48,7 @@ const refusedWith = (e, warnings = [], next = []) => {
 // the fix to be and why, and from the fourth it also asks the lead to look at the code itself. routr only asks, when the
 // fix is about to go: it has no opinion on the answer, and no number of fixes is refused once there is one. Why here: a
 // lead under load passed five tasks' review findings on 4 to 15 times, past a guide that said to step back (issue 261).
-function checkpoint(name, { count, launch_id }) {
+function checkpoint(name, { fixes: { count }, launch_id }) {
   const asked = "is the design underneath wrong (design: change that, not one more instance of it), is it an edge case hardly anyone will meet (edge-case: it may need no fix), or is it a real new defect (defect)?";
   return { ok: false, state: "refused", message: { code: "refused", why: "call_needed" },
     said: `${count} fixes have gone to ${name}'s work already; nothing was sent: say what this one is first`,
@@ -140,9 +140,9 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           const act = actorNow(name), { record, adapter, me } = act;
           if (act.unreadable) throw new Refused(unreadableWhy(name, "worker.json", act.unreadable), { next: me.damaged() });
           refuseIfFollowed(act, "send");
-          const sent = fixesSent(me.dir), fix = as === "fix" ? 1 : 0;
-          if (fix && !call && sent.count + 1 >= FIX_CHECKPOINT) return { ...checkpoint(name, sent), warnings, fixes: { count: sent.count, calls: sent.calls } };
-          if (fix && !sent.all) warnings.push(warning("fixes_unknown", `routr could not count every fix sent to ${name} (its notes do not say, or cannot be read): there may be more than ${sent.count}`));
+          const sent = fixesSent(me.dir), fix = as === "fix";
+          if (fix && !call && sent.fixes.count + 1 >= FIX_CHECKPOINT) return { ...checkpoint(name, sent), warnings, fixes: sent.fixes };
+          if (fix && !sent.fixes.all) warnings.push(warning("fixes_unknown", `routr could not count every fix sent to ${name} (its notes do not say, or cannot be read): there may be more than ${sent.fixes.count}`));
           warnings.push(...(adapter.beforeSend?.(me) ?? []));
           const text = message();
           if (!text?.trim()) throw new Error("The message must not be empty");
@@ -155,8 +155,11 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           // Noted when the worker has the message, however it took it: into its running turn, queued as its next, or
           // by resuming its session. A refusal, or a delivery routr could not confirm, notes nothing.
           const took = r.ok === true && TAKEN.has(r.state) && me.still() === "same";
-          if (took) note(me.dir, "sent", { as, call, why });
-          return { ...r, fixes: { count: sent.count + (took ? fix : 0), calls: [...sent.calls, ...(took && call ? [call] : [])] }, warnings: [...warnings, ...(r.warnings ?? [])] };
+          // Counted again from the notes, where another send may have landed meanwhile; what could not be noted is said.
+          const noted = took && note(me.dir, "sent", { as, call, why }), { count, calls } = sent.fixes;
+          if (took && fix && !noted) warnings.push(warning("fixes_unknown", `routr could not note this fix in ${me.dir}, so the next count will not have it`));
+          const fixes = noted ? fixesSent(me.dir).fixes : took && fix ? { count: count + 1, calls: [...calls, ...(call ? [call] : [])], all: false } : sent.fixes;
+          return { ...r, fixes, warnings: [...warnings, ...(r.warnings ?? [])] };
         } catch (e) { throw refusedWith(e, warnings); }
       },
       // Stop it: { state, ok, said, warnings, next }. A record that cannot be read is still stopped where the run folder

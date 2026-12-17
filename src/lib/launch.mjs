@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
 import { accountOf, HARNESSES, kindError, notReady, plan, MODEL_REQUIRED } from "./harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "./advice-file.mjs";
-import { doNext, launchNext, runNext } from "./next.mjs";
+import { doNext, launchNext, optionSaid, runNext } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
 import { BRANCH, runHerdr } from "./herdr.mjs";
 import { answer } from "./output.mjs";
@@ -53,7 +53,7 @@ export function parseLaunchArgs(args, account = () => null) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
     if (args[i] === "--continue" && args.includes("--pane") && account(args[args.indexOf("--subscription") + 1])) { o.continue = true; continue; } // routr's own, on an extra account's --pane rerun
-    if (!args[i].startsWith("--") || (!values.includes(key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${args[i]}`);
+    if (!args[i].startsWith("--") || (!values.includes(key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
     if (key === "copy") {
       if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error("--copy requires a path");
       (o.copy ??= []).push(args[++i]); continue;
@@ -111,7 +111,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     Object.assign(out, { kind: o.kind ?? null, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
     if (o["takes-over"] != null) {
       out.takes_over = takenOver(o["takes-over"], { ledger });
-      if (out.takes_over.fixes == null) out.warnings.push(warning("fixes_unknown", "routr could not count the fixes the work this worker takes over was sent: only those sent from here on count"));
+      if (!out.takes_over.fixes.all) out.warnings.push(warning("fixes_unknown", `routr could not count every fix sent to the work this worker takes over: there may be more than ${out.takes_over.fixes.count}`));
     }
     if (!statSync(out.cwd).isDirectory()) throw new Error("--cwd must be a directory");
     // A harness that names its folder in its command (Antigravity's --add-dir) is planned for the worktree: a

@@ -61,3 +61,7 @@ export function launchNext(next, { record, cleanup, adopted, attempted, planned,
   return [...next, ...(record && (planned || attempted) ? [recordNext(record, { adopted, launchId, row, undelivered: failed && attempted && !submitted && !planned })] : []),
     ...(cleanup ? [runNext("After verification, finish this worker.", cleanup)] : [])];
 }
+
+// A word a command's options do not have, as its refusal names it: the option alone. A value given with it (`--why=…`) or
+// in its place may be a brief, a reason or a key, and is never printed back.
+export const optionSaid = (arg) => String(arg).match(/^--?[a-z][\w-]*/i)?.[0] ?? "a value with no option before it (quote text that has spaces)";

@@ -114,7 +114,7 @@ export function takenOver(launchId, { ledger = null } = {}) {
   if (!isLaunchId(launchId)) throw new Error("--takes-over takes the launch_id field from the earlier launch's answer (its record template carries it)");
   const path = ledger ?? ledgerOfLaunch(launchId)?.ledger ?? LEDGER_PATH(), run = runOfLaunch(read(path), launchId);
   if (!run) throw new Error(`no launch ${launchId} in ${path}, so its count of fixes cannot be taken over; check the id, or leave --takes-over off for new work`);
-  return { launch_id: launchId, fixes: fixesSoFar(run)?.count ?? null };
+  return { launch_id: launchId, fixes: fixesSoFar(run) };
 }
 
 // The closing line, written once, by the command that removes the worker's run folder: what the folder's notes say
@@ -130,7 +130,7 @@ export function closeRun(dir, { end, at = Date.now(), turns, used } = {}) {
     if (!found || found.run.observed?.ended_at) return null;
     const seen = observedIn(dir);
     // Notes that are there and cannot be read: the row says so (`unread`), and gives no count of rounds.
-    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, ...(seen.unsaid ? {} : { fixes: seen.fixes }), turns: turns ?? seen.turns, ...(seen.damaged ? { unread: true } : {}) } : { unread: true, ...(turns ? { turns } : {}) }),
+    const entry = closeEntry(found.run, { ...(seen ? { sends: seen.sends, fixes: seen.fixes, ...(seen.unsaid ? { unsaid: true } : {}), turns: turns ?? seen.turns, ...(seen.damaged ? { unread: true } : {}) } : { unread: true, ...(turns ? { turns } : {}) }),
       end: seen?.ended?.end ?? end, ended_at: seen?.ended?.at ?? at, ...(used ? { used } : {}) });
     return appendRow(entry, found.ledger) ? entry : null;
   } catch { return null; }
@@ -148,12 +148,12 @@ export function removeRunFolder(dir, { turns, used } = {}) {
 // or its folder's notes cannot be read: not seen is never counted as none.
 export function roundsSoFar(run, opts) {
   const seen = notesOf(run, opts);
-  return seen?.row ? roundsOf(run) : seen ? taskRounds(run) + seen.sends.length : null;
+  return seen?.row ? roundsOf(run) : seen && !seen.damaged ? taskRounds(run) + seen.sends.length : null;
 }
-// The fixes its work has been sent so far, the same way (fixesOf): `{ count, calls }`, or null when that is not known.
+// The fixes its work has been sent so far, the same way (countFixes).
 export function fixesSoFar(run, opts) {
   const seen = notesOf(run, opts);
-  return seen?.row ? (run.observed.ended_at ? fixesOf(run) : countFixes([], run.observed.takes_over)) : seen && !seen.unsaid ? countFixes(seen.fixes, run.observed.takes_over) : null;
+  return seen && !seen.row ? countFixes(seen.fixes, run.observed.takes_over, !seen.damaged && !seen.unsaid) : fixesOf(run);
 }
 // Where a run's sends are to be read: `{ row: true }`, its row, or the notes in its worker's folder; null when neither can say.
 function notesOf(run, { dirOf = runDir } = {}) {
@@ -166,15 +166,14 @@ function notesOf(run, { dirOf = runDir } = {}) {
     // No folder of this run's: for a worker routr never followed, the launch's line is all there was; for one it did,
     // the notes are gone with the folder and the count is not known.
     if (!dir || rowLink(dir)?.run_id !== run.run_id) return o.followed === true ? null : { row: true };
-    const seen = observedIn(dir);
-    return seen && !seen.damaged ? seen : null;
+    return observedIn(dir);
   } catch { return null; }
 }
-// What `routr send` asks before it hands a fix over: how many the worker's work has been sent, with those of the work it
-// took over, and the launch another worker would take over from. `all` is false when there may be more than routr can count.
+// What `routr send` asks before it hands a fix over, and says after: the fixes the worker's work has been sent, and the
+// launch another worker would take over from.
 export function fixesSent(dir) {
-  const seen = observedIn(dir), link = rowLink(dir), over = link?.takes_over ?? null;
-  return { ...countFixes(seen?.fixes ?? [], over && { fixes: over.fixes ?? 0 }), all: Boolean(seen) && !seen.damaged && !seen.unsaid && over?.fixes !== null, launch_id: link?.launch_id ?? null };
+  const seen = observedIn(dir), link = rowLink(dir);
+  return { fixes: countFixes(seen?.fixes ?? [], link?.takes_over, Boolean(seen) && !seen.damaged && !seen.unsaid), launch_id: link?.launch_id ?? null };
 }
 
 // The ledger a launch's row was written to, as a worker's run folder still says it: `{ ledger }` (null for the user's

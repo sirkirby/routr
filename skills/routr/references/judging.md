@@ -34,32 +34,36 @@ result against the project's own standards, not just the brief.
   `VERDICT` line, a worker's or a reviewer's, is a claim. Check the branch, the commits and the tests before you
   tell the user where the work stands.
 - **Falls short → send it back to the same worker** with the specific points; it has the context, so this is the
-  context-preserving fix when the approach is sound. If the approach is wrong, corrections repeat, or the worker
-  thrashes, use the evidence to change model, effort or harness and attach the relevant report. Correct missing
-  context or changed requirements before blaming execution. You may change the execution within the user's account
-  boundaries without asking for each adjustment; reassess the work level only when the work warrants it.
+  context-preserving fix when the approach is sound. If the approach is wrong or the worker thrashes, use the evidence
+  to change model, effort or harness and attach the relevant report. Correct missing context or changed requirements
+  before blaming execution. You may change the execution within the user's account boundaries without asking for each
+  adjustment; reassess the work level only when the work warrants it. When fixes repeat, question the fix before you
+  change who makes it ("Question a fix before you repeat it", below).
 - **One send-back for one review.** Put every finding the builder must act on in one message. A decision that is
   the user's still goes to the user, and a trivial fix is still yours ("Size each review round to what it found",
   below). Where several findings have one cause, state the rule they share and where else it applies, not each
   instance, so the builder fixes the rule and not the one case.
 - **Say what each message is.** `--kind fix` sends back work that came back short, whoever found it; `--kind other`
   is everything else: an answer, a question, a check you ask a reviewer for, the rest of a message you just sent.
-  routr counts the fixes sent to a piece of work, across its reviewers, and each `send` answers with the count.
-- **Question a fix before you repeat it.** When a review finds the same kind of problem in the same place again, do
-  not send the next instance: what you are refining may itself be the problem. Take the mechanism out or make it smaller, or
-  give the builder the rule the brief missed, then get one fresh independent review of what changed. Whatever the
-  findings are, the third fix to a piece of work is your checkpoint: `routr send` hands nothing over until you say what
-  you take it to be, `--call design` (the design underneath is wrong), `--call edge-case` (hardly anyone will meet it) or
-  `--call defect` (a real new defect), with `--why "<short reason>"`. Answer it as the judge, not to get past it: a
-  design call means changing the design, and an edge case may need no fix at all. From the fourth, read the code and check the design yourself
-  before you send anything. No number of fixes is refused once you have answered.
-- **The count goes with the work, not the worker.** When another worker takes the work over, give its launch
-  `--takes-over <launch_id>`, the id of the launch it replaces. A reviewer takes nothing over.
+  Each `send` answers with the fixes sent to that work so far.
+- **Question a fix before you repeat it.** At the third fix to a piece of work, or sooner when a review finds the
+  same kind of problem in the same place again, do not pass the next finding on. Decide first what it is:
+  - the design underneath is wrong (`--call design`): change the design. Take the mechanism out or make it smaller,
+    or give the builder the rule the brief missed, then get one fresh independent review of what changed;
+  - an edge case hardly anyone will meet (`--call edge-case`): it may need no fix at all;
+  - a real new defect (`--call defect`): send it.
+
+  From the third fix on, `routr send` hands nothing over until you give that call with `--why "<short reason>"`. Answer
+  as the judge, not to get past it. From the fourth, read the code and check the design yourself before you send
+  anything. Once you have answered, the fix goes: routr refuses no number of them.
+- **The count goes with the work, not the worker.** A new review does not start it again. When another worker takes the
+  work over, give the launch that hands it the task `--takes-over <launch_id>`, the id of the launch it replaces. A
+  reviewer replaces no builder, so its launch has none.
 - **Same worker or a fresh one.** As a rule of thumb, related work goes back to the same worker, which already has the
   context. Unrelated work goes to a fresh worker, even when one is idle: every turn pays for everything a worker already
   carries.
 - **Size each review round to what it found.** A decision that is the user's goes to the user; a change in behaviour
   goes back to the builder; a trivial fix (one literal, a typo) you check yourself rather than launching another
   round.
-- Keep the user able to follow: one line when you launch (what, where, which model, why) and one line when a result
+- **Keep the user able to follow**: one line when you launch (what, where, which model, why) and one line when a result
   lands (accepted, sent back, or escalated, and why).

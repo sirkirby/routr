@@ -100,10 +100,10 @@ gone.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
    timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker with
-   the specific points when its approach is sound. When the approach is wrong, corrections repeat or the worker
-   thrashes, correct missing context or changed requirements first, then use the evidence to change model, effort
-   or harness. Before any send-back, read two rules in `references/judging.md` again: "One send-back for one
-   review" and "Stop at the second round that finds the same kind of problem in the same place".
+   the specific points when its approach is sound. When the approach is wrong or the worker thrashes,
+   correct missing context or changed requirements first, then use the evidence to change model, effort or harness.
+   Before any send-back, read two rules in `references/judging.md` again: "One send-back for one review" and
+   "Question a fix before you repeat it".
 5. **Record** (`references/recording.md`). After checking the work, fill launch's record template with the verdict,
    your check, the level and the cause. Keep its `--launch` and any `--ledger` so your judgement reaches that run.
    If record cannot find the launch row, use the full form in `references/recording.md`.

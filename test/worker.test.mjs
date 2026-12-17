@@ -15,7 +15,7 @@ import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { leadPlace, samePlace } from "../src/lib/backends.mjs";
 import { CLOSING } from "../src/lib/wording.mjs";
 import { takeLock, releaseFileLock, lockIsStale } from "../src/lib/state-files.mjs";
-import { cfg, scratch } from "./helpers.mjs";
+import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";
 // A run folder with a record built as launch builds it.
@@ -619,14 +619,14 @@ test("the third fix is sent only with the lead's call and reason, the fourth ask
   const root = scratch("send-checkpoint"), { dir } = worker(root), ledger = join(root, "ledger.jsonl");
   openRun(null, { launch_id: LAUNCHED, subscription: "claude", backend: "headless", name: "w1" }, { ledger, dir });
   const f = fake({ sent: took }), send = fixes(root, f), count = () => f.calls.filter((c) => c[0] === "send").length;
-  expect((await send("--kind", "fix", "--task", "one")).fixes).toEqual({ count: 1, calls: [] });
+  expect((await send("--kind", "fix", "--task", "one")).fixes).toEqual({ count: 1, calls: [], all: true });
   // Anything but a fix goes however many fixes there were, and adds none.
-  for (const t of ["a", "b", "c"]) expect((await send("--kind", "other", "--task", t)).fixes).toEqual({ count: 1, calls: [] });
+  for (const t of ["a", "b", "c"]) expect((await send("--kind", "other", "--task", t)).fixes).toEqual({ count: 1, calls: [], all: true });
   expect((await send("--kind", "fix", "--task", "two")).fixes.count).toBe(2);
   const before = count();
   // Asked before the message is read: a file that is not there is not what is wrong yet.
   const third = await send("--kind", "fix", "--task-file", join(root, "missing.md"));
-  expect([third.ok, third.state, third.message, third.fixes, third.error]).toEqual([false, "refused", { code: "refused", why: "call_needed" }, { count: 2, calls: [] }, undefined]);
+  expect([third.ok, third.state, third.message, third.fixes, third.error]).toEqual([false, "refused", { code: "refused", why: "call_needed" }, { count: 2, calls: [], all: true }, undefined]);
   expect(third.headline).toBe("routr: 2 fixes have gone to w1's work already; nothing was sent: say what this one is first");
   expect(third.next[0].template).toBe("routr send --name w1 --kind fix --call <design|edge-case|defect> --why <reason> --task-file <file>");
   for (const word of ["design", "edge-case", "defect"]) expect(third.next[0].why).toContain(word);
@@ -634,7 +634,7 @@ test("the third fix is sent only with the lead's call and reason, the fourth ask
   expect(third.next[1].template).toBe(`routr launch "<its flags>" --takes-over ${LAUNCHED}`.replaceAll('"', ""));
   expect((await send("--kind", "other", "--task", "still fine")).ok).toBe(true);
   expect(count()).toBe(before + 1);
-  expect((await send("--kind", "fix", "--call", "defect", "--why", "  a new\n leak ", "--task", "three")).fixes).toEqual({ count: 3, calls: ["defect"] });
+  expect((await send("--kind", "fix", "--call", "defect", "--why", "  a new\n leak ", "--task", "three")).fixes).toEqual({ count: 3, calls: ["defect"], all: true });
   const fourth = await send("--kind", "fix", "--task", "four");
   expect([fourth.state, fourth.fixes.count]).toEqual(["refused", 3]);
   expect(fourth.next[0].why).toContain("read the code yourself and check the design");
@@ -650,19 +650,19 @@ test("the third fix is sent only with the lead's call and reason, the fourth ask
 
 test("a fix the worker did not take is not counted, and one a stop dropped is taken back", async () => {
   const root = scratch("send-uncounted"), { dir } = worker(root), f = fake({ sent: { ...took, ok: false, state: "unknown" } });
-  expect((await fixes(root, f)("--kind", "fix", "--task", "x")).fixes).toEqual({ count: 0, calls: [] });
+  expect((await fixes(root, f)("--kind", "fix", "--task", "x")).fixes).toEqual({ count: 0, calls: [], all: true });
   const g = fake({ sent: { ...took, state: "queued" } }), send = fixes(root, g);
   await send("--kind", "fix", "--task", "x");
   expect((await send("--kind", "fix", "--task", "y")).fixes.count).toBe(2);
   note(dir, "dropped", { at: Date.now() + 5, n: 1, of: 1 });
-  expect(fixesSent(dir)).toMatchObject({ count: 1, all: true });
+  expect(fixesSent(dir).fixes).toEqual({ count: 1, calls: [], all: true });
 });
 
 test("a fix goes with a warning when routr cannot tell how many there were, counting those it knows", async () => {
   const root = scratch("send-unsaid"), { dir } = worker(root), f = fake({ sent: took }), send = fixes(root, f);
   note(dir, "sent", {}); // as an earlier routr noted it
   const r = await send("--kind", "fix", "--task", "x");
-  expect([r.ok, r.fixes.count, r.warnings.map(warningCode)]).toEqual([true, 1, ["fixes_unknown"]]);
+  expect([r.ok, r.fixes, r.warnings.map(warningCode)]).toEqual([true, { count: 1, calls: [], all: false }, ["fixes_unknown"]]);
   expect((await send("--kind", "other", "--task", "x")).warnings).toEqual([]);
   await send("--kind", "fix", "--task", "x");
   expect((await send("--kind", "fix", "--task", "x")).message.why).toBe("call_needed");
@@ -675,20 +675,51 @@ test("the count goes with the work: a worker that takes it over starts from it, 
   note(dir, "sent", { as: "fix" }); note(dir, "sent", { as: "other" }); note(dir, "sent", { as: "fix" });
   closeRun(dir, { end: "stopped" }); rmSync(dir, { recursive: true, force: true });
   const over = takenOver(LAUNCHED, { ledger });
-  expect(over).toEqual({ launch_id: LAUNCHED, fixes: 2 });
+  expect(over).toEqual({ launch_id: LAUNCHED, fixes: { count: 2, calls: [], all: true } });
   const next = worker(root), second = "1f0e0d0c-0b0a-4a09-8807-060504030201";
   open(second, next.dir, over);
   const f = fake({ sent: took }), send = fixes(root, f);
   expect((await send("--kind", "fix", "--task", "x")).message.why).toBe("call_needed");
-  expect((await send("--kind", "fix", "--call", "design", "--why", "y", "--task", "x")).fixes).toEqual({ count: 3, calls: ["design"] });
+  expect((await send("--kind", "fix", "--call", "design", "--why", "y", "--task", "x")).fixes).toEqual({ count: 3, calls: ["design"], all: true });
   closeRun(next.dir, { end: "cleaned_up" });
   const run = runOfLaunch(read(ledger), second);
-  expect([run.observed.takes_over, fixesOf(run)]).toEqual([over, { count: 3, calls: ["design"] }]);
-  // A third worker carries both; a row that cannot say is taken over as unknown, never as none.
-  expect(takenOver(second, { ledger }).fixes).toBe(3);
+  expect([run.observed.takes_over, fixesOf(run)]).toEqual([over, { count: 3, calls: ["design"], all: true }]);
+  // A third worker carries both, with the calls; a row that cannot say is taken over as that, with the fixes it does know.
+  expect(takenOver(second, { ledger }).fixes).toEqual({ count: 3, calls: ["design"], all: true });
   const old = { ...read(ledger)[0], run_id: "5f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: "4f0e0d0c-0b0a-4a09-8807-060504030201" };
   appendRow(old, ledger); appendRow(closeEntry(old, { end: "cleaned_up", ended_at: Date.now(), sends: [Date.now()] }), ledger);
-  expect(takenOver(old.launch_id, { ledger }).fixes).toBe(null);
+  expect(takenOver(old.launch_id, { ledger }).fixes).toEqual({ count: 0, calls: [], all: false });
+  const part = { ...old, run_id: "6f0e0d0c-0b0a-4a09-8807-060504030201", launch_id: "7f0e0d0c-0b0a-4a09-8807-060504030201" }, third = worker(root, "w1");
+  rmSync(join(third.dir, "observed.jsonl")); // the same name and folder, launched again
+  appendRow(part, ledger); appendRow(closeEntry(part, { end: "cleaned_up", ended_at: Date.now(), sends: [1, 2, 3], fixes: [{ at: Date.now() }, { at: Date.now() }], unsaid: true, turns: Array.from({ length: 300 }, () => ({ at: Date.now(), by: "seen" })) }), ledger);
+  open("3f0e0d0c-0b0a-4a09-8807-060504030201", third.dir, takenOver(part.launch_id, { ledger }));
+  const asked = await send("--kind", "fix", "--task", "x");
+  expect([asked.message.why, asked.fixes]).toEqual(["call_needed", { count: 2, calls: [], all: false }]);
   expect(() => takenOver("2f0e0d0c-0b0a-4a09-8807-060504030201", { ledger })).toThrow("so its count of fixes cannot be taken over");
   expect(() => takenOver("w1", { ledger })).toThrow("--takes-over takes the launch_id field");
+});
+
+test("the count is read again once a fix is delivered, and a fix that could not be noted is said", async () => {
+  const root = scratch("send-recount"), { dir } = worker(root), f = fake({ sent: took }), send = fixes(root, f);
+  const real = f.adapter.send;
+  f.adapter.send = async (...a) => { note(dir, "sent", { as: "fix" }); return real(...a); }; // another command's, meanwhile
+  expect((await send("--kind", "fix", "--task", "x")).fixes.count).toBe(2);
+  f.adapter.send = async (...a) => { rmSync(join(dir, "observed.jsonl")); mkdirSync(join(dir, "observed.jsonl")); return real(...a); };
+  const r = await send("--kind", "fix", "--call", "defect", "--why", "y", "--task", "x");
+  expect([r.ok, r.fixes, r.warnings.map(warningCode)]).toEqual([true, { count: 3, calls: ["defect"], all: false }, ["fixes_unknown"]]);
+});
+
+test("a refused argument is named by its option alone: a value given with it or in its place is never printed back", async () => {
+  const root = scratch("send-argument"); worker(root);
+  const send = fixes(root, fake({ sent: took })), SECRET = "PRIVATE-REASON";
+  for (const args of [["--kind", "fix", "--call", "defect", `--why=${SECRET} two`], ["--kind", "other", `--task=${SECRET}`], [SECRET]]) {
+    const r = await send(...args);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain(SECRET);
+  }
+  expect((await send("--why=x")).error).toBe("Unknown send option: --why");
+  for (const argv of [["launch", `--task=${SECRET}`], ["cleanup", `--worker=${SECRET}`], ["setup", `--key=${SECRET}`]]) {
+    const p = Bun.spawnSync([process.execPath, SCRIPT, ...argv], { env: cliEnv(root) });
+    expect(p.stdout.toString() + p.stderr.toString()).not.toContain(SECRET);
+  }
 });

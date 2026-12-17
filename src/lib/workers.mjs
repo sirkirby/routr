@@ -15,7 +15,7 @@ import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
 import { readTask } from "./advice-file.mjs";
-import { doNext, runNext, templateCommand } from "./next.mjs";
+import { doNext, optionSaid, runNext, templateCommand } from "./next.mjs";
 import { answer } from "./output.mjs";
 import { readJsonFile, writeJsonAtomic } from "./state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
@@ -34,7 +34,7 @@ export function parseNamed(args, cmd, values, flags = []) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
     if (args[i].startsWith("--") && flags.includes(key)) { o[key] = true; continue; }
-    if (!args[i].startsWith("--") || !values.includes(key)) throw new Error(`Unknown ${cmd} option: ${args[i]}`);
+    if (!args[i].startsWith("--") || !values.includes(key)) throw new Error(`Unknown ${cmd} option: ${optionSaid(args[i])}`);
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);
     if (key === "name") { if (!WORKER_NAME.test(args[i + 1])) throw new Error(`--name must match ${NAME_RULE}`); o.names.push(args[++i]); continue; }
     if (Object.hasOwn(o, key)) throw new Error(`Repeated ${cmd} option: --${key}`);

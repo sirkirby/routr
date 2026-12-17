@@ -340,7 +340,16 @@ export const WHY_MAX = 500; // characters of the reason beside it, which is one 
 export const whyOf = (v) => { const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : ""; return s && s.length <= WHY_MAX ? s : null; };
 // One fix as a note or a row keeps it: its time, and the lead's call and reason when it gave them.
 const fixOf = (f) => { const at = isoTime(f?.at), why = whyOf(f?.why); return at ? [{ at, ...(FIX_CALLS.includes(f.call) ? { call: f.call } : {}), ...(why ? { why } : {}) }] : []; };
-export const takesOver = (v) => (isObject(v) && isLaunchId(v.launch_id) ? { launch_id: v.launch_id, fixes: whole(v.fixes) ? v.fixes : null } : null);
+// How many fixes a piece of work was sent, as every command and row says it: those routr knows of, the lead's calls on
+// them in order, and whether that is `all` of them. What routr could not count never hides what it did count.
+const fixCount = (v) => (isObject(v) && whole(v.count) ? { count: v.count, calls: (Array.isArray(v.calls) ? v.calls : []).filter((c) => FIX_CALLS.includes(c)), all: v.all === true } : { count: 0, calls: [], all: false });
+export const takesOver = (v) => (isObject(v) && isLaunchId(v.launch_id) ? { launch_id: v.launch_id, fixes: fixCount(v.fixes) } : null);
+// `fixes`: this run's own, as notes or a row list them (an entry that cannot be read is one routr could not count).
+// `over`: the work it took over. `all`: whether the list is whole.
+export function countFixes(fixes, over, all = true) {
+  const known = fixes.flatMap(fixOf), before = over ? takesOver(over)?.fixes ?? fixCount(null) : { count: 0, calls: [], all: true };
+  return { count: before.count + known.length, calls: [...before.calls, ...known.flatMap((f) => (f.call ? [f.call] : []))], all: all && before.all && known.length === fixes.length };
+}
 
 // What routr saw of a run, as the row keeps it. Times are ISO strings; a value routr did not see is null or absent,
 // never zero and never estimated.
@@ -348,9 +357,10 @@ export const takesOver = (v) => (isObject(v) && isLaunchId(v.launch_id) ? { laun
 //   launched_at: when its launch handed over the task (or left it ready).
 //   sends: when each later message was delivered through routr (`routr send`), oldest first. Rounds are 1 + its length.
 //   fixes: the sends that were fixes, oldest first: `at`, and the lead's `call` and `why` when it gave them (its own
-//     text: local, like a note). Absent when a send does not say what it was (one by an earlier routr): not known.
+//     text: local, like a note). Absent in a row an earlier routr closed.
+//   unsaid: true when a send does not say what it was (an earlier routr noted it), so there may be more fixes.
 //   takes_over: the launch whose work this run took over, as its lead said (`launch --takes-over`), and the fixes that
-//     work had been sent by then (null when that count was not known).
+//     work had been sent by then (countFixes).
 //   turns: each turn's end, oldest first: `at`, and `by`: "holder" when the worker's own holder wrote the time (a
 //     headless worker: exact), "seen" when it is the moment a routr command first found the worker idle (a tab or a
 //     pane: an upper bound). `outside: true` for a turn routr did not start (something typed into a pane).
@@ -408,20 +418,20 @@ export function observedOf(o) {
   return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
     sends: sends.slice(0, OBSERVED_MAX), ...(fixes ? { fixes: fixes.slice(0, OBSERVED_MAX) } : {}), ...(over ? { takes_over: over } : {}), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
-    ...(o.unread === true ? { unread: true } : {}), ...(o.followed === true ? { followed: true } : {}),
+    ...(o.unread === true ? { unread: true } : {}), ...(o.unsaid === true ? { unsaid: true } : {}), ...(o.followed === true ? { followed: true } : {}),
     ...(usedOf(o.used) ? { used: usedOf(o.used) } : {}) };
 }
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered). Null when the row holds
 // no observation, or when its lists were cut at their bound or its notes could not be read: the count is then not known.
 export const roundsOf = (e) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? taskRounds(e) + (e.observed.sends?.length ?? 0) : null);
-// The fixes a run's work was sent, with those of the work it took over: `{ count, calls }`, the calls in order. Null when
-// the row cannot say: before the run is closed (observed.mjs reads its folder then), a row whose sends do not say what
-// they were, or one that gives no count of rounds either.
+// The fixes a run's work was sent, with those of the work it took over (countFixes), from its row. Not `all` when the row
+// cannot say: before the run is closed (observed.mjs reads its folder then), a send that does not say what it was,
+// notes that could not be read, or a list cut at its bound.
 export function fixesOf(e) {
-  const o = e?.observed;
-  return roundsOf(e) != null && o.ended_at && Array.isArray(o.fixes) ? countFixes(o.fixes, o.takes_over) : null;
+  const o = isObject(e?.observed) ? e.observed : {}, listed = Array.isArray(o.fixes), sends = Array.isArray(o.sends) ? o.sends.length : null;
+  const all = Boolean(o.launched_at) && (Boolean(o.ended_at) || o.followed !== true) && o.unread !== true && o.unsaid !== true && (listed ? o.fixes.length < OBSERVED_MAX : sends === 0);
+  return countFixes(listed ? o.fixes : [], o.takes_over, all);
 }
-export const countFixes = (fixes, over) => (over && over.fixes == null ? null : { count: fixes.length + (over?.fixes ?? 0), calls: fixes.flatMap((f) => (FIX_CALLS.includes(f.call) ? [f.call] : [])) });
 // The task is the first round, for a launch that had one: its row holds the advice's reading (`advised`), which a
 // launch has exactly when it was given a task. A worker left ready was handed none.
 export const hadTask = (e) => isObject(e?.advised);
@@ -611,7 +621,7 @@ function causeDetails(entries, config) {
 
 // Attempts describe activity, not the cause of trouble or comparative model quality. Keep causes explicit.
 // Pure: entries (+ the user's config, when there is one) → report text.
-export function assess(entries, config = null, { now = Date.now() } = {}) {
+export function assess(entries, config = null, { now = Date.now(), fixes = fixesOf } = {}) {
   const rowCount = entries.length, unjudged = unjudgedRuns(entries).length;
   // A judgement a report can read: a row with its choice (a hand-made object with an outcome alone is not one).
   entries = judgedRuns(entries).filter((e) => isObject(e.chose));
@@ -658,8 +668,8 @@ export function assess(entries, config = null, { now = Date.now() } = {}) {
     if (g.length) out.push(`  ${L.padEnd(11)} ${String(g.length).padStart(4)}   ${g.filter(good).length}/${g.length}${few(g.length)}`);
   }
   out.push(`\nattempts: ${entries.filter((e) => e.outcome.attempts > 1).length} runs with multiple attempts; ${entries.filter((e) => e.outcome.attempts == null).length} unknown. Multiple attempts alone do not establish execution corrections.`);
-  const sentBack = entries.map(fixesOf), known = sentBack.filter(Boolean), calls = known.flatMap((f) => f.calls);
-  out.push(`fixes sent back (routr send --kind fix, with those of the work a worker took over): ${known.filter((f) => f.count).length} runs with any, ${known.filter((f) => f.count >= FIX_CHECKPOINT).length} with ${FIX_CHECKPOINT} or more; ${sentBack.length - known.length} unknown.`
+  const sentBack = entries.map((e) => fixes(e)), calls = sentBack.flatMap((f, i) => f.calls.slice(takesOver(entries[i].observed?.takes_over)?.fixes.calls.length ?? 0)); // a call is its own run's once, not again for each that took its work over
+  out.push(`fixes sent back (routr send --kind fix, with those of the work a worker took over): ${sentBack.filter((f) => f.count).length} runs with any, ${sentBack.filter((f) => f.count >= FIX_CHECKPOINT).length} with ${FIX_CHECKPOINT} or more; ${sentBack.filter((f) => !f.all).length} may have more than routr could count.`
     + (calls.length ? ` Your calls: ${FIX_CALLS.map((c) => `${c} ${calls.filter((x) => x === c).length}`).join(", ")}.` : ""));
   // "not recorded" is apart from unknown: a lead that gave no --cause said nothing, which is not "not established".
   out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => causesOf(e).includes(c)).length}`).join(", ")
