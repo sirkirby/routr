@@ -488,6 +488,8 @@ Own fields:
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by
   its name, never the path; read by `launch`.
+- `dispatch` only: `account_prints`, by harness, a 12-character fingerprint of its accounts as this ranking read them: each
+  one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
 - The launch share: normal metered rows qualify with `usable: null` or `usable > 0`. When at least two qualify and one has a
   `share` setting (one without counts as 1), each of them gets `share` `{ weight, target, used_pct, left, launches, of }`
   and `subscriptions` gets `share_due`. Over the last 7 days of routr's own launches on those accounts (`of` in all,
@@ -542,11 +544,12 @@ Inputs:
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
-  fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left); `use` and on/off
-  from the settings as they are at launch. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
+  fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
-- With `--harness`, and with `--subscription` naming a fallback account, advice whose first account is no longer the login dispatch ranked (renamed, removed, moved to another folder, or a
-  harness's own name that is now an extra account's login), or had no room then and whose `room_at` has passed, is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
+- With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
+  `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
+  settings, an account added or removed, or another login under the harness's own name), or when the account that would come
+  first had no room then and its `room_at` has passed. `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
@@ -1805,6 +1808,7 @@ Shared fields that are new to a command are listed as added.
 | `subscriptions.most_room`, `.candidates.normal`, `.candidates.fallback` | kept | the ranking |
 | `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user, normal before fallback) | the ranking's policy explanation; instructions are `next` steps in their situation |
 | `subscriptions.ranked[]`: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `your_default`, `usable`, `headroom`, `usage`, `age_sec`, `note` | kept | the ranking; `subscription`, `usable`, `usage` are ledger inputs |
+| `account_prints` | new | whether a harness's accounts are still the ones this ranking read: launch compares it |
 | `subscriptions.ranked[].room_at` | new | when an account without room has it again: launch compares it with the time, and the note says it in hours |
 | `subscriptions.ranked[].windows[]`: `window`, `used_pct`, `resets_in_h`, `left`, `reserve_now`, `usable` | kept | per-window numbers to check against the harness |
 | `subscriptions.ranked[].hardest_work` | added | one row shape with `usage` |

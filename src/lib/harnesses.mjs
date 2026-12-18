@@ -85,6 +85,7 @@
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
 //     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
 import { warning } from "./warnings.mjs";
+import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.mjs";
 import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
@@ -391,6 +392,15 @@ export const sourceKey = (name, config, env = process.env) => {
   if (a) return accountKey(a);
   const f = Object.hasOwn(HARNESSES, name) ? HARNESSES[name].folder : null, named = f ? configDirOf(envGet(env, f.variable)) : null;
   return f ? keyAt(name, named ?? join(home(), f.default), Boolean(named)) : name;
+};
+// What decides which of one harness's accounts comes first, as a fingerprint: each account's name, whether it is on, what
+// it is for, its reserve, hardest work, billing and share, and the login its name is here (sourceKey). Dispatch saves it and
+// launch compares it, so any change between the two is seen, whichever it is. Null when the settings hold none.
+export const accountsPrint = (kind, config, env = process.env) => {
+  const login = (n) => { try { return sourceKey(n, config, env); } catch { return null; } };
+  const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind).sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([n, s]) => [n, s.enabled !== false, s.use ?? "normal", s.reserve ?? null, s.hardest_work ?? null, s.billing ?? null, s.share ?? null, login(n)]);
+  return rows.length ? createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 12) : null;
 };
 // The extra account a harness's own entry is the same login as, here: the environment names that account's folder, or
 // names none and the account lists the default. Its name, or null. `sameLoginWhy` says so where the harness's own entry

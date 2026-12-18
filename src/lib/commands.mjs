@@ -24,7 +24,7 @@ import { ADVICE_STEPS, count } from "./wording.mjs";
 import { recentLaunches } from "./shares.mjs";
 import { isLaunchId } from "./launch-identity.mjs";
 import { enabledSubscriptions } from "./config.mjs";
-import { accountName, HARNESSES, kindError, SOURCES } from "./harnesses.mjs";
+import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "./harnesses.mjs";
 import { formerHarnessIds } from "./harness-ids.mjs";
 import { failedUsage, servedRow } from "./usage.mjs";
 import { usageReaders, usageReadings } from "./usage-readings.mjs";
@@ -96,6 +96,9 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
     // refuses a name that is another folder there (advice-file.mjs matchAccount). Absent without extra accounts.
     const accounts = Object.entries(config.subscriptions).filter(([, s]) => s.harness).map(([name, s]) => [name, folderSha(s.config_dir)]);
     if (accounts.length) out.accounts = Object.fromEntries(accounts);
+    // What launch compares, per harness, before it takes an account from this ranking.
+    const prints = KINDS.map((kind) => [kind, accountsPrint(kind, config)]).filter(([, print]) => print);
+    if (prints.length) out.account_prints = Object.fromEntries(prints);
     out.unavailable.push(...capacity.unavailable);
     out.warnings.push(...capacity.stale.map((s) => s.warning));
     // Capacity steps first, then the advice's own; a stopped reader's retry after them.
