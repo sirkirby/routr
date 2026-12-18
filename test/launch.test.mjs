@@ -2223,6 +2223,19 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
     const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrOK({ agent: { agent: "claude", agent_status: "blocked", terminal_id: "term_w1p7" } }) : a[1] === "explain" && a[2] === "w1:p7" ? { ok: true, data: { state: reads } } : undefined) });
     expect([reads, (await go(f)).state]).toEqual([reads, state]);
   }
+  // While that screen was read, the pane changed hands or the worker got a task: it is not given away.
+  for (const meanwhile of ["moved", "tasked"]) {
+    stoppedAt(stopped);
+    let read = false;
+    const f = fakeHerdr({ reply: (a) => {
+      if (a[1] === "explain" && a[2] === "w1:p7") { read = true; if (meanwhile === "tasked") writeFileSync(join(dir, "pane.json"), JSON.stringify({ ...stopped, owed: true, sent: true })); return { ok: true, data: { state: "idle" } }; }
+      const moved = read && meanwhile === "moved", agent = (terminal_id, agent_status) => herdrOK({ agent: { agent: "claude", agent_status, terminal_id } });
+      if (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7") return moved ? agent("term_other", "idle") : agent("term_w1p7", "blocked");
+      if (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p8") return agent("term_w1p7", "blocked");
+      return a[0] === "pane" && a[1] === "list" ? herdrOK({ panes: [{ pane_id: moved ? "w1:p8" : "w1:p7", terminal_id: "term_w1p7" }] }) : undefined;
+    } });
+    expect([meanwhile, (await go(f)).error]).toEqual([meanwhile, expect.stringContaining("a worker named piece-r runs in pane w1:p7")]);
+  }
   // Its harness ended at the question (the answer was "No, exit"): the same, with its worktree still there.
   stoppedAt(stopped);
   const again = await go(at(null));
