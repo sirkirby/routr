@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Try routing a task across subscriptions and find the install commands at [routr.build](https://routr.build/). (#272)
+
 ## v0.25.0 — 2026-12-18
 
 [Full notes](docs/releases/v0.25.0.md)
