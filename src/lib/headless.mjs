@@ -134,9 +134,10 @@ export function kiroReader() {
   };
 }
 
-// Grok Build's tools as its `tool_call` names them. A few have a key of their own (`shellToolCall`, `readToolCall`); the
-// rest share the key `function` and are told apart by its `name` (both measured on 2.0.9, 2026-12-18: docs/harnesses.md).
-// Its MCP tool is `mcp`, any other `other`: a name not listed here is never passed on, since an MCP server chooses its own.
+// Grok Build's tools as its `tool_call` names them. A few have a key of their own (`shellToolCall`, `readToolCall`); six
+// others came under the key `function`, told apart by its `name` (both measured on 2.0.9, 2026-12-18: docs/harnesses.md).
+// `mcpToolCall` is `mcp`; how 2.0.9 sends an MCP tool is not measured. Anything else is `other`: a name not listed here is
+// never passed on, since an MCP server chooses its own.
 const GROK_TOOLS = new Map([["shellToolCall", "shell"], ["readToolCall", "read"], ["mcpToolCall", "mcp"]]);
 const GROK_FUNCTIONS = new Set(["grep", "glob", "search_tool", "search_replace", "write", "Delete"]);
 const grokTool = (call) => {
