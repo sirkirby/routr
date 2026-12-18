@@ -20,13 +20,17 @@ export const accountFor = (rows) => {
 
 // What is left of something, as a share in whole percents, and never 0 while any is left: rounded to 0, an account with
 // 0.4% read as empty and work went to a fallback seat. (The floor under it is floating-point noise: 1 - 0.7 - 0.3.)
-export const leftOf = (x) => (x > 1e-9 ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
+const NOISE = 1e-9;
+export const leftOf = (x) => (x > NOISE ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
 
 // When a window without room has it again if nothing more is used, in epoch seconds: its reset, or before it, once the
-// shrinking reserve falls below what is left. Null when it has room, or does not say when it resets.
+// shrinking reserve falls below what is left. Null when it does not say when it resets, or said a time that is past.
+// One that reset within the last minute did so after it was read (a dispatch takes seconds): its time stands, so launch
+// asks again. A time no date can hold is none: a harness's odd number must not cost the other accounts their ranking.
 const roomAgainAt = (w, reserve, nowSec) => {
-  const left = Math.max(0, 1 - w.usedPct / 100);
-  return !(w.resetsAt > nowSec) ? null : left > 0 && reserve > 0 && w.windowMin ? Math.max(nowSec, w.resetsAt - (left / reserve) * w.windowMin * 60) : w.resetsAt;
+  if (!(w.resetsAt > nowSec - 60) || !Number.isFinite(new Date(w.resetsAt * 1000 + 1).getTime())) return null;
+  const left = 1 - w.usedPct / 100 - NOISE;
+  return left > 0 && reserve > 0 && w.windowMin ? Math.max(nowSec, w.resetsAt - (left / reserve) * w.windowMin * 60) : w.resetsAt;
 };
 
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
@@ -68,7 +72,7 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     // the rest of a session. "room_at": when the last of its empty windows has room again; absent when one does not say.
     const again = read.filter((w, i) => windows[i].usable === 0).map((w) => roomAgainAt(w, s.reserve, nowSec));
     const roomAt = again.length && !again.includes(null) ? Math.max(...again) : null;
-    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(roomAt != null ? { room_at: new Date(roomAt * 1000).toISOString() } : {}), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
+    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(roomAt != null ? { room_at: new Date(Math.ceil(roomAt * 1000) + 1).toISOString() } : {}), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
       // Carry what the harness showed beside the number (Antigravity's pool).
       ...(u?.note ? { note: u.note } : {}) });
   }
@@ -94,7 +98,7 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
     : !open.length && !unknown.length ? `every subscription that takes ${level} work is at its reserve`
     : `${open.length ? `${most.subscription} has the most usable headroom among accounts with a number (normal first)` : "remaining capacity is unknown"}.${unknown.length && open.length ? " Remaining capacity is unknown for other accounts." : ""}${share ? ` ${shareNote(share)}` : view?.unreadable ? " Your share is not shown: routr's ledger could not be read." : ""}`;
-  const hours = (at) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now())) / 360e3) / 10);
+  const hours = (at) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now()) - 1000) / 360e3) / 10);
   const back = ranked.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at)} h`);
   const shut = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
   return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note: `${note.replace(/\.$/, shut ? "" : ".")}${shut}` };

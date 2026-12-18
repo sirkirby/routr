@@ -478,7 +478,7 @@ Own fields:
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `room_at` (an account without room: the ISO time it has room again if nothing more is used,
-  its window's reset or before it as the reserve shrinks; absent when a window does not say when it resets), `usage` (`live`, `given`, `unknown`, `metered`),
+  its window's reset or before it as the reserve shrinks; absent when a window without room does not say when it resets), `usage` (`live`, `given`, `unknown`, `metered`),
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the

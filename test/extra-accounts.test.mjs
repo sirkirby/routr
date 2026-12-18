@@ -468,6 +468,18 @@ test("launch follows the user's account settings: --harness takes the advised ac
   // A reserve shrinks toward the reset, so an account it holds has room before then: 4% left of a 20% reserve, at 1 h to go.
   const at = Date.now(), held = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0.04, windows: [{ name: "five_hour", usedPct: 96, windowMin: 300, resetsAt: at / 1000 + 7200 }] }], { now: at, subscriptions: { "testy-b": { ...config.subscriptions["testy-b"], reserve: 0.2 } } });
   expect([held.ranked[0].usable, Math.round((Date.parse(held.ranked[0].room_at) - at) / 60000), held.note]).toEqual([0, 60, expect.stringContaining("testy-b in 1 h")]);
+  // Ranked at that time it has room; a reset between the reading and the ranking is said, so launch asks again; and a reset
+  // no date can hold is as none, and costs no other account its row.
+  const shut5 = (resetsAt, usedPct = 100) => [{ pool: "testy-b", headroom: 1 - usedPct / 100, windows: [{ name: "five_hour", usedPct, windowMin: 300, resetsAt }] }, { pool: "testy", ...used(10) }];
+  const rank5 = (usage, now, reserve = 0) => rankSubscriptions("strong", usage, { now, subscriptions: { ...config.subscriptions, "testy-b": { ...config.subscriptions["testy-b"], reserve } } }).ranked;
+  const rowB = (rows) => rows.find((r) => r.subscription === "testy-b");
+  for (const [pct, reserve] of [[96, 0.2], [80.5, 0.2], [99.99995, 0.000001]]) {
+    const row = rowB(rank5(shut5(at / 1000 + 17990, pct), at, reserve));
+    expect([pct, row.usable, rowB(rank5(shut5(at / 1000 + 17990, pct), Date.parse(row.room_at) + 1, reserve)).usable > 0]).toEqual([pct, 0, true]);
+  }
+  expect(Date.parse(rowB(rank5(shut5(at / 1000 - 1), at)).room_at) <= at).toBe(true);
+  expect(rowB(rank5(shut5(at / 1000 - 3600), at)).room_at).toBeUndefined();
+  expect([rank5(shut5(1e16), at).length, rowB(rank5(shut5(1e16), at)).room_at]).toEqual([2, undefined]);
   // Nothing is promised where a window does not say when it resets.
   const silent = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0, windows: [{ name: "five_hour", usedPct: 100, windowMin: 300, resetsAt: null }] }], config);
   expect([silent.ranked[0].room_at, silent.note.includes("room again")]).toEqual([undefined, false]);
