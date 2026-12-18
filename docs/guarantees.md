@@ -609,8 +609,8 @@ instead (next section). What a headless worker means on your machine:
   which can quote the brief or anything else the worker saw. Reports stay, owner-only on macOS and Linux, until `cleanup
   --worker` removes the run folder; commands print their paths, never their text, and they never reach the ledger or
   telemetry. The harness keeps its own session history as it always does. Its error output is not read. A tool is shown
-  by its name only when it is one of the harness's own (Claude's tools, Codex's item types, Antigravity's tools, Kiro's tool kinds, Grok Build's shell); an MCP server's tool is
-  `mcp` and any other `other`.
+  by its name only when it is one of the harness's own (Claude's tools, Codex's item types, Antigravity's tools, Kiro's tool kinds, the Grok Build tools routr lists); an MCP server's tool is
+  `mcp` where the harness marks it as one, and any other `other`.
 - **Kiro's permissions.** Kiro runs with `--trust-tools=*`, as in a pane (in a core terminal, on its V3 screen, which ignores
   it, `--trust-all-tools`), and routr tells it at `initialize` that it
   reads and writes no files and runs no terminal for it. A request Kiro makes of routr (a permission, for one) is
