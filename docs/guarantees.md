@@ -293,8 +293,11 @@ with that account's folder.
 
 Extra accounts listed under a harness's own entry in `accounts` are subscriptions of their own, named
 `<harness>-<name>`. Each has its harness's settings but for the ones it states itself, and is turned on or off on its
-own. The harness's own entry is not one: it runs on the folder your environment names (`CLAUDE_CONFIG_DIR`,
-`CODEX_HOME`), or on the harness's default, and a config without `accounts` behaves as it did.
+own. The harness's own entry is not one: it is the folder your lead's environment names (`CLAUDE_CONFIG_DIR`,
+`CODEX_HOME`), or the harness's default. With extra accounts listed, a worker launched on it is held to that folder as an
+extra account's worker is (below), whatever the pane's shell, the herdr core or a later sender names. Two cases are not:
+a pane the lead named with `--pane`, and, where no variable names the folder, a shell routr cannot type the variable's
+removal into. A config without `accounts` behaves as it did.
 
 - **One login, one subscription.** A login is a harness and the folder it signs in from. Where your environment names
   an extra account's folder (inside one of its workers, or a shell that sets the variable to it), or names none and an

@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
-import { accountName, accountOf, accountsPrint, HARNESSES, KINDS, kindError, notReady, plan, MODEL_REQUIRED, sameLogin } from "./harnesses.mjs";
+import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, plan, MODEL_REQUIRED, sameLogin } from "./harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "./advice-file.mjs";
 import { doNext, launchNext, optionSaid, runNext, templateCommand } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
@@ -15,7 +15,7 @@ import { answer } from "./output.mjs";
 import { openRun, takenOver } from "./observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName, WHY_MAX, whyOf } from "./ledger.mjs";
-import { accountFor } from "./pick.mjs";
+import { accountFor, rankSubscriptions } from "./pick.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
@@ -81,7 +81,8 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
   if (o.task != null && o["task-file"] != null) throw new Error("Use only one of --task and --task-file");
   if (o.harness != null) o.subscription = pick(o);
   if (o.subscription == null) throw new Error("Give --harness <name>, and launch takes the account the advice gives, or --subscription <name> to name the account yourself");
-  const a = account(o.subscription);
+  // A pane the lead named keeps its own shell's environment: a harness's own entry goes there as it always did.
+  const named = account(o.subscription), a = named?.own && o.pane && !o.continue ? null : named;
   Object.assign(o, a ? { kind: a.kind, account: a } : { kind: o.subscription });
   if (!Object.hasOwn(HARNESSES, o.kind)) throw kindError();
   if (o.worktree && o.pane) throw new Error("--worktree creates its own pane; do not pass --pane with it");
@@ -165,7 +166,13 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       : doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
     const config = () => configOf(settings());
     // The advice's rows for one harness's accounts, best first.
-    const rankedIn = (advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
+    // Advice that ranked none and left none out (its ranking failed) says nothing about room: then they are the settings'
+    // accounts, each with its room unknown, so a fallback one is still not taken over a normal one unseen.
+    const rankedIn = (advice) => {
+      const rows = (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
+      return rows.length || advice.subscriptions?.excluded?.length ? rows
+        : rankSubscriptions(advice.level, [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
+    };
     const accountsOf = (kind, advice) => rankedIn(advice)
       .filter((r) => (config()?.subscriptions?.[r.subscription]?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) === kind);
     // Why the advice no longer says which account comes first, or null: the accounts themselves changed, or the one that
@@ -176,15 +183,15 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       const first = accountFor(accountsOf(kind, advice).map((r) => (due(r) ? { ...r, usable: null, due: true } : r)));
       return first?.due ? `${first.subscription} had no room when the advice was given, and was due to have some again before now. Dispatch the exact task again; nothing was started` : null;
     };
-    const o = parseLaunchArgs(args, (name) => accountOf(name, config()), (o) => {
+    const o = parseLaunchArgs(args, (name) => launchAccount(name, config(), env), (o) => {
       const { advice, problem } = givenOf(o);
       if (problem) { dispatchAgain(o); throw new Error(problem); }
       const row = accountFor(accountsOf(o.harness, advice)), stale = staleFor(o.harness, advice);
+      if (stale) { dispatchAgain(o); throw new Error(stale); }
       if (!rankedIn(advice).length && !advice.subscriptions?.excluded?.length) {
         out.next.push(doNext("Name the account with --subscription; `routr setup` lists the user's accounts in their settings, and the next dispatch ranks them."));
         throw new Error("the advice lists no accounts, so launch cannot tell which one comes first; nothing was started");
       }
-      if (stale) { dispatchAgain(o); throw new Error(stale); }
       if (!row) {
         out.next.push(doNext("Read the advice's `subscriptions`: `excluded` and each row's `usable` say why. Choose a model of another harness, hold the work, or ask the user."));
         throw new Error(`the advice offers no ${o.harness} account for this work, so nothing was started`);

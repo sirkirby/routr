@@ -388,17 +388,30 @@ const accountKey = (a) => keyAt(a.kind, a.dir, a.env[HARNESSES[a.kind].folder.va
 // one login, with one key (sameLogin, below). Anything else (a harness with one account, a name routr does not
 // know) is its own key.
 export const sourceKey = (name, config, env = process.env) => {
-  const a = accountOf(name, config);
-  if (a) return accountKey(a);
-  const f = Object.hasOwn(HARNESSES, name) ? HARNESSES[name].folder : null, named = f ? configDirOf(envGet(env, f.variable)) : null;
-  return f ? keyAt(name, named ?? join(home(), f.default), Boolean(named)) : name;
+  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
+  return a ? accountKey(a) : own ? keyAt(name, own.dir, own.named) : name;
+};
+// The folder a harness's own entry is on, here, and whether the environment names it; null for a harness with one login.
+const ownFolder = (kind, env) => {
+  const f = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].folder : null, named = f ? configDirOf(envGet(env, f.variable)) : null;
+  return f ? { dir: named ?? join(home(), f.default), named: Boolean(named) } : null;
+};
+// What launch starts a worker on, as accountAt: an extra account, and a harness's own entry too (`own`) once the
+// settings list an extra account of that harness. The entry was ranked as the login it is for the lead, and a pane's
+// shell or a herdr-core terminal can name another folder, or none: the worker would run on an account nobody chose.
+// Null without extra accounts: such an entry runs on whatever the worker's environment names.
+export const launchAccount = (name, config, env = process.env) => {
+  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
+  if (a || !own || !Object.values(config?.subscriptions ?? {}).some((s) => s?.harness === name)) return a;
+  return { ...accountAt(name, name, own.dir, HARNESSES[name].folder.unnamed ? !own.named : undefined), own: true, named: own.named };
 };
 // What decides which of one harness's accounts comes first, as a fingerprint: each account's name, whether it is on, what
-// it is for, its reserve, hardest work, billing and share, and the login its name is here (sourceKey). Dispatch saves it and
-// launch compares it, so any change between the two is seen, whichever it is. Null when the settings hold none.
+// it is for, its reserve, hardest work, billing and share, and the login and real folder its name is here, in the
+// settings' order (which decides between equals). Dispatch saves it and launch compares it, so any change between the two
+// is seen, whichever it is. Null when the settings hold none.
 export const accountsPrint = (kind, config, env = process.env) => {
-  const login = (n) => { try { return sourceKey(n, config, env); } catch { return null; } };
-  const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind).sort(([a], [b]) => (a < b ? -1 : 1))
+  const login = (n) => { try { const dir = accountOf(n, config)?.dir ?? ownFolder(n, env)?.dir; return [sourceKey(n, config, env), dir ? folderSha(dir) : null]; } catch { return null; } };
+  const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind)
     .map(([n, s]) => [n, s.enabled !== false, s.use ?? "normal", s.reserve ?? null, s.hardest_work ?? null, s.billing ?? null, s.share ?? null, login(n)]);
   return rows.length ? createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 12) : null;
 };

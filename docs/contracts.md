@@ -478,7 +478,7 @@ Own fields:
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `room_at` (an account without room: the ISO time it has room again if nothing more is used,
-  its window's reset or before it as the reserve shrinks; absent when a window without room does not say when it resets), `usage` (`live`, `given`, `unknown`, `metered`),
+  the last reset among its windows without room, or before it as the reserve shrinks; absent when routr cannot tell), `usage` (`live`, `given`, `unknown`, `metered`),
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
@@ -545,12 +545,13 @@ Inputs:
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
   fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
-  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
+  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name. Advice
+  that lists no account at all (its ranking failed) leaves the settings' accounts, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
-  settings, an account added or removed, or another login under the harness's own name), or when the account that would come
+  settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
   first had no room then and its `room_at` has passed. `--account-why` does not pass it.
-- `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
+- `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
@@ -559,10 +560,12 @@ Inputs:
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
-  `~/.claude`). Refused with `error`: advice whose dispatch ranked the name from another folder (another `--config`
+  `~/.claude`). With extra accounts in the settings, a harness's own name is held the same way to the folder launch's own
+  environment gives it, and its record has `subscription`, `config_dir` and `default_folder` too; the exceptions are in
+  docs/guarantees.md ("More than one account of a harness"). For an extra account, refused with `error`: advice whose dispatch ranked the name from another folder (another `--config`
   file, or `accounts` changed since; advice with no entry for the name is taken as before); `--pane` (an existing
   pane keeps its own shell's environment; the rerun in `next` for a pane this launch split carries `--continue`,
-  routr's own, which is refused without `--pane` and an extra account; once the harness was started there, `next`
+  routr's own, which is refused without `--pane` and an account held to its folder; once an extra account's harness was started there, `next`
   offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
