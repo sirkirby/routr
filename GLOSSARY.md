@@ -180,7 +180,7 @@ or `defect`) and why: the third fix to a piece of work, and each later one. rout
 
 **Observed**:
 What routr saw of a run, in `observed`: where and when it launched, timestamps of sends and turn ends, and when
-and how the run ended. The round count starts at one for the launch and adds each accepted send still counted
+and how the run ended. The round count starts at one for a launch with a task (none without) and adds each accepted send still counted
 after subtracting messages a headless stop dropped. It also holds, as `used`, what the worker's harness said its
 session used (Used).
 

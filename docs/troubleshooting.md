@@ -46,7 +46,8 @@ No decision-list entry answered, or a refused key or unreadable reply stopped th
 network, or (with Ollama) the server is not running or the model is not pulled. `routr doctor` tests each entry and shows why, and the command that fixes it: a key is
 stored with `routr key set` (TypeSafe's from https://console.typesafe.ai/keys; Cloudflare's token, with
 Workers AI Read, and account ID; OpenAI's from https://platform.openai.com/api-keys), and a local model is fetched with `ollama pull <the tag doctor names>`. routr keeps
-answering without a reading, but only with your fallback level. An earlier failure beside a later model's answer is
+answering without a reading: the level is then your fallback level, beside the accounts and their room, and `check` leaves
+the report to the lead. An earlier failure beside a later model's answer is
 ordinary advice; its headline names the model that answered.
 
 routr reads a provider key from `~/.config/routr/env` (what `routr key set` writes) or from your shell's environment,
@@ -98,8 +99,8 @@ routr reads Grok Build's plan usage with `grok usage --json`, in each call. When
 for Grok Build in `unavailable` has the code, on `dispatch` and `usage` (`routr usage grok` narrows the view
 to it, once Grok Build is in your settings), and `routr doctor` says why on Grok Build's usage line. Run `grok usage --json` yourself:
 
-- It prints JSON with a numeric `usedPercent`: pass `--headroom grok=<share left>`, which is `1 - usedPercent/100`
-  (0.9 or 90% when 10% is used), until routr reads it again.
+- It prints JSON with `"status": "ok"` and a numeric `usedPercent`: pass `--headroom grok=<share left>`, which is `1 - usedPercent/100`
+  (0.9 or 90% when 10% is used; 0 when it is over 100), until routr reads it again.
 - It prints a sentence and no JSON (a team that manages its own limits), or the JSON says part of it failed: routr
   has no number to read. Pass `--headroom` from what your team's page shows, or leave Grok Build unknown.
 - The command is missing or does not know `usage --json`: install or update Grok Build and put `grok` on PATH.
@@ -120,5 +121,5 @@ Kiro's `/usage` command takes about 10 seconds, so routr runs it in the backgrou
 after an update when the last try got no reading), in
 the system temp folder, and keeps the reading in `~/.cache/routr/usage/kiro.json`. Each run leaves an empty saved
 session in Kiro, which routr deletes with `kiro-cli chat --delete-session`; if that fails, `routr usage kiro` warns
-that Kiro kept an empty usage session: remove it from Kiro's saved sessions. Until the first reading lands, or when reading fails, Kiro is `unknown` and the row's `note` says why.
+that Kiro kept an empty usage session: remove it from Kiro's saved sessions. Until the first reading lands Kiro is `unknown`, and the row's `note` says why. When a later read fails, the last reading still counts, with its age, until it is a day old.
 Run `routr usage kiro` to read it now; if it cannot be read, pass `--headroom kiro=<share left>` yourself (0.9 or 90%).

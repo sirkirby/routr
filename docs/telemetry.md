@@ -44,7 +44,7 @@ to the send, and no later line changes a judgement. A failed send is retried the
 | `question_set` | `r5` | which routr questions read the brief |
 | `provider`, `decision_model` | `cloudflare`, `clef` | which decision model read the brief, and where it ran (`typesafe`, `cloudflare`, `openai` or `ollama`): only the models routr offers, or a Jev version, are named; anything else is `"other"` |
 | `brief_chars` | `1975` | the brief's length, never its text |
-| `advised` | level, sure, between, work type, high risk, fallback, facts | what routr read: its level (and the two it was torn between), whether the decision model answered, and yes/no probabilities for its fixed questions |
+| `advised` | level, sure, between, work type, high risk, fallback, facts | what routr read: its level (and the two it was torn between), whether it was sure of it, whether no decision model answered (`fallback`), and yes/no probabilities for its fixed questions |
 | `chose` | `codex`, `gpt-5.6-terra`, `high`, `strong` | the subscription, model, effort, and level the agent chose; an extra account (`accounts` in your config) is sent as its harness (`claude-work` as `claude`), never by its own name. The effort is the one the run had: an agent's "default" is sent as your configured default, or as the effort the model id ends in (Antigravity, and a Grok Build id that ends in one); "none" is sent as given, except on Antigravity and for a Grok Build id that ends in an effort, where the id's effort is sent whatever was given; where it came from stays in your ledger and is not sent |
 | `outcome` | `done`, `pass`, attempts `1`, seconds `420` | how the work turned out |
 | `subagents` | `[{ advised: "basic", model: "…" }]` | the level advised and the model used for each subagent |
@@ -65,7 +65,7 @@ machine.
 Every field is built from an exact list of known values (harnesses, levels, verdicts, efforts, work types, fact
 names) or a narrow pattern (the question set, and a Jev version the maintainers try before routr offers it). Anything else is sent as `"other"`. The one field no
 list can check is a **model name**: routr holds no list of worker models, so anything shaped like a model name (letters,
-digits, `.`, `-`, `:`, brackets; no paths, URLs, emails, or tokens) is sent as written. The endpoint also refuses any
+digits, `.`, `-`, `:`, brackets, at most 48 characters and no run of 17 or more letters and digits; no paths, URLs, emails, or tokens) is sent as written. The endpoint also refuses any
 row carrying a string longer than 80 characters.
 
 ## What is never sent

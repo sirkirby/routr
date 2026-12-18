@@ -1,8 +1,8 @@
 # Output contracts
 
 What each routr command an orchestrator reads takes, and what it prints. This page specifies the command output.
-The field maps document the migration from the previous output, and the reader inventory records the baseline
-that the implementation changed together. In those migration notes, "today" means the output before this change.
+The field maps near its end record the change to these fields from the output before them; there, "today" means that
+earlier output.
 
 Commands covered: `subagent`, `dispatch`, `check`, `launch` (dry run, in herdr, in a herdr-core terminal, and headless), `record`, `cleanup` (each mode),
 `wait`, `send`, `workers`, `stop`, `board`, `top`, `dash`, and
@@ -13,7 +13,8 @@ covered command's whole output through the field-map and no-private-text checks.
 ## What every answer says
 
 Each command fits its job (a reading, a worker, a verdict on a report, a ledger row, a removal), and each answers the
-same five things in the same fields, first in the object:
+same five things in the same fields, first in the object. (`top`, `watch` and `assess` print text for a person, and `doctor`,
+`setup` and `key` have answers of their own.)
 
 | field | type | always | meaning |
 |---|---|---|---|
@@ -155,7 +156,9 @@ request to judge missing readings applies only to true fallback or unavailable u
 - `setup --account <harness>-<name>=<folder>` adds an extra account under its harness's entry, written as its folder.
   Refused, with nothing written, when the harness has no folder setting routr knows, the folder is not a full path or
   under `~/`, the harness is not installed, another account lists that folder, or that folder is not signed in (the
-  error names the command to run; a flag run never signs in). `setup --remove-account <harness>-<name>` takes one out:
+  error names the command to run; a flag run never signs in), and when a new name is not a-z, 0-9, `-` and `_` (one already in
+  the file under another name still works). Every `setup` run but `--show` and `--force` is also refused while a harness's entry is
+  written as anything but an object. `setup --remove-account <harness>-<name>` takes one out:
   its entry goes, and its folder, its sign-in and routr's skills linked there stay; a name that is not an account in
   the config is refused. The guided screen adds and removes one too, and alone may run the harness's sign-in for an
   account being added, on the person's yes.
@@ -390,7 +393,7 @@ could not remove, which the lead should know about and may act on; it explains n
 (Today it reaches the output only when the reading succeeded.)
 
 **`fallback` beside `unavailable`.** Removed from `subagent`, `dispatch` and `check`. In the advice commands it is
-exactly "`unavailable` holds a `decision model` entry"; in `check` it is set when a file could not be read and no
+exactly "`unavailable` holds a `decision model` entry and no `decision_model` answered"; in `check` it is set when a file could not be read and no
 model was asked, so one name has two meanings. Two fields for one fact can disagree, and `candidates.fallback` (an
 account use) shares the word. The ledger's `advised.fallback` does not change: `record` fills it from the advice's
 `decision model` entry (and from `fallback: true` in advice saved by an older routr, which it reads as it already
@@ -436,8 +439,8 @@ Inputs:
 
 - Required: a nonempty brief, exactly one of an inline brief, stdin, or `--task-file <path>`. Refused (with `error`)
   when missing, empty, unreadable, or a flag-led word without a stdin brief.
-- Used when given: `--config <path>`; `--headroom <subscription>=<share>` (repeatable; `dispatch` only, it outranks a
-  reading).
+- Used when given: `--config <path>`; `--lead-session <id>` ("Lead session identity", below); `--headroom
+  <subscription>=<share>` (repeatable; `dispatch` only, it outranks a reading).
 
 `ok`:
 
@@ -463,7 +466,7 @@ Own fields:
   (when the model has no measured profile), `ms`, and `answers` (the raw judgments: `level` `{ score, confidence,
   probabilities }`, `work_type` `{ choice, confidence }`, `high_blast_radius`), absent on fallback.
 - The advice: `level`, `sure`, `between` (when torn), `work_type`, `high_risk`, `worker` `{ suggestion, why }`,
-  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker.suggestion` takes the same four values on
+  `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker` is absent when no decision model answered. `worker.suggestion` takes the same four values on
   both commands; `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
   the asker's own subscription.
 - `dispatch` only: `worker.first_report` `{ work_type, runs, days, minutes }`, and one sentence in `notes` saying
@@ -540,7 +543,7 @@ headless worker (both below), and sends it its task.
 Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
-  `dispatch` advice on that exact task; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
+  `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
@@ -570,7 +573,7 @@ Inputs:
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
 - Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
-  `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task), `--effort`, `--timeout <duration>`
+  `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task: a readable file with text in it, added after the task), `--lead-session <id>`, `--effort` (not for Antigravity, whose model id carries it), `--timeout <duration>`
   (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; digits without a unit are refused, and so is 0),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`),
   `--dry-run`. The ledger path resolves from the launch command's working directory. A repeated flag or one
@@ -640,7 +643,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. It plans a pane launch, so what only another place refuses (`--direction` outside herdr) is found by the real launch. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -940,12 +943,12 @@ record work with no launch row.
   one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
 - Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
-  launch row, or to the advised level in the full form), `--report`, repeatable
+  launch row, or to the advised level in the full form), `--report` (a readable report, whose `SUBAGENTS:` line goes into the row), repeatable
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
   local), `--note`, repeatable `--cause` and `--cause-detail`, `--attempts` (a positive whole number) and
   `--seconds` (a finite nonnegative duration). Omitting the note or subagent evidence on a revision keeps the
   earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`. With `--launch`, a
-  flag given twice or with no value is refused (`--attempts` with nothing after it is not "left out"), and in both
+  flag with no value, or one given twice that is not repeatable, is refused (`--attempts` with nothing after it is not "left out"), and in both
   forms a value flag left as the last word (`--subagent`, `--note`, `--cause` and the rest) is refused, never read as
   empty. A revision that gives no `--attempts` keeps a count the lead gave before (`attempts_from: "given"`) and the
   count of a judgement routr has nothing to count for; otherwise routr counts again, as of the revision.
@@ -953,7 +956,7 @@ record work with no launch row.
   messages dropped by a headless stop. Record counts from the run folder's notes while the run is open and that
   folder links to this run, also after a stop. It is null, never a guess, when: those notes cannot be read or hold a
   damaged line; the run is open and its folder is gone or links another run (for a worker routr follows by a run
-  folder, `observed.followed`: its notes went with the folder); the launch had no task (a worker left ready was
+  folder, `observed.followed`: its notes went with the folder); the launch had no task and nothing was sent since (a worker left ready was
   handed no round); or the closed row is `truncated` or `unread`. Once the run is closed, record uses the row's
   observations. A worker with no run folder (a pane launch that wrote no record) can be sent nothing by routr, so
   its count is the task alone. A null count adds the warning `attempts_unknown`, so the lead can give `--attempts`.
@@ -1000,16 +1003,20 @@ supplied. A launch row was already checked at launch when it had a task. `next`:
   check and note placeholders, and causes when supplied. Otherwise it carries the original advice, task file
   when supplied, worker choice, project, run id and ledger, with verdict, check and note placeholders. Advice and
   task paths in the full template are absolute. For stdin advice it asks for the same advice saved to a file.
+- Unless the judgement is `done` with `check pass`, a `launch` template with `--takes-over`, for another worker that takes the
+  work over, so the count of fixes goes with it.
 - When the advice was unchecked, the next step asks for the task file on revision or an explanation in the note.
   An unknown or malformed `--run-id` in the full form points to the earlier output and the selected ledger for the
   worker's run id.
 
 Own fields: `id` (the advice's id, or null for a launch without advice), `run_id`, `ledger`, `unjudged` (the
-selected ledger's count after the append, or null if it could not be reread).
+selected ledger's count after the append, or null if it could not be reread), `fixes` (`{ count, calls, all }`, as `send` gives it, the
+fixes of the work it took over included).
 
 ## cleanup
 
-Finishes a worker: removes its worktree, or closes its pane, after checking nothing of it would be lost. `--worker
+Finishes a worker: removes its worktree, or closes its pane, after checking that nothing git tracks or shows as untracked would
+be lost (files git ignores go with the worktree, unchecked). `--worker
 <name>` does it for any worker, wherever it runs, and is the cleanup step every launch that wrote a record gives.
 
 Inputs:
@@ -1144,7 +1151,8 @@ Inputs:
   worktree was already gone, or the record holds no id.
   The read is Claude Code's own `/usage` on the session resumed as a fork that is not saved, with your hooks and MCP
   servers off, in a private folder under the system temp folder, removed after when it is empty and still the one routr made; and for Codex a new
-  app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run, asked
+  app-server, with your apps, plugins, hooks and the MCP servers your config names turned off for that run (those with a table of their own under a plain name; one under a
+  quoted name or in an inline table is not seen, and starts), asked
   to resume the thread, with no turn; and for Grok Build its own `grok usage <session id>`. For a headless Antigravity
   worker nothing is run and no sign-in is checked. None writes to the
   session, and none calls a model
@@ -1227,8 +1235,8 @@ names covers", below), `--timeout <duration>` (default `90s`: a whole number wit
 state is `unreadable` is waited for as one running: unnamed, it is watched; at the timeout, `running`, and the headline
 names it with `(its state could not be read)`.
 
-`ok`: true unless refused. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
-a notice, `<name> needs input` for `needs_input`). A turn that did not finish is said by its outcome, never as finished:
+`ok`: true unless refused; the exit status is 0 either way, so a script reads `ok`. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
+a notice, `<name> needs input` for `needs_input`). A turn that did not finish is said by its outcome, never as finished (a worker that has itself ended, such as one `failed`, by its state):
 `<name>'s turn N failed` (`ended without finishing`, `did not start`, `was stopped`), after any finished ones
 (`<name> finished a turn, turn 2 failed`). Each is joined with `; `; `routr: still running: <names>`; `routr: nothing running: <name> <state>, …`; `routr: no
 worker to wait on`.
@@ -1405,7 +1413,8 @@ running worker's input (not yet proven read)"). A message that, with the report 
 For a worker in a herdr-core terminal, routr first asks `hc get <t> --json` and checks the terminal's
 `routr.worker` label against the record's id. It writes the whole message to an owner-only file in the run folder, then
 runs `hc send <checked address> "<pointer to that file>" --json`; neither the message nor terminal text is in argv or
-output. The hc turn in a successful answer is kept in owner-only `send.json`, so wait follows the turn the send started.
+output. The hc turn in a successful answer is kept in owner-only `send.json`, so wait follows the turn the send started; not when hc says
+no turn started (the message may have been pasted and not submitted).
 The message files and `send.json` remain in the run folder until `cleanup --worker` removes it.
 Success is `state: "delivered"`, `message.code: "handed_to_harness"`. hc refusing because the program is at a question
 is `state: "refused"`, `message: { code: "refused", why: "refused" }`; `next` says to read and answer the question with
@@ -1416,7 +1425,7 @@ terminal was finished or gone, hc send was not called: `state` is `refused` and 
 ## workers
 
 Each headless worker as its holder last recorded it, checked against whether its channel answers. With export off,
-changes nothing.
+changes nothing but the kept session id of a terminal worker, once found. The exit status is 0 also when `ok` is false.
 
 Inputs: used when given: `--name` (repeatable). Own fields: `where` ("What every answer says") and `workers`, each `{ name, kind, model, effort, cwd, state,
 turn, seconds_since_event, last_tool, tasks, queued, session, report, carriers_withheld?, harness_group? }`.
@@ -1522,7 +1531,7 @@ noted stop as the run's end unless a later counted send resumed the worker. Unti
 `routr watch --name <name>` (required, once): a person's view of one headless worker, as text and not JSON. It prints
 the worker's harness, model and folder, then a line whenever its state, turn, tool or background commands change and
 when a turn ends, with that turn's report path; never the worker's text. It only reads, and ends with exit 0 once the
-worker is cleaned up or another is launched under its name. A record it cannot read just now does not end it. With
+worker is cleaned up or another is launched under its name. A record it cannot read for a moment while it follows does not end it; one it cannot read at the start is exit 1. With
 `HC_TERMINAL_ID` set it also sets the terminal's title to the worker's name and reports status over OSC 7501: the
 state, the harness's name and the worker's name. No such worker: a line on stderr, exit 1.
 
@@ -1556,8 +1565,8 @@ Inputs:
 |---|---|
 | no name, or `--level`: the view made | true, also when some readings failed (each has a `usage` entry in `unavailable`; ranked `usage` is `live`/`given` with a number, `metered` or `unknown` without one) or a subscription is excluded |
 | the ranking itself failed | false, no `error`; `unavailable` holds routr's `internal_error` entry |
-| named `claude`, `codex`, `agy`, `grok` or an extra account | as no name, for that one subscription: these are read on every call, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
-| named `kiro`: a fresh reading taken and kept | true |
+| named `claude`, `codex`, `agy`, `grok` or an extra account | as no name, for that one subscription: these are read on every call, unless `--headroom` gives the number, and naming one narrows the view. A failed read is `ok: true` with its entry; a signed-out one is `ok: true` with it in `excluded`. |
+| named `kiro`: a fresh reading taken | true |
 | named `kiro`: the reading failed | false, no `error`; a `usage` entry in `unavailable` (with the last good reading `kept`, when there is one) and a `next` step to read it by hand |
 | named `kiro`: not signed in | false, no `error`; it is in `subscriptions.excluded` with its `why` (the sign-in command), and nothing is read |
 | refused input | false, with `error` |
@@ -1600,13 +1609,13 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
 - Used when given: `--cwd <folder>`: the project, by the git repository that folder is in (a worktree counts as its
   repository), or the folder's own name outside one: routr's rule for a ledger row's project; omitted, every project on
   this machine. `--config`. Refused
-  (`ok: false`, `error`): `--cwd` with no value, given twice, or not a folder; any other flag or argument. A given
+  (`ok: false`, `error`): `--cwd` with no value, given twice, or not a folder; any other flag or argument but `--json`, which changes nothing. A given
   `--headroom` is not used, and a `headroom_unused` warning says so.
 - `project`: that name, or null. `level`: `basic`, the work the room is ranked for, so no account is left out for its
   `hardest_work`.
 - `subscriptions`: exactly `usage`'s ranking, from each subscription's last good reading kept by any live read
   (`dispatch`, `usage`, `doctor`, `setup`), aged to now: `age_sec` says how old, and a window that has reset since
-  counts as reset. A reading a day old or more is too old to use: its room is unknown, with its age and a note
+  counts as reset. A reading a day old or more, or past the time its source can be trusted for, is too old to use: its room is unknown, with its age and a note
   saying so, and no failed read (no read has replaced it; board cannot say why). A kept "not signed in" answer leaves a harness out, as in `usage`; no status check is run. A
   subscription with no kept reading has a `usage` entry in `unavailable` with code `not_read_yet`. When a
   subscription is due (Claude, Codex, Grok Build and Antigravity: its kept reading missing or over 10 minutes old, with no
@@ -1779,7 +1788,7 @@ judgement with advice as written by `record`: no later line changes a judgement.
 than routr could count (a run with a send by an earlier routr, or whose notes are gone), and the lead's calls by kind, each
 counted under the run it was made on and not again for a run that took its work over.
 
-`assess` prints text. Its table of runs by subscription and model, and one by project when the judged runs name
+`assess` prints text, of the default ledger or of the one `--ledger <file>` names. Its table of runs by subscription and model, and one by project when the judged runs name
 more than one, hold every judged run of any age, most runs first. Each row ends with `last run`: how long ago the
 latest of its runs started, in whole days (`today`, `1 day ago`, `N days ago`), or `unknown` when none of them
 has a readable time. A run's time is its launch, which a later judgement of it does not move; a run recorded
@@ -1949,177 +1958,9 @@ Shared fields that are new to a command are listed as added.
 | `level`, `subscriptions` | added | the same view as unnamed usage, for that subscription, after the fresh reading |
 | `headline`, `unavailable`, `warnings`, `next` | added | shared fields |
 
-## What reads a renamed or removed field
+## Git readings in cleanup
 
-Each guide, skill, help text and test that reads a field this map renames, moves or removes, by file and line, as of
-the commit this page was written on. Lines that only build input (an advice file written for a test) are marked
-"input". Source lines that read a moved field are listed last, for the change that implements this map.
-
-Guides and skills:
-
-- `skills/routr/SKILL.md:36-37` "marked as a fallback": wording for the no-reading headline and `unavailable`, not
-  the `fallback` field; reword.
-- `skills/routr/SKILL.md:89-93` `input_notes` → `warnings`.
-- `skills/routr/SKILL.md:96` "`subscriptions` (dispatch only)" → `dispatch` and `usage`.
-- `skills/routr/SKILL.md:105` excluded `reason` → `why`.
-- `skills/routr/SKILL.md:106` "when everything is at its reserve, hold the work or ask the user": now also a `next`
-  step in that situation; the guide can say so.
-- `skills/routr/references/orchestrator.md:139-141` "Dry runs make the same checks as warnings and still plan" →
-  dry runs plan and return `ok: false` with `error`.
-- `skills/routr/references/orchestrator.md:146-147` "`--trust` is still accepted and does nothing" → removed.
-- `skills/routr/references/orchestrator.md:149-152` launch's `warnings` and `next`: add `headline`; dry run `ok`.
-- `skills/routr/references/orchestrator.md:154-158` `needs_input` holds `screen` and `pane` → top-level `screen`; no
-  `pane` in `needs_input`.
-- `skills/routr/references/orchestrator.md:58-61` usage `ok`, `level`, `candidates` → `subscriptions.candidates`;
-  `level` always present.
-- `skills/routr/references/orchestrator.md:301` cleanup's `refused` → `headline` and `next`.
-- `skills/routr/references/orchestrator.md:337` "History (`command`, `planned_command`)" → `ran`, `would_run`.
-- `docs/ranking.md:113-122` `candidates.normal`, `candidates.fallback`, `ranked`, `most_room`: unprefixed paths that
-  read as plain `usage`'s top level; say they sit under `subscriptions` in both `dispatch` and `usage`.
-- `docs/troubleshooting.md:43` heading "Every answer says `fallback`" → the no-reading headline.
-- `docs/troubleshooting.md:87` `read_yourself` → the `next` step.
-- `docs/guarantees.md:27` "Dry runs warn and plan instead" → dry runs plan, and return `ok: false` when a real launch
-  would refuse.
-- `README.md:96-97` "marked as a fallback": wording, as in the skill.
-
-Help text: no entry in the help table names a field this map renames or removes. The entries that describe output
-(`subagent`, `dispatch`, `launch`, `check`: `unavailable`, the no-reading headline, `next`) stay true. `launch`'s
-`--advice` and `--dry-run` descriptions (`src/lib/help.mjs:50`, `src/lib/help.mjs:60`, "dry runs warn and plan",
-"advice checks warn") change with the dry-run `ok`, and its `--trust` entry (`src/lib/help.mjs:58`) goes with the flag.
-
-Tests:
-
-- `rule`: `test/advise.test.mjs:123`, `test/advise.test.mjs:124`, `test/advise.test.mjs:127`.
-- `config_notes`: `test/advise.test.mjs:129`.
-- `input_notes`: `test/cli.test.mjs:539`, `test/cli.test.mjs:565`, `test/cli.test.mjs:568`.
-- The fallback note in `notes`: `test/advise.test.mjs:132`, `test/provider-boundary.test.mjs:258`.
-- `fallback` (output): `test/advise.test.mjs:129`, `test/cli.test.mjs:493`, `test/unavailable.test.mjs:123`,
-  `test/provider-boundary.test.mjs:104`, `test/provider-boundary.test.mjs:114`, `test/provider-boundary.test.mjs:136`,
-  `test/provider-boundary.test.mjs:258`, `test/provider-boundary.test.mjs:263`, `test/provider-boundary.test.mjs:331`.
-- `fallback` (input: advice files a test writes for `launch` or `record`; `fallback: true` is still read from older
-  advice, and new fixtures should carry the `decision model` entry): `test/telemetry.test.mjs:69` (passed to the
-  ledger row builder directly, not through the advice check), `test/handoff.test.mjs:19`, `test/launch.test.mjs:20`
-  keep passing.
-- Advice fixtures with no `id`, which the usable-advice check refuses: each gains a valid `id` so it still tests what
-  it tests (an older fallback, a match, a mismatch): `test/unavailable.test.mjs:88`, `test/unavailable.test.mjs:267`
-  (older fallback advice), `test/launch.test.mjs:75`, `test/launch.test.mjs:126`, `test/launch.test.mjs:130`,
-  `test/handoff.test.mjs:32`. Separate cases test the refusal itself: `test/handoff.test.mjs:31` (no `brief_sha`)
-  stays, and new cases cover no `id`, an empty `id`, and a saved refusal, for `launch` and `record`.
-- `check`'s next repeating the decision model's `why`: `test/provider-boundary.test.mjs:263`.
-- `check`'s `warning`: `test/cli.test.mjs:499`.
-- Launch `command` → `ran`: `test/launch.test.mjs:242`, `test/launch.test.mjs:254`, `test/launch.test.mjs:290`,
-  `test/launch.test.mjs:300`, `test/launch.test.mjs:623`, `test/handoff.test.mjs:180`.
-- Launch `planned_command` → `would_run`: `test/handoff.test.mjs:48`, `test/launch.test.mjs:243`,
-  `test/launch.test.mjs:788`, `test/launch.test.mjs:789`, `test/launch.test.mjs:791`, `test/launch.test.mjs:838`,
-  `test/launch.test.mjs:869`.
-- Launch `env` → `start.env`: `test/launch.test.mjs:244`, `test/launch.test.mjs:757`.
-- Launch `needs_input: null` → absent: `test/launch.test.mjs:190`, `test/launch.test.mjs:467`,
-  `test/launch.test.mjs:559`.
-- Launch `needs_input.pane` removed: `test/launch.test.mjs:199`, `test/launch.test.mjs:366`, `test/launch.test.mjs:455`.
-- Launch `needs_input.screen` → `screen`: `test/launch.test.mjs:199`, `test/launch.test.mjs:217`,
-  `test/launch.test.mjs:366`, `test/launch.test.mjs:516`, `test/launch.test.mjs:959`.
-- Launch's "Fallback advice" warning: `test/unavailable.test.mjs:262`.
-- `recorded` → `id`: `test/routing-quality.test.mjs:168`, `test/routing-quality.test.mjs:188`,
-  `test/routing-quality.test.mjs:269`, `test/routing-quality.test.mjs:274`, `test/cli.test.mjs:494`,
-  `test/handoff.test.mjs:169`, `test/provider-boundary.test.mjs:101`, `test/ledger.test.mjs:252`.
-- Cleanup `refused`: `test/cleanup.test.mjs:89`, `test/cleanup.test.mjs:154`, `test/cleanup.test.mjs:169`,
-  `test/cleanup.test.mjs:182`, `test/cleanup.test.mjs:184`, `test/cleanup.test.mjs:185`, `test/cleanup.test.mjs:230`,
-  `test/cleanup.test.mjs:234`, `test/cleanup.test.mjs:253`, `test/cleanup.test.mjs:262`, `test/cleanup.test.mjs:274`.
-- Excluded `reason` → `why` (the ranking produces it for both commands): `test/advise.test.mjs:169`,
-  `test/routing-quality.test.mjs:76`, `test/usage.test.mjs:748`, `test/usage.test.mjs:760`, `test/usage.test.mjs:778`,
-  `test/unavailable.test.mjs:145`, `test/unavailable.test.mjs:178`, `test/unavailable.test.mjs:181`.
-- Usage's top-level ranking fields → `subscriptions`: `test/routing-quality.test.mjs:40`,
-  `test/routing-quality.test.mjs:71`, `test/routing-quality.test.mjs:76`, `test/routing-quality.test.mjs:77`,
-  `test/routing-quality.test.mjs:79`, `test/routing-quality.test.mjs:91`, `test/routing-quality.test.mjs:130`,
-  `test/routing-quality.test.mjs:132`, `test/usage.test.mjs:262`, `test/usage.test.mjs:575`, `test/usage.test.mjs:576`,
-  `test/usage.test.mjs:577`, `test/usage.test.mjs:578`, `test/usage.test.mjs:582`, `test/usage.test.mjs:777`,
-  `test/usage.test.mjs:778`.
-- Usage `level` always present: `test/routing-quality.test.mjs:70`, `test/routing-quality.test.mjs:73`,
-  `test/routing-quality.test.mjs:127`.
-- Usage's ranking failure as `error` text: `test/routing-quality.test.mjs:95`, `test/usage.test.mjs:586`.
-- Named usage output shape and recovery: the CLI output-contract tests for Grok Build and the named fresh-read tests for Kiro.
-- A launch dry run without matching advice succeeding with a warning (now `ok: false` with `error`):
-  `test/handoff.test.mjs:46`, `test/handoff.test.mjs:47`, `test/handoff.test.mjs:177`.
-- `--trust` accepted (now an unknown option): `test/launch.test.mjs:195`, `test/launch.test.mjs:196`.
-- Instructions moving from `notes` and `warnings` to `next`: `test/advise.test.mjs:40` ("Fix the brief first"),
-  `test/advise.test.mjs:106`, `test/advise.test.mjs:108`, `test/advise.test.mjs:111` ("Start at …"),
-  `test/launch.test.mjs:495` ("address it by its pane"), `test/launch.test.mjs:712` ("Prompt may have been
-  submitted"), `test/launch.test.mjs:738` ("left alive": the fact stays, the step moves).
-- herdr text in output, now classified: `test/launch.test.mjs:1018` expects the failed launch's last step `detail` to
-  contain `agent_not_running`, herdr's own error passed on. Replace it with the classified expectation: the step says
-  the agent is no longer running in routr's words, with its routr code, and herdr's text is absent. The marker test
-  (implementation checks) is new.
-
-Source lines (not prose; for the implementing change):
-
-- Read a moved or removed field: `src/lib/launch.mjs:137` (`advice.fallback`), `src/lib/ledger.mjs:111`
-  (`advice.fallback` into `advised.fallback`), `src/lib/snapshot.mjs:42` (rebuilds a failed reading from its code,
-  dropping Kiro's note; the command layer adds the by-hand `next` step and the warning).
-- The record-template builder: a template with a launch id uses the short form. The full form includes effort.
-- The headline's "FIX THE BRIEF FIRST", `src/lib/advise.mjs:73`: found by the note's wording; it must read the brief
-  facts instead once the note moves to `next`.
-- Usable advice: `src/lib/advice-file.mjs:15` (read) and `src/lib/advice-file.mjs:20` (matched), and record's path
-  without `--task-file`, `src/lib/commands.mjs:119`.
-- Outside text reaching output: `src/lib/cleanup.mjs:26` (git's stderr line), `src/lib/cleanup.mjs:108` (herdr's
-  message), `src/lib/cleanup.mjs:131` (process names), `src/lib/cleanup.mjs:262`, `src/lib/cleanup.mjs:266`,
-  `src/lib/cleanup.mjs:276`; `src/lib/launch.mjs:193` (herdr's message, or its whole answer),
-  `src/lib/launch.mjs:289`, `src/lib/launch.mjs:365`, `src/lib/launch.mjs:368`, `src/lib/launch.mjs:372`,
-  `src/lib/launch.mjs:426`, `src/lib/launch.mjs:456` (a failed start's whole answer in a step's detail),
-  `src/lib/launch.mjs:460`, `src/lib/launch.mjs:480` (the failure's message in a step's detail).
-
-The Kiro reader's internal result supplies numbers to the named usage view. The command builds `reading`,
-`unavailable`, and the by-hand step. Grok Build's CLI output is projected into a ranked usage window and fixed failure codes.
-
-## Implementation checks
-
-The change that implements this page does all of this in one pull request:
-
-- Tests, per the quality gate for a rule that holds everywhere:
-  - Every command above, on every outcome its tests already drive, prints `ok`, `headline`, `unavailable`,
-    `warnings` and `next`, and `error` only when `ok` is false. No top-level `command`, `planned_command` or `argv`
-    remains; `argv` appears only in `next` entries and in `start.argv`, and display history only in `ran` and
-    `would_run`.
-  - A whole-output marker test for herdr and git text: a fake herdr that puts a marker in its error message, its
-    error code and its JSON answer, and in a pane's process names, and a fake git that puts it in stderr and stdout,
-    driven through every failure path of `launch` and `cleanup`. The
-    marker appears nowhere in the printed JSON except `screen` before a task was sent, and never after.
-  - Structured herdr values: a fake herdr that answers with the marker as an agent state, a rule id, a rules version,
-    an agent kind and a working folder, and with values just outside each shape (an uppercase rule, a relative
-    folder, a control character): none is printed, `why` says `unknown`, "another agent" or "a folder herdr does not
-    report", and in-shape values (`blocked`, `trust_directory`, `2026.10.01.1`) are reported as today.
-  - Launch returns the short `--launch` record template when its ledger append succeeds. Full templates start with
-    the launch id when there is one and carry effort, using a default or placeholder when appropriate. The template
-    carries a custom ledger when launch was given one.
-  - A startup question's `next` uses the guide's exact trust rule from one source, leaves an unauthorized folder
-    question waiting for the user, and warns that the default can exit the worker.
-  - Record's next step integrates only `done` with `check pass`, for new rows and revisions; successful records supply a
-    revision template keyed by launch id or run id as above. Unknown or malformed run IDs explain `run_id`
-    versus advice `id`, point to the earlier output and ledger, and append nothing.
-  - Usable advice: each row of the table under record, for both `record` (with and without `--task-file`) and
-    `launch` (real and dry run).
-  - No `notes`, `note`, `why` or `warnings` string is an instruction this page moves to `next` (the table above), and
-    each moved step appears in `next` in its situation, in `dispatch` and in `usage` (plain, `--level`, and named):
-    every account at its reserve, nothing taking the level, nothing configured, a failed live or cached reading, a
-    ranking failure. Plain usage with none of these returns `next: []`.
-- `docs/guarantees.md` in the same change: dry runs return `ok: false` when a real launch would refuse; outside text
-  from herdr and git is classified; usable advice; record's required flags.
-- `CHANGELOG.md`, under Unreleased, one line with the PR number, written for a user, e.g. "Every command a lead reads
-  now says the same five things the same way (ok, headline, unavailable, warnings, next); several output fields are
-  renamed, and launch's --trust is gone".
-- Release notes (`docs/releases/<tag>.md`) for the release that ships it, for a user and an agent:
-  - Renamed output paths, as a short table: `ran` and `would_run` (was `command`, `planned_command`), `start.*` (was
-    `argv`, `env`), `screen` (was `needs_input.screen`, `pane_text`), `id` (was `recorded`), `subscriptions.*` in
-    `usage` (was top-level), `excluded[].why` (was `reason`), `warnings` (was `config_notes`, `input_notes`, `warning`),
-    removed `fallback`, `rule`, `refused`, `how`, `read_yourself`.
-  - `--trust` is no longer accepted: a launch line that passes it is refused as an unknown option.
-  - Tighter required inputs: `record` needs `--verdict` and `--check`, and the full form also needs usable advice,
-    `--subscription`, `--model` and `--effort`. `check` needs `--brief` and `--report`; an empty brief is a JSON refusal (exit 0, was exit 2); a launch dry run
-    without matching advice returns `ok: false` and exits 1.
-  - Advice saved by an older routr is still read by `launch` and `record`; a saved refusal is refused.
-  - A lead whose guides and binary update together needs nothing else; the skill and guides ship in the same
-    release.
-
-Implementation clarifications: git's status and file-flag output is used for safety checks, but refusal prose counts
+Git's status and file-flag output is used for safety checks, but refusal prose counts
 changed, untracked and unchecked files rather than copying their names. Those names are outside text; `next` offers
 the git inspection command. Missing or malformed git commit, status, file-flag and ref readings are unreadable
 worktree state, never proof that a worktree is safe. A model list read that throws is unavailable like an empty list.

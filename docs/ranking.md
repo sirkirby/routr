@@ -66,16 +66,18 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
    room counts: your reserve says how far an account runs down, and with 0 that is until it is empty. The
    share left is shown in whole percents, and as 1% while less than that is left. A shut 5-hour window leaves an
    account out only until it resets, or until the shrinking reserve allows some, unless a longer window is shut too: every dispatch reads again, its note
-   says when the account has room, and launch does not follow advice from before then to a fallback account.
+   says when the account has room, and launch does not follow advice from before then to a fallback account. Nor does it
+   once that harness's accounts changed in your settings since the advice: it asks for a new dispatch.
 4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
    account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. A
-   fallback account is refused while a normal one of that harness has room, unless the lead says why (`--account-why`); the
+   fallback account is refused while a normal one of that harness has room, or its room is unknown, unless the lead says why (`--account-why`); the
    reason is kept in your ledger. Between harnesses, routr refuses nothing. Among included accounts that fit, prefer the most room,
    because unused capacity expires at the reset. Among normal metered accounts, follow the launch ratio until
    one is out of room. Between an included plan and a metered seat, there is no preference rule: the lead chooses.
 5. **Nothing left:** the lead holds the work or asks you. `--harness` takes no account at its reserve.
 
-The capacity diagnostic puts positive usable numbers first, then unknown room, then accounts at their reserve.
+The capacity diagnostic puts positive usable numbers first, then unknown room, then accounts at their reserve;
+your launch ratio (below) can then reorder metered accounts among themselves.
 `most_room` names the normal account with the largest positive number, or the largest positive fallback number
 when no normal account has one. The candidate lists are alphabetical permissions,
 not recommendations about model quality.
@@ -92,7 +94,7 @@ the next call. A budget on Claude is invisible to routr, so its ratio continues 
 
 Dispatch and unnamed usage read the ledger for the ratio only when those conditions are met.
 The ratio counts routr's own launches in the default ledger over seven days, whatever kind the account read as
-when launched. The count starts again on upgrade as launches write their rows. An unset
+when launched. An unset
 weight counts as 1; `--share name=off` removes a weight. `share_due` names the account furthest below its target,
 with ties to the larger weight and then the name; it is null when none is due. Each row's `share` shows the weight,
 target fraction, percent of launches used, fraction below target, and launch counts. This is a ratio of launches,
@@ -100,6 +102,6 @@ separate from capacity: `most_room` still prefers the largest positive usable nu
 ratio reach it is not measured.
 
 routr only advises. Vendors enforce their own limits; when a budget is gone, the seat stops and the lead moves a
-worker that fails there. routr sets no spending limit, reads no Claude budget from its screen, and puts no money,
-prices or worker model names in advice. Quality comes first; the lead verifies outcomes and weighs corrections
+worker that fails there. routr sets no spending limit, reads no Claude budget from its screen, and puts no money
+or prices in advice. The only worker models it names are the ones you chose in your settings. Quality comes first; the lead verifies outcomes and weighs corrections
 when choosing future work. An improvement in quality or efficiency from this procedure is not measured.

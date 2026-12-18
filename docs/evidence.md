@@ -75,7 +75,7 @@ ledger rows made from those launches, by account, matching the old launch-histor
 ## Decision models
 
 routr tries the ordered decision models chosen in `routr setup` until one answers: TypeSafe's Jev (the default),
-Cloudflare's Clef, hosted on Workers AI or run on your own machine through Ollama, or OpenAI's GPT-6 Luna ([below](#openais-gpt-6-luna-2026-11-20)).
+Cloudflare's Clef and the smaller Clef Flash, hosted on Workers AI (Clef Flash also runs on your own machine through Ollama), or OpenAI's GPT-6 Luna ([below](#openais-gpt-6-luna-2026-11-20)).
 Jev and Clef answer the same System One questions; GPT-6 Luna is asked them in its own API's shape. Each
 model in the first table was run by the maintainers' gate on the saved items above, beside Jev in the same run
 (2026-10-11); GPT-6 Luna in its own gate beside Jev 1.14.0 (2026-11-20, below). All were asked

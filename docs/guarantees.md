@@ -14,7 +14,7 @@ yours (`doctor --fix` is `setup` under another name). What they do besides answe
   when it was tried, and a failure's code, never a brief). Once one of these is written, routr removes the files
   earlier versions kept there (`cursor-usage.json`, `kiro-usage.json`, `usage-readings.json`, `usage-refresh.json` and `usage/cursor.json`),
   each only when no older routr can be using it: its last change more than 24 hours ago, and its lock, where it has
-  one, absent or abandoned. A stale lock is removed only together with its file. While an older routr is in use it
+  one, absent or abandoned. While an older routr is in use it
   rewrites its files, so they never reach that age; once nothing old runs, they age out and a later write removes
   them. Nothing in them is carried over;
 - start one of routr's detached jobs and carry on: the updater, a usage refresh (`routr usage --background`) for
@@ -31,7 +31,7 @@ reading and its headline names the model that answered; only no answer starts wi
 `record`, `setup`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, and `usage kiro` act, and each says what it did. Their read-only forms
 (`telemetry status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
-queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns it has reported in the worker's own run folder.
+queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
 
 Local file writes normally create parent folders from the file's absolute location, including when only a relative
 filename was given. OpenTelemetry batch and sender-state writes never create folders, so an uninstall cannot be
@@ -46,7 +46,7 @@ a failure.
   are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
   the first with room, normal before fallback, and a fallback account named by hand is refused while the advice has a normal one
-  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Room is the advice's reading;
+  with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
   when that harness's accounts changed in your settings since then, or its own name is now another login, or the account
   that would come first was due to have room again by now, launch asks for a new dispatch before it picks an account or
   takes a fallback one, whatever reason is given. Two things this cannot see: a worker started
@@ -58,7 +58,7 @@ a failure.
   reads the options before sending keys because the default can exit the worker.
 - **Folder trust for one run.** A harness with a flag that trusts a folder for one run and saves nothing gets it for the
   worker's folder (its worktree, or `--cwd`), in a pane and in a herdr-core terminal: Codex `-c
-  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Kiro V3 `--trust-workspace`, Grok Build `--trust`. That folder's own
+  "projects={'<folder>'={trust_level=\"trusted\"}}"`, Grok Build `--trust`, and Kiro `--trust-workspace` in a herdr-core terminal only (a pane runs Kiro V2, which has no such flag). That folder's own
   settings, hooks and MCP servers then load for that run without the question, as for a headless worker, which is never
   asked; nothing in your harness settings changes (measured for Codex and Kiro, 2026-11-04). For that run Codex reads no
   other folder's trust. Claude Code and Antigravity have no such flag: they ask, and the rule above applies.
@@ -106,7 +106,7 @@ a failure.
 - Once git has removed a worktree in routr's own worktrees folder, cleanup removes that repository's folder there if
   it is now empty (`rmdir`, which takes only an empty folder); the next launch's worktree makes it again.
 - `usage kiro` runs Kiro's own `/usage` in the system temp folder, deletes the empty session that leaves with Kiro's
-  own `--delete-session`, and keeps the reading in `~/.cache/routr`.
+  own `--delete-session` (and says so when it could not), and keeps the reading in `~/.cache/routr`.
 
 ## Updates
 
@@ -149,13 +149,13 @@ reads that one; `subagent` reads none.
 routr never has to own a harness feature (a statusline slot, a hook) to get its usage: it asks the harness's own CLI.
 
 - Claude's is read in the call from its own `/usage`, hooks and MCP servers off; a statusline snapshot under 5 minutes
-  old is used instead when one exists. Before print, names `skills/usage` and `commands/usage.md` in the Claude
+  old is used instead when one exists and holds a usable number. Before print, names `skills/usage` and `commands/usage.md` in the Claude
   config folder are checked without reading contents; either blocks the read with `command_shadowed`.
   A reply with positive `num_turns` is refused as a reading, though that turn is already spent and later calls
   would repeat it. Only those named locations are checked; plugin and managed skills are not measured.
 - Claude, Codex, Grok Build and Antigravity are read in the call, alongside the decision model. For Grok Build routr runs
-  `grok usage --json` once, and cuts it at 15 s. The command runs in your own Grok Build home folder
-  (`~/.grok`), where it writes Grok Build's own log, lock, runtime and background-service files; where that was
+  `grok usage --json` once, and cuts it at 15 s. It reads your own Grok Build home folder
+  (`~/.grok`), where it also writes Grok Build's own log, lock, runtime and background-service files; where that was
   measured it left no process and changed nothing under `~/.cursor` (`docs/harnesses.md`).
 - Kiro's `/usage` and session cleanup take longer. When the last try is over 4 hours old, or an older routr tried
   and got no reading, a call claims a refresh and starts a detached `routr usage --background` with its own
@@ -172,8 +172,8 @@ failed is also said in `warnings` of `dispatch` and `usage`, with a step to read
 metered seat, which has no reading to make, is not. That warning is for a source with an older reading standing in
 (Kiro's kept one, Claude Code's snapshot, Codex's session log). Grok Build and Antigravity have none: a read of theirs
 that fails is in `unavailable` of every `dispatch` and `usage`, with its code, from the first failure, and `doctor`
-says why on that harness's usage line. `board` and `top` call no harness: they show the last reading with its age,
-and no failed try. Metered accounts without known capacity are valid readings. Accounts
+says why on that harness's usage line. `board` and `top` call no harness themselves: they show the last reading with its age,
+and no failed try, and start the detached refresh above for a subscription that is due one. Metered accounts without known capacity are valid readings. Accounts
 left out by settings or sign-in status stay in `excluded`, outside the failed readings.
 
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from
@@ -276,8 +276,9 @@ the `used` step says the count was kept, not asked.
 
 ## Signed in, not just installed
 
-A harness is used only once its own status command says it is signed in. Grok Build's check is
-`grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no model list, no usage
+A harness is used only once its own status command says it is signed in (Antigravity has none: `agy models`, which says so when signed out and starts no
+sign-in). Grok Build's check is
+`grok whoami --format json`: its answer must say `isAuthenticated: true`. A harness that is not signed in gets no other call: no model list, no usage
 read, no refresh, no launch, and no read of what a run used (its row says `signed_out`; a headless Antigravity worker's count is one routr already kept, so it is still put in the row), because asking it anything else can open its sign-in in your browser. routr never
 starts a harness's sign-in on its own; it says what to run. The one place it runs one is guided setup, at a terminal,
 for an extra account the person is adding there, or one in its list that is not signed in and for which they choose
@@ -301,7 +302,7 @@ removal into. A config without `accounts` behaves as it did.
 
 - **One login, one subscription.** A login is a harness and the folder it signs in from. Where your environment names
   an extra account's folder (inside one of its workers, or a shell that sets the variable to it), or names none and an
-  account lists the default folder, the harness's own entry is that account's login: it is checked and read once, as
+  account lists the default folder, the harness's own entry is that account's login, unless that account is turned off: it is checked and read once, as
   the account, and `dispatch`, `usage` and `board` leave the harness's own entry out, saying which account it is.
   Two accounts listed on one folder are one account: the second is left out with a note. routr cannot tell that two
   folders are signed in to the same account; it then counts that account's room twice.
@@ -389,7 +390,8 @@ writes only:
 - the worker's observations in that folder (`observed.jsonl`): times of accepted sends, new terminal or pane
   turn ends reported by wait, a stop or the first reported loss, and the number of queued messages a headless
   stop reports it dropped. Each note is a time and kind with structured turn, end or dropped-count fields, and for a
-  send whether its lead called it a fix, with the lead's own call and short reason when it gave them.
+  send whether its lead called it a fix (`send` refuses without `--kind`), with the lead's own call and short reason, which `send` asks for from
+  the third fix on. `launch --takes-over` carries that count to the worker that takes the work over.
   A message sent outside routr, or a send whose delivery routr cannot confirm, contributes
   nothing to `sends`. A turn started outside routr contributes to `turns` with `outside: true` when routr can
   tell from a pane's state changes. Several pane turns between waits can count as one. For a pane or tab,
@@ -434,9 +436,8 @@ writes only:
   the command refuses, naming the path and saying to choose another. The page holds this machine's ledger as it draws
   it: each judged run's time, project, advised and chosen level, account, model and effort, whether it was done first time,
   attempts, a failed check, causes, the usable room each account showed, the kind of work routr read and the
-  minutes to the worker's first report. Those fields are scalars: a level only
-  when it is one of the three, a string cut to a short length for the page, a boolean or a finite number, and null
-  otherwise. A run awaits judgement when it has a valid run id and launch id, its launch's row with a parseable
+  minutes to the worker's first report. Each holds only what its kind allows, and null otherwise: a level
+  only when it is one of the three, a string, a boolean or a finite number, causes as a list of strings, and room as a number per account. A run awaits judgement when it has a valid run id and launch id, its launch's row with a parseable
   launch time, a task and no judgement. A worker left ready without a task is excluded. For a run awaiting judgement the page keeps its
   launch time and a project only if it has the shape of a folder name (one segment of at most 128 characters
   with no slash, backslash or ASCII control character). For judged runs it uses the recorded project string.
@@ -444,13 +445,13 @@ writes only:
   `~/.cache/routr`, and the default file with it;
 - a file at a path you name for that command (`share --out`, `dash --out`, a `--ledger` or `--config` you give);
 - the files `launch --copy` copies into a worker's worktree, in a pane or headless, never through a link and never
-  over a file the worktree has (which `cleanup` removes again only while they are unchanged);
+  over a file the worktree has (which `cleanup` removes again only while they are unchanged, except ones git ignores, which go with the worktree whatever they hold);
 - temporary files it removes: the empty Kiro session `usage kiro`
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
 One exception: `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
-after a backup, and only when it runs `routr statusline`. It writes the file whole, where a link to it points.
+after a backup, and only when it runs `routr statusline` or the script routr shipped before that command. It writes the file whole, where a link to it points.
 
 `uninstall` removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
 and locks, worker state and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
@@ -532,14 +533,14 @@ Detached background work starts routr's own compiled binary, or its source entry
 It never restarts the script that happened to import routr.
 
 routr runs on macOS, Linux and Windows. It starts every process directly, never through `sh`, and with no Unix-only
-paths. The binary does not load a `.env` or `bunfig.toml` from the folder you run it in, so routr does not use a
+paths (on Windows a `.cmd` or `.bat` file that is not an npm shim can only start through `cmd.exe`, so it does). The binary does not load a `.env` or `bunfig.toml` from the folder you run it in, so routr does not use a
 project's `.env` itself or pass it to the harness commands it runs (sign-in status, usage reads and the read of what a session used). Variables already
 in its environment, exported in your shell, still reach them. A worker that `routr launch` starts in a herdr pane runs
 in that pane's own shell, which loads what that shell is set up to load: herdr's `agent start` types the harness's
 command there, and routr types a folder change or an extra account's folder first when the launch calls for one. A headless worker is started directly, with
 routr's own environment (so no project `.env` either). A worker in a herdr-core terminal is started directly by routr's
 runner, with the environment "Workers in a herdr-core terminal" sets out. All process starts use shared platform defaults, which hide
-the console on Windows and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
+the console on Windows (but a terminal worker's own, which is the one you see) and resolve a command as the shell would, starting an npm `.cmd` shim's script directly.
 Harness reads and headless turns use the shared environment filter, which removes
 herdr's pane variables, herdr-core's terminal variables, the harness lead session names in the
 [harness record](harnesses.md#rules-that-hold-for-every-harness) and the trace-context
@@ -606,7 +607,7 @@ instead (next section). What a headless worker means on your machine:
   its notices in the run folder.
 - **The brief and your messages** go from launch or send to the holder over the channel, and from the holder to the
   harness on its standard input (Claude and Antigravity: a stream-json message; Grok Build: the message as its whole input; Kiro: its ACP `session/prompt`; Codex: the app-server's `turn/start`
-  and `turn/steer` requests): never in a process's arguments. routr writes no copy of them to disk; the holder keeps a message in memory
+  and `turn/steer` requests): never in a process's arguments. One over 3 MB is refused. routr writes no copy of them to disk; the holder keeps a message in memory
   only until it hands it over (Grok Build, Antigravity and Kiro: until the running turn ends). What it keeps of the worker's text is each
   turn's report: the harness's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Kiro: the text it wrote after its last tool call; Antigravity: its turn's
   response), as it wrote it (cut at 1 MB),
@@ -777,9 +778,9 @@ Windows is not measured. What that means on your machine:
   file with the run folder, and a stopped launch that removes its folder removes it. It stays there while the worker's
   record does. A harness keeps its own session history as it always does, which holds what the worker read. `prompt_chars`
   counts it; no command prints it.
-- **Message files.** Each successful attempt to send a correction writes the whole message, including routr's report
+- **Message files.** Each message `send` tries to hand over, a fix or not, is first written whole, including routr's report
   reminder, to a new `message-<id>.md` in the run folder, 0600 on macOS and Linux in its 0700 folder. hc receives only
-  the path in a fixed pointer sentence, never the message. The file remains beside the worker record until
+  the path in a fixed pointer sentence, never the message. The file remains beside the worker record, also when hc then refuses, until
   `cleanup --worker` removes the run folder. `send.json`, under the same permissions, keeps the hc turn the latest
   accepted send started so an immediate `routr wait` does not return before that turn begins.
 - **No screen.** The harness has the pointer to its task from the moment it starts, so as in a pane once a task is sent,
@@ -903,7 +904,8 @@ context can link a worker to the session that launched it:
 ## Secrets, briefs and telemetry
 
 A brief goes only to the decision models in your chosen list (or the one-call override) until one answers, and to
-the worker it is for. A key goes only to its own provider. routr never prints or logs either, and never puts them in
+the worker it is for. routr sends a key only to its own provider. One you export in your shell also reaches the harnesses routr starts, as it does any
+program you start there; one kept with `routr key set` does not. routr never prints or logs either, and never puts them in
 the ledger or in telemetry. The ledger stores a brief's hash and length. Launch and closing lines and observation
 notes carry no brief, task, report, screen or routr-written note. A decision model, worker model or effort that
 is not a plain id (a path, a drive letter's path, a file or web address) is left out of the launch's row. The row
@@ -947,7 +949,7 @@ command; an expected outcome such as a worker needing input has `ok: false` with
 inputs are refused even by commands that exit 0. Check needs `--brief` and `--report`. Record needs a verdict
 and check. Both forms check any supplied level. Without a matching launch row it also needs advice, subscription,
 model and effort. If a run folder still links that launch to another ledger, record refuses and names the ledger,
-whatever the selected ledger holds. With `--launch`, a flag given twice or with no value is refused.
+whatever the selected ledger holds. With `--launch`, a flag with no value is refused, and so is one given twice, but for those that repeat (`--cause`, `--cause-detail`, `--subagent`).
 
 Launch and record share one usable-advice check before comparing the task, reading a report or writing a row:
 a JSON object with nonempty `id` and `brief_sha`, without `ok: false` or any `error` field. Older advice without

@@ -1,6 +1,6 @@
 # Contributing
 
-routr improves by pull request. It does not modify itself.
+routr improves by pull request. It never rewrites its own questions or rules; an installed copy only updates to a newer release.
 
 `main` is protected: changes arrive as pull requests, the tests must pass on Linux, macOS, and Windows, and the
 maintainer (see `.github/CODEOWNERS`) reviews them. Pull requests are squash-merged, so the PR title becomes the
@@ -30,7 +30,7 @@ design or debug a question. Users of routr do not need it: routr calls the API i
 
 ## Decision models and their pins
 
-routr asks one decision model per brief, from one of the providers in `src/lib/providers.mjs` (TypeSafe, Cloudflare
+routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/lib/providers.mjs` (TypeSafe, Cloudflare
 Workers AI, OpenAI, Ollama). Everything that differs between providers lives there: the endpoint, the key, the envelope around
 the answer, and what "ready" means. `src/lib/systemone.mjs` is the one client, and it puts every provider's
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
@@ -64,7 +64,7 @@ newest one that does at least as well.
    `src/lib/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
    pinned until it becomes the official release.
 
-`ROUTR_DECISION_MODEL=<model>` (on the configured provider) or `<provider>:<model>` runs routr on another model without
+`ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without
 a release, for the gate and for trying one on real work; a model with no profile is read with its provider's default
 profile, and doctor says it is not measured. A ledger row with advice records the provider and the model that answered
 (`provider`, `decision_model`; rows from before providers have `jev_model`), so real outcomes can be compared across
@@ -85,6 +85,9 @@ shape), and real values getting LOST (a value seen in real rows arriving as "oth
 5. Before release, on a machine that has opted in: `bun run smoke:telemetry`. It reads the real ledger, sends nothing,
    and fails on any value that would arrive as "other" or any string the endpoint would refuse. An extra account is
    sent as its harness (`claude-work` as `claude`), never by its name.
+
+OpenTelemetry export is separate: a change to what it sends updates [docs/opentelemetry.md](docs/opentelemetry.md) and passes
+`bun run smoke:otel`, which uses fixture harnesses and a local collector.
 
 ## Usage readers
 
@@ -110,8 +113,9 @@ one before it plus that turn's own model calls, and the count that reader kept m
 
 A headless worker's process starts with an environment built in one place: the harness environment (no lead session
 or herdr pane variables), plus the trace-context carriers saved at launch and an extra account's folder variable. A pane worker is not given that: it
-inherits its pane shell's environment, which herdr's server starts, and routr sets only the carriers and that variable, on a pane it
-splits (`--env`, empty for one it does not pass, so the server's own does not show through), a worktree's included. herdr carries those into the pane, and an update to herdr could change how. After changing worker environment handling, and after updating herdr, from a pane of
+inherits its pane shell's environment, which herdr's server starts, and on a pane it splits, a worktree's included, routr sets the carriers
+(`--env`, empty for one it does not pass, so the server's own does not show through), that variable, the lead's `ROUTR_HOME`, and
+a subagent fallback or Grok Build effort the launch was given. herdr carries those into the pane, and an update to herdr could change how. After changing worker environment handling, and after updating herdr, from a pane of
 a herdr session: `bun run smoke:carriers`. It splits a pane with routr's own split code and hostile but valid carriers,
 checks they reach that pane's shell byte for byte, and on macOS and Linux checks they reach a Claude Code that herdr
 starts there with no task. For an extra account it checks that a hostile but valid folder reaches the pane's shell
@@ -169,9 +173,9 @@ environment the release binary sees.
 
 Merging to `main` only runs the tests. **A release happens when a version tag is pushed, and only then:**
 
-    git tag v0.2.0 && git push origin v0.2.0
+    git tag -a vX.Y.Z <commit> -m "routr vX.Y.Z" && git push origin refs/tags/vX.Y.Z
 
-For a pre-release use `v0.2.0-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
+For a pre-release use `vX.Y.Z-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
 in the repository `src/lib/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
 `0.0.0-dev` (a test checks it), so there is nothing to bump before a release and nothing to write back after one.
 
@@ -190,14 +194,14 @@ and the generated commit list. It does not infer migration advice from PR titles
 when choosing the tag, confirm it covers the final release scope. Versioned note filenames do not change the
 `0.0.0-dev` fields above.
 
-`.github/workflows/release.yml` then checks the tag's form, runs the tests, stamps the tag's version into those three
-files in each build (`scripts/stamp-version.mjs`; the skill and `package.json` get the base version `0.2.0`), builds the five binaries
+`.github/workflows/release.yml` then checks the tag's form, runs the tests, stamps the tag's version into those four
+files in each build (`scripts/stamp-version.mjs`; the skills and `package.json` get the version without a pre-release ending), builds the five binaries
 (macOS ones on macOS, signed with the maintainer's Developer ID under the hardened runtime and notarized by Apple; a
 copy marked as a browser download must then pass Gatekeeper (and the Apple Silicon one must run), which fails a stable release and is only reported
 for a pre-release; the signing secrets live in the `release` environment, which only a `v*` tag can use, and a release
-fails without them rather than ship an ad-hoc binary), and creates the GitHub
+fails without them rather than ship an ad-hoc binary), runs the Windows binary on Windows, and creates the GitHub
 release with checksums, install commands, the reviewed version-specific notes, and a "What's Changed" list of the
-commit subjects since the previous stable tag. Write commit subjects a user can read: they become that list. Pre-releases are marked as such
+commit subjects since the previous stable tag (for a pre-release, since the newest other tag). Write commit subjects a user can read: they become that list. Pre-releases are marked as such
 and are never "latest", so the install scripts ignore them unless `ROUTR_VERSION` names one. But a `-beta.N` or `-rc.N`
 release reaches users on the beta update channel (`"update_channel": "beta"`) through the automatic update, at the
 first routr command after their daily check (unless they turned automatic updates off): publishing one is shipping to them, so it gets the same review and notes as a release. An `-alpha.N`

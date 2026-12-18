@@ -847,7 +847,7 @@ stream gave and against the sum of its session file. Method and numbers are rout
 | Finished headless turns | equal to the stream's last `modelUsage` and to the file's sum, a subagent on another model included | equal to the stream's last total and to the file's, for parent and subagent threads |
 | A turn routr stopped (SIGTERM while a tool ran) | the read has it; the stream ended with no `result` | the read has it; the stream had sent no count |
 | A worker in a Herdr app tab, after cleanup | the read has it, and is above the file's sum (2,980 / 84,840 / 215,478 / 861 against 6 / 84,351 / 131,127 / 812: input, cache write, cache read, output) | equal to the file's |
-| A worker in a herdr 0.9.5 pane, asked with the session id its launch gave it (a trial build, private session; routr as merged does not ask a pane worker) | the read has it | not tried |
+| A worker in a herdr 0.9.5 pane, asked with the session id its launch gave it (a trial build, private session; routr did not ask a pane worker then; since v0.21.0 cleanup asks a Claude Code one, [below](#a-pane-workers-session-as-herdr-reports-it-2026-12-10-macos-herdr-095-routr-lab-p76)) | the read has it | not tried |
 | Asked right after cleanup ended the worker's tab | a count in 5 of 5 | a count in 5 of 5 |
 | While the worker's harness still runs | answers with an empty `modelUsage` | refused: "already has an active writer" |
 | A session it does not know | answers in words, not a result | the resume is refused |
@@ -907,7 +907,8 @@ full-access thread is left alone under a stricter config, and which subagent thr
 
 ## Grok Build sessions, models and usage (2026-12-09, macOS)
 
-Cursor's CLI was renamed Grok Build. On the machine measured, `cursor-agent` had linked since 2026-12-04 to Grok
+This section was written as if Cursor's CLI had been renamed Grok Build everywhere. It had not: this one Mac had been
+switched ("Grok Build is replacing the Cursor CLI", below in this section). On it, `cursor-agent` had linked since 2026-12-04 to Grok
 Build's agent host (`cursor-agent --version`: `grok 2.0.9 (...) [unified]`), with `agent` and `grok` linking to the
 same file; one account, signed in through cursor.com. The vendor's guide is installed with the CLI
 (`~/.grok/docs/user-guide`, read 2026-12-09). Method and numbers are routr-lab's p74. The sections above dated
