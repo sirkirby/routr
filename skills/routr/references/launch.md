@@ -39,13 +39,14 @@ here, which may be the one the user keeps for last, and `claude-work` an extra o
 compares its account with the others: look at the user's settings yourself), when the advice lists no accounts, or with a reason.
 launch refuses a fallback account while the advice has a normal one of that harness with room or room unknown, unless
 `--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
-left is not such a reason. When the two accounts differ, `account` in the answer holds `advised`, `chosen` and `why` (null
+left is not such a reason. When the account you name is not the one the advice puts first, `account` in the answer holds `advised`, `chosen` and `why` (null
 when you gave none), also where launch refused the one you named: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
 When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
 one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
 task, unless you named a normal account yourself; an extra account that now names another folder always needs one.
-`routr usage` or a reason does not stand in for it. Pass no `--pane` with an extra account, except in routr's own rerun: an
-existing pane keeps its own shell's environment, so the worker would run on another account.
+`routr usage` or a reason does not stand in for it. Pass no `--pane` where the settings list more than one
+account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
+run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 
