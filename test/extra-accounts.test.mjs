@@ -392,7 +392,9 @@ test("a harness's own entry runs on the login it was ranked as, once the setting
   expect(await go({ TESTY_HOME: OUT }, undefined, { c: alone })).toEqual([undefined, "prompted", []]);
   expect(await go({ TESTY_HOME: OUT }, ["--pane", "w1:p1"])).toEqual([undefined, "prompted", []]);
   expect(await go({ TESTY_HOME: OUT }, ["--pane", "w1:p1", "--continue"])).toEqual([undefined, "prompted", [set.replace("w1:p2", "w1:p1")]]);
-  expect((await go({}, ["--pane", "w1:p1", "--continue"], { c: alone }))[0]).toContain("Unknown launch option: --continue");
+  expect(await go({}, ["--pane", "w1:p1", "--continue"], { c: alone })).toEqual([undefined, "prompted", []]); // the last extra account removed meanwhile
+  // Another spelling is another variable, but on Windows.
+  expect(launchAccount("testy", config, { testy_home: OUT }).env).toEqual({ TESTY_HOME: process.platform === "win32" ? OUT : null });
   // A shell the variable cannot be typed into: the default folder goes as that shell has it, a named one is refused.
   if (process.platform !== "win32") {
     for (const shellName of ["fish", "nu"]) expect([shellName, ...await go({}, undefined, { shellName })]).toEqual([shellName, undefined, "prompted", []]);
@@ -744,8 +746,7 @@ test("a pane launch for an account that stops at a startup question offers a fre
     : a[0] === "agent" && a[1] === "explain" ? { ok: true, data: { result: { state: "blocked", matched_rule: { id: "trust_folder" } } } } : f.run(a));
   const stop = async (kind) => { gets = 0; const r = await launch(["--subscription", kind, "--name", "p1", ...t.flags, "--direction", "right", "--ledger", ledger], o); return { r, again: r.next.find((n) => n.kind === "run" && n.argv[1] === "launch").argv }; };
   const own = await stop("testy"), first = await stop("testy-home");
-  expect([own.r.state, own.again.slice(-5)]).toEqual(["needs_input", ["--pane", own.r.pane, "--cwd", t.dir, "--continue"]]); // a harness's own: the rerun into its pane
-  expect([first.r.state, first.again.filter((a) => ["--pane", "--continue"].includes(a)), first.again.slice(-2)]).toEqual(["needs_input", [], ["--cwd", t.dir]]);
+  for (const s of [own, first]) expect([s.r.state, s.again.filter((a) => ["--pane", "--continue"].includes(a)), s.again.slice(-2)]).toEqual(["needs_input", [], ["--cwd", t.dir]]);
   expect(await launch([...first.again.slice(2), "--pane", first.r.pane, "--continue"], o)).toMatchObject({ ok: false, state: "needs_input", needs_input: { why: expect.stringContaining("not one launch can tell is testy-home") } });
   expect([f.text().filter((c) => c.includes("agent prompt")), ledgerRows(ledger)]).toEqual([[], []]);
 });

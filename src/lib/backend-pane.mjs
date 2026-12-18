@@ -93,8 +93,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // An extra account's rerun carries routr's own --continue: launch refuses --pane for it anywhere else. Once its
     // harness was started in the pane, a rerun there would hand the task to that agent, which launch refuses: a fresh
     // launch instead, in a pane of its own.
-    // A harness's own entry is on the login the agent there was started with, so its rerun takes that agent up.
-    const fresh = o.account && !o.account.own && startAttempted;
+    const fresh = o.account && startAttempted;
     const again = ["routr", "launch", ...keep, ...(fresh ? [] : ["--pane", out.pane]), "--cwd", out.cwd, ...(o.account && !fresh ? ["--continue"] : [])];
     return o.task != null ? doNext("Repeat the same launch with your --task given again.", templateCommand([...again, "--task", "<your-task>"]))
       : runNext(fresh ? "Launch again once the pane's question is answered: a fresh worker, in a pane of its own (a folder trust answered there is kept)." : "Continue this launch after resolving the pane's input.", again);
@@ -190,7 +189,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         const same = (() => { try { return realPath(where) === realPath(out.cwd); } catch { return false; } })();
         if (!same) return needsInput("wrong_folder", `The ${o.kind} in the pane works in ${where ?? "a folder herdr does not report"}, not ${out.cwd}`, await screen(), other);
         // It runs on the account it started with, which launch cannot tell is this one.
-        if (o.account && !o.account.own) return needsInput("wrong_account", `The ${o.kind} in the pane runs on the account it started with, not one launch can tell is ${o.subscription}`, await screen(), other);
+        if (o.account) return needsInput("wrong_account", `The ${o.kind} in the pane runs on the account it started with, not one launch can tell is ${o.subscription}`, await screen(), other);
         let status = occupant.agent_status ?? "unknown";
         if (status === "blocked") {
           // herdr's state may be stale (above): its live reading decides, once. Idle (or done) is a block already answered.

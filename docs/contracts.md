@@ -565,7 +565,7 @@ Inputs:
   docs/guarantees.md ("More than one account of a harness"). For an extra account, refused with `error`: advice whose dispatch ranked the name from another folder (another `--config`
   file, or `accounts` changed since; advice with no entry for the name is taken as before); `--pane` (an existing
   pane keeps its own shell's environment; the rerun in `next` for a pane this launch split carries `--continue`,
-  routr's own, which is refused without `--pane` and an account held to its folder; once an extra account's harness was started there, `next`
+  routr's own, which is refused without `--pane`; once the harness was started there, `next`
   offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.

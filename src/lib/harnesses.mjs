@@ -89,7 +89,7 @@ import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.mjs";
 import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
-import { envGet } from "./worker-env.mjs";
+import { envOn } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "./usage.mjs";
@@ -393,7 +393,7 @@ export const sourceKey = (name, config, env = process.env) => {
 };
 // The folder a harness's own entry is on, here, and whether the environment names it; null for a harness with one login.
 const ownFolder = (kind, env) => {
-  const f = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].folder : null, named = f ? configDirOf(envGet(env, f.variable)) : null;
+  const f = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].folder : null, named = f ? configDirOf(envOn(env, f.variable)) : null;
   return f ? { dir: named ?? join(home(), f.default), named: Boolean(named) } : null;
 };
 // What launch starts a worker on, as accountAt: an extra account, and a harness's own entry too (`own`) once the
@@ -423,7 +423,7 @@ export const sameLogin = (name, config, env = process.env) => (Object.hasOwn(HAR
   ? Object.keys(config?.subscriptions ?? {}).find((n) => config.subscriptions[n].harness === name && config.subscriptions[n].enabled !== false && sourceKey(n, config, env) === sourceKey(name, config, env)) ?? null : null);
 export const sameLoginWhy = (name, config, env = process.env) => {
   const other = sameLogin(name, config, env), v = other && HARNESSES[name].folder.variable;
-  return other ? `the same account as ${other} here: ${configDirOf(envGet(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${HARNESSES[name].label}'s default`}` : null;
+  return other ? `the same account as ${other} here: ${configDirOf(envOn(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${HARNESSES[name].label}'s default`}` : null;
 };
 // Its sign-in check runs with its folder, and its answer is kept under its source key. The step names the folder to
 // sign in with.

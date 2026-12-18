@@ -51,10 +51,12 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
   // PowerShell's IsSingleQuote/IsDoubleQuote (CharTraits.cs): ASCII quotes and U+2018–U+201E, but not U+201F.
   // Herdr encodes the command for the pane's shell; refuse these on all paths so the same launch stays portable.
   const choices = ["model", "effort", "subagent-model", "subagent-effort"];
+  // A harness's own name too, whatever the settings list by now: the last extra account may have gone since launch gave the rerun.
+  const continues = (name) => account(name) || Object.hasOwn(HARNESSES, name ?? "");
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
-    if (args[i] === "--continue" && args.includes("--pane") && account(args[args.indexOf("--subscription") + 1])) { o.continue = true; continue; } // routr's own, on an extra account's --pane rerun
+    if (args[i] === "--continue" && args.includes("--pane") && continues(args[args.indexOf("--subscription") + 1])) { o.continue = true; continue; } // routr's own, on the --pane rerun of an account held to its folder
     if (!args[i].startsWith("--") || (!values.includes(key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
     if (key === "copy") {
       if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error("--copy requires a path");
