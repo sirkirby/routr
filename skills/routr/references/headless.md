@@ -36,7 +36,7 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
 - **Read each turn's outcome and report.** A launch's `prompted` means the task reached the harness, not that the
   worker started on it (for some harnesses, written to its input and not proven read): `wait` says how the turn went.
   A turn's `report` is a path to the worker's final message of that turn
-  (Codex: its final answer; Grok Build: its last assistant message, not the joined `result`; Kiro: the text it wrote after its last tool call, so a Kiro worker that runs a command
+  (Codex: its final answer; Grok Build: its last assistant message, or the joined `result` when it sent none; Kiro: the text it wrote after its last tool call, so a Kiro worker that runs a command
   after writing its report leaves only what follows: ask for the report with `routr send`), cut at 1 MB, or null when it wrote none. Read the file and run `routr check --brief <task file> --report <path>`. The final
   message is the report the worker guide asks for; when it is missing or cut short, ask the worker for it with
   `routr send` before you accept the work.

@@ -28,7 +28,7 @@ there is none, ask for it and stop.
    tell the user what it says about the routr skill, and stop here until it is fixed.
 2. Run `routr doctor`. If it reports no key or no config, tell the user and follow the routr skill's
    `references/setup.md` first. Until it is set up, routr's advice may be a fallback, with no `worker` suggestion.
-3. `routr doctor` says where you are ("you are in …"), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
+3. `routr doctor` says where you are ("you are in …", or, in a herdr-core terminal without `hc` on PATH, that no worker can start there until it is), and so does `where` in every dispatch and launch answer: you do not test for it. In herdr, each worker runs in a pane. In the Herdr app, each runs its real harness in a tab of its own: follow the routr skill's `references/herdr-app.md` where it differs from below. Anywhere else, workers run headless (Claude Code,
    Codex, Grok Build, Antigravity and Kiro): follow the routr skill's `references/headless.md`.
 
 ## For the rest of this session

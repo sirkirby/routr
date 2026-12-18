@@ -32,8 +32,8 @@ Then run `routr doctor`; if it reports no key or no config, read `references/set
 commands still answer, with fallback advice (below) when no decision model can be reached. Someone working on routr itself can run it from their checkout
 with Bun instead: `bun src/routr.mjs doctor`.
 
-The advice commands change nothing of the user's and fail open: they exit 0 (only a `ROUTR_HOME` that is not a full
-path stops them first, with exit 2), and if no decision model answers they
+The advice commands change nothing of the user's and fail open: they exit 0 (only a `ROUTR_HOME` that is not a full path
+without `..` stops them first, with exit 2), and if no decision model answers they
 still print advice, with a `no reading` headline and `unavailable` naming what failed.
 Fallback advice has a level and no `worker` suggestion, which needs a reading. It is valid for launch: tell the user
 in the launch line that the advice was a fallback and what was unavailable, and judge that part yourself. A brief
@@ -152,9 +152,9 @@ failures can justify stronger initial execution; a larger model needs a reason t
    `--harness <harness>` and routr takes that harness's first account with room, normal before fallback. Any room
    counts: the reserve is how the user holds some back, and 0 means run it until it is empty. Little room left, or a
    long task, is no reason to skip an account; what an included plan has left is lost at its reset, and a fallback
-   account may be metered. Room is a reading of the moment: an account shut for its 5-hour window has it
-   back by the reset, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
-   level you raised or a limit it just hit; a fallback account then needs `--account-why`.
+   account may be metered. Room is a reading of the moment: an account shut for its 5-hour window is not used
+   up, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
+   level you raised or a limit it just hit; a fallback account then needs `--account-why` while a normal one has room or its room is unknown.
    Between harnesses, weigh room and its age among suitable options, normal accounts before fallback ones; unknown room is uncertainty, not a measurement.
    Among suitable accounts in the launch ratio, prefer `share_due` unless the work has a reason to go elsewhere, and say why in
    the launch line when you don't.

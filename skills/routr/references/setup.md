@@ -26,7 +26,7 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 It changes none of the user's settings. It says which harnesses are installed and signed in, which have a usage reading, whether each
 decision model answers, and whether a config exists. Lines marked `!!` need fixing, and it ends with a numbered list
-of what to do next.
+of what to do next, or says everything is in place.
 
 - **A harness that is installed but not signed in gets no work.** Setup does not add it either, unless one of its
   extra accounts is signed in. doctor names the command that signs it in, and the user runs it. You never start a

@@ -5,7 +5,7 @@ again when one of its launches does something you did not expect.
 
 To see what a pane launch would do without starting a worker, run
 `routr launch --subscription <name> --name preview --model <m> --dry-run`: `start` holds the planned flags and
-`would_run` the planned commands. It is a plan; a real launch says what it did in `ran`.
+`would_run` the planned commands (with `--harness` it needs the task and its advice too). It is a plan; a real launch says what it did in `ran`.
 
 ## For every harness
 

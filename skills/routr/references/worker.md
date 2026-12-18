@@ -65,4 +65,4 @@ ends with a report of its own.
     FILES: <files changed, or "none">
     REUSED: <existing code the change calls rather than reimplementing, or "none">
     SUBAGENTS: <subtask> → <level advised> → <model chosen> → <effort chosen>      (one line per subagent, or "none"; effort "default" where you set none)
-    ROUTR: <advised> → <chosen> because <reason>                  (only where you went against the advice)
+    ROUTR: <advised> → <chosen> because <reason>                  (only where `sure` was false or you went against the advice)
