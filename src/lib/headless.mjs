@@ -134,8 +134,16 @@ export function kiroReader() {
   };
 }
 
-// Grok Build's tools as its `tool_call` names them (`shellToolCall`; measured); its MCP tool is `mcp`, any other `other`.
-const GROK_TOOLS = new Map([["shellToolCall", "shell"], ["mcpToolCall", "mcp"]]);
+// Grok Build's tools as its `tool_call` names them. A few have a key of their own (`shellToolCall`, `readToolCall`); the
+// rest share the key `function` and are told apart by its `name` (both measured on 2.0.9, 2026-12-18: docs/harnesses.md).
+// Its MCP tool is `mcp`, any other `other`: a name not listed here is never passed on, since an MCP server chooses its own.
+const GROK_TOOLS = new Map([["shellToolCall", "shell"], ["readToolCall", "read"], ["mcpToolCall", "mcp"]]);
+const GROK_FUNCTIONS = new Set(["grep", "glob", "search_tool", "search_replace", "write", "Delete"]);
+const grokTool = (call) => {
+  const name = call?.function?.name;
+  if (GROK_FUNCTIONS.has(name)) return name;
+  return GROK_TOOLS.get(Object.keys(call ?? {}).find((k) => k.endsWith("ToolCall"))) ?? "other";
+};
 // One line of Grok Build's stream: the session and a turn starting, a tool, a turn's end. The report is the turn's last
 // assistant message (its `result` joins them all), else that result.
 export function grokReader() {
@@ -149,7 +157,7 @@ export function grokReader() {
       if (text) last = text;
       return { activity: true };
     }
-    if (e.type === "tool_call" && e.subtype === "started") { const k = Object.keys(e.tool_call ?? {}).find((x) => x.endsWith("ToolCall")); return { tool: GROK_TOOLS.get(k) ?? "other" }; }
+    if (e.type === "tool_call" && e.subtype === "started") return { tool: grokTool(e.tool_call) };
     if (e.type === "result") { const text = last ?? (typeof e.result === "string" ? e.result : null); last = null; return { result: { failed: e.is_error === true, text: text ? cut(text) : null } }; }
     return null;
   };

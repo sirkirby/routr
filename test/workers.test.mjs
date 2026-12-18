@@ -861,7 +861,11 @@ test("Grok's stream as routr reads it: the session, fixed tool names, the last a
   const read = grokReader(), j = (o) => read(JSON.stringify(o));
   expect(j({ type: "system", subtype: "init", session_id: "680aee64-2595-41b4-8d06-f7bfd483dab9" })).toEqual({ turn: true, session: "680aee64-2595-41b4-8d06-f7bfd483dab9" });
   expect(j({ type: "assistant", message: { content: [{ type: "text", text: "Looking." }] } })).toEqual({ activity: true });
-  for (const [k, tool] of [["shellToolCall", "shell"], ["mcpToolCall", "mcp"], ["somethingNewToolCall", "other"]]) expect(j({ type: "tool_call", subtype: "started", tool_call: { [k]: {} } })).toEqual({ tool });
+  for (const [k, tool] of [["shellToolCall", "shell"], ["readToolCall", "read"], ["mcpToolCall", "mcp"], ["somethingNewToolCall", "other"]]) expect(j({ type: "tool_call", subtype: "started", tool_call: { [k]: { args: {} }, startedAtMs: "1" } })).toEqual({ tool });
+  // Its other tools share one key and are told apart by name; a name routr does not know (an MCP server's own) is not passed on.
+  for (const [name, tool] of [["grep", "grep"], ["glob", "glob"], ["search_tool", "search_tool"], ["search_replace", "search_replace"], ["write", "write"], ["Delete", "Delete"], ["acme_private", "other"], [null, "other"]])
+    expect(j({ type: "tool_call", subtype: "started", tool_call: { function: { name, arguments: "{}" }, startedAtMs: "1" } })).toEqual({ tool });
+  expect(j({ type: "tool_call", subtype: "started" })).toEqual({ tool: "other" });
   j({ type: "assistant", message: { content: [{ type: "text", text: "the answer" }] } });
   expect(j({ type: "result", is_error: false, result: "Looking.the answer" })).toEqual({ result: { failed: false, text: "the answer" } });
   expect(j({ type: "result", is_error: true, result: "only this" })).toEqual({ result: { failed: true, text: "only this" } });
