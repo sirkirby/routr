@@ -1410,7 +1410,7 @@ and `cleanup --worker` name it and say what to do if it stays so, as for an unre
 has not written one yet; or its `worker.json` cannot be read, and then `kind`, `model`, `effort` and `cwd` are null:
 never left out as no worker). On Windows a file another process holds or is replacing is read again for up to 100 ms
 first. For one that stays unreadable (its permissions, or damage), the orchestrator guide says what to do. `last_tool` is one of the harness's own tool names (Claude's
-tools; Codex's item types, such as `commandExecution` and `fileChange`; Antigravity's tools, such as `run_command`; Kiro's tool kinds, such as `execute` and `edit`; Grok Build's, such as `shell`, `read` and `search_replace`),
+tools; Codex's item types, such as `commandExecution` and `fileChange`; Antigravity's tools, such as `run_command`; Kiro's tool kinds, such as `execute` and `edit`; Grok Build's tools, such as `shell`, `read` and `search_replace`),
 `mcp`, `other`, or null. `report` is the path of the latest turn's report that has one, or null. `tasks` counts Claude's background commands;
 it is 0 for Codex, Grok Build, Antigravity and Kiro, which report none. `harness_group`: a process group it
 recorded that still has members (a lost worker's harness, or a command that outlived it), on macOS and Linux. Every member of the group counts.
