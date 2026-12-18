@@ -36,7 +36,7 @@ the advice, the first in normal use with any room and only then a fallback one, 
 `--subscription` names the account yourself, as dispatch ranked it: a harness's own name is the login it has
 by default here, which may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task, or with a
 reason. launch refuses a fallback account while the advice has a normal one of that harness with room, unless
-`--account-why "<reason>"` says what the advice could not know (a launch with no task has no advice, so nothing checks its account: look at the user's settings yourself). Little room left is not such a reason. When the account is not the advised one, `account` in the answer holds
+`--account-why "<reason>"` says what the advice could not know (a launch with no task has no advice, so nothing compares its account with the others: look at the user's settings yourself). Little room left is not such a reason. When the account the advice puts first has changed since (renamed, removed, another folder), launch asks for a new dispatch. When the account is not the advised one, `account` in the answer holds
 both names and your reason, and the user hears it in your launch line. Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
 keeps its own shell's environment, so the worker would run on another account.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
@@ -94,7 +94,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task, advice or account. It does
-  not check the environment, sign-in or whether the subscription is on, so a real launch can still refuse what a dry run
+  not check the environment, sign-in or whether the named subscription is on, so a real launch can still refuse what a dry run
   planned (a headless launch with no task).
 - Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
   goes on from there (`judging.md`). routr finds that launch in the ledger `--ledger` names, else the one the

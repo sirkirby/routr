@@ -11,12 +11,16 @@ import { SHARE_WINDOW_DAYS, shareView } from "./shares.mjs";
 
 // The account the user's settings send a piece of work to, of one harness's `rows` from a dispatch's ranking: the first
 // with room among those in normal use, then the first with room among the fallback ones. Room is what the ranking calls
-// it: a usable share of 1% or more (shares are kept in whole percents), or a reading that is not known. How far an account runs down is its reserve's to say, so
+// it: any usable share at all, or a reading that is not known. How far an account runs down is its reserve's to say, so
 // little room is no reason to pass it over (issue 265: a lead left 11% unused and ran three workers on a metered seat).
 export const accountFor = (rows) => {
   const open = rows.filter((r) => r.usable == null || r.usable > 0);
   return open.find((r) => r.use !== "fallback") ?? open[0] ?? null;
 };
+
+// What is left of something, as a share in whole percents, and never 0 while any is left: rounded to 0, an account with
+// 0.4% read as empty and work went to a fallback seat. (The floor under it is floating-point noise: 1 - 0.7 - 0.3.)
+export const leftOf = (x) => (x > 1e-9 ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
 
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
 // `launches` is recentLaunches' answer (shares.mjs), loaded by the caller so this stays pure; without it, no share.
@@ -50,10 +54,10 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     const windows = (u.windows ?? []).filter((w) => Number.isFinite(w.usedPct)).map((w) => {
       const ahead = w.resetsAt > nowSec && w.windowMin ? Math.min(1, Math.max(0, (w.resetsAt - nowSec) / (w.windowMin * 60))) : 1;
       const left = Math.max(0, 1 - w.usedPct / 100);
-      return { window: w.name, used_pct: Math.round(w.usedPct), resets_in_h: w.resetsAt ? Math.round(Math.max(0, w.resetsAt - nowSec) / 360) / 10 : null, left: r2(left), reserve_now: r2(s.reserve * ahead), usable: r2(Math.max(0, left - s.reserve * ahead)) };
+      return { window: w.name, used_pct: w.usedPct < 100 ? Math.min(99, Math.round(w.usedPct)) : Math.round(w.usedPct), resets_in_h: w.resetsAt ? Math.round(Math.max(0, w.resetsAt - nowSec) / 360) / 10 : null, left: leftOf(left), reserve_now: r2(s.reserve * ahead), usable: leftOf(left - s.reserve * ahead) };
     });
-    const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : r2(Math.max(0, headroom - s.reserve));
-    ranked.push({ ...base, usable, headroom: r2(headroom), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
+    const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : leftOf(headroom - s.reserve);
+    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
       // Carry what the harness showed beside the number (Antigravity's pool).
       ...(u?.note ? { note: u.note } : {}) });
   }

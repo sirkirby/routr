@@ -63,8 +63,8 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 2. **Is there room?** A window at its limit or reserve leaves the account out of candidates. No reading leaves
    room unknown and keeps the account in.
 3. **Normal accounts first.** Fallback accounts count only once no normal account that can do the work has room. Any
-   room counts: your reserve says how far an account runs down, and with 0 that is until it is empty. Room is
-   counted in whole percents, as of the advice's reading.
+   room counts: your reserve says how far an account runs down, and with 0 that is until it is empty. The
+   share left is shown in whole percents, and as 1% while less than that is left.
 4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
    account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. A
    fallback account is refused while a normal one of that harness has room, unless the lead says why (`--account-why`); the

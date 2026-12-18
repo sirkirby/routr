@@ -389,13 +389,13 @@ test("launch follows the user's account settings: --harness takes the advised ac
     const t = taskFiles(), ledger = join(t.dir, "ledger.jsonl"), f = fakeHerdr(t.dir, "testy"), advice = t.flags.at(-1);
     const run = async (a) => (name !== "p1" && a[0] === "pane" && a[1] === "get" ? { ok: true, data: { result: { pane: { pane_id: a[2], terminal_id: `term_${name}` } } } } : f.run(a)); // a worker of another name has a record
     const usage = [primary == null ? { pool: "testy-b" } : { pool: "testy-b", ...used(primary) }, { pool: "testy", ...used(spare) }, { pool: "claude", ...used(0) }];
-    writeFileSync(advice, JSON.stringify({ ...JSON.parse(readFileSync(advice, "utf8")), subscriptions: rankSubscriptions("strong", usage, config) }));
+    writeFileSync(advice, JSON.stringify({ ...JSON.parse(readFileSync(advice, "utf8")), accounts: { "testy-b": folderSha(B) }, subscriptions: rankSubscriptions("strong", usage, config) }));
     const r = await launch(["--name", name, ...t.flags, "--direction", "right", "--ledger", ledger, ...more], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c, notes: [] }), run, now: f.now, sleep: f.sleep });
     return { r, f, ledger, rows: existsSync(ledger) ? ledgerRows(ledger) : [] };
   };
   const why = "its 5-hour window is shut until 18:00", moved = { advised: "testy-b", chosen: "testy", why };
   // The harness alone: the normal account, at 11% and at 1%; the fallback only once it is empty.
-  for (const [primary, account] of [[89, "testy-b"], [99, "testy-b"], [null, "testy-b"], [100, "testy"]]) {
+  for (const [primary, account] of [[89, "testy-b"], [99, "testy-b"], [99.6, "testy-b"], [null, "testy-b"], [100, "testy"]]) {
     const { r, rows } = await go(["--harness", "testy"], { primary });
     expect([primary, r.error, r.state, r.kind, r.subscription, r.account, rows[0].chose.subscription, rows[0].observed.account]).toEqual([primary, undefined, "prompted", "testy", account, undefined, account, undefined]);
     expect(r.headline).toBe(`routr: p1 (${account}) took its task in pane w1:p2`);
@@ -427,16 +427,24 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect((await go(["--subscription", "testy-b"], { c: swap })).r.error).toContain("testy-b is a fallback account, and testy comes first");
   // An account renamed since the advice is not passed over for the fallback: the task is dispatched again.
   const { "testy-b": b, ...rest } = config.subscriptions, renamed = { ...config, subscriptions: { ...rest, "testy-c": b } };
-  for (const more of [["--harness", "testy"], ["--subscription", "testy"]]) {
-    const { r, f } = await go(more, { c: renamed });
-    expect([r.error, f.calls, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("the advice ranks testy-b, which your settings no longer have"), [], true]);
+  // So is one moved to another folder, and settings that hold no account at all. A reason does not stand in for that.
+  const moved2 = { ...config, subscriptions: { ...config.subscriptions, "testy-b": { ...b, config_dir: OUT } } };
+  for (const c of [renamed, moved2, { ...config, subscriptions: {} }]) for (const more of [["--harness", "testy"], ["--subscription", "testy"], ["--subscription", "testy", "--account-why", why]]) {
+    const { r, f } = await go(more, { c });
+    expect([r.error, f.calls, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("the advice puts testy-b first, and that name is not the account it was"), [], true]);
   }
-  expect((await go(["--subscription", "testy-c"], { c: renamed })).r.state).toBe("prompted");
+  expect((await go(["--subscription", "testy-c"], { c: renamed })).r).toMatchObject({ state: "prompted", account: { advised: "testy-b", chosen: "testy-c" } });
+  // One that has no room left could not have been chosen, so it is in nobody's way.
+  expect((await go(["--subscription", "testy"], { c: renamed, primary: 100 })).r.state).toBe("prompted");
   // The harness's own name is the fallback account's login where the environment names that account's folder.
   const c2 = loadConfig(configFile({ testy: sub({ accounts: { b: { folder: B, use: "fallback", reserve: 0 }, n: { folder: OUT, use: "normal", reserve: 0 } } }) })).config, t2 = taskFiles(), advice2 = t2.flags.at(-1);
   writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: rankSubscriptions("strong", [{ pool: "testy-n", ...used(89) }, { pool: "testy-b", ...used(10) }, { pool: "testy", sameAs: "testy-b", note: "the same account" }], c2) }));
   const alias = await launch(["--subscription", "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1", TESTY_HOME: B }, settings: () => ({ config: c2 }) });
   expect(alias.error).toContain("testy is the same login as testy-b here, which is a fallback account, and testy-n comes first");
+  // Named in the environment only since the advice, when the harness's own name was another login.
+  writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: rankSubscriptions("strong", [{ pool: "testy", ...used(10) }, { pool: "testy-n", ...used(89) }, { pool: "testy-b", ...used(10) }], c2) }));
+  for (const how of ["--harness", "--subscription"])
+    expect((await launch([how, "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1", TESTY_HOME: B }, settings: () => ({ config: c2 }) })).error).toContain("the advice puts testy first, and that name is not the account it was");
   // Advice from before any account was set up lists none: launch says so, and one can be named.
   writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: undefined }));
   expect((await launch(["--harness", "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c2 }) })).error).toContain("the advice lists no accounts");

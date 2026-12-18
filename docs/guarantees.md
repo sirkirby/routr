@@ -46,8 +46,9 @@ a failure.
   are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
   the first with room, normal before fallback, and a fallback account named by hand is refused while the advice has a normal one
-  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Room is the advice's reading,
-  in whole percents; an account's use is your settings as launch finds them. Two things this cannot see: a worker started
+  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Room is the advice's reading;
+  an account's use is your settings as launch finds them, and when the account the advice puts first is no longer the login
+  it ranked, launch asks for a new dispatch before it picks an account or takes a fallback one, whatever reason is given. Two things this cannot see: a worker started
   without a task has no advice to compare with, and an agent already running in a pane that launch is told to use keeps the
   sign-in it started on. Real launches return a record template only after a
   start or task-submission attempt; dry runs with matching advice return the planned template.

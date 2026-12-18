@@ -106,12 +106,12 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
 // the launch is refused, or null. Fit does not come into it: one harness's accounts run the same models, and an account
 // the user keeps from work this hard is not in `rows`. A harness's own name can be the login of an extra account here
 // (its environment names that folder): it is judged as that account, as dispatch ranks it.
-function checkAccount(o, { rows, gone }, { config, env, out, again }) {
+function checkAccount(o, rows, { config, env, out, again }) {
   const first = accountFor(rows), why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
-  const fallback = config?.subscriptions?.[as]?.use === "fallback";
-  if (fallback && gone && !why) { again(); return goneWhy(gone); }
-  if (first?.subscription === as && as !== o.subscription) return null;
-  if (!first || first.subscription === o.subscription) {
+  const now = config?.subscriptions?.[as], fallback = (now ? now.use : rows.find((r) => r.subscription === as)?.use) === "fallback";
+  // A normal account named by hand needs no comparison to be allowed; a fallback one does, with accounts as they are.
+  if (first?.stale && fallback) { again(); return staleWhy(first.subscription); }
+  if (!first || [as, o.subscription].includes(first.subscription)) {
     if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice gives no other ${o.kind} account before ${o.subscription}`));
     return null;
   }
@@ -125,9 +125,10 @@ function checkAccount(o, { rows, gone }, { config, env, out, again }) {
   return `${as === o.subscription ? as : `${o.subscription} is the same login as ${as} here, which`} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
 }
 
-// Advice that names an extra account the settings no longer have: renamed or removed, launch cannot tell which, so it
-// does not pass over it to the next one.
-const goneWhy = (name) => `the advice ranks ${name}, which your settings no longer have, so which account comes first is not known. Dispatch the exact task again; nothing was started`;
+// Advice whose first account is no longer the login dispatch ranked (renamed, removed, moved to another folder, or the
+// harness's own name now another account's login) does not say which account comes first today. No reason stands in for
+// a dispatch: it would answer for accounts nobody has looked at.
+const staleWhy = (name) => `the advice puts ${name} first, and that name is not the account it was when the advice was given, so which account comes first now is not known. Dispatch the exact task again; nothing was started`;
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.mjs). `settings()`: the user's config.
@@ -168,23 +169,22 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       : doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
     const config = () => configOf(settings());
     // The advice's rows for one harness's accounts, best first. Their room is the advice's to say; whether an account is
-    // on and what it is for are the user's settings as they are now. `gone`: an extra account only the advice names.
+    // on and what it is for are the user's settings as they are now. `stale`: not the login dispatch ranked.
     const rankedIn = (advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
-    const accountsOf = (kind, advice) => {
-      const now = config()?.subscriptions ?? {}, rows = []; let gone = null;
-      for (const r of rankedIn(advice)) {
-        const s = Object.hasOwn(now, r.subscription) ? now[r.subscription] : null, extra = accountName(r.subscription);
-        if ((s?.harness ?? extra?.harness ?? r.subscription) !== kind || s?.enabled === false) continue;
-        if (!s && extra) gone ??= r.subscription;
-        else rows.push({ ...r, use: s ? s.use ?? "normal" : r.use });
-      }
-      return { rows, gone };
+    const sameAsRanked = (name, advice) => {
+      if (!accountName(name)) return sameLogin(name, config(), env) == null;
+      try { const a = accountOf(name, config()); if (a) matchAccount(advice, a); return Boolean(a); } catch { return false; }
     };
+    const accountsOf = (kind, advice) => rankedIn(advice).flatMap((r) => {
+      const now = config()?.subscriptions ?? {}, s = Object.hasOwn(now, r.subscription) ? now[r.subscription] : null;
+      if ((s?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) !== kind || s?.enabled === false) return [];
+      return [{ ...r, use: s ? s.use ?? "normal" : r.use, stale: !sameAsRanked(r.subscription, advice) }];
+    });
     const o = parseLaunchArgs(args, (name) => accountOf(name, config()), (o) => {
       const { advice, problem } = givenOf(o);
       if (problem) { dispatchAgain(o); throw new Error(problem); }
-      const { rows, gone } = accountsOf(o.harness, advice), row = accountFor(rows);
-      if (gone) { dispatchAgain(o); throw new Error(goneWhy(gone)); }
+      const row = accountFor(accountsOf(o.harness, advice));
+      if (row?.stale) { dispatchAgain(o); throw new Error(staleWhy(row.subscription)); }
       if (!row && !rankedIn(advice).length && !advice.subscriptions?.excluded?.length) {
         out.next.push(doNext("Name the account with --subscription; `routr setup` lists the user's accounts in their settings, and the next dispatch ranks them."));
         throw new Error("the advice lists no accounts, so launch cannot tell which one comes first; nothing was started");
@@ -256,7 +256,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     }
     if (o.dryRun) {
       out.would_run = paneDryRunPlan(o, out, { env, p, prompt });
-      step("plan", true, "No worker commands executed or worker files written. Pane ids, geometry, polling, timeouts and shell questions are resolved at launch. Environment, sign-in and whether the subscription is on are not checked.");
+      step("plan", true, "No worker commands executed or worker files written. Pane ids, geometry, polling, timeouts and shell questions are resolved at launch. The environment, sign-in and whether the named subscription is on are not checked.");
       const problems = [!o.model && MODEL_REQUIRED, adviceProblem].filter(Boolean);
       planned = true; out.ok = !problems.length; out.state = "planned";
       if (problems.length) out.error = problems.join("; ");

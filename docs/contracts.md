@@ -537,12 +537,14 @@ Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
   `dispatch` advice on that exact task; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
-  use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account.
+  use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
-  fallback one with room. Room comes from the advice, in whole percents; `use` and on/off
+  fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left); `use` and on/off
   from the settings as they are at launch. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
-  and with nothing planned: unusable advice (one that ranks an extra account the settings no longer have included), no such account, `--subscription` beside it, or an extra account's name.
+  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
+- With `--harness`, and with `--subscription` naming a fallback account, advice whose first account is no longer the login dispatch ranked (renamed, removed, moved to another folder, or a
+  harness's own name that is now an extra account's login) is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
@@ -630,7 +632,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the subscription is on; its `plan` step says so. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -715,7 +717,7 @@ running there, started with, and routr never types a carrier into a shell". Inva
 `TRACESTATE`. Unsampled launches retain the export-off behavior. Screen redaction includes the generated parent.
 
 `headline`: `routr: <name> (<subscription>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
-sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <kind>
+sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <subscription>
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
