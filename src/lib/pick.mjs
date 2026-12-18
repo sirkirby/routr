@@ -22,6 +22,14 @@ export const accountFor = (rows) => {
 // 0.4% read as empty and work went to a fallback seat. (The floor under it is floating-point noise: 1 - 0.7 - 0.3.)
 export const leftOf = (x) => (x > 1e-9 ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
 
+// In how many hours an account without room has it back: when the last of its empty windows resets. Null when it has room,
+// or when a window does not say. An account shut for its 5-hour window is not used up, and a lead told only that it had
+// no room could leave it for the rest of a session.
+export const backIn = (r) => {
+  const shut = r.usable === 0 && Array.isArray(r.windows) ? r.windows.filter((w) => w?.usable === 0) : [];
+  return shut.length && shut.every((w) => Number.isFinite(w.resets_in_h)) ? Math.max(...shut.map((w) => w.resets_in_h)) : null;
+};
+
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
 // `launches` is recentLaunches' answer (shares.mjs), loaded by the caller so this stays pure; without it, no share.
 export function rankSubscriptions(level, usage, c, launches = null) {
@@ -83,7 +91,9 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
     : !open.length && !unknown.length ? `every subscription that takes ${level} work is at its reserve`
     : `${open.length ? `${most.subscription} has the most usable headroom among accounts with a number (normal first)` : "remaining capacity is unknown"}.${unknown.length && open.length ? " Remaining capacity is unknown for other accounts." : ""}${share ? ` ${shareNote(share)}` : view?.unreadable ? " Your share is not shown: routr's ledger could not be read." : ""}`;
-  return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note };
+  const back = ranked.filter((r) => backIn(r) != null).map((r) => `${r.subscription} in ${backIn(r)} h`);
+  const shut = back.length ? `. No room now, and back when the window resets: ${back.join(", ")}. Ask again then` : "";
+  return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note: `${note.replace(/\.$/, shut ? "" : ".")}${shut}` };
 }
 
 // What the ratio says, in a line: who is due and why, or that the launches already match it. The launches counted are

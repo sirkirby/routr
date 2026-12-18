@@ -311,6 +311,7 @@ plain, with `--level`, or named):
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
 | `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one" (part of dispatch's choose step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
+| `subscriptions.note`, an account without room whose empty windows all say when they reset (added to either of the above) | "No room now, and back when the window resets: claude in 2 h. Ask again then" | none |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
 | a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom grok=<share left>`, with that row's `usage` entry |
@@ -544,7 +545,7 @@ Inputs:
   from the settings as they are at launch. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
 - With `--harness`, and with `--subscription` naming a fallback account, advice whose first account is no longer the login dispatch ranked (renamed, removed, moved to another folder, or a
-  harness's own name that is now an extra account's login) is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
+  harness's own name that is now an extra account's login), or whose window had no room then and has reset since, is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch

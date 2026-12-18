@@ -448,6 +448,24 @@ test("launch follows the user's account settings: --harness takes the advised ac
   // Advice from before any account was set up lists none: launch says so, and one can be named.
   writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: undefined }));
   expect((await launch(["--harness", "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c2 }) })).error).toContain("the advice lists no accounts");
+  // A shut 5-hour window is not an empty account: advice from before it reset is asked for again, not followed to the
+  // fallback. Until then the fallback is right, and a week that is empty too keeps the account shut.
+  const shutFor = async (hoursAgo, week, more = ["--harness", "testy"]) => {
+    const t3 = taskFiles(), f3 = fakeHerdr(t3.dir, "testy"), path = t3.flags.at(-1), then = Date.now() - hoursAgo * 3600e3;
+    const windows = [{ name: "five_hour", usedPct: 100, windowMin: 300, resetsAt: then / 1000 + 7200 }, { name: "seven_day", usedPct: week, windowMin: 10080, resetsAt: then / 1000 + 72 * 3600 }];
+    const subscriptions = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0, windows }, { pool: "testy", ...used(10) }], { ...config, now: then });
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), ts: new Date(then).toISOString(), subscriptions }));
+    return { note: subscriptions.note, r: await launch(["--name", "p1", ...t3.flags, "--direction", "right", "--ledger", join(t3.dir, "l.jsonl"), ...more], { env: { HERDR_ENV: "1" }, settings: () => ({ config, notes: [] }), run: f3.run, now: f3.now, sleep: f3.sleep }) };
+  };
+  const during = await shutFor(1, 40);
+  expect([during.r.state, during.r.subscription, during.note]).toEqual(["prompted", "testy", expect.stringContaining("No room now, and back when the window resets: testy-b in 2 h. Ask again then")]);
+  for (const more of [["--harness", "testy"], ["--subscription", "testy"]]) {
+    const { r } = await shutFor(2.1, 40, more);
+    expect([r.error, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("testy-b had no room when the advice was given, and its window has reset since"), true]);
+  }
+  expect((await shutFor(2.1, 40, ["--subscription", "testy-b"])).r.state).toBe("prompted");
+  const week = await shutFor(2.1, 100);
+  expect([week.r.subscription, week.note]).toEqual(["testy", expect.stringContaining("testy-b in 72 h")]);
   // A launch that stops for an answer hands back a rerun naming the account it chose, not the harness to choose again for.
   const t0 = taskFiles(), f0 = fakeHerdr(t0.dir, "testy"), advice0 = t0.flags.at(-1);
   writeFileSync(advice0, JSON.stringify({ ...JSON.parse(readFileSync(advice0, "utf8")), subscriptions: rankSubscriptions("strong", [{ pool: "testy-b", ...used(100) }, { pool: "testy", ...used(10) }], config) }));

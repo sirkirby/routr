@@ -64,7 +64,9 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
    room unknown and keeps the account in.
 3. **Normal accounts first.** Fallback accounts count only once no normal account that can do the work has room. Any
    room counts: your reserve says how far an account runs down, and with 0 that is until it is empty. The
-   share left is shown in whole percents, and as 1% while less than that is left.
+   share left is shown in whole percents, and as 1% while less than that is left. A shut 5-hour window leaves an
+   account out only until it resets: every dispatch reads again, its note says when the account is back, and launch
+   does not follow advice from before the reset to a fallback account.
 4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
    account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. A
    fallback account is refused while a normal one of that harness has room, unless the lead says why (`--account-why`); the
