@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- When a run is recorded in a ledger of its own (`--ledger`), the command routr gives for handing its work to another worker names that ledger. Without it, launch refused the command once the first worker was cleaned up. (#271)
+
 ## v0.25.0 — 2026-12-18
 
 [Full notes](docs/releases/v0.25.0.md)

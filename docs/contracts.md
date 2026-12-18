@@ -1347,7 +1347,7 @@ and `next` says what to do if it stays so). A holder never starts over a file it
 stop dropped, plus those its launch took over (`launch --takes-over`). When the fix about to go would be the third or
 a later one and has no `--call`, nothing is sent: `state: "refused"`, `message: { code: "refused", why: "call_needed" }`,
 and `next` puts the question (is the design wrong, is it an edge case, is it a real new defect), with the same command
-as a template, and names `--takes-over` for a worker that replaces this one. From the fourth, it also asks the lead to
+as a template, and names `--takes-over` for a worker that replaces this one (with `--ledger` when this run's row is not in the default one). From the fourth, it also asks the lead to
 read the code and check the design first. With a call and a reason the fix goes, whatever the call is and however many there were:
 routr has no opinion on either, and sets no limit. It is asked before the message or the task file is read. When routr
 cannot tell every fix (a send noted by an earlier routr, notes it cannot read, such a count taken over) it counts

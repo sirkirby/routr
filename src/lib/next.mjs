@@ -21,6 +21,11 @@ export const templateCommand = (argv) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>
 // `routr send` as a step hands it back: `as` is what the message is, then what a fix at the checkpoint also needs.
 export const sendTemplate = (name, as = ["<fix|other>"]) => templateCommand(["routr", "send", "--name", name, "--kind", ...as, "--task-file", "<file>"]);
 
+// The launch another worker takes this work over with. `ledger`: where the run's row is when that is not the default:
+// launch finds it there by the run folder only while that folder is kept, and cleanup usually comes first.
+export const takeOverNext = (launchId, ledger = null) => doNext("If another worker takes this work over, launch it with this, so the count of fixes goes with the work.",
+  templateCommand(["routr", "launch", "<its flags>", "--takes-over", launchId, ...(ledger == null ? [] : ["--ledger", resolve(ledger)])]));
+
 // Causes are in both templates because a flag the template leaves out is a flag leads skip: on one ledger, 280 of 650
 // runs (2026-11-12) were recorded with no cause at all. A revision carries the run's own causes and details, so revising
 // it to say what changed keeps them.
