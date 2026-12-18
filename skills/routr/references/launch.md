@@ -40,7 +40,7 @@ compares its account with the others: look at the user's settings yourself), whe
 launch refuses a fallback account while the advice has a normal one of that harness with room or room unknown, unless
 `--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
 left is not such a reason. When the account you name is not the one the advice puts first, `account` in the answer holds `advised`, `chosen` and `why` (null
-when you gave none), also where launch refused the one you named: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
+when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
 When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
 one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
 task, unless you named a normal account yourself; an extra account that now names another folder always needs one.

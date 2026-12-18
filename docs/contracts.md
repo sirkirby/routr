@@ -546,14 +546,14 @@ Inputs:
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
   fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name. Advice
-  that lists no account at all (its ranking failed) leaves the settings' accounts, each with its room unknown.
+  that lists no account at all (its ranking failed) leaves the settings' accounts that take the advised level, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
   settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
   first had no room then and its `room_at` has passed. `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
-  the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
+  the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. When the chosen account is `fallback` and the advised one is not, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
   500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Accounts of
   two harnesses are never compared. A reason for the advised account is ignored, with warning `account_why_unused`.
