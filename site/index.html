@@ -34,9 +34,9 @@
         <div>
           <h1>One lead agent.<br /><em>Every subscription.</em></h1>
           <p>
-            Give your coding agent a plan. routr uses TypeSafe’s Jev, a System One model, to size up
-            each task. Set your preferred model and effort for each level of work. routr shows your lead which
-            subscriptions have room after your reserves.
+            Give one coding agent a plan. By default, TypeSafe’s System One model Jev sizes up each task. Set
+            your preferred model and effort for each level of work. routr shows your lead which subscriptions
+            have room after your reserves.
           </p>
           <div class="actions">
             <a class="cta" href="#install">↓ Install routr</a><a href="#how">How routing works ↘</a>
@@ -78,8 +78,9 @@
             <h3><em>01</em>Read the brief</h3>
             <p>
               “Fix the timeout” leaves the cause open. “Change the timeout to 30 seconds” gives a precise
-              instruction. By default, Jev answers narrow questions about that difference and suggests a work level. We
-              tuned the questions against real briefs and checked the advice against verified outcomes.
+              instruction. By default, Jev answers narrow questions about that difference and suggests a work
+              level. We tuned the questions against real briefs and checked the advice against verified
+              outcomes.
             </p>
           </article>
           <article>
@@ -103,7 +104,7 @@
             <h3><em>04</em>Check the work</h3>
             <p>
               Your lead picks the tool, model and effort. routr launches the worker on the account your settings
-              put first. When the report comes back, Jev checks it against the brief for gaps. Your lead
+              put first. When the report comes back, routr checks it against the brief for gaps. Your lead
               verifies the work, requests fixes if needed and records the outcome locally.
             </p>
           </article>
@@ -138,9 +139,12 @@
           ><button hidden>Copy</button>
         </div>
         <p>
-          Run <code>routr setup</code> to set reserves, model preferences and your decision provider. You can
-          also run Clef locally through Ollama. Run <code>routr doctor</code> to check your setup.
+          The installer starts <code>routr setup</code> in an interactive terminal. Run it again anytime to
+          change reserves, model preferences or your decision provider. Jev needs a TypeSafe API key. For local
+          decisions, use Clef Flash through Ollama.
+          <a href="https://github.com/sirkirby/routr/blob/main/docs/setup.md">Compare setup options ↗</a>
         </p>
+        <p>Run <code>routr doctor</code> to check your setup.</p>
         <h3>Give your lead a plan</h3>
         <p>
           In a new coding session, type <code>/routr-orchestrate</code> followed by your plan. In Codex, use
