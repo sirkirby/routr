@@ -544,7 +544,7 @@ Inputs:
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
-  fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
+  fallback one with room or room unknown. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name. Advice
   that lists no account at all (its ranking failed) leaves the settings' accounts that take the advised level, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
