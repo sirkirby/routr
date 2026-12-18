@@ -22,12 +22,11 @@ export const accountFor = (rows) => {
 // 0.4% read as empty and work went to a fallback seat. (The floor under it is floating-point noise: 1 - 0.7 - 0.3.)
 export const leftOf = (x) => (x > 1e-9 ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
 
-// In how many hours an account without room has it back: when the last of its empty windows resets. Null when it has room,
-// or when a window does not say. An account shut for its 5-hour window is not used up, and a lead told only that it had
-// no room could leave it for the rest of a session.
-export const backIn = (r) => {
-  const shut = r.usable === 0 && Array.isArray(r.windows) ? r.windows.filter((w) => w?.usable === 0) : [];
-  return shut.length && shut.every((w) => Number.isFinite(w.resets_in_h)) ? Math.max(...shut.map((w) => w.resets_in_h)) : null;
+// When a window without room has it again if nothing more is used, in epoch seconds: its reset, or before it, once the
+// shrinking reserve falls below what is left. Null when it has room, or does not say when it resets.
+const roomAgainAt = (w, reserve, nowSec) => {
+  const left = Math.max(0, 1 - w.usedPct / 100);
+  return !(w.resetsAt > nowSec) ? null : left > 0 && reserve > 0 && w.windowMin ? Math.max(nowSec, w.resetsAt - (left / reserve) * w.windowMin * 60) : w.resetsAt;
 };
 
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
@@ -59,13 +58,17 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     const headroom = u.headroom;
     // One line per window, so the numbers can be checked against the harness's own usage screen. A window whose length
     // is unknown, or whose reset is past, holds the full reserve (past caps: synthetic probes, not seen live).
-    const windows = (u.windows ?? []).filter((w) => Number.isFinite(w.usedPct)).map((w) => {
+    const read = (u.windows ?? []).filter((w) => Number.isFinite(w.usedPct)), windows = read.map((w) => {
       const ahead = w.resetsAt > nowSec && w.windowMin ? Math.min(1, Math.max(0, (w.resetsAt - nowSec) / (w.windowMin * 60))) : 1;
       const left = Math.max(0, 1 - w.usedPct / 100);
       return { window: w.name, used_pct: w.usedPct < 100 ? Math.min(99, Math.round(w.usedPct)) : Math.round(w.usedPct), resets_in_h: w.resetsAt ? Math.round(Math.max(0, w.resetsAt - nowSec) / 360) / 10 : null, left: leftOf(left), reserve_now: r2(s.reserve * ahead), usable: leftOf(left - s.reserve * ahead) };
     });
     const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : leftOf(headroom - s.reserve);
-    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
+    // An account shut for its 5-hour window is not used up, and a lead told only that it had no room could leave it for
+    // the rest of a session. "room_at": when the last of its empty windows has room again; absent when one does not say.
+    const again = read.filter((w, i) => windows[i].usable === 0).map((w) => roomAgainAt(w, s.reserve, nowSec));
+    const roomAt = again.length && !again.includes(null) ? Math.max(...again) : null;
+    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(roomAt != null ? { room_at: new Date(roomAt * 1000).toISOString() } : {}), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
       // Carry what the harness showed beside the number (Antigravity's pool).
       ...(u?.note ? { note: u.note } : {}) });
   }
@@ -91,8 +94,9 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
     : !open.length && !unknown.length ? `every subscription that takes ${level} work is at its reserve`
     : `${open.length ? `${most.subscription} has the most usable headroom among accounts with a number (normal first)` : "remaining capacity is unknown"}.${unknown.length && open.length ? " Remaining capacity is unknown for other accounts." : ""}${share ? ` ${shareNote(share)}` : view?.unreadable ? " Your share is not shown: routr's ledger could not be read." : ""}`;
-  const back = ranked.filter((r) => backIn(r) != null).map((r) => `${r.subscription} in ${backIn(r)} h`);
-  const shut = back.length ? `. No room now, and back when the window resets: ${back.join(", ")}. Ask again then` : "";
+  const hours = (at) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now())) / 360e3) / 10);
+  const back = ranked.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at)} h`);
+  const shut = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
   return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note: `${note.replace(/\.$/, shut ? "" : ".")}${shut}` };
 }
 

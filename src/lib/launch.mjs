@@ -15,7 +15,7 @@ import { answer } from "./output.mjs";
 import { openRun, takenOver } from "./observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName, WHY_MAX, whyOf } from "./ledger.mjs";
-import { accountFor, backIn } from "./pick.mjs";
+import { accountFor } from "./pick.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
@@ -129,7 +129,7 @@ function checkAccount(o, rows, { config, env, out, again }) {
 // harness's own name now another account's login) does not say which account comes first today. No reason stands in for
 // a dispatch: it would answer for accounts nobody has looked at. Nor does advice from before a shut window reset.
 const staleWhy = ({ subscription: name, stale }) => stale === "reset"
-  ? `${name} had no room when the advice was given, and its window has reset since. Dispatch the exact task again; nothing was started`
+  ? `${name} had no room when the advice was given, and was due to have some again before now. Dispatch the exact task again; nothing was started`
   : `the advice puts ${name} first, and that name is not the account it was when the advice was given, so which account comes first now is not known. Dispatch the exact task again; nothing was started`;
 
 // Inject transport and time for tests; no test needs a live pane.
@@ -172,8 +172,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     const config = () => configOf(settings());
     // The advice's rows for one harness's accounts, best first. Their room is the advice's to say; whether an account is
     // on and what it is for are the user's settings as they are now. `stale`: "changed", not the login
-    // dispatch ranked; "reset", without room then and its window reset since, so its room is not known. (The hours
-    // are kept to a tenth: half of one is added, or advice taken just before a reset would be refused for a moment.)
+    // dispatch ranked; "reset", without room then and due to have it by now (`room_at`), so its room is not known.
     const rankedIn = (advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
     const sameAsRanked = (name, advice) => {
       if (!accountName(name)) return sameLogin(name, config(), env) == null;
@@ -182,7 +181,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     const accountsOf = (kind, advice) => rankedIn(advice).flatMap((r) => {
       const now = config()?.subscriptions ?? {}, s = Object.hasOwn(now, r.subscription) ? now[r.subscription] : null;
       if ((s?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) !== kind || s?.enabled === false) return [];
-      const reset = backIn(r) != null && Date.now() - Date.parse(advice.ts) >= (backIn(r) + 0.05) * 3600e3;
+      const reset = typeof r.room_at === "string" && Date.now() >= Date.parse(r.room_at);
       return [{ ...r, ...(reset ? { usable: null } : {}), use: s ? s.use ?? "normal" : r.use, stale: !sameAsRanked(r.subscription, advice) ? "changed" : reset ? "reset" : null }];
     });
     const o = parseLaunchArgs(args, (name) => accountOf(name, config()), (o) => {

@@ -458,13 +458,20 @@ test("launch follows the user's account settings: --harness takes the advised ac
     return { note: subscriptions.note, r: await launch(["--name", "p1", ...t3.flags, "--direction", "right", "--ledger", join(t3.dir, "l.jsonl"), ...more], { env: { HERDR_ENV: "1" }, settings: () => ({ config, notes: [] }), run: f3.run, now: f3.now, sleep: f3.sleep }) };
   };
   const during = await shutFor(1, 40);
-  expect([during.r.state, during.r.subscription, during.note]).toEqual(["prompted", "testy", expect.stringContaining("No room now, and back when the window resets: testy-b in 2 h. Ask again then")]);
+  expect([during.r.state, during.r.subscription, during.note]).toEqual(["prompted", "testy", expect.stringContaining("No room now, and room again: testy-b in 2 h. Ask again then")]);
   for (const more of [["--harness", "testy"], ["--subscription", "testy"]]) {
-    const { r } = await shutFor(2.1, 40, more);
-    expect([r.error, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("testy-b had no room when the advice was given, and its window has reset since"), true]);
+    const { r } = await shutFor(2.001, 40, more);
+    expect([r.error, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("testy-b had no room when the advice was given, and was due to have some again before now"), true]);
   }
   expect((await shutFor(2.1, 40, ["--subscription", "testy-b"])).r.state).toBe("prompted");
-  const week = await shutFor(2.1, 100);
+  expect((await shutFor(1.999, 40)).r.subscription).toBe("testy"); // to the second, not to a rounded hour
+  // A reserve shrinks toward the reset, so an account it holds has room before then: 4% left of a 20% reserve, at 1 h to go.
+  const at = Date.now(), held = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0.04, windows: [{ name: "five_hour", usedPct: 96, windowMin: 300, resetsAt: at / 1000 + 7200 }] }], { now: at, subscriptions: { "testy-b": { ...config.subscriptions["testy-b"], reserve: 0.2 } } });
+  expect([held.ranked[0].usable, Math.round((Date.parse(held.ranked[0].room_at) - at) / 60000), held.note]).toEqual([0, 60, expect.stringContaining("testy-b in 1 h")]);
+  // Nothing is promised where a window does not say when it resets.
+  const silent = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0, windows: [{ name: "five_hour", usedPct: 100, windowMin: 300, resetsAt: null }] }], config);
+  expect([silent.ranked[0].room_at, silent.note.includes("room again")]).toEqual([undefined, false]);
+  const week = await shutFor(2.001, 100);
   expect([week.r.subscription, week.note]).toEqual(["testy", expect.stringContaining("testy-b in 72 h")]);
   // A launch that stops for an answer hands back a rerun naming the account it chose, not the harness to choose again for.
   const t0 = taskFiles(), f0 = fakeHerdr(t0.dir, "testy"), advice0 = t0.flags.at(-1);

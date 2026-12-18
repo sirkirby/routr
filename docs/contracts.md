@@ -311,7 +311,7 @@ plain, with `--level`, or named):
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
 | `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one" (part of dispatch's choose step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
-| `subscriptions.note`, an account without room whose empty windows all say when they reset (added to either of the above) | "No room now, and back when the window resets: claude in 2 h. Ask again then" | none |
+| `subscriptions.note`, an account without room that has a `room_at` (added to either of the above) | "No room now, and room again: claude in 2 h. Ask again then" | none |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
 | a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom grok=<share left>`, with that row's `usage` entry |
@@ -477,7 +477,8 @@ Own fields:
   gap before looking.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
-  `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),
+  `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `room_at` (an account without room: the ISO time it has room again if nothing more is used,
+  its window's reset or before it as the reserve shrinks; absent when a window does not say when it resets), `usage` (`live`, `given`, `unknown`, `metered`),
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
@@ -545,7 +546,7 @@ Inputs:
   from the settings as they are at launch. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
 - With `--harness`, and with `--subscription` naming a fallback account, advice whose first account is no longer the login dispatch ranked (renamed, removed, moved to another folder, or a
-  harness's own name that is now an extra account's login), or whose window had no room then and has reset since, is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
+  harness's own name that is now an extra account's login), or had no room then and whose `room_at` has passed, is refused with `error` and a dispatch step in `next`; `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
@@ -1804,6 +1805,7 @@ Shared fields that are new to a command are listed as added.
 | `subscriptions.most_room`, `.candidates.normal`, `.candidates.fallback` | kept | the ranking |
 | `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user, normal before fallback) | the ranking's policy explanation; instructions are `next` steps in their situation |
 | `subscriptions.ranked[]`: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `your_default`, `usable`, `headroom`, `usage`, `age_sec`, `note` | kept | the ranking; `subscription`, `usable`, `usage` are ledger inputs |
+| `subscriptions.ranked[].room_at` | new | when an account without room has it again: launch compares it with the time, and the note says it in hours |
 | `subscriptions.ranked[].windows[]`: `window`, `used_pct`, `resets_in_h`, `left`, `reserve_now`, `usable` | kept | per-window numbers to check against the harness |
 | `subscriptions.ranked[].hardest_work` | added | one row shape with `usage` |
 | `subscriptions.excluded[].subscription` | kept | |

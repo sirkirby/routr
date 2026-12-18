@@ -153,7 +153,7 @@ failures can justify stronger initial execution; a larger model needs a reason t
    counts: the reserve is how the user holds some back, and 0 means run it until it is empty. Little room left, or a
    long task, is no reason to skip an account; what an included plan has left is lost at its reset, and a fallback
    account may be metered. Room is a reading of the moment: an account shut for its 5-hour window has it
-   back at the reset, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
+   back by the reset, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
    level you raised or a limit it just hit; a fallback account then needs `--account-why`.
    Between harnesses, weigh room and its age among suitable options, normal accounts before fallback ones; unknown room is uncertainty, not a measurement.
    Among suitable accounts in the launch ratio, prefer `share_due` unless the work has a reason to go elsewhere, and say why in
