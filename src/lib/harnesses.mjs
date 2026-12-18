@@ -371,7 +371,7 @@ export const accountName = (name) => { const h = KINDS.find((k) => HARNESSES[k].
 // removed by that name; no new one is written.
 export const newAccountName = (name) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
 // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
-// whatever the environment names, and nothing that takes an account treats it differently than before there were any.
+// whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
 export const accountOf = (name, config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
 // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
 // whoever sends it. A record without `subscription` is of a harness's own entry.
