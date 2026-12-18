@@ -58,7 +58,7 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
 Offer the correction: show the user the entry and what it should be, and write it only with their yes, as for a
 setting with no flag (below). The other way out is `routr setup --force`, which
 rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
-subscription's use, billing, share, models by work level, extra accounts and being off) the update, telemetry,
+subscription's use, billing, share, models by work level, extra accounts and being off), the update, telemetry,
 decision-model and OpenTelemetry choices, and a `sure_at` other than 0.8; most other settings go back to routr's suggestion or default. A
 harness that is not installed and signed in loses its entry, with its settings, unless it holds extra accounts:
 tell the user which before you ask. It saves the old file beside it as `config.json.bak`. Run it
