@@ -6,7 +6,7 @@ import { warning } from "./warnings.mjs";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "./traces.mjs";
 import { matchAdvice, readAdvice, readTask } from "./advice-file.mjs";
 import { answer, refusal } from "./output.mjs";
-import { doNext, recordRevisionNext, templateCommand } from "./next.mjs";
+import { doNext, recordRevisionNext, takeOverNext } from "./next.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -263,7 +263,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
         ? "Integrate the verified result, then follow launch’s cleanup step when this worker is finished."
         : "Send the work back or escalate, then verify and revise this row; no cleanup yet."),
       ...(unchecked ? [doNext(`If this task came from a file, revise this row with ${revisionFlag} and --task-file; otherwise say why in --note`)] : []), recordRevisionNext(o, entry, ledger),
-      ...(entry.launch_id && !(entry.outcome.verdict === "done" && entry.outcome.check === "pass") ? [doNext("If another worker takes this work over, launch it with this, so the count of fixes goes with the work.", templateCommand(["routr", "launch", "<its flags>", "--takes-over", entry.launch_id]))] : [])] });
+      ...(entry.launch_id && !(entry.outcome.verdict === "done" && entry.outcome.check === "pass") ? [takeOverNext(entry.launch_id, ledger)] : [])] });
   } catch (e) { return refusal("nothing recorded", short(e), warnings, e instanceof RunIdError ? [doNext(`Read the run_id field from record's earlier output, or from this worker's row for advice ${advice.id} in ${ledger}; retry with that run_id. Omit --run-id only for a new worker run.`)] : []); }
 }
 

@@ -16,7 +16,7 @@ import { pane } from "./backend-pane-worker.mjs";
 import { git } from "./worktree.mjs";
 import { HARNESSES, notReady } from "./harnesses.mjs";
 import { configOf } from "./config.mjs";
-import { displayCommand, doNext, recordNext, runNext, sendTemplate, templateCommand } from "./next.mjs";
+import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "./next.mjs";
 import { CLOSING, OFF } from "./wording.mjs";
 import { inCore } from "./backends.mjs";
 import { folderId, realOr, STATE_DIR } from "./state-files.mjs";
@@ -48,14 +48,14 @@ const refusedWith = (e, warnings = [], next = []) => {
 // the fix to be and why, and from the fourth it also asks the lead to look at the code itself. routr only asks, when the
 // fix is about to go: it has no opinion on the answer, and no number of fixes is refused once there is one. Why here: a
 // lead under load passed five tasks' review findings on 4 to 15 times, past a guide that said to step back (issue 261).
-function checkpoint(name, { fixes: { count }, launch_id }) {
+function checkpoint(name, { fixes: { count }, launch_id, ledger }) {
   const asked = "is the design underneath wrong (design: change that, not one more instance of it), is it an edge case hardly anyone will meet (edge-case: it may need no fix), or is it a real new defect (defect)?";
   return { ok: false, state: "refused", message: { code: "refused", why: "call_needed" },
     said: `${count} fixes have gone to ${name}'s work already; nothing was sent: say what this one is first`,
     next: [doNext(count + 1 === FIX_CHECKPOINT ? `Question this fix before you send it: ${asked} Then send it with your call and a short reason, or do not send it.`
       : `Get involved before another round: read the code yourself and check the design it rests on. Then question this fix: ${asked} Send it with your call and a short reason, or make the change another way.`,
     sendTemplate(name, ["fix", "--call", `<${FIX_CALLS.join("|")}>`, "--why", "<reason>"])),
-    ...(launch_id ? [doNext("If another worker takes this work over, launch it with this, so the count goes with the work.", templateCommand(["routr", "launch", "<its flags>", "--takes-over", launch_id]))] : [])] };
+    ...(launch_id ? [takeOverNext(launch_id, ledger)] : [])] };
 }
 
 // A worker file that stays unreadable (its permissions, or damage), and routr acts on none of the worker: what a person
