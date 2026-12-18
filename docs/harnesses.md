@@ -552,7 +552,7 @@ passes was given to the installed Codex in an empty `CODEX_HOME` (`codex <overri
 | `model_reasoning_effort=<level>` | yes | none in `codex --help`; headless, the effort already goes in the protocol |
 | `projects={"<folder>"={trust_level="trusted"}}` | yes; a made-up key inside it was refused | none for one run: `codex exec --trust` saves the trust for later ones, and a session with a screen has no such flag |
 | `agents.default_subagent_model`, `agents.default_subagent_reasoning_effort` | yes | none in `codex --help` |
-| `mcp_servers.<name>.enabled=false` (the read of what a session used) | yes, for a server the config names; "invalid transport" for one it does not, which routr never passes | none by server |
+| `mcp_servers.<name>.enabled=false` (the read of what a session used) | yes, for a server the config names; "invalid transport" for one it does not. routr passes the names it finds in lines that look like a server's table header, so such a line inside a multiline string would be passed too | none by server |
 
 - All of a pane's overrides but the subagent two were also in two routr pane workers the same day: Codex started in a
   new repository with no question, and did its task.
