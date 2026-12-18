@@ -3,12 +3,14 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { loadConfig } from "../src/lib/config.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
 import { appendRow, assess, causeRepeats, closeEntry, launchEntry, latestRuns, read, toEntry } from "../src/lib/ledger.mjs";
 import { telemetryRows } from "../src/lib/telemetry.mjs";
 import { shareRows } from "../src/lib/ledger.mjs";
+import { takeOverNext } from "../src/lib/next.mjs";
+import { takenOver } from "../src/lib/observed.mjs";
 import { recordCommand } from "./contract.mjs";
 import { cfg, row, scratch } from "./helpers.mjs";
 import { boardCommand } from "../src/lib/board.mjs";
@@ -139,7 +141,11 @@ test("record, assess, board and top show the fixes a run's work was sent and the
   for (const r of [start, closed, old, closeEntry(old, { end: "cleaned_up", ended_at: at + 5000, sends: [at + 1] })]) appendRow(r, ledger);
   const shown = { count: 3, calls: ["defect", "design"], all: true }, unsaid = { count: 0, calls: [], all: false };
   const said = recordCommand({ launch: start.launch_id, ledger, verdict: "partial", check: "fail" }, [], cfg());
-  expect([said.fixes, said.next.at(-1).template]).toEqual([shown, `routr launch <its flags> --takes-over ${start.launch_id}`]);
+  expect([said.fixes, said.next.at(-1).template]).toEqual([shown, takeOverNext(start.launch_id, ledger).template]);
+  expect(said.next.at(-1).template).toContain(` --takes-over ${start.launch_id} --ledger `);
+  // The step works as given once cleanup has taken the worker's folder, which was what said where the row is.
+  expect(takenOver(start.launch_id, { ledger: resolve(ledger) }).fixes).toEqual(shown);
+  expect(() => takenOver(start.launch_id)).toThrow("cannot be taken over");
   const done = recordCommand({ launch: old.launch_id, ledger, verdict: "done", check: "pass" }, [], cfg());
   expect([done.fixes, JSON.stringify(done.next).includes("--takes-over")]).toEqual([unsaid, false]); // its send never said what it was
   const text = assess(read(ledger), cfg());

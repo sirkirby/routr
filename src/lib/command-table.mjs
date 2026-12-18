@@ -182,7 +182,7 @@ export const COMMANDS = {
   workers: {
     name: "workers",
     contract: { fields: ["workers", "where"] },
-    description: "each worker and where it is: a headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a pane worker's row says which pane its terminal is in now, and a terminal worker's which terminal, each with the commands that follow it; with export off, changes nothing; when export is on, may queue records and start the detached sender",
+    description: "each worker and where it is: a headless worker's state, turn, seconds since its last event, last tool, session and the path of its latest report; never its text; a pane worker's row says which pane its terminal is in now, and a terminal worker's which terminal, each with the commands that follow it; with export off, changes nothing but a terminal worker's session id, kept once found; when export is on, may queue records and start the detached sender",
     flags: [{ name: "--name", arg: "<name>", description: "only this worker (repeatable)", required: false, repeatable: true }],
     reach: "first", exit: "own", autoUpdate: false, decisionModel: null, advice: false,
     // `workers --hold <run folder>` is the holder itself, which launch and send start detached; it prints nothing and keeps

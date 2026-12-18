@@ -5,11 +5,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { takeOverNext } from "../src/lib/next.mjs";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
 import { watchCommand } from "../src/lib/watch.mjs";
 import { workers } from "../src/lib/worker.mjs";
 import { closeRun, fixesSent, note, openRun, takenOver } from "../src/lib/observed.mjs";
-import { appendRow, closeEntry, fixesOf, read, runOfLaunch } from "../src/lib/ledger.mjs";
+import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/lib/ledger.mjs";
 import { warningCode } from "../src/lib/warnings.mjs";
 import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
 import { leadPlace, samePlace } from "../src/lib/backends.mjs";
@@ -631,7 +632,9 @@ test("the third fix is sent only with the lead's call and reason, the fourth ask
   expect(third.next[0].template).toBe("routr send --name w1 --kind fix --call <design|edge-case|defect> --why <reason> --task-file <file>");
   for (const word of ["design", "edge-case", "defect"]) expect(third.next[0].why).toContain(word);
   expect(third.next[0].why).not.toContain("read the code yourself");
-  expect(third.next[1].template).toBe(`routr launch "<its flags>" --takes-over ${LAUNCHED}`.replaceAll('"', ""));
+  expect(third.next[1]).toEqual(takeOverNext(LAUNCHED, ledger)); // the run's ledger is its own, so the step names it
+  // The default ledger is not named, also when the launch was given its path.
+  for (const own of [null, LEDGER_PATH()]) expect(takeOverNext(LAUNCHED, own).template).toBe(`routr launch <its flags> --takes-over ${LAUNCHED}`);
   expect((await send("--kind", "other", "--task", "still fine")).ok).toBe(true);
   expect(count()).toBe(before + 1);
   expect((await send("--kind", "fix", "--call", "defect", "--why", "  a new\n leak ", "--task", "three")).fixes).toEqual({ count: 3, calls: ["defect"], all: true });
