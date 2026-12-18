@@ -188,8 +188,9 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
         const where = occupant.foreground_cwd ?? occupant.cwd;
         const same = (() => { try { return realPath(where) === realPath(out.cwd); } catch { return false; } })();
         if (!same) return needsInput("wrong_folder", `The ${o.kind} in the pane works in ${where ?? "a folder herdr does not report"}, not ${out.cwd}`, await screen(), other);
-        // It runs on the account it started with, which launch cannot tell is this one.
-        if (o.account) return needsInput("wrong_account", `The ${o.kind} in the pane runs on the account it started with, not one launch can tell is ${o.subscription}`, await screen(), other);
+        // It runs on the account it started with, which launch cannot tell is this one. routr's own rerun (--continue) is
+        // of an account held to its folder, also once the settings no longer list another.
+        if (o.account || o.continue) return needsInput("wrong_account", `The ${o.kind} in the pane runs on the account it started with, not one launch can tell is ${o.subscription}`, await screen(), other);
         let status = occupant.agent_status ?? "unknown";
         if (status === "blocked") {
           // herdr's state may be stale (above): its live reading decides, once. Idle (or done) is a block already answered.

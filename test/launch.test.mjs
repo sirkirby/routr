@@ -2217,6 +2217,12 @@ test("a launch stopped at a startup question gives its name to a fresh launch in
   expect(r).toMatchObject({ ok: true, state: "prompted", pane: "w1:p2", worker: { name: "piece-r" } });
   expect(workerFile("piece-r")).toMatchObject({ pane: "w1:p2", pane_opened: true, worktree: { branch: "piece-r", path: here } });
   expect(instructions(r)).toContain("Pane w1:p7, where the earlier launch of piece-r stopped, is left as it is: close it once nothing in it is needed. herdr pane close w1:p7");
+  // The question just answered: herdr's state still says blocked, and its reading of the screen says idle.
+  for (const [reads, state] of [["idle", "prompted"], ["blocked", "failed"]]) {
+    stoppedAt(stopped);
+    const f = fakeHerdr({ reply: (a) => (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p7" ? herdrOK({ agent: { agent: "claude", agent_status: "blocked", terminal_id: "term_w1p7" } }) : a[1] === "explain" && a[2] === "w1:p7" ? { ok: true, data: { state: reads } } : undefined) });
+    expect([reads, (await go(f)).state]).toEqual([reads, state]);
+  }
   // Its harness ended at the question (the answer was "No, exit"): the same, with its worktree still there.
   stoppedAt(stopped);
   const again = await go(at(null));

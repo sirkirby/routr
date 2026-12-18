@@ -803,7 +803,7 @@ lock another routr command holds fails the launch with nothing sent, and records
 without their id. So does the record of a pane worker whose launch stopped at a question before any task was
 submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
 launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
-grown past the one a wait noted, and its harness sits idle, has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
+grown past the one a wait noted, and its harness sits idle (by herdr's reading of its screen, where herdr's state still says blocked), has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an account held to its folder). The new record keeps the worktree
 that folder is, and `next` has a `do` step with the `herdr pane close` template for the pane the earlier launch
 stopped in, which routr leaves. A `--pane` launch that adopts an agent sends its task only while the pane still
 holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it

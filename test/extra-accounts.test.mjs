@@ -748,6 +748,10 @@ test("a pane launch for an account that stops at a startup question offers a fre
   const own = await stop("testy"), first = await stop("testy-home");
   for (const s of [own, first]) expect([s.r.state, s.again.filter((a) => ["--pane", "--continue"].includes(a)), s.again.slice(-2)]).toEqual(["needs_input", [], ["--cwd", t.dir]]);
   expect(await launch([...first.again.slice(2), "--pane", first.r.pane, "--continue"], o)).toMatchObject({ ok: false, state: "needs_input", needs_input: { why: expect.stringContaining("not one launch can tell is testy-home") } });
+  // Nor does the rerun of a harness's own entry once the settings hold no other account.
+  gets = 1;
+  const alone = await launch(["--subscription", "testy", "--name", "p9", ...t.flags, "--pane", first.r.pane, "--continue"], { ...o, settings: () => ({ config: loadConfig(configFile({ testy: sub() })).config }) });
+  expect([alone.state, alone.needs_input?.why]).toEqual(["needs_input", expect.stringContaining("not one launch can tell is testy")]);
   expect([f.text().filter((c) => c.includes("agent prompt")), ledgerRows(ledger)]).toEqual([[], []]);
 });
 
