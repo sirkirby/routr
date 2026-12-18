@@ -6,15 +6,16 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
-import { accountOf, HARNESSES, kindError, notReady, plan, MODEL_REQUIRED } from "./harnesses.mjs";
+import { accountOf, HARNESSES, KINDS, kindError, notReady, plan, MODEL_REQUIRED } from "./harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "./advice-file.mjs";
-import { doNext, launchNext, optionSaid, runNext } from "./next.mjs";
+import { doNext, launchNext, optionSaid, runNext, templateCommand } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
 import { BRANCH, runHerdr } from "./herdr.mjs";
 import { answer } from "./output.mjs";
 import { openRun, takenOver } from "./observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
-import { projectName } from "./ledger.mjs";
+import { projectName, WHY_MAX, whyOf } from "./ledger.mjs";
+import { accountFor } from "./pick.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "./backend-pane.mjs";
@@ -41,11 +42,12 @@ export function composePrompt(task, guide = WORKER_GUIDE(), rules = null) {
 
 // `--subscription` names where the work goes, as dispatch ranks it and record takes it: a harness, or an extra account
 // of one. `account(name)`: the extra account it names, when it names one (harnesses' accountOf). `o.kind` is the
-// harness it runs on, and `o.account` what an extra account's processes carry.
-export function parseLaunchArgs(args, account = () => null) {
+// harness it runs on, and `o.account` what an extra account's processes carry. `--harness` names the harness alone, and
+// `pick(o)` answers the account: the one the task's advice gives for it.
+export function parseLaunchArgs(args, account = () => null, pick = () => null) {
   const lead = takeLeadSession(args); args = lead.args;
   const o = { timeout: "120s", dryRun: false, ...(lead.lead ? { "lead-session": lead.lead } : {}), ...(lead.warnings.length ? { leadWarnings: lead.warnings } : {}) };
-  const values = ["subscription", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"];
+  const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"];
   // PowerShell's IsSingleQuote/IsDoubleQuote (CharTraits.cs): ASCII quotes and U+2018–U+201E, but not U+201F.
   // Herdr encodes the command for the pane's shell; refuse these on all paths so the same launch stays portable.
   const choices = ["model", "effort", "subagent-model", "subagent-effort"];
@@ -66,6 +68,19 @@ export function parseLaunchArgs(args, account = () => null) {
     if (choices.includes(key) && /['"\u2018-\u201e]/.test(args[i + 1])) throw new Error(`--${key} must not contain quote characters recognized by PowerShell (ASCII quotes or U+2018–U+201E)`);
     o[key] = args[++i];
   }
+  const hasTask = o.task != null || o["task-file"] != null;
+  if (o.harness != null) {
+    if (o.subscription != null) throw new Error("Use only one of --harness (the advice gives its account) and --subscription (you name the account)");
+    if (!Object.hasOwn(HARNESSES, o.harness)) throw new Error(`--harness must be one of ${KINDS.join(", ")}; an extra account goes in --subscription`);
+    if (!hasTask) throw new Error("--harness takes its account from the task's advice: pass --task-file (or --task) and --advice too, or name the account with --subscription");
+  }
+  if (o["account-why"] != null) {
+    if (!hasTask) throw new Error("--account-why goes with a task and its advice: it says why the work goes to another account than the advised one");
+    if (!whyOf(o["account-why"])) throw new Error(`--account-why takes a short reason, at most ${WHY_MAX} characters`);
+  }
+  if (o.task != null && o["task-file"] != null) throw new Error("Use only one of --task and --task-file");
+  if (o.harness != null) o.subscription = pick(o);
+  if (o.subscription == null) throw new Error("Give --harness <name>, and launch takes the account the advice gives, or --subscription <name> to name the account yourself");
   const a = account(o.subscription);
   Object.assign(o, a ? { kind: a.kind, account: a } : { kind: o.subscription });
   if (!Object.hasOwn(HARNESSES, o.kind)) throw kindError();
@@ -80,17 +95,38 @@ export function parseLaunchArgs(args, account = () => null) {
   if (o.base && (!/^[A-Za-z0-9][A-Za-z0-9._\/@^~-]{0,200}$/.test(o.base) || o.base.includes("..") || /\^[-@!]/.test(o.base))) throw new Error("--base must name one commit: a branch, tag, or commit id");
   if (!WORKER_NAME.test(o.name ?? "")) throw new Error(`--name must match ${NAME_RULE}`);
   if (o.direction && !["right", "down"].includes(o.direction)) throw new Error("--direction must be right or down");
-  if (o.task != null && o["task-file"] != null) throw new Error("Use only one of --task and --task-file");
   if (o["rules-file"] != null && o.task == null && o["task-file"] == null) throw new Error("--rules-file goes with a task: pass --task-file (or --task) too");
   o.timeout = milliseconds(o.timeout);
   return o;
+}
+
+// Whether the work goes where the user's settings send it. Which harness and model suit the work is the lead's call;
+// which of that harness's accounts pays for it is the user's, made with `use` and `reserve`. So a fallback account is
+// taken over a normal one with room only with the lead's reason, and any other change of account is shown. Answers why
+// the launch is refused, or null. Fit does not come into it: one harness's accounts run the same models, and an account
+// the user keeps from work this hard is not in `rows`.
+function checkAccount(o, rows, use, out) {
+  const first = accountFor(rows), why = whyOf(o["account-why"]);
+  if (!first || first.subscription === o.subscription) {
+    if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice gives no other ${o.kind} account before ${o.subscription}`));
+    return null;
+  }
+  out.account = { advised: first.subscription, chosen: o.subscription, why };
+  const chosenUse = rows.find((r) => r.subscription === o.subscription)?.use ?? use;
+  if (chosenUse !== "fallback" || first.use === "fallback" || why) {
+    out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${first.subscription}, and why`));
+    return null;
+  }
+  out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
+    templateCommand(["routr", "launch", "<its flags>", "--harness", o.kind])));
+  return `${o.subscription} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
 }
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.mjs). `settings()`: the user's config.
 async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms), now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
   models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand } = {}) {
-  const out = { ok: false, state: "failed", kind: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
+  const out = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
   const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
   // Where this launch runs (backends.mjs): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
@@ -104,11 +140,45 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
   let assigned = null, ledger = null;
   const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned, ledger });
   try {
-    const o = parseLaunchArgs(args, (name) => accountOf(name, configOf(settings())));
+    // The task and the advice on it, read once. `problem`: why the advice is not one this launch can act on.
+    let given = null;
+    const givenOf = (o) => {
+      if (given) return given;
+      const task = o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task;
+      if (task != null && !task.trim()) throw new Error("The task must not be empty");
+      given = { task, advice: null, problem: null };
+      if (task != null) try {
+        if (!o.advice) throw new Error("No advice file was supplied for this task. Run routr dispatch on the exact task and save what it prints, then launch with --advice <advice file>. Dispatch answers even when its decision model is unavailable.");
+        const advice = dispatchAdvice(readAdvice(resolve(o.advice)));
+        out.advice = { file: o.advice, matches: false };
+        matchAdvice(advice, task);
+        given.advice = advice;
+      } catch (e) { given.problem = e.message; }
+      return given;
+    };
+    const dispatchAgain = (o) => out.next.push(o["task-file"]
+      ? runNext("Dispatch the exact task and save stdout as the advice file.", ["routr", "dispatch", "--task-file", resolve(o["task-file"])], resolve(`${o["task-file"]}.advice.json`))
+      : doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
+    const config = () => configOf(settings());
+    // The advice's rows for one harness's accounts, best first, without any the user has turned off since.
+    const accountsOf = (kind, advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : [])
+      .filter((r) => typeof r?.subscription === "string" && (accountOf(r.subscription, config())?.kind ?? r.subscription) === kind && config()?.subscriptions?.[r.subscription]?.enabled !== false);
+    const o = parseLaunchArgs(args, (name) => accountOf(name, config()), (o) => {
+      const { advice, problem } = givenOf(o);
+      if (problem) { dispatchAgain(o); throw new Error(problem); }
+      const row = accountFor(accountsOf(o.harness, advice));
+      if (!row) {
+        out.next.push(doNext("Read the advice's `subscriptions`: `excluded` and each row's `usable` say why. Choose a model of another harness, hold the work, or ask the user."));
+        throw new Error(`the advice offers no ${o.harness} account for this work, so nothing was started`);
+      }
+      return row.subscription;
+    });
+    // Every command made from these arguments (a pane's rerun) names the account that was chosen.
+    if (o.harness != null) args = args.map((arg, i) => (arg === "--harness" ? "--subscription" : args[i - 1] === "--harness" ? o.subscription : arg));
     ledger = o.ledger ? resolve(o.ledger) : null;
     out.warnings.push(...(o.leadWarnings ?? []));
     subscription = o.subscription;
-    Object.assign(out, { kind: o.kind ?? null, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
+    Object.assign(out, { kind: o.kind ?? null, subscription: o.subscription, name: o.name, pane: o.pane ?? null, cwd: resolve(o.cwd ?? "."), model: o.model ?? null, effort: o.effort ?? null });
     if (o["takes-over"] != null) {
       out.takes_over = takenOver(o["takes-over"], { ledger });
       if (!out.takes_over.fixes.all) out.warnings.push(warning("fixes_unknown", `routr could not count every fix sent to the work this worker takes over: there may be more than ${out.takes_over.fixes.count}`));
@@ -139,8 +209,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // A harness that takes an effort and lists no levels (Grok Build): routr checked none, and only a worker's screen
     // shows the effort in force.
     if (h.effort && !h.efforts && o.effort && backend !== "headless") out.next.push(doNext("Read the worker’s screen once it has started: it shows the effort in force, and nothing else says when the model did not take yours"));
-    const task = o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task;
-    if (task != null && !task.trim()) throw new Error("The task must not be empty");
+    const { task, advice, problem: unfit } = givenOf(o);
     const rules = o["rules-file"] != null ? readFileSync(resolve(o["rules-file"]), "utf8") : null;
     if (rules != null && !rules.trim()) throw new Error("The rules file must not be empty");
     const prompt = task == null ? null : composePrompt(task, WORKER_GUIDE(), rules);
@@ -149,21 +218,16 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // another worker's advice. No escape flag: fallback dispatch still answers, while model and effort stay the lead's.
     let adviceProblem = null;
     if (task != null) {
-      let problem = null;
-      try {
-        if (!o.advice) throw new Error("No advice file was supplied for this task. Run routr dispatch on the exact task and save what it prints, then launch with --advice <advice file>. Dispatch answers even when its decision model is unavailable.");
-        const advice = dispatchAdvice(readAdvice(resolve(o.advice)));
-        out.advice = { file: o.advice, matches: false };
-        matchAdvice(advice, task);
-        if (o.account) matchAccount(advice, o.account);
+      let problem = unfit;
+      if (!problem && o.account) try { matchAccount(advice, o.account); } catch (e) { problem = e.message; }
+      if (problem) dispatchAgain(o);
+      else {
         out.advice.matches = true; adviceForLaunch(advice.id); advised = advice;
         out.unavailable.push(...savedDecisionFailures(advice));
         recordOptions = { ...o, advice: resolve(o.advice), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
-      } catch (e) { problem = e.message; }
+        problem = checkAccount(o, accountsOf(o.kind, advice), config()?.subscriptions?.[o.subscription]?.use, out);
+      }
       if (problem) {
-        if (o["task-file"]) out.next.push(runNext("Dispatch the exact task and save stdout as the advice file.",
-          ["routr", "dispatch", "--task-file", resolve(o["task-file"])], resolve(`${o["task-file"]}.advice.json`)));
-        else out.next.push(doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
         if (!o.dryRun) throw new Error(problem);
         adviceProblem = problem;
       }
@@ -225,11 +289,12 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     launchFailed(out, e, false);
   } finally {
     const inTerminal = out.worker?.backend === "terminal" ? `in terminal ${out.worker.terminal}` : null;
-    out.headline = out.state === "planned" ? `routr: planned ${out.kind} launch, nothing ran${out.error ? `; a real launch would refuse: ${out.error}` : ""}`
-      : out.state === "prompted" ? `routr: ${out.name} (${out.kind}) took its task${inTerminal ? ` ${inTerminal}` : out.worker && out.worker.backend !== "pane" ? ", running headless" : ` in pane ${out.pane}`}`
+    out.headline = out.state === "planned" ? `routr: planned ${out.subscription ?? out.kind} launch, nothing ran${out.error ? `; a real launch would refuse: ${out.error}` : ""}`
+      : out.state === "prompted" ? `routr: ${out.name} (${out.subscription}) took its task${inTerminal ? ` ${inTerminal}` : out.worker && out.worker.backend !== "pane" ? ", running headless" : ` in pane ${out.pane}`}`
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
       : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input.why}`
       : `routr: launch failed: ${out.error}`;
+    if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
     out.where = whereOf(env);
     const ordered = answer(out); for (const key of Object.keys(out)) delete out[key]; Object.assign(out, ordered);
@@ -256,7 +321,7 @@ export function launch(args, opts = {}) {
     if (took) {
       r.launch_id = made;
       const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
-        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over }, { ledger, dir: r.worker?.run });
+        project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over, account: r.account }, { ledger, dir: r.worker?.run });
       r.run_id = row?.run_id ?? null;
     }
     try { await completeLaunch(r, opts.run ?? runHerdr, { rerun: args.includes("--pane"), backend, adopted, assigned, sleep: opts.sleep, now: opts.now }); } catch {}

@@ -93,8 +93,8 @@ For each subscription, settle with the user:
   something out or choose an approach) or `strong` (a wrong or shallow result would be expensive and hard to notice);
 - **the reserve:** the share routr holds back from workers, so that the lead, and anything the user runs outside
   routr, still has room. 0% holds nothing back;
-- **account use:** `normal` for everyday work, a funded enterprise account included, or `fallback` for when the
-  normal accounts cannot suitably take the work.
+- **account use:** `normal` for everyday work, a funded enterprise account included, or `fallback` for only
+  once no normal account that can do the work has room.
 
 Offer setup's own suggestions for the work level and the reserve. Then run it with what they chose:
 

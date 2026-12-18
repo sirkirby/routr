@@ -21,6 +21,7 @@ export const WARNING_CODES = Object.freeze({
   work_kept: "Worker changes remain in the working folder",
   run_unjudged: "This run has no verdict yet",
   fixes_unknown: "routr could not count every fix sent",
+  account_why_unused: "Account reason given for the advised account",
   attempts_unknown: "routr could not count this run's rounds",
   rename_failed: "Adopted agent could not be renamed",
   pane_left: "Launch pane was left alive", prompt_uncertain: "Prompt may have been submitted",

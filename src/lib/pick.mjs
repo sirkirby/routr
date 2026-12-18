@@ -9,6 +9,15 @@ import { LEVELS } from "./questions.mjs";
 import { modelWithEffort, OFF } from "./wording.mjs";
 import { SHARE_WINDOW_DAYS, shareView } from "./shares.mjs";
 
+// The account the user's settings send a piece of work to, of one harness's `rows` from a dispatch's ranking: the first
+// with room among those in normal use, then the first with room among the fallback ones. Room is what the ranking calls
+// it: any usable share at all, or a reading that is not known. How far an account runs down is its reserve's to say, so
+// little room is no reason to pass it over (issue 265: a lead left 11% unused and ran three workers on a metered seat).
+export const accountFor = (rows) => {
+  const open = rows.filter((r) => r.usable == null || r.usable > 0);
+  return open.find((r) => r.use !== "fallback") ?? open[0] ?? null;
+};
+
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
 // `launches` is recentLaunches' answer (shares.mjs), loaded by the caller so this stays pure; without it, no share.
 export function rankSubscriptions(level, usage, c, launches = null) {

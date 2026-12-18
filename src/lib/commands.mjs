@@ -114,14 +114,14 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
   out.next = [...out.next, ...ADVICE_STEPS[mode].map((s) => doNext(s)),
     ...(mode === "dispatch" ? readingNext(out) : []),
     ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? [chooseModelNext(out.subscriptions)] : []),
-    ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? [doNext("Launch with this saved advice on the exact task; record from launch's template.", "routr launch --subscription <subscription> --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file>")] : [])];
+    ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? [doNext("Launch with this saved advice on the exact task; record from launch's template.", "routr launch --harness <harness> --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file>")] : [])];
   return answer(out);
 }
 
 function chooseModelNext({ candidates, ranked }) {
   const start = ranked.some((row) => Object.hasOwn(row, "your_choice") && candidates[row.use].includes(row.subscription))
     ? " Start from `your_choice` where present. It is the user's choice for this level on that account." : "";
-  return doNext(`Choose a suitable model and effort from normal candidates first; use fallback when none suitably takes the work.${start} State the advised and chosen level, model, effort and account with separate reasons for model and effort`);
+  return doNext(`Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one.${start} State the advised and chosen level, model, effort and account with separate reasons for model and effort`);
 }
 
 // A backup restores the decision reading. Only missing usage or a true fallback needs the lead's own judgment.

@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr launch --harness <name>` takes the account your settings put first: one in normal use until it reaches its reserve, then a fallback one. A fallback account named with `--subscription` is refused while a normal one of that harness has any room, unless the lead gives a reason (`--account-why`), which the ledger keeps. Launch's answer names the account it used, and the advised one when that differs. (#266)
+
 ## v0.24.0 — 2026-12-17
 
 [Full notes](docs/releases/v0.24.0.md)

@@ -309,7 +309,7 @@ plain, with `--level`, or named):
 | advice note "routr could not tell from the brief: …. You can: you know the codebase." | "routr could not tell from the brief: …" | "Settle these from the codebase: …" |
 | advice note on a user preference | "The user prefers strong for debugging work; routr reads this piece as standard." | "Go with strong unless the work is plainly rote" |
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
-| `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first; use fallback when none suitably takes the work" (part of dispatch's choose step) |
+| `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one" (part of dispatch's choose step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
@@ -535,9 +535,19 @@ headless worker (both below), and sends it its task.
 
 Inputs:
 
-- Required: `--subscription`, `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
+- Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
   `dispatch` advice on that exact task; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below while still planning.
+- `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
+  `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
+  fallback one with room. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
+  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
+- `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
+  the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
+  the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
+  is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
+  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Accounts of
+  two harnesses are never compared. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
@@ -1713,6 +1723,7 @@ takes the place of its earlier judgement.
 | `fixes` | The sends that were fixes, oldest first, each with `at`, and the lead's `call` and `why` when given. Absent in a row an earlier routr closed. |
 | `unsaid` | `true` when a send does not say what it was (noted by an earlier routr), so there may be more fixes. Absent otherwise. |
 | `takes_over` | `{ launch_id, fixes }`: the launch whose work this run took over, and the fixes that work had been sent by then, `{ count, calls, all }`. Absent without `launch --takes-over`. |
+| `account` | `{ advised, chosen, why }`: the account the advice gave and the one the lead launched on, with its reason or null. Absent when they are the same. |
 | `turns` | Turn ends, oldest first, each with `at`, `by` (`holder` or `seen`), and `outside: true` for a pane turn known to have started outside routr. Headless times come only from `finished`, `failed` or `stopped` turns with an end time in the holder's record. |
 | `ended_at`, `end` | ISO time and `cleaned_up`, `stopped` or `lost`. Both are null before close. |
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |

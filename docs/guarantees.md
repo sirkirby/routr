@@ -43,8 +43,10 @@ a failure.
   `ok: false` with `error` on the same refusal and still plan. Matching fallback advice is accepted, including advice
   saved as UTF-8 or UTF-16LE, with or without a BOM. Launch copies all its decision-model `unavailable` entries,
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
-  are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead still
-  chooses the account, model and effort. Real launches return a record template only after a
+  are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
+  chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
+  the first with room, normal before fallback, and a fallback account named by hand is refused while the advice has a normal one
+  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Real launches return a record template only after a
   start or task-submission attempt; dry runs with matching advice return the planned template.
   A startup question's next step uses the guide's trust rule: accept only a directory the lead created or a worktree
   of the repository the user already has it working in; otherwise ask the user and leave the pane waiting. The lead

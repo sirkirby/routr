@@ -286,7 +286,7 @@ test("guided setup --force starts from the table and the use the rebuild keeps, 
   // Which subscriptions, model, effort, hardest work; the table left as it is; reserve, use; then Save.
   const kept = await runSetup({ ...opts, answers: ["", "", "", "", "", "", "", ""] });
   expect(kept.asked.find((s) => s.includes("per work level?"))).toStartWith("Grok Build: change its models per work level? (now basic one, standard two; No keeps them)");
-  expect(kept.asked.find((s) => s.startsWith("Grok Build: how may routr use this account?"))).toContain("Fallback (use when normal accounts cannot suitably take the work) [current]");
+  expect(kept.asked.find((s) => s.startsWith("Grok Build: how may routr use this account?"))).toContain("Fallback (only once no normal account that can do the work has room) [current]");
   expect([kept.left, kept.saved.subscriptions.grok.by_level, kept.saved.subscriptions.grok.use]).toEqual([0, config.subscriptions.grok.by_level, "fallback"]);
   // Yes, then "no entry" for basic and standard kept: the level goes from the file.
   const removed = await runSetup({ ...opts, answers: ["", "", "", "", "y", "1", "", "", "", ""] });

@@ -27,12 +27,17 @@ is ready, applies that harness's permissive flags and its model and effort synta
 startup), waits until the agent is ready, wraps your task in the opening and closing lines, and prints one JSON
 object describing what it did.
 
-    routr launch --subscription <subscription> --name <agent-name> \
+    routr launch --harness <harness> --name <agent-name> \
         --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
         [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
 
-`--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `grok`, `agy`, `kiro`) or an extra
-account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
+`--harness` is the harness your model runs on (`claude`, `codex`, `grok`, `agy`, `kiro`). launch takes its account from
+the advice, the first in normal use with any room and only then a fallback one, and answers which in `subscription`.
+`--subscription` names the account yourself, as dispatch ranked it: a harness's own name is its first account, which
+may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task, or with a
+reason. launch refuses a fallback account while the advice has a normal one of that harness with room, unless
+`--account-why "<reason>"` says what the advice could not know. Little room left is not such a reason. When the account is not the advised one, `account` in the answer holds
+both names and your reason, and the user hears it in your launch line. Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
 keeps its own shell's environment, so the worker would run on another account.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.

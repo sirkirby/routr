@@ -1,7 +1,7 @@
 # How routr picks an account
 
 The decision model reads the brief and advises a work level. routr adds the eligible accounts and their capacity;
-the lead chooses the account, model and effort. See the [command contracts](contracts.md) for output fields and
+the lead chooses the harness, model and effort, and launch takes the account your settings put first. See the [command contracts](contracts.md) for output fields and
 [guarantees](guarantees.md) for how readings are kept and refreshed. `routr usage` shows the basic-work view without
 a brief; `routr usage --level standard` refreshes eligibility when the lead chooses a different level.
 
@@ -11,7 +11,7 @@ a brief; `routr usage --level standard` refreshes eligibility when the lead choo
 |---|---|---|
 | On or off | Off gets no work | On |
 | Hardest work | The most demanding level it may take: basic, standard or strong | Asked in setup |
-| Use | `normal`: everyday work. `fallback`: only when no normal account suitably fits | Normal |
+| Use | `normal`: everyday work. `fallback`: only once no normal account that can do the work has room | Normal |
 | Reserve | Share of a usage window to hold back; `0` uses it until exhausted | Asked in setup |
 | Share | Weight in your launch ratio between normal metered accounts | No ratio |
 | Default model and effort | Where the lead starts; never changes which account gets work | Lead chooses |
@@ -62,8 +62,12 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 1. **Left out, with the reason:** off, not signed in, or the work is harder than its hardest-work setting.
 2. **Is there room?** A window at its limit or reserve leaves the account out of candidates. No reading leaves
    room unknown and keeps the account in.
-3. **Normal accounts first.** Fallback accounts count only when no normal account suitably fits.
-4. **The lead chooses, model and effort fit first.** Among included accounts that fit, prefer the most room,
+3. **Normal accounts first.** Fallback accounts count only once no normal account that can do the work has room. Any
+   room counts: your reserve says how far an account runs down, and with 0 that is until it is empty.
+4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
+   account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. A
+   fallback account is refused while a normal one of that harness has room, unless the lead says why (`--account-why`); the
+   reason is kept in your ledger. Between harnesses, routr refuses nothing. Among included accounts that fit, prefer the most room,
    because unused capacity expires at the reset. Among normal metered accounts, follow the launch ratio until
    one is out of room. Between an included plan and a metered seat, there is no preference rule: the lead chooses.
 5. **Nothing left:** the lead holds the work or asks you. routr never spends a reserve.
