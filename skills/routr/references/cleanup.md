@@ -17,7 +17,7 @@ It removes the worker's worktree through the checks below, closes a pane routr o
 `--pane` is left open, and it says so), ends a tab, and removes the worker's record, which frees its name. Before
 it removes the record of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a
 pane it closes, it asks that harness what the worker's
-session used, for the run's row: there is nothing for you to do, and it can take a few seconds (the user can turn
+session used, for the run's row: there is nothing for you to do, it can take a few seconds, and without a session id or a sign-in it records why there is no count (the user can turn
 that read off with `ROUTR_NO_USED_READ=1` in the environment cleanup runs in). A headless
 Antigravity worker's count is one routr kept from the worker's own output, so it asks nothing. When a
 launch said it wrote no record for a pane worker, its `next` gives one of these instead, which also serve for a

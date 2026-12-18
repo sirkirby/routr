@@ -45,7 +45,7 @@ differs:
 - **Stop with `routr stop --name <name>`.** It checks the terminal's worker id and ends its program with hc, leaving the
   terminal and run folder for cleanup.
 - **Finish with `routr cleanup --worker <name> [--delete-branch]`,** the step in launch's `next`. It refuses while hc says
-  the worker is `working` or `blocked`. Otherwise it ends the terminal (`hc kill`, then `hc rm`), then removes the worktree
+  the worker is `working` or `blocked`, and when hc cannot say whether the terminal is this worker's: read why, and follow `next`. Otherwise it ends the terminal (`hc kill`, then `hc rm`), then removes the worktree
   with the checks of step 6 (`cleanup.md`). When one of those checks fails it keeps the worktree and the run folder,
   though the terminal is already ended; a terminal `hc rm` could not remove draws a warning. To give up on a working worker, run
   `routr stop --name <name>` first.

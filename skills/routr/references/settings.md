@@ -58,8 +58,8 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
 Offer the correction: show the user the entry and what it should be, and write it only with their yes, as for a
 setting with no flag (below). The other way out is `routr setup --force`, which
 rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
-subscription's use, billing, share, models by work level, extra accounts and being off) and the update, telemetry,
-decision-model and OpenTelemetry choices; most other settings go back to routr's suggestion or default. A
+subscription's use, billing, share, models by work level, extra accounts and being off), the update, telemetry,
+decision-model and OpenTelemetry choices, and a `sure_at` other than 0.8; most other settings go back to routr's suggestion or default. A
 harness that is not installed and signed in loses its entry, with its settings, unless it holds extra accounts:
 tell the user which before you ask. It saves the old file beside it as `config.json.bak`. Run it
 only with the user's yes; its `did` lines that start `--force:` say what the rebuild itself changed. Afterwards
@@ -83,8 +83,8 @@ Every value is the user's preference. None describes a model.
   entry as `your_choice` when weighing work at that level, and starts from it. Doctor flags entries missing from a
   closed harness list. An entry above the account's `hardest_work` is kept and never shown.
 - **`use`:** `normal` or `fallback`; unset means normal. Normal accounts come first, each until
-  it reaches its reserve. A fallback account is for once no normal account that can do the work has room: launch
-  refuses it before then, within one harness, unless the lead gives a reason (`--account-why`).
+  it reaches its reserve. A fallback account is for once no normal account that can do the work has room: a launch
+  with a task refuses it before then, within one harness, unless the lead gives a reason (`--account-why`).
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
   metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
   An account whose room is unknown counts as having room. Set a weight on at least one of two or more eligible

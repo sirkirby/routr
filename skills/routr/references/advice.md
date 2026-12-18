@@ -5,7 +5,7 @@ Read this when you read `routr dispatch` or `routr subagent` output and a field 
 
 Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
 produced what it is for; a command stopped on an error also carries `error` (a refusal that is one of its outcomes,
-such as `send` waiting for your call, says why in its own fields). Follow `next` for instructions.
+such as `send` waiting for your call or `cleanup` keeping a worker, says why in its own fields). Follow `next` for instructions.
 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object. The brief can also be piped on stdin
 or read with `--task-file <path>`.
@@ -60,7 +60,7 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   the number (Kiro: its plan and credits) or why room is unknown. A snapshot too
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
   unknown capacity is a valid reading. Under `windows` it shows each usage window as the harness reports it: percent
-  used and hours until it resets. `subscriptions.note` says when an account without room has it back: ask again then. The user's reserve shrinks as a window nears its reset, because unused capacity
+  used and hours until it resets. An account without room has `room_at`, the time it is due to have some again (absent when routr cannot tell), and `subscriptions.note` says it in hours: dispatch again then. The user's reserve shrinks as a window nears its reset, because unused capacity
   expires then. `your_default` is the user's everyday choice on that subscription. `your_choice`, when present, is
   their model and optional effort for the ranked work level. A subscription named
   `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and `launch --harness`

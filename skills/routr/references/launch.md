@@ -32,13 +32,21 @@ object describing what it did.
         [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
 
 `--harness` is the harness your model runs on (`claude`, `codex`, `grok`, `agy`, `kiro`). launch takes its account from
-the advice, the first in normal use with any room and only then a fallback one, and answers which in `subscription`.
-`--subscription` names the account yourself, as dispatch ranked it: a harness's own name is the login it has
-by default here, which may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task, or with a
-reason. launch refuses a fallback account while the advice has a normal one of that harness with room, unless
-`--account-why "<reason>"` says what the advice could not know (a launch with no task has no advice, so nothing compares its account with the others: look at the user's settings yourself). Little room left is not such a reason. When that harness's accounts changed in the user's settings since the advice, or the one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch, unless you named a normal account yourself. When the account is not the advised one, `account` in the answer holds
-both names and your reason, and the user hears it in your launch line. Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
-keeps its own shell's environment, so the worker would run on another account.
+the task's advice: in `subscriptions.ranked`, that harness's first row in normal use with room or room unknown, and only then a
+fallback one. Room is as the advice read it. The answer's `subscription` says which account it took.
+`--subscription` names the account yourself, in place of `--harness`: a harness's own name is the login it has by default
+here, which may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task (nothing
+compares its account with the others: look at the user's settings yourself), when the advice lists no accounts, or with a reason.
+launch refuses a fallback account while the advice has a normal one of that harness with room or room unknown, unless
+`--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
+left is not such a reason. When the account you name is not the one the advice puts first, `account` in the answer holds `advised`, `chosen` and `why` (null
+when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
+When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
+one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
+task, unless you named a normal account yourself; an extra account that now names another folder always needs one.
+`routr usage` or a reason does not stand in for it. Pass no `--pane` where the settings list more than one
+account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
+run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
 
@@ -91,7 +99,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   shell, its agent and the agent taking the task, all together; in the Herdr app, the wait for the worker to start.
   A headless launch keeps waits of its own, so it can take longer. A whole number with its unit (`120s`, `2m`; the
   default is 120s). Digits without a unit, and 0, are refused.
-- `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
+- `--dry-run` requires `--model` and prints `would_run` without executing worker actions (no `would_run` when an argument is refused or `--harness` finds no account). It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task, advice or account. It does
   not check the environment, sign-in or whether the named subscription is on, so a real launch can still refuse what a dry run
@@ -122,7 +130,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   sign-in, a folder you did not create, anything that cannot be undone. Then follow `next`: before the task was sent it
   is usually the same `routr launch` with `--pane <pane>`, which carries on from the shell, or adopts the agent already
   running there and sends it the task (for an extra account whose harness has already started there, `next` asks for
-  a new pane instead, since routr cannot tell which account that pane's agent is signed in to). It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
+  a new pane instead, since routr cannot tell which account that pane's agent is signed in to). Use the command `next` gives, not your first one: it names the account launch chose. It adopts only an agent of the kind you asked for that is idle (or done) and ready for input, in `--cwd`, and keeps
   the model, effort and sign-in it is running; it never waits on an agent it did not start, since one it waited for could have
   work of its own. Following `next` right after you answer works when herdr already reads the agent idle (launch checks
   herdr's live reading, so a `blocked` state herdr has not yet updated does not stop it). Otherwise it comes back as

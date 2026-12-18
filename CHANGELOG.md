@@ -5,10 +5,15 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.25.0 — 2026-12-18
+
+[Full notes](docs/releases/v0.25.0.md)
+
 - `routr launch --harness <name>` takes the account your settings put first: one in normal use until it reaches its reserve, then a fallback one. A fallback account named with `--subscription` is refused while a normal one of that harness has any room, unless the lead gives a reason (`--account-why`), which the ledger keeps. Launch's answer names the account it used, and the advised one when that differs. (#266)
-- An account with less than 0.5% left counts as having room (shown as 1%). It was rounded to empty, so routr moved on to a fallback account. (#266)
-- `routr dispatch` and `routr usage` say when an account without room has it back, such as after a 5-hour limit, and launch does not follow advice from before then to a fallback account. (#266)
-- `routr wait` and `routr workers` name the last tool a headless Grok Build worker used (`read`, `grep`, `search_replace` and others); before, most read `other`. (#267)
+- An account with less than 0.5% to use above its reserve counts as having room (shown as 1%). It was rounded to empty, so routr offered a fallback account instead. (#266)
+- `routr dispatch` and `routr usage` say when an account without room has it back, such as after a 5-hour limit, and launch does not follow advice from before then to a fallback account. It asks for a new dispatch, as it does when that harness's accounts changed in your settings since the advice. (#266)
+- With extra accounts in your settings, a worker launched on a harness's own name runs on the folder your lead's environment names, in a pane and in the Herdr app too; it could start on another account than the one ranked. (#266)
+- `routr wait`, `routr workers` and `routr watch` name the last tool a headless Grok Build worker used (`read`, `grep`, `search_replace` and others); before, most read `other`. (#267)
 
 ## v0.24.0 — 2026-12-17
 

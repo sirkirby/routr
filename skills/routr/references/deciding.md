@@ -72,7 +72,7 @@ questions. Even when neither reads `no`, the brief may still be incomplete: chec
 
 Follow "Deciding" in `SKILL.md`: settle the work level, then a suitable model and effort. Its harness's account follows from the advice.
 Use `facts`, `notes`, `subscriptions.candidates`, `subscriptions.ranked` and relevant repository or verified outcome
-evidence. Start from a candidate row's `your_choice` if present, because it is the user's choice for this level on
+evidence. The row `launch --harness` will take is that harness's first in `ranked` with room or room unknown, normal before fallback (`candidates` is alphabetical). Start from its `your_choice` if present, because it is the user's choice for this level on
 that account. Check fit against the work and consult the harness's models when needed (see `harnesses.md`).
 Among normal metered accounts with room, `subscriptions.share_due` is the user's launch ratio speaking: take it among
 suitable options, or say in the launch line why this work goes elsewhere. Unset `use` is normal, whatever the reading.
@@ -87,13 +87,13 @@ Dispatch's candidates were filtered for the advised level. If you choose a diffe
 
     routr usage --level <basic|standard|strong>
 
-Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: of your harness's refreshed rows, the first in normal use with room or room unknown, else the first fallback one. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
+Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: of your harness's refreshed rows, the first in normal use with room or room unknown, else the first fallback one with room or room unknown. With neither, hold the work or ask the user. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
 `ok` and `level`, then choose from its `subscriptions.candidates` and use `your_choice` from the refreshed rows if present. If it fails, eligibility was not refreshed. Resolve the error or
 hold the launch until you can establish eligibility. Keep the original dispatch file for `launch --advice` and
 `record --advice`; the usage response is a capacity view, not a replacement assessment.
 
 Ask about each worker's exact brief before launch. If selection is delayed or intervening work changes capacity,
-refresh with `routr usage --level <chosen>` again, and name the account from it the same way. A changed brief needs new dispatch advice.
+dispatch the exact task again: launch reads room from the saved advice, not from `routr usage`. A changed brief needs new dispatch advice.
 
 Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
 Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and
