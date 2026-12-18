@@ -12,9 +12,9 @@ covered command's whole output through the field-map and no-private-text checks.
 
 ## What every answer says
 
-Each command fits its job (a reading, a worker, a verdict on a report, a ledger row, a removal), and each answers the
-same five things in the same fields, first in the object. (`top`, `watch` and `assess` print text for a person, and `doctor`,
-`setup` and `key` have answers of their own.)
+Each command named above fits its job (a reading, a worker, a verdict on a report, a ledger row, a removal), and each answers the
+same five things in the same fields, first in the object. (`top` prints text for a person, and the commands not
+named there have answers of their own.)
 
 | field | type | always | meaning |
 |---|---|---|---|
@@ -643,7 +643,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. It plans a pane launch, so what only another place refuses (`--direction` outside herdr) is found by the real launch. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when one of those would be refused (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. Nor does it read Kiro's model list, and it plans a pane launch, so a model Kiro does not list, and what only another place refuses (`--direction` outside herdr), are found by the real launch. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -1003,8 +1003,8 @@ supplied. A launch row was already checked at launch when it had a task. `next`:
   check and note placeholders, and causes when supplied. Otherwise it carries the original advice, task file
   when supplied, worker choice, project, run id and ledger, with verdict, check and note placeholders. Advice and
   task paths in the full template are absolute. For stdin advice it asks for the same advice saved to a file.
-- Unless the judgement is `done` with `check pass`, a `launch` template with `--takes-over`, for another worker that takes the
-  work over, so the count of fixes goes with it.
+- Unless the judgement is `done` with `check pass`, a `launch` template with `--takes-over`, when the run has a launch id: for another
+  worker that takes the work over, so the count of fixes goes with it.
 - When the advice was unchecked, the next step asks for the task file on revision or an explanation in the note.
   An unknown or malformed `--run-id` in the full form points to the earlier output and the selected ledger for the
   worker's run id.
@@ -1015,8 +1015,8 @@ fixes of the work it took over included).
 
 ## cleanup
 
-Finishes a worker: removes its worktree, or closes its pane, after checking that nothing git tracks or shows as untracked would
-be lost (files git ignores go with the worktree, unchecked). `--worker
+Finishes a worker: removes its worktree, or closes its pane, after checking that no change git tracks or shows as untracked would
+be lost (files git ignores go with the worktree, unchecked, and so does an untracked file identical to the main checkout's). `--worker
 <name>` does it for any worker, wherever it runs, and is the cleanup step every launch that wrote a record gives.
 
 Inputs:
@@ -1414,7 +1414,7 @@ For a worker in a herdr-core terminal, routr first asks `hc get <t> --json` and 
 `routr.worker` label against the record's id. It writes the whole message to an owner-only file in the run folder, then
 runs `hc send <checked address> "<pointer to that file>" --json`; neither the message nor terminal text is in argv or
 output. The hc turn in a successful answer is kept in owner-only `send.json`, so wait follows the turn the send started; not when hc says
-no turn started (the message may have been pasted and not submitted).
+no turn started (the message may have been pasted and not submitted), and a write that fails is not reported.
 The message files and `send.json` remain in the run folder until `cleanup --worker` removes it.
 Success is `state: "delivered"`, `message.code: "handed_to_harness"`. hc refusing because the program is at a question
 is `state: "refused"`, `message: { code: "refused", why: "refused" }`; `next` says to read and answer the question with

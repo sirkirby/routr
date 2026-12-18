@@ -20,6 +20,9 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
+If the script says `~/.local/bin` is not on your PATH, add it now ([step 6](#6-path)) and open a new terminal: the commands
+below call `routr` by name.
+
 ## 1. Check
 
     routr doctor
@@ -57,7 +60,7 @@ What each needs, and how it did on routr's tests:
   low than Jev, fewer right on the real tasks (26 of 36), and more often wrong that a brief is self-contained. On a few
   briefs it refuses a question every time: routr then asks the next model, or uses the fallback level, so give it a
   backup. Needs an OpenAI API key (https://platform.openai.com/api-keys).
-- **Clef Flash on your own machine through Ollama** (`ollama`): free, and nothing leaves the machine. Ollama 0.40.1 or
+- **Clef Flash on your own machine through Ollama** (`ollama`): free, and a brief stays on the machine (unless `OLLAMA_HOST` names a server elsewhere). Ollama 0.40.1 or
   later, then the build `routr doctor` names: `clef-flash:9b-mxfp8` on Apple Silicon (12 GB, 5-7 s a brief on an M4
   Max), `clef-flash:9b-q8_0` elsewhere (11 GB; under a second on an NVIDIA laptop GPU). It needs a GPU or Apple
   Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72 of 104 levels right,
@@ -83,7 +86,7 @@ Never paste a key into an agent's conversation. Then run `routr doctor`: each de
 
 If you would rather manage keys yourself, exporting `TYPESAFE_API_KEY` (or `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`) in your shell profile works too, and wins over the saved file. For OpenAI, use `routr key set
-openai`: an `OPENAI_API_KEY` in the shell also reaches every worker started from it, Codex included, and an exported
+openai`: an `OPENAI_API_KEY` in the shell also reaches every headless worker started from it, Codex included, and an exported
 one wins over the saved key, so leave it unset for routr. Do not put a key
 in a project `.env`: routr does not read one, and it risks being committed.
 Without a decision model routr still answers: `dispatch` gives your fallback level with the accounts and their room,
@@ -270,8 +273,8 @@ no flag: they are lines in the file. First read what is set now:
 
 It prints the settings as routr reads them, as JSON, asks no harness, and changes nothing. Then run `routr setup --yes`
 with the flag for the change; the output lists what it changed. Flags can be combined in one run, and one that names a
-subscription can be given once for each. `--decision`, `--channel` and `--otel-endpoint` take one value: give the
-decision models as one comma-separated list.
+subscription can be given once for each. `--decision`, `--channel` and `--otel-endpoint` take one value, and given
+twice only the first counts: give the decision models as one comma-separated list.
 
 | To… | Run |
 |---|---|
@@ -316,14 +319,15 @@ settings kept). It never needs Claude's statusline, and setup does not touch `~/
 saves a snapshot); routr uses that snapshot instead of starting Claude while it is under 5 minutes old and holds a usable number. Codex, Grok Build and Antigravity are also read directly in the call.
 Grok Build uses `grok usage --json`.
 Kiro's is read from its own `/usage` command in the background and needs nothing either; routr deletes the empty Kiro
-session each reading leaves. `routr skill install` links the skill into `~/.kiro/skills`, the only folder Kiro reads.
+session each reading leaves. `routr skill install` links the skill into `~/.kiro/skills` for Kiro.
 
 ## 5. Seeing workers: the Herdr app or herdr panes
 
 Where the lead runs decides how its workers appear, and each of these is optional:
 
 - **The Herdr app** ([download](https://herdr.dev/download/), which also installs herdr-core): each worker gets a tab of
-  its own, on the harness's own screen, and you can type into it. Nothing else is needed. The lead follows it with `hc`.
+  its own, on the harness's own screen, and you can type into it. The lead follows it with `hc`, herdr-core's command, which must be on that terminal's PATH
+  (`routr doctor` says when it is not).
 - **herdr in a terminal**: each worker runs in a pane, on the harness's own screen, and you can type into it.
 - **Neither**: workers run headless, and `routr watch --name <name>` follows one in any terminal.
 

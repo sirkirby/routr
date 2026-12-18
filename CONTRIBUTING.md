@@ -201,7 +201,7 @@ copy marked as a browser download must then pass Gatekeeper (and the Apple Silic
 for a pre-release; the signing secrets live in the `release` environment, which only a `v*` tag can use, and a release
 fails without them rather than ship an ad-hoc binary), runs the Windows binary on Windows, and creates the GitHub
 release with checksums, install commands, the reviewed version-specific notes, and a "What's Changed" list of the
-commit subjects since the previous stable tag (for a pre-release, since the newest other tag). Write commit subjects a user can read: they become that list. Pre-releases are marked as such
+commit subjects since the previous stable tag (for a pre-release, since the newest other tag), the newest 50 at most. Write commit subjects a user can read: they become that list. Pre-releases are marked as such
 and are never "latest", so the install scripts ignore them unless `ROUTR_VERSION` names one. But a `-beta.N` or `-rc.N`
 release reaches users on the beta update channel (`"update_channel": "beta"`) through the automatic update, at the
 first routr command after their daily check (unless they turned automatic updates off): publishing one is shipping to them, so it gets the same review and notes as a release. An `-alpha.N`

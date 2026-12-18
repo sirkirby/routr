@@ -69,9 +69,9 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
    says when the account has room, and launch does not follow advice from before then to a fallback account. Nor does it
    once that harness's accounts changed in your settings since the advice: it asks for a new dispatch.
 4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
-   account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. A
-   fallback account is refused while a normal one of that harness has room, or its room is unknown, unless the lead says why (`--account-why`); the
-   reason is kept in your ledger. Between harnesses, routr refuses nothing. Among included accounts that fit, prefer the most room,
+   account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. For
+   a launch with a task, a fallback account is refused while a normal one of that harness has room, or its room is unknown, unless the lead says why
+   (`--account-why`); the reason is kept in your ledger, and does not stand in for the new dispatch that older advice needs. Between harnesses, routr refuses nothing. Among included accounts that fit, prefer the most room,
    because unused capacity expires at the reset. Among normal metered accounts, follow the launch ratio until
    one is out of room. Between an included plan and a metered seat, there is no preference rule: the lead chooses.
 5. **Nothing left:** the lead holds the work or asks you. `--harness` takes no account at its reserve.

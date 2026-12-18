@@ -102,8 +102,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions (no `would_run` when an argument is refused or `--harness` finds no account). It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
   and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task, advice or account. It does
-  not check the environment, sign-in or whether the named subscription is on, so a real launch can still refuse what a dry run
-  planned (a headless launch with no task).
+  not check the environment, sign-in, whether the named subscription is on or whether Kiro lists the model, so a real launch
+  can still refuse what a dry run planned (a headless launch with no task).
 - Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
   goes on from there (`judging.md`). routr finds that launch in the ledger `--ledger` names, else the one the
   earlier worker's folder names, else the default: when the earlier launch had `--ledger`, give the same one here and

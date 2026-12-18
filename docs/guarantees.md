@@ -782,7 +782,7 @@ Windows is not measured. What that means on your machine:
   reminder, to a new `message-<id>.md` in the run folder, 0600 on macOS and Linux in its 0700 folder. hc receives only
   the path in a fixed pointer sentence, never the message. The file remains beside the worker record, also when hc then refuses, until
   `cleanup --worker` removes the run folder. `send.json`, under the same permissions, keeps the hc turn the latest
-  accepted send started so an immediate `routr wait` does not return before that turn begins.
+  accepted send started (when it could be written) so an immediate `routr wait` does not return before that turn begins.
 - **No screen.** The harness has the pointer to its task from the moment it starts, so as in a pane once a task is sent,
   launch reads no screen and returns none: `screen` is a fixed sentence saying it is withheld, whether the worker stopped
   at a question or ended. The lead reads the terminal with `hc read`. routr answers no question.
@@ -904,8 +904,9 @@ context can link a worker to the session that launched it:
 ## Secrets, briefs and telemetry
 
 A brief goes only to the decision models in your chosen list (or the one-call override) until one answers, and to
-the worker it is for. routr sends a key only to its own provider. One you export in your shell also reaches the harnesses routr starts, as it does any
-program you start there; one kept with `routr key set` does not. routr never prints or logs either, and never puts them in
+the worker it is for. routr sends a key only to its own provider. One you export in your shell also reaches a headless worker and the harness commands routr runs, as it does any
+program you start there. A pane worker has its pane's environment and a Herdr app worker the core's, so it has such a key only when that does.
+One kept with `routr key set` reaches none of them. routr never prints or logs either, and never puts them in
 the ledger or in telemetry. The ledger stores a brief's hash and length. Launch and closing lines and observation
 notes carry no brief, task, report, screen or routr-written note. A decision model, worker model or effort that
 is not a plain id (a path, a drive letter's path, a file or web address) is left out of the launch's row. The row
