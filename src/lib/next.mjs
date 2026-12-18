@@ -1,6 +1,7 @@
 // The boundary for commands handed back to a lead. Backslashes need quotes for bash; adjacent or final ones change
 // double-quote parsing. PowerShell 5.1 also splits dotted/colon-bearing dash arguments unless quoted.
 import { resolve } from "node:path";
+import { LEDGER_PATH } from "./ledger.mjs";
 const safeWord = (w) => typeof w === "string" && /^[A-Za-z0-9_.\/:=@+\-,\\ ~]+$/.test(w) && !w.startsWith("~") && !w.includes("\\\\") && !w.endsWith("\\");
 const needsQuotes = (w) => /[ \\@,~]/.test(w) || (w.startsWith("-") && (/[.:]/.test(w) || w === "--"));
 const word = (w) => needsQuotes(w) ? `"${w}"` : w;
@@ -21,10 +22,10 @@ export const templateCommand = (argv) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>
 // `routr send` as a step hands it back: `as` is what the message is, then what a fix at the checkpoint also needs.
 export const sendTemplate = (name, as = ["<fix|other>"]) => templateCommand(["routr", "send", "--name", name, "--kind", ...as, "--task-file", "<file>"]);
 
-// The launch another worker takes this work over with. `ledger`: where the run's row is when that is not the default:
-// launch finds it there by the run folder only while that folder is kept, and cleanup usually comes first.
+// The launch another worker takes this work over with. `ledger`: where the run's row is (null: the default). Any but the
+// default is named: launch finds it by the run folder only while that folder is kept, and cleanup usually comes first.
 export const takeOverNext = (launchId, ledger = null) => doNext("If another worker takes this work over, launch it with this, so the count of fixes goes with the work.",
-  templateCommand(["routr", "launch", "<its flags>", "--takes-over", launchId, ...(ledger == null ? [] : ["--ledger", resolve(ledger)])]));
+  templateCommand(["routr", "launch", "<its flags>", "--takes-over", launchId, ...(ledger == null || resolve(ledger) === resolve(LEDGER_PATH()) ? [] : ["--ledger", resolve(ledger)])]));
 
 // Causes are in both templates because a flag the template leaves out is a flag leads skip: on one ledger, 280 of 650
 // runs (2026-11-12) were recorded with no cause at all. A revision carries the run's own causes and details, so revising

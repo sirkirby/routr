@@ -263,7 +263,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
         ? "Integrate the verified result, then follow launch’s cleanup step when this worker is finished."
         : "Send the work back or escalate, then verify and revise this row; no cleanup yet."),
       ...(unchecked ? [doNext(`If this task came from a file, revise this row with ${revisionFlag} and --task-file; otherwise say why in --note`)] : []), recordRevisionNext(o, entry, ledger),
-      ...(entry.launch_id && !(entry.outcome.verdict === "done" && entry.outcome.check === "pass") ? [takeOverNext(entry.launch_id, resolve(ledger) === resolve(LEDGER_PATH()) ? null : ledger)] : [])] });
+      ...(entry.launch_id && !(entry.outcome.verdict === "done" && entry.outcome.check === "pass") ? [takeOverNext(entry.launch_id, ledger)] : [])] });
   } catch (e) { return refusal("nothing recorded", short(e), warnings, e instanceof RunIdError ? [doNext(`Read the run_id field from record's earlier output, or from this worker's row for advice ${advice.id} in ${ledger}; retry with that run_id. Omit --run-id only for a new worker run.`)] : []); }
 }
 

@@ -170,7 +170,7 @@ function notesOf(run, { dirOf = runDir } = {}) {
   } catch { return null; }
 }
 // What `routr send` asks before it hands a fix over, and says after: the fixes the worker's work has been sent, and the
-// launch another worker would take over from, with its ledger when that is not the default.
+// launch another worker would take over from, with the ledger it was given (null for the user's own).
 export function fixesSent(dir) {
   const seen = observedIn(dir), link = rowLink(dir);
   return { fixes: countFixes(seen?.fixes ?? [], link?.takes_over, Boolean(seen) && !seen.damaged && !seen.unsaid), launch_id: link?.launch_id ?? null, ledger: link?.ledger ?? null };
