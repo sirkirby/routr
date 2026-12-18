@@ -479,7 +479,7 @@ test("launch follows the user's account settings: --harness takes the advised ac
   }
   expect(Date.parse(rowB(rank5(shut5(at / 1000 - 1), at)).room_at) <= at).toBe(true);
   expect(rowB(rank5(shut5(at / 1000 - 3600), at)).room_at).toBeUndefined();
-  expect([rank5(shut5(1e16), at).length, rowB(rank5(shut5(1e16), at)).room_at]).toEqual([2, undefined]);
+  expect([rank5(shut5(1e16), at).map((r) => r.subscription).sort(), rowB(rank5(shut5(1e16), at)).room_at]).toEqual([["claude", "testy", "testy-b"], undefined]);
   // Nothing is promised where a window does not say when it resets.
   const silent = rankSubscriptions("strong", [{ pool: "testy-b", headroom: 0, windows: [{ name: "five_hour", usedPct: 100, windowMin: 300, resetsAt: null }] }], config);
   expect([silent.ranked[0].room_at, silent.note.includes("room again")]).toEqual([undefined, false]);
