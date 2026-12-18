@@ -97,7 +97,7 @@ Use the setup flags. For each subscription, settle their everyday model there
 (doctor prints each harness's live list; Claude Code's is its aliases, and its help says it also takes a model's full name; Grok Build's names model families, and it also takes one with an effort ending such as `-high`), the hardest work they will send it (`basic`, `standard`, or `strong`; say
 what each means, below), and the reserve: the share routr holds back from workers, so the orchestrator and anything they run outside routr
 still have room (0% holds nothing back). Also settle account use: `normal` for everyday work, including funded
-enterprise usage, or `fallback` when normal accounts cannot suitably take the work. Offer setup's work-level and
+enterprise usage, or `fallback` for only once no normal account that can do the work has room. Offer setup's work-level and
 reserve suggestions. Existing choices stand until the user changes them. Then run:
 
     routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
@@ -199,7 +199,7 @@ the command that fixes it.
     `"billing": "metered"` for such a Claude seat by hand; `"billing": "included"` says the seat has a quota and clears
     the same step. Your setting wins over what routr detected, while no windows arrive. Leave it out otherwise.
   - `use`: `normal` or `fallback`, independent of billing; unset means normal. Normal accounts are considered for suitable model/effort
-    options before comparing headroom. Fallback is considered when none suitably takes the task. This preference
+    options before comparing headroom. Fallback is for once no normal account that can do the work has room: `routr launch` refuses it before then, within one harness, unless the lead gives a reason. This preference
     does not infer or enforce a shared prepaid balance or personal allowance. Set it with `--use name=normal|fallback`.
   - `share`: a whole number from 1 to 99, the account's weight in the user's ratio of launches between normal metered
     accounts with room after reserve: `claude` 3 and `codex` 1 is about three workers on

@@ -309,8 +309,9 @@ plain, with `--level`, or named):
 | advice note "routr could not tell from the brief: …. You can: you know the codebase." | "routr could not tell from the brief: …" | "Settle these from the codebase: …" |
 | advice note on a user preference | "The user prefers strong for debugging work; routr reads this piece as standard." | "Go with strong unless the work is plainly rote" |
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
-| `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first; use fallback when none suitably takes the work" (part of dispatch's choose step) |
+| `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one" (part of dispatch's choose step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
+| `subscriptions.note`, an account without room that has a `room_at` (added to either of the above) | "No room now, and room again: claude in 2 h. Ask again then" | none |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
 | `subscriptions.note`, nothing configured | "no subscriptions are configured: routr setup sets them up" | "Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile" |
 | a ranked row's by-hand instruction | the reason remaining capacity is unknown | run `grok usage --json`, read `usedPercent`, and pass `--headroom grok=<share left>`, with that row's `usage` entry |
@@ -476,7 +477,8 @@ Own fields:
   gap before looking.
 - `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
-  `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `usage` (`live`, `given`, `unknown`, `metered`),
+  `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `room_at` (an account without room: the ISO time it has room again if nothing more is used,
+  the last reset among its windows without room, or before it as the reserve shrinks; absent when routr cannot tell), `usage` (`live`, `given`, `unknown`, `metered`),
   `age_sec`, `note`?, `share`?. An excluded row: `{ subscription, why }`. A `subscription` may be an extra account's
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
@@ -486,6 +488,8 @@ Own fields:
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by
   its name, never the path; read by `launch`.
+- `dispatch` only: `account_prints`, by harness, a 12-character fingerprint of its accounts as this ranking read them: each
+  one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
 - The launch share: normal metered rows qualify with `usable: null` or `usable > 0`. When at least two qualify and one has a
   `share` setting (one without counts as 1), each of them gets `share` `{ weight, target, used_pct, left, launches, of }`
   and `subscriptions` gets `share_due`. Over the last 7 days of routr's own launches on those accounts (`of` in all,
@@ -535,16 +539,33 @@ headless worker (both below), and sends it its task.
 
 Inputs:
 
-- Required: `--subscription`, `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
+- Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
   `dispatch` advice on that exact task; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
-  use `state: "failed"`, and dry runs follow the `ok` rule below while still planning.
+  use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
+- `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
+  `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
+  fallback one with room. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
+  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name. Advice
+  that lists no account at all (its ranking failed) leaves the settings' accounts, each with its room unknown.
+- With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
+  `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
+  settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
+  first had no room then and its `room_at` has passed. `--account-why` does not pass it.
+- `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
+  the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
+  the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
+  is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
+  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Accounts of
+  two harnesses are never compared. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
-  `~/.claude`). Refused with `error`: advice whose dispatch ranked the name from another folder (another `--config`
+  `~/.claude`). With extra accounts in the settings, a harness's own name is held the same way to the folder launch's own
+  environment gives it, and its record has `subscription`, `config_dir` and `default_folder` too; the exceptions are in
+  docs/guarantees.md ("More than one account of a harness"). For an extra account, refused with `error`: advice whose dispatch ranked the name from another folder (another `--config`
   file, or `accounts` changed since; advice with no entry for the name is taken as before); `--pane` (an existing
   pane keeps its own shell's environment; the rerun in `next` for a pane this launch split carries `--continue`,
-  routr's own, which is refused without `--pane` and an extra account; once the harness was started there, `next`
+  routr's own, which is refused without `--pane`; once the harness was started there, `next`
   offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
@@ -619,7 +640,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed. A dry run does not check the environment, the subscription's on/off setting or sign-in; its `plan` step says so. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -703,8 +724,8 @@ routr launch span or carriers to the worker: an existing pane keeps the environm
 running there, started with, and routr never types a carrier into a shell". Invalid inherited parentage also drops
 `TRACESTATE`. Unsampled launches retain the export-off behavior. Screen redaction includes the generated parent.
 
-`headline`: `routr: <name> (<kind>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
-sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <kind>
+`headline`: `routr: <name> (<subscription>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
+sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <subscription>
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
 Shared fields: all six. `unavailable`: the saved advice's `decision model` entries, a `model list` entry. `warnings`:
@@ -724,7 +745,7 @@ the record step says no task was delivered and uses `--verdict blocked --check n
 never reach `steps[].detail`, `error` or `headline`: a failed herdr call is said by its classified code ("Text from
 outside routr").
 
-Own fields: `state`, `kind`, `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
+Own fields: `state`, `kind`, `subscription`, `account` (when it is not the advised one), `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
 (each `{ step, ok, detail }`), `ran`, `would_run` (dry run only), `prompt_chars`, `advice` `{ file, matches }` (when a
 task was given), `worktree` `{ branch, base?, path, workspace }` (when one was made), `needs_input` `{ why, herdr?,
 note? }` (only in `needs_input`; `herdr` is `{ state, rule?, explained?, rules? }`), `screen` (when launch stopped at
@@ -782,7 +803,7 @@ lock another routr command holds fails the launch with nothing sent, and records
 without their id. So does the record of a pane worker whose launch stopped at a question before any task was
 submitted (that launch notes it in `pane.json`; nothing else counts, and an unreadable file says nothing), when this
 launch is into the same folder with no `--pane`, nothing has been sent to it since, herdr's number for it has not
-grown past the one a wait noted, and its harness sits idle, has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an extra account). The new record keeps the worktree
+grown past the one a wait noted, and its harness sits idle (by herdr's reading of its screen, where herdr's state still says blocked), has ended, or its pane is gone: launch's own next step where a pane cannot be reused (an account held to its folder). The new record keeps the worktree
 that folder is, and `next` has a `do` step with the `herdr pane close` template for the pane the earlier launch
 stopped in, which routr leaves. A `--pane` launch that adopts an agent sends its task only while the pane still
 holds the terminal herdr named when launch judged that agent, when herdr names the terminal both times: otherwise it
@@ -798,7 +819,7 @@ list`) are in `ran`.
 Outside herdr and herdr-core (`HERDR_ENV` is not `1`, and `HC_TERMINAL_ID` is not set), a real launch starts a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker instead of a pane. A dry run
 plans the pane launch as before: it does not check the environment.
 
-- Required, beyond launch's own: `--subscription claude`, `codex`, `grok`, `agy` or `kiro`, a task (`--task-file` or `--task`, at most 3 MB with launch's
+- Required, beyond launch's own: a task (`--task-file` or `--task`, at most 3 MB with launch's
   wrapping) with its matching `--advice`. Refused (with `error`, `state: "failed"`), before a run folder is written or a
   holder or worker started: `--pane` or `--direction`; no task; a task too large; a lead's sandbox it can
   see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a name whose run folder exists; a home whose socket path would be too long;
@@ -823,7 +844,7 @@ plans the pane launch as before: it does not check the environment.
   conversation id; Kiro: its `session/prompt` written, and the session is its ACP session id; Grok Build: written to its input, which is then closed, not proven read, and the session is its session id; Codex: its app-server started the turn, and the session is its thread id),
   or, with the task in, 30 seconds passed without a session. A harness still starting at 30 seconds, the task not yet
   in, is a failure saying whether it took it is not known (`not_started_in_time`). `wait` says how the turn went.
-- `headline`: `routr: <name> (<kind>) took its task, running headless`, or the failure as for a pane launch.
+- `headline`: `routr: <name> (<subscription>) took its task, running headless`, or the failure as for a pane launch.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "headless", run, session }` (`run`:
   the run folder; `session`: the harness's session id (Codex: its thread id; Antigravity: its conversation id; Kiro: its ACP session id), or null).
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
@@ -881,7 +902,7 @@ launch as before.
     <t> --lines 200` and `routr cleanup --worker`. `hc` refusing the new terminal (after one more try under `<name>-<id>`, as a name may be taken): the run
     folder and worktree are removed and `worker` is null. `hc` not answering it, or an answer routr cannot read: they are
     kept, `worker.terminal` is null, and `next` adds `hc ls`.
-- `headline`: `routr: <name> (<kind>) took its task in terminal <t>`; `routr: <name> needs input in terminal <t>: <why>`;
+- `headline`: `routr: <name> (<subscription>) took its task in terminal <t>`; `routr: <name> needs input in terminal <t>: <why>`;
   the failure as for a pane launch.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "terminal", run, terminal, session,
   session_missing? }` (`run`: the run folder; `terminal`: its address; once it took its task, `session`: its harness's
@@ -1713,6 +1734,7 @@ takes the place of its earlier judgement.
 | `fixes` | The sends that were fixes, oldest first, each with `at`, and the lead's `call` and `why` when given. Absent in a row an earlier routr closed. |
 | `unsaid` | `true` when a send does not say what it was (noted by an earlier routr), so there may be more fixes. Absent otherwise. |
 | `takes_over` | `{ launch_id, fixes }`: the launch whose work this run took over, and the fixes that work had been sent by then, `{ count, calls, all }`. Absent without `launch --takes-over`. |
+| `account` | `{ advised, chosen, why }`: the account the advice gave and the one the lead launched on, with its reason or null. Absent when they are the same. |
 | `turns` | Turn ends, oldest first, each with `at`, `by` (`holder` or `seen`), and `outside: true` for a pane turn known to have started outside routr. Headless times come only from `finished`, `failed` or `stopped` turns with an end time in the holder's record. |
 | `ended_at`, `end` | ISO time and `cleaned_up`, `stopped` or `lost`. Both are null before close. |
 | `truncated` | True when an observation list was cut to its first 200 entries. The row then gives no count of rounds. |
@@ -1789,6 +1811,8 @@ Shared fields that are new to a command are listed as added.
 | `subscriptions.most_room`, `.candidates.normal`, `.candidates.fallback` | kept | the ranking |
 | `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user, normal before fallback) | the ranking's policy explanation; instructions are `next` steps in their situation |
 | `subscriptions.ranked[]`: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `your_default`, `usable`, `headroom`, `usage`, `age_sec`, `note` | kept | the ranking; `subscription`, `usable`, `usage` are ledger inputs |
+| `account_prints` | new | whether a harness's accounts are still the ones this ranking read: launch compares it |
+| `subscriptions.ranked[].room_at` | new | when an account without room has it again: launch compares it with the time, and the note says it in hours |
 | `subscriptions.ranked[].windows[]`: `window`, `used_pct`, `resets_in_h`, `left`, `reserve_now`, `usable` | kept | per-window numbers to check against the harness |
 | `subscriptions.ranked[].hardest_work` | added | one row shape with `usage` |
 | `subscriptions.excluded[].subscription` | kept | |

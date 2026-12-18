@@ -82,8 +82,9 @@ Every value is the user's preference. None describes a model.
 - **`by_level`:** optional model and effort entries for `basic`, `standard` and `strong`. The lead sees the matching
   entry as `your_choice` when weighing work at that level, and starts from it. Doctor flags entries missing from a
   closed harness list. An entry above the account's `hardest_work` is kept and never shown.
-- **`use`:** `normal` or `fallback`; unset means normal. Normal accounts are considered first for the work. A
-  fallback account is considered when none of them suitably takes it.
+- **`use`:** `normal` or `fallback`; unset means normal. Normal accounts come first, each until
+  it reaches its reserve. A fallback account is for once no normal account that can do the work has room: launch
+  refuses it before then, within one harness, unless the lead gives a reason (`--account-why`).
 - **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
   metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
   An account whose room is unknown counts as having room. Set a weight on at least one of two or more eligible

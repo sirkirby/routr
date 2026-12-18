@@ -306,7 +306,17 @@ export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}
   // lead, said.
   // herdr's number having grown past the one a wait noted means it has worked since, at something routr did not send.
   const t = turnsOf(store.runDir(o.name)), since = t.seq != null && seen.seq != null && seen.seq > t.seq;
-  const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && ["idle", "done"].includes(seen.status) && !since);
+  // Right after the question is answered herdr's state can still say blocked: its live reading of the screen decides, as
+  // it does for a rerun into that pane. That reading names a pane and takes time, so the worker is looked at again after
+  // it: the same record, still with no task, in the same pane, its state not moved on.
+  const stopped = t.startup && untasked(t) && !since, still = (s) => ["idle", "done"].includes(s);
+  const answered = async () => {
+    const x = await call(run, ["agent", "explain", seen.pane, "--json"], 2000, ran);
+    if (!x.ok || !still(x.data.state)) return false;
+    const after = await observePane(w, { run, env, ran }), turns = turnsOf(store.runDir(o.name));
+    return store.read(o.name).worker?.id === w.id && turns.startup && untasked(turns) && after.state === "in_pane" && after.pane === seen.pane && after.seq === seen.seq && (after.status === "blocked" || still(after.status));
+  };
+  const quiet = seen.state === "finished" || seen.state === "gone" || (seen.state === "in_pane" && !since && (still(seen.status) || (stopped && seen.status === "blocked" && await answered())));
   if (t.startup && untasked(t) && quiet && realOr(w.cwd) === realOr(cwd)) return { prior: w, dir: null, token: null, left: seen.pane };
   if (seen.state === "in_pane") throw taken(`runs in pane ${seen.pane}; wait for it (routr wait --name ${o.name}), then finish it with routr cleanup --worker ${o.name}`);
   if (seen.state !== "gone" && seen.state !== "finished") throw taken(`exists and cannot be seen from here (${seen.why}); finish it from where it runs`);

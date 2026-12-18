@@ -30,7 +30,7 @@ export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 // One launched from a herdr pane or a core terminal (a pane or a terminal worker: a headless launch is run from
 // neither) has `lead`, that place (backends' leadPlace): the pane or terminal its launch was run from, which is not
 // where the worker runs. An unnamed wait covers the workers of its own place.
-// One launched on an extra account also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
+// One launched on an extra account, or on a harness's own entry beside one, also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
 // whether its variable was removed: the account is made again from them at every start (harnesses' workerAccount).
 const str = (v) => typeof v === "string" && v !== "";
 const plain = (v) => v != null && typeof v === "object" && !Array.isArray(v);

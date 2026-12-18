@@ -54,8 +54,9 @@ const checked = (get, present = (v) => v != null && v !== "") => {
 };
 // The carriers in an environment: by exact name, and case-insensitively on Windows, as its environment is. An empty
 // value is absent, as an unset variable.
-const carrierIn = (env, name, platform) => (platform === "win32" ? envGet(env, name) : env[name]);
-export const carriersFrom = (env = process.env, { platform = process.platform } = {}) => checked((n) => carrierIn(env, n, platform));
+// A variable as this platform reads it: by its exact name, and in any case on Windows.
+export const envOn = (env, name, platform = process.platform) => (platform === "win32" ? envGet(env, name) : env[name]);
+export const carriersFrom = (env = process.env, { platform = process.platform } = {}) => checked((n) => envOn(env, n, platform));
 // The two BAGGAGE members a launch sets, the GenAI attributes routr's own spans carry: the lead's session, as the
 // command's span reads it (trace-context's leadSession), and the worker's own name. A worker that launches a worker
 // names itself, not its own lead. Each value is written as it is: a session id routr accepts is lower-case hex and
@@ -96,7 +97,7 @@ export function launchFound(env = process.env, { lead, name } = {}, { platform =
 const own = (saved, n) => saved && typeof saved === "object" && !Array.isArray(saved) && Object.hasOwn(saved, n);
 export const savedCarriers = (saved) => checked((n) => (own(saved, n) ? saved[n] : undefined), (v, n) => own(saved, n));
 // Every carrier value present in an environment, within routr's limits or not: what pane text is redacted of.
-export const carrierValues = (env = process.env, { platform = process.platform } = {}) => CARRIERS.map((n) => carrierIn(env, n, platform)).filter((v) => typeof v === "string" && v !== "");
+export const carrierValues = (env = process.env, { platform = process.platform } = {}) => CARRIERS.map((n) => envOn(env, n, platform)).filter((v) => typeof v === "string" && v !== "");
 // Pane text (a screen routr returns) with each of `values` replaced by a fixed placeholder. A pane wraps a long line at
 // its width, and a terminal may show a TAB as spaces: a value is matched across line breaks, a TAB as spaces too.
 // A value split by anything else the screen drew (a colour code inside it) is not matched.
@@ -127,7 +128,7 @@ export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME"
 const LOCATION = /^[^\0-\x1f\x7f]{1,4096}$/;
 // ROUTR_HOME only as routr itself takes it (a full path): a record changed since launch hands a worker no other.
 const locations = (get, platform) => Object.fromEntries(CONFIG_LOCATIONS.map((n) => [n, get(n)]).filter(([n, v]) => typeof v === "string" && LOCATION.test(v) && (n !== OWN_FOLDERS || routrHomeDir(v, { platform }) !== null)));
-export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => carrierIn(env, n, platform), platform);
+export const configLocations = (env = process.env, { platform = process.platform } = {}) => locations((n) => envOn(env, n, platform), platform);
 export const savedConfigLocations = (saved, { platform = process.platform } = {}) => locations((n) => (own(saved, n) ? saved[n] : undefined), platform);
 // A record that holds a ROUTR_HOME routr would refuse: its worker is not started. Left out, the worker's own routr
 // commands would use the core's folders, or the home folder's, where its lead's are neither.
@@ -157,7 +158,7 @@ export const accountShownEnv = (account) => Object.fromEntries(Object.entries(ac
 // An extra account's folder wins over the caller's config location. Nothing else of the caller's reaches it.
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
 export const terminalEnv = ({ carriers, config, fallbacks = {}, account = {} }, env = process.env, { platform = process.platform } = {}) => {
-  const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, carrierIn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
+  const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, envOn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
   return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config, { platform }), account, fallbacks);
 };
 

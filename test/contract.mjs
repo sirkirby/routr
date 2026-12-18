@@ -40,12 +40,12 @@ export function contract(r, command = "cleanup") {
   if (Object.hasOwn(r, "error")) { expect(r.ok).toBe(false); expect(typeof r.error).toBe("string"); }
   for (const key of ["command", "planned_command", "argv", "env", "fallback", "rule", "refused", "how", "read_yourself", "recorded", "config_notes", "input_notes", "warning"]) expect(r).not.toHaveProperty(key);
   if (r.mode === "check") expect(r).toHaveProperty("question_set");
-  if (r.subscriptions || r.subscription) expect(r).toHaveProperty("level");
+  if (r.subscriptions || (r.subscription && r.kind === undefined)) expect(r).toHaveProperty("level");
   if (r.state && r.state !== "needs_input") expect(r).not.toHaveProperty("needs_input");
   if (r.needs_input) { expect(r.needs_input).not.toHaveProperty("screen"); expect(r.needs_input).not.toHaveProperty("pane"); }
   if (r.state) {
     const lead = r.kind !== undefined ? {
-      planned: "routr: planned ", ready: `routr: ${r.name} is ready`, prompted: `routr: ${r.name} (${r.kind}) took its task`,
+      planned: "routr: planned ", ready: `routr: ${r.name} is ready`, prompted: `routr: ${r.name} (${r.subscription}) took its task`,
       needs_input: `routr: ${r.name} needs input`, failed: "routr: launch failed:",
     } : { listed: "routr:", absent: "routr: nothing to remove:", planned: "routr: would ", refused: "routr: kept ", failed: `routr: ${command} failed:`, closed: "routr: closed ", removed: "routr: removed " };
     expect(r.headline).toStartWith(lead[r.state]);

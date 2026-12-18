@@ -273,7 +273,7 @@ function joinRun(earlier, later) {
   // say: a closing line cannot lose it.
   // Only a closing line adds to it: the launch's line repeated (no command writes it twice) cannot reopen a closed run.
   const seen = (closing || !isObject(earlier.observed)) && !isJudged(later) && isObject(later.observed) ? later.observed : null, was = isObject(earlier.observed) ? earlier.observed : {};
-  const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.takes_over ?? seen.takes_over ? { takes_over: was.takes_over ?? seen.takes_over } : {}), ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
+  const observed = seen ? { ...seen, backend: was.backend ?? seen.backend ?? null, name: was.name ?? seen.name ?? null, launched_at: was.launched_at ?? seen.launched_at ?? null, ...(was.takes_over ?? seen.takes_over ? { takes_over: was.takes_over ?? seen.takes_over } : {}), ...(was.account ?? seen.account ? { account: was.account ?? seen.account } : {}), ...(was.followed === true || seen.followed === true ? { followed: true } : {}) } : earlier.observed;
   const run = { ...earlier, ...(closing ? {} : later), ts: lead.ts, outcome: lead.outcome ?? null,
     ...(isObject(chose) ? { chose: { ...chose, level: lead.chose?.level ?? null } } : {}),
     ...(lead.subagents !== undefined ? { subagents: lead.subagents } : {}) };
@@ -343,6 +343,12 @@ const fixOf = (f) => { const at = isoTime(f?.at), why = whyOf(f?.why); return at
 // How many fixes a piece of work was sent, as every command and row says it: those routr knows of, the lead's calls on
 // them in order, and whether that is `all` of them. What routr could not count never hides what it did count.
 const fixCount = (v) => (isObject(v) && whole(v.count) ? { count: v.count, calls: (Array.isArray(v.calls) ? v.calls : []).filter((c) => FIX_CALLS.includes(c)), all: v.all === true } : { count: 0, calls: [], all: false });
+// The account a launch ran on when the advice gave another of the same harness: both names, and the lead's reason when it
+// gave one (`launch --account-why`), its own text: local, like a note.
+export const accountChange = (v) => {
+  const advised = shaped(v?.advised, SUBSCRIPTION), chosen = shaped(v?.chosen, SUBSCRIPTION);
+  return advised && chosen && advised !== chosen ? { advised, chosen, why: whyOf(v.why) } : null;
+};
 export const takesOver = (v) => (isObject(v) && isLaunchId(v.launch_id) ? { launch_id: v.launch_id, fixes: fixCount(v.fixes) } : null);
 // `fixes`: this run's own, as notes or a row list them (an entry that cannot be read is one routr could not count).
 // `over`: the work it took over. `all`: whether the list is whole.
@@ -361,6 +367,7 @@ export function countFixes(fixes, over, all = true) {
 //   unsaid: true when a send does not say what it was (an earlier routr noted it), so there may be more fixes.
 //   takes_over: the launch whose work this run took over, as its lead said (`launch --takes-over`), and the fixes that
 //     work had been sent by then (countFixes).
+//   account: the account the advice gave and the one the run was launched on, when they differ (accountChange).
 //   turns: each turn's end, oldest first: `at`, and `by`: "holder" when the worker's own holder wrote the time (a
 //     headless worker: exact), "seen" when it is the moment a routr command first found the worker idle (a tab or a
 //     pane: an upper bound). `outside: true` for a turn routr did not start (something typed into a pane).
@@ -414,9 +421,9 @@ export function observedOf(o) {
   if (!isObject(o)) return null;
   const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
   const turns = (Array.isArray(o.turns) ? o.turns : []).flatMap((t) => { const at = isoTime(t?.at); return at ? [{ at, by: t.by === "holder" ? "holder" : "seen", ...(t.outside === true ? { outside: true } : {}) }] : []; });
-  const end = RUN_ENDS.includes(o.end) ? o.end : null, fixes = Array.isArray(o.fixes) ? o.fixes.flatMap(fixOf) : null, over = takesOver(o.takes_over);
+  const end = RUN_ENDS.includes(o.end) ? o.end : null, fixes = Array.isArray(o.fixes) ? o.fixes.flatMap(fixOf) : null, over = takesOver(o.takes_over), account = accountChange(o.account);
   return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
-    sends: sends.slice(0, OBSERVED_MAX), ...(fixes ? { fixes: fixes.slice(0, OBSERVED_MAX) } : {}), ...(over ? { takes_over: over } : {}), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
+    sends: sends.slice(0, OBSERVED_MAX), ...(fixes ? { fixes: fixes.slice(0, OBSERVED_MAX) } : {}), ...(over ? { takes_over: over } : {}), ...(account ? { account } : {}), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
     ...(o.unread === true ? { unread: true } : {}), ...(o.unsaid === true ? { unsaid: true } : {}), ...(o.followed === true ? { followed: true } : {}),
     ...(usedOf(o.used) ? { used: usedOf(o.used) } : {}) };
@@ -439,7 +446,7 @@ export const taskRounds = (e) => (hadTask(e) ? 1 : 0);
 
 // The row a launch writes: what was advised (null for a launch with no task, which has no advice) and what was chosen,
 // with no judgement yet. The level chosen is the lead's to say when it records; until then it is null.
-export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, takes_over, followed = false, at = Date.now() }, config = null) {
+export function launchEntry(advice, { launch_id, project, subscription, model, effort, backend, name, takes_over, account, followed = false, at = Date.now() }, config = null) {
   if (!isLaunchId(launch_id)) throw new Error("a launch's row needs its launch_id");
   const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = word(model), e = word(effort);
   const { provider, decision_model } = decisionOf(a ?? {});
@@ -457,7 +464,7 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
     // its own to know: null, never the user's everyday default, which launch did not pass.
     chose: { subscription: sub, model: m, ...effortOf(resolveEffort({ subscription: sub, model: m, effort: e }, config)), level: null },
     outcome: null,
-    observed: observedOf({ backend, name, launched_at: at, takes_over, followed }),
+    observed: observedOf({ backend, name, launched_at: at, takes_over, account, followed }),
   };
 }
 
@@ -467,7 +474,7 @@ export function launchEntry(advice, { launch_id, project, subscription, model, e
 export function closeEntry(prior, observed) {
   const was = isObject(prior.observed) ? prior.observed : {};
   return { ts: new Date().toISOString(), run_id: prior.run_id, launch_id: prior.launch_id,
-    observed: observedOf({ ...observed, backend: was.backend, name: was.name, launched_at: was.launched_at, takes_over: was.takes_over, followed: was.followed }) };
+    observed: observedOf({ ...observed, backend: was.backend, name: was.name, launched_at: was.launched_at, takes_over: was.takes_over, account: was.account, followed: was.followed }) };
 }
 
 // The line `routr record` writes for a run its launch started: the lead's judgement, as a whole row a reader can take

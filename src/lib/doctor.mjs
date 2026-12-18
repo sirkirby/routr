@@ -1,6 +1,7 @@
 // `routr doctor`: read-only setup check. Finds the harnesses that are installed, the usage sources that exist,
 // the decision model (its provider's key, or a local Ollama), and the config, and ends with the commands that fix what is missing. It writes nothing:
 // `routr setup` (lib/setup.mjs) does, from the same inspection.
+import { leftOf } from "./pick.mjs";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "./backends.mjs";
 import { delimiter, join, win32 } from "node:path";
@@ -179,7 +180,7 @@ export async function inspect({ configPath, quiet } = {}) {
       return !by ? null : step(`${n}'s models`, Promise.resolve(HARNESSES[n].models?.({ account: accountOf(by, config) })).then((l) => l || null, () => null)); })),
   ]);
   // How a reading reads in one line: a number, a billed seat's note, or why there is none.
-  const said = (u) => (u.headroom != null ? `live: ${Math.round(u.headroom * 100)}% left (${u.source}, ${u.ageSec}s old)`
+  const said = (u) => (u.headroom != null ? `live: ${Math.round(leftOf(u.headroom) * 100)}% left (${u.source}, ${u.ageSec}s old)`
     : u.class === "metered" ? `${u.note} (${u.source})` : `none: ${u.note} (${u.source})`);
   // A reader that has failed for over a day, said as a step (usage-failure.mjs).
   const stale = (n, u) => { const [s] = staleReaders([u], { subscriptions: config.subscriptions }); return s ? { usage_stale: `${s.warning}. Try reading ${n}'s usage again: routr usage ${n}` } : {}; };

@@ -54,17 +54,17 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
 - A flag-led invocation without a stdin brief is refused with `ok: false`, without a reading. Quote the whole inline
   brief if it contains flags, or use `--task-file <path>`; follow `next` to correct the input.
 - `subscriptions` (`dispatch` and `usage`). `candidates.normal` lists accounts for everyday work; `candidates.fallback` lists
-  accounts for when no normal candidate can suitably take it. Choose model/effort fit first, then compare capacity
-  among suitable options. `most_room` is only a capacity observation. `ranked` lists usable headroom, marked `live`, `given`
+  accounts for once no normal account that can do the work has room. Choose model/effort fit first; `launch --harness` then
+  takes that harness's first account with room, however little. `most_room` is only a capacity observation. `ranked` lists usable headroom, marked `live`, `given`
   (you passed it in), `metered` (no window), or `unknown`. `age_sec` is how old the reading is, and `note` says what the harness showed beside
   the number (Kiro: its plan and credits) or why room is unknown. A snapshot too
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
   unknown capacity is a valid reading. Under `windows` it shows each usage window as the harness reports it: percent
-  used and hours until it resets. The user's reserve shrinks as a window nears its reset, because unused capacity
+  used and hours until it resets. `subscriptions.note` says when an account without room has it back: ask again then. The user's reserve shrinks as a window nears its reset, because unused capacity
   expires then. `your_default` is the user's everyday choice on that subscription. `your_choice`, when present, is
   their model and optional effort for the ranked work level. A subscription named
-  `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and launch it by its name
-  (`--subscription claude-work`). `excluded` lists subscriptions the
+  `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and `launch --harness`
+  takes it when the user's settings put it first. `excluded` lists subscriptions the
   user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`
   says what to run). Never spend a reserve: when everything is at its reserve, hold the work or ask
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),

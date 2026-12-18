@@ -37,6 +37,10 @@ signed in from. It is a subscription of its own, named `<harness>-<name>`, with 
 ones it states, and routr names its folder in the harness's own variable to every process it starts for it.
 _Avoid_: profile
 
+**Advised account**:
+The account of one harness that the user's settings send a piece of work to: in a dispatch's ranking, the first in
+normal use with any room, then the first fallback one. `routr launch --harness` takes it; another one is the lead's change of account, shown in `account`.
+
 **Models by work level**:
 A subscription's `by_level` table of the user's model and optional effort for each work level they choose to set.
 A ranked row's `your_choice` shows the entry for that work level as a starting point for the lead.

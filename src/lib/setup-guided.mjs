@@ -286,7 +286,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   ask.use = async (n) => {
     const v = await ui.select({ message: `${label(n)}: how may routr use this account?`, initial: useOf(n), options: [
       { value: "normal", label: "Normal use", hint: "consider it for everyday work, including funded enterprise usage" },
-      { value: "fallback", label: "Fallback", hint: "use when normal accounts cannot suitably take the work" }] });
+      { value: "fallback", label: "Fallback", hint: "only once no normal account that can do the work has room" }] });
     // Visiting this setting is an explicit choice, even when it matches the default.
     if (typeof v === "string") draft[n].use = v;
     return v;

@@ -148,21 +148,27 @@ failures can justify stronger initial execution; a larger model needs a reason t
    preference, not a mapping from difficulty to model. Consider smaller models when you trust them to meet the
    quality requirements. Choosing a larger model does not itself change the work's level. Judge effort separately:
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.
-3. **Account:** among suitable options, weigh usable capacity and its age, user preferences, and known time or
-   spending constraints. Use fallback accounts when normal options lack suitability or capacity. Respect disabled
-   accounts, sign-in requirements, `hardest_work` and reserves. Configured normal/fallback use already supplies
-   permission in those circumstances. Weigh unknown capacity or budget alongside explicit spending limits; unknown room is uncertainty, not a measurement. Headroom does not estimate whether a task fits.
+3. **Account:** the user has already decided this, with each account's `use` and `reserve`. Launch with
+   `--harness <harness>` and routr takes that harness's first account with room, normal before fallback. Any room
+   counts: the reserve is how the user holds some back, and 0 means run it until it is empty. Little room left, or a
+   long task, is no reason to skip an account; what an included plan has left is lost at its reset, and a fallback
+   account may be metered. Room is a reading of the moment: an account shut for its 5-hour window has it
+   back by the reset, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
+   level you raised or a limit it just hit; a fallback account then needs `--account-why`.
+   Between harnesses, weigh room and its age among suitable options, normal accounts before fallback ones; unknown room is uncertainty, not a measurement.
    Among suitable accounts in the launch ratio, prefer `share_due` unless the work has a reason to go elsewhere, and say why in
    the launch line when you don't.
 
-You own the final choice within those boundaries. Before launch, state the advised and chosen level, model, effort
+The level, the model, the effort and which harness are yours to choose; which of its accounts pays is the user's. Before launch, state the advised and chosen level, model, effort
 and account, with separate reasons for model and effort; keep those reasons in the record's `--note`. After inspecting
 the result, you may change model, effort or harness when the evidence warrants it. Steps 4 and 5 of the loop cover
 verification, recovery and recording.
 
 At every launch, say the level where the user will see it, also when you took the advised one:
 
-    ROUTR: <advised> → <chosen> because <reason>
+    ROUTR: <advised> → <chosen> on <account> because <reason>
+
+When launch's answer has `account` and the launch went through, the work is on another account than the advised one: add `instead of <advised account>` and why.
 
 When the line is printed only on a change, a missing line can mean no change or a skipped line. Record
 the chosen level explicitly so the original assessment and your decision remain distinguishable.

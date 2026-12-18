@@ -27,12 +27,17 @@ is ready, applies that harness's permissive flags and its model and effort synta
 startup), waits until the agent is ready, wraps your task in the opening and closing lines, and prints one JSON
 object describing what it did.
 
-    routr launch --subscription <subscription> --name <agent-name> \
+    routr launch --harness <harness> --name <agent-name> \
         --cwd <repo> --worktree <branch> [--base <ref>] --model <id> [--effort <level>] --task-file <path> \
         [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
 
-`--subscription` is the name dispatch ranked: a harness (`claude`, `codex`, `grok`, `agy`, `kiro`) or an extra
-account of one (`claude-work`). Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
+`--harness` is the harness your model runs on (`claude`, `codex`, `grok`, `agy`, `kiro`). launch takes its account from
+the advice, the first in normal use with any room and only then a fallback one, and answers which in `subscription`.
+`--subscription` names the account yourself, as dispatch ranked it: a harness's own name is the login it has
+by default here, which may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task, or with a
+reason. launch refuses a fallback account while the advice has a normal one of that harness with room, unless
+`--account-why "<reason>"` says what the advice could not know (a launch with no task has no advice, so nothing compares its account with the others: look at the user's settings yourself). Little room left is not such a reason. When that harness's accounts changed in the user's settings since the advice, or the one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch, unless you named a normal account yourself. When the account is not the advised one, `account` in the answer holds
+both names and your reason, and the user hears it in your launch line. Pass no `--pane` with an extra account, except in routr's own rerun: an existing pane
 keeps its own shell's environment, so the worker would run on another account.
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
 worker still holds. Finish that worker first (`routr cleanup --worker <name>`), or choose another name.
@@ -88,8 +93,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   default is 120s). Digits without a unit, and 0, are refused.
 - `--dry-run` requires `--model` and prints `would_run` without executing worker actions. It may queue a planned
   span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
-  and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task or advice. It does
-  not check the environment, subscription settings or sign-in, so a real launch can still refuse what a dry run
+  and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task, advice or account. It does
+  not check the environment, sign-in or whether the named subscription is on, so a real launch can still refuse what a dry run
   planned (a headless launch with no task).
 - Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
   goes on from there (`judging.md`). routr finds that launch in the ledger `--ledger` names, else the one the
@@ -117,8 +122,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   sign-in, a folder you did not create, anything that cannot be undone. Then follow `next`: before the task was sent it
   is usually the same `routr launch` with `--pane <pane>`, which carries on from the shell, or adopts the agent already
   running there and sends it the task (for an extra account whose harness has already started there, `next` asks for
-  a new pane instead, since that pane's environment is another account's). It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
-  the model and effort it is running; it never waits on an agent it did not start, since one it waited for could have
+  a new pane instead, since routr cannot tell which account that pane's agent is signed in to). It adopts only an idle agent of the kind you asked for, in `--cwd`, and keeps
+  the model, effort and sign-in it is running; it never waits on an agent it did not start, since one it waited for could have
   work of its own. Following `next` right after you answer works when herdr already reads the agent idle (launch checks
   herdr's live reading, so a `blocked` state herdr has not yet updated does not stop it). Otherwise it comes back as
   `needs_input` (the agent is starting or working): wait until it is idle (`herdr agent wait <pane> --until idle`)
@@ -131,7 +136,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   stalled prompt may still have arrived. If the agent has not started by the end of the timeout, the result is
   `needs_input`, and its `next` says: do not launch it again; read the pane; press Enter if the task sits unsent in
   the input box (`herdr agent send-keys <pane> enter`); and if the box is empty and the agent never started, the task
-  never arrived: run the `routr launch … --pane <pane>` command `next` describes, which wraps and sends it again. Never
+  never arrived: run the `routr launch` command `next` describes, which wraps and sends it again. Never
   send it with a bare `herdr agent prompt`: launch wrapped it (the opening, your rules, the closing line), and a bare
   prompt would arrive without them.
 

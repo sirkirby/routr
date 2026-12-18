@@ -85,10 +85,11 @@
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
 //     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
 import { warning } from "./warnings.mjs";
+import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.mjs";
 import { configDirOf, folderSha, home, realOr } from "./state-files.mjs";
-import { envGet } from "./worker-env.mjs";
+import { envOn } from "./worker-env.mjs";
 import { probe, run } from "./processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "./usage.mjs";
@@ -370,7 +371,7 @@ export const accountName = (name) => { const h = KINDS.find((k) => HARNESSES[k].
 // removed by that name; no new one is written.
 export const newAccountName = (name) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
 // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
-// whatever the environment names, and nothing that takes an account treats it differently than before there were any.
+// whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
 export const accountOf = (name, config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
 // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
 // whoever sends it. A record without `subscription` is of a harness's own entry.
@@ -387,10 +388,32 @@ const accountKey = (a) => keyAt(a.kind, a.dir, a.env[HARNESSES[a.kind].folder.va
 // one login, with one key (sameLogin, below). Anything else (a harness with one account, a name routr does not
 // know) is its own key.
 export const sourceKey = (name, config, env = process.env) => {
-  const a = accountOf(name, config);
-  if (a) return accountKey(a);
-  const f = Object.hasOwn(HARNESSES, name) ? HARNESSES[name].folder : null, named = f ? configDirOf(envGet(env, f.variable)) : null;
-  return f ? keyAt(name, named ?? join(home(), f.default), Boolean(named)) : name;
+  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
+  return a ? accountKey(a) : own ? keyAt(name, own.dir, own.named) : name;
+};
+// The folder a harness's own entry is on, here, and whether the environment names it; null for a harness with one login.
+const ownFolder = (kind, env) => {
+  const f = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].folder : null, named = f ? configDirOf(envOn(env, f.variable)) : null;
+  return f ? { dir: named ?? join(home(), f.default), named: Boolean(named) } : null;
+};
+// What launch starts a worker on, as accountAt: an extra account, and a harness's own entry too (`own`) once the
+// settings list an extra account of that harness. The entry was ranked as the login it is for the lead, and a pane's
+// shell or a herdr-core terminal can name another folder, or none: the worker would run on an account nobody chose.
+// Null without extra accounts: such an entry runs on whatever the worker's environment names.
+export const launchAccount = (name, config, env = process.env) => {
+  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
+  if (a || !own || !Object.values(config?.subscriptions ?? {}).some((s) => s?.harness === name)) return a;
+  return { ...accountAt(name, name, own.dir, HARNESSES[name].folder.unnamed ? !own.named : undefined), own: true, named: own.named };
+};
+// What decides which of one harness's accounts comes first, as a fingerprint: each account's name, whether it is on, what
+// it is for, its reserve, hardest work, billing and share, and the login and real folder its name is here, in the
+// settings' order (which decides between equals). Dispatch saves it and launch compares it, so any change between the two
+// is seen, whichever it is. Null when the settings hold none.
+export const accountsPrint = (kind, config, env = process.env) => {
+  const login = (n) => { try { const dir = accountOf(n, config)?.dir ?? ownFolder(n, env)?.dir; return [sourceKey(n, config, env), dir ? folderSha(dir) : null]; } catch { return null; } };
+  const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind)
+    .map(([n, s]) => [n, s.enabled !== false, s.use ?? "normal", s.reserve ?? null, s.hardest_work ?? null, s.billing ?? null, s.share ?? null, login(n)]);
+  return rows.length ? createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 12) : null;
 };
 // The extra account a harness's own entry is the same login as, here: the environment names that account's folder, or
 // names none and the account lists the default. Its name, or null. `sameLoginWhy` says so where the harness's own entry
@@ -400,7 +423,7 @@ export const sameLogin = (name, config, env = process.env) => (Object.hasOwn(HAR
   ? Object.keys(config?.subscriptions ?? {}).find((n) => config.subscriptions[n].harness === name && config.subscriptions[n].enabled !== false && sourceKey(n, config, env) === sourceKey(name, config, env)) ?? null : null);
 export const sameLoginWhy = (name, config, env = process.env) => {
   const other = sameLogin(name, config, env), v = other && HARNESSES[name].folder.variable;
-  return other ? `the same account as ${other} here: ${configDirOf(envGet(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${HARNESSES[name].label}'s default`}` : null;
+  return other ? `the same account as ${other} here: ${configDirOf(envOn(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${HARNESSES[name].label}'s default`}` : null;
 };
 // Its sign-in check runs with its folder, and its answer is kept under its source key. The step names the folder to
 // sign in with.

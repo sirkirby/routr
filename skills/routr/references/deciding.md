@@ -2,6 +2,9 @@
 
 Read this when you are about to hand out a piece of work, each time. The loop is in the skill's `SKILL.md`.
 
+Contents: whether to launch at all (two routes, the size of a piece); asking for the facts; the account; changing the
+level; what to state before launch.
+
 ## 1. Decide whether to launch at all
 
 **First, which of two routes.** Both are yours to use; they are for different things.
@@ -67,25 +70,30 @@ to the worker and routr does not judge.
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
-Follow "Deciding" in `SKILL.md`: settle the work level, identify suitable model/effort options, then compare accounts.
+Follow "Deciding" in `SKILL.md`: settle the work level, then a suitable model and effort. Its harness's account follows from the advice.
 Use `facts`, `notes`, `subscriptions.candidates`, `subscriptions.ranked` and relevant repository or verified outcome
 evidence. Start from a candidate row's `your_choice` if present, because it is the user's choice for this level on
 that account. Check fit against the work and consult the harness's models when needed (see `harnesses.md`).
 Among normal metered accounts with room, `subscriptions.share_due` is the user's launch ratio speaking: take it among
 suitable options, or say in the launch line why this work goes elsewhere. Unset `use` is normal, whatever the reading.
-An account with no usable reading stays offered with room unknown; weigh that uncertainty.
+An account with no usable reading stays offered with room unknown; weigh that uncertainty between harnesses.
+
+Do not weigh room between two accounts of one harness: `launch --harness <harness>` takes the one the user's settings
+put first, for as long as it has any room. Passing over an account with 10% left sends the work to a seat the user
+kept for when that one is empty, and the 10% is lost at the reset. If the account runs out part-way, the worker stops
+there and you carry the work on: that is what the user chose.
 
 Dispatch's candidates were filtered for the advised level. If you choose a different level, refresh eligibility:
 
     routr usage --level <basic|standard|strong>
 
-Use the level you chose. This reads usage and applies the user's account settings without asking the decision model again. Check
+Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: of your harness's refreshed rows, the first in normal use with room or room unknown, else the first fallback one. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
 `ok` and `level`, then choose from its `subscriptions.candidates` and use `your_choice` from the refreshed rows if present. If it fails, eligibility was not refreshed. Resolve the error or
 hold the launch until you can establish eligibility. Keep the original dispatch file for `launch --advice` and
 `record --advice`; the usage response is a capacity view, not a replacement assessment.
 
 Ask about each worker's exact brief before launch. If selection is delayed or intervening work changes capacity,
-refresh with `routr usage --level <chosen>` again. A changed brief needs new dispatch advice.
+refresh with `routr usage --level <chosen>` again, and name the account from it the same way. A changed brief needs new dispatch advice.
 
 Before launch, state the advised and chosen level, model, effort and account with a short reason for each choice.
 Include the `ROUTR:` line from the skill at every launch, also when the level is the advised one. Name model and

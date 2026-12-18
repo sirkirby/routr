@@ -9,6 +9,30 @@ import { LEVELS } from "./questions.mjs";
 import { modelWithEffort, OFF } from "./wording.mjs";
 import { SHARE_WINDOW_DAYS, shareView } from "./shares.mjs";
 
+// The account the user's settings send a piece of work to, of one harness's `rows` from a dispatch's ranking: the first
+// with room among those in normal use, then the first with room among the fallback ones. Room is what the ranking calls
+// it: any usable share at all, or a reading that is not known. How far an account runs down is its reserve's to say, so
+// little room is no reason to pass it over (issue 265: a lead left 11% unused and ran three workers on a metered seat).
+export const accountFor = (rows) => {
+  const open = rows.filter((r) => r.usable == null || r.usable > 0);
+  return open.find((r) => r.use !== "fallback") ?? open[0] ?? null;
+};
+
+// What is left of something, as a share in whole percents, and never 0 while any is left: rounded to 0, an account with
+// 0.4% read as empty and work went to a fallback seat. (The floor under it is floating-point noise: 1 - 0.7 - 0.3.)
+const NOISE = 1e-9;
+export const leftOf = (x) => (x > NOISE ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
+
+// When a window without room has it again if nothing more is used, in epoch seconds: its reset, or before it, once the
+// shrinking reserve falls below what is left. Null when it does not say when it resets, or said a time that is past.
+// One that reset within the last minute did so after it was read (a dispatch takes seconds): its time stands, so launch
+// asks again. A time no date can hold is none: a harness's odd number must not cost the other accounts their ranking.
+const roomAgainAt = (w, reserve, nowSec) => {
+  if (!(w.resetsAt > nowSec - 60) || !Number.isFinite(new Date(w.resetsAt * 1000 + 1).getTime())) return null;
+  const left = 1 - w.usedPct / 100 - NOISE;
+  return left > 0 && reserve > 0 && w.windowMin ? Math.max(nowSec, w.resetsAt - (left / reserve) * w.windowMin * 60) : w.resetsAt;
+};
+
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
 // `launches` is recentLaunches' answer (shares.mjs), loaded by the caller so this stays pure; without it, no share.
 export function rankSubscriptions(level, usage, c, launches = null) {
@@ -38,13 +62,17 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     const headroom = u.headroom;
     // One line per window, so the numbers can be checked against the harness's own usage screen. A window whose length
     // is unknown, or whose reset is past, holds the full reserve (past caps: synthetic probes, not seen live).
-    const windows = (u.windows ?? []).filter((w) => Number.isFinite(w.usedPct)).map((w) => {
+    const read = (u.windows ?? []).filter((w) => Number.isFinite(w.usedPct)), windows = read.map((w) => {
       const ahead = w.resetsAt > nowSec && w.windowMin ? Math.min(1, Math.max(0, (w.resetsAt - nowSec) / (w.windowMin * 60))) : 1;
       const left = Math.max(0, 1 - w.usedPct / 100);
-      return { window: w.name, used_pct: Math.round(w.usedPct), resets_in_h: w.resetsAt ? Math.round(Math.max(0, w.resetsAt - nowSec) / 360) / 10 : null, left: r2(left), reserve_now: r2(s.reserve * ahead), usable: r2(Math.max(0, left - s.reserve * ahead)) };
+      return { window: w.name, used_pct: w.usedPct < 100 ? Math.min(99, Math.round(w.usedPct)) : Math.round(w.usedPct), resets_in_h: w.resetsAt ? Math.round(Math.max(0, w.resetsAt - nowSec) / 360) / 10 : null, left: leftOf(left), reserve_now: r2(s.reserve * ahead), usable: leftOf(left - s.reserve * ahead) };
     });
-    const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : r2(Math.max(0, headroom - s.reserve));
-    ranked.push({ ...base, usable, headroom: r2(headroom), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
+    const usable = windows.length ? Math.min(...windows.map((w) => w.usable)) : leftOf(headroom - s.reserve);
+    // An account shut for its 5-hour window is not used up, and a lead told only that it had no room could leave it for
+    // the rest of a session. "room_at": when the last of its empty windows has room again; absent when one does not say.
+    const again = read.filter((w, i) => windows[i].usable === 0).map((w) => roomAgainAt(w, s.reserve, nowSec));
+    const roomAt = again.length && !again.includes(null) ? Math.max(...again) : null;
+    ranked.push({ ...base, usable, headroom: leftOf(headroom), ...(roomAt != null ? { room_at: new Date(Math.ceil(roomAt * 1000) + 1).toISOString() } : {}), ...(windows.length ? { windows } : {}), usage: u.given ? "given" : "live", age_sec: u?.ageSec ?? null,
       // Carry what the harness showed beside the number (Antigravity's pool).
       ...(u?.note ? { note: u.note } : {}) });
   }
@@ -70,7 +98,10 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
     : !open.length && !unknown.length ? `every subscription that takes ${level} work is at its reserve`
     : `${open.length ? `${most.subscription} has the most usable headroom among accounts with a number (normal first)` : "remaining capacity is unknown"}.${unknown.length && open.length ? " Remaining capacity is unknown for other accounts." : ""}${share ? ` ${shareNote(share)}` : view?.unreadable ? " Your share is not shown: routr's ledger could not be read." : ""}`;
-  return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note };
+  const hours = (at) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now()) - 1000) / 360e3) / 10);
+  const back = ranked.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at)} h`);
+  const shut = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
+  return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note: `${note.replace(/\.$/, shut ? "" : ".")}${shut}` };
 }
 
 // What the ratio says, in a line: who is due and why, or that the launches already match it. The launches counted are

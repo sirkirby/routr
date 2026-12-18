@@ -32,8 +32,8 @@ model. routr spreads the work across what you have, and starts each piece at the
 
 1. **Plan.** The lead asks `routr dispatch < task.md`, on the exact task it will hand over, and gets a fixed set of narrow facts about it, plus
    each subscription's usable headroom. routr leaves the worker's model to the lead.
-2. **Build.** The lead chooses suitable model and effort options on normal accounts, then compares their capacity.
-   Fallback accounts are available when none suitably takes the task. `routr launch` starts the worker in its own
+2. **Build.** The lead chooses a suitable harness, model and effort. The account follows your settings: normal ones first,
+   each down to its reserve, and a fallback one only once none that can do the work has room. `routr launch` starts the worker in its own
    git worktree with that harness's flags: in a herdr pane, handling shell prompts on the way and reporting any
    question a harness asks at startup, in the Herdr app, in a tab of its own, followed with `hc`; or anywhere else, headless, followed with `routr wait`.
 3. **Judge.** When the worker reports, `routr check` takes a first read of the report against the brief. The lead
@@ -72,7 +72,7 @@ routr prints this as one JSON object; the listing shows what is in it.
   brief itself: when either reads no, fix the brief before sending it.
 - **level**: `basic`, `standard`, or `strong`, a one-word summary, with `sure: false` when routr was split.
 - **candidates**: eligible accounts grouped by your normal/fallback preference, listed alphabetically. The lead
-  chooses suitable model and effort options on normal accounts first; fallback is available when none suitably takes the work.
+  chooses suitable model and effort options on normal accounts first; fallback is for once none that can do the work has room.
 - **ranked**: a capacity diagnostic, not a model recommendation. Usable headroom per subscription, with every
   usage window as the harness reports it. Your reserve is subtracted, and it shrinks as a window nears its reset, because unused capacity expires then. How the ranking
   works, step by step: [docs/ranking.md](docs/ranking.md).
@@ -227,7 +227,7 @@ subscription was named `cursor` are read as `grok`, and `routr setup --yes` rena
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
   it), `default_model` and `default_effort` (your everyday choice there, picked from the harness's live list; for Claude Code, whose help says it also takes a model's full name, setup accepts an id it does not list, and Grok Build lists no effort levels, so its effort is one word saved unchecked), `by_level` (your model and optional effort for each work level you set), and account use. Without a usable reading, capacity is unknown and the account stays offered. `--use <name>=normal` makes an account a candidate for everyday
-  work; `=fallback` keeps it for when normal accounts cannot suitably take the task. This is independent of billing.
+  work; `=fallback` keeps it for once no normal account that can do the work has room. This is independent of billing.
   Without `use`, every account is normal; readings never change this choice.
   `billing` names the kind when the harness cannot show it.
 - `accounts`, under a harness's entry: more accounts of that harness, each a name and the folder it is signed in
@@ -236,7 +236,7 @@ subscription was named `cursor` are read as `grok`, and `routr setup --yes` rena
   takes its settings. By flag, sign the folder in yourself first (`CLAUDE_CONFIG_DIR=<folder> claude auth login`;
   `mkdir -p <folder>` then `CODEX_HOME=<folder> codex login`), then `routr setup --account claude-work=~/.claude-work`
   and `routr skill install`; `--remove-account claude-work` takes it out again. Each is a subscription of its own (`claude-work`) with its
-  own sign-in and usage reading, launched with `--subscription claude-work`. It has the harness's settings until you
+  own sign-in and usage reading, which `routr launch --harness claude` takes by your settings, or a lead names with `--subscription claude-work`. It has the harness's settings until you
   give it its own (`routr setup --use claude-work=fallback --reserve claude-work=10%`), and is turned on or off on its
   own. `claude` itself stays the account your environment names. Claude Code and Codex only. Measured 2026-11-12 on
   macOS with two Claude Code and two Codex accounts: both extra accounts' usage read, and a Codex worker ran in its

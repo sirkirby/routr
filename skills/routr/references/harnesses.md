@@ -18,7 +18,7 @@ To see what a pane launch would do without starting a worker, run
   `launch.md`. A terms-of-service screen, a sign-in and a warning about trusting every tool are the user's to answer,
   never yours.
 - **In a pane, send a task once.** A prompt herdr calls stalled or timed out may still have arrived: wait, then read
-  the pane. A task that provably never arrived goes again with `routr launch --pane`, never as a bare prompt.
+  the pane. A task that provably never arrived goes again with the `routr launch` command `next` gives, never as a bare prompt.
 - **A worker started on the wrong model or in the wrong folder is not corrected in place.** Finish it with
   `routr cleanup` and launch a fresh one.
 - **By hand, read a new pane before you type into it.** The user's shell may ask a question of its own first, and
