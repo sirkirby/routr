@@ -540,6 +540,30 @@ its JSON-RPC protocol on stdin and stdout (`codex app-server generate-json-schem
   trusted (that a trusted hook runs: not measured).
 - No folder-trust question in a folder Codex has not trusted (a throwaway repository; a pane in the same folder asked).
 
+## Codex's `-c` overrides, which it deprecates (2026-12-18, macOS, codex-cli 0.179.0)
+
+Codex 0.175.0 deprecated `-c`/`--config` and checks its keys against a fixed list, which its source says takes no new
+keys. A key off the list ends Codex at once, with "unknown configuration field … for -c/--config". Each override routr
+passes was given to the installed Codex in an empty `CODEX_HOME` (`codex <override> debug models`):
+
+| Override | Taken | Another way today |
+|---|---|---|
+| `check_for_update_on_startup=false` | yes | none in `codex --help` |
+| `model_reasoning_effort=<level>` | yes | none in `codex --help`; headless, the effort already goes in the protocol |
+| `projects={"<folder>"={trust_level="trusted"}}` | yes; a made-up key inside it was refused | none for one run: `codex exec --trust` saves the trust for later ones, and a session with a screen has no such flag |
+| `agents.default_subagent_model`, `agents.default_subagent_reasoning_effort` | yes | none in `codex --help` |
+| `mcp_servers.<name>.enabled=false` (the read of what a session used) | yes, for a server the config names; "invalid transport" for one it does not, which routr never passes | none by server |
+
+- All of a pane's overrides but the subagent two were also in two routr pane workers the same day: Codex started in a
+  new repository with no question, and did its task.
+- `codex app-server`, which routr's headless workers and its reads run, checks the keys too: it ended on a made-up one
+  and answered `initialize` with each of routr's own, the read's whole command line included.
+- `--profile <name>` reads `<name>.config.toml` from the user's `CODEX_HOME`. routr does not use it: it writes only in
+  its own folders, and the file would have to be in the user's.
+
+So routr keeps `-c` for these keys, and passes no other key with it. When Codex gives one of them a flag, or takes
+`-c` away, this table says what has to move.
+
 ## Antigravity headless, outside herdr (measured 2026-10-22, agy 1.4.5)
 
 What `routr launch --subscription agy` outside herdr relies on: `agy --print= --input-format stream-json --output-format
