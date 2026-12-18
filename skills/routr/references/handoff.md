@@ -8,7 +8,7 @@ Read this when a command's answer or its `next` is unclear, or when you pass a s
 is refused beside an inline brief; an unreadable file or a flag without a usable value is refused. Unknown flag-led input without a stdin
 brief returns `ok: false`, without a reading, and points to a quoted brief or the file form in `next`. Neither
 command prints the brief.
-`launch` requires `--subscription` and `--name`, a model for a real start, and matching `--advice` whenever it sends a task.
+`launch` requires `--harness` (or `--subscription`, which names the account yourself) and `--name`, a model for a real start, and matching `--advice` whenever it sends a task.
 Advice files accept UTF-8 (with or without BOM) and UTF-16LE (with or without BOM), including PowerShell 5.1 output.
 A pane worker started without a task needs no advice (only a pane can start without one). Use the launch id and ledger from the template when
 you record your check. Use the full form in `recording.md` when there is no launch row. Keep the dispatch advice

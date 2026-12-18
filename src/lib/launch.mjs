@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "./config.mjs";
-import { accountOf, HARNESSES, KINDS, kindError, notReady, plan, MODEL_REQUIRED } from "./harnesses.mjs";
+import { accountName, accountOf, HARNESSES, KINDS, kindError, notReady, plan, MODEL_REQUIRED, sameLogin } from "./harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "./advice-file.mjs";
 import { doNext, launchNext, optionSaid, runNext, templateCommand } from "./next.mjs";
 import { CLOSING } from "./wording.mjs";
@@ -104,23 +104,30 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
 // which of that harness's accounts pays for it is the user's, made with `use` and `reserve`. So a fallback account is
 // taken over a normal one with room only with the lead's reason, and any other change of account is shown. Answers why
 // the launch is refused, or null. Fit does not come into it: one harness's accounts run the same models, and an account
-// the user keeps from work this hard is not in `rows`.
-function checkAccount(o, rows, use, out) {
-  const first = accountFor(rows), why = whyOf(o["account-why"]);
+// the user keeps from work this hard is not in `rows`. A harness's own name can be the login of an extra account here
+// (its environment names that folder): it is judged as that account, as dispatch ranks it.
+function checkAccount(o, { rows, gone }, { config, env, out, again }) {
+  const first = accountFor(rows), why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
+  const fallback = config?.subscriptions?.[as]?.use === "fallback";
+  if (fallback && gone && !why) { again(); return goneWhy(gone); }
+  if (first?.subscription === as && as !== o.subscription) return null;
   if (!first || first.subscription === o.subscription) {
     if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice gives no other ${o.kind} account before ${o.subscription}`));
     return null;
   }
   out.account = { advised: first.subscription, chosen: o.subscription, why };
-  const chosenUse = rows.find((r) => r.subscription === o.subscription)?.use ?? use;
-  if (chosenUse !== "fallback" || first.use === "fallback" || why) {
+  if (!fallback || first.use === "fallback" || why) {
     out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${first.subscription}, and why`));
     return null;
   }
-  out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
+  out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken${o.pane && config?.subscriptions?.[first.subscription]?.harness ? " (leave --pane off: an extra account starts in a pane of its own)" : ""}. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
     templateCommand(["routr", "launch", "<its flags>", "--harness", o.kind])));
-  return `${o.subscription} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
+  return `${as === o.subscription ? as : `${o.subscription} is the same login as ${as} here, which`} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
 }
+
+// Advice that names an extra account the settings no longer have: renamed or removed, launch cannot tell which, so it
+// does not pass over it to the next one.
+const goneWhy = (name) => `the advice ranks ${name}, which your settings no longer have, so which account comes first is not known. Dispatch the exact task again; nothing was started`;
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.mjs). `settings()`: the user's config.
@@ -160,13 +167,28 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       ? runNext("Dispatch the exact task and save stdout as the advice file.", ["routr", "dispatch", "--task-file", resolve(o["task-file"])], resolve(`${o["task-file"]}.advice.json`))
       : doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
     const config = () => configOf(settings());
-    // The advice's rows for one harness's accounts, best first, without any the user has turned off since.
-    const accountsOf = (kind, advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : [])
-      .filter((r) => typeof r?.subscription === "string" && (accountOf(r.subscription, config())?.kind ?? r.subscription) === kind && config()?.subscriptions?.[r.subscription]?.enabled !== false);
+    // The advice's rows for one harness's accounts, best first. Their room is the advice's to say; whether an account is
+    // on and what it is for are the user's settings as they are now. `gone`: an extra account only the advice names.
+    const rankedIn = (advice) => (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
+    const accountsOf = (kind, advice) => {
+      const now = config()?.subscriptions ?? {}, rows = []; let gone = null;
+      for (const r of rankedIn(advice)) {
+        const s = Object.hasOwn(now, r.subscription) ? now[r.subscription] : null, extra = accountName(r.subscription);
+        if ((s?.harness ?? extra?.harness ?? r.subscription) !== kind || s?.enabled === false) continue;
+        if (!s && extra) gone ??= r.subscription;
+        else rows.push({ ...r, use: s ? s.use ?? "normal" : r.use });
+      }
+      return { rows, gone };
+    };
     const o = parseLaunchArgs(args, (name) => accountOf(name, config()), (o) => {
       const { advice, problem } = givenOf(o);
       if (problem) { dispatchAgain(o); throw new Error(problem); }
-      const row = accountFor(accountsOf(o.harness, advice));
+      const { rows, gone } = accountsOf(o.harness, advice), row = accountFor(rows);
+      if (gone) { dispatchAgain(o); throw new Error(goneWhy(gone)); }
+      if (!row && !rankedIn(advice).length && !advice.subscriptions?.excluded?.length) {
+        out.next.push(doNext("Name the account with --subscription; `routr setup` lists the user's accounts in their settings, and the next dispatch ranks them."));
+        throw new Error("the advice lists no accounts, so launch cannot tell which one comes first; nothing was started");
+      }
       if (!row) {
         out.next.push(doNext("Read the advice's `subscriptions`: `excluded` and each row's `usable` say why. Choose a model of another harness, hold the work, or ask the user."));
         throw new Error(`the advice offers no ${o.harness} account for this work, so nothing was started`);
@@ -225,7 +247,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
         out.advice.matches = true; adviceForLaunch(advice.id); advised = advice;
         out.unavailable.push(...savedDecisionFailures(advice));
         recordOptions = { ...o, advice: resolve(o.advice), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
-        problem = checkAccount(o, accountsOf(o.kind, advice), config()?.subscriptions?.[o.subscription]?.use, out);
+        problem = checkAccount(o, accountsOf(o.kind, advice), { config: config(), env, out, again: () => dispatchAgain(o) });
       }
       if (problem) {
         if (!o.dryRun) throw new Error(problem);
@@ -234,7 +256,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     }
     if (o.dryRun) {
       out.would_run = paneDryRunPlan(o, out, { env, p, prompt });
-      step("plan", true, "No worker commands executed or worker files written. Pane ids, geometry, polling, timeouts and shell questions are resolved at launch. Environment, subscription settings and sign-in are not checked.");
+      step("plan", true, "No worker commands executed or worker files written. Pane ids, geometry, polling, timeouts and shell questions are resolved at launch. Environment, sign-in and whether the subscription is on are not checked.");
       const problems = [!o.model && MODEL_REQUIRED, adviceProblem].filter(Boolean);
       planned = true; out.ok = !problems.length; out.state = "planned";
       if (problems.length) out.error = problems.join("; ");

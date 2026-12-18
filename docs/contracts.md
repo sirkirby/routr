@@ -537,11 +537,12 @@ Inputs:
 
 - Required: `--harness` or `--subscription` (one of them), `--name`; `--model` (real and dry run); `--advice <file>` whenever a task is given (matching
   `dispatch` advice on that exact task; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
-  use `state: "failed"`, and dry runs follow the `ok` rule below while still planning.
+  use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
   `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
-  fallback one with room. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
-  and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name.
+  fallback one with room. Room comes from the advice, in whole percents; `use` and on/off
+  from the settings as they are at launch. An account turned off since the advice is passed over. Refused with `error`, also on a dry run
+  and with nothing planned: unusable advice (one that ranks an extra account the settings no longer have included), no such account, `--subscription` beside it, or an extra account's name.
 - `--subscription` names the account. With a task, launch compares it with the account `--harness` would take. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. When the chosen account is `fallback` and the advised one is not, launch
@@ -629,7 +630,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed. A dry run does not check the environment, the subscription's on/off setting or sign-in; its `plan` step says so. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when a real launch would refuse (including a missing model or missing or nonmatching advice); the plan is still printed, except when `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the subscription is on; its `plan` step says so. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -713,7 +714,7 @@ routr launch span or carriers to the worker: an existing pane keeps the environm
 running there, started with, and routr never types a carrier into a shell". Invalid inherited parentage also drops
 `TRACESTATE`. Unsampled launches retain the export-off behavior. Screen redaction includes the generated parent.
 
-`headline`: `routr: <name> (<kind>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
+`headline`: `routr: <name> (<subscription>) took its task in pane <pane>`; `routr: <name> is ready in pane <pane>; no task
 sent`; `routr: <name> needs input in pane <pane>: <why>`; `routr: launch failed: <error>`; `routr: planned <kind>
 launch, nothing ran` (adding `; a real launch would refuse: <error>`).
 
@@ -734,7 +735,7 @@ the record step says no task was delivered and uses `--verdict blocked --check n
 never reach `steps[].detail`, `error` or `headline`: a failed herdr call is said by its classified code ("Text from
 outside routr").
 
-Own fields: `state`, `kind`, `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
+Own fields: `state`, `kind`, `subscription`, `account` (when it is not the advised one), `name`, `pane`, `cwd`, `model`, `effort`, `start` `{ executable, argv, env }`, `steps`
 (each `{ step, ok, detail }`), `ran`, `would_run` (dry run only), `prompt_chars`, `advice` `{ file, matches }` (when a
 task was given), `worktree` `{ branch, base?, path, workspace }` (when one was made), `needs_input` `{ why, herdr?,
 note? }` (only in `needs_input`; `herdr` is `{ state, rule?, explained?, rules? }`), `screen` (when launch stopped at
@@ -808,7 +809,7 @@ list`) are in `ran`.
 Outside herdr and herdr-core (`HERDR_ENV` is not `1`, and `HC_TERMINAL_ID` is not set), a real launch starts a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker instead of a pane. A dry run
 plans the pane launch as before: it does not check the environment.
 
-- Required, beyond launch's own: `--subscription claude`, `codex`, `grok`, `agy` or `kiro`, a task (`--task-file` or `--task`, at most 3 MB with launch's
+- Required, beyond launch's own: a task (`--task-file` or `--task`, at most 3 MB with launch's
   wrapping) with its matching `--advice`. Refused (with `error`, `state: "failed"`), before a run folder is written or a
   holder or worker started: `--pane` or `--direction`; no task; a task too large; a lead's sandbox it can
   see (`SANDBOX_RUNTIME`, `CODEX_SANDBOX`); a name whose run folder exists; a home whose socket path would be too long;
@@ -833,7 +834,7 @@ plans the pane launch as before: it does not check the environment.
   conversation id; Kiro: its `session/prompt` written, and the session is its ACP session id; Grok Build: written to its input, which is then closed, not proven read, and the session is its session id; Codex: its app-server started the turn, and the session is its thread id),
   or, with the task in, 30 seconds passed without a session. A harness still starting at 30 seconds, the task not yet
   in, is a failure saying whether it took it is not known (`not_started_in_time`). `wait` says how the turn went.
-- `headline`: `routr: <name> (<kind>) took its task, running headless`, or the failure as for a pane launch.
+- `headline`: `routr: <name> (<subscription>) took its task, running headless`, or the failure as for a pane launch.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "headless", run, session }` (`run`:
   the run folder; `session`: the harness's session id (Codex: its thread id; Antigravity: its conversation id; Kiro: its ACP session id), or null).
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
@@ -891,7 +892,7 @@ launch as before.
     <t> --lines 200` and `routr cleanup --worker`. `hc` refusing the new terminal (after one more try under `<name>-<id>`, as a name may be taken): the run
     folder and worktree are removed and `worker` is null. `hc` not answering it, or an answer routr cannot read: they are
     kept, `worker.terminal` is null, and `next` adds `hc ls`.
-- `headline`: `routr: <name> (<kind>) took its task in terminal <t>`; `routr: <name> needs input in terminal <t>: <why>`;
+- `headline`: `routr: <name> (<subscription>) took its task in terminal <t>`; `routr: <name> needs input in terminal <t>: <why>`;
   the failure as for a pane launch.
 - Own fields as a pane launch, with `pane: null` and `worker` `{ name, backend: "terminal", run, terminal, session,
   session_missing? }` (`run`: the run folder; `terminal`: its address; once it took its task, `session`: its harness's

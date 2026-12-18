@@ -63,8 +63,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   used and hours until it resets. The user's reserve shrinks as a window nears its reset, because unused capacity
   expires then. `your_default` is the user's everyday choice on that subscription. `your_choice`, when present, is
   their model and optional effort for the ranked work level. A subscription named
-  `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and launch it by its name
-  (`--subscription claude-work`). `excluded` lists subscriptions the
+  `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and `launch --harness`
+  takes it when the user's settings put it first. `excluded` lists subscriptions the
   user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`
   says what to run). Never spend a reserve: when everything is at its reserve, hold the work or ask
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),

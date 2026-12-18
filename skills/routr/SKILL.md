@@ -167,7 +167,7 @@ At every launch, say the level where the user will see it, also when you took th
 
     ROUTR: <advised> → <chosen> on <account> because <reason>
 
-When launch's answer has `account`, the work went to another account than the advised one: add `instead of <advised account>` and why.
+When launch's answer has `account` and the launch went through, the work is on another account than the advised one: add `instead of <advised account>` and why.
 
 When the line is printed only on a change, a missing line can mean no change or a skipped line. Record
 the chosen level explicitly so the original assessment and your decision remain distinguishable.

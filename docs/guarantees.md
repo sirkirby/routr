@@ -40,13 +40,16 @@ a failure.
 
 - `launch` drives panes in your herdr session; in a herdr-core terminal it starts the harness in a terminal of its own, and anywhere else a headless Claude Code, Codex, Grok Build, Antigravity or Kiro worker (both below). A task requires readable JSON advice from `routr dispatch` on that exact task
   (including `brief_sha`); missing, nonmatching or `routr subagent` advice is refused before any harness, pane or worktree call. Dry runs return
-  `ok: false` with `error` on the same refusal and still plan. Matching fallback advice is accepted, including advice
+  `ok: false` with `error` on the same refusal, and still plan when the account was named. Matching fallback advice is accepted, including advice
   saved as UTF-8 or UTF-16LE, with or without a BOM. Launch copies all its decision-model `unavailable` entries,
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
   are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
   the first with room, normal before fallback, and a fallback account named by hand is refused while the advice has a normal one
-  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Real launches return a record template only after a
+  with room, unless the lead gives a reason, which your ledger keeps and routr never sends. Room is the advice's reading,
+  in whole percents; an account's use is your settings as launch finds them. Two things this cannot see: a worker started
+  without a task has no advice to compare with, and an agent already running in a pane that launch is told to use keeps the
+  sign-in it started on. Real launches return a record template only after a
   start or task-submission attempt; dry runs with matching advice return the planned template.
   A startup question's next step uses the guide's trust rule: accept only a directory the lead created or a worktree
   of the repository the user already has it working in; otherwise ask the user and leave the pane waiting. The lead
@@ -561,7 +564,7 @@ row holds none.
 
 ## Headless workers
 
-Outside herdr, `routr launch --subscription claude`, `codex`, `grok`, `agy` or `kiro` starts the worker headless: Claude Code's own `-p`
+Outside herdr, `routr launch` starts a Claude Code, Codex, Grok Build, Antigravity or Kiro worker headless: Claude Code's own `-p`
 stream-json mode, Codex's app-server, Grok Build's `-p` stream-json mode (one process a turn), Antigravity's `--print` stream-json mode, or Kiro's ACP mode, on your sign-in, held by one routr process of its own (its holder).
 `--pane` and `--direction` are refused outside herdr. In a herdr-core terminal launch runs the harness interactively
 instead (next section). What a headless worker means on your machine:

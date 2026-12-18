@@ -421,6 +421,33 @@ test("launch follows the user's account settings: --harness takes the advised ac
   const off = { ...config, subscriptions: { ...config.subscriptions, "testy-b": { ...config.subscriptions["testy-b"], enabled: false } } };
   expect((await go(["--harness", "testy"], { c: off })).r).toMatchObject({ state: "prompted", subscription: "testy" });
   expect((await go(["--harness", "testy", "--account-why", why])).r.warnings.join(" ")).toContain("--account-why was not used");
+  // Use is the settings' as they are now, not as the advice saved them: swapped since, the other account is first.
+  const swap = { ...config, subscriptions: { ...config.subscriptions, testy: { ...config.subscriptions.testy, use: "normal" }, "testy-b": { ...config.subscriptions["testy-b"], use: "fallback" } } };
+  expect((await go(["--harness", "testy"], { c: swap })).r).toMatchObject({ state: "prompted", subscription: "testy" });
+  expect((await go(["--subscription", "testy-b"], { c: swap })).r.error).toContain("testy-b is a fallback account, and testy comes first");
+  // An account renamed since the advice is not passed over for the fallback: the task is dispatched again.
+  const { "testy-b": b, ...rest } = config.subscriptions, renamed = { ...config, subscriptions: { ...rest, "testy-c": b } };
+  for (const more of [["--harness", "testy"], ["--subscription", "testy"]]) {
+    const { r, f } = await go(more, { c: renamed });
+    expect([r.error, f.calls, r.next.some((n) => n.argv?.[1] === "dispatch")]).toEqual([expect.stringContaining("the advice ranks testy-b, which your settings no longer have"), [], true]);
+  }
+  expect((await go(["--subscription", "testy-c"], { c: renamed })).r.state).toBe("prompted");
+  // The harness's own name is the fallback account's login where the environment names that account's folder.
+  const c2 = loadConfig(configFile({ testy: sub({ accounts: { b: { folder: B, use: "fallback", reserve: 0 }, n: { folder: OUT, use: "normal", reserve: 0 } } }) })).config, t2 = taskFiles(), advice2 = t2.flags.at(-1);
+  writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: rankSubscriptions("strong", [{ pool: "testy-n", ...used(89) }, { pool: "testy-b", ...used(10) }, { pool: "testy", sameAs: "testy-b", note: "the same account" }], c2) }));
+  const alias = await launch(["--subscription", "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1", TESTY_HOME: B }, settings: () => ({ config: c2 }) });
+  expect(alias.error).toContain("testy is the same login as testy-b here, which is a fallback account, and testy-n comes first");
+  // Advice from before any account was set up lists none: launch says so, and one can be named.
+  writeFileSync(advice2, JSON.stringify({ ...JSON.parse(readFileSync(advice2, "utf8")), subscriptions: undefined }));
+  expect((await launch(["--harness", "testy", "--name", "p1", ...t2.flags], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c2 }) })).error).toContain("the advice lists no accounts");
+  // A launch that stops for an answer hands back a rerun naming the account it chose, not the harness to choose again for.
+  const t0 = taskFiles(), f0 = fakeHerdr(t0.dir, "testy"), advice0 = t0.flags.at(-1);
+  writeFileSync(advice0, JSON.stringify({ ...JSON.parse(readFileSync(advice0, "utf8")), subscriptions: rankSubscriptions("strong", [{ pool: "testy-b", ...used(100) }, { pool: "testy", ...used(10) }], config) }));
+  const busy = async (a) => (a[0] === "pane" && a[1] === "process-info" ? { ok: true, data: { result: { process_info: { shell_pid: 1, foreground_process_group_id: 2, foreground_processes: [{ name: "vim", pid: 2 }] } } } } : f0.run(a));
+  const asks = await launch(["--harness", "testy", "--name", "p1", ...t0.flags, "--pane", "w1:p1"], { env: { HERDR_ENV: "1" }, settings: () => ({ config }), run: busy, now: f0.now, sleep: f0.sleep });
+  expect([asks.state, asks.subscription]).toEqual(["needs_input", "testy"]);
+  const again = asks.next.find((n) => n.argv?.[1] === "launch").argv;
+  expect([again[again.indexOf("--subscription") + 1], again.includes("--harness")]).toEqual(["testy", false]);
   // What launch cannot act on starts nothing.
   for (const [more, error] of [[[], "Give --harness <name>"], [["--harness", "testy", "--subscription", "testy"], "Use only one of --harness"], [["--harness", "testy-b"], "--harness must be one of"],
     [["--harness", "codex"], "the advice offers no codex account"], [["--subscription", "testy", "--account-why", "x".repeat(501)], "at most 500 characters"]]) {

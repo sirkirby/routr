@@ -236,7 +236,7 @@ subscription was named `cursor` are read as `grok`, and `routr setup --yes` rena
   takes its settings. By flag, sign the folder in yourself first (`CLAUDE_CONFIG_DIR=<folder> claude auth login`;
   `mkdir -p <folder>` then `CODEX_HOME=<folder> codex login`), then `routr setup --account claude-work=~/.claude-work`
   and `routr skill install`; `--remove-account claude-work` takes it out again. Each is a subscription of its own (`claude-work`) with its
-  own sign-in and usage reading, launched with `--subscription claude-work`. It has the harness's settings until you
+  own sign-in and usage reading, which `routr launch --harness claude` takes by your settings, or a lead names with `--subscription claude-work`. It has the harness's settings until you
   give it its own (`routr setup --use claude-work=fallback --reserve claude-work=10%`), and is turned on or off on its
   own. `claude` itself stays the account your environment names. Claude Code and Codex only. Measured 2026-11-12 on
   macOS with two Claude Code and two Codex accounts: both extra accounts' usage read, and a Codex worker ran in its
