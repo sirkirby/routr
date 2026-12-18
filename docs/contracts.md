@@ -12,9 +12,9 @@ covered command's whole output through the field-map and no-private-text checks.
 
 ## What every answer says
 
-Each command named above fits its job (a reading, a worker, a verdict on a report, a ledger row, a removal), and each answers the
+Each command under "Commands covered" fits its job (a reading, a worker, a verdict on a report, a ledger row, a removal), and each answers the
 same five things in the same fields, first in the object. (`top` prints text for a person, and the commands not
-named there have answers of their own.)
+listed there, `setup`, `doctor` and `key` included, have answers of their own.)
 
 | field | type | always | meaning |
 |---|---|---|---|
@@ -643,7 +643,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when one of those would be refused (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. Nor does it read Kiro's model list, and it plans a pane launch, so a model Kiro does not list, and what only another place refuses (`--direction` outside herdr), are found by the real launch. |
+| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when one of those would be refused (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. Nor does it look whether the worker's name or worktree can be taken, or read Kiro's model list, and it plans a pane launch, so those, and what only another place refuses (`--direction` outside herdr), are found by the real launch. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |

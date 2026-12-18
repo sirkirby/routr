@@ -60,7 +60,7 @@ What each needs, and how it did on routr's tests:
   low than Jev, fewer right on the real tasks (26 of 36), and more often wrong that a brief is self-contained. On a few
   briefs it refuses a question every time: routr then asks the next model, or uses the fallback level, so give it a
   backup. Needs an OpenAI API key (https://platform.openai.com/api-keys).
-- **Clef Flash on your own machine through Ollama** (`ollama`): free, and a brief stays on the machine (unless `OLLAMA_HOST` names a server elsewhere). Ollama 0.40.1 or
+- **Clef Flash on your own machine through Ollama** (`ollama`): free, and what routr asks it stays on the machine (unless `OLLAMA_HOST` names a server elsewhere). A hosted model in your list is asked first. Ollama 0.40.1 or
   later, then the build `routr doctor` names: `clef-flash:9b-mxfp8` on Apple Silicon (12 GB, 5-7 s a brief on an M4
   Max), `clef-flash:9b-q8_0` elsewhere (11 GB; under a second on an NVIDIA laptop GPU). It needs a GPU or Apple
   Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72 of 104 levels right,

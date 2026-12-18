@@ -782,7 +782,7 @@ Windows is not measured. What that means on your machine:
   reminder, to a new `message-<id>.md` in the run folder, 0600 on macOS and Linux in its 0700 folder. hc receives only
   the path in a fixed pointer sentence, never the message. The file remains beside the worker record, also when hc then refuses, until
   `cleanup --worker` removes the run folder. `send.json`, under the same permissions, keeps the hc turn the latest
-  accepted send started (when it could be written) so an immediate `routr wait` does not return before that turn begins.
+  accepted send started (when it could be written) so an immediate `routr wait` does not take the turn before it for this one.
 - **No screen.** The harness has the pointer to its task from the moment it starts, so as in a pane once a task is sent,
   launch reads no screen and returns none: `screen` is a fixed sentence saying it is withheld, whether the worker stopped
   at a question or ended. The lead reads the terminal with `hc read`. routr answers no question.
