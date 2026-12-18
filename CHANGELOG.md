@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr wait` and `routr workers` name the last tool a headless Grok Build worker used (`read`, `grep`, `search_replace` and others); before, most read `other`. (#267)
+
 ## v0.24.0 — 2026-12-17
 
 [Full notes](docs/releases/v0.24.0.md)
