@@ -568,7 +568,7 @@ test("in the Herdr app, the worker's record keeps its account, and its runner st
   expect(seen.tb).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, subscription: "testy-b", config_dir: B, default_folder: false, ran: [0, [B]] });
   expect(seen.th).toEqual({ start: { TESTY_HOME: null, BAGGAGE: "<forwarded>" }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
   // A harness's own entry beside extra accounts: the folder the caller's environment named, not the core's.
-  expect(seen.tp).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, subscription: "testy", config_dir: "/caller/testy", default_folder: false, ran: [0, ["/caller/testy"]] });
+  expect(seen.tp).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, subscription: "testy", config_dir: resolve("/caller/testy"), default_folder: false, ran: [0, [resolve("/caller/testy")]] }); // on Windows, with its drive
   // Its runner in a core whose home folder is another: the refusal, said, and nothing started.
   const was = [process.env.HOME, process.env.USERPROFILE], said = [];
   process.env.HOME = process.env.USERPROFILE = scratch("accounts-other-home");
@@ -620,7 +620,7 @@ test("outside herdr, every turn of a worker runs on its account, whoever sends t
     }
     expect(turns["claude-team"]).toEqual([WORK, WORK]);
     expect(turns["claude-mine"]).toEqual([null, null]);
-    expect(turns.claude).toEqual(["/launcher/claude", "/launcher/claude"]); // its session is in the folder it was launched on
+    expect(turns.claude).toEqual(Array(2).fill(resolve(work, "/launcher/claude"))); // its session is in the folder it was launched on
   } finally { for (const kind of ["claude-team", "claude-mine", "claude"]) { cli(["stop", "--name", `w-${kind}`]); cli(["cleanup", "--worker", `w-${kind}`]); } rmSync(root, { recursive: true, force: true }); }
 }, 120000);
 
