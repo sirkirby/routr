@@ -2,16 +2,18 @@
 // started, a detached copy of routr, a browser, a harness read. It is the only module that imports node:child_process (a
 // test holds every other file in src/ to that), so every process routr starts gets the same platform defaults from
 // `start` / `startSync`. What environment each one gets is the worker-environment module's.
+import type { Overlay } from "./worker-env.ts";
+import type { ChildProcess, SpawnOptions, SpawnSyncOptions } from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accountEnv, envGet, harnessEnv } from "./worker-env.mjs";
+import { accountEnv, envGet, harnessEnv } from "./worker-env.ts";
 
 // Bun's compiled module lives in its virtual filesystem (1.4.3: /$bunfs on POSIX, B:/~BUN on Windows).
 // The importing script is not routr: smoke:otel's in-process launch exposed argv[1] re-entry, 2026-10-25.
-let COMPILED = false, ROUTR_ENTRY = null;
+let COMPILED = false, ROUTR_ENTRY: string | null = null;
 try { COMPILED = /^(?:\/\$bunfs\/|[A-Za-z]:\/~BUN\/)/i.test(fileURLToPath(import.meta.url).replaceAll("\\", "/")); } catch {} // A URL probe failure falls back to source, never to the caller's argv.
 if (!COMPILED) try { ROUTR_ENTRY = fileURLToPath(new URL("../routr.mjs", import.meta.url)); } catch {}
 export const standalone = () => COMPILED;
@@ -22,32 +24,38 @@ export const standalone = () => COMPILED;
 // before every start came through here. Off Windows the option does nothing. It is forced, never left to the caller.
 // The one exception asks for it by `visible: true`: a harness run for a person in a terminal of its own (a terminal
 // worker's runner) keeps that terminal's console, which a hidden start would take from it. Not measured on Windows.
-export const startOptions = ({ visible = false, ...opts } = {}) => ({ ...opts, windowsHide: !visible });
+type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; cwd?: string };
+type Start = { via?: typeof spawn; platform?: NodeJS.Platform; account?: Overlay | null };
+type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number };
+type Run = Limits & { input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean };
+type Probe = Limits & { separate?: boolean };
+export type Result = { out: string; err?: string; code: number | null };
+export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
 // Start a process with those defaults: `start` as node's spawn, `startSync` as spawnSync, the command resolved on
 // Windows as below. `via` and `platform` are test seams.
 // `account`: an extra account's variables, over the environment given (the worker-environment module's accountEnv).
-const prepare = (cmd, args = [], opts = {}, platform = process.platform) => {
+const prepare = (cmd: string, args: string[] = [], opts: Options = {}, platform = process.platform): [string, string[], ReturnType<typeof startOptions>] => {
   if (platform !== "win32") return [cmd, args, startOptions(opts)];
   const w = windowsCommand(cmd, args, { env: opts.env ?? process.env, cwd: opts.cwd ?? process.cwd() });
   return [w.cmd, w.args, startOptions(w.verbatim ? { ...opts, windowsVerbatimArguments: true } : opts)];
 };
-export const start = (cmd, args, opts, { via = spawn, platform, account } = {}) => {
+export const start = (cmd: string, args: string[], opts?: Options, { via = spawn, platform, account }: Start = {}): ChildProcess => {
   if (account) opts = { ...opts, env: accountEnv(opts?.env ?? process.env, account, { platform }) };
   return via(...prepare(cmd, args, opts, platform));
 };
-export const startSync = (cmd, args, opts, { via = spawnSync, platform } = {}) => via(...prepare(cmd, args, opts, platform));
+export const startSync = (cmd: string, args: string[], opts?: Options, { via = spawnSync, platform }: { via?: typeof spawnSync; platform?: NodeJS.Platform } = {}) => via(...prepare(cmd, args, opts, platform));
 
 // Open one file in the default browser. Direct, never through a shell: `open` on macOS, `xdg-open` on Linux,
 // `rundll32 url.dll,FileProtocolHandler` on Windows. A missing program or any exit but 0 is a failed open; the
 // caller still has the path. Ten seconds, then the opener is killed, so one that does not exit cannot hold the command.
-export function browserArgv(file, platform = process.platform) {
+export function browserArgv(file: string, platform = process.platform) {
   const path = resolve(file);
   if (platform === "darwin") return ["open", path];
   if (platform === "linux") return ["xdg-open", path];
   if (platform === "win32") return ["rundll32", "url.dll,FileProtocolHandler", path];
   return null;
 }
-export function openInBrowser(file, { platform = process.platform, start = startSync } = {}) {
+export function openInBrowser(file: string, { platform = process.platform, start = startSync } = {}) {
   const argv = browserArgv(file, platform);
   if (!argv) return false;
   try {
@@ -73,16 +81,16 @@ export function openInBrowser(file, { platform = process.platform, start = start
 // look in the current folder first, the hijack the lookup avoids. Through cmd.exe
 // or node the CLI runs one or more processes below the child routr holds, so a timeout stops the tree (stop, below).
 const RUNNABLE = [".com", ".exe", ".bat", ".cmd"];
-const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
-const readSmall = (p) => { try { return statSync(p).size < 65536 ? readFileSync(p, "utf8") : ""; } catch { return ""; } };
+const isFile = (p: string) => { try { return statSync(p).isFile(); } catch { return false; } };
+const readSmall = (p: string) => { try { return statSync(p).size < 65536 ? readFileSync(p, "utf8") : ""; } catch { return ""; } };
 
 // The file a shell would start for `cmd`, or null. Only extensions both PATHEXT and CreateProcess-or-cmd can start count:
 // PATHEXT also lists .JS and .VBS, which cmd would hand to Windows Script Host (an npm shim strips .JS for that reason).
 // doctor finds harnesses with this too, so what it reports found is what start() can start. `path` replaces PATH's
 // folders (doctor's look in the usual install folders that are not on PATH).
-export function resolveCommand(cmd, { env = process.env, cwd = process.cwd(), exists = isFile, path = envGet(env, "PATH") } = {}) {
+export function resolveCommand(cmd: string, { env = process.env, cwd = process.cwd(), exists = isFile, path = envGet(env, "PATH") } = {}) {
   const exts = (envGet(env, "PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").map((e) => e.trim().toLowerCase()).filter((e) => RUNNABLE.includes(e));
-  const tries = (base) => { base = win32.resolve(cwd, base); return [...(win32.extname(base) ? [base] : []), ...exts.map((e) => base + e)].find(exists) ?? null; };
+  const tries = (base: string) => { base = win32.resolve(cwd, base); return [...(win32.extname(base) ? [base] : []), ...exts.map((e) => base + e)].find(exists) ?? null; };
   if (/[\\/]/.test(cmd) || /^[a-z]:/i.test(cmd)) return tries(cmd);
   for (const dir of String(path ?? "").split(";").map((d) => d.trim().replace(/^"(.*)"$/, "$1"))) {
     const hit = dir && tries(win32.join(dir, cmd));
@@ -94,7 +102,7 @@ export function resolveCommand(cmd, { env = process.env, cwd = process.cwd(), ex
 // POSIX: the file a bare command name runs, the first executable file of that name on PATH as a shell finds it,
 // its links followed; null when there is none, when a relative or empty PATH entry comes first (the file would
 // depend on the folder it runs in), and on Windows, where nothing asks yet.
-export function installedAt(cmd, { env = process.env, platform = process.platform } = {}) {
+export function installedAt(cmd: string, { env = process.env, platform = process.platform } = {}) {
   if (platform === "win32") return null;
   for (const dir of String(env.PATH ?? "").split(":")) {
     if (!dir.startsWith("/")) return null;
@@ -117,11 +125,11 @@ const NPM_SHIMS = [
   [...SHIM_HEAD, "SET PATHEXT=%PATHEXT:;.JS;=;%", ")", `${SHIM_RUN}"%_prog%"  "%dp0%\\<script>" %*`],
   [...SHIM_HEAD, ")", `${SHIM_RUN}set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\<script>" %*`],
 ];
-export function npmShimScript(text) {
+export function npmShimScript(text: string) {
   const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   for (const form of NPM_SHIMS) {
     if (lines.length !== form.length || form.some((l, i) => i < form.length - 1 && lines[i] !== l)) continue;
-    const [before, after] = form.at(-1).split("<script>"), last = lines.at(-1);
+    const [before, after] = form[form.length - 1].split("<script>"), last = lines[lines.length - 1];
     const script = last.startsWith(before) && last.endsWith(after) ? last.slice(before.length, last.length - after.length) : "";
     if (/^[^"%]+$/.test(script)) return script;
   }
@@ -137,15 +145,15 @@ export function npmShimScript(text) {
 // is not measured (the carets would be off by one pass). A line break cannot cross cmd at all, so such an argument is
 // refused rather than cut.
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
-export const cmdArg = (arg) => {
+export const cmdArg = (arg: string) => {
   const s = String(arg);
   if (/[\r\n\0]/.test(s)) throw new Error("an argument with a line break cannot be passed through cmd.exe");
   return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1")}"`.replace(CMD_META, "^$1").replace(CMD_META, "^$1");
 };
-export const cmdLine = (file, args) => [file.replace(CMD_META, "^$1"), ...args.map(cmdArg)].join(" ");
+export const cmdLine = (file: string, args: string[]) => [file.replace(CMD_META, "^$1"), ...args.map(cmdArg)].join(" ");
 
 // What to start for `cmd args` on Windows: { cmd, args, verbatim } (verbatim: hand the line to cmd.exe as it is).
-export function windowsCommand(cmd, args = [], { env = process.env, cwd = process.cwd(), exists = isFile, read = readSmall, depth = 0 } = {}) {
+export function windowsCommand(cmd: string, args: string[] = [], { env = process.env, cwd = process.cwd(), exists = isFile, read = readSmall, depth = 0 } = {}): { cmd: string; args: string[]; verbatim?: boolean } {
   const file = resolveCommand(cmd, { env, cwd, exists });
   if (!file) throw Object.assign(new Error(`spawn ${cmd} ENOENT`), { code: "ENOENT", errno: -4058, syscall: `spawn ${cmd}`, path: cmd });
   if (!/\.(cmd|bat)$/i.test(file)) return { cmd: file, args };
@@ -169,19 +177,19 @@ export function windowsCommand(cmd, args = [], { env = process.env, cwd = proces
 // herdr (runHerdr: one herdr.exe, and a tree kill could reach a herdr server it started, the user's session),
 // only the child is killed, and not through here. `via` and `after` are test seams.
 const KILL_GRACE_MS = 2000;
-const alive = (child) => child.exitCode == null && child.signalCode == null;
-const later = (ms, fn) => { const t = setTimeout(fn, ms); t.unref?.(); return t; };
+const alive = (child: ChildProcess) => child.exitCode == null && child.signalCode == null;
+const later = (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); t.unref?.(); return t; };
 // Children still owed their last kill, and the taskkills still running for them. The grace timers are unref'd, and
 // usage and doctor call process.exit right after printing, so a timer alone never fired there and a child that
 // ignored SIGTERM outlived routr (from the verification of 2b89d1d). On exit, whatever is still pending is killed at
 // once (process.kill is synchronous): SIGKILL off Windows, TerminateProcess on Windows.
-const pending = new Map(); // child -> the signal it is owed
+const pending = new Map<ChildProcess, NodeJS.Signals | undefined>(); // child -> the signal it is owed
 let reaping = false;
 const reapPending = () => {
   for (const [c, sig] of pending) { if (alive(c)) { try { c.kill(sig); } catch {} } }
   pending.clear();
 };
-const owe = (c, sig) => {
+const owe = (c: ChildProcess, sig?: NodeJS.Signals) => {
   if (!reaping) { reaping = true; process.on("exit", reapPending); }
   pending.set(c, sig); c.once?.("exit", () => pending.delete(c));
 };
@@ -189,10 +197,10 @@ const owe = (c, sig) => {
 // own group: a headless Claude runs each tool command in a group of its own, and SIGTERM to Claude ends them while
 // SIGKILL leaves them running (prototype p36, 2026-10-22), so the SIGKILL comes only after the grace. The group is
 // signalled while the child is unreaped, so its id cannot have been handed to another group.
-export function stop(child, { platform = process.platform, via, after = later, group = false } = {}) {
+export function stop(child: ChildProcess | null | undefined, { platform = process.platform, via, after = later, group = false }: Pick<Start, "platform" | "via"> & { after?: typeof later; group?: boolean } = {}) {
   if (!child || !alive(child)) return;
   if (platform === "win32" && child.pid) {
-    let fell = false, tk;
+    let fell = false, tk: ChildProcess;
     // taskkill's work is over (it answered, failed, or ran out of time): the child alone, unless it has exited (its
     // pid may be someone else's by then). A taskkill that hangs is killed and let go, its listeners off: a child
     // still referenced kept routr running after the grace (from the verification of 2b89d1d).
@@ -213,7 +221,7 @@ export function stop(child, { platform = process.platform, via, after = later, g
       return;
     } catch {}
   }
-  const signal = (sig) => { if (group && platform !== "win32" && child.pid) { try { process.kill(-child.pid, sig); return; } catch {} } try { child.kill(sig); } catch {} };
+  const signal = (sig: NodeJS.Signals) => { if (group && platform !== "win32" && child.pid) { try { process.kill(-child.pid, sig); return; } catch {} } try { child.kill(sig); } catch {} };
   signal("SIGTERM");
   if (platform !== "win32") {
     if (!group) owe(child, "SIGKILL");
@@ -225,7 +233,7 @@ export function stop(child, { platform = process.platform, via, after = later, g
 // source checkout, located beside this module rather than the importing script. A spawn that fails later (EACCES,
 // EMFILE) is ignored; one that fails at once returns false.
 // `onExit` hears when it ends, for a caller that shows it running; it still never keeps the caller alive.
-export function spawnSelf(args, { onExit } = {}) {
+export function spawnSelf(args: string[], { onExit }: { onExit?: () => void } = {}) {
   try {
     const argv = selfCommand(args);
     if (!argv) return false;
@@ -235,25 +243,27 @@ export function spawnSelf(args, { onExit } = {}) {
   } catch { return false; }
 }
 // The command line that runs routr again; null from a source checkout it cannot locate.
-export const selfCommand = (args) => (!standalone() && !ROUTR_ENTRY ? null : [process.execPath, ...(standalone() ? [] : [ROUTR_ENTRY]), ...args]);
+export const selfCommand = (args: string[]) => standalone() ? [process.execPath, ...args] : ROUTR_ENTRY ? [process.execPath, ROUTR_ENTRY, ...args] : null;
 
 // Run a harness command read-only, in harnessEnv (of `env`, the environment a worker's harness runs with, when given), and collect stdout; resolve null on any failure or timeout, never
 // throw.
 // `status: true` resolves the exit code instead, for a command whose only answer is on stderr. `exitZero: true` resolves
 // null for a command that printed and then exited non-zero: what it printed is not taken as its answer.
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
-export function run(cmd, args, { input, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 } = {}) {
+export function run(cmd: string, args: string[], opts: Run & { status: true }): Promise<number | null>;
+export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
+export function run(cmd: string, args: string[], { input, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
     let out = "", bytes = 0, done = false, exited = false;
-    const finish = (v) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
-    let child;
+    const finish = (v: string | number | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
+    let child: ChildProcess;
     try { child = start(cmd, args, { stdio: ["pipe", "pipe", "ignore"], env: harnessEnv(env), ...(cwd ? { cwd } : {}) }, { account }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
-    child.stdout.on("data", (d) => { if (done) return; bytes += d.length; out += d; if (bytes > maxBytes) finish(null); else if (until?.(out)) finish(out); });
+    child.stdout!.on("data", (d) => { if (done) return; bytes += d.length; out += d; if (bytes > maxBytes) finish(null); else if (until?.(out)) finish(out); });
     child.on("close", (code) => finish(status ? code : exitZero && code !== 0 ? null : out || null));
-    if (input) child.stdin.write(input); else child.stdin.end();
+    if (input) child.stdin!.write(input); else child.stdin!.end();
   });
 }
 
@@ -263,17 +273,17 @@ export function run(cmd, args, { input, timeoutMs = 8000, until, cwd, env, statu
 // `separate: true` keeps stderr out of `out`, in `err`: for output that is parsed (cleanup's `git status -z`).
 // `account`: as start takes it. `maxBytes`, when given: more output than this on both streams together is no answer:
 // null, and the process stopped (as run's).
-export function probe(cmd, args, { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity } = {}) {
+export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, separate = false, account, maxBytes = Infinity }: Probe = {}): Promise<Result | null> {
   return new Promise((resolve) => {
-    let out = "", err = "", bytes = 0, done = false, exited = false, child;
-    const over = (d) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
-    const finish = (v) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
+    let out = "", err = "", bytes = 0, done = false, exited = false, child: ChildProcess;
+    const over = (d: Buffer) => { bytes += d.length; if (bytes <= maxBytes) return false; finish(null); return true; };
+    const finish = (v: Result | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
     try { child = start(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account }); } catch { return resolve(null); }
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
-    child.stdout.on("data", (d) => { if (done || over(d)) return; out += d; });
-    child.stderr.on("data", (d) => { if (done || over(d)) return; if (separate) err += d; else out += d; });
+    child.stdout!.on("data", (d) => { if (done || over(d)) return; out += d; });
+    child.stderr!.on("data", (d) => { if (done || over(d)) return; if (separate) err += d; else out += d; });
     child.on("close", (code) => finish(separate ? { out, err, code } : { out, code }));
   });
 }
@@ -283,10 +293,10 @@ export function probe(cmd, args, { timeoutMs = 15000, cwd, separate = false, acc
 // waits however long it takes, and Ctrl+C goes to the harness, not to routr. Resolves its exit code, or null when it
 // could not start. One ended by a signal (Codex's sign-in at Ctrl+C, seen on macOS) has no exit code and did start:
 // it resolves 128 plus the signal's number, as a shell reports it. `account`: as start takes it.
-export function attended(cmd, args, { account, cwd } = {}) {
+export function attended(cmd: string, args: string[], { account, cwd }: Pick<Limits, "account" | "cwd"> = {}): Promise<number | null> {
   return new Promise((resolve) => {
     const hold = () => {}; let child;
-    const done = (v) => { process.off("SIGINT", hold); resolve(v); };
+    const done = (v: number | null) => { process.off("SIGINT", hold); resolve(v); };
     process.on("SIGINT", hold);
     try { child = start(cmd, args, { stdio: "inherit", env: harnessEnv(), ...(cwd ? { cwd } : {}) }, { account }); } catch { return done(null); }
     child.on("error", () => done(null));

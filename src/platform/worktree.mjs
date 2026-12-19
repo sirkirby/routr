@@ -7,7 +7,7 @@ import { displayCommand } from "../cli/next.ts";
 import { callGit } from "./process-boundary.mjs";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
-import { probe as runProbe } from "./processes.mjs";
+import { probe as runProbe } from "./processes.ts";
 
 // In routr's own folder, one per repository and branch, its branch new and starting at --base (or the checkout's HEAD).
 export const git = (dir, args) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true }), dir, args);

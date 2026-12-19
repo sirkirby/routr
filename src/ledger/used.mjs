@@ -33,11 +33,11 @@ import { accountAt, HARNESSES, notReady, workerAccount } from "../harnesses/harn
 import { modelName, USED_KINDS, usedOf } from "./ledger.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { probe, run } from "../platform/processes.mjs";
+import { probe, run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
 import { sessionId } from "../observability/trace-context.mjs";
 import { askClaude } from "../usage/usage.mjs";
-import { savedConfigLocations } from "../platform/worker-env.mjs";
+import { savedConfigLocations } from "../platform/worker-env.ts";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;

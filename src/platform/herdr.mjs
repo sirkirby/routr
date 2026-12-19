@@ -1,9 +1,9 @@
 // The herdr process transport and the pane and shell helpers used by the worker commands.
 import { stripVTControlCharacters } from "node:util";
 import { callHerdr } from "./process-boundary.mjs";
-import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.mjs";
+import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.ts";
 import { realPath } from "./state-files.ts";
-import { start } from "./processes.mjs";
+import { start } from "./processes.ts";
 
 // A branch name launch gives `herdr worktree create`, and cleanup finds a worktree by.
 export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,80}$/;

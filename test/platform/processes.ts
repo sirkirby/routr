@@ -1,0 +1,16 @@
+import { run } from "../../src/platform/processes.ts";
+import { savedCarriers, launchCarrierWarnings } from "../../src/platform/worker-env.ts";
+
+async function contracts(raw: unknown) {
+  const fields = savedCarriers(raw);
+  launchCarrierWarnings(fields);
+  // @ts-expect-error only recognized carrier names are forwarded
+  fields.carriers.NEW_HEADER = "fixture";
+  const code = await run("fixture", [], { status: true });
+  // @ts-expect-error status mode returns an exit code
+  code?.trim();
+  const text = await run("fixture", []);
+  // @ts-expect-error normal mode returns text
+  text?.toFixed();
+}
+export type ProcessContract = typeof contracts;

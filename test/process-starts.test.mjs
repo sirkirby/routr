@@ -110,7 +110,7 @@ const calls = (source, file) => {
   // Strip annotations and assertions before both the import and alias scans. Keep JavaScript
   // verbatim so the inventory still checks the exact source of every exception.
   if (/\.[cm]?ts$/.test(file)) source = typed.transformSync(source);
-  const names = new Set(file === "platform/processes.mjs" ? ["start", "startSync"] : []);
+  const names = new Set(file === "platform/processes.ts" ? ["start", "startSync"] : []);
   for (const m of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
     if (!/(?:processes\.(?:mjs|ts)|node:child_process)$/.test(m[2])) continue;
     for (const entry of m[1].split(",")) {
@@ -141,8 +141,8 @@ const calls = (source, file) => {
 
 // Exact calls, not whole files: another start beside a client or updater must still pass the filter.
 const ALLOWED = [
-  ["platform/processes.mjs", "platform adapters", "via(...prepare(cmd, args, opts, platform))", 2],
-  ["platform/processes.mjs", "Windows taskkill", '(via ?? spawn)(exe, ["/PID", String(child.pid), "/T", "/F"], startOptions({ stdio: "ignore" }))', 1],
+  ["platform/processes.ts", "platform adapters", "via(...prepare(cmd, args, opts, platform))", 2],
+  ["platform/processes.ts", "Windows taskkill", '(via ?? spawn)(exe, ["/PID", String(child.pid), "/T", "/F"], startOptions({ stdio: "ignore" }))', 1],
   ["platform/herdr.mjs", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
   ["platform/hc.mjs", "hc and herdr-app clients", 'start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
   ["setup/update.mjs", "updater version inspection and confirmation", 'spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })', 2],
@@ -174,13 +174,13 @@ test("every process start filters the harness environment or names an exact non-
 
 test("the inventory detects a new or renamed start and a removed filter on every harness path", () => {
   for (const name of ["start", "startSync"]) {
-    const source = `import { ${name} as launch } from "./processes.mjs"; launch("new-harness", [], {});`;
+    const source = `import { ${name} as launch } from "./processes.ts"; launch("new-harness", [], {});`;
     expect(calls(source, "lib/new.mjs")).toEqual(['launch("new-harness",[],{})']);
     expect(filtered(calls(source, "lib/new.mjs")[0])).toBe(false);
     expect(allowed("lib/new.mjs", calls(source, "lib/new.mjs")[0])).toBeUndefined();
   }
-  for (const file of ["platform/processes", "workers/backends/headless"]) {
-    const path = `${file}.mjs`, source = readFileSync(join(import.meta.dir, "../src", path), "utf8");
+  for (const path of ["platform/processes.ts", "workers/backends/headless.mjs"]) {
+    const source = readFileSync(join(import.meta.dir, "../src", path), "utf8");
     const original = calls(source, path).filter(filtered);
     expect(original.length).toBeGreaterThan(0);
     const mutated = calls(unfiltered(source), path);
@@ -211,13 +211,13 @@ test("regex literals containing quotes and backticks cannot hide a later process
     'const pattern = /start\\("decoy"\\)/;',
   ];
   for (const prefix of prefixes) {
-    const source = `import { start } from "./processes.mjs"; ${prefix} start("harness", [], {});`;
+    const source = `import { start } from "./processes.ts"; ${prefix} start("harness", [], {});`;
     expect(calls(source, "lib/regex.mjs")).toEqual(['start("harness",[],{})']);
   }
 });
 
 test("literal template text is ignored but a process start in a template expression stays visible", () => {
-  const source = 'import { start } from "./processes.mjs"; const message = `start("literal") ${start("harness", [], {})}`;';
+  const source = 'import { start } from "./processes.ts"; const message = `start("literal") ${start("harness", [], {})}`;';
   expect(calls(source, "lib/template.mjs")).toEqual(['start("harness",[],{})']);
 });
 
@@ -234,32 +234,32 @@ test("regex prefixes include expression keywords and operators, while division n
     `async function value() { await ${regex}; }`,
     ...["=", "+", "-", "*", "/", "&&", "||", "??", ","].map((op) => `let value; value ${op} ${regex};`),
   ];
-  for (const prefix of prefixes) expect(calls(`import { start } from "./processes.mjs"; ${prefix} start("worker", [], {});`, "lib/prefixes.mjs")).toEqual(['start("worker",[],{})']);
+  for (const prefix of prefixes) expect(calls(`import { start } from "./processes.ts"; ${prefix} start("worker", [], {});`, "lib/prefixes.mjs")).toEqual(['start("worker",[],{})']);
   for (const left of ["value", "12", "(value)", "[value][0]", "{}", "function() {}", "value++", "obj.return", '"literal"', "`literal`"]) {
-    expect(calls(`import { start } from "./processes.mjs"; const result = ${left} / start("worker", [], {}) / scale;`, "lib/division.mjs")).toEqual(['start("worker",[],{})']);
+    expect(calls(`import { start } from "./processes.ts"; const result = ${left} / start("worker", [], {}) / scale;`, "lib/division.mjs")).toEqual(['start("worker",[],{})']);
   }
 });
 
 test("nested template expressions expose starts without exposing literal text or losing bracket state", () => {
-  const source = 'import { start } from "./processes.mjs"; const value = `literal start("decoy") ${ { value: `nested ${start("nested", [], {})}` } } ${/[' + "'\"`" + ']/.test(text) ? start("outer", [], {}) : ""}`; start("after", [], {});';
+  const source = 'import { start } from "./processes.ts"; const value = `literal start("decoy") ${ { value: `nested ${start("nested", [], {})}` } } ${/[' + "'\"`" + ']/.test(text) ? start("outer", [], {}) : ""}`; start("after", [], {});';
   expect(calls(source, "lib/nested.mjs")).toEqual(['start("nested",[],{})', 'start("outer",[],{})', 'start("after",[],{})']);
 });
 
 test("the inventory refuses malformed source with its filename instead of returning partial calls", () => {
   for (const suffix of ['"unclosed', "'unclosed", "`unclosed", "/[unclosed/", "/* unclosed", "(", "[", "{", "([)]", "const value = ;", '`outer ${`inner ${value}', '`outer ${ ({ nested: 1 })', '"escape\\', "/escape\\"]) {
-    const source = `import { start } from "./processes.mjs"; start("harness", [], {}); ${suffix}`;
+    const source = `import { start } from "./processes.ts"; start("harness", [], {}); ${suffix}`;
     expect(() => calls(source, "lib/broken.mjs")).toThrow("lib/broken.mjs");
   }
 });
 
 test("a typed adapter cannot start a harness outside the inventory", () => {
-  const source = 'import { start as launch } from "../../platform/processes.mjs"; const name: string = "fixture"; launch(name, [], {});';
+  const source = 'import { start as launch } from "../../platform/processes.ts"; const name: string = "fixture"; launch(name, [], {});';
   expect(calls(source, "workers/backends/example.ts")).toEqual(["launch(name,[],{})"]);
 });
 
 test("typed aliases and assertions still expose process starts", () => {
   for (const alias of ["const launch: typeof start = start", "const launch = start as typeof start"]) {
-    const source = `import { start } from "../platform/processes.mjs"; ${alias}; launch("fixture", [], {});`;
+    const source = `import { start } from "../platform/processes.ts"; ${alias}; launch("fixture", [], {});`;
     expect(calls(source, "workers/example.ts")).toEqual(['launch("fixture",[],{})']);
   }
 });

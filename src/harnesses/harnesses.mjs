@@ -90,7 +90,7 @@ import { accountsFor } from "./accounts.ts";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.ts";
 import { configDirOf } from "../platform/state-files.ts";
-import { probe, run } from "../platform/processes.mjs";
+import { probe, run } from "../platform/processes.ts";
 import { signInHint, signInState } from "./signin.mjs";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.mjs";
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.

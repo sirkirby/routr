@@ -7,8 +7,8 @@ import { EventEmitter } from "node:events";
 import { existsSync, rmSync } from "node:fs";
 import { displayCommand } from "../src/cli/next.ts";
 import { warningCode } from "../src/cli/warnings.ts";
-import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";
-import { probe, run } from "../src/platform/processes.mjs";
+import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
+import { probe, run } from "../src/platform/processes.ts";
 import { runHerdr } from "../src/platform/herdr.mjs";
 import { CONFIG_ENV, LEAD_ENV } from "./helpers.mjs";
 

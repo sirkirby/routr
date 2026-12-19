@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CACHE_DIR, ensureParent, lockIsStale, lockToken, olderThan, releaseFileLock, takeLock, whileLockOwned, writeJsonAtomic } from "../platform/state-files.ts";
-import { spawnSelf } from "../platform/processes.mjs";
+import { spawnSelf } from "../platform/processes.ts";
 import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "../harnesses/harnesses.mjs";
 import { currentHarnessId, formerHarnessIds } from "../harnesses/harness-ids.ts";
 import { keptSignIn } from "../harnesses/signin.mjs";

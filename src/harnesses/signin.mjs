@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CACHE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
-import { probe } from "../platform/processes.mjs";
+import { probe } from "../platform/processes.ts";
 
 export const SIGNED_IN_FILE = () => join(CACHE_DIR(), "signed-in.json");
 const KEEP_SEC = { yes: 6 * 3600, "no answer": 10 * 60 };

@@ -40,8 +40,8 @@ import { HARNESSES } from "../src/harnesses/harnesses.mjs";
 import { worktreesFromGit } from "../src/workers/cleanup.mjs";
 import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.mjs";
-import { CARRIERS, carriersFrom } from "../src/platform/worker-env.mjs";
-import { installedAt, probe } from "../src/platform/processes.mjs";
+import { CARRIERS, carriersFrom } from "../src/platform/worker-env.ts";
+import { installedAt, probe } from "../src/platform/processes.ts";
 import { realOr } from "../src/platform/state-files.ts";
 
 const LIMITS = { TRACEPARENT: 512, TRACESTATE: 512, BAGGAGE: 8192 };

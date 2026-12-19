@@ -1,8 +1,8 @@
-// processes.mjs: every process routr starts, and how
+// processes.ts: every process routr starts, and how
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
-import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/platform/processes.mjs";
+import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/platform/processes.ts";
 import { realPath } from "../src/platform/state-files.ts";
 import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
 
@@ -73,14 +73,14 @@ test("CLI fixture PATH overrides its inherited Windows Path spelling so fake com
 // naming Bun.spawn trips it. It guards against the ordinary mistake; review covers the rest.
 const STARTS_PROCESSES = /["'`](?:node:)?child_process["'`]|\bBun\.spawn(?:Sync)?\b/;
 
-test("only processes.mjs starts processes: no other file in src/ imports child_process or calls Bun.spawn", () => {
+test("only processes.ts starts processes: no other file in src/ imports child_process or calls Bun.spawn", () => {
   const root = join(import.meta.dir, "../src");
   const files = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.[cm]?[jt]s$/.test(f));
   expect(files.length).toBeGreaterThan(10);
-  const offenders = files.filter((f) => relative("platform/processes.mjs", f) !== "" && STARTS_PROCESSES.test(readFileSync(join(root, f), "utf8")));
+  const offenders = files.filter((f) => relative("platform/processes.ts", f) !== "" && STARTS_PROCESSES.test(readFileSync(join(root, f), "utf8")));
   expect(offenders).toEqual([]);
   // The scan sees the one file that is allowed, so a pattern that matched nothing could not pass for a clean tree.
-  expect(STARTS_PROCESSES.test(readFileSync(join(root, "platform/processes.mjs"), "utf8"))).toBe(true);
+  expect(STARTS_PROCESSES.test(readFileSync(join(root, "platform/processes.ts"), "utf8"))).toBe(true);
   for (const s of ['import { spawn } from "node:child_process";', "require('child_process')", "await import(`node:child_process`)", "Bun.spawnSync(["]) expect(STARTS_PROCESSES.test(s)).toBe(true);
 });
 
@@ -325,7 +325,7 @@ test.skipIf(process.platform === "win32")("a real child that ignores SIGTERM is 
 // From the verification of 2b89d1d, with real processes in a routr-like parent (`bun -e`), so what is checked is
 // whether that parent exits and what it leaves behind. A process that ends by itself after `life` ms stands in for a
 // CLI, and for a taskkill that hangs: none outlives the test by more than that.
-const PROCESSES = JSON.stringify(new URL("../src/platform/processes.mjs", import.meta.url).href);
+const PROCESSES = JSON.stringify(new URL("../src/platform/processes.ts", import.meta.url).href);
 const lingering = (life) => `setTimeout(() => {}, ${life})`;
 const parent = (code) => {
   const began = Date.now();
