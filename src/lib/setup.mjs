@@ -336,6 +336,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     if (!found.includes(n)) return { ok: false, error: `--enable ${n}: ${reportWhy(r, n)}` };
   }
   // An effort must be one the harness takes for the model it will run: the one given now, or the one already set.
+  // A file written since the inspection said there was none (another setup, the person) is not this run's to replace:
+  // a first run writes over it with no backup, whatever it holds.
+  if (!r.config.exists && existsSync(path)) return { ok: false, error: `${path} was written while routr setup was looking at this machine, so it changes nothing: run it again` };
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
   const read = readSubscriptions(old?.subscriptions), { subscriptions: current, renamed } = read;

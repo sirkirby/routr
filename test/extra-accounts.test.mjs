@@ -1450,6 +1450,17 @@ test("settings written as anything but an object are never saved over: setup is 
   }
 });
 
+test("a settings file written after setup looked for one is never replaced, whatever it holds", async () => {
+  // A first run took the inspection's word that there was no file, and wrote over the new one with no backup.
+  const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("late-file"), path = join(dir, "config.json");
+  for (const late of ["[]", "not json", JSON.stringify({ telemetry: false, subscriptions: { claude: BASE } })]) for (const flags of [[], ["--force"], ["--reserve", "claude=20%"]]) {
+    rmSync(path, { force: true });
+    const r = await setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => { writeFileSync(path, late); return { harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: false, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }; },
+      install: () => { throw new Error("nothing is installed in a refused run"); }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+    expect([r.ok, r.error, readFileSync(path, "utf8"), readdirSync(dir)]).toEqual([false, `${path} was written while routr setup was looking at this machine, so it changes nothing: run it again`, late, ["config.json"]]);
+  }
+});
+
 test("a harness entry written as anything but settings is left out with a note, and routr setup is refused over it with the file as written", async () => {
   // The settings reader read one as a subscription with nothing set, and named setup flags for it. A save over text
   // or a number stopped with an error, and one over a list or null said it set what the file did not keep.
