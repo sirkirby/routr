@@ -169,6 +169,16 @@ test("an update reports which skills were reinstalled, kept and failed, from the
   expect(malformed.note).toContain("routr skill install");
 });
 
+test("only the legacy empty result or an installer report with a list of paths can confirm installation", async () => {
+  const { skillOutcome } = await import("../src/setup/update.ts");
+  const result = (stdout) => skillOutcome({ status: 0, stdout });
+  expect(result("")).toEqual({ skill_reinstalled: true });
+  expect(result('{"installed":[]}').skill_reinstalled).toBe(true);
+  for (const bad of [[], {}, null, { installed: null }, { installed: [], kept: null }, { installed: [], failed: null }])
+    expect(() => result(JSON.stringify(bad))).toThrow("invalid skill install result");
+  expect(() => result("{")).toThrow("invalid skill install result");
+});
+
 test("versions compare by semver 2.0 precedence, pre-releases included", async () => {
   const { compareVersions, newer } = await import("../src/platform/version.ts");
   // Each is newer than the one before it.
@@ -452,7 +462,7 @@ test("on beta, the official release replaces its own last beta", async () => {
   const github = await fakeGitHub(asked);
   const fetchFn = async (u) => (String(u).includes("/releases?per_page=100") ? { ok: true, status: 200, json: async () => list } : github(u));
   // `--version` answers for the binary at `self`: the beta before the swap, the release after it.
-  const spawn = () => ({ status: 0, stdout: readFileSync(self, "utf8") === "BETA" ? "1.1.0-beta.10\n" : "1.1.0\n" });
+  const spawn = (file, args) => ({ status: 0, stdout: args[0] === "skill" ? '{"installed":[]}' : readFileSync(self, "utf8") === "BETA" ? "1.1.0-beta.10\n" : "1.1.0\n" });
   const r = await update({ channel: "beta", current: "1.1.0-beta.10", self, base: undefined, fetchFn, spawn, isStandalone: () => true });
   expect(r).toMatchObject({ ok: true, updated: true, latest: "1.1.0", now: "1.1.0", channel: "beta" });
   expect(asked.filter((u) => !u.includes("api.github.com")).every((u) => u.includes("/releases/download/v1.1.0/"))).toBe(true);
@@ -462,7 +472,7 @@ test("going back to stable on a pre-release never downgrades by itself, and --fo
   const { update } = await import("../src/setup/update.ts");
   const self = join(scratch("upd-down"), "routr");
   writeFileSync(self, "BETA");
-  const opts = async (asked) => ({ channel: "stable", current: "0.6.0-beta.2", self, base: undefined, fetchFn: await fakeGitHub(asked), spawn: () => ({ status: 0, stdout: "0.5.1\n" }), isStandalone: () => true });
+  const opts = async (asked) => ({ channel: "stable", current: "0.6.0-beta.2", self, base: undefined, fetchFn: await fakeGitHub(asked), spawn: (file, args) => ({ status: 0, stdout: args[0] === "skill" ? '{"installed":[]}' : "0.5.1\n" }), isStandalone: () => true });
   const asked = [];
   const kept = await update(await opts(asked));
   expect(kept).toMatchObject({ ok: true, updated: false, latest: "0.5.1" });

@@ -182,10 +182,13 @@ type SkillResult = { skill_reinstalled: boolean; skill_repair?: string; skill?: 
   installed: string[]; kept: { where: string; why: string }[]; failed: { where: string; error: string }[];
 } };
 export function skillOutcome(res: { status: number | null; stdout?: unknown }): SkillResult {
-  let j: unknown = null; try { j = JSON.parse(String(res?.stdout ?? "")); } catch {}
-  if (!j || typeof j !== "object") return { skill_reinstalled: res?.status === 0 };
+  const stdout = String(res?.stdout ?? "").trim();
+  // Preserve the exit-status fallback for an installer that prints nothing.
+  if (!stdout) return { skill_reinstalled: res?.status === 0 };
+  let j: unknown;
+  try { j = JSON.parse(stdout); } catch { throw new Error("invalid skill install result"); }
+  if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("invalid skill install result");
   const rows = (value: unknown) => {
-    if (value == null) return [];
     if (!Array.isArray(value)) throw new Error("invalid skill install result");
     return value.map(fields);
   };
@@ -194,7 +197,7 @@ export function skillOutcome(res: { status: number | null; stdout?: unknown }): 
     return value;
   };
   const data = fields(j);
-  const kept = rows(data.kept).map((k) => ({ where: text(k.where), why: text(k.why) })), failed = rows(data.failed).map((f) => ({ where: text(f.where), error: text(f.error) }));
+  const kept = rows(data.kept === undefined ? [] : data.kept).map((k) => ({ where: text(k.where), why: text(k.why) })), failed = rows(data.failed === undefined ? [] : data.failed).map((f) => ({ where: text(f.where), error: text(f.error) }));
   return { skill_reinstalled: res.status === 0 && !kept.length && !failed.length,
     skill: { installed: rows(data.installed).map((x) => text(x.where)), kept, failed },
     ...(kept.length ? { skill_repair: `routr's skills were not reinstalled at ${kept.map((k) => `${k.where} (${k.why})`).join("; ")}. Move or clear each, then run \`routr skill install\`` } : {}) };
