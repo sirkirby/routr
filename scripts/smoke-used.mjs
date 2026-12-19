@@ -14,12 +14,12 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HARNESSES, KINDS, notReady } from "../src/lib/harnesses.mjs";
-import { start } from "../src/lib/processes.mjs";
-import { harnessEnv } from "../src/lib/worker-env.mjs";
-import { usedOf } from "../src/lib/ledger.mjs";
-import { agyReader } from "../src/lib/headless.mjs";
-import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/lib/used.mjs";
+import { HARNESSES, KINDS, notReady } from "../src/harnesses/harnesses.mjs";
+import { start } from "../src/platform/processes.mjs";
+import { harnessEnv } from "../src/platform/worker-env.mjs";
+import { usedOf } from "../src/ledger/ledger.mjs";
+import { agyReader } from "../src/workers/backends/headless.mjs";
+import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/ledger/used.mjs";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
 const TURN_MS = 120000;

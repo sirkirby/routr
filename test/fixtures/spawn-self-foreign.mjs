@@ -6,7 +6,7 @@ if (process.env.ROUTR_SELF_FAIL_URL) {
   const url = await import("node:url"), original = url.fileURLToPath; let calls = 0;
   spyOn(url, "fileURLToPath").mockImplementation((...args) => { if (++calls === 1 || process.env.ROUTR_SELF_FAIL_URL === "always") throw new Error("unavailable URL"); return original(...args); });
 }
-const processes = await import("../../src/lib/processes.mjs");
+const processes = await import("../../src/platform/processes.mjs");
 const calls = [], child = { on() {}, unref() {} };
 const spawn = spyOn(processes, "start").mockImplementation((cmd, args, opts) => {
   const env = opts.env && Object.fromEntries(Object.entries(opts.env).filter(([k]) => ["TRACEPARENT", "TRACESTATE", "BAGGAGE", "CLAUDE_CODE_SESSION_ID", "CODEX_HOME"].includes(k)));

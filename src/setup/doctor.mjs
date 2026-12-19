@@ -1,0 +1,379 @@
+// `routr doctor`: read-only setup check. Finds the harnesses that are installed, the usage sources that exist,
+// the decision model (its provider's key, or a local Ollama), and the config, and ends with the commands that fix what is missing. It writes nothing:
+// `routr setup` (setup/setup.mjs) does, from the same inspection.
+import { leftOf } from "../advice/pick.mjs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { inCore, whereOf } from "../launch/backends.mjs";
+import { delimiter, join, win32 } from "node:path";
+import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.mjs";
+import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.mjs";
+import { signInHint } from "../harnesses/signin.mjs";
+import { usageReadings } from "../usage/usage-readings.mjs";
+import { failureMessage, ping, secretsFor } from "../advice/systemone.mjs";
+import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
+import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.mjs";
+import { staleReaders } from "../usage/usage-failure.mjs";
+import { home } from "../platform/state-files.mjs";
+import { resolveCommand, standalone } from "../platform/processes.mjs";
+import { autoUpdateStatus } from "./update.mjs";
+import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
+import { baseVersion, ROUTR_VERSION } from "../platform/version.mjs";
+import { otelStatus } from "../observability/otel.mjs";
+import { extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.mjs";
+
+// Search PATH directly (no shell), so this works the same on macOS, Linux, and Windows. On Windows it is the process
+// module's resolveCommand, the rule start() follows: a harness doctor calls found is one routr can start (PATH in order,
+// PATHEXT's .com/.exe/.bat/.cmd only, never the current folder first). Raw PATHEXT also lists .JS and .VBS, so doctor
+// once called a harness found that routr could not start. `platform`, `env`, `cwd` and `exists` are test seams.
+export function which(cmd, { platform = process.platform, env = process.env, cwd = process.cwd(), exists, path } = {}) {
+  if (platform === "win32") return resolveCommand(cmd, { env, cwd, ...(exists ? { exists } : {}), ...(path !== undefined ? { path } : {}) });
+  for (const dir of (path ?? env.PATH ?? "").split(delimiter)) {
+    const p = join(dir, cmd);
+    if (dir && (exists ?? existsSync)(p)) return p;
+  }
+  return null;
+}
+
+// Installed but not on this process's PATH (seen on a fresh Mac: ~/.local/bin is only added by the interactive shell).
+// The same lookup as `which`, in the usual install folders instead of PATH.
+export function offPath(cmd, { platform = process.platform, dirHome = home(), ...seams } = {}) {
+  const win = platform === "win32", at = (d) => (win ? win32.join(dirHome, d) : join(dirHome, d));
+  const dirs = [at(".local/bin"), at(".bun/bin"), at("bin"), ...(win ? [] : ["/opt/homebrew/bin", "/usr/local/bin"])];
+  return which(cmd, { platform, ...seams, path: dirs.join(win ? ";" : delimiter) });
+}
+
+// What routr says of a harness whose command is not on this machine: one sentence, the same from doctor and setup.
+// A harness that replaces another tool names that tool's command in its entry (`before`): when that one is here and
+// the harness's own is nowhere, the sentence goes on to say what to do about it.
+const offPathWhy = (command, at) => `\`${command}\` is installed at ${at} but not on PATH: add its folder to PATH so routr and herdr can start it`;
+export const replacedHere = (harness, seams) => {
+  const old = harness.before?.executable;
+  return old && !offPath(harness.executable, seams) && (which(old, seams) ?? offPath(old, seams)) ? old : null;
+};
+export const notFound = (harness, seams) => (replacedHere(harness, seams) ? `${absent(harness)}. \`${harness.before.executable}\` is here: ${harness.before.then}` : absent(harness));
+
+const MODELS_SHOWN = 12;
+
+
+// The config `routr setup` writes: the user's defaults for the harnesses found. A model is set only when the user chose one.
+export function starterConfig(found, models = {}) {
+  // No sure_at: it follows the decision model (providers.mjs) unless the person sets one.
+  return { fallback_level: DEFAULTS.fallback_level, risk_above: DEFAULTS.risk_above, prefer: { ...DEFAULTS.prefer },
+    subscriptions: Object.fromEntries(found.map((n) => [n, { ...(TAKES_EFFORT.includes(n) && !effortInModel(n, models[n]) ? { default_effort: "medium" } : {}), ...HARNESSES[n].suggested, ...(models[n] ? { default_model: models[n] } : {}) }])) };
+}
+
+// routr's own copies of its skills (an entry without a name is the routr skill; one not marked `ours: false` is routr's).
+const mine = (r) => r.skill.filter((k) => k.ours !== false);
+// The skills routr installs whose shared copy (~/.agents/skills/<name>, which Codex and Grok Build read) is not
+// there. Each is required on its own: any harness copy of routr's satisfied this check, so a deleted shared
+// copy went unreported while Claude's survived. A shared place holding something not routr's is not missing
+// (installing cannot fix it): it has its own line and next step.
+export const SHARED_AT = (n) => `~/.agents/skills/${n}`;
+export const skillsMissing = (r) => SKILLS.filter((n) => !r.skill.some((k) => (k.name ?? "routr") === n && k.where === SHARED_AT(n)));
+// routr's copies that lack one of the files it ships (a SKILL.md with no openai.yaml, say), and harness folders set up
+// here that lack routr's link to one of its skills.
+export const skillsIncomplete = (r) => [...mine(r).filter((k) => k.missing?.length), ...(r.skill_unlinked ?? []).map((u) => ({ ...u, missing: [`the link for ${u.for}`] }))];
+// Its copies that came from another release: from a source checkout (0.0.0-dev) every release differs, so none counts.
+export const skillsStale = (r) => (r.from_source ? [] : mine(r).filter((k) => baseVersion(k.version) !== baseVersion(ROUTR_VERSION)));
+
+// What is left to do, most important first, each with the command that does it.
+// Pane workers use herdr's skill, so a lead in herdr needs it whatever else is installed. With herdr-core and not in
+// herdr, it is optional: the app shows workers without it.
+// In a terminal of the Herdr app with no `hc` on PATH: where it is, when it is in a usual install folder (`off_path`,
+// the lookup a harness's command gets), so the step names the folder to add.
+const NO_HC_HERE = (core) => `You are in a terminal of the Herdr app and \`hc\` ${core.off_path ? `is installed at ${core.off_path} but not on PATH` : "was not found on PATH or in the usual install folders"}: routr launch starts no worker from here until it is on PATH. ${core.off_path ? "Add its folder to PATH" : "Find `hc` and add its folder to PATH"}`;
+const needsHerdrSkill = (r) => !r.herdr.skill && (!r.core?.path || r.herdr.inside_session);
+export function nextSteps(r) {
+  const steps = [];
+  // Every configured entry is tested independently; one working backup does not hide a broken first choice.
+  for (const k of r.decision) {
+    const P = PROVIDERS[k.provider] ?? PROVIDERS[DEFAULT_PROVIDER], get = typeof P.get === "function" ? P.get(k.asked) : P.get;
+    if (!k.works) steps.push(k.code ? k.error : P.local ? `Make the local decision model answer: ${k.error}`
+      : k.found ? `The ${P.label} key was found but the test call failed (${k.error}). ${get}` : `Add your ${P.label} key. ${get}`);
+    else if (k.note) steps.push(k.note);
+  }
+  if (!r.config.exists) steps.push("Create your config (your defaults for each subscription found): routr setup");
+  else if (r.config.problems?.length) steps.push(`Fix your settings: ${r.config.problems.join("; ")}`);
+  else if (Object.entries(r.harnesses).some(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n))) steps.push(`Add the harnesses found since the config was written (${Object.entries(r.harnesses).filter(([n, h]) => h.signed_in && !r.config.subscriptions.includes(n)).map(([n]) => n).join(", ")}): routr setup`);
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && (r.harnesses[n] ?? r.accounts?.[n])?.usage_stale) steps.push((r.harnesses[n] ?? r.accounts[n]).usage_stale);
+  // A subscription the user set up whose harness is signed out gets no work until they sign in again.
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n]?.installed && !r.harnesses[n].signed_in) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${r.harnesses[n].sign_in}`);
+  // So does one whose command routr cannot start: gone from this machine, never here under the name routr now
+  // runs, or installed where PATH does not reach.
+  for (const n of r.config.subscriptions ?? []) if (!r.config.off?.includes(n) && r.harnesses[n] && !r.harnesses[n].installed) steps.push(`${HARNESSES[n].label} is set up in routr but gets no work: ${reportWhy(r, n)}`);
+  for (const [n, a] of Object.entries(r.accounts ?? {})) if (!r.config.off?.includes(n) && !a.signed_in) steps.push(`${n} is set up in routr but gets no work: ${a.sign_in}`);
+  if (!Object.values(r.harnesses).some((h) => h.installed)) steps.push(`Install and log in to at least one harness: ${KINDS.slice(0, -1).map((n) => HARNESSES[n].installAs).join(", ")}, or ${HARNESSES[KINDS.at(-1)].installAs}`);
+  // A harness whose reader answered with no windows for a reason routr cannot tell (its `usage.unexplainedNoWindows`:
+  // Claude's /usage, or its statusline after a prompt): a seat with no quota, or a plan routr has not seen send them.
+  // routr does not guess which; the user says, either way, and the step clears. Nor is there anything to ask when its
+  // sign-in status already said how it bills (an API key login: `usage_billing`, usage-readings.mjs).
+  for (const n of KINDS.filter((k) => HARNESSES[k].usage.unexplainedNoWindows)) {
+    const h = r.harnesses[n];
+    if (h?.installed && h.usage_reason === NO_WINDOWS_AFTER_ANSWER && !h.usage_billing && !r.config.billing?.[n])
+      steps.push(`${HARNESSES[n].shortLabel} reports no usage windows, and routr cannot tell why. If this seat has no quota, add "billing": "metered" under subscriptions.${n} in ${r.config.path} and routr ranks it as billed usage. If it has a quota, add "billing": "included", or check again after another turn`);
+  }
+  if (skillsMissing(r).length || skillsIncomplete(r).length || skillsStale(r).length) steps.push("Install the routr skills that match this routr: routr skill install");
+  // A folder of the same name that routr did not write is never replaced: the user moves it, or keeps theirs.
+  for (const k of r.skill.filter((x) => x.ours === false && x.where.endsWith(`.agents/skills/${x.name}`))) steps.push(k.why
+    ? `routr installs no ${k.name} skill at ${k.where}: ${k.why}. Rename or remove it, then run routr skill install`
+    : `${k.where} is not routr's, so routr installs no ${k.name} skill there: rename or remove it, then run routr skill install`);
+  // routr's folder holding files routr did not write is left as it is by install: the person clears it first.
+  for (const k of r.skill.filter((x) => x.extra?.length)) steps.push(hasExtras(k.where, k.extra));
+  if (r.telemetry?.needs_attention) steps.push("Telemetry is on but not sending: `routr telemetry status` says why (last_send, daily_send), and `routr telemetry send` sends now");
+  if (r.otel?.queue_error) steps.push(r.otel.queue_error);
+  if (r.update_available) steps.push(`Update to ${r.update_available}: routr update`);
+  // In a terminal of the Herdr app a launch goes through `hc` and starts nothing without it: it does not fall back to headless.
+  if (r.core?.inside_terminal && !r.core.path) steps.push(NO_HC_HERE(r.core));
+  else if (!r.herdr.path && !r.core?.path) steps.push("For workers in herdr panes install herdr (https://herdr.dev), or for workers in tabs, the Herdr app (https://herdr.dev/download/). Without either, workers run headless");
+  if (r.herdr.path && needsHerdrSkill(r)) steps.push("Install herdr's agent skill: npx skills add herdrdev/herdr --skill herdr -g");
+  return steps;
+}
+
+// Everything doctor reports, as data. `routr setup` starts from the same inspection.
+export async function inspect({ configPath, quiet } = {}) {
+  const r = { where: whereOf(process.env), from_source: !standalone(), runtime: `routr ${ROUTR_VERSION} (${standalone() ? "standalone binary" : `from source under ${globalThis.Bun ? "bun " + Bun.version : "node " + process.version}`})`, core: { path: which("hc"), off_path: which("hc") ? null : offPath("hc"), inside_terminal: inCore(process.env) }, herdr: { path: which("herdr") ?? offPath("herdr"), inside_session: process.env.HERDR_ENV === "1",
+    // The orchestrator guide leans on herdr's own skill for pane and agent commands; routr does not bundle it.
+    skill: [".agents/skills/herdr", ".claude/skills/herdr"].some((d) => existsSync(join(home(), d, "SKILL.md"))) }, harnesses: {}, decision: [], config: {}, starter_config: null };
+  // Every check that waits on something else (each harness, the key's test call) runs at once:
+  // one after another, a logged-out harness that is slow to answer made doctor sit silent for most of a minute.
+  // A person at a terminal sees each one finish, on stderr so the report and `--json` stay clean.
+  const found = KINDS.filter((n) => which(HARNESSES[n].executable));
+  const tty = Boolean(process.stderr.isTTY) && !quiet;
+  const step = async (label, p) => { try { return await p; } finally { if (tty) process.stderr.write(`  checked ${label}\n`); } };
+  const path = configPath ?? CONFIG_PATH();
+  const { config, notes } = loadConfig(path); // read once: the usage step and the config report use the same reading
+  // An extra account of a harness found here, on or off, is asked and read as its harness is, with its folder: its
+  // harness signed in says nothing of it.
+  const accounts = Object.keys(config.subscriptions).filter((n) => found.includes(config.subscriptions[n].harness)), keys = [...found, ...accounts];
+  const targets = decisionTargets(config);
+  if (tty) process.stderr.write(`Checking ${["the decision models", ...found.map((n) => `\`${HARNESSES[n].executable}\``)].join(" and ")}${found.length ? " (a harness can take up to 20 s to answer)" : ""}…\n`);
+  const keyCheck = async () => {
+    for (const target of targets) {
+      const P = PROVIDERS[target.provider];
+      const k = { provider: target.provider, label: P.label, asked: target.model, measured: target.measured, local: Boolean(P.local), ...(P.unversioned ? { unversioned: true } : {}),
+        where: P.local ? ollamaHost() : P.secrets.map((x) => `${x.name} (environment, or ${SECRETS_FILE()})`).join(", ") };
+      r.decision.push(k);
+      try {
+        secretsFor(target.provider, { target }); k.found = true;
+        const t = await ping({ target, deadlineMs: P.local ? P.deadlineMs : Math.min(8000, P.deadlineMs) });
+        Object.assign(k, { works: true, ms: Math.round(t.latencyMs), model: t.model, measured: t.measured, note: await P.check?.(t.model, t.profile).catch(() => null) });
+      } catch (e) { k.found ??= false; k.works = false; k.code = e instanceof DecisionError ? e.code : "internal_error"; k.error = failureMessage(e, { decision: target }); }
+    }
+  };
+  // Installed is not enough: each harness is asked whether it is signed in, afresh, before anything else is asked of it.
+  // One that is not gets no model list and no usage read, since either could open its sign-in in the browser.
+  // Each answer is `{ state, billing }`: its billing is today's, read from the same answer.
+  const answersP = Promise.all(keys.map((n) => step(`${n}'s sign-in`, signIn(accountOf(n, config) ?? n, { fresh: true })))).then((s) => Object.fromEntries(keys.map((n, i) => [n, s[i]])));
+  const statesP = answersP.then((a) => Object.fromEntries(keys.map((n) => [n, a[n].state])));
+  // No release lookup here: doctor is an advice command, and a command never makes the updater's network call. Whether a
+  // newer release is waiting comes from what the daily job saw (autoUpdateStatus, below); `routr update --check` asks.
+  const [usage, , states, ...models] = await Promise.all([
+    // Every installed harness is shown, but only a configured one may start a background refresh (Kiro's reading),
+    // with this doctor's --config. Its sign-in answers were just asked afresh, so their billing is today's: no second
+    // status check.
+    step("usage", answersP.then((signIns) => usageReadings({ configPath: configPath ?? null, config }).live(keys, { signIns, mayRefresh: enabledSubscriptions(config) }))
+      .then((served) => served.map((x) => x.row))), // a turned-off one is never refreshed
+    step("the decision models", keyCheck()),
+    statesP,
+    // One signed out on its own lists them through its first extra account signed in: models are a harness's setting.
+    ...found.map((n) => statesP.then((st) => { const by = st[n] === "yes" ? n : accounts.find((a) => config.subscriptions[a].harness === n && st[a] === "yes");
+      return !by ? null : step(`${n}'s models`, Promise.resolve(HARNESSES[n].models?.({ account: accountOf(by, config) })).then((l) => l || null, () => null)); })),
+  ]);
+  // How a reading reads in one line: a number, a billed seat's note, or why there is none.
+  const said = (u) => (u.headroom != null ? `live: ${Math.round(leftOf(u.headroom) * 100)}% left (${u.source}, ${u.ageSec}s old)`
+    : u.class === "metered" ? `${u.note} (${u.source})` : `none: ${u.note} (${u.source})`);
+  // A reader that has failed for over a day, said as a step (usage-failure.mjs).
+  const stale = (n, u) => { const [s] = staleReaders([u], { subscriptions: config.subscriptions }); return s ? { usage_stale: `${s.warning}. Try reading ${n}'s usage again: routr usage ${n}` } : {}; };
+  for (const n of KINDS) {
+    const command = HARNESSES[n].executable;
+    if (!found.includes(n)) {
+      const off = offPath(command), before = replacedHere(HARNESSES[n]);
+      r.harnesses[n] = { command, installed: false, off_path: off, sign_in: off ? offPathWhy(command, off) : notFound(HARNESSES[n]),
+        ...(before ? { before } : {}), usage: null }; continue;
+    }
+    const u = usage.find((x) => x.pool === n);
+    const signed = states[n] === "yes";
+    r.harnesses[n] = { command, installed: true, off_path: null, signed_in: signed, ...(signed ? {} : { sign_in: signInHint(HARNESSES[n], states[n]) }),
+      usage: said(u), usage_source: u.source, usage_class: u.class, usage_note: u.note, ...(u.reason ? { usage_reason: u.reason } : {}),
+      // The billing its own sign-in status stated, and where it was read: shown as the usage line (said, above).
+      ...(u.billing ? { usage_billing: u.billing } : {}), ...(signed ? stale(n, u) : {}) };
+  }
+  // An extra account's sign-in and usage, as its harness's above: `sign_in` names its folder.
+  for (const n of accounts) {
+    const u = usage.find((x) => x.pool === n), signed = states[n] === "yes";
+    (r.accounts ??= {})[n] = { harness: config.subscriptions[n].harness, signed_in: signed, ...(signed ? {} : { sign_in: signInWhy(accountOf(n, config), states[n]) }), usage: said(u), usage_class: u?.class, ...(signed ? stale(n, u) : {}) };
+  }
+  // One whose harness is not on this machine is an account of the config all the same: said, never asked, and
+  // setup can still change it or take it out. Its sentence is its harness's: not found, or installed off PATH.
+  for (const [n, s] of Object.entries(config.subscriptions)) if (s.harness && !found.includes(s.harness)) (r.accounts ??= {})[n] = { harness: s.harness, signed_in: false, sign_in: reportWhy(r, s.harness) };
+  const lists = Object.fromEntries(found.map((n, i) => [n, models[i]]));
+  for (const n of found) r.harnesses[n].models = lists[n];
+  // The installer writes the skill and the binary together, but a skill copied by hand or left behind by an older
+  // install can drift: it may name commands this binary lacks, or miss ones it has.
+  // Each of routr's skills (the routr skill, and routr-orchestrate) in each folder it is installed to: whether that copy
+  // is routr's (skill-install.mjs, `owner`), its version, and any file routr ships that it lacks.
+  r.skill = SKILLS.flatMap((name) => SKILL_FOLDERS.map((f) => [name, `${f}/${name}`])).map(([name, d]) => {
+    const path = join(home(), d), state = owner(home(), name, path);
+    if (state === "absent") return null;
+    let version = "unknown"; try { version = readFileSync(join(path, "SKILL.md"), "utf8").match(/^\s*version:\s*"?([^"\r\n]+)"?/m)?.[1] ?? "unknown"; } catch {}
+    const real = state === "ours" && lstatSync(path).isDirectory(); // a link is checked through the folder it points at
+    // A reason only where a linked folder is what blocks it: a pre-manifest routr folder routr will not adopt there.
+    const why = state === "theirs" ? notOursWhy(home(), name, path) : NOT_OURS;
+    return { name, where: `~/${d}`, version, ours: state === "ours", missing: state === "ours" ? missingFiles(name, path) : [], extra: real ? extraFiles(path, name) : [],
+      ...(why !== NOT_OURS ? { why: why.replace(home(), "~") } : {}) };
+  }).filter(Boolean);
+  // Each harness set up here should have routr's link (or copy) of each skill whose shared copy is routr's: one that
+  // is absent (its link failed, or was removed) is a repair. A folder there that is not routr's is reported above.
+  const places = skillPlaces(home(), accountSkillFolders(config));
+  r.skill_unlinked = places.filter((p) => p.label && p.set && p.state === "absent" && places.some((s) => s.skill === p.skill && !s.label && s.state === "ours"))
+    .map((p) => ({ name: p.skill, where: p.path.replace(home(), "~"), for: p.label }));
+  // `problems` are settings that are missing or wrong, each with its fix; `notes` are only for information.
+  const problems = existsSync(path) ? [...notes] : [], info = []; // no config at all is its own line and next step
+  r.config = { path, exists: existsSync(path), subscriptions: Object.keys(config.subscriptions), off: Object.keys(config.subscriptions).filter((n) => config.subscriptions[n].enabled === false), billing: Object.fromEntries(Object.entries(config.subscriptions).filter(([, s]) => s.billing).map(([n, s]) => [n, s.billing])), problems, notes: info };
+  // A metered pool's place in the ranking is the user's setting; say which applies where the usage is shown. A class
+  // the user set by hand replaces the reader's note, which would otherwise ask for what is already set.
+  for (const [n, sub] of Object.entries(config.subscriptions)) {
+    const h = r.harnesses[n];
+    if (!h?.installed) continue;
+    if (sub.billing) h.usage = h.usage_class === "unknown" ? `${sub.billing} by your setting (billing: ${sub.billing})` : `${h.usage} · billing: ${sub.billing} by your setting`;
+    h.account_use = sub.use ?? "normal";
+    h.usage += ` · ${h.account_use} use`;
+  }
+  // A saved model needs the user's attention when the harness no longer offers it.
+  const checkModel = (n, h, setting, flag, model) => {
+    if (modelOffList(h, lists[h], model)) problems.push(`${setting} "${model}" is not in the harness's current model list: routr setup --${flag} ${n}=<id>`);
+  };
+  for (const [n, sub] of Object.entries(config.subscriptions)) {
+    const h = sub.harness ?? n;
+    if (!sub.harness) {
+      if (!sub.default_model) info.push(`subscriptions.${n}: no default_model set; the orchestrator will pick from the harness's live list`);
+      else checkModel(n, h, `subscriptions.${n}.default_model`, "model", sub.default_model);
+    }
+    // An inherited table is the harness's validated table. Report its entries there once.
+    if (sub.harness && sub.by_level === config.subscriptions[h].by_level) continue;
+    const path = sub.harness ? `subscriptions.${h}.accounts.${accountName(n).short}` : `subscriptions.${n}`;
+    for (const [level, entry] of Object.entries(sub.by_level ?? {})) checkModel(n, h, `${path}.by_level.${level}.model`, level, entry.model);
+  }
+  if (!r.config.exists) r.starter_config = starterConfig(found);
+  r.auto_update = autoUpdateStatus(config);
+  // A newer release the daily job saw on this channel, and how long ago (none from a source checkout, or with updates off).
+  if (r.auto_update.available) { r.update_available = r.auto_update.available.version; r.update_seen_hours_ago = r.auto_update.available.seen_hours_ago; }
+  r.telemetry = telemetryStatus(config);
+  r.otel = otelStatus(config);
+  if (r.telemetry.on) {
+    // Only what happened since the current yes counts: a send before it (then off, then on again) says nothing now.
+    // Rows pending with no send for two days (since that send, or since the yes) mean the daily job is not sending;
+    // so do rows pending where the job cannot run at all (a source checkout).
+    const pending = pendingCount(), daily = dailyTelemetrySend(config), yes = telemetryState().opted_in_at;
+    const logged = lastTelemetrySend(), last = logged && !(Date.parse(logged.at) < Date.parse(yes ?? "")) ? logged : null;
+    const quiet = hoursAgo(last?.at ?? yes);
+    const stale = pending > 0 && quiet != null && quiet > 48;
+    r.telemetry = { ...r.telemetry, last_send: last, pending, daily_send: daily, quiet_hours: quiet,
+      needs_attention: last?.ok === false || Boolean(daily.problem) || stale || Boolean(daily.why_not && pending > 0) };
+  }
+  r.next_steps = nextSteps(r);
+  return r;
+}
+
+export async function doctor({ json, configPath }) {
+  const r = await inspect({ configPath, quiet: json });
+  if (json) return console.log(JSON.stringify(r, null, 1));
+  console.log(`routr doctor (changes nothing; \`routr doctor --fix\` does what it can of the next steps)\n\n${render(r)}`);
+}
+
+// Colour only for a person at a terminal, and never when NO_COLOR is set (https://no-color.org).
+const COLOUR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+export const paint = (code, s) => (COLOUR ? `\x1b[${code}m${s}\x1b[0m` : s);
+
+// `!!` (red) stops routr from working as intended; `--` (yellow) is optional or absent; `ok` (green) is fine.
+export function render(r) {
+  const out = [];
+  const mark = (state) => (state === true || state === "ok" ? paint(32, "ok ") : state === "need" ? paint("1;31", "!! ") : paint(33, "-- "));
+  const line = (state, text) => out.push(mark(state) + (state === "need" ? paint(31, text) : text));
+  const { notes, problems = [] } = r.config;
+  const seen = r.update_seen_hours_ago == null ? "" : `, seen ${r.update_seen_hours_ago} h ago`;
+  line(!r.update_available, `${r.runtime}${r.update_available ? ` · ${r.update_available} is available${seen}: run \`routr update\`` : ""}`);
+  // Not in a herdr-core terminal with no hc: the next line says what is wrong there, and a launch would fail on it.
+  if (r.where && !(r.where.execution === "terminal" && !r.core?.path)) line(true, `you are in ${r.where.lead}: ${r.where.workers}`);
+  if (r.core?.inside_terminal) line(Boolean(r.core.path), r.core.path ? "herdr-core (inside its terminal): each worker runs in a terminal of its own, a tab of its own in the Herdr app, which you follow with hc" : `herdr-core terminal, but \`hc\` is not on PATH${r.core.off_path ? ` (it is at ${r.core.off_path})` : ""}: routr launch needs it here and starts no worker without it`);
+  else if (r.core?.path) line(true, "herdr-core (installed; not inside its terminal): a lead in the Herdr app shows each worker in a tab of its own");
+  line(Boolean(r.herdr.path), `herdr ${r.herdr.path ? (r.herdr.inside_session ? "(inside a herdr session)" : "(installed; not inside a session)") : `not found: workers in herdr panes need it (https://herdr.dev). ${r.core?.path ? "The Herdr app does not need it otherwise" : r.core?.inside_terminal ? "A launch from this terminal needs `hc`, not herdr" : "Without it, workers run headless"}`}`);
+  if (r.herdr.path && (r.herdr.skill || needsHerdrSkill(r))) line(r.herdr.skill, `herdr skill ${r.herdr.skill ? "installed" : "not found: the orchestrator guide uses it. Install with: npx skills add herdrdev/herdr --skill herdr -g"}`);
+  const base = baseVersion(ROUTR_VERSION);
+  // One line per skill and version: the folders routr's copies are in, and whether they match this routr; then any copy
+  // missing a file, and any folder of that name that is not routr's.
+  for (const name of SKILLS) {
+    const all = r.skill.filter((k) => (k.name ?? "routr") === name), ours = all.filter((k) => k.ours !== false);
+    if (!ours.length) line("need", `${name} skill not installed for your agents: run \`routr skill install\``);
+    // The shared copy on its own (skillsMissing): Codex and Grok Build read only that one, whatever else is installed.
+    else if (skillsMissing(r).includes(name)) line("need", `${name} skill missing from ${SHARED_AT(name)}, the copy Codex and Grok Build read: run \`routr skill install\``);
+    for (const v of [...new Set(ours.map((k) => k.version))]) {
+      const ok = r.from_source || baseVersion(v) === base, at = ours.filter((k) => k.version === v).map((k) => k.where);
+      line(ok ? "ok" : "need", `${name} skill ${at.join(", ")} ${at.length > 1 ? "are" : "is"} ${v}${ok ? "" : ` but this routr is ${base}: run \`routr skill install\`, or upgrade routr, so the guides and the command agree`}`);
+    }
+    for (const k of ours.filter((x) => x.missing?.length)) line("need", `${name} skill ${k.where} is incomplete (no ${k.missing.join(", ")}): run \`routr skill install\``);
+    for (const u of (r.skill_unlinked ?? []).filter((x) => x.name === name)) line("need", `${name} skill not linked for ${u.for} (${u.where}): run \`routr skill install\``);
+    for (const k of ours.filter((x) => x.extra?.length)) line("need", hasExtras(k.where, k.extra));
+    for (const k of all.filter((x) => x.ours === false)) line("absent", k.why ? `${k.where}: ${k.why}` : `${k.where} is not routr's: routr leaves it as it is`);
+  }
+  const any = Object.values(r.harnesses).some((h) => h.installed);
+  // `byAccount`: the list stands under an extra account. The harness's own list command would ask its default
+  // login, the one signed out there, so the rest is pointed at where this answer already holds it (this command, whatever settings file it was run with).
+  const modelsOf = (n, byAccount = false) => {
+    const h = r.harnesses[n];
+    const more = h.models?.length > MODELS_SHOWN ? `, … (${h.models.length} in all; ${byAccount ? "this command with `--json` has the rest" : `run \`${HARNESSES[n].list ?? `${h.command} models`}\` for the rest`})` : "";
+    return h.models?.length ? `\n            models: ${h.models.slice(0, MODELS_SHOWN).join(", ")}${more}` : "";
+  };
+  for (const [n, h] of Object.entries(r.harnesses)) {
+    const off = r.config.off?.includes(n);
+    const where = off ? `\`${h.command}\`${h.installed ? " found" : " not found"} · turned off in your settings (${h.installed && !h.signed_in ? `${h.sign_in}, then ` : ""}routr setup --enable ${n})`
+      : h.installed && !h.signed_in ? `\`${h.command}\` found, but ${h.sign_in.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`
+      : h.installed ? `\`${h.command}\` found · usage ${h.usage}`
+      : h.off_path ? offPathWhy(h.command, h.off_path)
+      : h.before ? reportWhy(r, n) : `\`${h.command}\` not found`;
+    // A harness's models are listed under a sign-in that can use them: its own, or, signed out on its own, its first
+    // extra account signed in (the one an inspection reads them through). Under its own line there, they read as
+    // what the signed-out login offers.
+    line(off ? "absent" : h.installed ? (h.signed_in ? "ok" : r.config.subscriptions.includes(n) ? "need" : "absent") : h.off_path || !any || r.config.subscriptions.includes(n) ? "need" : "absent", `${n.padEnd(7)} ${where}${h.signed_in ? modelsOf(n) : ""}`);
+  }
+  const accounts = Object.entries(r.accounts ?? {});
+  for (const [n, a] of accounts) {
+    const off = r.config.off?.includes(n);
+    const models = !r.harnesses[a.harness]?.signed_in && n === accounts.find(([, x]) => x.harness === a.harness && x.signed_in)?.[0] ? modelsOf(a.harness, true) : "";
+    line(off ? "absent" : a.signed_in ? "ok" : "need", `${n} ${a.harness} account${off ? ` · turned off in your settings (${a.signed_in ? "" : `${a.sign_in}, then `}routr setup --enable ${n})`
+      : a.signed_in ? ` · usage ${a.usage}` : `, but ${a.sign_in.replace(/^`[^`]+` /, "it ")}. routr leaves it out until then`}${models}`);
+  }
+  for (const k of r.decision) {
+    const asked = k.asked && k.model !== k.asked ? `, asked as ${k.asked}` : "";
+    const measured = k.measured === false ? " · not a model routr has measured (ROUTR_DECISION_MODEL)" : k.unversioned ? ` · ${k.label} does not version this name: docs/evidence.md says what was measured` : "";
+    line(k.works ? "ok" : "need", `decision model ${k.label}: ${k.works ? `${k.model}${asked} answers (${k.ms} ms)${measured}${k.note ? ` · ${k.note}` : ""}`
+      : k.local ? `${k.asked} does not answer: ${k.error}` : `${k.asked}: ${k.found ? "key found but the test call failed" : "key missing"}: ${k.error}`}`);
+  }
+  line(r.config.exists && !problems.length ? "ok" : "need", `config ${r.config.path}${r.config.exists ? ` · subscriptions: ${r.config.subscriptions.join(", ") || "none"}` : " not found: run `routr setup` to create it"}${r.config.exists && [...problems, ...notes].length ? `\n   ${[...problems, ...notes].join("\n   ")}` : ""}`);
+  const au = r.auto_update;
+  if (r.otel) {
+    const t = r.otel;
+    line(t.queue_error ? "need" : "ok", `OpenTelemetry export ${t.on ? `on · ${t.endpoint_origin}` : `off: ${t.why_off}`} · headers ${t.headers} · queued ${t.queued_files} · oldest ${t.oldest_age_sec ?? "none"} s · dropped ${t.dropped_total}${t.queue_error ? ` · ${t.queue_error}` : ""}`);
+    if (t.last_export) line(t.last_export.ok ? "ok" : "need", `OpenTelemetry last export ${t.last_export.at}: ${t.last_export.sent} sent, ${t.last_export.refused} refused${t.last_export.error ? ` · ${t.last_export.error}` : ""}`);
+    if (Object.keys(t.dropped_by_code).length) line("ok", `OpenTelemetry counts ${JSON.stringify(t.dropped_by_code)}`);
+  }
+  // The channel is shown on or off: `routr update` by hand follows it too.
+  const channel = au.channel === "beta" ? "beta channel (beta and rc releases too; `routr setup --channel stable` leaves it)" : "stable channel";
+  line("ok", `automatic updates ${au.on ? `on · ${channel} · last checked ${au.checked_hours_ago == null ? "never" : au.checked_hours_ago + " h ago"}${au.last ? ` · last result: ${au.last.error ?? au.last.note}` : ""}` : `off: ${au.why_off} · ${channel} · \`${au.check_by_hand ?? "routr update --check"}\` looks for a newer release`}`);
+  if (r.telemetry) line("ok", r.telemetry.on ? "telemetry on: anonymous outcomes (never text) once a day · `routr share` shows exactly what · `routr telemetry off` stops it"
+    : `telemetry off${r.telemetry.why_off.startsWith("not turned on") ? " (the default)" : `: ${r.telemetry.why_off}`} · \`routr telemetry on\` shares anonymous outcomes that help tune routr (docs/telemetry.md)`);
+  if (r.telemetry?.on) {
+    const t = r.telemetry, s = t.last_send, ago = s ? `${hoursAgo(s.at)} h ago` : "";
+    const rows = (n) => `${n} ${n === 1 ? "row" : "rows"}`;
+    const said = [s ? (s.ok ? `last sent ${ago} (${rows(s.sent)}${s.refused ? `, ${s.refused} refused` : ""})` : `last send failed ${ago}: ${s.error ?? "unknown error"}`) : "nothing sent yet"];
+    if (t.daily_send?.why_not) said.push(t.daily_send.why_not);
+    else if (t.daily_send?.running) said.push("a daily run is in progress now");
+    else if (t.daily_send?.problem) said.push(t.daily_send.problem);
+    if (t.pending > 0 && t.quiet_hours > 48) said.push(`no send for over 48 h, ${rows(t.pending)} pending`);
+    else if (t.pending > 0 && t.daily_send?.why_not) said.push(`${rows(t.pending)} pending`);
+    line(t.needs_attention ? "need" : "ok", `telemetry sends: ${said.join(" · ")}`);
+  }
+  out.push("", r.next_steps.length ? paint(1, "Next steps") : paint(32, "Everything routr needs is in place."));
+  r.next_steps.forEach((s, i) => out.push(`  ${i + 1}. ${s}`));
+  return out.join("\n");
+}

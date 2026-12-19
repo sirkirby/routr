@@ -2,17 +2,17 @@
 import { expect, test } from "bun:test";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { usageFailure } from "../src/lib/usage-failure.mjs";
-import { rankSubscriptions } from "../src/lib/pick.mjs";
+import { usageFailure } from "../src/usage/usage-failure.mjs";
+import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { tmpdir } from "node:os";
-import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/lib/usage.mjs";
-import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/lib/kiro-usage.mjs";
-import { HARNESSES } from "../src/lib/harnesses.mjs";
-import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
-import { signInHint } from "../src/lib/signin.mjs";
-import { olderThan, takeLock } from "../src/lib/state-files.mjs";
+import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.mjs";
+import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.mjs";
+import { HARNESSES } from "../src/harnesses/harnesses.mjs";
+import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { signInHint } from "../src/harnesses/signin.mjs";
+import { olderThan, takeLock } from "../src/platform/state-files.mjs";
 import { usageCommand } from "./contract.mjs";
-import { snapshotFrom } from "../src/lib/statusline.mjs";
+import { snapshotFrom } from "../src/views/statusline.mjs";
 import { cfg, cliEnv, live, metered, none, NOW, scratch, SCRIPT, win } from "./helpers.mjs";
 // Recorded 2026-09-22 from `codex app-server` (`account/rateLimits/read`, CLI 0.155.1), identifiers removed: a ChatGPT
 // Enterprise seat on flexible pricing, and a Pro login. Member-limit replies were recorded on 2026-11-03 (0.166.0).
@@ -496,8 +496,8 @@ test("Codex signed in with an API key counts as signed in", () => {
   expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
 });
 test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
-  const { codexBilling, withBilling } = await import("../src/lib/harnesses.mjs");
-  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/lib/usage.mjs");
+  const { codexBilling, withBilling } = await import("../src/harnesses/harnesses.mjs");
+  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/usage/usage.mjs");
   // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
   // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
   const status = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
@@ -535,7 +535,7 @@ test("Codex signed in with an API key is metered: its sign-in status says so, an
   expect(liveWindows.headroom).toBeCloseTo(0.4); expect(liveWindows.note).toContain("yet usage windows arrived: ranked on the windows");
 });
 test("the sign-in answer is kept: signed in for hours, no answer for minutes, signed out never, and no answer is not signed in", async () => {
-  const { signInState } = await import("../src/lib/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.mjs");
   const file = join(scratch("signin"), "signed-in.json"), T = 1_800_000_000;
   const asked = [];
   const ask = (answer) => async (cmd, args) => { asked.push([cmd, ...args]); return answer; };
@@ -594,7 +594,7 @@ test("Claude's sign-in status says how it bills: an API key is metered, a subscr
   expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude", "codex"]);
 });
 test("the billing reading travels with the sign-in answer, kept with it for the same lifetime, and only its class and reason", async () => {
-  const { signInState } = await import("../src/lib/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.mjs");
   const file = join(scratch("signin-billing"), "signed-in.json"), T = 1_800_000_000, name = "claude-fixture"; // not "claude": other tests read that name
   const o = (out, nowSec, extra = {}) => ({ file, nowSec, ask: async () => (out == null ? null : { out, code: 0 }), ...extra });
   const key = await signInState(name, HARNESSES.claude, o(AUTH_API_KEY, T));
@@ -626,8 +626,8 @@ test("an API-key Claude with no windows ranks as metered, with no doctor step as
   const mine = rankSubscriptions("standard", [u], cfg({ subscriptions: { claude: { ...cfg().subscriptions.claude, billing: "included" } } })).ranked[0];
   expect(mine).toMatchObject({ class: "included", usage: "unknown", use: "normal" });
   // doctor: the usage line names the billing and where it was read, and no step asks for `billing`.
-  const { nextSteps } = await import("../src/lib/doctor.mjs");
-  const { ROUTR_VERSION } = await import("../src/lib/version.mjs");
+  const { nextSteps } = await import("../src/setup/doctor.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
   const v = ROUTR_VERSION.split("-")[0];
   const r = (h) => ({ decision: [{ works: true }], config: { exists: true, subscriptions: ["claude"], path: "config.json" }, herdr: { path: "/x", skill: true },
     skill: [{ where: "~/.agents/skills/routr", version: v }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: v }],
@@ -686,7 +686,7 @@ test("an Enterprise login is metered only when its /usage answered with no windo
   expect(rankSubscriptions("standard", [u], cfg({ subscriptions: { claude: { ...cfg().subscriptions.claude, billing: "included" } } })).ranked.find((x) => x.subscription === "claude")).toMatchObject({ class: "included", usage: "unknown" });
 });
 test("the Enterprise reading is kept with its condition, and nothing the status printed about the account", async () => {
-  const { signInState } = await import("../src/lib/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.mjs");
   const file = join(scratch("signin-enterprise"), "signed-in.json"), name = "claude-enterprise-fixture"; // not "claude": other tests read that name
   const answer = await signInState(name, HARNESSES.claude, { file, nowSec: 1_800_000_000, ask: async () => ({ out: AUTH_ENTERPRISE, code: 0 }) });
   expect(answer).toMatchObject({ state: "yes", billing: { billing: "metered", when: "no_windows" } });
@@ -695,7 +695,7 @@ test("the Enterprise reading is kept with its condition, and nothing the status 
   for (const leak of ["someone@example.com", "Example Org", "00000000-0000", "orgId", "email", "subscriptionType"]) expect(kept).not.toContain(leak);
 });
 test("a login switched within the sign-in cache's 6 hours: a reading without windows asks the status again, one with windows does not", async () => {
-  const { signInState } = await import("../src/lib/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.mjs");
   const file = join(scratch("signin-switch"), "signed-in.json"), T = 1_800_000_000, name = "claude-switch"; // not "claude": other tests read that name
   const asked = [];
   const ask = (out) => async (cmd, args) => { asked.push([cmd, ...args]); return { out, code: 0 }; };
@@ -731,7 +731,7 @@ test("a login switched within the sign-in cache's 6 hours: a reading without win
   expect([codex.class, asked]).toEqual(["unknown", [["codex", "login", "status"]]]);
 });
 test("the fresh status check is a sign-in check: signed out or no answer now leaves the harness out of this call", async () => {
-  const { signInState } = await import("../src/lib/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.mjs");
   const file = join(scratch("signin-out"), "signed-in.json"), T = 1_800_000_000, name = "claude-out";
   const noWindows = { [name]: inline(async () => summarize({ pool: name, source: "claude /usage", reason: NO_WINDOWS_AFTER_ANSWER, note: "no windows" }), { billsBySignIn: true }) };
   const c = cfg({ subscriptions: { [name]: cfg().subscriptions.claude } });
@@ -768,7 +768,7 @@ test("routr usage leaves a turned-off subscription out, says how to turn it on, 
 // From the herdr 0.9.5 change of 2026-10-22: Grok's reader failed on every try for 89 h, and ranking quietly ran on the
 // unknown capacity. A reader that worked once and has failed for over a day is now said in `warnings`.
 test("a reader whose last reading is over a day old and whose last try failed is a warning; a fresh, never-read or signed-out one is not", async () => {
-  const { staleReaders, READER_STOPPED_SEC } = await import("../src/lib/usage-failure.mjs");
+  const { staleReaders, READER_STOPPED_SEC } = await import("../src/usage/usage-failure.mjs");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: ageH == null ? null : NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
   const warned = staleReaders([row("kiro", 89), row("grok", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
   expect(warned).toEqual([{ pool: "kiro", warning: "kiro's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of kiro may have changed what routr reads" }]);
@@ -783,7 +783,7 @@ test("a reader whose last reading is over a day old and whose last try failed is
 });
 
 test("the stale warning leaves metered seats out, keeps itself after a failed retry, and puts trying again in next", async () => {
-  const { staleReaders } = await import("../src/lib/usage-failure.mjs");
+  const { staleReaders } = await import("../src/usage/usage-failure.mjs");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
   expect(staleReaders([row("codex", 30, { class: "metered" }), row("claude", 30)], { subscriptions: { claude: { billing: "metered" } } })).toEqual([]);
   const config = cfg({ subscriptions: { kiro: {} } });

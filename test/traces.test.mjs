@@ -1,25 +1,25 @@
 import { expect, spyOn, test } from "bun:test";
-import { parseTraceparent, leadSession, takeLeadSession } from "../src/lib/trace-context.mjs";
+import { parseTraceparent, leadSession, takeLeadSession } from "../src/observability/trace-context.mjs";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/lib/otel.mjs";
-import { usageCommand, adviseCommand, recordCommand, checkCommand, parseHeadroom } from "../src/lib/commands.mjs";
-import { launch } from "../src/lib/launch.mjs";
-import { ask } from "../src/lib/systemone.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.mjs";
+import { usageCommand, adviseCommand, recordCommand, checkCommand, parseHeadroom } from "../src/cli/commands.mjs";
+import { launch } from "../src/launch/launch.mjs";
+import { ask } from "../src/advice/systemone.mjs";
 import { replyFetch } from "./fixtures/provider-fetch.mjs";
-import { cleanup } from "../src/lib/cleanup.mjs";
-import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/lib/workers.mjs";
-import * as channel from "../src/lib/channel.mjs";
-import { LaunchIndex } from "../src/lib/launch-index.mjs";
-import { traceIdentity } from "../src/lib/trace-identity.mjs";
-import { briefSha } from "../src/lib/ledger.mjs";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/lib/traces.mjs";
-import { summarize } from "../src/lib/usage.mjs";
-import { warningCode } from "../src/lib/warnings.mjs";
-import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
+import { cleanup } from "../src/workers/cleanup.mjs";
+import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/workers/workers.mjs";
+import * as channel from "../src/workers/channel.mjs";
+import { LaunchIndex } from "../src/launch/launch-index.mjs";
+import { traceIdentity } from "../src/observability/trace-identity.mjs";
+import { briefSha } from "../src/ledger/ledger.mjs";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.mjs";
+import { summarize } from "../src/usage/usage.mjs";
+import { warningCode } from "../src/cli/warnings.mjs";
+import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 
 function exporting(env = {}) {
   const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
@@ -874,7 +874,7 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
 test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
   const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
   const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../src/lib/warnings.mjs");
+  const { warning } = await import("../src/cli/warnings.mjs");
   try {
     for (const jump of [hour, -hour]) {
       let shift = 0; clock.mockImplementation(() => realNow() + shift);

@@ -1,20 +1,20 @@
 import { expect, test } from "bun:test";
-import * as otel from "../src/lib/otel.mjs";
+import * as otel from "../src/observability/otel.mjs";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
-import { ROUTR_VERSION } from "../src/lib/version.mjs";
-import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/lib/state-files.mjs";
-import { carryOut, uninstall } from "../src/lib/uninstall.mjs";
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { formatCommandHelp } from "../src/lib/help.mjs";
-import { briefSha, read as readLedger } from "../src/lib/ledger.mjs";
-import { telemetryRows } from "../src/lib/telemetry.mjs";
-import { loadConfig } from "../src/lib/config.mjs";
-import { setup, showSettings } from "../src/lib/setup.mjs";
-import { guided } from "../src/lib/setup-guided.mjs";
+import { ROUTR_VERSION } from "../src/platform/version.mjs";
+import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.mjs";
+import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { formatCommandHelp } from "../src/cli/help.mjs";
+import { briefSha, read as readLedger } from "../src/ledger/ledger.mjs";
+import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { loadConfig } from "../src/setup/config.mjs";
+import { setup, showSettings } from "../src/setup/setup.mjs";
+import { guided } from "../src/setup/setup-guided.mjs";
 import { createServer } from "node:http";
-import { writeSecrets } from "../src/lib/systemone.mjs";
+import { writeSecrets } from "../src/advice/systemone.mjs";
 
 async function receiver(handle) {
   const requests = [], server = createServer(async (req, res) => {
@@ -757,7 +757,7 @@ test("strict sender-state replacement works repeatedly over an existing file on 
 });
 
 test("config and statusline static imports do not load the OTLP network modules", () => {
-  for (const root of ["config", "statusline"]) {
+  for (const root of ["setup/config", "views/statusline"]) {
     const seen = new Set(), imports = new Set();
     const walk = (file) => {
       if (seen.has(file)) return; seen.add(file);
@@ -765,7 +765,7 @@ test("config and statusline static imports do not load the OTLP network modules"
         imports.add(m[1]); if (m[1].startsWith(".")) walk(resolve(dirname(file), m[1]));
       }
     };
-    walk(join(import.meta.dir, `../src/lib/${root}.mjs`));
+    walk(join(import.meta.dir, `../src/${root}.mjs`));
     for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
   }
 });

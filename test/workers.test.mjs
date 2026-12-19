@@ -5,24 +5,24 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/lib/channel.mjs";
-import { prepareOtel } from "../src/lib/otel.mjs";
-import { TRACE_ATTRIBUTES } from "../src/lib/traces.mjs";
-import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/lib/headless.mjs";
-import { workers } from "../src/lib/worker.mjs";
-import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
-import { unmakeWorktree } from "../src/lib/worktree.mjs";
+import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/workers/channel.mjs";
+import { prepareOtel } from "../src/observability/otel.mjs";
+import { TRACE_ATTRIBUTES } from "../src/observability/traces.mjs";
+import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.mjs";
+import { workers } from "../src/workers/worker.mjs";
+import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { unmakeWorktree } from "../src/platform/worktree.mjs";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
-import { worktreesFromGit } from "../src/lib/cleanup.mjs";
-import { callGit } from "../src/lib/process-boundary.mjs";
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { launch } from "../src/lib/launch.mjs";
-import { isLaunchId } from "../src/lib/launch-identity.mjs";
-import { read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
-import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
-import { CARRIERS } from "../src/lib/worker-env.mjs";
-import { installedAt, start, stop } from "../src/lib/processes.mjs";
+import { worktreesFromGit } from "../src/workers/cleanup.mjs";
+import { callGit } from "../src/platform/process-boundary.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { launch } from "../src/launch/launch.mjs";
+import { isLaunchId } from "../src/launch/launch-identity.mjs";
+import { read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
+import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
+import { CARRIERS } from "../src/platform/worker-env.mjs";
+import { installedAt, start, stop } from "../src/platform/processes.mjs";
 import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
 
 // A worker's socket lives under its home, and macOS caps a socket path at 103 bytes: the test scratch folder under
@@ -272,14 +272,14 @@ function world(over = {}) {
   if (over.FAKE_TRACE_WRITES) writeFileSync(entry, `
     import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
-    import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/lib/state-files.mjs", import.meta.url).href)};
-    import { start } from ${JSON.stringify(new URL("../src/lib/processes.mjs", import.meta.url).href)};
-    import { harnessEnv } from ${JSON.stringify(new URL("../src/lib/worker-env.mjs", import.meta.url).href)};
+    import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/platform/state-files.mjs", import.meta.url).href)};
+    import { start } from ${JSON.stringify(new URL("../src/platform/processes.mjs", import.meta.url).href)};
+    import { harnessEnv } from ${JSON.stringify(new URL("../src/platform/worker-env.mjs", import.meta.url).href)};
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
-      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/lib/headless.mjs", import.meta.url).href)});
-      const { runDir } = await import(${JSON.stringify(new URL("../src/lib/worker-record.mjs", import.meta.url).href)});
+      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.mjs", import.meta.url).href)});
+      const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.mjs", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
         ADAPTERS.agy.connect = (c, o) => {
@@ -306,8 +306,8 @@ function world(over = {}) {
     } else if (["launch", "send"].includes(process.argv[2])) {
       const spawn = (args) => { const c = start(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: "ignore", env: harnessEnv() }); c.on("error", () => {}); c.unref(); return true; };
       const result = process.argv[2] === "launch"
-        ? await (await import(${JSON.stringify(new URL("../src/lib/launch.mjs", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
-        : await (await import(${JSON.stringify(new URL("../src/lib/workers.mjs", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
+        ? await (await import(${JSON.stringify(new URL("../src/launch/launch.mjs", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
+        : await (await import(${JSON.stringify(new URL("../src/workers/workers.mjs", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
       console.log(JSON.stringify(result));
     } else await import(${JSON.stringify(new URL("../src/routr.mjs", import.meta.url).href)});
   `);

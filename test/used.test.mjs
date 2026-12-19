@@ -5,11 +5,11 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../src/lib/ledger.mjs";
-import { closeRun, openRun } from "../src/lib/observed.mjs";
-import { telemetryRows } from "../src/lib/telemetry.mjs";
-import { claudeProjectFolders } from "../src/lib/usage.mjs";
-import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../src/lib/used.mjs";
+import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../src/ledger/ledger.mjs";
+import { closeRun, openRun } from "../src/ledger/observed.mjs";
+import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { claudeProjectFolders } from "../src/usage/usage.mjs";
+import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../src/ledger/used.mjs";
 import { cfg, scratch } from "./helpers.mjs";
 
 const SESSION = "e2c9a304-de4c-4384-983c-bde9067a68e2", THREAD = "01a24401-eea9-7772-8533-abdadf81b6b1";

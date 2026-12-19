@@ -5,17 +5,17 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { takeOverNext } from "../src/lib/next.mjs";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
-import { watchCommand } from "../src/lib/watch.mjs";
-import { workers } from "../src/lib/worker.mjs";
-import { closeRun, fixesSent, note, openRun, takenOver } from "../src/lib/observed.mjs";
-import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/lib/ledger.mjs";
-import { warningCode } from "../src/lib/warnings.mjs";
-import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
-import { leadPlace, samePlace } from "../src/lib/backends.mjs";
-import { CLOSING } from "../src/lib/wording.mjs";
-import { takeLock, releaseFileLock, lockIsStale } from "../src/lib/state-files.mjs";
+import { takeOverNext } from "../src/cli/next.mjs";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
+import { watchCommand } from "../src/workers/watch.mjs";
+import { workers } from "../src/workers/worker.mjs";
+import { closeRun, fixesSent, note, openRun, takenOver } from "../src/ledger/observed.mjs";
+import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/ledger/ledger.mjs";
+import { warningCode } from "../src/cli/warnings.mjs";
+import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { leadPlace, samePlace } from "../src/launch/backends.mjs";
+import { CLOSING } from "../src/cli/wording.mjs";
+import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";

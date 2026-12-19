@@ -3,9 +3,9 @@
 //   bun run smoke:telemetry
 // It prints what `routr share` would not: every value that would arrive as "other" (data lost), the longest string in a
 // sent row (the endpoint refuses over 80), how many rows are waiting, and whether telemetry is really on here.
-import { LEDGER_PATH, read } from "../src/lib/ledger.mjs";
-import { loadConfig } from "../src/lib/config.mjs";
-import { pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../src/lib/telemetry.mjs";
+import { LEDGER_PATH, read } from "../src/ledger/ledger.mjs";
+import { loadConfig } from "../src/setup/config.mjs";
+import { pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../src/observability/telemetry.mjs";
 
 const entries = read(LEDGER_PATH()), rows = telemetryRows(entries, "smoke");
 const lost = {};

@@ -18,7 +18,7 @@ mock.module("node:fs", () => ({
   unlinkSync: (path) => { fire("unlink", path); return fs.unlinkSync(path); },
   renameSync: (from, to) => { const r = fs.renameSync(from, to); fire("renamed", to); return r; },
 }));
-const { lockToken, releaseFileLock, takeLock } = await import("../../src/lib/state-files.mjs");
+const { lockToken, releaseFileLock, takeLock } = await import("../../src/platform/state-files.mjs");
 const file = join(dir, "job.lock"), guard = `${file}.takeover`, out = {};
 const record = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 // What another process sees at that path now: absent, or present with or without its owner's pid.
@@ -38,7 +38,7 @@ if (mode === "guard" || mode === "claim") {
   out.lock = record(file)?.token ?? null;
 } else if (mode === "lock") {
   // Paused ten minutes as it publishes the lock itself: another taker sees what is there, and takes it if it can.
-  const { lockIsStale } = await import("../../src/lib/state-files.mjs");
+  const { lockIsStale } = await import("../../src/platform/state-files.mjs");
   hook(publishing((p) => p === file), (p) => { out.seen = seen(p); age(p); out.other = takeLock(file, lockIsStale); out.otherToken = lockToken(file) ?? null; });
   out.mine = takeLock(file, lockIsStale); out.mineToken = lockToken(file) ?? null;
   out.lock = record(file)?.token ?? null;
@@ -48,7 +48,7 @@ if (mode === "guard" || mode === "claim") {
   out.released = releaseFileLock(file);
   out.lock = record(file)?.token ?? null;
 } else if (mode === "mark") {
-  const { fileStore, usageReadings } = await import("../../src/lib/usage-readings.mjs");
+  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.mjs");
   const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Once the claimer has its lock, its next write by name is the first step toward its mark: there another call takes
   // the lock over and its refresh lands a complete reading.
@@ -63,7 +63,7 @@ if (mode === "guard" || mode === "claim") {
   usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["kiro"]);
   out.started = started; out.entry = record(entry);
 } else if (mode === "spawn") {
-  const { fileStore, usageReadings } = await import("../../src/lib/usage-readings.mjs");
+  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.mjs");
   const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Its mark has landed and the mark's guard is gone: as it goes to start the refresh (publishing the guard again),
   // paused past the lock's age, another caller takes the lock over.

@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { recentLaunches, shareView } from "../src/lib/shares.mjs";
-import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/lib/ledger.mjs";
+import { recentLaunches, shareView } from "../src/advice/shares.mjs";
+import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/ledger/ledger.mjs";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
-import { rankSubscriptions } from "../src/lib/pick.mjs";
-import { loadConfig } from "../src/lib/config.mjs";
+import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { loadConfig } from "../src/setup/config.mjs";
 import { cfg, live, metered, scratch } from "./helpers.mjs";
 
 const DAY = 86400000, NOW = 1_800_000_000_000;

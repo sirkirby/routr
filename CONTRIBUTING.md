@@ -21,7 +21,7 @@ commit subject and, at the next tag, a line in the release notes: write it for a
 
 ## Changing a question
 
-The question sets live in `src/lib/questions.mjs` and carry a version (`VERSION` for the advice,
+The question sets live in `src/advice/questions.mjs` and carry a version (`VERSION` for the advice,
 `CHECK_VERSION` for the judge step). A wording change is a new version. In the pull request, say what you ran it
 against (the briefs or reports, how they were labelled, by whom) and the result next to the old wording's result on
 the same items. Narrow, literal questions about what a text states do well; questions that estimate what work will
@@ -30,9 +30,9 @@ design or debug a question. Users of routr do not need it: routr calls the API i
 
 ## Decision models and their pins
 
-routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/lib/providers.mjs` (TypeSafe, Cloudflare
+routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/advice/providers.mjs` (TypeSafe, Cloudflare
 Workers AI, OpenAI, Ollama). Everything that differs between providers lives there: the endpoint, the key, the envelope around
-the answer, and what "ready" means. `src/lib/systemone.mjs` is the one client, and it puts every provider's
+the answer, and what "ready" means. `src/advice/systemone.mjs` is the one client, and it puts every provider's
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
 
 A model is offered only with a profile measured on the saved items behind the evidence: its `sure_at` (the lowest bar
@@ -61,7 +61,7 @@ newest one that does at least as well.
    understood. A new model on another provider is offered beside Jev, not instead of it, with its own column in
    `docs/evidence.md` and its profile measured from the same run.
 3. A model that is taken lands in a pull request that names the gate's result, adds or moves its profile in
-   `src/lib/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
+   `src/advice/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
    pinned until it becomes the official release.
 
 `ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without
@@ -72,7 +72,7 @@ models.
 
 ## Changing what telemetry sends
 
-Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/lib/telemetry.mjs`
+Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/observability/telemetry.mjs`
 must keep two failure modes out, and the tests check both: text getting OUT (every field is an exact list or a narrow
 shape), and real values getting LOST (a value seen in real rows arriving as "other").
 
@@ -126,7 +126,7 @@ herdr opened on that repository, and the repository. It spends no subscription.
 
 ## Changing a harness recipe
 
-`docs/harnesses.md` and `src/lib/harnesses.mjs` record flags and failure modes that were observed.
+`docs/harnesses.md` and `src/harnesses/harnesses.mjs` record flags and failure modes that were observed.
 Say which version of the harness you ran and what you saw. Read the harness's own documentation too: one account shows
 only what its plan offers (Kiro's effort levels exist only on its newer models), and what comes from the docs alone is
 marked as claimed.
@@ -176,7 +176,7 @@ Merging to `main` only runs the tests. **A release happens when a version tag is
     git tag -a vX.Y.Z <commit> -m "routr vX.Y.Z" && git push origin refs/tags/vX.Y.Z
 
 For a pre-release use `vX.Y.Z-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
-in the repository `src/lib/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
+in the repository `src/platform/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
 `0.0.0-dev` (a test checks it), so there is nothing to bump before a release and nothing to write back after one.
 
 `CHANGELOG.md` is the short history beside the release notes below, and only summarizes and links: a pull request with a user-facing change adds one line for it under Unreleased, with its PR number; a stable

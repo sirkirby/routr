@@ -3,11 +3,11 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../src/lib/config.mjs";
-import { rankSubscriptions } from "../src/lib/pick.mjs";
-import { append, assess, closeEntry, latestRuns, launchEntry, levelReview, read, shareRows, toEntry } from "../src/lib/ledger.mjs";
+import { loadConfig } from "../src/setup/config.mjs";
+import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { append, assess, closeEntry, latestRuns, launchEntry, levelReview, read, shareRows, toEntry } from "../src/ledger/ledger.mjs";
 import { recordCommand, usageCommand } from "./contract.mjs";
-import { telemetryRows } from "../src/lib/telemetry.mjs";
+import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { cfg, cliEnv, live, metered, none, row, scratch, SCRIPT } from "./helpers.mjs";
 
 test("normal enterprise accounts compete on task fit, without invented capacity or weakened exclusions", async () => {

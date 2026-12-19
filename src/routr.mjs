@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // routr: quick, calibrated advice for an agent that is about to hand out work. Every command is one entry of the command
-// table (src/lib/command-table.mjs): its flags and help text (`routr --help` prints them), how a line reaches it, how it
+// table (src/cli/command-table.mjs): its flags and help text (`routr --help` prints them), how a line reaches it, how it
 // exits, and whether it is traced and keeps routr up to date. This file walks it.
 // A System One decision model (TypeSafe's Jev, Cloudflare's Clef, or OpenAI's GPT-6 Luna: providers.mjs) judges the WORK in well under a second; routr adds usage and ranks by arithmetic (docs/ranking.md);
 // the agent that asked makes the decision. Never names a model.
@@ -13,20 +13,20 @@ const argv = process.argv.slice(2);
 // otherwise wait on its input), and every command but help refuses. One form runs all the same: a terminal worker's
 // runner, which finds its record by the path it is given and uses none of routr's folders. Its environment is the
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
-const homeProblem = (await import("./lib/state-files.mjs")).routrHomeProblem();
+const homeProblem = (await import("./platform/state-files.mjs")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem) await (await import("./lib/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem) await (await import("./observability/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
-if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./lib/statusline.mjs")).statusline(); process.exit(0); }
+if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.mjs")).statusline(); process.exit(0); }
 
-const { COMMANDS, runnerLine } = await import("./lib/command-table.mjs");
-const { guardRefusal, route } = await import("./lib/command-line.mjs");
+const { COMMANDS, runnerLine } = await import("./cli/command-table.mjs");
+const { guardRefusal, route } = await import("./cli/command-line.mjs");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const way = route(argv, COMMANDS);
 if (way.to === "help") {
-  const { formatCommandHelp, formatTopLevelHelp } = await import("./lib/help.mjs");
+  const { formatCommandHelp, formatTopLevelHelp } = await import("./cli/help.mjs");
   console.log(way.entry ? formatCommandHelp(way.entry) : formatTopLevelHelp());
   process.exit(0);
 }
@@ -35,7 +35,7 @@ if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); 
 let traceOutput = () => {};
 const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };
 const failed = (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) });
-const { loadConfig } = await import("./lib/config.mjs");
+const { loadConfig } = await import("./setup/config.mjs");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
 const readings = new Map();
 const configAt = (path) => { if (!readings.has(path)) readings.set(path, loadConfig(path)); return readings.get(path); };
@@ -52,19 +52,19 @@ function exited(entry, out) {
 }
 
 async function main() {
-  const { warning } = await import("./lib/warnings.mjs"), { list } = await import("./lib/wording.mjs");
-  if (way.to === "version") { console.log((await import("./lib/version.mjs")).ROUTR_VERSION); return 0; }
-  if (way.to === "unknown") { console.error((await import("./lib/help.mjs")).formatUnknownUsage()); return 2; }
+  const { warning } = await import("./cli/warnings.mjs"), { list } = await import("./cli/wording.mjs");
+  if (way.to === "version") { console.log((await import("./platform/version.mjs")).ROUTR_VERSION); return 0; }
+  if (way.to === "unknown") { console.error((await import("./cli/help.mjs")).formatUnknownUsage()); return 2; }
   const { entry } = way;
   if (entry.reach === "first") return exited(entry, await entry.run({ args: way.args, settings, print, failed, loadConfig }));
 
   // Reached after the global flags. --headroom grok=0.97 : usage the caller read itself (repeatable); it overrides any
   // reading. A share (0.97) or a percent (97%) is read; anything else is said in the answer, never dropped without a word.
   const { words, configPath, headroom } = way.line;
-  const { given, notes } = (await import("./lib/commands.mjs")).parseHeadroom(headroom);
+  const { given, notes } = (await import("./cli/commands.mjs")).parseHeadroom(headroom);
   let line = words, lead = null;
   if (entry.reach === "brief") {
-    const taken = (await import("./lib/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });
+    const taken = (await import("./observability/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });
     ({ args: line, lead } = taken); notes.push(...taken.warnings);
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
@@ -72,12 +72,12 @@ async function main() {
   const refuse = async () => {
     if (entry.refusal === "screen") { console.error(`routr: ${refused}`); return 2; } // a screen refuses as unknown usage does
     const { headline, extra, indent } = entry.refusal;
-    print({ ...(await import("./lib/output.mjs")).refusal(headline, refused), ...extra }, indent);
+    print({ ...(await import("./cli/output.mjs")).refusal(headline, refused), ...extra }, indent);
     return 0;
   };
   if (refused && entry.refusal.beforeUpdate) return await refuse();
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
-  if (entry.autoUpdate) (await import("./lib/update.mjs")).maybeAutoUpdate(loaded().config);
+  if (entry.autoUpdate) (await import("./setup/update.mjs")).maybeAutoUpdate(loaded().config);
   if (refused) return await refuse();
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   const take = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
@@ -93,7 +93,7 @@ const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?
 let invoke = main;
 if (traced) {
   try {
-    const tracing = await import("./lib/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./lib/trace-context.mjs"); traceOutput = tracing.traceOutput;
+    const tracing = await import("./observability/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.mjs"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },
       lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.

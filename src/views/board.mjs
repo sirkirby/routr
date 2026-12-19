@@ -1,0 +1,89 @@
+// `routr board`: what only routr knows, for a folder's project, in one answer `routr top` draws for a person (and any
+// agent can read). The room each account has (as `usage` ranks it, from kept readings: no harness is called), each
+// launch's decision and its judgement from the ledger, and a 7-day count. Reads only:
+// it changes nothing of the user's and writes nothing but a usage refresh's mark (usage-readings.mjs). Fails open:
+// a part it cannot read is said in `unavailable` and its numbers are null, never zero. Every field is projected here,
+// field by field: a ledger note (the recorder's text) never reaches its output.
+import { resolve } from "node:path";
+import { readFlags } from "../cli/command-line.mjs";
+import { answer, refusal } from "../cli/output.mjs";
+import { fixesSoFar } from "../ledger/observed.mjs";
+import { firstTime, isJudged, judgedRuns, launchesWithin, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read, unjudgedRuns, ownLines } from "../ledger/ledger.mjs";
+import { usageReadings } from "../usage/usage-readings.mjs";
+import { recentLaunches, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
+import { capacityFailure, capacityView } from "../advice/capacity.mjs";
+
+export const DECISIONS_MAX = 50;
+const WINDOW_MS = SHARE_WINDOW_DAYS * 86400000;
+const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+const ms = (t) => { const v = Date.parse(t); return Number.isFinite(v) ? v : null; };
+
+// The ledger's own shapes, kept as they are: `advised` and `chose`. An outcome without its note.
+const outcomeOf = (o) => (o ? { verdict: o.verdict ?? null, check: o.check ?? null, attempts: o.attempts ?? null, causes: o.causes ?? null, seconds: o.seconds ?? null } : null);
+
+// `--cwd <folder>`, once, an existing folder. Anything else is refused; `--json` is passed over.
+const parse = (words) => readFlags("board", words, { "--cwd": "folder" }, { ignored: ["--json"] });
+
+function decision(r) {
+  const observed = observedOf(r.observed), launched = ms(observed?.launched_at), recorded = isJudged(r) ? ms(r.ts) : null;
+  return { at: Math.max(launched ?? 0, recorded ?? 0) || null, launch_id: r.launch_id ?? null, run_id: r.run_id ?? null, id: r.id ?? null,
+    name: observed?.name ?? null, backend: observed?.backend ?? null, project: r.project ?? null,
+    launched_at: iso(launched), recorded_at: iso(recorded),
+    advised: projectAdvised(r.advised), chose: projectChose(r.chose), fixes: fixesSoFar(r), outcome: isJudged(r) ? outcomeOf(r.outcome) : null };
+}
+
+// The 7-day counts, before the display limit: launches by launch time, and judged runs by first judgement time.
+function outcomesOf(launches, rows, judged, now) {
+  const first = new Map();
+  for (const r of ownLines(rows ?? [])) if (isJudged(r) && r.run_id && !first.has(r.run_id)) first.set(r.run_id, ms(r.ts));
+  const runs = rows ? judged.filter((r) => { const t = first.get(r.run_id) ?? ms(r.ts); return t != null && now - t < WINDOW_MS; }) : null;
+  return {
+    launches: launches?.length ?? null,
+    unjudged: launches ? unjudgedRuns(launches).length : null,
+    recorded: runs?.length ?? null,
+    done_first_time: runs?.filter(firstTime).length ?? null,
+    level_changed: runs?.filter((r) => r.chose?.level && r.advised?.level && r.chose.level !== r.advised.level).length ?? null,
+    check_failed: runs?.filter((r) => r.outcome.check === "fail").length ?? null,
+  };
+}
+
+// What is kept for `names` (usage-readings.mjs), as rows: no harness is called. `configPath`, the `--config` given, goes
+// to the background refresh, so it reads the subscriptions this config names. `config`: the caller's, for its extra
+// accounts (usage-readings.mjs).
+const keptUsage = (names, { config, configPath }) => {
+  const { served, refreshing } = usageReadings({ configPath, config }).kept(names);
+  return { rows: served.map((s) => s.row), refreshing };
+};
+// `usage` is keptUsage's seam; `ledger` and `now` are tests'.
+export async function boardCommand(words, config, { usage = keptUsage, ledger = LEDGER_PATH(), now = Date.now(), warnings = [], configPath } = {}) {
+  let o;
+  try { o = parse(words); } catch (e) { return refusal("no board", e.message, warnings); }
+  const project = o.cwd ? projectName(o.cwd) : null, inScope = (x) => project == null || x.project === project;
+  // `level`: the work the room is ranked for, as in usage: plain work, so no account is left out for its hardest_work.
+  const out = { ok: true, headline: "", unavailable: [], warnings: [...warnings], next: [], project, level: "basic" };
+  let entries = null;
+  try { entries = read(ledger); } catch { out.unavailable.push({ part: "ledger", code: "unreadable", why: "The ledger could not be read: launches and recorded outcomes are unknown" }); }
+  // Room: every configured account that is on, as `usage` ranks it for plain work, from kept readings.
+  // Kept readings keep no failed read (usage-readings), so no reader reads as stopped here: `stale` is usage's to say.
+  // When ranking fails, board says so in `unavailable` and leaves `next` alone.
+  try {
+    const names = Object.keys(config.subscriptions ?? {}).filter((n) => config.subscriptions[n]?.enabled !== false);
+    const { rows } = usage(names, { config, configPath: configPath ? resolve(configPath) : null });
+    const capacity = capacityView(out.level, rows, config, recentLaunches({ rows: entries, now }));
+    out.subscriptions = capacity.subscriptions;
+    out.unavailable.push(...capacity.unavailable);
+    out.next.push(...capacity.next);
+  } catch {
+    out.subscriptions = null;
+    out.unavailable.push(capacityFailure("routr could not rank its kept usage readings").failure);
+  }
+  const launches = entries ? launchesWithin(entries, { now, days: SHARE_WINDOW_DAYS }).filter(inScope) : null;
+  const judged = judgedRuns(entries ?? []).filter(inScope);
+  // Every launch of the window that has no judgement yet is shown, also one with no task, which awaits none.
+  const decisions = [...(launches ?? []).filter((e) => !isJudged(e)), ...judged].map(decision).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  out.decisions = decisions.slice(0, DECISIONS_MAX).map(({ at, ...d }) => d);
+  out.outcomes = outcomesOf(launches, entries, judged, now);
+  const room = out.subscriptions?.most_room;
+  out.headline = `routr: ${decisions.length} decision${decisions.length === 1 ? "" : "s"} in ${project ?? "all projects"}${room ? `; ${room} has the most room` : ""}`;
+  return answer(out);
+}

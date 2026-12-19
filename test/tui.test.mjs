@@ -2,7 +2,7 @@
 import { EventEmitter } from "node:events";
 import { stripVTControlCharacters } from "node:util";
 import { expect, test } from "bun:test";
-import { accessibleOk, BACK, CANCEL, colourOk, createUI, unicodeOk } from "../src/lib/tui.mjs";
+import { accessibleOk, BACK, CANCEL, colourOk, createUI, unicodeOk } from "../src/cli/tui.mjs";
 
 // A terminal routr can draw on and type into: `keys(...)` sends key presses after the prompt is drawn.
 function terminal({ env = { TERM: "xterm-256color" }, platform = "darwin", colour = true, columns = 80, rows = 24 } = {}) {
@@ -140,7 +140,7 @@ test("accessible mode asks numbered questions line by line, and b goes back", as
 });
 
 test("long lines wrap inside the gutter, at word boundaries", async () => {
-  const { wrap } = await import("../src/lib/tui.mjs");
+  const { wrap } = await import("../src/cli/tui.mjs");
   expect(wrap("one two three four", 9)).toEqual(["one two", "three", "four"]);
   expect(wrap("a https://example.com/a/very/long/url b", 10)).toEqual(["a", "https://example.com/a/very/long/url", "b"]);
   const t = terminal({ columns: 30 });

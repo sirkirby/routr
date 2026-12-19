@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/lib/help.mjs";
-import { guardRefusal, milliseconds, route } from "../src/lib/command-line.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/cli/help.mjs";
+import { guardRefusal, milliseconds, route } from "../src/cli/command-line.mjs";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
 const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
@@ -228,7 +228,7 @@ test("unrecognized mode prints usage from table to stderr and exits 2", () => {
 });
 
 test("the repository carries no version: the four version fields read 0.0.0-dev, and only the tag sets one", async () => {
-  const { ROUTR_VERSION } = await import("../src/lib/version.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
   const root = `${import.meta.dir}/..`;
   expect(ROUTR_VERSION).toBe("0.0.0-dev");
   expect(JSON.parse(readFileSync(`${root}/package.json`, "utf8")).version).toBe("0.0.0-dev");
@@ -239,13 +239,13 @@ test("the repository carries no version: the four version fields read 0.0.0-dev,
 test("a release build stamps the tag's version into all four files, and refuses anything that is not a release version", () => {
   const root = scratch("stamp");
   try {
-    for (const f of ["src/lib/version.mjs", "package.json", "skills/routr/SKILL.md", "skills/routr-orchestrate/SKILL.md"]) {
+    for (const f of ["src/platform/version.mjs", "package.json", "skills/routr/SKILL.md", "skills/routr-orchestrate/SKILL.md"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       writeFileSync(join(root, f), readFileSync(join(import.meta.dir, "..", f), "utf8"));
     }
     const stamp = (v) => Bun.spawnSync(["bun", join(import.meta.dir, "../scripts/stamp-version.mjs"), v, root]);
     expect(stamp("0.3.0-rc.2").exitCode).toBe(0);
-    expect(readFileSync(join(root, "src/lib/version.mjs"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
+    expect(readFileSync(join(root, "src/platform/version.mjs"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
     expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.3.0");   // the base version
     expect(readFileSync(join(root, "skills/routr/SKILL.md"), "utf8")).toContain('  version: "0.3.0"'); // what doctor compares
     expect(readFileSync(join(root, "skills/routr-orchestrate/SKILL.md"), "utf8")).toContain('  version: "0.3.0"');
@@ -255,15 +255,15 @@ test("a release build stamps the tag's version into all four files, and refuses 
 });
 
 test("a pre-release or source build and its skill count as the same release", async () => {
-  const { baseVersion } = await import("../src/lib/version.mjs");
+  const { baseVersion } = await import("../src/platform/version.mjs");
   expect(baseVersion("0.3.0-rc.2")).toBe("0.3.0");
   expect(baseVersion("0.0.0-dev")).toBe(baseVersion("0.0.0-dev"));
   expect(baseVersion(undefined)).toBe("");
 });
 
 test("routr skill install writes both skills and links each into every harness folder that is set up, Kiro and Antigravity included", async () => {
-  const { FILES, installSkill } = await import("../src/lib/skill-install.mjs");
-  const { SKILLS, SKILL_FOLDERS } = await import("../src/lib/harnesses.mjs");
+  const { FILES, installSkill } = await import("../src/setup/skill-install.mjs");
+  const { SKILLS, SKILL_FOLDERS } = await import("../src/harnesses/harnesses.mjs");
   const { existsSync, readdirSync } = await import("node:fs");
   expect(Object.keys(FILES)).toEqual(SKILLS);              // every skill in the registry's list has its files embedded
   expect(SKILLS).toEqual(["routr", "routr-orchestrate"]);
@@ -297,8 +297,8 @@ test("routr skill install writes both skills and links each into every harness f
 });
 
 test("routr touches only its own skills: a same-named skill, a folder behind someone else's link, and a developer's link are kept", async () => {
-  const { extraFiles, FILES, installSkill, ownedFiles, owner, removeOwned } = await import("../src/lib/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/lib/uninstall.mjs");
+  const { extraFiles, FILES, installSkill, ownedFiles, owner, removeOwned } = await import("../src/setup/skill-install.mjs");
+  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
   const { cpSync, existsSync, lstatSync, readlinkSync, symlinkSync } = await import("node:fs");
   const links = process.platform !== "win32";
   const home = scratch("own"); for (const d of [".claude", ".kiro", ".agents/skills/routr-orchestrate"]) mkdirSync(`${home}/${d}`, { recursive: true });
@@ -382,8 +382,8 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
 });
 
 test("ownership is structural: no text in a skill grants it, only routr's manifest; a link through someone else's shared link is not routr's", async () => {
-  const { installSkill, manifest, MANIFEST, owner } = await import("../src/lib/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/lib/uninstall.mjs");
+  const { installSkill, manifest, MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
+  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
   const { existsSync, symlinkSync } = await import("node:fs");
   const home = scratch("mark"), dir = `${home}/.agents/skills/routr-orchestrate`; mkdirSync(`${dir}/notes`, { recursive: true });
   // routr's old marker in every YAML shape a parser could be fooled by (a block scalar, a nested mapping, the body): none counts.
@@ -420,7 +420,7 @@ test("ownership is structural: no text in a skill grants it, only routr's manife
 });
 
 test("legacy ownership fails closed: a routr folder with any manifest that is not routr's valid one is not routr's", async () => {
-  const { MANIFEST, owner } = await import("../src/lib/skill-install.mjs");
+  const { MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
   const { symlinkSync } = await import("node:fs");
   const home = scratch("legacy"), dir = `${home}/.agents/skills/routr`; mkdirSync(dirname(dir), { recursive: true });
   legacySkill(dir); // a routr skill with its guides, as 0.4.x wrote it
@@ -436,7 +436,7 @@ test("legacy ownership fails closed: a routr folder with any manifest that is no
 
 test("nothing is written or removed through a link inside routr's folder, and uninstall reports what it could not remove", async () => {
   if (process.platform === "win32") return; // links need admin rights there
-  const { installSkill } = await import("../src/lib/skill-install.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.mjs");
   const { existsSync, symlinkSync } = await import("node:fs");
   const home = scratch("through"), ext = join(home, "elsewhere"); mkdirSync(ext); mkdirSync(`${home}/.claude`);
   writeFileSync(join(ext, "openai.yaml"), "someone's real file");
@@ -464,8 +464,8 @@ test("nothing is written or removed through a link inside routr's folder, and un
 
 test("below a linked folder a routr folder with no manifest is never adopted: a checkout linked in as ~/.agents/skills keeps its routr skill", async () => {
   if (process.platform === "win32") return; // links need admin rights there
-  const { installSkill, MANIFEST, notOursWhy, owner } = await import("../src/lib/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/lib/uninstall.mjs");
+  const { installSkill, MANIFEST, notOursWhy, owner } = await import("../src/setup/skill-install.mjs");
+  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
   const { cpSync, existsSync, readlinkSync, symlinkSync } = await import("node:fs");
   // Legacy skill ownership: ~/.agents/skills is a developer's link into a checkout holding the legacy routr
   // skill (no manifest), with an uncommitted edit to a guide.
@@ -496,8 +496,8 @@ test("below a linked folder a routr folder with no manifest is never adopted: a 
 
 test("a dotfiles setup works: through a linked ~/.claude routr links both skills, and uninstall removes only its own links", async () => {
   if (process.platform === "win32") return;
-  const { installSkill } = await import("../src/lib/skill-install.mjs");
-  const { carryOut, uninstallPlan } = await import("../src/lib/uninstall.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.mjs");
+  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.mjs");
   const { existsSync, lstatSync, readlinkSync, symlinkSync } = await import("node:fs");
   const home = scratch("dotfiles"), real = join(home, "dotfiles", "claude");
   mkdirSync(join(real, "skills/mine"), { recursive: true }); writeFileSync(join(real, "skills/mine/SKILL.md"), "the user's own skill");
@@ -519,7 +519,7 @@ test("a dotfiles setup works: through a linked ~/.claude routr links both skills
 
 test("a folder carrying routr's manifest is routr's wherever it lives: below a linked ~/.kiro it is updated in place", async () => {
   if (process.platform === "win32") return;
-  const { FILES, installSkill, MANIFEST, owner } = await import("../src/lib/skill-install.mjs");
+  const { FILES, installSkill, MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
   const { cpSync, lstatSync, symlinkSync } = await import("node:fs");
   const home = scratch("linked-manifest"), kiro = join(home, "dotfiles", "kiro"), copy = join(kiro, "skills/routr");
   mkdirSync(join(home, ".agents"), { recursive: true }); installSkill({ home });
@@ -537,8 +537,8 @@ test("a folder carrying routr's manifest is routr's wherever it lives: below a l
 });
 
 test("uninstall checks each skill place again right before it removes it: a folder swapped in after the plan was made is kept", async () => {
-  const { installSkill, ownedFiles } = await import("../src/lib/skill-install.mjs");
-  const { carryOut, uninstallPlan } = await import("../src/lib/uninstall.mjs");
+  const { installSkill, ownedFiles } = await import("../src/setup/skill-install.mjs");
+  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.mjs");
   const { existsSync } = await import("node:fs");
   const home = scratch("swap-un"); installSkill({ home });
   const plan = uninstallPlan({ home });                                        // shown to the person, who is asked…
@@ -631,19 +631,19 @@ test("help, --version, the command table and statusline load none of the harness
     return seen;
   };
   const heavy = ["kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
-  for (const start of ["lib/help.mjs", "lib/command-table.mjs", "lib/command-line.mjs", "lib/statusline.mjs", "lib/harnesses.mjs"]) {
+  for (const start of ["cli/help.mjs", "cli/command-table.mjs", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }
   expect(readFileSync(join(root, "routr.mjs"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
   // statusline reaches only the state files, and the line reader only wording: neither loads the table.
-  expect([...reach(join(root, "lib/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.mjs", "statusline.mjs"]);
-  expect([...reach(join(root, "lib/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.mjs"]);
+  expect([...reach(join(root, "views/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.mjs", "statusline.mjs"]);
+  expect([...reach(join(root, "cli/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.mjs"]);
 });
 
 test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {
-  const { home, CACHE_DIR } = await import("../src/lib/state-files.mjs");
-  const { CONFIG_PATH } = await import("../src/lib/config.mjs");
+  const { home, CACHE_DIR } = await import("../src/platform/state-files.mjs");
+  const { CONFIG_PATH } = await import("../src/setup/config.mjs");
   expect(home()).toBe(process.env.HOME);
   expect(CONFIG_PATH().startsWith(process.env.HOME)).toBe(true);
   expect(CACHE_DIR().startsWith(process.env.HOME)).toBe(true);
@@ -716,7 +716,7 @@ test("a flag subagent and dispatch do not take is never advised on as the brief"
 test("a folder inside routr's copy that cannot be read counts as the user's: the copy is left as it is", async () => {
   // An unreadable folder read as empty, and a reinstall moved the user's files aside.
   if (process.platform === "win32" || process.getuid?.() === 0) return; // no POSIX modes there; root reads anything
-  const { installSkill, extraFiles } = await import("../src/lib/skill-install.mjs");
+  const { installSkill, extraFiles } = await import("../src/setup/skill-install.mjs");
   const { chmodSync } = await import("node:fs");
   const home = scratch("unreadable"); mkdirSync(`${home}/.claude`);
   installSkill({ home });

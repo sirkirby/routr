@@ -1,8 +1,8 @@
 // advise.mjs and pick.mjs: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
-import { DecisionError, decisionTarget } from "../src/lib/providers.mjs";
-import { advise, forSubagent } from "../src/lib/advise.mjs";
-import { rankSubscriptions } from "../src/lib/pick.mjs";
+import { DecisionError, decisionTarget } from "../src/advice/providers.mjs";
+import { advise, forSubagent } from "../src/advice/advise.mjs";
+import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { NOW, ans, cfg, fact, live, none, scratch, win } from "./helpers.mjs";
 
 test("rounds to the nearest level and never adjusts it", () => {
@@ -157,7 +157,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
 });
 
 test("the headline gives the level, the kind of work, what the brief leaves open, and any warning in capitals", async () => {
-  const { headline } = await import("../src/lib/advise.mjs");
+  const { headline } = await import("../src/advice/advise.mjs");
   const facts = { approach_open: { reading: "yes" }, standalone: { reading: "yes" }, cross_cutting: { reading: "no" } };
   expect(headline({ level: "standard", sure: true, work_type: "debug", facts })).toBe("routr: standard, debug work; approach_open");
   expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "split it across workers" }, notes: ["Fix the brief: it names no check"] }))
@@ -166,7 +166,7 @@ test("the headline gives the level, the kind of work, what the brief leaves open
 });
 
 test("a subscription turned off keeps its settings, is left out of dispatch with how to turn it on, and is not read", async () => {
-  const { loadConfig, enabledSubscriptions } = await import("../src/lib/config.mjs");
+  const { loadConfig, enabledSubscriptions } = await import("../src/setup/config.mjs");
   const { adviseCommand } = await import("./contract.mjs");
   const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
@@ -185,7 +185,7 @@ test("a subscription turned off keeps its settings, is left out of dispatch with
 
 test("dispatch states how long a worker's first report has taken here for the kind of work it read, beside the suggestion, and nothing when it cannot", async () => {
   const { adviseCommand } = await import("./contract.mjs");
-  const { closeEntry, judgeEntry, launchEntry, FIRST_REPORT_DAYS } = await import("../src/lib/ledger.mjs");
+  const { closeEntry, judgeEntry, launchEntry, FIRST_REPORT_DAYS } = await import("../src/ledger/ledger.mjs");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { randomUUID } = await import("node:crypto");

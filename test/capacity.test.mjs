@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { capacityFailure, capacityView } from "../src/lib/capacity.mjs";
+import { capacityFailure, capacityView } from "../src/advice/capacity.mjs";
 
 const subscription = (over = {}) => ({ reserve: 0.1, hardest_work: "strong", use: "normal", ...over });
 const config = (subscriptions) => ({ subscriptions });

@@ -3,11 +3,11 @@ import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { templateCommand } from "../src/lib/next.mjs";
+import { templateCommand } from "../src/cli/next.mjs";
 import { cleanup, dropCopy, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads, sameFile } from "./contract.mjs";
 import { herdrError, herdrOK, scratch } from "./helpers.mjs";
-import { herdrWorktreeFolder } from "../src/lib/herdr.mjs";
-import { worktreeFolder } from "../src/lib/state-files.mjs";
+import { herdrWorktreeFolder } from "../src/platform/herdr.mjs";
+import { worktreeFolder } from "../src/platform/state-files.mjs";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {
   expect(parseCleanupArgs(["--cwd", "/r", "--worktree", "feat/x", "--delete-branch"])).toMatchObject({ cwd: "/r", worktree: "feat/x", deleteBranch: true, dryRun: false });
