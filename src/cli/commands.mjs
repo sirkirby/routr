@@ -28,7 +28,7 @@ import { isLaunchId } from "../launch/launch-identity.mjs";
 import { enabledSubscriptions } from "../setup/config.ts";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
 import { formerName } from "../harnesses/harness-ids.ts";
-import { failedUsage, servedRow } from "../usage/usage.mjs";
+import { failedUsage, servedRow } from "../usage/usage.ts";
 import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";
 import { usageFailure } from "../usage/usage-failure.ts";
 import { capacityFailure, capacityView, emptyRanking } from "../advice/capacity.ts";

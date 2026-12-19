@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ask } from "../src/advice/systemone.mjs";
 import { questions } from "../src/advice/questions.mjs";
 import { adviseCommand } from "../src/cli/commands.mjs";
-import { failedUsage } from "../src/usage/usage.mjs";
+import { failedUsage } from "../src/usage/usage.ts";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
 

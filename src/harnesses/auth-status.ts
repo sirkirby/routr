@@ -62,6 +62,6 @@ export function grokSignedIn(out: unknown) {
 // What `codex login status` says about billing (Codex's `auth.billing`). Measured 2026-11-29 (codex-cli 0.172.0,
 // macOS): signed in with `codex login --with-api-key` it prints "API key configured - <the key, masked>", and its
 // app server then answers the rate-limit read with an error ("chatgpt authentication required to read rate
-// limits", usage.mjs): a key has no plan window, so this line is what says how the account is paid for. A fixed
+// limits", usage.ts): a key has no plan window, so this line is what says how the account is paid for. A fixed
 // reason, never text from the answer, which carries the masked key.
 export const codexBilling = (out: unknown) => (/^\s*API key configured\b/m.test(String(out ?? "")) ? { billing: "metered", why: KEY_WHY } : null);

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
 
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
-import { summarize } from "../src/usage/usage.mjs";
+import { summarize } from "../src/usage/usage.ts";
 import { withBilling } from "../src/harnesses/harnesses.ts";
 test("commands queue only fresh numeric windows with the original reading time and exact observation fields", async () => {
   const f = install("http://127.0.0.1:4318"), fresh = summarize({ pool: "claude", source: "statusline", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "five_hour", usedPct: 25 }, { name: "PRIVATE_WINDOW_MARKER", usedPct: 10 }], note: "PRIVATE_NOTE_MARKER" });
@@ -33,7 +33,7 @@ test("every emitted warning keeps its text for the caller but has a fixed origin
   expect(log.flags).toBe(span.flags); expect(log.observedTimeUnixNano).toBe(log.timeUnixNano);
 });
 
-import { failedUsage } from "../src/usage/usage.mjs";
+import { failedUsage } from "../src/usage/usage.ts";
 import { launch } from "../src/launch/launch.mjs";
 const logsIn = (f) => readdirSync(join(f.root, "logs")).sort().flatMap((n) => JSON.parse(readFileSync(join(f.root, "logs", n))).resourceLogs[0].scopeLogs[0].logRecords);
 const spansIn = (f) => readdirSync(join(f.root, "traces")).flatMap((n) => JSON.parse(readFileSync(join(f.root, "traces", n))).resourceSpans[0].scopeSpans[0].spans);
@@ -297,7 +297,7 @@ test("gauge identity failures report a fixed status before folding or claiming a
   });
 });
 
-import { readCodexLive } from "../src/usage/usage.mjs";
+import { readCodexLive } from "../src/usage/usage.ts";
 test("a live session-log fallback preserves the snapshot time when its app-server refresh fails", async () => {
   const f = install("http://127.0.0.1:4318"), saved = summarize({ pool: "codex", source: "session log", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "primary", usedPct: 25 }] });
   const row = await readCodexLive({ exec: async () => null, fallback: () => saved, nowSec: 1700000001 });

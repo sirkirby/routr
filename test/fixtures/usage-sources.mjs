@@ -1,7 +1,7 @@
 // CLI-only fake sources. Sign-in results are seeded by the test, and PATH contains no harness. Kiro is served from what
 // routr keeps (the test writes its entry); Antigravity is read in the call here, as a metered seat.
 import { SOURCES } from "../../src/harnesses/harnesses.ts";
-import { summarize } from "../../src/usage/usage.mjs";
+import { summarize } from "../../src/usage/usage.ts";
 import { usageReadings } from "../../src/usage/usage-readings.mjs";
 import { BRIEF_MARKER, KEY_MARKER } from "./provider-fetch.mjs";
 

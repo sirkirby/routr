@@ -21,28 +21,33 @@ const now = () => Date.now() / 1000;
 // (seconds, by window name: a window that reset since it was read starts at its reset, never back at the reading). They
 // are provenance, not command fields: the usage-readings module serves the row without them (`servedRow`), and
 // OpenTelemetry stamps a headroom observation with them, never with now.
-const PROVENANCE = ["takenAt", "trustedUntil", "windowSince"];
+const PROVENANCE = ["takenAt", "trustedUntil", "windowSince"] as const;
 
-import { summarize } from "./reading.ts";
+import { fields } from "../platform/fields.ts";
+import type { Account } from "../harnesses/accounts.ts";
+import { summarize, type Reading, type RankingRow } from "./reading.ts";
 export { summarize };
 
 // What every entry point of the usage-readings module serves for one subscription: `row`, exactly the reader's row
 // without its provenance, and that provenance in milliseconds (`takenAt`, and `windowSince` by window name), which only
 // OpenTelemetry reads. A value already served passes through, so a command can take either.
-const ms = (sec) => (Number.isFinite(sec) && sec > 0 && Number.isSafeInteger(Math.round(sec * 1000)) ? Math.round(sec * 1000) : null);
-export function servedRow(x, key = x?.key ?? x?.pool) {
-  if (x && typeof x === "object" && x.row && typeof x.row === "object" && "windowSince" in x) return x;
+const numeric = (value: unknown) => typeof value === "number" ? value : null;
+const ms = (sec: unknown) => (typeof sec === "number" && Number.isFinite(sec) && sec > 0 && Number.isSafeInteger(Math.round(sec * 1000)) ? Math.round(sec * 1000) : null);
+type Row = Reading | (Extract<RankingRow, { given: true }> & Pick<Reading, typeof PROVENANCE[number]>);
+export type Served = { key: string; row: Row; takenAt: number | null; windowSince: Record<string, number> };
+export function servedRow(x: Served | (Row & { key?: string }), key = x.key ?? ("pool" in x ? x.pool : "")): Served {
+  if ("row" in x) return x;
   const row = { ...x };
   for (const k of PROVENANCE) delete row[k];
-  const windowSince = Object.fromEntries(Object.entries(x?.windowSince ?? {}).map(([n, t]) => [n, ms(t)]).filter(([, t]) => t != null));
+  const windowSince = Object.fromEntries(Object.entries(x?.windowSince ?? {}).flatMap(([n, t]): [string, number][] => { const stamp = ms(t); return stamp == null ? [] : [[n, stamp]]; }));
   return { key, row, takenAt: ms(x?.takenAt), windowSince };
 }
-export const failedUsage = (pool, source, code = "read_failed") => summarize({ pool, source, failure: usageFailure(code) });
+export const failedUsage = (pool: string, source: string, code: unknown = "read_failed") => summarize({ pool, source, failure: usageFailure(code) });
 
 // A cap's period is not assumed. When its reset falls on a UTC month boundary the window is that month (the vendors
 // document monthly caps resetting on the 1st at 00:00 UTC); otherwise the length is unknown and the ranker holds the
 // full reserve instead of tapering it.
-export function monthMinutes(resetsAt) {
+export function monthMinutes(resetsAt: number | null | undefined) {
   if (!resetsAt) return null;
   const d = new Date(resetsAt * 1000);
   if (d.getUTCDate() !== 1 || d.getUTCHours() || d.getUTCMinutes() || d.getUTCSeconds() > 1) return null;
@@ -61,16 +66,17 @@ const CODEX_LOG_FRESH_SEC = 5 * 60;
 // One reader for both Codex shapes: the app-server's camelCase and the session log's snake_case. Pure, so the recorded
 // shapes (an Enterprise seat, a Pro login) are tests. Observed 2026-09-22: the Enterprise seat has `primary` and
 // `secondary` null and `credits.unlimited` true; the Pro login one weekly `primary` and credits off.
-export function codexSnapshot(rl, source, ts, nowSec = now()) {
-  const g = (o, camel, snake) => o?.[camel] ?? o?.[snake];
-  const win = (name, w) => ({ name, usedPct: g(w, "usedPercent", "used_percent"), windowMin: g(w, "windowDurationMins", "window_minutes"), resetsAt: g(w, "resetsAt", "resets_at") });
+export function codexSnapshot(input: unknown, source: string, ts: number, nowSec = now()) {
+  const rl = fields(input);
+  const g = (o: unknown, camel: string, snake: string) => fields(o)[camel] ?? fields(o)[snake];
+  const win = (name: string, w: unknown) => ({ name, usedPct: numeric(g(w, "usedPercent", "used_percent")), windowMin: numeric(g(w, "windowDurationMins", "window_minutes")), resetsAt: numeric(g(w, "resetsAt", "resets_at")) });
   const ws = ["primary", "secondary"].filter((k) => rl[k]).map((k) => win(k, rl[k]));
-  const cap = g(rl, "individualLimit", "individual_limit"), credits = rl.credits;
+  const cap = g(rl, "individualLimit", "individual_limit"), credits = fields(rl.credits);
   const notes = [];
   const stopped = g(rl, "spendControlReached", "spend_control_reached") === true;
   // A member credit limit (the owner's monthly cap) is one more window: the tightest wins, as with any other.
   // A stop beside a cap with room is synthetic, not seen live: the stop wins and keeps the cap reset.
-  if (cap) { const resetsAt = g(cap, "resetsAt", "resets_at"); ws.push({ name: "monthly_cap", usedPct: stopped ? 100 : 100 - g(cap, "remainingPercent", "remaining_percent"), windowMin: monthMinutes(resetsAt), resetsAt }); }
+  if (cap) { const resetsAt = numeric(g(cap, "resetsAt", "resets_at")); ws.push({ name: "monthly_cap", usedPct: stopped ? 100 : 100 - Number(g(cap, "remainingPercent", "remaining_percent")), windowMin: monthMinutes(resetsAt), resetsAt }); }
   // Resetless stops (unobserved) expire after CODEX_STOP_SEC, including logs: an old stop cannot block a seat forever.
   if (stopped && !cap) {
     if (!(Number.isFinite(ts) && nowSec - ts >= 0 && nowSec - ts < CODEX_STOP_SEC))
@@ -103,18 +109,22 @@ export function codexSnapshot(rl, source, ts, nowSec = now()) {
 // The one `reason` a reading carries when its harness answered and showed no windows (Claude's `/usage`, Codex's app
 // server on a key sign-in), so doctor and billing key on it and not on the wording of the note.
 export const NO_WINDOWS_AFTER_ANSWER = "no_windows_after_answer";
-export function claudeSnapshot(s, nowSec = now()) {
-  const mins = { five_hour: 300, seven_day: 10080, spend_limit: null };
-  const toWs = (rl) => Object.entries(rl ?? {}).filter(([k, v]) => k in mins && v?.used_percentage != null).map(([k, v]) => ({ name: k, usedPct: Math.min(100, v.used_percentage), windowMin: mins[k], resetsAt: v.resets_at }));
-  let ws = toWs(s.rate_limits), ts = s.ts;
-  if (!ws.length && s.seen) { ws = toWs(s.seen.rate_limits); ts = s.seen.ts; }
+export function claudeSnapshot(input: unknown, nowSec = now()) {
+  const s = fields(input);
+  const mins: Record<string, number | null> = { five_hour: 300, seven_day: 10080, spend_limit: null };
+  const toWs = (rl: unknown) => Object.entries(fields(rl)).flatMap(([k, value]) => {
+    const v = fields(value);
+    return Object.hasOwn(mins, k) && v.used_percentage != null ? [{ name: k, usedPct: Math.min(100, Number(v.used_percentage)), windowMin: mins[k], resetsAt: numeric(v.resets_at) }] : [];
+  });
+  let ws = toWs(s.rate_limits), ts = numeric(s.ts);
+  if (!ws.length && s.seen) { ws = toWs(fields(s.seen).rate_limits); ts = numeric(fields(s.seen).ts); }
   if (ws.length) return summarize({ pool: "claude", source: "statusline", ts, windows: ws, cls: ws.some((w) => w.name === "spend_limit") ? "metered" : "included", nowSec });
-  return summarize({ pool: "claude", source: "statusline", ts: s.ts, note: s.answered
+  return summarize({ pool: "claude", source: "statusline", ts: numeric(s.ts), note: s.answered
     ? "Claude reports no usage windows for this seat. A plan with no quota that routr does not recognise sends none: a seat with no quota is set with `billing: \"metered\"` for claude in the config"
     : "no windows yet: Claude reports usage after its first response of a session", nowSec, reason: s.answered ? NO_WINDOWS_AFTER_ANSWER : undefined });
 }
 
-function newestFile(dir) {
+function newestFile(dir: string) {
   // sessions/YYYY/MM/DD/*.jsonl: descend into the lexically last directory at each level.
   let cur = dir;
   for (let i = 0; i < 3; i++) {
@@ -133,10 +143,10 @@ export function readCodex({ sessions = CODEX_SESSIONS(), nowSec = now() } = {}) 
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].includes('"rate_limits"')) continue;
     try {
-      const o = JSON.parse(lines[i]);
-      const rl = o.payload?.rate_limits ?? o.payload?.info?.rate_limits ?? o.rate_limits;
+      const o = fields(JSON.parse(lines[i])), payload = fields(o.payload);
+      const rl = fields(payload.rate_limits ?? fields(payload.info).rate_limits ?? o.rate_limits);
       if (!rl?.primary && !rl?.credits && !rl?.individualLimit && !rl?.individual_limit && !rl?.spendControlReached && !rl?.spend_control_reached) continue;
-      return codexSnapshot(rl, "session log", Date.parse(o.timestamp) / 1000, nowSec);
+      return codexSnapshot(rl, "session log", Date.parse(String(o.timestamp)) / 1000, nowSec);
     } catch {}
   }
   return summarize({ pool: "codex", source: "session log" });
@@ -153,12 +163,12 @@ export function readCodex({ sessions = CODEX_SESSIONS(), nowSec = now() } = {}) 
 // the local breakdown that follows) is left out. The same lines on Max and Team (measured). An API key login shows only a
 // session cost summary and no windows (measured 2026-10-07), as a subscription without its credentials does: its class
 // comes from `claude auth status` instead (the harness auth status reading).
-const CLAUDE_LINES = { "session": { name: "five_hour", windowMin: 300 }, "week (all models)": { name: "seven_day", windowMin: 10080 } };
+const CLAUDE_LINES: Record<string, { name: string; windowMin: number }> = { "session": { name: "five_hour", windowMin: 300 }, "week (all models)": { name: "seven_day", windowMin: 10080 } };
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 // The wall time in a zone at the instant `ms`, read back as if it were UTC (ms), from Intl alone (no time zone data of
 // routr's own).
-function wallAt(ms, zone) {
+function wallAt(ms: number, zone: string) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" })
     .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
@@ -166,7 +176,7 @@ function wallAt(ms, zone) {
 // Every instant (epoch ms) at which the zone's clock shows this wall time: one as a rule, two in the hour a clock goes
 // back (ambiguous), none in the hour it skips forward (nonexistent). Each offset in force within a day either side is
 // tried, and an instant counts only if it reads back as the same wall time in that zone.
-function wallTimes(y, mo, d, h, mi, zone) {
+function wallTimes(y: number, mo: number, d: number, h: number, mi: number, zone: string) {
   const asUtc = Date.UTC(y, mo, d, h, mi), day = 86400000;
   const offsets = new Set([asUtc - day, asUtc, asUtc + day].map((ms) => wallAt(ms, zone) - ms));
   return [...new Set([...offsets].map((o) => asUtc - o))].filter((t) => wallAt(t, zone) === asUtc).sort((a, b) => a - b);
@@ -177,7 +187,7 @@ function wallTimes(y, mo, d, h, mi, zone) {
 // not a reading of this window: null. A wall time the clock skips is null; one it shows twice takes the LATER instant,
 // so a window is never rolled over before its reset (no headroom invented), and the instant is the end of the minute
 // shown (below). Never guessed: null, and the note says so.
-export function parseClaudeReset(text, nowSec = now(), maxSec = Infinity) {
+export function parseClaudeReset(text: unknown, nowSec = now(), maxSec = Infinity) {
   const m = String(text ?? "").trim().match(/^([a-z]{3})[a-z]*\.?\s+(\d{1,2})\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([A-Za-z0-9_+\-/]+)\)$/i);
   if (!m) return null;
   const mo = MONTHS.indexOf(m[1].toLowerCase()), d = +m[2], h12 = +m[3], mi = +(m[4] ?? 0);
@@ -202,7 +212,7 @@ export function parseClaudeReset(text, nowSec = now(), maxSec = Infinity) {
 // any other is passed over (2.1.345 added "day 4 of 7" before it, which broke a reader that expected the reset
 // alone: docs/harnesses.md), so a part Claude adds later costs no reading. A reset is never guessed: with two parts
 // about a reset, or one in other words than "resets <time>", the window has none and the note says so.
-export function parseClaudeUsage(text, nowSec = now()) {
+export function parseClaudeUsage(text: unknown, nowSec = now()) {
   const windows = [], scoped = [], unread = [];
   let unparsed = 0; // lines that start like a usage window but do not read as one
   for (const line of String(text ?? "").split("\n")) {
@@ -239,8 +249,8 @@ const CLAUDE_TIMEOUT_MS = 12000;
 // `quiet`: the registry's arguments that keep the user's hooks and MCP servers out of routr's read (harnesses.ts).
 // `--no-session-persistence` leaves no session file. It runs in a private folder of its own under the system temp
 // folder, never the user's project (as Kiro's /usage runs in the temp folder).
-export const claudeUsageArgs = (quiet = /** @type {string[]} */ ([])) => ["-p", "/usage", "--output-format", "json", "--no-session-persistence", ...quiet];
-const readJson = (file) => { try { return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null; } catch { return null; } };
+export const claudeUsageArgs = (quiet: string[] = []) => ["-p", "/usage", "--output-format", "json", "--no-session-persistence", ...quiet];
+const readJson = (file: string): unknown => { try { return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null; } catch { return null; } };
 
 // Claude still makes `~/.claude/projects/<folder>/memory`, empty, for the folder it ran in (measured 2.1.289: the
 // folder is the path with every character but a letter or digit turned into `-`, macOS's /var resolved to
@@ -251,13 +261,13 @@ const readJson = (file) => { try { return existsSync(file) ? JSON.parse(readFile
 // only with rmdir, so a folder that is not empty stays, and only while the private folder is still the one routr made.
 // The naming is Claude's own: a folder named otherwise is simply not found, and any surprise leaves things as they are.
 const claudeProjectsDir = () => join(home(), ".claude/projects");
-export const claudeProjectFolders = (cwd, projects = claudeProjectsDir()) => {
+export const claudeProjectFolders = (cwd: string, projects = claudeProjectsDir()) => {
   let real = cwd; try { real = realpathSync(cwd); } catch {}
   return [...new Set([cwd, real].map((x) => join(projects, x.replace(/[^A-Za-z0-9]/g, "-"))))];
 };
 // rmdir a real, empty folder; anything else (missing, a link, a file, not empty) is left, and says false.
-const removeEmpty = (dir) => { try { const st = lstatSync(dir); if (st.isSymbolicLink() || !st.isDirectory() || readdirSync(dir).length) return false; rmdirSync(dir); return true; } catch { return false; } };
-function removeProjectFolder(folder) {
+const removeEmpty = (dir: string) => { try { const st = lstatSync(dir); if (st.isSymbolicLink() || !st.isDirectory() || readdirSync(dir).length) return false; rmdirSync(dir); return true; } catch { return false; } };
+function removeProjectFolder(folder: string) {
   try { if (lstatSync(folder).isSymbolicLink()) return; } catch { return; }
   removeEmpty(join(folder, "memory"));
   removeEmpty(folder);
@@ -267,7 +277,8 @@ function removeProjectFolder(folder) {
 // `{ out }`, its JSON answer as text, or `{ code }`, why there is none (a usage failure code). `more`: arguments after
 // the usage ones (a session to resume, for what that session used: used.mjs). `account`, `exec`, `tmp`, `projects`: as
 // readClaude takes them.
-export async function askClaude({ more = [], account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = /** @type {string[]} */ ([]), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
+type Claude = { quiet?: string[]; account?: Account | null; configDir?: string; exec?: typeof run; tmp?: string; projects?: string };
+export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = join(configDir, "projects") }: Claude & { more?: string[] } = {}) {
   // The private folder, its identity, and the folders to clean, all fixed BEFORE Claude runs: nothing done after the
   // read is worked out from a path someone could have swapped for a link meanwhile. No private folder, no read:
   // Claude in the shared temp folder would leave a project folder routr could not call its own.
@@ -300,24 +311,24 @@ export async function askClaude({ more = [], account = /** @type {import("../har
 // does not open a browser sign-in.
 // `account`: an extra account (harnesses' accountAt), read with its folder: Claude is asked with its variables, and
 // that folder's `usage` names, `projects` and statusline snapshot are the ones looked at.
-export async function readClaude({ account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = /** @type {string[]} */ ([]), file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
+export async function readClaude({ account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") }: Claude & { file?: string; nowSec?: number } = {}) {
   const snap = readJson(file);
   const fromSnap = snap ? claudeSnapshot(snap, nowSec) : null;
   // A snapshot from the future (a clock set back) is not fresh: its age says nothing.
   const age = fromSnap?.ageSec;
-  if (fromSnap?.headroom != null && Number.isFinite(age) && age >= 0 && age < CLAUDE_FRESH_SEC) return fromSnap;
+  if (fromSnap?.headroom != null && age != null && Number.isFinite(age) && age >= 0 && age < CLAUDE_FRESH_SEC) return fromSnap;
   const asked = await askClaude({ account, configDir, quiet, exec, tmp, projects });
   let why, code = asked.code, answered = false;
   const out = asked.out ?? null;
   if (code) why = usageFailure(code).why;
   else {
-    let o = null; try { o = JSON.parse(out); } catch {}
+    let o: Record<string, unknown> = {}; try { o = fields(JSON.parse(out ?? "null")); } catch {}
     const p = typeof o?.result === "string" ? parseClaudeUsage(o.result, nowSec) : null;
     // "No windows" is an answer only when Claude said it succeeded and printed something with no usage line routr
     // could not read: an empty result, or a "Current session" line cut short, is unreadable, not a seat with no quota
     // (which a sign-in status naming Enterprise or an API key would then rank as metered).
-    if (o?.num_turns > 0) { code = "command_shadowed"; why = usageFailure(code).why; }
-    else if (!p || o.is_error || o.subtype !== "success" || !o.result.trim() || (!p.windows.length && p.unparsed)) { code = "invalid_response"; why = usageFailure(code).why; }
+    if (Number(o.num_turns) > 0) { code = "command_shadowed"; why = usageFailure(code).why; }
+    else if (!p || o.is_error || o.subtype !== "success" || typeof o.result !== "string" || !o.result.trim() || (!p.windows.length && p.unparsed)) { code = "invalid_response"; why = usageFailure(code).why; }
     else {
       if (p.windows.length) return summarize({ pool: "claude", source: "claude /usage", ts: nowSec, windows: p.windows, note: p.note, nowSec });
       answered = true; why = "Claude's /usage shows no usage windows for this seat";
@@ -338,7 +349,7 @@ export async function readClaude({ account = /** @type {import("../harnesses/acc
 // so the session-log reader stays as the fallback.
 // `account`: an extra account (harnesses' accountAt): the app server is started with its variables, and the session
 // log is its folder's.
-export async function readCodexLive({ account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), exec = run, fallback = account ? () => readCodex({ sessions: join(account.dir, "sessions") }) : readCodex, nowSec = now() } = {}) {
+export async function readCodexLive({ account = null, exec = run, fallback = account ? () => readCodex({ sessions: join(account.dir, "sessions") }) : readCodex, nowSec = now() }: { account?: Account | null; exec?: typeof run; fallback?: () => Reading | null; nowSec?: number } = {}) {
   const msgs = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { jsonrpc: "2.0", method: "initialized", params: {} },
@@ -349,16 +360,16 @@ export async function readCodexLive({ account = /** @type {import("../harnesses/
   catch { code = "read_failed"; } // wait for the whole line, not the first bytes of it
   for (const line of (out ?? "").split("\n")) {
     try {
-      const o = JSON.parse(line);
+      const o = fields(JSON.parse(line)), error = fields(o.error);
       if (o.id !== 2) continue;
       // A key sign-in: the app server answers, and says only a ChatGPT sign-in has rate limits (measured 2026-11-29,
       // codex-cli 0.172.0: error -32600, "chatgpt authentication required to read rate limits"). That answer is this
       // sign-in's reading, ahead of the session log: an old log would rank the windows of a ChatGPT sign-in the folder
       // had before, as Claude's snapshot would. How it is paid for comes from its sign-in status (`auth.billing`). The
       // whole message as measured: the same code with other words is a failed read like any other.
-      if (o.error?.code === -32600 && /^\s*chatgpt authentication required to read rate limits\.?\s*$/i.test(String(o.error.message ?? "")))
+      if (error.code === -32600 && /^\s*chatgpt authentication required to read rate limits\.?\s*$/i.test(String(error.message ?? "")))
         return summarize({ pool: "codex", source: "app-server", ts: nowSec, nowSec, reason: NO_WINDOWS_AFTER_ANSWER, note: "Codex reports no usage windows for this sign-in: only a ChatGPT sign-in has them" });
-      const rl = o.result?.rateLimits;
+      const rl = fields(o.result).rateLimits;
       if (!rl) continue;
       return codexSnapshot(rl, "app-server", nowSec, nowSec);
     } catch {}
@@ -367,14 +378,13 @@ export async function readCodexLive({ account = /** @type {import("../harnesses/
   try { kept = fallback(); } catch {}
   const failure = usageFailure(code ?? (out == null ? "no_response" : "invalid_response"));
   return { ...(kept ?? failedUsage("codex", "app-server")), source: "app-server", failure,
-    ...(kept?.class === "metered" || kept?.headroom != null && !(Number.isFinite(kept.ageSec) && kept.ageSec >= 0 && kept.ageSec < CODEX_LOG_FRESH_SEC) ? { kept: { source: "session log", ageSec: kept.ageSec } } : {}),
+    ...(kept?.class === "metered" || kept?.headroom != null && !(kept.ageSec != null && Number.isFinite(kept.ageSec) && kept.ageSec >= 0 && kept.ageSec < CODEX_LOG_FRESH_SEC) ? { kept: { source: "session log", ageSec: kept.ageSec } } : {}),
     note: `${failure.why}${kept?.headroom != null || kept?.class === "metered" ? " Using the session log's last reading." : " Remaining capacity is unknown."}` };
 }
 
 // Antigravity: `/usage` in print mode is answered without an agent turn (0 tokens, ~2 s). It reports two pools;
 // routr routes to the harness's OWN models, so only the pool named for Gemini counts.
-/** @param {{exec?: typeof run, nowSec?: number}} [options] */
-export async function readAgy({ exec = run } = {}) {
+export async function readAgy({ exec = run }: { exec?: typeof run; nowSec?: number } = {}) {
   // Measured: the command answers in ~2 s, but about one call in six hangs. A short timeout and one retry turn that
   // into a rare failure instead of a common one; two hangs in a row are reported, never papered over.
   let code = "no_response";
@@ -384,13 +394,18 @@ export async function readAgy({ exec = run } = {}) {
     catch { code = "read_failed"; continue; }
     code = out == null ? "no_response" : "invalid_response";
     try {
-      const groups = JSON.parse(out).command.data.groups;
+      const groups = fields(fields(fields(JSON.parse(out ?? "null")).command).data).groups;
+      if (!Array.isArray(groups)) continue;
       // Only the Gemini pool is the subscription's own. With none named, the usage is unknown: another pool's numbers
       // presented as live headroom would steer work on a guess.
-      const own = groups.find((g) => /gemini/i.test(g.name));
+      const own = groups.map(fields).find((g) => typeof g.name === "string" && /gemini/i.test(g.name));
       if (!own) return failedUsage("agy", "agy /usage", "invalid_response");
-      const mins = { weekly: 10080, "5h": 300 };
-      const ws = own.buckets.map((b) => ({ name: Object.hasOwn(mins, b.window) ? b.window : "unknown", usedPct: (1 - b.remaining_fraction) * 100, windowMin: mins[b.window] ?? 0, resetsAt: Date.parse(b.reset_time) / 1000 }));
+      if (!Array.isArray(own.buckets)) continue;
+      const mins: Record<string, number> = { weekly: 10080, "5h": 300 };
+      const ws = own.buckets.map(fields).map((b) => {
+        const name = typeof b.window === "string" && Object.hasOwn(mins, b.window) ? b.window : "unknown";
+        return { name, usedPct: (1 - Number(b.remaining_fraction)) * 100, windowMin: mins[name] ?? 0, resetsAt: Date.parse(String(b.reset_time)) / 1000 };
+      });
       if (!ws.some((w) => Number.isFinite(w.usedPct))) return failedUsage("agy", "agy /usage", "invalid_response");
       return summarize({ pool: "agy", source: "agy /usage", ts: now(), windows: ws, note: "Gemini pool" });
     } catch {}
@@ -405,8 +420,7 @@ export async function readAgy({ exec = run } = {}) {
 // over 100% is 100%, as Claude Code's is. A reset time not after the reading is no reset time: read now, the window
 // cannot have reset since, and the shared rule would otherwise count it as empty.
 export const GROK_USAGE_SOURCE = `${GROK} usage`;
-/** @param {{exec?: typeof probe, nowSec?: number}} [options] */
-export async function readGrok({ exec = probe, nowSec } = {}) {
+export async function readGrok({ exec = probe, nowSec }: { exec?: typeof probe; nowSec?: number } = {}) {
   const pool = "grok", source = GROK_USAGE_SOURCE;
   let reply;
   try { reply = await exec(GROK, ["usage", "--json"], { timeoutMs: 15000, separate: true }); }
@@ -414,9 +428,9 @@ export async function readGrok({ exec = probe, nowSec } = {}) {
   if (reply?.code !== 0) return failedUsage(pool, source);
   if (!reply.out?.trim()) return failedUsage(pool, source, "no_response");
   let data;
-  try { data = JSON.parse(reply.out); }
+  try { data = fields(JSON.parse(reply.out)); }
   catch { return failedUsage(pool, source, "invalid_response"); }
-  if (data?.status !== "ok" || !Number.isFinite(data.usedPercent) || data.usedPercent < 0 || data.partialFailure != null) return failedUsage(pool, source, "invalid_response");
+  if (data?.status !== "ok" || typeof data.usedPercent !== "number" || !Number.isFinite(data.usedPercent) || data.usedPercent < 0 || data.partialFailure != null) return failedUsage(pool, source, "invalid_response");
   const weekly = data.period === "weekly";
   const reset = typeof data.resetsAt === "string" ? Date.parse(data.resetsAt) / 1000 : NaN;
   const ts = nowSec ?? now();

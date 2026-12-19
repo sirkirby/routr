@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSy
 import { usageFailure } from "../src/usage/usage-failure.ts";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { tmpdir } from "node:os";
-import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.mjs";
-import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.mjs";
+import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.ts";
+import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.ts";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { signInHint } from "../src/harnesses/signin.ts";
@@ -498,7 +498,7 @@ test("Codex signed in with an API key counts as signed in", () => {
 test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
   const { codexBilling } = await import("../src/harnesses/auth-status.ts");
   const { withBilling } = await import("../src/harnesses/harnesses.ts");
-  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/usage/usage.mjs");
+  const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/usage/usage.ts");
   // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
   // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
   const status = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
