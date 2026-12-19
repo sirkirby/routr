@@ -5,13 +5,15 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Worker commands explain when a malformed record needs inspection and keep the worker folder intact. (#306)
+
 - Headless workers ignore malformed message content and reject invalid session IDs. (#305)
 - Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
 - A damaged telemetry send timestamp no longer lets a normal send include history from before consent. (#299)
 - `routr top` now shows board warnings that were previously missing from the terminal. (#298)
 - Recording rejects broken subscription rankings, and damaged run history no longer implies a first-pass success or blocks sharing and assessment. (#297)
-- Antigravity usage retries an incomplete Gemini reading and reports it unavailable if a limit is still unreadable. (#293)
+- Antigravity usage retries a malformed Gemini reading and reports it unavailable if a reported limit is still unreadable. (#293)
 - OpenTelemetry stays off if the saved consent value is a list instead of a string. (#289)
 - When a terminal worker’s record is unreadable, `routr stop` reports an unknown state and how to check again. (#286)
 
