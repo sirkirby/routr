@@ -6,7 +6,7 @@
 // below from an exact list or a narrow shape; the endpoint refuses long strings as a backstop (routr-lab/service).
 // On with `routr telemetry on` (setup asks a person once, default no). Kept off by ROUTR_TELEMETRY=0, DO_NOT_TRACK=1, CI,
 // for every send, `routr telemetry send` included.
-// Sending happens only in the detached daily job (update.mjs) or on an explicit command: never inside advice.
+// Sending happens only in the detached daily job (update.ts) or on an explicit command: never inside advice.
 import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";

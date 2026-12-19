@@ -263,7 +263,7 @@ test("a pre-release or source build and its skill count as the same release", as
 });
 
 test("routr skill install writes both skills and links each into every harness folder that is set up, Kiro and Antigravity included", async () => {
-  const { FILES, installSkill } = await import("../src/setup/skill-install.mjs");
+  const { FILES, installSkill } = await import("../src/setup/skill-install.ts");
   const { SKILLS, SKILL_FOLDERS } = await import("../src/harnesses/harnesses.ts");
   const { existsSync, readdirSync } = await import("node:fs");
   expect(Object.keys(FILES)).toEqual(SKILLS);              // every skill in the registry's list has its files embedded
@@ -298,8 +298,8 @@ test("routr skill install writes both skills and links each into every harness f
 });
 
 test("routr touches only its own skills: a same-named skill, a folder behind someone else's link, and a developer's link are kept", async () => {
-  const { extraFiles, FILES, installSkill, ownedFiles, owner, removeOwned } = await import("../src/setup/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { extraFiles, FILES, installSkill, ownedFiles, owner, removeOwned } = await import("../src/setup/skill-install.ts");
+  const { uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { cpSync, existsSync, lstatSync, readlinkSync, symlinkSync } = await import("node:fs");
   const links = process.platform !== "win32";
   const home = scratch("own"); for (const d of [".claude", ".kiro", ".agents/skills/routr-orchestrate"]) mkdirSync(`${home}/${d}`, { recursive: true });
@@ -383,8 +383,8 @@ test("routr touches only its own skills: a same-named skill, a folder behind som
 });
 
 test("ownership is structural: no text in a skill grants it, only routr's manifest; a link through someone else's shared link is not routr's", async () => {
-  const { installSkill, manifest, MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { installSkill, manifest, MANIFEST, owner } = await import("../src/setup/skill-install.ts");
+  const { uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { existsSync, symlinkSync } = await import("node:fs");
   const home = scratch("mark"), dir = `${home}/.agents/skills/routr-orchestrate`; mkdirSync(`${dir}/notes`, { recursive: true });
   // routr's old marker in every YAML shape a parser could be fooled by (a block scalar, a nested mapping, the body): none counts.
@@ -421,7 +421,7 @@ test("ownership is structural: no text in a skill grants it, only routr's manife
 });
 
 test("legacy ownership fails closed: a routr folder with any manifest that is not routr's valid one is not routr's", async () => {
-  const { MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
+  const { MANIFEST, owner } = await import("../src/setup/skill-install.ts");
   const { symlinkSync } = await import("node:fs");
   const home = scratch("legacy"), dir = `${home}/.agents/skills/routr`; mkdirSync(dirname(dir), { recursive: true });
   legacySkill(dir); // a routr skill with its guides, as 0.4.x wrote it
@@ -437,7 +437,7 @@ test("legacy ownership fails closed: a routr folder with any manifest that is no
 
 test("nothing is written or removed through a link inside routr's folder, and uninstall reports what it could not remove", async () => {
   if (process.platform === "win32") return; // links need admin rights there
-  const { installSkill } = await import("../src/setup/skill-install.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.ts");
   const { existsSync, symlinkSync } = await import("node:fs");
   const home = scratch("through"), ext = join(home, "elsewhere"); mkdirSync(ext); mkdirSync(`${home}/.claude`);
   writeFileSync(join(ext, "openai.yaml"), "someone's real file");
@@ -465,8 +465,8 @@ test("nothing is written or removed through a link inside routr's folder, and un
 
 test("below a linked folder a routr folder with no manifest is never adopted: a checkout linked in as ~/.agents/skills keeps its routr skill", async () => {
   if (process.platform === "win32") return; // links need admin rights there
-  const { installSkill, MANIFEST, notOursWhy, owner } = await import("../src/setup/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { installSkill, MANIFEST, notOursWhy, owner } = await import("../src/setup/skill-install.ts");
+  const { uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { cpSync, existsSync, readlinkSync, symlinkSync } = await import("node:fs");
   // Legacy skill ownership: ~/.agents/skills is a developer's link into a checkout holding the legacy routr
   // skill (no manifest), with an uncommitted edit to a guide.
@@ -497,8 +497,8 @@ test("below a linked folder a routr folder with no manifest is never adopted: a 
 
 test("a dotfiles setup works: through a linked ~/.claude routr links both skills, and uninstall removes only its own links", async () => {
   if (process.platform === "win32") return;
-  const { installSkill } = await import("../src/setup/skill-install.mjs");
-  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.ts");
+  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { existsSync, lstatSync, readlinkSync, symlinkSync } = await import("node:fs");
   const home = scratch("dotfiles"), real = join(home, "dotfiles", "claude");
   mkdirSync(join(real, "skills/mine"), { recursive: true }); writeFileSync(join(real, "skills/mine/SKILL.md"), "the user's own skill");
@@ -520,7 +520,7 @@ test("a dotfiles setup works: through a linked ~/.claude routr links both skills
 
 test("a folder carrying routr's manifest is routr's wherever it lives: below a linked ~/.kiro it is updated in place", async () => {
   if (process.platform === "win32") return;
-  const { FILES, installSkill, MANIFEST, owner } = await import("../src/setup/skill-install.mjs");
+  const { FILES, installSkill, MANIFEST, owner } = await import("../src/setup/skill-install.ts");
   const { cpSync, lstatSync, symlinkSync } = await import("node:fs");
   const home = scratch("linked-manifest"), kiro = join(home, "dotfiles", "kiro"), copy = join(kiro, "skills/routr");
   mkdirSync(join(home, ".agents"), { recursive: true }); installSkill({ home });
@@ -538,8 +538,8 @@ test("a folder carrying routr's manifest is routr's wherever it lives: below a l
 });
 
 test("uninstall checks each skill place again right before it removes it: a folder swapped in after the plan was made is kept", async () => {
-  const { installSkill, ownedFiles } = await import("../src/setup/skill-install.mjs");
-  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { installSkill, ownedFiles } = await import("../src/setup/skill-install.ts");
+  const { carryOut, uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { existsSync } = await import("node:fs");
   const home = scratch("swap-un"); installSkill({ home });
   const plan = uninstallPlan({ home });                                        // shown to the person, who is asked…
@@ -716,7 +716,7 @@ test("a flag subagent and dispatch do not take is never advised on as the brief"
 test("a folder inside routr's copy that cannot be read counts as the user's: the copy is left as it is", async () => {
   // An unreadable folder read as empty, and a reinstall moved the user's files aside.
   if (process.platform === "win32" || process.getuid?.() === 0) return; // no POSIX modes there; root reads anything
-  const { installSkill, extraFiles } = await import("../src/setup/skill-install.mjs");
+  const { installSkill, extraFiles } = await import("../src/setup/skill-install.ts");
   const { chmodSync } = await import("node:fs");
   const home = scratch("unreadable"); mkdirSync(`${home}/.claude`);
   installSkill({ home });

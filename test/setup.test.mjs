@@ -1,4 +1,4 @@
-// setup.mjs, doctor.mjs, uninstall.mjs: what the user sees when setting routr up and taking it down
+// setup.mjs, doctor.mjs, uninstall.ts: what the user sees when setting routr up and taking it down
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -906,8 +906,8 @@ test("the settings are worded once: setup, help, doctor and docs/ranking.md say 
 });
 
 test("routr uninstall keeps the user's data unless purged, removes only routr's skills (a developer's link stays), and removes only its own statusline", async () => {
-  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
-  const { installSkill } = await import("../src/setup/skill-install.mjs");
+  const { uninstallPlan } = await import("../src/setup/uninstall.ts");
+  const { installSkill } = await import("../src/setup/skill-install.ts");
   const home = scratch("un");
   const checkout = join(home, "checkout"); mkdirSync(checkout); writeFileSync(join(checkout, "SKILL.md"), "mine");
   for (const d of [".config/routr", ".local/share/routr", ".cache/routr", ".claude", ".kiro"]) mkdirSync(join(home, d), { recursive: true });
@@ -944,7 +944,7 @@ test("routr uninstall keeps the user's data unless purged, removes only routr's 
 });
 
 test("routr uninstall stops while a headless worker is here, and --purge while a worktree a headless launch made is: it never deletes them unchecked", async () => {
-  const { uninstallPlan, leftovers } = await import("../src/setup/uninstall.mjs");
+  const { uninstallPlan, leftovers } = await import("../src/setup/uninstall.ts");
   const home = scratch("un-headless"), env = cliEnv(home);
   for (const d of [".config/routr", ".cache/routr", ".local/state/routr/s", ".local/state/routr/workers/rev1"]) mkdirSync(join(home, d), { recursive: true });
   writeFileSync(join(home, ".local/state/routr/workers/rev1/worker.json"), JSON.stringify({ format: 1, name: "rev1", kind: "claude", model: "m", cwd: home }));
@@ -1002,7 +1002,7 @@ test("a headless launch that reserves its run folder while uninstall holds its l
   const { OWNER, ownedBy, reserve } = await import("../src/workers/worker-start.mjs");
   const { runDir } = await import("../src/workers/worker-record.mjs");
   const { UNINSTALL_LOCK } = await import("../src/platform/state-files.ts");
-  const { removeState } = await import("../src/setup/uninstall.mjs");
+  const { removeState } = await import("../src/setup/uninstall.ts");
   const home = scratch("un-lock"), saved = [process.env.HOME, process.env.USERPROFILE];
   process.env.HOME = process.env.USERPROFILE = home;
   const theirs = (n) => { mkdirSync(runDir(n)); writeFileSync(join(runDir(n), OWNER), "theirs"); writeFileSync(join(runDir(n), "worker.json"), "theirs"); };
@@ -1390,7 +1390,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(kept.installs).toEqual([1]);
   expect(kept.r.did).toContain("installed the routr skills 0.0.0 for your agents"); // the base version
   // The real thing, in a scratch home: both skills in every folder, read by doctor, then removed by uninstall.
-  const { installSkill } = await import("../src/setup/skill-install.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.ts");
   const { SKILL_FOLDERS, SKILLS } = await import("../src/harnesses/harnesses.ts");
   const home = scratch("skills-un"); for (const d of [".claude", ".kiro", ".gemini/config"]) mkdirSync(join(home, d), { recursive: true });
   installSkill({ home });
@@ -1424,7 +1424,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
 
 test("the shared copy of each skill is required on its own: a harness copy does not stand in for a deleted ~/.agents/skills one", async () => {
   const { skillsMissing } = await import("../src/setup/doctor.mjs");
-  const { installSkill } = await import("../src/setup/skill-install.mjs");
+  const { installSkill } = await import("../src/setup/skill-install.ts");
   const { cpSync, symlinkSync } = await import("node:fs");
   const home = scratch("shared-gone"), env = cliEnv(home, { PATH: home }); mkdirSync(join(home, ".claude"));
   installSkill({ home });
@@ -1467,7 +1467,7 @@ test("from a source checkout, setup never replaces a release's installed skills:
 });
 
 test("a skill is filled beside its place and renamed in: a failure leaves the old one whole", async () => {
-  const { staged } = await import("../src/setup/skill-install.mjs");
+  const { staged } = await import("../src/setup/skill-install.ts");
   const { readdirSync } = await import("node:fs");
   const dir = scratch("staged"), dest = join(dir, "routr");
   staged(dest, (tmp) => { mkdirSync(tmp); writeFileSync(join(tmp, "SKILL.md"), "one"); });

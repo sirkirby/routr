@@ -456,7 +456,7 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
   writeFileSync(state, JSON.stringify({ opted_in_at: "2026-09-24T00:00:00.000Z" }));
   // The real start path (maybeAutoUpdate), as a release binary runs it, in its own process with that HOME.
   const starts = (config, extra = {}) => Bun.spawnSync([process.execPath, "-e",
-    `import { maybeAutoUpdate } from './src/setup/update.mjs'; let spawned = false; maybeAutoUpdate(${JSON.stringify(config)}, { isStandalone: () => true, spawn: () => (spawned = true) }); console.log(spawned)`],
+    `import { maybeAutoUpdate } from './src/setup/update.ts'; let spawned = false; maybeAutoUpdate(${JSON.stringify(config)}, { isStandalone: () => true, spawn: () => (spawned = true) }); console.log(spawned)`],
   { env: { ...cliEnv(home, { ROUTR_NO_UPDATE: "1", ...extra }) } }).stdout.toString().trim();
   try {
     expect(starts({ telemetry: true })).toBe("true");
@@ -475,7 +475,7 @@ test("each provider finding stays fixed", async () => {
   const { decisionTarget, ollamaHost } = await import("../src/advice/providers.ts");
   const { loadConfig } = await import("../src/setup/config.ts");
   const { toEntry } = await import("../src/ledger/ledger.ts");
-  const { parsePiped } = await import("../src/setup/key.mjs");
+  const { parsePiped } = await import("../src/setup/key.ts");
   const dir = scratch("core-review");
   // 1. A provider or model named after an object property is not a provider: the default, a note, and advice still answers.
   for (const name of ["constructor", "__proto__", "toString"]) {

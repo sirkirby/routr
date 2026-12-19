@@ -13,11 +13,11 @@ import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
-import { setKey } from "./key.mjs";
+import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
-import { updatesOff } from "./update.mjs";
-import { installSkill } from "./skill-install.mjs";
+import { updatesOff } from "./update.ts";
+import { installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.mjs";
 import { rebuildChanges, takesSettings } from "./settings-review.ts";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
@@ -125,9 +125,9 @@ export function parseDecision(args, warnings = []) {
   return decisionTargets({ decision: result.decision }, {}, { localLast: false }).map(({ provider, model }) => ({ provider, model }));
 }
 // What setup says after the channel changed. It runs no update and asks GitHub nothing, so it names no version.
-// Nothing moves a pre-release back to stable by itself (update.mjs): a person leaving beta on one is told so.
+// Nothing moves a pre-release back to stable by itself (update.ts): a person leaving beta on one is told so.
 // With automatic updates off, only `routr update` moves it, and the note says why they are off: `off` is updatesOff's
-// answer (update.mjs, the one doctor shows too), null when they are on. Reading only the config said "the daily update
+// answer (update.ts, the one doctor shows too), null when they are on. Reading only the config said "the daily update
 // does it" under ROUTR_NO_UPDATE and from a source checkout, where no daily update runs.
 export function channelNote(channel, running = ROUTR_VERSION, isStandalone = standalone(), off = null) {
   const auto = !off, later = auto ? "; otherwise the daily update does it" : ` (automatic updates are off: ${off})`;

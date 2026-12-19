@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 import { ROUTR_VERSION } from "../src/platform/version.ts";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.ts";
-import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
+import { carryOut, uninstall } from "../src/setup/uninstall.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../src/ledger/ledger.ts";
