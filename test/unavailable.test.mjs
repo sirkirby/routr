@@ -100,10 +100,12 @@ test("launch rebuilds every saved recovery action and HTTP status without trusti
 });
 
 test("Antigravity cannot rank a partial set of Gemini buckets", async () => {
-  const buckets = [{ window: "5h", remaining_fraction: 0.5 }, null];
-  const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets }] } } }) });
-  expect(row.headroom).toBeNull();
-  expect(row.failure).toEqual(usageFailure("invalid_response"));
+  for (const bad of [null, {}, ...[null, "0.6", -0.1, 1.1].map((remaining_fraction) => ({ window: "weekly", remaining_fraction }))]) {
+    const buckets = [{ window: "5h", remaining_fraction: 0.5 }, bad];
+    const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets }] } } }) });
+    expect(row.headroom).toBeNull();
+    expect(row.failure).toEqual(usageFailure("invalid_response"));
+  }
 });
 
 test("Antigravity window names come from known keys instead of outside ids", async () => {

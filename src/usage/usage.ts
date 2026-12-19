@@ -401,13 +401,16 @@ export async function readAgy({ exec = run }: { exec?: typeof run; nowSec?: numb
       const own = groups.map(fields).find((g) => typeof g.name === "string" && /gemini/i.test(g.name));
       if (!own) return failedUsage("agy", "agy /usage", "invalid_response");
       // A missing bucket may be the binding limit. Retry the whole read before reporting it unavailable.
-      if (!Array.isArray(own.buckets) || own.buckets.some((b) => !b || typeof b !== "object" || Array.isArray(b))) continue;
+      const validBucket = (b: unknown): b is Record<string, unknown> & { remaining_fraction: number } => {
+        const fraction = fields(b).remaining_fraction;
+        return typeof fraction === "number" && fraction >= 0 && fraction <= 1;
+      };
+      if (!Array.isArray(own.buckets) || !own.buckets.length || !own.buckets.every(validBucket)) continue;
       const mins: Record<string, number> = { weekly: 10080, "5h": 300 };
-      const ws = own.buckets.map(fields).map((b) => {
+      const ws = own.buckets.map((b) => {
         const name = typeof b.window === "string" && Object.hasOwn(mins, b.window) ? b.window : "unknown";
-        return { name, usedPct: (1 - Number(b.remaining_fraction)) * 100, windowMin: mins[name] ?? 0, resetsAt: Date.parse(String(b.reset_time)) / 1000 };
+        return { name, usedPct: (1 - b.remaining_fraction) * 100, windowMin: mins[name] ?? 0, resetsAt: Date.parse(String(b.reset_time)) / 1000 };
       });
-      if (!ws.some((w) => Number.isFinite(w.usedPct))) return failedUsage("agy", "agy /usage", "invalid_response");
       return summarize({ pool: "agy", source: "agy /usage", ts: now(), windows: ws, note: "Gemini pool" });
     } catch {}
   }
