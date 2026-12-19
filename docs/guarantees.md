@@ -795,7 +795,8 @@ Windows is not measured. What that means on your machine:
 - **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`, and for Grok Build
   with `-s`: each starts a new conversation under that id. For Codex and Antigravity routr reads the harness's
   own session files to find the one session holding the worker's first message (a Codex rollout's head, at most 2 MB of
-  each written since the runner started; Antigravity's transcripts' first lines), and keeps only that id, in
+  each written since the runner started; Antigravity's transcripts' first lines). A Codex session that names another as
+  the one it came from (a subagent's, a fork) is left out: it can hold a copy of that message. routr keeps only that id, in
   `session.json` in the run folder. Of what it reads there, only that session id is ever shown (`session`) or exported
   (`gen_ai.conversation.id`); no message text is printed, logged or sent.
 - **Its environment.** The base is the terminal's own, which is the core server's, not your lead's, through the same

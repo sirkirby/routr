@@ -721,7 +721,13 @@ checked against the harness's own files; the Grok Build row is from 2026-12-09 (
 | Kiro | none: its V3 sessions are `sess_<uuid>` in `--list-sessions`, which keeps no first message to match | |
 
 A terminal worker's first message names its prompt file, `prompt-<record id>.md`, so a match on its exact text is that
-launch and no other, even in a run folder a later worker of the same name reuses; two matches name neither.
+launch and no other, even in a run folder a later worker of the same name reuses. Codex can copy that message into
+another session: a subagent started with its parent's history holds it, and so can a fork. Codex names where such a
+session came from in its `session_meta` (`parent_thread_id`, `forked_from_id`), and routr leaves those out. Read
+2026-12-19 over the sessions of 275 terminal workers on one machine (codex-cli 0.169.0 to 0.179.0, macOS): 3 workers had
+copies, 5 in all, every one a subagent's that named the worker's session as its parent; leaving them out named one
+session for each of the 275. No fork was among them: that Codex writes `forked_from_id` for one is read from its source
+(0.179.0). Any other two matches name neither.
 Codex wrote its rollout's user message about 3 seconds after launch ended; a traced launch waits up to 20 seconds.
 In a pane the first message is the whole wrapped task, so Codex and Antigravity panes use herdr's
 `agent_session` (above).

@@ -41,6 +41,23 @@ test("Codex: the session whose own record holds this worker's first message, sta
   });
 });
 
+test("Codex: a subagent's session and a fork, which hold a copy of the worker's first message, are never taken for the worker's own", async () => {
+  await withHome(async (home) => {
+    const root = join(home, ".codex"), since = Date.now() - 5000, message = firstMessage("/runs/b-one/prompt.md"), w = { kind: "codex", name: "b-one" };
+    const copy = (name, id, from) => { const [head, ...rest] = rollout(id, since + 2000, [message]).split("\n"), v = JSON.parse(head); writeRollout(root, name, [JSON.stringify({ ...v, payload: { ...v.payload, ...from } }), ...rest].join("\n"), since + 2000); };
+    const THIRD = "01a1f952-1111-7fe0-89e1-f7887d45923e";
+    // Found before the worker's own is written: still not named.
+    copy("rollout-sub.jsonl", OTHER, { session_id: V7, parent_thread_id: V7, forked_from_id: V7, thread_source: "subagent" });
+    copy("rollout-fork.jsonl", THIRD, { session_id: THIRD, forked_from_id: V7, source: "cli" });
+    expect(findSession(w, { message, since })).toBeNull();
+    writeRollout(root, "rollout-own.jsonl", rollout(V7, since + 1000, [message]), since + 1000);
+    expect(findSession(w, { message, since })).toBe(V7);
+    // Two that each started on their own are still not told apart by a guess.
+    writeRollout(root, "rollout-twin.jsonl", rollout("01a1f952-2222-7fe0-89e1-f7887d45923e", since + 1500, [message]), since + 1500);
+    expect(findSession(w, { message, since })).toBeNull();
+  });
+});
+
 test("Antigravity: the conversation whose own transcript starts with this worker's first message, at or after its runner started", async () => {
   await withHome(async (home) => {
     const brain = join(home, ".gemini", "antigravity-cli", "brain"), since = Date.now(), message = firstMessage("/runs/b-agy/prompt.md"), w = { kind: "agy", name: "b-agy" };

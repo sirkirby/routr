@@ -283,7 +283,8 @@ time, folder or branch:
   none, so `workers` shows no session for it.
 - Codex and Antigravity (terminal): a terminal worker's first message points at its prompt file, named for that
   launch's own worker record, so no other worker's first message is the same. routr finds the one session whose
-  record holds exactly that message and started after the worker's runner (two such sessions name neither):
+  record holds exactly that message and started after the worker's runner. A Codex session that came from another one (a
+  subagent's, a fork) can hold a copy and is left out; any other two such sessions name neither:
   Codex's rollout (its `session_meta` id) and Antigravity's conversation transcript (the conversation id it is filed under).
 - Codex and Antigravity (pane), and a Claude Code or Grok Build agent that was already running in the pane a launch
   adopts: herdr's `agent_session` from the harness's hook, of kind `id`.

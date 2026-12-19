@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- A Codex worker in a terminal of the Herdr app that started subagents no longer loses its session id, and with it the count of what it used. (#277)
+
 ## v0.25.1 — 2026-12-19
 
 [Full notes](docs/releases/v0.25.1.md)
