@@ -5,7 +5,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { whereOf } from "../src/launch/backends.mjs";
-import { herdrResult } from "../src/platform/process-boundary.mjs";
+import { herdrResult } from "../src/platform/process-boundary.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
 import { watchCommand } from "../src/workers/watch.mjs";
 import { workers as workersOf } from "../src/workers/worker.mjs";

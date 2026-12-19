@@ -62,6 +62,6 @@ test("startup follows a re-export through a side-effect import but skips lazy co
 });
 
 test("making a worktree does not eagerly load worker cleanup", () => {
-  const { files } = staticReach(join(root, "platform/worktree.mjs"));
+  const { files } = staticReach(join(root, "platform/worktree.ts"));
   expect(files.has(join(root, "workers/cleanup.mjs"))).toBe(false);
 });

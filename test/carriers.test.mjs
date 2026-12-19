@@ -9,7 +9,7 @@ import { displayCommand } from "../src/cli/next.ts";
 import { warningCode } from "../src/cli/warnings.ts";
 import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { probe, run } from "../src/platform/processes.ts";
-import { runHerdr } from "../src/platform/herdr.mjs";
+import { runHerdr } from "../src/platform/herdr.ts";
 import { CONFIG_ENV, LEAD_ENV } from "./helpers.mjs";
 
 const TP = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";

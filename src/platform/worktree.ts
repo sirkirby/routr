@@ -4,19 +4,23 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from
 import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { displayCommand } from "../cli/next.ts";
-import { callGit } from "./process-boundary.mjs";
+import { callGit } from "./process-boundary.ts";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
 import { probe as runProbe } from "./processes.ts";
 
 // In routr's own folder, one per repository and branch, its branch new and starting at --base (or the checkout's HEAD).
-export const git = (dir, args) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true }), dir, args);
-const worktreePath = (source, branch) => join(WORKTREES_DIR(), `${basename(source)}-${createHash("sha1").update(source).digest("hex").slice(0, 8)}`, worktreeFolder(branch));
+export const git = (dir: string, args: string[]) => callGit((d, a) => runProbe("git", ["-C", d, ...a], { timeoutMs: 20000, separate: true }), dir, args);
+const worktreePath = (source: string, branch: string) => join(WORKTREES_DIR(), `${basename(source)}-${createHash("sha1").update(source).digest("hex").slice(0, 8)}`, worktreeFolder(branch));
 // git's one-line answer, its line ending dropped and nothing else (a folder's name may end in a space).
-const line = (out) => out.replace(/\r?\n$/, "");
+const line = (out: string) => out.replace(/\r?\n$/, "");
 // Before anything is written: the repository, a branch not taken, a folder not there, and the commit it starts at
 // (resolved now, and given to git as that commit, so the branch starts where it was checked).
-export async function planWorktree(o, cwd) {
+type Options = { worktree: string; base?: string | null };
+type Copy = { files: string[]; dirs: string[] };
+type Plan = { source: string; path: string; start: string };
+type Tree = Plan & Copy & { branch: string; base: string | null; copySource: string; added: boolean; folder?: string | null };
+export async function planWorktree(o: Options, cwd: string) {
   const top = await git(cwd, ["rev-parse", "--show-toplevel"]);
   if (!top.ok) throw new Error(`--worktree needs a git repository: git found none at ${cwd} (${top.code})`);
   const source = realPath(line(top.out));
@@ -29,9 +33,9 @@ export async function planWorktree(o, cwd) {
 }
 // The worktree a launch is making: what unmakeWorktree takes back, whatever point the making reached. Made before git is
 // asked, so a failure in git is taken back too. `copySource`: the folder launch was given, which --copy copies from.
-export const newWorktree = (o, { source, path, start }, copySource) => ({ branch: o.worktree, base: o.base ?? null, path, source, start, copySource, files: [], dirs: [], added: false });
+export const newWorktree = (o: Options, { source, path, start }: Plan, copySource: string): Tree => ({ branch: o.worktree, base: o.base ?? null, path, source, start, copySource, files: [], dirs: [], added: false });
 // The folder and its branch, on the commit planWorktree checked.
-export async function makeWorktree(wt, out) {
+export async function makeWorktree(wt: Tree, out: { ran: string[] }) {
   const { branch, path, source, start } = wt;
   ensureParent(path);
   out.ran.push(displayCommand(["git", "-C", source, "worktree", "add", "-b", branch, path, start]));
@@ -42,11 +46,11 @@ export async function makeWorktree(wt, out) {
   wt.folder = folderId(wt.path);
 }
 // A folder itself, reached through no link or junction on the way: its real path is the path.
-const realFolder = (p) => { try { return lstatSync(p).isDirectory() && realPath(p) === p; } catch { return false; } };
+const realFolder = (p: string) => { try { return lstatSync(p).isDirectory() && realPath(p) === p; } catch { return false; } };
 // --copy, in a pane's worktree and a headless one: from the folder launch was given, to the same place in the worktree, never through a link (a folder in the
 // commit that links elsewhere) and never over a file the worktree has. Records each file it made relative to the
 // worktree, as dropCopy takes it, and each folder by its full path in the worktree.
-export function copyInto(from, root, rel, made = { files: [], dirs: [] }) {
+export function copyInto(from: string, root: string, rel: string, made: Copy = { files: [], dirs: [] }) {
   const parts = rel.split(process.platform === "win32" ? /[\\/]/ : /\//).filter(Boolean); // a POSIX name may hold a backslash
   let at = root;
   for (const part of parts.slice(0, -1)) {
@@ -68,14 +72,14 @@ export function copyInto(from, root, rel, made = { files: [], dirs: [] }) {
 // and deletes in one step). The branch is this launch's only once git made the worktree: when `worktree add -b`
 // failed, a branch of that name may be another command's, made since the check, so it is left and said.
 // Anything else left is said too.
-export async function unmakeWorktree(wt, out) {
+export async function unmakeWorktree(wt: Tree, out: { warnings: string[] }) {
   const exists = async () => (await git(wt.source, ["rev-parse", "--verify", "--quiet", `refs/heads/${wt.branch}`])).ok;
   if (!wt.added) {
     if (await exists()) out.warnings.push(warning("branch_unowned", `Branch ${wt.branch} exists in ${wt.source}, but git did not make this launch's worktree, so whose branch it is cannot be told; it was left`));
     return;
   }
   for (const rel of wt.files) dropCopy(wt.path, wt.copySource, rel);
-  const inside = (d) => { const r = relative(wt.path, d); return r !== "" && !r.startsWith("..") && !isAbsolute(r); };
+  const inside = (d: string) => { const r = relative(wt.path, d); return r !== "" && !r.startsWith("..") && !isAbsolute(r); };
   for (const d of [...wt.dirs].reverse()) { if (inside(d) && realFolder(d)) { try { rmdirSync(d); } catch {} } }
   const { cleanup } = await import("../workers/cleanup.mjs");
   const r = await cleanup(["--cwd", wt.source, "--path", wt.path], { env: {} });

@@ -19,7 +19,7 @@ import { usageFailure, USAGE_FAILURES } from "../usage/usage-failure.ts";
 import { traceIdentity, pathHash } from "./trace-identity.mjs";
 import { LaunchIndex, launchContext } from "../launch/launch-index.mjs";
 import { findableByRerun, newLaunchId, takesOver } from "../launch/launch-identity.mjs";
-import { callHerdr, herdrId } from "../platform/process-boundary.mjs";
+import { callHerdr, herdrId } from "../platform/process-boundary.ts";
 import { COMMANDS } from "../cli/command-table.ts";
 import { MISSING, sessionSource } from "../workers/worker-session.mjs";
 

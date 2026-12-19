@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.mjs";
 import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.mjs";
 import { newRecord, recordStore, unreadableWhy } from "../worker-record.mjs";
-import { planWorktree } from "../../platform/worktree.mjs";
+import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
 import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.mjs";

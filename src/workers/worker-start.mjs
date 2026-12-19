@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { privateDir } from "./channel.mjs";
 import { recordStore, runDir } from "./worker-record.mjs";
 import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.ts";
-import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.mjs";
+import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.ts";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.ts";
 import { OFF } from "../cli/wording.ts";

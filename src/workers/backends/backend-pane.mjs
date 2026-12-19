@@ -10,8 +10,8 @@ import { configOf } from "../../setup/config.ts";
 import { HARNESSES } from "../../harnesses/harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
 import { OFF } from "../../cli/wording.ts";
-import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.mjs";
-import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.mjs";
+import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.ts";
+import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.ts";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { carrierValues, FORWARDED, launchMemberValues, paneEnv, redactCarriers } from "../../platform/worker-env.ts";
 import { realPath } from "../../platform/state-files.ts";
@@ -135,7 +135,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       return r;
     };
     const pane = () => paneView(call, out.pane); // the pane id is known only once it is split or adopted
-    const herdrCall = (a, shown, tolerate = false) => call(a, tolerate, shown); // as herdr.mjs's splitPane takes it
+    const herdrCall = (a, shown, tolerate = false) => call(a, tolerate, shown); // as herdr.ts's splitPane takes it
     const readPane = async () => { touchedPane = true; return pane().read(); };
     const readLines = async () => { touchedPane = true; return pane().unwrapped(); };
     const pause = async () => sleep(Math.min(250, remaining()));
@@ -234,7 +234,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       // A worktree holds tracked files only. --copy brings named untracked files or folders (a local config, test data)
       // across from the main checkout, at the same relative path.
       // The same copy as a headless worktree's (copyInto): never over a file the commit has, never through a link.
-      const { copyInto } = o.copy?.length ? await import("../../platform/worktree.mjs") : {};
+      const { copyInto } = o.copy?.length ? await import("../../platform/worktree.ts") : {};
       for (const rel of o.copy ?? []) {
         const from = join(repoCwd, rel);
         if (!existsSync(from)) { out.warnings.push(warning("copy_missing", `--copy ${rel}: not found in ${repoCwd}; skipped`)); continue; }
