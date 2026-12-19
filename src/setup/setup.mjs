@@ -3,6 +3,7 @@
 // through its own `/usage` (usage.mjs), so routr no longer needs Claude's statusline slot. `--no-statusline` is
 // still accepted, and does nothing, for scripts written for an older routr.
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
+import { PAIR, subscriptionDefaults } from "./draft-changes.ts";
 import { optionSaid } from "../cli/next.mjs";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "../cli/command-table.ts";
@@ -472,19 +473,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
 
   // 1. The config. An existing file is kept; harnesses found since then are added (turned off when the person left
   // them unticked), and each choice or flag is applied; nothing else is touched.
-  const fresh = found.filter((n) => !config?.subscriptions?.[n]);
-  const suggest = (n) => HARNESSES[n].suggested;
-  // A harness's entry written before setup asked gets the suggestion for whichever of hardest_work and reserve it
-  // lacks, and keeps the one it has: that one is the person's (a reserve of 0.37 beside no hardest_work was reset to
-  // the suggested 0.25 until 0.18.3). An entry under a name that is no harness is none setup gives settings to (a save
-  // stopped with an error on one that lacked either).
-  const PAIR = ["hardest_work", "reserve"];
-  const unset = Object.keys(config?.subscriptions ?? {}).filter((n) => Object.hasOwn(HARNESSES, n) && PAIR.some((k) => config.subscriptions[n]?.[k] === undefined));
-  const settings = Object.fromEntries([...fresh.map((n) => [n, { hardest_work: suggest(n).hardest_work, reserve: suggest(n).reserve }]),
-    ...unset.map((n) => [n, Object.fromEntries(PAIR.filter((k) => config.subscriptions[n]?.[k] === undefined).map((k) => [k, suggest(n)[k]]))])]);
-  // A choice or a flag always wins, for a new subscription or one already configured.
-  for (const [n, v] of Object.entries(hardest)) settings[n] = { ...settings[n], hardest_work: v };
-  for (const [n, v] of Object.entries(reserves)) settings[n] = { ...settings[n], reserve: v };
+  const { fresh, settings } = subscriptionDefaults(found, config?.subscriptions ?? {}, HARNESSES, hardest, reserves);
   // A first run and --force write the rebuild baseline, with every choice and flag applied on top of it below.
   const changed = [];
   if (!config) {
