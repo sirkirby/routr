@@ -59,7 +59,7 @@ const started = (base: Omit<Active, "startTimeUnixNano">, clock = spanClock()): 
 };
 const finished = (span: Active): span is Active & Span => span.endTimeUnixNano != null;
 const spanNow = (span: Active) => clocks.get(span)?.now() ?? nanos();
-export function traceOutput(result: unknown) { const c = context.getStore(); if (c) c.output = fields(result); }
+export function traceOutput(result: unknown) { const c = context.getStore(); if (c && result) c.output = fields(result); }
 const subscriptions = Object.keys(HARNESSES);
 export const ERROR_CODES = [...new Set([...DECISION_CODES, ...Object.keys(USAGE_FAILURES), "unreadable", "refused", "failed", "not_started", "no_finish", "stopped", "_OTHER"])];
 const put = (span: Active, values: Data) => Object.assign(span.attributes, signalAttributes(values, Object.keys(TRACE_ATTRIBUTES)));
@@ -377,11 +377,11 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   const batch = pending, exporter = session;
   const finish = <R>(result?: R) => {
     try {
-      const output = batch.output ?? fields(result);
+      const output = batch.output ?? (result ? fields(result) : undefined);
       if (span) {
         resultAttributes(command, span, output); span.endTimeUnixNano = spanNow(span);
         if (batch.inputCode) batch.logs.push(logRecord(span, "routr.needs_input", { "routr.needs_input.why": batch.inputCode }));
-        for (const text of list(output.warnings)) {
+        for (const text of list(output?.warnings)) {
           if (typeof text !== "string") continue;
           const code = warningCode(text); if (code) batch.logs.push(logRecord(span, "routr.warning", { "routr.warning.code": code }));
         }
@@ -390,7 +390,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
         // A recovery rerun takes over its pane from the launch it finishes: that entry ends, and the rerun's own is the
         // one cleanup and its record find.
         if (queued && batch.entry) { batch.index!.sweep(); if (batch.replaces) batch.index!.finish(batch.replaces); batch.index!.add(batch.entry); }
-        if (queued && command === "cleanup" && typeof output.state === "string" && ["removed", "closed", "absent"].includes(output.state)) for (const id of batch.matched) batch.index!.finish(id);
+        if (queued && command === "cleanup" && typeof output?.state === "string" && ["removed", "closed", "absent"].includes(output.state)) for (const id of batch.matched) batch.index!.finish(id);
       }
     } catch {} // A malformed record, full disk or revoked consent never changes a command result.
     for (const observation of batch.observations) exporter.queue("metrics", observation);
