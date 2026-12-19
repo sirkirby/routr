@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
+// @ts-check
 // routr: quick, calibrated advice for an agent that is about to hand out work. Every command is one entry of the command
-// table (src/lib/command-table.mjs): its flags and help text (`routr --help` prints them), how a line reaches it, how it
+// table (src/cli/command-table.mjs): its flags and help text (`routr --help` prints them), how a line reaches it, how it
 // exits, and whether it is traced and keeps routr up to date. This file walks it.
 // A System One decision model (TypeSafe's Jev, Cloudflare's Clef, or OpenAI's GPT-6 Luna: providers.mjs) judges the WORK in well under a second; routr adds usage and ranks by arithmetic (docs/ranking.md);
 // the agent that asked makes the decision. Never names a model.
@@ -13,58 +14,77 @@ const argv = process.argv.slice(2);
 // otherwise wait on its input), and every command but help refuses. One form runs all the same: a terminal worker's
 // runner, which finds its record by the path it is given and uses none of routr's folders. Its environment is the
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
-const homeProblem = (await import("./lib/state-files.mjs")).routrHomeProblem();
+const homeProblem = (await import("./platform/state-files.mjs")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem) await (await import("./lib/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem) await (await import("./observability/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
+/** @param {string[]} args */
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
-if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./lib/statusline.mjs")).statusline(); process.exit(0); }
+if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.mjs")).statusline(); process.exit(0); }
 
-const { COMMANDS, runnerLine } = await import("./lib/command-table.mjs");
-const { guardRefusal, route } = await import("./lib/command-line.mjs");
+const { COMMANDS, runnerLine } = await import("./cli/command-table.mjs");
+const { guardRefusal, route } = await import("./cli/command-line.mjs");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const way = route(argv, COMMANDS);
 if (way.to === "help") {
-  const { formatCommandHelp, formatTopLevelHelp } = await import("./lib/help.mjs");
+  const { formatCommandHelp, formatTopLevelHelp } = await import("./cli/help.mjs");
   console.log(way.entry ? formatCommandHelp(way.entry) : formatTopLevelHelp());
   process.exit(0);
 }
 if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
+/** @type {(result: unknown) => void} */
 let traceOutput = () => {};
+/** @type {import("./cli/contexts.ts").First["print"]} */
 const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };
+/** @param {{message?: unknown} | null} e */
 const failed = (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) });
-const { loadConfig } = await import("./lib/config.mjs");
+const { loadConfig } = await import("./setup/config.mjs");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
+/** @type {Map<string | undefined, ReturnType<typeof loadConfig>>} */
 const readings = new Map();
-const configAt = (path) => { if (!readings.has(path)) readings.set(path, loadConfig(path)); return readings.get(path); };
+/** @param {string | undefined} path */
+const configAt = (path) => {
+  const cached = readings.get(path);
+  if (cached) return cached;
+  const reading = loadConfig(path);
+  readings.set(path, reading);
+  return reading;
+};
 const settings = { settings: () => configAt(undefined) }; // the commands reached first read the user's own file
 // The commands that name --headroom in their help, for the note of one that does not use it.
 const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom")).map((c) => c.name);
 
 // The entry's exit rule, applied to what its run answered.
+/** @param {{ exit: string, indent?: number }} entry
+ * @param {number | null | undefined | { ok: boolean }} out */
 function exited(entry, out) {
-  if (entry.exit === "own") return out; // null: the holder keeps running until its worker is done, then exits by itself
+  if (entry.exit === "own") return /** @type {number | null} */ (out); // null: the holder keeps running until its worker is done, then exits by itself
   if (out !== undefined) print(out, entry.indent);
-  if (entry.exit === "natural" && out?.ok) return undefined; // ends when the work it started does
-  return entry.exit === "ok" ? (out.ok ? 0 : 1) : 0;
+  const result = /** @type {{ ok: boolean }} */ (out);
+  if (entry.exit === "natural" && result?.ok) return undefined; // ends when the work it started does
+  return entry.exit === "ok" ? (result.ok ? 0 : 1) : 0;
 }
 
 async function main() {
-  const { warning } = await import("./lib/warnings.mjs"), { list } = await import("./lib/wording.mjs");
-  if (way.to === "version") { console.log((await import("./lib/version.mjs")).ROUTR_VERSION); return 0; }
-  if (way.to === "unknown") { console.error((await import("./lib/help.mjs")).formatUnknownUsage()); return 2; }
+  const { warning } = await import("./cli/warnings.mjs"), { list } = await import("./cli/wording.mjs");
+  if (way.to === "version") { console.log((await import("./platform/version.mjs")).ROUTR_VERSION); return 0; }
+  if (way.to === "unknown") { console.error((await import("./cli/help.mjs")).formatUnknownUsage()); return 2; }
   const { entry } = way;
-  if (entry.reach === "first") return exited(entry, await entry.run({ args: way.args, settings, print, failed, loadConfig }));
+  if (entry.reach === "first") {
+    /** @satisfies {import("./cli/contexts.ts").First} */
+    const context = { args: way.args, settings, print, failed, loadConfig };
+    return exited(entry, await entry.run(context));
+  }
 
   // Reached after the global flags. --headroom grok=0.97 : usage the caller read itself (repeatable); it overrides any
   // reading. A share (0.97) or a percent (97%) is read; anything else is said in the answer, never dropped without a word.
-  const { words, configPath, headroom } = way.line;
-  const { given, notes } = (await import("./lib/commands.mjs")).parseHeadroom(headroom);
+  const { words, configPath, headroom } = /** @type {ReturnType<typeof import("./cli/command-line.mjs").takeGlobals>} */ (way.line);
+  const { given, notes } = (await import("./cli/headroom.ts")).parseHeadroom(headroom);
   let line = words, lead = null;
   if (entry.reach === "brief") {
-    const taken = (await import("./lib/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });
+    const taken = (await import("./observability/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });
     ({ args: line, lead } = taken); notes.push(...taken.warnings);
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
@@ -72,30 +92,36 @@ async function main() {
   const refuse = async () => {
     if (entry.refusal === "screen") { console.error(`routr: ${refused}`); return 2; } // a screen refuses as unknown usage does
     const { headline, extra, indent } = entry.refusal;
-    print({ ...(await import("./lib/output.mjs")).refusal(headline, refused), ...extra }, indent);
+    print({ ...(await import("./cli/output.mjs")).refusal(headline, refused), ...extra }, indent);
     return 0;
   };
   if (refused && entry.refusal.beforeUpdate) return await refuse();
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
-  if (entry.autoUpdate) (await import("./lib/update.mjs")).maybeAutoUpdate(loaded().config);
+  if (entry.autoUpdate) (await import("./setup/update.mjs")).maybeAutoUpdate(loaded().config);
   if (refused) return await refuse();
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
+  /** @param {string} name */
   const take = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
+  /** @param {string} name */
   const takeAll = (name) => { const r = []; while (args.includes(name)) r.push(take(name)); return r; };
+  /** @param {string} why */
   const warnings = (why) => [...notes, ...(Object.keys(given).length ? [warning("headroom_unused", `${why}; --headroom is for ${list(headroomFor, "and")}`)] : [])];
-  return exited(entry, await entry.run({ mode: entry.name, args, take, takeAll, configPath, loaded, given, notes, warnings, lead, print }));
+  /** @satisfies {import("./cli/contexts.ts").Global} */
+  const context = { mode: entry.name, args, take, takeAll, configPath, loaded, given, notes, warnings, lead, print };
+  return exited(entry, await entry.run(context));
 }
 
 // Start before argument/file I/O, finish after output. Module commands share this context; early CLI refusals do too.
 // Only a command this line runs is traced, never routr's own forms of one.
+/** @param {string} flag */
 const value = (flag) => argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined;
 const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?.(argv) ? way.entry.name : null;
 let invoke = main;
 if (traced) {
   try {
-    const tracing = await import("./lib/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./lib/trace-context.mjs"); traceOutput = tracing.traceOutput;
+    const tracing = await import("./observability/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.mjs"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },
-      lead: way.entry.flags?.some((f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
+      lead: way.entry.flags?.some(/** @param {{name:string}} f */ (f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.
 }
 const code = await invoke();

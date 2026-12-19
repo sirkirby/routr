@@ -2,7 +2,7 @@
 // store folder, released together by a `go` file, and counts the refreshes they start between them.
 import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { fileStore, usageReadings } from "../../src/lib/usage-readings.mjs";
+import { fileStore, usageReadings } from "../../src/usage/usage-readings.mjs";
 
 const [dir, starts, configPath] = process.argv.slice(2);
 const wait = new Int32Array(new SharedArrayBuffer(4));

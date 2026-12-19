@@ -4,11 +4,11 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
-import { codexSnapshot, summarize } from "../src/lib/usage.mjs";
-import { kiroReading } from "../src/lib/kiro-usage.mjs";
-import { staleReaders, usageFailure } from "../src/lib/usage-failure.mjs";
-import { releaseFileLock, takeLock } from "../src/lib/state-files.mjs";
+import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { codexSnapshot, summarize } from "../src/usage/usage.mjs";
+import { kiroReading } from "../src/usage/kiro-usage.mjs";
+import { staleReaders, usageFailure } from "../src/usage/usage-failure.ts";
+import { releaseFileLock, takeLock } from "../src/platform/state-files.mjs";
 import { scratch } from "./helpers.mjs";
 
 const T = 1_800_000_000;

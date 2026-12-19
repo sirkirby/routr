@@ -13,6 +13,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
       - run: bun run test
-      - run: bun install && bun run lint
+      - run: bun install --frozen-lockfile && bun run lint && bun run typecheck
         if: runner.os == 'Linux'
       - run: bun src/routr.mjs --version

@@ -1,12 +1,12 @@
 // The maintainer's setups: reader replies flow through the command's real ranking and launch history.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/lib/usage.mjs";
-import { claudeBilling, withBilling } from "../src/lib/harnesses.mjs";
+import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/usage/usage.mjs";
+import { claudeBilling, withBilling } from "../src/harnesses/harnesses.mjs";
 import { randomUUID } from "node:crypto";
-import { appendRow, launchEntry } from "../src/lib/ledger.mjs";
+import { appendRow, launchEntry } from "../src/ledger/ledger.mjs";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
-import { DEFAULTS } from "../src/lib/config.mjs";
+import { DEFAULTS } from "../src/setup/config.mjs";
 import { adviseCommand, usageCommand } from "./contract.mjs";
 import { ans, scratch } from "./helpers.mjs";
 

@@ -4,16 +4,16 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { whereOf } from "../src/lib/backends.mjs";
-import { herdrResult } from "../src/lib/process-boundary.mjs";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
-import { watchCommand } from "../src/lib/watch.mjs";
-import { workers as workersOf } from "../src/lib/worker.mjs";
-import { amend, newRecord, recordStore } from "../src/lib/worker-record.mjs";
-import { folderId } from "../src/lib/state-files.mjs";
-import { appendRow, judgeEntry, read, runOfLaunch } from "../src/lib/ledger.mjs";
-import { newLaunchId } from "../src/lib/launch-identity.mjs";
-import { OBSERVED_FILE, openRun } from "../src/lib/observed.mjs";
+import { whereOf } from "../src/launch/backends.mjs";
+import { herdrResult } from "../src/platform/process-boundary.mjs";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
+import { watchCommand } from "../src/workers/watch.mjs";
+import { workers as workersOf } from "../src/workers/worker.mjs";
+import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { folderId } from "../src/platform/state-files.mjs";
+import { appendRow, judgeEntry, read, runOfLaunch } from "../src/ledger/ledger.mjs";
+import { newLaunchId } from "../src/launch/launch-identity.mjs";
+import { OBSERVED_FILE, openRun } from "../src/ledger/observed.mjs";
 import { cleanup } from "./contract.mjs";
 import { cfg, herdrError, herdrOK, scratch } from "./helpers.mjs";
 

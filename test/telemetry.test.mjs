@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { closeEntry, judgeEntry, launchEntry } from "../src/lib/ledger.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
-import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/lib/shaped.mjs";
+import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.mjs";
 
 test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
   const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
@@ -22,7 +22,7 @@ test("legacy share and sender bytes match v3 exactly, including both versions of
   const cli = Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
   expect(cli.exitCode).toBe(0);
   expect(readFileSync(file, "utf8")).toBe(`${first}\n${second}\n`);
-  const { sendRows } = await import("../src/lib/telemetry.mjs"), bodies = [];
+  const { sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(body); return new Response("{}"); };
   expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0]).toEndWith(`"rows":[${first},${second}]}`);
@@ -40,7 +40,7 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   const write = (rows) => writeFileSync(ledger, rows.map((e) => JSON.stringify(e)).join("\n") + "\n");
   writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
   const share = () => Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
-  const { pendingCount, sendRows } = await import("../src/lib/telemetry.mjs"), bodies = [];
+  const { pendingCount, sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(JSON.parse(body)); return new Response("{}"); };
   write([open, closed, close(closed)]);
   expect(share().stdout.toString()).toContain("nothing to share yet");
@@ -58,7 +58,7 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
 });
 
 test("shared question-set and outcome projections retain their published values", async () => {
-  const { telemetryRows } = await import("../src/lib/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
   expect(questionSet("r5")).toBe("r5"); expect(questionSet("c1")).toBe("c1"); expect(questionSet("PRIVATE_MARKER")).toBe("other");
   for (const verdict of VERDICTS) for (const check of CHECK_RESULTS) {
     const out = telemetryRows([row({ outcome: { verdict, check } })], "fixture")[0];
@@ -91,7 +91,7 @@ test("telemetry status reads the last daily send and explains scheduling without
     // The daily job's own view, as a release binary sees it (standalone), with a clock the test sets.
     const yes = { telemetry: true, auto_update: false };
     const daily = (config, switches = {}, now = Date.parse("2026-09-25T20:00:00.000Z")) => JSON.parse(Bun.spawnSync([process.execPath, "-e",
-      `import { dailyTelemetrySend } from './src/lib/telemetry.mjs'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
+      `import { dailyTelemetrySend } from './src/observability/telemetry.mjs'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
     { env: { ...env, ...switches } }).stdout.toString());
     writeFileSync(state, JSON.stringify({ opted_in_at: "2026-09-24T00:00:00.000Z" }));
     // Opted in, auto-update off: the job still runs for the send. ROUTR_NO_UPDATE stops updates, never a send.
@@ -113,7 +113,7 @@ test("telemetry status reads the last daily send and explains scheduling without
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 test("shared rows carry what tuning needs and nothing that identifies the user or the work", async () => {
-  const { shareRows } = await import("../src/lib/ledger.mjs");
+  const { shareRows } = await import("../src/ledger/ledger.mjs");
   const text = JSON.stringify(shareRows([row()]));
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "big-model", "small-model", "usable"]) expect(text).not.toContain(secret);
   const [r] = shareRows([row()]);
@@ -122,7 +122,7 @@ test("shared rows carry what tuning needs and nothing that identifies the user o
 });
 
 test("the decision model that answered, and its provider, travel from the advice into the ledger and the shared rows", async () => {
-  const { toEntry, shareRows } = await import("../src/lib/ledger.mjs");
+  const { toEntry, shareRows } = await import("../src/ledger/ledger.mjs");
   const e = toEntry({ id: "x", level: "basic", sure: true, facts: {}, question_set: "r5", provider: "cloudflare", decision_model: "clef" }, { verdict: "done", check: "pass" });
   expect(e).toMatchObject({ provider: "cloudflare", decision_model: "clef" });
   expect(shareRows([e])[0]).toMatchObject({ provider: "cloudflare", decision_model: "clef" }); // routr's instrument, not the user's: it identifies nothing
@@ -133,7 +133,7 @@ test("the decision model that answered, and its provider, travel from the advice
 });
 
 test("telemetry rows carry what tuning needs, never text or anything that points back at the user's work", async () => {
-  const { telemetryRows } = await import("../src/lib/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
   const [r] = telemetryRows([row({ jev_model: "jev-1.13.0" })], "install-a");
   const text = JSON.stringify(r);
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "usable", "count files"]) expect(text).not.toContain(secret);
@@ -169,7 +169,7 @@ test("telemetry rows carry what tuning needs, never text or anything that points
 });
 
 test("telemetry is off unless the person turns it on, and the usual switches keep it off", async () => {
-  const { telemetryStatus, setTelemetry } = await import("../src/lib/telemetry.mjs");
+  const { telemetryStatus, setTelemetry } = await import("../src/observability/telemetry.mjs");
   const yes = { opted_in_at: "2026-09-24T00:00:00.000Z" };
   expect(telemetryStatus({}, {}, {}).on).toBe(false);                               // the default: nothing is shared
   expect(telemetryStatus({ telemetry: "yes" }, {}, yes).on).toBe(false);            // only a real true turns it on
@@ -179,7 +179,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
   expect(telemetryStatus({ telemetry: true }, { DO_NOT_TRACK: "0" }, yes).on).toBe(true);
   expect(telemetryStatus({ telemetry: true }, { ROUTR_TELEMETRY: "off" }, yes).on).toBe(false);
   expect(telemetryStatus({ telemetry: true }, { CI: "true" }, yes).why_off).toBe("running in CI");
-  const { loadConfig } = await import("../src/lib/config.mjs");
+  const { loadConfig } = await import("../src/setup/config.mjs");
   const dir = scratch("tel"), ledger = join(dir, "ledger.jsonl");
   try {
     writeFileSync(join(dir, "c.json"), JSON.stringify({ prefer: { review: "standard" } }));
@@ -195,7 +195,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
     setTelemetry(false, join(dir, "c.json"), { ledger });
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
     // A hand edit to false, seen by the daily job, withdraws the yes too.
-    const { forgetConsentUnlessOn } = await import("../src/lib/telemetry.mjs");
+    const { forgetConsentUnlessOn } = await import("../src/observability/telemetry.mjs");
     setTelemetry(true, join(dir, "c.json"), { ledger });
     forgetConsentUnlessOn({ telemetry: false }, ledger);
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
@@ -207,7 +207,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
   try {
     const ledger = join(dir, "ledger.jsonl");
     writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
-    const { sendRows } = await import("../src/lib/telemetry.mjs");
+    const { sendRows } = await import("../src/observability/telemetry.mjs");
     const bodies = [];
     let status = 500;
     const fetchFn = async (_u, init) => { bodies.push(JSON.parse(init.body)); return new Response("{}", { status }); };
@@ -225,7 +225,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
     expect(bodies[1]).toMatchObject({ version: expect.any(String), os: `${process.platform}-${process.arch}` });
     expect(JSON.stringify(bodies)).not.toContain("private note");
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe("2026-09-22T10:00:00.000Z"); // beside the ledger it read
-    const { pendingCount } = await import("../src/lib/telemetry.mjs");
+    const { pendingCount } = await import("../src/observability/telemetry.mjs");
     expect(pendingCount(ledger)).toBe(0);
     writeFileSync(ledger, readFileSync(ledger, "utf8") + JSON.stringify(row({ ts: "2026-09-23T10:00:00.000Z" })) + "\n");
     expect(pendingCount(ledger)).toBe(1);                                                        // what share reports as waiting
@@ -233,7 +233,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
 });
 
 test("feedback sends what the person wrote, and nothing when there is nothing to send", async () => {
-  const { sendFeedback } = await import("../src/lib/telemetry.mjs");
+  const { sendFeedback } = await import("../src/observability/telemetry.mjs");
   const dir = scratch("fb"), ledger = join(dir, "ledger.jsonl");
   const sent = [];
   const fetchFn = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
@@ -245,7 +245,7 @@ test("feedback sends what the person wrote, and nothing when there is nothing to
 });
 
 test("each provider's decision model is pinned to an exact build, and ROUTR_DECISION_MODEL names another for the gate", async () => {
-  const { decisionTarget, PROVIDERS } = await import("../src/lib/providers.mjs");
+  const { decisionTarget, PROVIDERS } = await import("../src/advice/providers.mjs");
   expect(decisionTarget(null, {})).toMatchObject({ provider: "typesafe", model: "jev-1.14.0", measured: true });
   expect(Object.keys(PROVIDERS.typesafe.models).every((m) => /^jev-\d+\.\d+\.\d+$/.test(m))).toBe(true); // an exact version, never an alias that moves under the evidence
   expect(Object.keys(PROVIDERS.ollama.models).every((m) => /:/.test(m) && !/:latest$/.test(m))).toBe(true);    // an explicit tag: latest is a different build per platform
@@ -259,7 +259,7 @@ test("each provider's decision model is pinned to an exact build, and ROUTR_DECI
 });
 
 test("one client asks every provider: its endpoint, its key, its envelope, and confidence on TypeSafe's scale", async () => {
-  const { ask, confidence } = await import("../src/lib/systemone.mjs");
+  const { ask, confidence } = await import("../src/advice/systemone.mjs");
   const dir = scratch("providers"), file = join(dir, "env");
   writeFileSync(file, "# routr\nTYPESAFE_API_KEY=ts_test_1234567890\nCLOUDFLARE_API_TOKEN=cf_test_1234567890\nCLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
   const level = { type: "score", score: 0.92, probabilities: { 0: 0.08, 1: 0.92, 2: 0 }, confidence: 0.75 }; // entropy's reading of a 0.92/0.08 split
@@ -306,7 +306,7 @@ test("one client asks every provider: its endpoint, its key, its envelope, and c
 });
 
 test("OpenAI's Decisions API is asked in its own shape and its answers read as System One's", async () => {
-  const { ask } = await import("../src/lib/systemone.mjs");
+  const { ask } = await import("../src/advice/systemone.mjs");
   const state = { task: { brief: "Fix a typo in README.md" } }, sent = [];
   const requested = {
     t: { type: "noul", instructions: "T" }, b: { type: "noul", instructions: "B", criteria: { true: "yes", false: "no" } },
@@ -363,15 +363,15 @@ test("OpenAI's Decisions API is asked in its own shape and its answers read as S
 // ---- Telemetry: data must not be LOST either. Leak tests above check that text cannot get out; these check that real
 // values survive, that what routr says about sending matches what it does, and that the disclosure page lists every field.
 test("every value seen in real rows survives telemetry, with former subscription ids exported as their current ids", async () => {
-  const { telemetryRows } = await import("../src/lib/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
   const seen = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/seen-values.json"), "utf8"));
   // What `routr record` documents (help table) belongs in the seen lists too.
   const doc = Object.fromEntries(COMMANDS.record.flags.filter((f) => /^<.*\|.*>$/.test(f.arg ?? "")).map((f) => [f.name.slice(2), f.arg.slice(1, -1).split("|")]));
   for (const k of ["verdict", "check"]) for (const v of doc[k]) expect(seen[k]).toContain(v);
-  const { HARNESSES } = await import("../src/lib/harnesses.mjs");
+  const { HARNESSES } = await import("../src/harnesses/harnesses.mjs");
   expect(seen.subscription.sort()).toEqual([...Object.keys(HARNESSES), "cursor"].sort());
   const ledger = join(scratch("seen-telemetry"), "ledger.jsonl");
-  const { read } = await import("../src/lib/ledger.mjs");
+  const { read } = await import("../src/ledger/ledger.mjs");
   const lost = [];
   const at = (field, v) => row({ chose: { subscription: field === "subscription" ? v : "codex", model: field === "model" ? v : "m-1", effort: field === "effort" ? v : "low", level: "basic" },
     outcome: { verdict: field === "verdict" ? v : "done", check: field === "check" ? v : "pass", attempts: 1 } });
@@ -405,7 +405,7 @@ test("routr share says what will really happen to the rows, in each state", asyn
 });
 
 test("docs/telemetry.md lists every field a sent row carries", async () => {
-  const { telemetryRows } = await import("../src/lib/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
   const page = readFileSync(join(import.meta.dir, "../docs/telemetry.md"), "utf8").toLowerCase();
   const [r] = telemetryRows([row({ provider: "cloudflare", decision_model: "clef" })], "i");
   const missing = [];
@@ -456,7 +456,7 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
   writeFileSync(state, JSON.stringify({ opted_in_at: "2026-09-24T00:00:00.000Z" }));
   // The real start path (maybeAutoUpdate), as a release binary runs it, in its own process with that HOME.
   const starts = (config, extra = {}) => Bun.spawnSync([process.execPath, "-e",
-    `import { maybeAutoUpdate } from './src/lib/update.mjs'; let spawned = false; maybeAutoUpdate(${JSON.stringify(config)}, { isStandalone: () => true, spawn: () => (spawned = true) }); console.log(spawned)`],
+    `import { maybeAutoUpdate } from './src/setup/update.mjs'; let spawned = false; maybeAutoUpdate(${JSON.stringify(config)}, { isStandalone: () => true, spawn: () => (spawned = true) }); console.log(spawned)`],
   { env: { ...cliEnv(home, { ROUTR_NO_UPDATE: "1", ...extra }) } }).stdout.toString().trim();
   try {
     expect(starts({ telemetry: true })).toBe("true");
@@ -466,16 +466,16 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
 });
 
 test("the commands telemetry status names as starting the daily job are the ones that start it", async () => {
-  const { DAILY_STARTERS } = await import("../src/lib/telemetry.mjs");
+  const { DAILY_STARTERS } = await import("../src/observability/telemetry.mjs");
   expect([...DAILY_STARTERS].sort()).toEqual(Object.values(COMMANDS).filter((c) => c.autoUpdate).map((c) => c.name).sort());
 });
 
 test("each provider finding stays fixed", async () => {
-  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/lib/systemone.mjs");
-  const { decisionTarget, ollamaHost } = await import("../src/lib/providers.mjs");
-  const { loadConfig } = await import("../src/lib/config.mjs");
-  const { toEntry } = await import("../src/lib/ledger.mjs");
-  const { parsePiped } = await import("../src/lib/key.mjs");
+  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.mjs");
+  const { decisionTarget, ollamaHost } = await import("../src/advice/providers.mjs");
+  const { loadConfig } = await import("../src/setup/config.mjs");
+  const { toEntry } = await import("../src/ledger/ledger.mjs");
+  const { parsePiped } = await import("../src/setup/key.mjs");
   const dir = scratch("core-review");
   // 1. A provider or model named after an object property is not a provider: the default, a note, and advice still answers.
   for (const name of ["constructor", "__proto__", "toString"]) {
@@ -496,7 +496,7 @@ test("each provider finding stays fixed", async () => {
   expect(ollamaHost({ OLLAMA_HOST: "0.0.0.0" })).toBe("http://0.0.0.0:11434");
   expect(ollamaHost({})).toBe("http://127.0.0.1:11434");
   // The oldest Ollama that runs Clef: a pre-release of a newer one counts as that one, and a source build (0.0.0) is not judged.
-  const { olderThan, ollamaTooOld } = await import("../src/lib/providers.mjs");
+  const { olderThan, ollamaTooOld } = await import("../src/advice/providers.mjs");
   expect(["0.40.0", "0.35.1", "0.9.9", "0.40.1-rc1"].map((v) => olderThan(v, "0.40.1"))).toEqual([true, true, true, true]);
   expect(["0.40.1", "0.40.3", "0.41.0-rc1", "1.0.0", "0.40.10"].map((v) => olderThan(v, "0.40.1"))).toEqual([false, false, false, false, false]);
   for (const [version, said] of [["0.40.0", "Ollama 0.40.0 is running; Clef needs 0.40.1 or later: update Ollama (https://ollama.com) and restart it"], ["0.40.3", null], ["0.0.0", null]]) {

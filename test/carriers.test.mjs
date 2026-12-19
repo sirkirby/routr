@@ -5,11 +5,11 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, rmSync } from "node:fs";
-import { displayCommand } from "../src/lib/next.mjs";
-import { warningCode } from "../src/lib/warnings.mjs";
-import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/lib/worker-env.mjs";
-import { probe, run } from "../src/lib/processes.mjs";
-import { runHerdr } from "../src/lib/herdr.mjs";
+import { displayCommand } from "../src/cli/next.mjs";
+import { warningCode } from "../src/cli/warnings.mjs";
+import { BAGGAGE_MEMBERS, CARRIERS, carriersFrom, carrierValues, carrierWithheld, configLocations, FORWARDED, harnessEnv, launchCarrierWarnings, launchFound, paneEnv, redactCarriers, savedCarriers, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";
+import { probe, run } from "../src/platform/processes.mjs";
+import { runHerdr } from "../src/platform/herdr.mjs";
 import { CONFIG_ENV, LEAD_ENV } from "./helpers.mjs";
 
 const TP = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";

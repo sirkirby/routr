@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { launch } from "./contract.mjs";
 import { recordCommand, adviseCommand } from "./contract.mjs";
-import { briefSha } from "../src/lib/ledger.mjs";
-import { templateCommand } from "../src/lib/next.mjs";
-import { readAdvice, readTask } from "../src/lib/advice-file.mjs";
+import { briefSha } from "../src/ledger/ledger.mjs";
+import { templateCommand } from "../src/cli/next.mjs";
+import { readAdvice, readTask } from "../src/advice/advice-file.mjs";
 import { cleanup } from "./contract.mjs";
 import { cfg, cliEnv, scratch, SCRIPT, herdrOK } from "./helpers.mjs";
 

@@ -4,9 +4,9 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { DASH_PAGE, dashCommand, dashRows } from "../src/lib/dash.mjs";
-import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/lib/ledger.mjs";
-import { browserArgv, openInBrowser } from "../src/lib/processes.mjs";
+import { DASH_PAGE, dashCommand, dashRows } from "../src/views/dash.mjs";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.mjs";
+import { browserArgv, openInBrowser } from "../src/platform/processes.mjs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const RUN = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -212,7 +212,7 @@ test.skipIf(process.platform === "win32")("a symlink is replaced, and the file i
 });
 
 test("the page source draws with textContent and names itself", () => {
-  const src = readFileSync(new URL("../src/lib/dash.html", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/views/dash.html", import.meta.url), "utf8");
   expect(src).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   expect(src).toContain(DASH_PAGE);
   expect(src).toContain("textContent");

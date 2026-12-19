@@ -2,8 +2,8 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
-import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/lib/processes.mjs";
-import { realPath } from "../src/lib/state-files.mjs";
+import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/platform/processes.mjs";
+import { realPath } from "../src/platform/state-files.mjs";
 import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {
@@ -77,10 +77,10 @@ test("only processes.mjs starts processes: no other file in src/ imports child_p
   const root = join(import.meta.dir, "../src");
   const files = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.[cm]?[jt]s$/.test(f));
   expect(files.length).toBeGreaterThan(10);
-  const offenders = files.filter((f) => relative("lib/processes.mjs", f) !== "" && STARTS_PROCESSES.test(readFileSync(join(root, f), "utf8")));
+  const offenders = files.filter((f) => relative("platform/processes.mjs", f) !== "" && STARTS_PROCESSES.test(readFileSync(join(root, f), "utf8")));
   expect(offenders).toEqual([]);
   // The scan sees the one file that is allowed, so a pattern that matched nothing could not pass for a clean tree.
-  expect(STARTS_PROCESSES.test(readFileSync(join(root, "lib/processes.mjs"), "utf8"))).toBe(true);
+  expect(STARTS_PROCESSES.test(readFileSync(join(root, "platform/processes.mjs"), "utf8"))).toBe(true);
   for (const s of ['import { spawn } from "node:child_process";', "require('child_process')", "await import(`node:child_process`)", "Bun.spawnSync(["]) expect(STARTS_PROCESSES.test(s)).toBe(true);
 });
 
@@ -141,7 +141,7 @@ test("a relative PATH entry or command is looked up in the child's folder, and t
 });
 
 test("doctor finds a harness by the rule start() uses on Windows, so what it calls found is what routr can start", async () => {
-  const { offPath, which } = await import("../src/lib/doctor.mjs");
+  const { offPath, which } = await import("../src/setup/doctor.mjs");
   const { exists } = winFs({ [`${NPM}\\codex`]: "#!/bin/sh", [`${NPM}\\codex.cmd`]: "", [`${NPM}\\only.js`]: "", [`${NPM}\\vb.vbs`]: "", "C:\\work\\kiro-cli.exe": "",
     "C:\\first\\agy.exe": "", [`${NPM}\\agy.cmd`]: "", "C:\\Users\\u\\.local\\bin\\claude.exe": "", "C:\\Users\\u\\.local\\bin\\gem.js": "" });
   const w = (cmd, env = WIN_ENV) => which(cmd, { platform: "win32", env, cwd: "C:\\work", exists });
@@ -158,7 +158,7 @@ test("doctor finds a harness by the rule start() uses on Windows, so what it cal
 });
 
 test.skipIf(process.platform === "win32")("off Windows, doctor's which is a plain PATH search, unchanged", async () => {
-  const { offPath, which } = await import("../src/lib/doctor.mjs");
+  const { offPath, which } = await import("../src/setup/doctor.mjs");
   const files = new Set(["/a/codex", "/b/codex", "/b/kiro-cli", "/h/.local/bin/agy", "/opt/homebrew/bin/herdr"]);
   const exists = (p) => files.has(p);
   const w = (cmd) => which(cmd, { platform: "darwin", env: { PATH: "/a::/b" }, exists });
@@ -325,7 +325,7 @@ test.skipIf(process.platform === "win32")("a real child that ignores SIGTERM is 
 // From the verification of 2b89d1d, with real processes in a routr-like parent (`bun -e`), so what is checked is
 // whether that parent exits and what it leaves behind. A process that ends by itself after `life` ms stands in for a
 // CLI, and for a taskkill that hangs: none outlives the test by more than that.
-const PROCESSES = JSON.stringify(new URL("../src/lib/processes.mjs", import.meta.url).href);
+const PROCESSES = JSON.stringify(new URL("../src/platform/processes.mjs", import.meta.url).href);
 const lingering = (life) => `setTimeout(() => {}, ${life})`;
 const parent = (code) => {
   const began = Date.now();

@@ -2,10 +2,10 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ask } from "../src/lib/systemone.mjs";
-import { questions } from "../src/lib/questions.mjs";
-import { adviseCommand } from "../src/lib/commands.mjs";
-import { failedUsage } from "../src/lib/usage.mjs";
+import { ask } from "../src/advice/systemone.mjs";
+import { questions } from "../src/advice/questions.mjs";
+import { adviseCommand } from "../src/cli/commands.mjs";
+import { failedUsage } from "../src/usage/usage.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
 
@@ -140,6 +140,6 @@ test("help, terminal progress, and import direction stay consistent", () => {
   expect(m.run(["key", "--help"]).stdout).toContain("first entry that needs a key");
   const progress = m.run(["doctor"], { env: { ROUTR_TEST_TTY: "1" } }).stderr;
   expect(progress).toContain("Checking the decision models…"); expect(progress).not.toContain("decision models and ");
-  const ledger = readFileSync(join(import.meta.dir, "../src/lib/ledger.mjs"), "utf8");
-  expect(ledger).toStartWith("// The run ledger"); expect(ledger).not.toContain('from "./advice-file.mjs"');
+  const ledger = readFileSync(join(import.meta.dir, "../src/ledger/ledger.mjs"), "utf8");
+  expect(ledger).toStartWith("// The run ledger"); expect(ledger).not.toContain('from "../advice/advice-file.mjs"');
 });

@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { fileStore } from "../src/lib/usage-readings.mjs";
-import { summarize } from "../src/lib/usage.mjs";
-import { CACHE_DIR } from "../src/lib/state-files.mjs";
+import { fileStore } from "../src/usage/usage-readings.mjs";
+import { summarize } from "../src/usage/usage.mjs";
+import { CACHE_DIR } from "../src/platform/state-files.mjs";
 import { cliEnv, SCRIPT } from "./helpers.mjs";
-import { boardCommand, DECISIONS_MAX } from "../src/lib/board.mjs";
-import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/lib/ledger.mjs";
+import { boardCommand, DECISIONS_MAX } from "../src/views/board.mjs";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.mjs";
 import { cfg, scratch } from "./helpers.mjs";
 
 const NOW = 1_800_000_000; // seconds

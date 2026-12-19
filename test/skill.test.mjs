@@ -6,11 +6,11 @@
 import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { FILES } from "../src/lib/skill-install.mjs";
-import { HARNESSES, KINDS } from "../src/lib/harnesses.mjs";
-import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/lib/providers.mjs";
-import { DEFAULTS } from "../src/lib/config.mjs";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { FILES } from "../src/setup/skill-install.mjs";
+import { HARNESSES, KINDS } from "../src/harnesses/harnesses.mjs";
+import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/advice/providers.mjs";
+import { DEFAULTS } from "../src/setup/config.mjs";
 
 // A Windows checkout can give the guides CRLF line endings: read them as the binary's skill install writes them, by line.
 const lf = (t) => t.replace(/\r\n/g, "\n");
@@ -159,9 +159,9 @@ test("a pull request that changes what routr does and not the skill says why, or
   const { skillGate } = await import("../scripts/skill-gate.mjs");
   const reason = "Skill: no change because the refusal's text is not in any guide";
   expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.0.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
-  expect(skillGate(["src/lib/launch.mjs", "skills/routr/references/launch.md"], "").ok).toBe(true);
-  expect(skillGate(["src/lib/launch.mjs", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
-  for (const changed of [["src/lib/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
+  expect(skillGate(["src/launch/launch.mjs", "skills/routr/references/launch.md"], "").ok).toBe(true);
+  expect(skillGate(["src/launch/launch.mjs", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
+  for (const changed of [["src/launch/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
     const r = skillGate(changed, "Fixes the launch answer.");
     expect([changed, r.ok]).toEqual([changed, false]);
     expect(r.why).toContain("Skill: no change because <the reason, two words or more>");

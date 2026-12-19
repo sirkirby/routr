@@ -1,29 +1,29 @@
 // Workers in a herdr-core terminal: what launch asks of hc, what it answers, the runner and its environment, and what
 // cleanup and the worker commands do with such a worker. Fakes only: no hc, no herdr-app and no harness runs here.
 import { createHash } from "node:crypto";
-import { templateCommand } from "../src/lib/next.mjs";
+import { templateCommand } from "../src/cli/next.mjs";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { launch } from "../src/lib/launch.mjs";
-import { cleanup } from "../src/lib/cleanup.mjs";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
-import { watchCommand } from "../src/lib/watch.mjs";
-import { hold } from "../src/lib/headless.mjs";
-import { workers as workerSet } from "../src/lib/worker.mjs";
-import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/lib/backend-terminal.mjs";
-import { ADAPTERS } from "../src/lib/headless.mjs";
-import { HARNESSES, KINDS, plan, terminalPlan } from "../src/lib/harnesses.mjs";
-import { briefSha, read as ledgerRows, runOfLaunch } from "../src/lib/ledger.mjs";
-import { OBSERVED_FILE, rowLink } from "../src/lib/observed.mjs";
-import { warningCode } from "../src/lib/warnings.mjs";
-import { LaunchIndex } from "../src/lib/launch-index.mjs";
-import { commandTrace } from "../src/lib/traces.mjs";
-import { prepareOtel } from "../src/lib/otel.mjs";
-import { runDir } from "../src/lib/worker-record.mjs";
-import { start as processStart, startOptions } from "../src/lib/processes.mjs";
-import { CLOSING } from "../src/lib/wording.mjs";
+import { launch } from "../src/launch/launch.mjs";
+import { cleanup } from "../src/workers/cleanup.mjs";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
+import { watchCommand } from "../src/workers/watch.mjs";
+import { hold } from "../src/workers/backends/headless.mjs";
+import { workers as workerSet } from "../src/workers/worker.mjs";
+import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/workers/backends/backend-terminal.mjs";
+import { ADAPTERS } from "../src/workers/backends/headless.mjs";
+import { HARNESSES, KINDS, plan, terminalPlan } from "../src/harnesses/harnesses.mjs";
+import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
+import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
+import { warningCode } from "../src/cli/warnings.mjs";
+import { LaunchIndex } from "../src/launch/launch-index.mjs";
+import { commandTrace } from "../src/observability/traces.mjs";
+import { prepareOtel } from "../src/observability/otel.mjs";
+import { runDir } from "../src/workers/worker-record.mjs";
+import { start as processStart, startOptions } from "../src/platform/processes.mjs";
+import { CLOSING } from "../src/cli/wording.mjs";
 import { cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 
 // bun test runs every file in one process, in an order that differs by platform, so a test here has a home of its own:
@@ -442,7 +442,7 @@ test("a worker's id is only ever its own launch's: another record's runner or ke
   rmSync(join(dir, "session.json"));
   const replaced = join(dir, "worker.json"), mine = readFileSync(replaced, "utf8");
   writeFileSync(replaced, JSON.stringify({ ...me, id: "b".repeat(32) }));
-  const { sessionNow } = await import("../src/lib/backend-terminal.mjs");
+  const { sessionNow } = await import("../src/workers/backends/backend-terminal.mjs");
   expect(await sessionNow(me, dir)).toEqual({ session: V7 });
   expect(existsSync(join(dir, "session.json"))).toBe(false);
   writeFileSync(replaced, mine);

@@ -1,8 +1,8 @@
 // Real process boundaries for queue bursts, exclusive identity creation and sender crash recovery. No harness.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { otelGaugeInstanceId, otelResource, otelSession, sendOtel } from "../../src/lib/otel.mjs";
-import { writeJsonAtomic } from "../../src/lib/state-files.mjs";
+import { otelGaugeInstanceId, otelResource, otelSession, sendOtel } from "../../src/observability/otel.mjs";
+import { writeJsonAtomic } from "../../src/platform/state-files.mjs";
 
 const home = process.env.HOME, configPath = join(home, "config.json"), mode = process.argv[2];
 if (mode === "queue") {

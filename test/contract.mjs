@@ -1,12 +1,12 @@
 // Every existing command scenario also checks the public envelope and absence of retired fields.
 import { expect } from "bun:test";
-import { HARNESSES } from "../src/lib/harnesses.mjs";
-import * as commands from "../src/lib/commands.mjs";
-import { launch as launchCommand } from "../src/lib/launch.mjs";
-import { cleanup as cleanupCommand } from "../src/lib/cleanup.mjs";
-export * from "../src/lib/commands.mjs";
-export * from "../src/lib/launch.mjs";
-export * from "../src/lib/cleanup.mjs";
+import { HARNESSES } from "../src/harnesses/harnesses.mjs";
+import * as commands from "../src/cli/commands.mjs";
+import { launch as launchCommand } from "../src/launch/launch.mjs";
+import { cleanup as cleanupCommand } from "../src/workers/cleanup.mjs";
+export * from "../src/cli/commands.mjs";
+export * from "../src/launch/launch.mjs";
+export * from "../src/workers/cleanup.mjs";
 // The complete moved-sentence table, matched case-insensitively wherever explanatory prose can live.
 // Recovery actions belonging to an unavailable entry and harness startup notes remain explanations.
 export const MOVED_INSTRUCTIONS = [

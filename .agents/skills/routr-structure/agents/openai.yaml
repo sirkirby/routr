@@ -1,0 +1,4 @@
+interface:
+  display_name: "Routr Structure"
+  short_description: "Move and type Routr modules without losing checks"
+  default_prompt: "Use $routr-structure to reorganize a Routr module and verify its callers and guarantees."

@@ -1,4 +1,4 @@
-import * as otel from "../../src/lib/otel.mjs";
+import * as otel from "../../src/observability/otel.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";

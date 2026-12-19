@@ -3,8 +3,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { ensureParent } from "../src/lib/state-files.mjs";
-import * as files from "../src/lib/state-files.mjs";
+import { ensureParent } from "../src/platform/state-files.mjs";
+import * as files from "../src/platform/state-files.mjs";
 import { cliEnv, scratch } from "./helpers.mjs";
 
 test("two takers observing the same stale lock admit only one, with a token the loser cannot release", () => {
@@ -240,7 +240,7 @@ test("parent creation resolves relative files and accepts EEXIST only for an exi
 });
 
 test("the per-turn state files load only node built-ins", () => {
-  const text = readFileSync(new URL("../src/lib/state-files.mjs", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../src/platform/state-files.mjs", import.meta.url), "utf8");
   const imports = new Bun.Transpiler({ loader: "js" }).scanImports(text);
   expect(imports.every((entry) => entry.path.startsWith("node:"))).toBe(true);
 });

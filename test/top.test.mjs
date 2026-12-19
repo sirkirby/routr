@@ -4,9 +4,9 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/lib/top.mjs";
-import { repositoryName, projectName } from "../src/lib/ledger.mjs";
-import { glyphsFor, styler } from "../src/lib/tui.mjs";
+import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/views/top.mjs";
+import { repositoryName, projectName } from "../src/ledger/ledger.mjs";
+import { glyphsFor, styler } from "../src/cli/tui.mjs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");

@@ -4,14 +4,14 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const syntax = new Bun.Transpiler({ loader: "js" });
+const syntax = new Bun.Transpiler({ loader: "js" }), typed = new Bun.Transpiler({ loader: "ts" });
 const REGEX_PREFIX = new Set(["return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await", "instanceof", "extends"]);
 const CONTROL = new Set(["if", "while", "for", "with", "switch", "catch"]);
 const tokens = (source, file = "<process allowlist>") => {
   const out = [], fail = (why) => { throw new Error(`cannot tokenize ${file}: ${why}`); };
   // Bun is the test runner, not an installed dependency. Validate syntax without executing or resolving imports;
   // the scanner below must also finish every lexical state before it may return any calls (the #109 regression).
-  try { syntax.transformSync(source); } catch { fail("invalid JavaScript"); }
+  try { syntax.transformSync(source); } catch { fail("invalid source"); }
   let i = 0;
   const escaped = () => {
     if (i + 1 >= source.length) fail("unfinished escape");
@@ -107,16 +107,19 @@ const tokens = (source, file = "<process allowlist>") => {
 };
 const compact = (s) => tokens(s).join("");
 const calls = (source, file) => {
-  const names = new Set(file === "lib/processes.mjs" ? ["start", "startSync"] : []);
+  // Strip annotations and assertions before both the import and alias scans. Keep JavaScript
+  // verbatim so the inventory still checks the exact source of every exception.
+  if (/\.[cm]?ts$/.test(file)) source = typed.transformSync(source);
+  const names = new Set(file === "platform/processes.mjs" ? ["start", "startSync"] : []);
   for (const m of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
-    if (!/(?:processes\.mjs|node:child_process)$/.test(m[2])) continue;
+    if (!/(?:processes\.(?:mjs|ts)|node:child_process)$/.test(m[2])) continue;
     for (const entry of m[1].split(",")) {
       const [name, alias] = entry.trim().split(/\s+as\s+/);
       if (["start", "startSync", "spawn", "spawnSync"].includes(name)) names.add(alias ?? name);
     }
   }
   // Refuse an unhandled import shape rather than silently missing namespace member calls.
-  if (/import\s+(?!\{)[^;]+from\s*["'][^"']*(?:processes\.mjs|child_process)["']/.test(source)) throw new Error(`unhandled process import: ${file}`);
+  if (/import\s+(?!\{)[^;]+from\s*["'][^"']*(?:processes\.(?:mjs|ts)|child_process)["']/.test(source)) throw new Error(`unhandled process import: ${file}`);
   const ts = tokens(source, file);
   for (let changed = true; changed;) {
     changed = false;
@@ -138,14 +141,14 @@ const calls = (source, file) => {
 
 // Exact calls, not whole files: another start beside a client or updater must still pass the filter.
 const ALLOWED = [
-  ["lib/processes.mjs", "platform adapters", "via(...prepare(cmd, args, opts, platform))", 2],
-  ["lib/processes.mjs", "Windows taskkill", '(via ?? spawn)(exe, ["/PID", String(child.pid), "/T", "/F"], startOptions({ stdio: "ignore" }))', 1],
-  ["lib/herdr.mjs", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
-  ["lib/hc.mjs", "hc and herdr-app clients", 'start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
-  ["lib/update.mjs", "updater version inspection and confirmation", 'spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })', 2],
-  ["lib/update.mjs", "updater skill install", 'spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" })', 1],
-  ["lib/update.mjs", "detached updater", 'spawn(["update", "--background"])', 1],
-  ["lib/uninstall.mjs", "uninstall's Windows removal", 'start("cmd", ["/c", `ping -n 4 127.0.0.1 >nul & del /f /q ${basename(aside)}`], { cwd: dirname(aside), detached: true, stdio: "ignore" })', 1],
+  ["platform/processes.mjs", "platform adapters", "via(...prepare(cmd, args, opts, platform))", 2],
+  ["platform/processes.mjs", "Windows taskkill", '(via ?? spawn)(exe, ["/PID", String(child.pid), "/T", "/F"], startOptions({ stdio: "ignore" }))', 1],
+  ["platform/herdr.mjs", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
+  ["platform/hc.mjs", "hc and herdr-app clients", 'start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
+  ["setup/update.mjs", "updater version inspection and confirmation", 'spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })', 2],
+  ["setup/update.mjs", "updater skill install", 'spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" })', 1],
+  ["setup/update.mjs", "detached updater", 'spawn(["update", "--background"])', 1],
+  ["setup/uninstall.mjs", "uninstall's Windows removal", 'start("cmd", ["/c", `ping -n 4 127.0.0.1 >nul & del /f /q ${basename(aside)}`], { cwd: dirname(aside), detached: true, stdio: "ignore" })', 1],
 ].map(([file, why, call, count]) => ({ file, why, call: compact(call), count }));
 // harnessEnv, or workerEnv for a worker's turn (harnessEnv with the checked trace-context carriers added back).
 const filtered = (call) => /env:(?:\{\.\.\.)?(?:harnessEnv|workerEnv|terminalEnv)\(/.test(call);
@@ -176,8 +179,8 @@ test("the inventory detects a new or renamed start and a removed filter on every
     expect(filtered(calls(source, "lib/new.mjs")[0])).toBe(false);
     expect(allowed("lib/new.mjs", calls(source, "lib/new.mjs")[0])).toBeUndefined();
   }
-  for (const file of ["processes", "headless"]) {
-    const path = `lib/${file}.mjs`, source = readFileSync(join(import.meta.dir, "../src", path), "utf8");
+  for (const file of ["platform/processes", "workers/backends/headless"]) {
+    const path = `${file}.mjs`, source = readFileSync(join(import.meta.dir, "../src", path), "utf8");
     const original = calls(source, path).filter(filtered);
     expect(original.length).toBeGreaterThan(0);
     const mutated = calls(unfiltered(source), path);
@@ -246,5 +249,17 @@ test("the inventory refuses malformed source with its filename instead of return
   for (const suffix of ['"unclosed', "'unclosed", "`unclosed", "/[unclosed/", "/* unclosed", "(", "[", "{", "([)]", "const value = ;", '`outer ${`inner ${value}', '`outer ${ ({ nested: 1 })', '"escape\\', "/escape\\"]) {
     const source = `import { start } from "./processes.mjs"; start("harness", [], {}); ${suffix}`;
     expect(() => calls(source, "lib/broken.mjs")).toThrow("lib/broken.mjs");
+  }
+});
+
+test("a typed adapter cannot start a harness outside the inventory", () => {
+  const source = 'import { start as launch } from "../../platform/processes.mjs"; const name: string = "fixture"; launch(name, [], {});';
+  expect(calls(source, "workers/backends/example.ts")).toEqual(["launch(name,[],{})"]);
+});
+
+test("typed aliases and assertions still expose process starts", () => {
+  for (const alias of ["const launch: typeof start = start", "const launch = start as typeof start"]) {
+    const source = `import { start } from "../platform/processes.mjs"; ${alias}; launch("fixture", [], {});`;
+    expect(calls(source, "workers/example.ts")).toEqual(['launch("fixture",[],{})']);
   }
 });

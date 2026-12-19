@@ -5,12 +5,12 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { cfg, scratch } from "./helpers.mjs";
-import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../src/lib/launch-identity.mjs";
-import { launch } from "../src/lib/launch.mjs";
-import { LaunchIndex } from "../src/lib/launch-index.mjs";
-import { briefSha, latestRuns, read } from "../src/lib/ledger.mjs";
-import { rowLink } from "../src/lib/observed.mjs";
-import { prepareOtel } from "../src/lib/otel.mjs";
+import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../src/launch/launch-identity.mjs";
+import { launch } from "../src/launch/launch.mjs";
+import { LaunchIndex } from "../src/launch/launch-index.mjs";
+import { briefSha, latestRuns, read } from "../src/ledger/ledger.mjs";
+import { rowLink } from "../src/ledger/observed.mjs";
+import { prepareOtel } from "../src/observability/otel.mjs";
 
 test("a launch id is a lowercase random UUID, and a store's file is named for one", () => {
   const id = newLaunchId();

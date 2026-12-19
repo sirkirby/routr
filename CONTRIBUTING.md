@@ -21,7 +21,7 @@ commit subject and, at the next tag, a line in the release notes: write it for a
 
 ## Changing a question
 
-The question sets live in `src/lib/questions.mjs` and carry a version (`VERSION` for the advice,
+The question sets live in `src/advice/questions.mjs` and carry a version (`VERSION` for the advice,
 `CHECK_VERSION` for the judge step). A wording change is a new version. In the pull request, say what you ran it
 against (the briefs or reports, how they were labelled, by whom) and the result next to the old wording's result on
 the same items. Narrow, literal questions about what a text states do well; questions that estimate what work will
@@ -30,9 +30,9 @@ design or debug a question. Users of routr do not need it: routr calls the API i
 
 ## Decision models and their pins
 
-routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/lib/providers.mjs` (TypeSafe, Cloudflare
+routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/advice/providers.mjs` (TypeSafe, Cloudflare
 Workers AI, OpenAI, Ollama). Everything that differs between providers lives there: the endpoint, the key, the envelope around
-the answer, and what "ready" means. `src/lib/systemone.mjs` is the one client, and it puts every provider's
+the answer, and what "ready" means. `src/advice/systemone.mjs` is the one client, and it puts every provider's
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
 
 A model is offered only with a profile measured on the saved items behind the evidence: its `sure_at` (the lowest bar
@@ -61,7 +61,7 @@ newest one that does at least as well.
    understood. A new model on another provider is offered beside Jev, not instead of it, with its own column in
    `docs/evidence.md` and its profile measured from the same run.
 3. A model that is taken lands in a pull request that names the gate's result, adds or moves its profile in
-   `src/lib/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
+   `src/advice/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
    pinned until it becomes the official release.
 
 `ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without
@@ -72,7 +72,7 @@ models.
 
 ## Changing what telemetry sends
 
-Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/lib/telemetry.mjs`
+Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/observability/telemetry.mjs`
 must keep two failure modes out, and the tests check both: text getting OUT (every field is an exact list or a narrow
 shape), and real values getting LOST (a value seen in real rows arriving as "other").
 
@@ -126,7 +126,7 @@ herdr opened on that repository, and the repository. It spends no subscription.
 
 ## Changing a harness recipe
 
-`docs/harnesses.md` and `src/lib/harnesses.mjs` record flags and failure modes that were observed.
+`docs/harnesses.md` and `src/harnesses/harnesses.mjs` record flags and failure modes that were observed.
 Say which version of the harness you ran and what you saw. Read the harness's own documentation too: one account shows
 only what its plan offers (Kiro's effort levels exist only on its newer models), and what comes from the docs alone is
 marked as claimed.
@@ -159,11 +159,45 @@ Test installs against a **clean clone**, in a throwaway home (`HOME=$(mktemp -d)
 checkout. Tools that install from a folder copy it as it is on disk, including untracked files such as a `.env`
 holding your key. The install scripts only ever download release assets.
 
+## Source map
+
+Start at the command table for a CLI behavior. Follow the command to the module that makes the decision.
+The entrypoint dispatches commands and keeps the statusline and detached sender on short paths.
+
+| Under `src/` | What belongs here |
+| --- | --- |
+| `cli/` | Command definitions, flag parsing, help, shared output and command orchestration |
+| `advice/` | Questions, decision providers, ranking, capacity and advice files |
+| `harnesses/` | Harness capabilities, sign-in, account identity and harness-specific conventions |
+| `usage/` | Subscription readings, windows, refresh scheduling and failure classification |
+| `launch/` | Backend selection, launch identity, starting work and answering the lead |
+| `workers/` | Worker records, shared lifecycle, messages, waiting and cleanup |
+| `workers/backends/` | Pane, terminal and headless implementations, including the holder |
+| `ledger/` | Run entries, observed work, what a run used, subagent reports and historical assessment |
+| `setup/` | Configuration, guided setup and review, diagnostics, keys, installation and updates |
+| `views/` | Board, terminal display, dashboard and statusline |
+| `observability/` | Separate telemetry and OpenTelemetry delivery, trace context and permitted fields |
+| `platform/` | Process creation, worker environments, state files, terminal clients, worktrees and version |
+
+For example, a new live subscription reading belongs in usage. What a completed worker actually used belongs
+in the ledger. A new way to run a worker belongs in the worker backends. Which backend the lead gets belongs
+in launch. Keep the common operations on the worker interface so the commands can use every backend.
+
+Use direct imports with explicit extensions. Keep static imports acyclic and load command implementations
+on demand. A re-export can load a whole implementation before a command runs. Check the fast paths when
+moving shared code. The [structure skill](.agents/skills/routr-structure/SKILL.md) covers path-sensitive checks.
+
+Use strict TypeScript for new shared contracts where it helps the caller. Existing JavaScript can migrate
+one module at a time. Type the actual implementation or check it against the contract. A type annotation alone
+cannot validate a provider reply, a saved record or a harness response. Keep those checks and their fixtures.
+The checker follows imports from JavaScript for inference. It checks TypeScript and opted-in JavaScript,
+so a passing check makes no claim about every JavaScript caller.
+
 ## Building and releasing
 
 Agents preparing or publishing a release follow the [repo release skill](.agents/skills/routr-release/SKILL.md).
 
-The source is plain JavaScript under `src/`, run with Bun while developing
+The source uses JavaScript and TypeScript ES modules under `src/`, run with Bun while developing
 (`bun src/routr.mjs doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
 Bun version in `.bun-version`; develop with the same one to see what CI sees. A Bun upgrade changes that file in its
 own PR, so a change in Bun's behaviour shows in that PR's tests apart from any other change. Release builds add
@@ -176,7 +210,7 @@ Merging to `main` only runs the tests. **A release happens when a version tag is
     git tag -a vX.Y.Z <commit> -m "routr vX.Y.Z" && git push origin refs/tags/vX.Y.Z
 
 For a pre-release use `vX.Y.Z-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
-in the repository `src/lib/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
+in the repository `src/platform/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
 `0.0.0-dev` (a test checks it), so there is nothing to bump before a release and nothing to write back after one.
 
 `CHANGELOG.md` is the short history beside the release notes below, and only summarizes and links: a pull request with a user-facing change adds one line for it under Unreleased, with its PR number; a stable
@@ -210,9 +244,19 @@ in the binary (`routr skill install`), so a guide change ships with the next rel
 
 ## Tests
 
+Group new behavior tests by the same responsibility as the source, as in `test/ledger/`. Keep shared
+fixtures and repository-wide guarantee tests at the test root. Older suites can move a domain at a time.
+
+    bun install --frozen-lockfile
+    bun run lint
+    bun run typecheck
     bun run test
 
-This is `bun test` with 30 seconds for each test that sets no limit of its own, and is what CI runs. Many tests start
+The development dependencies support linting JavaScript and checking types without emitting files.
+Bun runs the tests and compiles the binary directly. Keep behavioral tests runnable before installing
+development dependencies, as CI runs them on macOS, Linux and Windows.
+
+The last command is `bun test` with 30 seconds for each test that sets no limit of its own, and is what CI runs. Many tests start
 routr several times over, and a slow machine takes longer than Bun's own 5 seconds to do it; Bun reads a limit for
 the whole suite from the command line only. A test asserts how long something took only where the time is what it tests.
 

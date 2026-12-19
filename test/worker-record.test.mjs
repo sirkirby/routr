@@ -3,9 +3,9 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, checkRecord, FORMAT, newRecord, NAME_RULE, recordStore } from "../src/lib/worker-record.mjs";
-import { leftovers } from "../src/lib/uninstall.mjs";
-import { STATE_DIR } from "../src/lib/state-files.mjs";
+import { amend, checkRecord, FORMAT, newRecord, NAME_RULE, recordStore } from "../src/workers/worker-record.mjs";
+import { leftovers } from "../src/setup/uninstall.mjs";
+import { STATE_DIR } from "../src/platform/state-files.mjs";
 import { scratch } from "./helpers.mjs";
 
 const common = { name: "w1", kind: "claude", model: "m", cwd: "/work" };
@@ -101,12 +101,12 @@ test("uninstall reads records through the store: a run folder of routr's is a wo
 
 test("the command table alone gives the name rule a value, and the record module imports only node:, the state files and the former harness ids, which import nothing", async () => {
   // A process of its own: nothing else of routr loaded first.
-  const p = Bun.spawnSync([process.execPath, "-e", `const { COMMANDS } = await import(${JSON.stringify(new URL("../src/lib/command-table.mjs", import.meta.url).href)});
+  const p = Bun.spawnSync([process.execPath, "-e", `const { COMMANDS } = await import(${JSON.stringify(new URL("../src/cli/command-table.mjs", import.meta.url).href)});
     console.log(JSON.stringify(COMMANDS.launch.flags.find((f) => f.name === "--name").description));`]);
   expect(p.exitCode).toBe(0);
   expect(JSON.parse(p.stdout.toString())).toBe(`worker agent name (${NAME_RULE})`);
-  const imports = (file) => [...readFileSync(new URL(`../src/lib/${file}`, import.meta.url), "utf8").matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
-  expect(imports("worker-record.mjs").filter((m) => !m.startsWith("node:"))).toEqual(["./harness-ids.mjs", "./state-files.mjs"]);
-  expect(imports("harness-ids.mjs")).toEqual([]);
-  expect(imports("state-files.mjs").filter((m) => !m.startsWith("node:"))).toEqual([]);
+  const imports = (file) => [...readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
+  expect(imports("workers/worker-record.mjs").filter((m) => !m.startsWith("node:"))).toEqual(["../harnesses/harness-ids.mjs", "../platform/state-files.mjs"]);
+  expect(imports("harnesses/harness-ids.mjs")).toEqual([]);
+  expect(imports("platform/state-files.mjs").filter((m) => !m.startsWith("node:"))).toEqual([]);
 });

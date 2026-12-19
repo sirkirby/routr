@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { boardCommand } from "../src/lib/board.mjs";
-import { assess, judgeEntry, launchEntry, read } from "../src/lib/ledger.mjs";
-import { recentLaunches } from "../src/lib/shares.mjs";
-import { sendRows } from "../src/lib/telemetry.mjs";
+import { boardCommand } from "../src/views/board.mjs";
+import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.mjs";
+import { assess } from "../src/ledger/assessment.mjs";
+import { recentLaunches } from "../src/advice/shares.mjs";
+import { sendRows } from "../src/observability/telemetry.mjs";
 import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "./helpers.mjs";
 
 const cli = (home, ...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(home, { PATH: home }), stdin: "ignore" });
@@ -173,22 +174,22 @@ test("recording with pre-upgrade advice writes current headroom keys", () => {
 
 test("source keeps only the deliberate uses of the old Grok Build spelling", () => {
   const allowed = {
-    "src/lib/harness-ids.mjs": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
-    "src/lib/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
+    "src/harnesses/harness-ids.mjs": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
+    "src/harnesses/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
       "// The Cursor CLI, which Grok Build is replacing and routr does not run.", 'before: { executable: "cursor-agent"',
       "routr does not run the Cursor CLI, which Grok Build is replacing. \\`cursor-agent update --channel grok\\` switches it"],
-    "src/lib/dash.html": ["cursor: pointer"],
-    "src/lib/herdr.mjs": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
-    "src/lib/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],
-    "src/lib/headless.mjs": ["first measured on the Cursor CLI it is replacing"],
-    "src/lib/ledger.mjs": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
-    "src/lib/processes.mjs": ["20 to 70 windows flash per Cursor refresh"],
-    "src/lib/signin.mjs": ["it left Cursor out of"],
-    "src/lib/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
-    "src/lib/usage-failure.mjs": ["Cursor's reader failed on every try"],
-    "src/lib/usage-readings.mjs": ["v0.7.0 failed every Cursor"],
-    "src/lib/used.mjs": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
-    "src/lib/worker-env.mjs": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",
+    "src/views/dash.html": ["cursor: pointer"],
+    "src/platform/herdr.mjs": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
+    "src/cli/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],
+    "src/workers/backends/headless.mjs": ["first measured on the Cursor CLI it is replacing"],
+    "src/ledger/ledger.mjs": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
+    "src/platform/processes.mjs": ["20 to 70 windows flash per Cursor refresh"],
+    "src/harnesses/signin.mjs": ["it left Cursor out of"],
+    "src/observability/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
+    "src/usage/usage-failure.ts": ["Cursor's reader failed on every try"],
+    "src/usage/usage-readings.mjs": ["v0.7.0 failed every Cursor"],
+    "src/ledger/used.mjs": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
+    "src/platform/worker-env.mjs": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",
       "CURSOR_AGENT_STORE_FILES_DIR", "CURSOR_AGENT_STORE_SHARED_PATHS", "CURSOR_AGENT", "CURSOR_SANDBOX"],
   };
   const found = [], repo = join(import.meta.dir, "..");

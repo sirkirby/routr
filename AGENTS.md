@@ -4,7 +4,7 @@ routr is a skill plus one standalone CLI that helps a lead coding agent hand wor
 subscriptions (Claude Code, Codex, Grok Build, Antigravity, Kiro), in herdr panes, in terminals of herdr-core (tabs in the
 Herdr app), or headless anywhere else. A System One
 model answers fixed, measured questions about a brief or a worker report; code adds live usage; the lead agent
-decides. Plain JavaScript (`.mjs`), developed with Bun, shipped as compiled binaries.
+decides. ES modules in JavaScript (`.mjs`) and strict TypeScript (`.ts`), developed with Bun and shipped as compiled binaries.
 
 ## Non-goals
 
@@ -60,6 +60,14 @@ page and its tests in the same PR.
 
 ## Design
 
+- Group source by the responsibility it owns. Use the [source map](CONTRIBUTING.md#source-map) to place a change.
+  Keep shared behavior with its owner and import it directly. Keep the static import graph acyclic and preserve
+  lazy loading for command implementations. Avoid catch-all utility folders and directory-wide re-exports.
+- Prefer TypeScript for new modules with shared data or adapter contracts. Convert existing JavaScript incrementally
+  where checking a real interface helps. Use explicit extensions, type-only imports for types and no emitted build tree.
+  Validate external input at runtime before narrowing it. Preserve unknown and legacy cases at the point of reading.
+- For a module move, split or type conversion, use the [repo structure skill](.agents/skills/routr-structure/SKILL.md).
+  Keep path changes reviewable separately from behavior changes.
 - One module owns each outside boundary: the processes routr starts, the decision-model providers, the commands
   routr hands back to an agent. Text from outside (a provider's reply, a harness's output, a pane's screen) is
   classified there into what routr knows how to say. It reaches output only where a command's contract names it (a
@@ -82,7 +90,11 @@ page and its tests in the same PR.
 
 ## Quality gates
 
-- `bun test` MUST pass. Tests cover the pure parts and call no model and no harness.
+- `bun test` MUST pass. Use `bun run test` for the repository timeout. Run `bun run lint` and `bun run typecheck`.
+  Tests cover the pure parts and call no model and no harness. Source inventories and guarantee tests follow
+  moved modules and cover JavaScript and TypeScript.
+- Group new domain tests under the matching directory in `test/`. Keep repository-wide checks at the root
+  of the test suite. Move existing suites when working in their domain.
 - A rule that holds everywhere (no secret, no brief text) has a test that checks the whole output of every command,
   not one call site.
 - A change to the guides or the CLI surface updates the one table that drives all help text and the guide that

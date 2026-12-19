@@ -2,12 +2,12 @@
 // from it, so a new harness that misses one fails here, not on a user's machine.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/lib/harnesses.mjs";
-import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/lib/usage.mjs";
-import { memoryStore, usageReadings } from "../src/lib/usage-readings.mjs";
-import { ADAPTERS } from "../src/lib/headless.mjs";
-import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/lib/otel-schema.mjs";
-import { OWN_SKILL_FOLDERS } from "../src/lib/command-table.mjs";
+import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/harnesses/harnesses.mjs";
+import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/usage.mjs";
+import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { ADAPTERS } from "../src/workers/backends/headless.mjs";
+import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";
+import { OWN_SKILL_FOLDERS } from "../src/cli/command-table.mjs";
 
 const str = (v) => typeof v === "string" && v.length > 0;
 const strs = (v) => Array.isArray(v) && v.every(str);
@@ -120,7 +120,7 @@ test("the lists routr sends and checks are the registry's own", () => {
   // The one list help keeps in its own order: the harnesses with a skills folder of their own.
   expect(OWN_SKILL_FOLDERS.split(", ").sort()).toEqual(KINDS.filter((k) => HARNESSES[k].skills).map((k) => HARNESSES[k].label).sort());
   // The dashboard colours each account by its key, in both themes: a new harness needs its colour there.
-  const page = readFileSync(new URL("../src/lib/dash.html", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../src/views/dash.html", import.meta.url), "utf8");
   for (const kind of KINDS) expect([kind, page.match(new RegExp(`--${kind}: #`, "g"))?.length]).toEqual([kind, 2]);
 });
 

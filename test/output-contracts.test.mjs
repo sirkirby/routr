@@ -3,15 +3,15 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join } from "node:path";
 import { adviseCommand, checkCommand, cleanup, contract, launch, recordCommand, usageCommand } from "./contract.mjs";
 import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
-import { DASH_PAGE } from "../src/lib/dash.mjs";
-import { briefSha, read, shareRows } from "../src/lib/ledger.mjs";
-import { telemetryRows } from "../src/lib/telemetry.mjs";
-import { callGit, callHerdr } from "../src/lib/process-boundary.mjs";
-import { usageFailure } from "../src/lib/usage-failure.mjs";
-import { COMMANDS } from "../src/lib/command-table.mjs";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/lib/workers.mjs";
-import { workers as workersOf } from "../src/lib/worker.mjs";
-import { newRecord, recordStore } from "../src/lib/worker-record.mjs";
+import { DASH_PAGE } from "../src/views/dash.mjs";
+import { briefSha, read, shareRows } from "../src/ledger/ledger.mjs";
+import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { callGit, callHerdr } from "../src/platform/process-boundary.mjs";
+import { usageFailure } from "../src/usage/usage-failure.ts";
+import { COMMANDS } from "../src/cli/command-table.mjs";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
+import { workers as workersOf } from "../src/workers/worker.mjs";
+import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
 
 const MARK = "OUTSIDE_TEXT_MARKER_9c61";
 const TAG_MARK = "lead-tag-marker-9c61"; // a cause detail is a slug, so it cannot carry MARK

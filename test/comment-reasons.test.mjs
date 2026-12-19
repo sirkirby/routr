@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 test("source, tests and scripts explain decisions without private review labels", () => {
-  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".mjs") ? [join(dir, e.name)] : []);
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(dir, e.name)) : /\.[cm]?[jt]s$/.test(e.name) ? [join(dir, e.name)] : []);
   for (const dir of ["src", "test", "scripts"]) for (const file of walk(join(import.meta.dir, "..", dir))) {
     if (file.endsWith("comment-reasons.test.mjs")) continue;
     const comments = readFileSync(file, "utf8").split("\n").flatMap((line) => line.match(/(?:^|\s)\/\/(.*)/)?.[1] ?? []).join("\n");

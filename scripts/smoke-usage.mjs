@@ -6,10 +6,10 @@
 // After the harnesses, each extra account (`accounts` in the config), read as its harness is, with its folder.
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadConfig } from "../src/lib/config.mjs";
-import { accountOf, HARNESSES, notReady, signIn, signInWhy, withBilling } from "../src/lib/harnesses.mjs";
-import { readAgy, readClaude, readCodexLive, readGrok } from "../src/lib/usage.mjs";
-import { kiroUsage } from "../src/lib/kiro-usage.mjs";
+import { loadConfig } from "../src/setup/config.mjs";
+import { accountOf, HARNESSES, notReady, signIn, signInWhy, withBilling } from "../src/harnesses/harnesses.mjs";
+import { readAgy, readClaude, readCodexLive, readGrok } from "../src/usage/usage.mjs";
+import { kiroUsage } from "../src/usage/kiro-usage.mjs";
 
 const LIVE = {
   claude: (account) => readClaude({ account, quiet: HARNESSES.claude.quiet, file: join(tmpdir(), "routr-smoke-no-snapshot.json") }),
