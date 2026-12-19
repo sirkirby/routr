@@ -159,11 +159,45 @@ Test installs against a **clean clone**, in a throwaway home (`HOME=$(mktemp -d)
 checkout. Tools that install from a folder copy it as it is on disk, including untracked files such as a `.env`
 holding your key. The install scripts only ever download release assets.
 
+## Source map
+
+Start at the command table for a CLI behavior. Follow the command to the module that makes the decision.
+The entrypoint dispatches commands and keeps the statusline and detached sender on short paths.
+
+| Under `src/` | What belongs here |
+| --- | --- |
+| `cli/` | Command definitions, flag parsing, help, shared output and command orchestration |
+| `advice/` | Questions, decision providers, ranking, capacity and advice files |
+| `harnesses/` | Harness capabilities, sign-in, account identity and harness-specific conventions |
+| `usage/` | Subscription readings, windows, refresh scheduling and failure classification |
+| `launch/` | Backend selection, launch identity, starting work and answering the lead |
+| `workers/` | Worker records, shared lifecycle, messages, waiting and cleanup |
+| `workers/backends/` | Pane, terminal and headless implementations, including the holder |
+| `ledger/` | Run entries, observed work, what a run used, subagent reports and historical assessment |
+| `setup/` | Configuration, guided setup and review, diagnostics, keys, installation and updates |
+| `views/` | Board, terminal display, dashboard and statusline |
+| `observability/` | Separate telemetry and OpenTelemetry delivery, trace context and permitted fields |
+| `platform/` | Process creation, worker environments, state files, terminal clients, worktrees and version |
+
+For example, a new live subscription reading belongs in usage. What a completed worker actually used belongs
+in the ledger. A new way to run a worker belongs in the worker backends. Which backend the lead gets belongs
+in launch. Keep the common operations on the worker interface so the commands can use every backend.
+
+Use direct imports with explicit extensions. Keep static imports acyclic and load command implementations
+on demand. A re-export can load a whole implementation before a command runs. Check the fast paths when
+moving shared code. The [structure skill](.agents/skills/routr-structure/SKILL.md) covers path-sensitive checks.
+
+Use strict TypeScript for new shared contracts where it helps the caller. Existing JavaScript can migrate
+one module at a time. Type the actual implementation or check it against the contract. A type annotation alone
+cannot validate a provider reply, a saved record or a harness response. Keep those checks and their fixtures.
+The checker follows imports from JavaScript for inference. It checks TypeScript and opted-in JavaScript,
+so a passing check makes no claim about every JavaScript caller.
+
 ## Building and releasing
 
 Agents preparing or publishing a release follow the [repo release skill](.agents/skills/routr-release/SKILL.md).
 
-The source is plain JavaScript under `src/`, run with Bun while developing
+The source uses JavaScript and TypeScript ES modules under `src/`, run with Bun while developing
 (`bun src/routr.mjs doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
 Bun version in `.bun-version`; develop with the same one to see what CI sees. A Bun upgrade changes that file in its
 own PR, so a change in Bun's behaviour shows in that PR's tests apart from any other change. Release builds add
@@ -210,9 +244,19 @@ in the binary (`routr skill install`), so a guide change ships with the next rel
 
 ## Tests
 
+Group new behavior tests by the same responsibility as the source, as in `test/ledger/`. Keep shared
+fixtures and repository-wide guarantee tests at the test root. Older suites can move a domain at a time.
+
+    bun install --frozen-lockfile
+    bun run lint
+    bun run typecheck
     bun run test
 
-This is `bun test` with 30 seconds for each test that sets no limit of its own, and is what CI runs. Many tests start
+The development dependencies support linting JavaScript and checking types without emitting files.
+Bun runs the tests and compiles the binary directly. Keep behavioral tests runnable before installing
+development dependencies, as CI runs them on macOS, Linux and Windows.
+
+The last command is `bun test` with 30 seconds for each test that sets no limit of its own, and is what CI runs. Many tests start
 routr several times over, and a slow machine takes longer than Bun's own 5 seconds to do it; Bun reads a limit for
 the whole suite from the command line only. A test asserts how long something took only where the time is what it tests.
 
