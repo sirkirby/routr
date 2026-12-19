@@ -2,8 +2,8 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
-import { DEFAULTS, loadConfig } from "../src/setup/config.ts";
-import { SCRATCH, scratch } from "./helpers.mjs";
+import { DEFAULTS, loadConfig } from "../../src/setup/config.ts";
+import { SCRATCH, scratch } from "../helpers.mjs";
 test("billing is validated and removed settings warn without rewriting config", () => {
   const odd = join(SCRATCH, "odd2.json"), raw = JSON.stringify({ subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, billing: "free", metered_rank: "first", assumed_headroom: 0.9 }, codex: { hardest_work: "strong", reserve: 0.1, billing: "metered" } } });
   writeFileSync(odd, raw);
@@ -34,7 +34,7 @@ test("a config share outside 0..1 is reported and replaced: a negative reserve m
 });
 
 test("a hardest_work that is not a level is quoted the way a bad reserve is, whatever its type", async () => {
-  const { HARDEST, RESERVE } = await import("../src/cli/wording.ts");
+  const { HARDEST, RESERVE } = await import("../../src/cli/wording.ts");
   expect(HARDEST.invalid("x", 3)).toBe("subscriptions.x.hardest_work: 3 is not a level, so strong is used");
   expect(HARDEST.invalid("x", "huge")).toBe('subscriptions.x.hardest_work: "huge" is not a level, so strong is used');
   expect(HARDEST.invalid("x", { a: 1 })).not.toContain("[object Object]");
