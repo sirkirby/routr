@@ -17,13 +17,19 @@ export function inspect(path, text, included) {
   return { kind: file.isDeclarationFile ? "declarations" : "modules", issues };
 }
 
+export function strictProject(options) {
+  const { strict, allowJs, noCheck, noEmit } = options;
+  // Individual strict flags override the umbrella option, including through an extended config.
+  return strict && !allowJs && !noCheck && noEmit &&
+    ts.optionDeclarations.every(({ strictFlag, name }) => !strictFlag || options[name] !== false);
+}
+
 if (import.meta.main) {
   const project = ts.getParsedCommandLineOfConfigFile(resolve("tsconfig.json"), {}, {
     ...ts.sys, onUnRecoverableConfigFileDiagnostic(d) { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); },
   });
   if (project.errors.length) throw new Error(ts.flattenDiagnosticMessageText(project.errors[0].messageText, "\n"));
-  const { strict, allowJs, noCheck, noEmit } = project.options;
-  if (!strict || allowJs || noCheck || !noEmit) throw new Error("Keep strict TypeScript checking without JavaScript or emitted files");
+  if (!strictProject(project.options)) throw new Error("Keep strict TypeScript checking without JavaScript or emitted files");
   const included = new Set(project.fileNames.map((name) => resolve(name)));
   const counts = {};
   for (const name of readdirSync("src", { recursive: true, withFileTypes: true })) {
