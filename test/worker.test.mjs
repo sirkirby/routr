@@ -726,3 +726,36 @@ test("a refused argument is named by its option alone: a value given with it or 
     expect(p.stdout.toString() + p.stderr.toString()).not.toContain(SECRET);
   }
 });
+
+test("legacy identities stay readable and are compared without coercion", async () => {
+  for (const id of [42, null]) {
+    const root = scratch("worker-legacy"), { dir, record } = worker(root), f = fake();
+    const file = join(dir, "worker.json");
+    writeFileSync(file, JSON.stringify({ ...record, id }));
+    const ws = workers({ root, adapters: { headless: f.adapter } }), w = ws.one("w1");
+    expect(w.record?.id).toBe(id);
+    expect(w.still()).toBe("same");
+    expect((await workersCommand([], opts(ws))).workers[0].state).toBe("working");
+    writeFileSync(file, JSON.stringify({ ...record, id: String(id) }));
+    expect(w.still()).toBe("replaced");
+  }
+});
+
+test("invalid worker fields keep the run unreadable and untouched", async () => {
+  const tree = { source: "/source", path: "/path", branch: "branch" };
+  for (const patch of [{ cwd: [] }, { model: 42 }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
+    const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, ...patch }));
+    const ws = workers({ root, adapters: { headless: f.adapter } });
+    expect((await workersCommand([], opts(ws))).workers[0].state).toBe("unreadable");
+    expect((await waitCommand(["--timeout", "0"], opts(ws))).headline).toContain("its state could not be read");
+    const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
+    expect(sent.ok).toBe(false);
+    expect(sent.error).toContain("malformed");
+    const kept = await ws.finish("w1", {}, cleanupOut());
+    expect(kept.state).toBe("refused");
+    expect(kept.headline).toContain("malformed");
+    expect(existsSync(dir)).toBe(true);
+    expect(f.calls).toEqual([]);
+  }
+});

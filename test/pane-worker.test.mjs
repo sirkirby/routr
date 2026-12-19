@@ -1,7 +1,8 @@
 // The pane worker: a worker in a herdr pane answers the worker commands as a headless or a terminal one does, routr
 // acts only on the terminal launch saw, and every answer a lead reads first says where the lead is. A simulated herdr
 // only: no herdr, no hc and no harness runs here.
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { whereOf } from "../src/launch/backends.ts";
@@ -814,4 +815,34 @@ test("herdr reports both names of the Grok Build agent under the grok subscripti
     const raw = herdrOK({ agent: { agent, agent_status: "idle" } });
     expect(herdrResult(["agent", "get", "w1:p2"], raw).data.result.agent).toEqual({ agent: kind, agent_status: "idle" });
   }
+});
+
+test("a missing harness kind cannot strand the record of a pane cleanup closed", async () => {
+  const mine = paneWorker(), herdr = herdrSim(), path = join(mine.dir, "worker.json");
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  delete record.kind;
+  writeFileSync(path, JSON.stringify(record));
+  herdr.set("idle");
+  const closed = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+  expect([closed.state, existsSync(mine.dir)]).toEqual(["closed", false]);
+});
+
+test("the final ownership read preserves a replacement after the workspace closes", async () => {
+  const f = halfRemoved("piece-last"), read = fs.readdirSync;
+  let swapped = false;
+  const spy = spyOn(fs, "readdirSync").mockImplementation((path, ...args) => {
+    const entries = read(path, ...args);
+    if (path === f.path && f.at.closed.length && !swapped) {
+      swapped = true;
+      renameSync(path, path + "-old");
+      mkdirSync(path);
+    }
+    return entries;
+  });
+  try {
+    const r = await f.finish();
+    expect(swapped).toBe(true);
+    expect([r.state, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", true, true]);
+    expect(r.headline).toContain("changed while cleanup");
+  } finally { spy.mockRestore(); }
 });

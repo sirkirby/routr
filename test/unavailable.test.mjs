@@ -99,10 +99,28 @@ test("launch rebuilds every saved recovery action and HTTP status without trusti
   }
 });
 
-test("Antigravity cannot rank a partial set of Gemini buckets", async () => {
+test("Antigravity accepts a single reported limit without inventing another window", async () => {
+  for (const window of ["weekly", "5h"]) {
+    let attempts = 0;
+    const groups = [{ name: "Gemini", buckets: [{ window, remaining_fraction: 0.25 }] }];
+    const row = await readAgy({ exec: async () => { attempts++; return JSON.stringify({ command: { data: { groups } } }); } });
+    expect(attempts).toBe(1);
+    expect(row.windows.map((w) => w.name)).toEqual([window]);
+    expect(row.headroom).toBe(0.25);
+  }
+});
+
+test("Antigravity retries a malformed reported limit instead of ranking only the readable buckets", async () => {
+  const reply = (weekly) => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: [{ window: "5h", remaining_fraction: 0.5 }, weekly] }] } } });
+  let attempts = 0;
+  const recovered = await readAgy({ exec: async () => reply(++attempts === 1 ? null : { window: "weekly", remaining_fraction: 0.25 }) });
+  expect(attempts).toBe(2);
+  expect(recovered.headroom).toBe(0.25);
+  expect(recovered.failure).toBeUndefined();
   for (const bad of [null, {}, ...[null, "0.6", -0.1, 1.1].map((remaining_fraction) => ({ window: "weekly", remaining_fraction }))]) {
-    const buckets = [{ window: "5h", remaining_fraction: 0.5 }, bad];
-    const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets }] } } }) });
+    attempts = 0;
+    const row = await readAgy({ exec: async () => { attempts++; return reply(bad); } });
+    expect(attempts).toBe(2);
     expect(row.headroom).toBeNull();
     expect(row.failure).toEqual(usageFailure("invalid_response"));
   }

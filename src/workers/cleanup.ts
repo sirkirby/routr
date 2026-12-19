@@ -52,8 +52,7 @@ export type Cleanup = { ok: boolean; state: "failed" | "refused" | "listed" | "r
   name?: string; pane?: string; cwd?: string; error?: string; headline?: string; worktree?: Brief; branch?: {name: string; deleted: boolean};
   worktrees?: (Brief & { removable: boolean; why?: string })[] };
 type Settings = Pick<Options, "settings" | "hc" | "env" | "run"> & { git?: typeof gitIn; linked?: typeof linkedWorktree; assertOwned?(): void;
-  ownWorker?: string; ownWorkerName?: string; ownFolder?: string | null; ownBranch?: string; ownTerminal?: string; settleMs?: number };
-type Tenant = Stored & { kind: string };
+  ownWorker?: unknown; ownWorkerName?: string; ownFolder?: string | null; ownBranch?: string; ownTerminal?: string; settleMs?: number };
 type Remnant = { gone?: boolean; done?: boolean; final?: boolean; closing?: string | null; why?: string; next?: Next; remainder?: boolean };
 type Folder = { path: string; folder?: string | null; terminal?: string; workspace?: string | null; rootReal?: string | null };
 function panesOf(data: unknown): Pane[] | null {
@@ -64,12 +63,18 @@ function spacesOf(data: unknown): Space[] | null {
   const rows = resultOf(data).workspaces;
   return Array.isArray(rows) && rows.every((w) => typeof w?.workspace_id === "string" && (!w.worktree || typeof w.worktree.checkout_path === "string")) ? rows : null;
 }
-const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {env?: NodeJS.ProcessEnv; own?: string} = {}) => {
+const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {env?: NodeJS.ProcessEnv; own?: unknown} = {}) => {
   try {
-    const store = recordStore(), mine = (w: Stored | undefined): w is Tenant => w?.backend === "pane" && typeof w.kind === "string" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
+    const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
     for (const n of store.names()) {
       const w = store.read(n).worker;
-      if (mine(w)) await store.lock(n, async (assertOwned) => { if (store.read(n).worker?.id === w.id) { const used = await usedBy(w, null); assertOwned(); removeRunFolder(store.runDir(n), { used }); } });
+      if (mine(w)) await store.lock(n, async (assertOwned) => {
+        const current = store.read(n).worker;
+        if (!mine(current) || current.id !== w.id) return;
+        const used = typeof current.kind === "string" ? await usedBy({ ...current, kind: current.kind }, null) : undefined;
+        assertOwned();
+        removeRunFolder(store.runDir(n), { used });
+      });
     }
   } catch {}
 };

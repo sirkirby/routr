@@ -42,7 +42,7 @@ const optional = (v: unknown) => v === undefined || typeof v === "string";
 function usable(w: Stored): w is RecordHere {
   const tree = fields(w.worktree);
   return typeof w.kind === "string" && typeof w.model === "string" && typeof w.cwd === "string"
-    && optional(w.id) && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
+    && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
     && (w.worktree == null || [tree.source, tree.path, tree.branch].every((v) => typeof v === "string") && (tree.folder == null || optional(tree.folder)));
 }

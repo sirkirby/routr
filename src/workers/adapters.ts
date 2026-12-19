@@ -10,7 +10,7 @@ type Backend = ReturnType<typeof executionFor>;
 export type Worker = {
   name: string;
   dir: string;
-  record: { id?: string; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
+  record: { id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
   unreadable: string | null | undefined;
   damaged(): import("../cli/next.ts").Step[];
   still(): "same" | "gone" | "replaced" | { unreadable: string | null | undefined };
