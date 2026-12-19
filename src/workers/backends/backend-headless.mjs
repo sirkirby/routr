@@ -21,7 +21,7 @@ import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWar
 import { readJsonFile } from "../../platform/state-files.mjs";
 import { count } from "../../cli/wording.mjs";
 import { spawnSelf } from "../../platform/processes.mjs";
-import { lookAt, RUNNING, sentAs } from "../replies.mjs";
+import { lookAt, RUNNING, sentAs } from "../replies.ts";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than a worker's channel takes; shorten it or point the worker at a file`;
 
@@ -140,22 +140,22 @@ const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // what a holder that answered said to being asked to stop.
 export function stoppedAs(me, { p, read, pgid, left, reply }) {
   const { name } = me, warnings = [], next = [];
-  if (read.unreadable) return { state: "unknown", ok: false, said: unreadableWhy(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged() };
+  if (read.unreadable) return /** @type {const} */ ({ state: "unknown", ok: false, said: unreadableWhy(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged() });
   if (p.state === "alive") {
     const code = reply?.code, ok = code === "stopped";
     if (!ok) next.push(runNext("Look again in a moment.", ["routr", "workers", "--name", name]));
     // Messages it had queued and never sent: dropped by the stop. The lead sends them again if they still apply.
     const dropped = reply?.dropped;
     if (Number.isInteger(dropped) && dropped > 0) warnings.push(warning("messages_dropped", `${count(dropped, "queued message")} ${dropped === 1 ? "was" : "were"} dropped by the stop and never reached ${name}: send ${dropped === 1 ? "it" : "them"} again with routr send if ${dropped === 1 ? "it still applies" : "they still apply"}`));
-    return { state: ["stopped", "still_exiting"].includes(code) ? code : "unknown", ok, said: ok ? `stopped ${name}` : `${name} was told to stop and has not finished exiting`, warnings, next };
+    return /** @type {const} */ ({ state: ok ? "stopped" : code === "still_exiting" ? "still_exiting" : "unknown", ok, said: ok ? `stopped ${name}` : `${name} was told to stop and has not finished exiting`, warnings, next });
   }
-  if (["released", "none", "abandoned"].includes(p.state) && !left) return { state: "absent", ok: true, said: `${name} is not running`, warnings, next };
+  if (["released", "none", "abandoned"].includes(p.state) && !left) return /** @type {const} */ ({ state: "absent", ok: true, said: `${name} is not running`, warnings, next });
   if (p.unreadable) next.push(...me.damaged());
   const said = p.unreadable ? markerWhy(name, p) : p.state === "unreachable" ? `${name}'s process does not answer`
     : `${name}'s process is gone${left ? `, and its harness may still be running (process group ${pgid})` : ""}`;
   warnings.push(warning("process_unseen", "routr stops a worker only through its own process, never by a saved process id: it cannot see whether the harness is still running"));
   next.push(doNext(left ? `Look at process group ${pgid} (${lookAt(pgid)}) and stop it yourself if it is this worker's, then clean the worker up.` : "Clean the worker up once you are sure nothing of it runs."));
-  return { state: p.state === "unreachable" ? "unreachable" : "lost", ok: false, said, warnings, next };
+  return /** @type {const} */ ({ state: p.state === "unreachable" ? "unreachable" : "lost", ok: false, said, warnings, next });
 }
 export const headless = {
   // A run folder a holder has claimed a generation in: what decides where a worker whose record cannot be read runs.

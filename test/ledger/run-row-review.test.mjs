@@ -9,7 +9,7 @@ import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } fr
 import { headless } from "../../src/workers/backends/backend-headless.mjs";
 import { recordStore } from "../../src/workers/worker-record.mjs";
 import { recordNext } from "../../src/cli/next.mjs";
-import { danglingFlag } from "../../src/cli/command-table.mjs";
+import { danglingFlag } from "../../src/cli/command-table.ts";
 import { shareView } from "../../src/advice/shares.mjs";
 import { telemetryRows } from "../../src/observability/telemetry.mjs";
 import { warningCode } from "../../src/cli/warnings.mjs";

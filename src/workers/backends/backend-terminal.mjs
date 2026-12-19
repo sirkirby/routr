@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sentAs } from "../replies.mjs";
+import { nothingSent, sentAs } from "../replies.ts";
 import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.mjs";
 import { planWorktree } from "../../platform/worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
@@ -95,7 +95,6 @@ const actionLook = (w, action) => [runNext(`Look for ${w.name}'s terminal from t
     : action === "wait" ? runNext("Then wait for it again.", ["routr", "wait", "--name", w.name])
       : runNext("Then stop it again.", ["routr", "stop", "--name", w.name])];
 const cleanupStep = (w, state) => runNext(`${w.name}'s terminal ${state === "gone" ? "is gone" : "has finished"}: finish the worker, which removes its worktree through its checks and then its record.`, ["routr", "cleanup", "--worker", w.name]);
-const nothingSent = (w, why, next = [], message = { code: "refused", why: "refused" }) => ({ state: "refused", ok: false, message, said: `${why}; nothing was sent`, next });
 
 // hc's JSON error kind is an outside boundary. Only `blocked` is meaningful here: hc deliberately refuses to paste
 // into a program at a question. Every other failure is the same unknown result, and none of hc's text leaves this file.
@@ -376,17 +375,17 @@ export const terminal = {
   async send(me, message, { hc = client } = {}) {
     const w = me.record, seen = await observeTerminal(w, me.dir, { hc });
     if (seen.state !== "in_terminal") return ["finished", "gone"].includes(seen.state)
-      ? nothingSent(w, `${w.name} is not running`, [cleanupStep(w, seen.state)], { code: "refused", why: "ended" })
-      : nothingSent(w, `whether ${w.name}'s terminal runs is not known`, actionLook(w, "send"));
+      ? nothingSent(`${w.name} is not running`, [cleanupStep(w, seen.state)], { code: "refused", why: "ended" })
+      : nothingSent(`whether ${w.name}'s terminal runs is not known`, actionLook(w, "send"));
     const checked = checkedTarget(me, seen.terminal);
-    if (!checked.target) return nothingSent(w, checked.why, lookAgain(w.name));
+    if (!checked.target) return nothingSent(checked.why, lookAgain(w.name));
     // Never typed into a harness at a question: hc presses Enter, and at Claude Code's folder question that picks its
     // default, "No, exit" (seen 2026-11-10: the worker's terminal finished). A harness that has reported no status
     // yet is starting or at a question it reports nothing for. `blocked` is at one.
     const word = statusWord(seen.terminal);
     if (word == null || word === "blocked") {
       const answer = [readStep(w), doNext("Read the question and answer it only when it is yours to answer; then send the message again.", templateCommand(["hc", "keys", checked.target, "<keys>"]))];
-      return nothingSent(w, word === "blocked" ? `${w.name} is at a question` : `${w.name} has reported no status yet: it is starting, or at a question it reports nothing for`, answer);
+      return nothingSent(word === "blocked" ? `${w.name} is at a question` : `${w.name} has reported no status yet: it is starting, or at a question it reports nothing for`, answer);
     }
     const file = join(me.dir, `${MESSAGE_FILE}-${randomUUID().replace(/-/g, "")}.md`);
     writeFileSync(file, message, { flag: "wx", mode: 0o600 });
@@ -402,14 +401,14 @@ export const terminal = {
   },
   async stop(me, { hc = client } = {}) {
     const w = me.record, seen = await observeTerminal(w, me.dir, { hc }), base = { warnings: [], next: [] };
-    if (["finished", "gone"].includes(seen.state)) return { state: "absent", ok: true, said: `${w.name} is not running`, ...base };
-    if (seen.state === "unknown") return { state: "unknown", ok: false, said: `whether ${w.name}'s terminal runs is not known; nothing was stopped`, warnings: [], next: actionLook(w, "stop") };
+    if (["finished", "gone"].includes(seen.state)) return /** @type {const} */ ({ state: "absent", ok: true, said: `${w.name} is not running`, ...base });
+    if (seen.state === "unknown") return /** @type {const} */ ({ state: "unknown", ok: false, said: `whether ${w.name}'s terminal runs is not known; nothing was stopped`, warnings: [], next: actionLook(w, "stop") });
     const checked = checkedTarget(me, seen.terminal);
-    if (!checked.target) return { state: "unknown", ok: false, said: `${checked.why}; nothing was stopped`, warnings: [], next: lookAgain(w.name) };
+    if (!checked.target) return /** @type {const} */ ({ state: "unknown", ok: false, said: `${checked.why}; nothing was stopped`, warnings: [], next: lookAgain(w.name) });
     const killed = await actHc(["kill", checked.target], hc, 15000);
-    if (killed.ok) return { state: "stopped", ok: true, said: `stopped ${w.name}`, ...base };
-    if (killed.code === "not_found") return { state: "absent", ok: true, said: `${w.name} is not running`, ...base };
-    return { state: "unknown", ok: false, said: killed.code === "refused" ? `hc refused to stop ${w.name}; nothing was stopped` : `whether hc received the request to stop ${w.name} is not known`, warnings: [], next: lookAgain(w.name) };
+    if (killed.ok) return /** @type {const} */ ({ state: "stopped", ok: true, said: `stopped ${w.name}`, ...base });
+    if (killed.code === "not_found") return /** @type {const} */ ({ state: "absent", ok: true, said: `${w.name} is not running`, ...base });
+    return /** @type {const} */ ({ state: "unknown", ok: false, said: killed.code === "refused" ? `hc refused to stop ${w.name}; nothing was stopped` : `whether hc received the request to stop ${w.name} is not known`, warnings: [], next: lookAgain(w.name) });
   },
   end: (me, opts, { hc } = {}) => endTerminal(me.record, me.dir, { ...opts, ...(hc ? { hc } : {}) }),
   // The worker's own session, as sessionNow has it: `{ session }`, or `{ missing }`.

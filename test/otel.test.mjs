@@ -7,7 +7,7 @@ import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 import { ROUTR_VERSION } from "../src/platform/version.mjs";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.mjs";
 import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";

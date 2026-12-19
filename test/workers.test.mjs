@@ -16,7 +16,7 @@ import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
 import { worktreesFromGit } from "../src/workers/cleanup.mjs";
 import { callGit } from "../src/platform/process-boundary.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { launch } from "../src/launch/launch.mjs";
 import { isLaunchId } from "../src/launch/launch-identity.mjs";
 import { read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
