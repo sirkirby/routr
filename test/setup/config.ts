@@ -9,10 +9,13 @@ function contracts(raw: unknown) {
   choice.reserve.toFixed();
   if (!choice) return;
   choice.reserve.toFixed();
-  const rawEntry = asRead({ default_model: 123 });
+  const rawEntry = asRead({ default_model: 123, reserve: "10%" });
+  rawEntry.reserve.toFixed();
   // @ts-expect-error settings under review may still be malformed
   rawEntry.default_model.toUpperCase();
   // @ts-expect-error reserve is normalized even for malformed settings
+  rawEntry.reserve = "10%";
+  // @ts-expect-error loaded settings also supply a numeric reserve
   choice.reserve = "10%";
   // @ts-expect-error a harness can inherit its default model
   choice.default_model.toUpperCase();
