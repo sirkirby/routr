@@ -152,6 +152,7 @@ test("the board, launch shares, review and telemetry read mixed ledger generatio
   const shared = readFileSync(out, "utf8").trim().split("\n").map(JSON.parse);
   expect(shared.map((r) => r.chose.subscription)).toEqual(["grok", "grok"]);
   unchanged();
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ opted_in_at: new Date(now).toISOString() }));
   const sent = [];
   expect(await sendRows({ ledger, all: true, fetchFn: async (_url, opts) => {
     sent.push(...JSON.parse(opts.body).rows);
