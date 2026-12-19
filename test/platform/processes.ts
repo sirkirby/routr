@@ -6,6 +6,8 @@ async function contracts(raw: unknown) {
   launchCarrierWarnings(fields);
   // @ts-expect-error only recognized carrier names are forwarded
   fields.carriers.NEW_HEADER = "fixture";
+  // @ts-expect-error stopping on stdout returns text before the exit status is known
+  await run("fixture", [], { status: true, until: () => true });
   const code = await run("fixture", [], { status: true });
   // @ts-expect-error status mode returns an exit code
   code?.trim();
