@@ -278,6 +278,7 @@ function world(over = {}) {
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
+      process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.mjs", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.ts", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
@@ -1533,6 +1534,10 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
 
 // Hold the sender lock ourselves: queue assertions never start a sender or contact an endpoint.
 const wireAttrs = (s) => Object.fromEntries(s.attributes.map(({ key, value }) => [key, value.stringValue ?? value.boolValue ?? (value.intValue == null ? value.doubleValue : Number(value.intValue))]));
+// The holder saves the outcome before scheduling export. Idle can be visible while the last
+// turn is still being queued. Wait for the queue itself and keep the exact count checks below.
+const queuedTurns = (w, name, count) => until(() => w.spans().filter((s) => s.name === `invoke_agent ${name}`).length >= count, 3000);
+
 function traceWorld(over = {}) {
   const w = world({ ROUTR_OTEL: "1", OTEL_SDK_DISABLED: "false", FAKE_TRACE_RPC: "1", ...over });
   const configPath = join(w.home, ".config/routr/config.json"), config = cfg({ auto_update: false, subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
@@ -1587,9 +1592,11 @@ test("every adapter gets the causing process span and the current turn through i
       expect(w.run(["send", "--name", "channels", "--kind", "other", "--task", SENT]).ok).toBe(true);
       w.release(); expect(await w.settled("channels")).toBe(true);
       const beforeResume = ["agy", "kiro", "grok"].includes(kind) ? 2 : 1;
+      expect(await queuedTurns(w, "channels", beforeResume)).toBe(true);
       expect(w.spans().filter((s) => s.name === "invoke_agent channels")).toHaveLength(beforeResume);
       expect(w.run(["send", "--name", "channels", "--kind", "other", "--task", SENT], { TRACEPARENT: "bad-sender", BAGGAGE: "sender=PRIVATE" }).ok).toBe(true);
       expect(await w.settled("channels")).toBe(true);
+      expect(await queuedTurns(w, "channels", beforeResume + 1)).toBe(true);
       const spans = w.spans(), launched = spans.find((s) => s.name === "routr launch"), turns = spans.filter((s) => s.name === "invoke_agent channels").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
       // Once on a macOS runner a resumed turn's span was missing, cause not found: which harness, and what its worker says
       // of its turns, are in the failure.
@@ -1641,6 +1648,7 @@ test("failed adapter turns have a fixed error code, with no report or reply text
     try {
       expect(w.launch("failure", w.task(`${BRIEF} FAIL`), [], undefined, kind).ok).toBe(true);
       expect(await w.settled("failure")).toBe(true);
+      expect(await queuedTurns(w, "failure", 1)).toBe(true);
       const turns = w.spans().filter((s) => s.name === "invoke_agent failure");
       expect(turns).toHaveLength(1);
       expect(turns[0].status).toEqual({ code: 2 });
@@ -1658,6 +1666,7 @@ test("Codex starting a fast next turn in the same process uses its own request c
     expect(w.launch("fast", w.task(`${BRIEF} HOLD`), [], undefined, "codex").ok).toBe(true);
     expect(w.run(["send", "--name", "fast", "--kind", "other", "--task", SENT]).ok).toBe(true);
     expect(await w.settled("fast")).toBe(true);
+    expect(await queuedTurns(w, "fast", 2)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent fast").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
     expect(turns.map((t) => wireAttrs(t)["routr.turn.messages"])).toEqual([1, 1]);
     const rpc = readFileSync(join(w.home, "rpc.jsonl"), "utf8").trim().split("\n").map(JSON.parse).filter((r) => r.worker && r.request);
@@ -1678,6 +1687,7 @@ test("a holder started with export off reads fresh consent for its later automat
     expect(w.run(["send", "--name", "toggle", "--kind", "other", "--task", `${SENT} HOLD BACKGROUND`]).ok).toBe(true);
     writeFileSync(w.configPath, JSON.stringify(w.config)); w.release();
     expect(await w.settled("toggle")).toBe(true);
+    expect(await queuedTurns(w, "toggle", 2)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent toggle").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
     expect(turns.map((s) => wireAttrs(s)["routr.turn"])).toEqual([1, 3]);
     expect(wireAttrs(turns[1])["routr.turn.messages"]).toBe(0);
@@ -1720,6 +1730,7 @@ test("workers launched with export off record independent root turns after opt-i
         expect(w.run(["send", "--name", "roots", "--kind", "other", "--task", text], { TRACEPARENT: "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01" }).ok).toBe(true);
         w.release(); expect(await w.settled("roots")).toBe(true);
       }
+      expect(await queuedTurns(w, "roots", 2)).toBe(true);
       const turns = w.spans().filter((s) => s.name === "invoke_agent roots").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
       expect([kind, turns.length]).toEqual([kind, 2]);
       expect(turns.map((s) => wireAttrs(s)["routr.turn"])).toEqual([2, 3]);
@@ -1795,6 +1806,7 @@ test("the holder saves the report and outcome before it queues each finished tur
   const w = observedTraceWorld();
   try {
     expect(w.launch("ordered", w.task(`${BRIEF} BACKGROUND`)).ok).toBe(true); expect(await w.settled("ordered")).toBe(true);
+    expect(await queuedTurns(w, "ordered", 2)).toBe(true);
     const emitted = readFileSync(join(w.home, "emissions.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
     expect(emitted).toEqual([{ outcome: "finished", report: true }, { outcome: "finished", report: true }]);
   } finally { w.run(["stop", "--name", "ordered"]); await w.settled("ordered"); w.run(["cleanup", "--worker", "ordered"]); }
@@ -1804,6 +1816,7 @@ test("a holder computes git identity once for multiple turns in its process", as
   const w = observedTraceWorld();
   try {
     expect(w.launch("identity", w.task(`${BRIEF} BACKGROUND`)).ok).toBe(true); expect(await w.settled("identity")).toBe(true);
+    expect(await queuedTurns(w, "identity", 2)).toBe(true);
     const reads = readFileSync(join(w.home, "git-reads.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
     expect(reads).toHaveLength(3);
     const turns = w.spans().filter((s) => s.name === "invoke_agent identity");
@@ -1818,6 +1831,7 @@ test("a failed hand-over discards its prepared span before the next turn capture
     expect(w.launch("retry-context", w.task(`${BRIEF} HOLD`), [], undefined, "agy").ok).toBe(true);
     for (const text of [SENT, `${SENT} TAG-next`]) expect(w.run(["send", "--name", "retry-context", "--kind", "other", "--task", text]).ok).toBe(true);
     w.release(); expect(await w.settled("retry-context")).toBe(true);
+    expect(await queuedTurns(w, "retry-context", 2)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent retry-context");
     expect(turns.map((s) => wireAttrs(s)["routr.turn"]).sort()).toEqual([2, 3]);
     expect(wireAttrs(turns.find((s) => wireAttrs(s)["routr.turn"] === 2))["routr.turn.outcome"]).toBe("not_started");
@@ -1837,6 +1851,9 @@ test("an export-off holder reads no git identity until its first generated turn"
       expect(reads()).toEqual([]);
       if (enable) writeFileSync(w.configPath, JSON.stringify(w.config));
       w.release(); expect(await w.settled("lazy")).toBe(true);
+      // Zero is true even before export runs. Check absence only once the holder has exited.
+      if (enable) expect(await queuedTurns(w, "lazy", 1)).toBe(true);
+      else expect(await until(() => existsSync(join(w.home, "holder-exited")), 3000)).toBe(true);
       expect(reads()).toHaveLength(enable ? 3 : 0);
       expect(w.spans().filter((s) => s.name === "invoke_agent lazy")).toHaveLength(enable ? 1 : 0);
     } finally { w.release(); w.run(["stop", "--name", "lazy"]); await w.settled("lazy"); w.run(["cleanup", "--worker", "lazy"]); }
@@ -1861,6 +1878,7 @@ test("a failed earlier Codex send keeps the prepared turn context a later pendin
     writeFileSync(w.env.FAKE_START_GATE, "");
     expect(await second).toMatchObject({ code: "accepted" }); peer.close(); peer = null;
     expect(await w.settled("swapped")).toBe(true);
+    expect(await queuedTurns(w, "swapped", 2)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent swapped").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
     expect(turns).toHaveLength(2);
     expect(spanCarrier(turns[1])).toBe(prepared.traceparent);
@@ -1914,6 +1932,7 @@ test("an earlier request's late success keeps only the context it carried, not t
     expect((await peer.request("send", { text: `${SENT} third` }, 20000)).code).toBe("queued"); peer.close(); peer = null;
     writeFileSync(w.env.FAKE_EXIT_GATE, "");
     expect(await w.settled("late")).toBe(true);
+    expect(await queuedTurns(w, "late", 3)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent late").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
     expect(turns).toHaveLength(3);
     expect([refuseFirst, spanCarrier(turns[2])]).not.toEqual([refuseFirst, failed.traceparent]);
@@ -1936,6 +1955,7 @@ test("a refused concurrent Codex send preserves the first send's prepared turn c
     writeFileSync(w.env.FAKE_START_GATE, "");
     expect(await first).toMatchObject({ code: "accepted" }); peer.close(); peer = null;
     expect(await w.settled("pending")).toBe(true);
+    expect(await queuedTurns(w, "pending", 2)).toBe(true);
     const turns = w.spans().filter((s) => s.name === "invoke_agent pending").sort((a, b) => wireAttrs(a)["routr.turn"] - wireAttrs(b)["routr.turn"]);
     expect(turns).toHaveLength(2);
     expect(spanCarrier(turns[1])).toBe(prepared.traceparent);
