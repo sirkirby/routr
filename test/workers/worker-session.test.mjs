@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { scratch } from "./helpers.mjs";
-import { assignSession, findSession, workerSession } from "../src/workers/worker-session.ts";
-import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
-import { firstMessage } from "../src/workers/backends/backend-terminal.mjs";
+import { scratch } from "../helpers.mjs";
+import { assignSession, findSession, workerSession } from "../../src/workers/worker-session.ts";
+import { plan, terminalPlan } from "../../src/harnesses/start-plan.ts";
+import { firstMessage } from "../../src/workers/backends/backend-terminal.mjs";
 
 const withHome = async (fn) => {
   const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = scratch("session-home");

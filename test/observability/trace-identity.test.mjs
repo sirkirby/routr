@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { scratch } from "./helpers.mjs";
-import { canonicalRepository, traceIdentity, pathHash } from "../src/observability/trace-identity.ts";
+import { scratch } from "../helpers.mjs";
+import { canonicalRepository, traceIdentity, pathHash } from "../../src/observability/trace-identity.ts";
 
 test("VCS URLs canonicalize known SSH forms without credentials, suffixes or endpoint text", () => {
   for (const remote of ["git@github.com:acme/repo.git", "ssh://git@github.com/acme/repo.git", "https://github.com/acme/repo.git/"])
