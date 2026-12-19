@@ -4,7 +4,7 @@
 // First run: which subscriptions routr may use, then one screen of settings for each. Run again: a summary of what is
 // set and a menu to change one thing (aws configure's "Enter keeps the current value"), or to walk everything.
 import { accountName, effortInModel, HARNESSES, newAccountName, TAKES_EFFORT } from "../harnesses/harnesses.mjs";
-import { configDirOf } from "../platform/state-files.mjs";
+import { configDirOf } from "../platform/state-files.ts";
 import { LEVELS } from "../advice/questions.mjs";
 import { draftChanges, KEYS } from "./draft-changes.ts";
 import { asRead, describe, levelModelLabel, levelModelSummary, pct, rebuildChanges, signInText, takesSettings } from "./settings-review.mjs";

@@ -216,7 +216,7 @@ Merging to `main` only runs the tests. **A release happens when a version tag is
     git tag -a vX.Y.Z <commit> -m "routr vX.Y.Z" && git push origin refs/tags/vX.Y.Z
 
 For a pre-release use `vX.Y.Z-rc.1` (`-alpha.N`, `-beta.N`, `-rc.N`). The tag is the only place a version is set:
-in the repository `src/platform/version.mjs`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
+in the repository `src/platform/version.ts`, `package.json`, and the `version` lines in `skills/routr/SKILL.md` and `skills/routr-orchestrate/SKILL.md` all read
 `0.0.0-dev` (a test checks it), so there is nothing to bump before a release and nothing to write back after one.
 
 `CHANGELOG.md` is the short history beside the release notes below, and only summarizes and links: a pull request with a user-facing change adds one line for it under Unreleased, with its PR number; a stable

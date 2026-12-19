@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
 import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/platform/processes.mjs";
-import { realPath } from "../src/platform/state-files.mjs";
+import { realPath } from "../src/platform/state-files.ts";
 import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {

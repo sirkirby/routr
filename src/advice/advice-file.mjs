@@ -3,7 +3,7 @@ import { fallbackAdvice } from "../cli/output.ts";
 import { readFileSync } from "node:fs";
 import { briefSha } from "../ledger/ledger.mjs";
 import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.mjs";
-import { folderSha } from "../platform/state-files.mjs";
+import { folderSha } from "../platform/state-files.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 
 // Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;

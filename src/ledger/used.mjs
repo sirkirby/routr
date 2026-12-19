@@ -34,7 +34,7 @@ import { modelName, USED_KINDS, usedOf } from "./ledger.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { probe, run } from "../platform/processes.mjs";
-import { home } from "../platform/state-files.mjs";
+import { home } from "../platform/state-files.ts";
 import { sessionId } from "../observability/trace-context.mjs";
 import { askClaude } from "../usage/usage.mjs";
 import { savedConfigLocations } from "../platform/worker-env.mjs";

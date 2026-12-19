@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
-import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.mjs";
+import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
 export const NAME_RULE = "[a-z][a-z0-9_-]{0,31}", WORKER_NAME = new RegExp(`^${NAME_RULE}$`);

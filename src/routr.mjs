@@ -14,7 +14,7 @@ const argv = process.argv.slice(2);
 // otherwise wait on its input), and every command but help refuses. One form runs all the same: a terminal worker's
 // runner, which finds its record by the path it is given and uses none of routr's folders. Its environment is the
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
-const homeProblem = (await import("./platform/state-files.mjs")).routrHomeProblem();
+const homeProblem = (await import("./platform/state-files.ts")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
   if (!homeProblem) await (await import("./observability/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
@@ -69,7 +69,7 @@ function exited(entry, out) {
 
 async function main() {
   const { warning } = await import("./cli/warnings.ts"), { list } = await import("./cli/wording.ts");
-  if (way.to === "version") { console.log((await import("./platform/version.mjs")).ROUTR_VERSION); return 0; }
+  if (way.to === "version") { console.log((await import("./platform/version.ts")).ROUTR_VERSION); return 0; }
   if (way.to === "unknown") { console.error((await import("./cli/help.mjs")).formatUnknownUsage()); return 2; }
   const { entry } = way;
   if (entry.reach === "first") {

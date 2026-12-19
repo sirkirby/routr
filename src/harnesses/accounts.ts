@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { configDirOf, folderSha, home, realOr } from "../platform/state-files.mjs";
+import { configDirOf, folderSha, home, realOr } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.mjs";
 
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;

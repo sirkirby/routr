@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { realOr, realPath } from "./state-files.mjs";
+import { realOr, realPath } from "./state-files.ts";
 
 // The same file, or the same link, at both paths.
 export function sameFile(a: string, b: string) {

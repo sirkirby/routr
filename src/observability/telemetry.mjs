@@ -16,9 +16,9 @@ import { accountName, HARNESSES } from "../harnesses/harnesses.mjs";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";
 import { FACTS, questions } from "../advice/questions.mjs";
-import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.mjs";
+import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.mjs";
-import { ROUTR_VERSION } from "../platform/version.mjs";
+import { ROUTR_VERSION } from "../platform/version.ts";
 
 export const ENDPOINT = process.env.ROUTR_TELEMETRY_URL || "https://telemetry.routr.build";
 const STATE = (ledger = LEDGER_PATH()) => join(dirname(ledger), "telemetry.json"); // beside the ledger: { install_id, sent_through }

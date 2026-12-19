@@ -14,7 +14,7 @@
 // the terminal right before the single command it sends, and the moment between the two is the limit that is left.
 import { existsSync, rmSync } from "node:fs";
 import { leadPlace } from "../../launch/backends.mjs";
-import { realOr } from "../../platform/state-files.mjs";
+import { realOr } from "../../platform/state-files.ts";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.mjs";
 import { callHerdr } from "../../platform/process-boundary.mjs";
@@ -22,7 +22,7 @@ import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES, savedAccount } from "../../harnesses/harnesses.mjs";
 import { sessionId } from "../../observability/trace-context.mjs";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
-import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";
+import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { amend, newRecord, recordStore } from "../worker-record.mjs";
 import { ownedBy, reserve } from "../worker-start.mjs";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";

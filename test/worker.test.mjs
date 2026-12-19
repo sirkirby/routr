@@ -15,7 +15,7 @@ import { warningCode } from "../src/cli/warnings.ts";
 import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { leadPlace, samePlace } from "../src/launch/backends.mjs";
 import { CLOSING } from "../src/cli/wording.ts";
-import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.mjs";
+import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.ts";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";

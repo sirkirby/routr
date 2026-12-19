@@ -49,7 +49,7 @@ import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts"
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.mjs";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.mjs";
 import { start, stop } from "../../platform/processes.mjs";
-import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";
+import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { agyCount } from "../../ledger/used.mjs";
 
 // What the holder wrote last (this module is its only writer and reader), as readJsonFile reads it: { value }, { absent: true }

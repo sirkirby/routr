@@ -3,7 +3,7 @@
 // Advice only: the lead still chooses model and effort fit first, and nothing here enforces the ratio.
 // The ledger counts every launch that took its task or was left ready with no task. Launches before the upgrade
 // live in the old history folder, which no reader uses. The share starts counting again from the upgrade.
-import { DATA_DIR } from "../platform/state-files.mjs";
+import { DATA_DIR } from "../platform/state-files.ts";
 import { join } from "node:path";
 import { read, SUBSCRIPTION } from "../ledger/ledger.mjs";
 import { launchesWithin } from "../ledger/assessment.mjs";

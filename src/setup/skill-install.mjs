@@ -23,8 +23,8 @@ import setup from "../../skills/routr/references/setup.md" with { type: "text" }
 import settingsGuide from "../../skills/routr/references/settings.md" with { type: "text" };
 import orchestrateMd from "../../skills/routr-orchestrate/SKILL.md" with { type: "text" };
 import orchestrateYaml from "../../skills/routr-orchestrate/agents/openai.yaml" with { type: "text" };
-import { ensureParent, home as userHome } from "../platform/state-files.mjs";
-import { ROUTR_VERSION } from "../platform/version.mjs";
+import { ensureParent, home as userHome } from "../platform/state-files.ts";
+import { ROUTR_VERSION } from "../platform/version.ts";
 
 // Every file of each skill in SKILLS, by its path inside the skill's folder (literal imports, so the binary bundles them).
 export const FILES = {

@@ -14,7 +14,7 @@ import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, 
 import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.mjs";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { carrierValues, FORWARDED, launchMemberValues, paneEnv, redactCarriers } from "../../platform/worker-env.mjs";
-import { realPath } from "../../platform/state-files.mjs";
+import { realPath } from "../../platform/state-files.ts";
 
 export const command = (args) => displayCommand(["herdr", ...args]);
 // The command log is printed and may be stored by whoever called launch: it carries the prompt's length, never its

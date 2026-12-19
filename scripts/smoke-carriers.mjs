@@ -42,7 +42,7 @@ import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.mjs";
 import { CARRIERS, carriersFrom } from "../src/platform/worker-env.mjs";
 import { installedAt, probe } from "../src/platform/processes.mjs";
-import { realOr } from "../src/platform/state-files.mjs";
+import { realOr } from "../src/platform/state-files.ts";
 
 const LIMITS = { TRACEPARENT: 512, TRACESTATE: 512, BAGGAGE: 8192 };
 // What a shell or herdr could take for something else: quotes, expansions, separators, TAB and spaces.

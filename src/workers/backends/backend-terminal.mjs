@@ -23,7 +23,7 @@ import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.mjs";
 import { leadTerminal, openTerminal } from "../../platform/core-tab.mjs";
 import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.mjs";
-import { processAlive, readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";
+import { processAlive, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { start } from "../../platform/processes.mjs";
 
 export const RUN_FILE = "run.json", SESSION_FILE = "session.json";

@@ -13,11 +13,11 @@ import { failureMessage, ping, secretsFor } from "../advice/systemone.mjs";
 import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
 import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.mjs";
 import { staleReaders } from "../usage/usage-failure.ts";
-import { home } from "../platform/state-files.mjs";
+import { home } from "../platform/state-files.ts";
 import { resolveCommand, standalone } from "../platform/processes.mjs";
 import { autoUpdateStatus } from "./update.mjs";
 import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
-import { baseVersion, ROUTR_VERSION } from "../platform/version.mjs";
+import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { otelStatus } from "../observability/otel.mjs";
 import { extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.mjs";
 

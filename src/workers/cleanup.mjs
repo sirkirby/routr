@@ -25,7 +25,7 @@ import { count } from "../cli/wording.ts";
 import { answer } from "../cli/output.ts";
 import { callHerdr, callGit, processError, processSteps } from "../platform/process-boundary.mjs";
 import { probe } from "../platform/processes.mjs";
-import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.mjs";
+import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "../launch/backends.mjs";

@@ -13,9 +13,9 @@ import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { CACHE_DIR, home as userHome, lockIsStale, lockOwned, olderThan, releaseFileLock, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.mjs";
+import { CACHE_DIR, home as userHome, lockIsStale, lockOwned, olderThan, releaseFileLock, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf } from "../platform/processes.mjs";
-import { ROUTR_VERSION } from "../platform/version.mjs";
+import { ROUTR_VERSION } from "../platform/version.ts";
 
 const RESERVED_HEADERS = new Set(["content-type", "content-length", "host", "transfer-encoding", "connection", "accept-encoding", "content-encoding", "te", "upgrade", "expect", "trailer", "keep-alive"]);
 // Only RFC3986's unreserved bytes survive storage, including in names. Quote stripping cannot alter a secret.

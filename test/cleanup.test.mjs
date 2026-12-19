@@ -8,7 +8,7 @@ import { dropCopy, sameFile } from "../src/platform/worktree-copy.ts";
 import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "./contract.mjs";
 import { herdrError, herdrOK, scratch } from "./helpers.mjs";
 import { herdrWorktreeFolder } from "../src/platform/herdr.mjs";
-import { worktreeFolder } from "../src/platform/state-files.mjs";
+import { worktreeFolder } from "../src/platform/state-files.ts";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {
   expect(parseCleanupArgs(["--cwd", "/r", "--worktree", "feat/x", "--delete-branch"])).toMatchObject({ cwd: "/r", worktree: "feat/x", deleteBranch: true, dryRun: false });

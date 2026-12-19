@@ -2,7 +2,7 @@
 // answers, so advise.mjs and check.mjs read every provider the same way. Raw HTTP, node: built-ins only; exposes the
 // exact answers, latency and tokens.
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { ensureParent } from "../platform/state-files.mjs";
+import { ensureParent } from "../platform/state-files.ts";
 import { TOKEN_USAGE } from "../observability/otel-schema.mjs";
 import { DecisionError, DecisionListError, decisionTarget, decisionTargets, decisionUnavailable, isModel, PROVIDERS, SECRETS_FILE } from "./providers.mjs";
 

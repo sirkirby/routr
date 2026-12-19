@@ -17,7 +17,7 @@ import { configOf } from "../setup/config.mjs";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
 import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.mjs";
-import { folderId, realOr, STATE_DIR } from "../platform/state-files.mjs";
+import { folderId, realOr, STATE_DIR } from "../platform/state-files.ts";
 import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.mjs";
 import { usedBy, usedStep } from "../ledger/used.mjs";
 import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.mjs";

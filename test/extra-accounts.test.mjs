@@ -15,7 +15,7 @@ import { FISH_PATH, SHELLS } from "../src/platform/herdr.mjs";
 import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
 import { assess } from "../src/ledger/assessment.mjs";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
-import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.mjs";
+import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.ts";
 import { capacityView, emptyRanking } from "../src/advice/capacity.ts";
 import { run, start } from "../src/platform/processes.mjs";
 import { terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";

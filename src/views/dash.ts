@@ -10,7 +10,7 @@ import { firstReportMinutes, firstTime, workTypeOf } from "../ledger/assessment.
 import { doNext } from "../cli/next.ts";
 import { answer, refusal } from "../cli/output.ts";
 import { readFlags } from "../cli/command-line.mjs";
-import { CACHE_DIR, home, writeTextAtomic } from "../platform/state-files.mjs";
+import { CACHE_DIR, home, writeTextAtomic } from "../platform/state-files.ts";
 import { openInBrowser } from "../platform/processes.mjs";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
 

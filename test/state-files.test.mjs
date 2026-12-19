@@ -1,10 +1,10 @@
-// state-files.mjs: routr's own files, written whole and read back checked, and the locks that keep two routr processes
+// state-files.ts: routr's own files, written whole and read back checked, and the locks that keep two routr processes
 // from one job
 import { expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { ensureParent } from "../src/platform/state-files.mjs";
-import * as files from "../src/platform/state-files.mjs";
+import { ensureParent } from "../src/platform/state-files.ts";
+import * as files from "../src/platform/state-files.ts";
 import { cliEnv, scratch } from "./helpers.mjs";
 
 test("two takers observing the same stale lock admit only one, with a token the loser cannot release", () => {
@@ -240,8 +240,8 @@ test("parent creation resolves relative files and accepts EEXIST only for an exi
 });
 
 test("the per-turn state files load only node built-ins", () => {
-  const text = readFileSync(new URL("../src/platform/state-files.mjs", import.meta.url), "utf8");
-  const imports = new Bun.Transpiler({ loader: "js" }).scanImports(text);
+  const text = readFileSync(new URL("../src/platform/state-files.ts", import.meta.url), "utf8");
+  const imports = new Bun.Transpiler({ loader: "ts" }).scanImports(text);
   expect(imports.every((entry) => entry.path.startsWith("node:"))).toBe(true);
 });
 

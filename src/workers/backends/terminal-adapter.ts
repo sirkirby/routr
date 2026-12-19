@@ -8,7 +8,7 @@ import { HARNESSES } from "../../harnesses/harnesses.mjs";
 import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { actHc, client, statusWord, turnOf } from "../../platform/hc.mjs";
-import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";
+import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";
 import { RUN_FILE, SILENT_MS, unreported, silentWhy, addressOf, readStep, followSteps, observeTerminal,
   sendToTerminal, endTerminal, runRecord, sessionNow } from "./backend-terminal.mjs";
@@ -51,13 +51,16 @@ export const terminal = {
     // send records the turn it started: an idle reading at or before that turn stays pending until core advances it.
     if (wait) {
       const turn = seen.terminal ? turnOf(seen.terminal) : 0;
-      const sent = readJsonFile(join(me.dir, SEND_FILE)).value, sentTurn = Number.isSafeInteger(sent?.turn) && sent.turn >= 0 ? sent.turn : null;
+      const sent = readJsonFile(join(me.dir, SEND_FILE)).value;
+      const last = sent && typeof sent === "object" && "turn" in sent ? sent.turn : null;
+      const sentTurn = typeof last === "number" && Number.isSafeInteger(last) && last >= 0 ? last : null;
       // A question returns as needs_input, for the lead to answer: `blocked`, or launch's rule for one the harness reports
       // nothing for, counted from when its runner started it (measured live 2026-11-11: Claude Code at its folder question
       // gave status null, turn 0, reported false, and a wait read it as starting until its timeout). Before that, at turn
       // 0 with nothing sent, an idle or silent harness has not started its task: once a startup question is answered, hc
       // reports idle at turn 0 until the harness takes up its prompt. It is waited on as starting, not reported idle.
-      const live = seen.state === "in_terminal", h = HARNESSES[w.kind as keyof typeof HARNESSES], ran = live ? runRecord(w.name, me.dir).value : null, since = Date.parse(ran?.started_at);
+      const live = seen.state === "in_terminal", h = HARNESSES[w.kind as keyof typeof HARNESSES], ran = live ? runRecord(w.name, me.dir).value : null;
+      const since = ran && typeof ran === "object" && "started_at" in ran ? Date.parse(String(ran.started_at)) : NaN;
       const asking = !live ? null : status === "blocked" ? `${h.label} is waiting at a question.`
         : unreported(seen.terminal, ran) && at - since >= SILENT_MS ? silentWhy(h) : null;
       const state = seen.state === "unknown" ? "unreachable" : seen.state === "gone" ? "lost" : seen.state === "finished" ? "stopped"

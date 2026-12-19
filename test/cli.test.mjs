@@ -229,7 +229,7 @@ test("unrecognized mode prints usage from table to stderr and exits 2", () => {
 });
 
 test("the repository carries no version: the four version fields read 0.0.0-dev, and only the tag sets one", async () => {
-  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const root = `${import.meta.dir}/..`;
   expect(ROUTR_VERSION).toBe("0.0.0-dev");
   expect(JSON.parse(readFileSync(`${root}/package.json`, "utf8")).version).toBe("0.0.0-dev");
@@ -240,13 +240,13 @@ test("the repository carries no version: the four version fields read 0.0.0-dev,
 test("a release build stamps the tag's version into all four files, and refuses anything that is not a release version", () => {
   const root = scratch("stamp");
   try {
-    for (const f of ["src/platform/version.mjs", "package.json", "skills/routr/SKILL.md", "skills/routr-orchestrate/SKILL.md"]) {
+    for (const f of ["src/platform/version.ts", "package.json", "skills/routr/SKILL.md", "skills/routr-orchestrate/SKILL.md"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       writeFileSync(join(root, f), readFileSync(join(import.meta.dir, "..", f), "utf8"));
     }
     const stamp = (v) => Bun.spawnSync(["bun", join(import.meta.dir, "../scripts/stamp-version.mjs"), v, root]);
     expect(stamp("0.3.0-rc.2").exitCode).toBe(0);
-    expect(readFileSync(join(root, "src/platform/version.mjs"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
+    expect(readFileSync(join(root, "src/platform/version.ts"), "utf8")).toContain('const BASE = "0.3.0-rc.2";');
     expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version).toBe("0.3.0");   // the base version
     expect(readFileSync(join(root, "skills/routr/SKILL.md"), "utf8")).toContain('  version: "0.3.0"'); // what doctor compares
     expect(readFileSync(join(root, "skills/routr-orchestrate/SKILL.md"), "utf8")).toContain('  version: "0.3.0"');
@@ -256,7 +256,7 @@ test("a release build stamps the tag's version into all four files, and refuses 
 });
 
 test("a pre-release or source build and its skill count as the same release", async () => {
-  const { baseVersion } = await import("../src/platform/version.mjs");
+  const { baseVersion } = await import("../src/platform/version.ts");
   expect(baseVersion("0.3.0-rc.2")).toBe("0.3.0");
   expect(baseVersion("0.0.0-dev")).toBe(baseVersion("0.0.0-dev"));
   expect(baseVersion(undefined)).toBe("");
@@ -633,12 +633,12 @@ test("help, --version, the command table and statusline load none of the harness
   }
   expect(readFileSync(join(root, "routr.mjs"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
   // statusline reaches only the state files, and the line reader only wording: neither loads the table.
-  expect([...reach(join(root, "views/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.mjs", "statusline.mjs"]);
+  expect([...reach(join(root, "views/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.ts", "statusline.mjs"]);
   expect([...reach(join(root, "cli/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.ts"]);
 });
 
 test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {
-  const { home, CACHE_DIR } = await import("../src/platform/state-files.mjs");
+  const { home, CACHE_DIR } = await import("../src/platform/state-files.ts");
   const { CONFIG_PATH } = await import("../src/setup/config.mjs");
   expect(home()).toBe(process.env.HOME);
   expect(CONFIG_PATH().startsWith(process.env.HOME)).toBe(true);

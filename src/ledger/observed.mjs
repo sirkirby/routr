@@ -12,7 +12,7 @@ import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { appendRow, closeEntry, countFixes, FIX_CALLS, fixesOf, launchEntry, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, SEND_KINDS, takesOver, taskRounds, whyOf } from "./ledger.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
-import { readJsonFile, writeJsonAtomic } from "../platform/state-files.mjs";
+import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { recordStore, WORKER_NAME, runDir } from "../workers/worker-record.mjs";
 
 export const OBSERVED_FILE = "observed.jsonl";

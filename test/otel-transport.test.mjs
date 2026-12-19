@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import * as otel from "../src/observability/otel.mjs";
 import { readdirSync, writeFileSync } from "node:fs";
-import { writeJsonAtomic } from "../src/platform/state-files.mjs";
+import { writeJsonAtomic } from "../src/platform/state-files.ts";
 import { join } from "node:path";
 import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
 
