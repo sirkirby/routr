@@ -97,7 +97,7 @@ function state(ledger?: string): State {
   try {
     const raw = fields(JSON.parse(readFileSync(STATE(ledger), "utf8")));
     const text = (k: string) => typeof raw[k] === "string" ? raw[k] : undefined;
-    // The writer uses UTC ISO strings. A broken cursor must never mean "send all", and
+    // The writer uses UTC ISO strings. A broken timestamp must never mean "send all", and
     // even a valid one (including one left by --all) cannot predate the latest consent.
     const timestamp = (key: string) => {
       const value = text(key);
@@ -105,7 +105,7 @@ function state(ledger?: string): State {
     };
     const consent = timestamp("opted_in_at"), mark = timestamp("sent_through");
     return { ...raw, install_id: text("install_id"), started: timestamp("started"),
-      sent_through: consent && mark && mark < consent ? consent : mark,
+      sent_through: consent && (!mark || mark < consent) ? consent : mark,
       opted_in_at: raw.opted_in_at === null ? null : consent };
   } catch { return {}; }
 }

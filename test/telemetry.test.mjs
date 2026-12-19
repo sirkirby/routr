@@ -528,5 +528,10 @@ test("a damaged send watermark cannot include history from before consent", asyn
     expect(bodies).toHaveLength(0);
     expect(pendingCount(ledger)).toBe(0);
   }
-  expect(await sendRows({ ledger, fetchFn, all: true })).toEqual({ ok: true, sent: 1 });
+  writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent }));
+  writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  expect(pendingCount(ledger)).toBe(1);
+  expect(await sendRows({ ledger, fetchFn, now: "2026-09-20T00:00:00.000Z" })).toEqual({ ok: true, sent: 1 });
+  expect(JSON.parse(bodies[0]).rows[0].day).toBe("2026-09-22");
+  expect(await sendRows({ ledger, fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
 });
