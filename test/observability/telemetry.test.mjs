@@ -9,6 +9,12 @@ import { closeEntry, judgeEntry, launchEntry } from "../../src/ledger/ledger.ts"
 import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
 import { questionSet, VERDICTS, CHECK_RESULTS } from "../../src/observability/shaped.ts";
 
+function enabledConfig(ledger) {
+  const path = join(dirname(ledger), "sender.json");
+  writeFileSync(path, JSON.stringify({ telemetry: true }));
+  return path;
+}
+
 test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
   const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
   const run_id = randomUUID(), old = row({ run_id, jev_model: "jev-1.13.0" });
@@ -24,7 +30,7 @@ test("legacy share and sender bytes match v3 exactly, including both versions of
   expect(readFileSync(file, "utf8")).toBe(`${first}\n${second}\n`);
   const { sendRows } = await import("../../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(body); return new Response("{}"); };
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0]).toEndWith(`"rows":[${first},${second}]}`);
 });
 
@@ -45,14 +51,14 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   write([open, closed, close(closed)]);
   expect(share().stdout.toString()).toContain("nothing to share yet");
   expect(existsSync(file)).toBe(false);
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 0 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 0 });
   expect(bodies).toEqual([]);
   write([open, closed, close(closed), done, first, revised, close(revised), row()]);
   expect(share().exitCode).toBe(0);
   const rows = readFileSync(file, "utf8").trim().split("\n").map(JSON.parse);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ day: "2026-09-24", outcome: { verdict: "done", check: "pass", attempts: 2, seconds: 75 } });
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0].rows).toEqual(rows.toReversed());
   expect(pendingCount(ledger)).toBe(0);
 });
@@ -190,7 +196,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
     writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "i", started: "2026-01-01T00:00:00.000Z", sent_through: "2026-01-02T00:00:00.000Z" }));
     expect(setTelemetry(true, join(dir, "c.json"), { ledger, now: "2026-07-01T00:00:00.000Z" }).ok).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, "c.json"), "utf8"))).toEqual({ prefer: { review: "standard" }, telemetry: true }); // the rest is kept
-    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
+    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", consent_id: expect.any(String), opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
     expect(loadConfig(join(dir, "c.json")).config.telemetry).toBe(true);
     setTelemetry(false, join(dir, "c.json"), { ledger });
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
@@ -212,18 +218,18 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
     let status = 500;
     const fetchFn = async (_u, init) => { bodies.push(JSON.parse(init.body)); return new Response("{}", { status }); };
     // A direct call without recorded consent cannot send even with --all.
-    expect((await sendRows({ ledger, fetchFn, all: true })).ok).toBe(false);
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).ok).toBe(false);
     writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-23T00:00:00.000Z" }));
-    expect(await sendRows({ ledger, fetchFn, now: "2026-09-23T00:00:00.000Z" })).toEqual({ ok: true, sent: 0 });
+    expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now: "2026-09-23T00:00:00.000Z" })).toEqual({ ok: true, sent: 0 });
     expect(bodies).toHaveLength(0);
     writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-01T00:00:00.000Z", started: "2026-09-01T00:00:00.000Z", sent_through: "2026-09-01T00:00:00.000Z" }));
-    const failed = await sendRows({ ledger, fetchFn });
+    const failed = await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn });
     expect(failed.ok).toBe(false);
     status = 200;
-    expect((await sendRows({ ledger, fetchFn })).sent).toBe(2);   // the failed batch is sent again
-    expect((await sendRows({ ledger, fetchFn })).sent).toBe(0);   // and not a third time
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(2);   // the failed batch is sent again
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(0);   // and not a third time
     expect(bodies[1].rows.length).toBe(2);
-    expect((await sendRows({ ledger, fetchFn, all: true })).sent).toBe(2);                     // --all: everything, on request
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).sent).toBe(2);                     // --all: everything, on request
     expect(bodies[1]).toMatchObject({ version: expect.any(String), os: `${process.platform}-${process.arch}` });
     expect(JSON.stringify(bodies)).not.toContain("private note");
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe("2026-09-22T10:00:00.000Z"); // beside the ledger it read
@@ -526,16 +532,16 @@ test("a damaged send watermark cannot include history from before consent", asyn
   for (const sent_through of [123, undefined, "", "0", "2026-09-01T00:00:00.000Z"]) {
     writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent, sent_through }));
     expect(pendingCount(ledger)).toBe(0);
-    expect(await sendRows({ ledger, fetchFn, now })).toEqual({ ok: true, sent: 0 });
+    expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now })).toEqual({ ok: true, sent: 0 });
     expect(bodies).toHaveLength(0);
     expect(pendingCount(ledger)).toBe(0);
   }
   writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent }));
   writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
   expect(pendingCount(ledger)).toBe(1);
-  expect(await sendRows({ ledger, fetchFn, now: "2026-09-20T00:00:00.000Z" })).toEqual({ ok: true, sent: 1 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now: "2026-09-20T00:00:00.000Z" })).toEqual({ ok: true, sent: 1 });
   expect(JSON.parse(bodies[0]).rows[0].day).toBe("2026-09-22");
-  expect(await sendRows({ ledger, fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
 });
 
 test("whole-second ledger timestamps respect consent and never send twice", async () => {
@@ -548,13 +554,13 @@ test("whole-second ledger timestamps respect consent and never send twice", asyn
   const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
   mark(consent);
   expect(pendingCount(ledger)).toBe(1);
-  expect((await sendRows({ ledger, fetchFn })).sent).toBe(1);
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(1);
   expect(rows).toEqual(telemetryRows([sent], "demo"));
   expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe("2026-09-23T10:00:00.000Z");
   for (const cursor of ["2026-09-23T10:00:00.000Z", ts]) {
     mark(cursor);
     expect(pendingCount(ledger)).toBe(0);
-    expect((await sendRows({ ledger, fetchFn })).sent).toBe(0);
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(0);
   }
 });
 
@@ -566,9 +572,9 @@ test("a failed batch can retry rows sharing its timestamp with the previous batc
   writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
   let calls = 0;
   const fetchFn = async () => new Response("{}", { status: ++calls === 2 ? 503 : 200 });
-  expect((await sendRows({ ledger, fetchFn })).ok).toBe(false);
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).ok).toBe(false);
   expect(pendingCount(ledger)).toBe(entries.length);
-  expect((await sendRows({ ledger, fetchFn })).sent).toBe(entries.length);
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(entries.length);
   expect(pendingCount(ledger)).toBe(0);
 });
 
@@ -589,11 +595,11 @@ test("equivalent UTC forms retain row keys and order beyond milliseconds", async
   writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "demo", started: consent, opted_in_at: consent }));
   const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
   expect(pendingCount(ledger)).toBe(2);
-  await sendRows({ ledger, fetchFn });
+  await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn });
   expect(rows).toEqual(telemetryRows(entries.slice(1), "demo"));
   expect(pendingCount(ledger)).toBe(0);
   rows.length = 0;
-  await sendRows({ ledger, fetchFn, all: true });
+  await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true });
   expect(rows).toEqual(telemetryRows(entries, "demo"));
 });
 
@@ -605,7 +611,7 @@ test("a change of consent during a send stops later batches and preserves the ne
   for (const all of [false, true]) {
     setTelemetry(true, config, { ledger, now: consent });
     let calls = 0;
-    const result = await sendRows({ ledger, all, fetchFn: async () => {
+    const result = await sendRows({ ledger, configPath: config, all, fetchFn: async () => {
       calls++;
       setTelemetry(false, config, { ledger });
       setTelemetry(true, config, { ledger, now: later });
@@ -614,4 +620,43 @@ test("a change of consent during a send stops later batches and preserves the ne
     expect([result.ok, calls]).toEqual([false, 1]);
     expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(later);
   }
+});
+
+test("a sender honors settings edits and a new opt-in even at the same clock time", async () => {
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("same-time"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
+  for (const edit of ["renew", "off", "missing", "damaged"]) {
+    writeFileSync(configPath, "{}");
+    expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+    let calls = 0;
+    const result = await sendRows({ ledger, configPath, fetchFn: async () => {
+      calls++;
+      if (edit === "renew") {
+        setTelemetry(false, configPath, { ledger });
+        setTelemetry(true, configPath, { ledger, now });
+      } else if (edit === "missing") rmSync(configPath);
+      else writeFileSync(configPath, edit === "off" ? '{"telemetry":false}' : "{");
+      return new Response("{}");
+    } });
+    expect([result.ok, calls]).toEqual([false, 1]);
+    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe(now);
+  }
+});
+
+test("a competing state writer cannot have its consent overwritten by a sender", async () => {
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("send-lock"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const state = join(dir, "telemetry.json"), lock = state + ".lock", now = "2026-09-01T00:00:00.000Z";
+  setTelemetry(true, configPath, { ledger, now });
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const blocked = sendRows({ ledger, configPath, fetchFn: async () => {
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "another" }));
+    return new Response("{}");
+  } });
+  await expect(blocked).rejects.toThrow("busy");
+  expect(setTelemetry(false, configPath, { ledger }).ok).toBe(false);
+  expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(now);
+  expect(JSON.parse(readFileSync(lock, "utf8")).token).toBe("another");
 });
