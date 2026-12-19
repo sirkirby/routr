@@ -3,7 +3,7 @@
 import { isAbsolute, win32 } from "node:path";
 import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
-import { sessionId } from "../observability/trace-context.mjs";
+import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
 import { fields } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;

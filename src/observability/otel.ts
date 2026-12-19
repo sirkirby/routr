@@ -1,6 +1,6 @@
 // The OTLP boundary: consent, encoding, queue and detached delivery. Separate from anonymous outcome telemetry.
-import { SCHEMA_URL, SUBSCRIPTIONS, USAGE_WINDOWS, signalAttributes } from "./otel-schema.mjs";
-export { USAGE_WINDOWS } from "./otel-schema.mjs";
+import { SCHEMA_URL, SUBSCRIPTIONS, USAGE_WINDOWS, signalAttributes } from "./otel-schema.ts";
+export { USAGE_WINDOWS } from "./otel-schema.ts";
 import { LaunchIndex } from "../launch/launch-index.mjs";
 import { otelSwitch } from "./otel-settings.ts";
 export { otelEndpoint, otelSwitch } from "./otel-settings.ts";
@@ -19,12 +19,29 @@ import { ROUTR_VERSION } from "../platform/version.ts";
 
 const RESERVED_HEADERS = new Set(["content-type", "content-length", "host", "transfer-encoding", "connection", "accept-encoding", "content-encoding", "te", "upgrade", "expect", "trailer", "keep-alive"]);
 // Only RFC3986's unreserved bytes survive storage, including in names. Quote stripping cannot alter a secret.
-const escaped = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-const trimHeader = (s) => s.replace(/^[ \t]+|[ \t]+$/g, ""); // trim() would silently admit edge VT/FF or Unicode spaces
-export function parseOtelHeaders(text) {
+import { fields } from "../platform/fields.ts";
+type Data = Record<string, unknown>;
+type Strings = Record<string, string>;
+type Time = bigint | number | string;
+type Point = { time: number; value: number; subscription: string; window: string };
+type Identity = { traceId: string; spanId: string; flags?: number; traceState?: string; attributes?: Data };
+export type Span = Identity & { name: string; kind?: number; parentSpanId?: string; startTimeUnixNano: Time; endTimeUnixNano: Time;
+  events?: { name: string; timeUnixNano: Time; attributes?: Data }[]; links?: Identity[]; status?: { code: number; message?: string } };
+export type Log = Identity & { timeUnixNano: Time; observedTimeUnixNano?: Time; eventName: string; severityNumber: number; severityText: string };
+type Encoding = { resource?: object; scope?: { name?: string; version?: string; attributes?: Data }; schemaUrl?: string; attributeTypes?: Strings };
+type Signal = "metrics" | "traces" | "logs";
+type Queue = { home?: string; configPath?: string; spawn?: typeof spawnSelf; write?: typeof writeJsonAtomic; capBytes?: number; now?: () => number };
+type Sender = Queue & { env?: NodeJS.ProcessEnv; timeoutMs?: number; release?: (path: string) => void; stat?: typeof lstatSync;
+  random?: () => number; monotonic?: () => number; began?: number; beganWall?: number; sweepOnly?: boolean };
+type State = { gauge_sent: Record<string, number>; attempt: number; next_attempt_at: number | null; consent?: string | null;
+  last_export: { at: string; ok: boolean; sent: number; refused: number; error: string | null } | null; dropped_total: number; dropped_by_code: Record<string, number> };
+type Reply = { status?: number; error?: string; retryAfter?: string; body?: string; unreadable?: boolean };
+const escaped = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const trimHeader = (s: string) => s.replace(/^[ \t]+|[ \t]+$/g, ""); // trim() would silently admit edge VT/FF or Unicode spaces
+export function parseOtelHeaders(text: string) {
   try {
     if (typeof text !== "string" || !trimHeader(text) || /[\r\n]/.test(text)) throw 0;
-    const headers = Object.create(null), seen = new Set();
+    const headers: Strings = Object.create(null), seen = new Set();
     for (const pair of text.split(",")) {
       const at = pair.indexOf("=");
       if (at < 1) throw 0;
@@ -55,28 +72,28 @@ export function otelGaugeInstanceId({ home = userHome() } = {}) {
   bytes[6] = (bytes[6] & 0x0f) | 0x50; bytes[8] = (bytes[8] & 0x3f) | 0x80;
   return bytes.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 }
-function installInstanceId(home) {
+function installInstanceId(home: string) {
   const dir = STATE_DIR(home), file = join(dir, "service-instance-id");
   const permitted = () => { if (existsSync(UNINSTALL_LOCK(home)) || !lstatSync(dir).isDirectory()) throw new Error("gauge identity unavailable during uninstall or without its state folder"); };
   permitted();
-  try { return readFileSync(file, "utf8").trim(); } catch (e) { if (e?.code !== "ENOENT") throw e; }
+  try { return readFileSync(file, "utf8").trim(); } catch (e) { if (fields(e).code !== "ENOENT") throw e; }
   // Exclusive publication of a complete id: opening the final file with wx exposes an empty file to the other
   // first run. A hard link creates exclusively too, but no reader can see the id before its bytes are written.
   const tmp = `${file}.tmp.${process.pid}.${randomUUID()}`;
   permitted();
   writeFileSync(tmp, randomUUID(), { flag: "wx", mode: 0o600 });
-  try { permitted(); try { linkSync(tmp, file); } catch (e) { if (e?.code !== "EEXIST") throw e; } }
-  finally { try { unlinkSync(tmp); } catch (e) { if (e?.code !== "ENOENT") throw e; } }
+  try { permitted(); try { linkSync(tmp, file); } catch (e) { if (fields(e).code !== "EEXIST") throw e; } }
+  finally { try { unlinkSync(tmp); } catch (e) { if (fields(e).code !== "ENOENT") throw e; } }
   return readFileSync(file, "utf8").trim();
 }
-const resource = (id, platform) => {
+const resource = (id: string, platform: string) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error("invalid service instance id");
   return { "service.name": "routr", "service.version": ROUTR_VERSION,
-    "os.type": ({ win32: "windows", sunos: "solaris", aix: "aix", darwin: "darwin", linux: "linux", freebsd: "freebsd", openbsd: "openbsd" })[platform] ?? "unknown",
+    "os.type": ({ win32: "windows", sunos: "solaris", aix: "aix", darwin: "darwin", linux: "linux", freebsd: "freebsd", openbsd: "openbsd" } as Strings)[platform] ?? "unknown",
     "service.instance.id": id, "routr.otel.schema": "genai@9ffc7e00;semconv@1.44.0;routr@1" };
 };
 
-export function otlpValue(v) {
+export function otlpValue(v: unknown): Data {
   if (typeof v === "string") return { stringValue: v };
   if (typeof v === "boolean") return { boolValue: v };
   if (typeof v === "bigint" || Number.isSafeInteger(v)) return { intValue: String(v) };
@@ -86,14 +103,14 @@ export function otlpValue(v) {
   if (v && typeof v === "object") return { kvlistValue: { values: otlpAttributes(v) } };
   throw new Error("invalid OTLP attribute");
 }
-export const otlpAttributes = (values = {}, types = {}) => Object.entries(values).map(([key, value]) => ({ key, value: types[key] === "double" && typeof value === "number" && Number.isFinite(value) ? { doubleValue: value } : otlpValue(value) }));
+export const otlpAttributes = (values: object = {}, types: Strings = {}) => Object.entries(values).map(([key, value]) => ({ key, value: types[key] === "double" && typeof value === "number" && Number.isFinite(value) ? { doubleValue: value } : otlpValue(value) }));
 export const otlpScope = ({ name = "routr", version = ROUTR_VERSION, attributes = {} } = {}) => ({ name, version, attributes: otlpAttributes(attributes) });
-const hex = (v, n) => { if (typeof v !== "string" || !new RegExp(`^[a-f0-9]{${n}}$`, "i").test(v) || /^0+$/.test(v)) throw new Error("invalid OTLP id"); return v.toLowerCase(); };
-const nanos = (v) => { if (!/^[0-9]+$/.test(String(v)) || (typeof v === "number" && !Number.isSafeInteger(v))) throw new Error("invalid OTLP time"); return String(v); };
-const integer = (v) => { if (!Number.isInteger(v) || v < 0) throw new Error("invalid OTLP enum or count"); return v; };
-const counts = (v, fields) => Object.fromEntries(fields.filter((k) => v[k] !== undefined).map((k) => [k, integer(v[k])]));
-function spanJson(s, attributeTypes) {
-  const out = { traceId: hex(s.traceId, 32), spanId: hex(s.spanId, 16), name: s.name, kind: integer(s.kind ?? 1),
+const hex = (v: unknown, n: number) => { if (typeof v !== "string" || !new RegExp(`^[a-f0-9]{${n}}$`, "i").test(v) || /^0+$/.test(v)) throw new Error("invalid OTLP id"); return v.toLowerCase(); };
+const nanos = (v: unknown) => { if (!/^[0-9]+$/.test(String(v)) || (typeof v === "number" && !Number.isSafeInteger(v))) throw new Error("invalid OTLP time"); return String(v); };
+const integer = (v: unknown) => { if (typeof v !== "number" || !Number.isInteger(v) || v < 0) throw new Error("invalid OTLP enum or count"); return v; };
+const counts = (v: Data, fields: string[]) => Object.fromEntries(fields.filter((k) => v[k] !== undefined).map((k) => [k, integer(v[k])]));
+function spanJson(s: Span, attributeTypes?: Strings) {
+  const out: Data = { traceId: hex(s.traceId, 32), spanId: hex(s.spanId, 16), name: s.name, kind: integer(s.kind ?? 1),
     startTimeUnixNano: nanos(s.startTimeUnixNano), endTimeUnixNano: nanos(s.endTimeUnixNano), attributes: otlpAttributes(s.attributes, attributeTypes),
     ...counts(s, ["flags", "droppedAttributesCount", "droppedEventsCount", "droppedLinksCount"]) };
   if (s.parentSpanId) out.parentSpanId = hex(s.parentSpanId, 16);
@@ -104,26 +121,27 @@ function spanJson(s, attributeTypes) {
   return out;
 }
 // Resource, scope and AnyValue are signal-independent: logs and metrics reuse these parts.
-export function encodeTraces(spans, { resource: r, scope, schemaUrl, attributeTypes } = {}) {
+export function encodeTraces(spans: Span[], { resource: r, scope, schemaUrl, attributeTypes }: Encoding = {}) {
   return { resourceSpans: [{ resource: { attributes: otlpAttributes(r ?? otelResource()) },
     ...(schemaUrl ? { schemaUrl } : {}), scopeSpans: [{ scope: otlpScope(scope), spans: spans.map((s) => spanJson(s, attributeTypes)) }] }] };
 }
 
-export function encodeLogs(records, { resource: r, scope, schemaUrl, attributeTypes } = {}) {
+export function encodeLogs(records: Log[], { resource: r, scope, schemaUrl, attributeTypes }: Encoding = {}) {
   return { resourceLogs: [{ resource: { attributes: otlpAttributes(r ?? otelResource()) }, ...(schemaUrl ? { schemaUrl } : {}),
     scopeLogs: [{ scope: otlpScope(scope), logRecords: records.map((v) => ({ timeUnixNano: nanos(v.timeUnixNano), observedTimeUnixNano: nanos(v.observedTimeUnixNano ?? v.timeUnixNano), flags: integer(v.flags ?? 0), eventName: v.eventName,
       severityNumber: integer(v.severityNumber), severityText: v.severityText, traceId: hex(v.traceId, 32), spanId: hex(v.spanId, 16), attributes: otlpAttributes(v.attributes, attributeTypes) })) }] }] };
 }
 
 // Exact projection for observations on disk as well as freshly read values; never trust a queue file's extra fields.
-export function headroomObservation(v) {
+export function headroomObservation(input: unknown) {
+  const v = fields(input);
   const subscription = currentHarnessId(v?.subscription);
-  return SUBSCRIPTIONS.includes(subscription) && USAGE_WINDOWS.includes(v.window)
-    && typeof v.value === "number" && Number.isFinite(v.value) && v.value >= 0 && v.value <= 1 && Number.isSafeInteger(v.time) && v.time > 0
+  return typeof subscription === "string" && typeof v.window === "string" && SUBSCRIPTIONS.includes(subscription) && USAGE_WINDOWS.includes(v.window)
+    && typeof v.value === "number" && Number.isFinite(v.value) && v.value >= 0 && v.value <= 1 && typeof v.time === "number" && Number.isSafeInteger(v.time) && v.time > 0
     ? { subscription, window: v.window, value: v.value, time: v.time } : null;
 }
 
-export function encodeHeadroom(observations, { resource: r, scope, schemaUrl } = {}) {
+export function encodeHeadroom(observations: Point[], { resource: r, scope, schemaUrl }: Encoding = {}) {
   return { resourceMetrics: [{ resource: { attributes: otlpAttributes(r ?? otelResource()) }, ...(schemaUrl ? { schemaUrl } : {}),
     scopeMetrics: [{ scope: otlpScope(scope), metrics: [{ name: "routr.subscription.headroom", unit: "1", gauge: { dataPoints: observations.map((v) => ({
       timeUnixNano: nanos(BigInt(v.time) * 1000000n), asDouble: v.value, attributes: otlpAttributes(signalAttributes({ "routr.subscription": v.subscription, "routr.usage.window": v.window }, ["routr.subscription", "routr.usage.window"])) })) } }] }] }] };
@@ -131,25 +149,25 @@ export function encodeHeadroom(observations, { resource: r, scope, schemaUrl } =
 
 export const newOtelConsent = () => randomBytes(16).toString("hex");
 
-const SIGNALS = ["traces", "logs", "metrics"], CAP = 10 * 1024 * 1024, WEEK = 7 * 86400_000, RETRY_CAP = 3600_000;
+const SIGNALS: Signal[] = ["traces", "logs", "metrics"], CAP = 10 * 1024 * 1024, WEEK = 7 * 86400_000, RETRY_CAP = 3600_000;
 const UUID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const BATCH = new RegExp(`^(\\d+)-([a-f0-9]{8})-(${UUID})\\.json$`), DROP = new RegExp(`^${UUID}\\.json$`);
 const paths = (home = userHome()) => {
   const root = join(CACHE_DIR(home), "otel");
   return { root, lock: join(root, "sender.lock"), state: join(root, "sender.json"), secrets: SECRETS_FILE(home), config: CONFIG_PATH(home), uninstall: UNINSTALL_LOCK(home) };
 };
-const names = (dir) => { try { return readdirSync(dir); } catch (e) { if (e?.code === "ENOENT") return []; throw e; } };
+const names = (dir: string) => { try { return readdirSync(dir); } catch (e) { if (fields(e).code === "ENOENT") return []; throw e; } };
 // An absent config revokes export; a failed read or parse gives no evidence about consent and stops a sweep.
-const readConfig = (file, missing = {}) => { try { const v = JSON.parse(readFileSync(file, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch (e) { return e?.code === "ENOENT" ? missing : null; } };
-const statPresent = (file, stat = lstatSync) => { try { return stat(file); } catch (e) { if (e?.code === "ENOENT") return null; throw e; } };
-function queued(p, signal) {
+const readConfig = <T = Data>(file: string, missing?: T): Data | T | null => { try { const v = JSON.parse(readFileSync(file, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : null; } catch (e) { return fields(e).code === "ENOENT" ? missing ?? {} : null; } };
+const statPresent = (file: string, stat = lstatSync) => { try { return stat(file); } catch (e) { if (fields(e).code === "ENOENT") return null; throw e; } };
+function queued(p: ReturnType<typeof paths>, signal: Signal) {
   const dir = join(p.root, signal);
   return names(dir).filter((n) => BATCH.test(n)).flatMap((name) => {
     const file = join(dir, name);
     try {
       const st = lstatSync(file);
-      return st.isFile() ? [{ file, name, signal, size: st.size, mtime: st.mtimeMs, nonce: name.match(BATCH)[2] }] : [];
-    } catch (e) { if (e?.code === "ENOENT") return []; throw e; } // A sender can claim/remove between list and stat
+      return st.isFile() ? [{ file, name, signal, size: st.size, mtime: st.mtimeMs, nonce: name.match(BATCH)![2] }] : [];
+    } catch (e) { if (fields(e).code === "ENOENT") return []; throw e; } // A sender can claim/remove between list and stat
   }).sort((a, b) => a.mtime - b.mtime || a.name.localeCompare(b.name));
 }
 export function prepareOtel({ home = userHome(), sender = false } = {}) {
@@ -165,7 +183,7 @@ export function prepareOtel({ home = userHome(), sender = false } = {}) {
     for (const name of [...SIGNALS, "drops"]) {
       if (existsSync(p.uninstall)) return false;
       const dir = join(p.root, name);
-      try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (e?.code !== "EEXIST" || !lstatSync(dir).isDirectory()) throw e; }
+      try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (fields(e).code !== "EEXIST" || !lstatSync(dir).isDirectory()) throw e; }
     }
     return !existsSync(p.uninstall);
   } catch { return false; }
@@ -173,7 +191,7 @@ export function prepareOtel({ home = userHome(), sender = false } = {}) {
 export const otelSenderRunning = (home = userHome()) => {
   try { const p = paths(home); return existsSync(p.lock) && !olderThan(5 * 60_000)(p.lock) && !lockIsStale(p.lock); } catch { return false; }
 };
-export function startOtelSender({ home = userHome(), configPath, spawn = spawnSelf } = {}) {
+export function startOtelSender({ home = userHome(), configPath, spawn = spawnSelf }: Queue = {}) {
   try {
     const p = paths(home);
     if (existsSync(p.uninstall) || !existsSync(p.root) || otelSenderRunning(home)) return false;
@@ -182,15 +200,15 @@ export function startOtelSender({ home = userHome(), configPath, spawn = spawnSe
   } catch { return false; }
 }
 // The command seam: start captures consent without any I/O. End re-reads it, writes once, starts detached, returns.
-export function otelSession(config, env = process.env, opts = {}) {
+export function otelSession(config: unknown, env = process.env, opts: Queue = {}) {
   const initial = otelSwitch(config, env);
   if (!initial.on) return { on: false, queue() {} };
-  return { on: true, queue(signal, requestBody) {
+  return { on: true, queue(signal: Signal, requestBody: object) {
     try {
       const { home = userHome(), configPath, write = writeJsonAtomic, capBytes = CAP, now = Date.now } = opts, p = paths(home);
       const current = otelSwitch(readConfig(configPath ?? p.config), env);
       if (!SIGNALS.includes(signal) || !current.on || current.consent !== initial.consent || current.endpoint !== initial.endpoint || existsSync(p.uninstall)) return;
-      const marker = (code) => { try { write(join(p.root, "drops", `${randomUUID()}.json`), { code }, { mkdir: false, mode: 0o600 }); } catch {} };
+      const marker = (code: string) => { try { write(join(p.root, "drops", `${randomUUID()}.json`), { code }, { mkdir: false, mode: 0o600 }); } catch {} };
       try {
         const size = Buffer.byteLength(JSON.stringify(requestBody) + "\n");
         if (queued(p, signal).reduce((n, f) => n + f.size, 0) + size > 2 * capBytes) marker("ceiling");
@@ -204,9 +222,9 @@ export function otelSession(config, env = process.env, opts = {}) {
   } };
 }
 
-export function otelStatus(config, env = process.env, { home = userHome(), now = Date.now } = {}) {
+export function otelStatus(config: unknown, env = process.env, { home = userHome(), now = Date.now } = {}) {
   const p = paths(home), sw = otelSwitch(config, env), st = readConfig(p.state) ?? {};
-  let files = [], headers = "not set";
+  let files: ReturnType<typeof queued> = [], headers = "not set";
   try { files = SIGNALS.flatMap((s) => queued(p, s)); } catch {}
   try { if (Object.keys(otelHeaders(p.secrets)).length) headers = "set"; } catch { headers = "invalid"; }
   let queueError = null;
@@ -220,15 +238,15 @@ export function otelStatus(config, env = process.env, { home = userHome(), now =
     dropped_total: st.dropped_total ?? 0, dropped_by_code: st.dropped_by_code ?? {} };
 }
 
-const freshState = () => ({ gauge_sent: {}, attempt: 0, next_attempt_at: null, last_export: null, dropped_total: 0, dropped_by_code: {} });
-function postOtel(url, body, headers, timeoutMs) {
+const freshState = (): State => ({ gauge_sent: {}, attempt: 0, next_attempt_at: null, last_export: null, dropped_total: 0, dropped_by_code: {} });
+function postOtel(url: URL, body: Buffer, headers: Strings, timeoutMs: number): Promise<Reply> {
   return new Promise((resolve) => {
-    let done = false, req, timer;
-    const finish = (value) => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
+    let done = false, req: import('node:http').ClientRequest | undefined, timer: ReturnType<typeof setTimeout>;
+    const finish = (value: Reply) => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
     try {
       req = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json", "Accept-Encoding": "identity", "Content-Length": Buffer.byteLength(body) } }, (res) => {
-        if (res.statusCode < 200 || res.statusCode >= 300) { finish({ status: res.statusCode, retryAfter: res.headers["retry-after"] }); res.destroy(); return; }
-        const chunks = []; let size = 0;
+        if (res.statusCode == null || res.statusCode < 200 || res.statusCode >= 300) { finish({ status: res.statusCode, retryAfter: res.headers["retry-after"] }); res.destroy(); return; }
+        const chunks: Buffer[] = []; let size = 0;
         res.on("data", (c) => {
           size += c.length;
           if (size > 65536) { finish({ status: res.statusCode, unreadable: true, retryAfter: res.headers["retry-after"] }); res.destroy(); }
@@ -239,7 +257,7 @@ function postOtel(url, body, headers, timeoutMs) {
         res.on("error", () => finish({ status: res.statusCode, unreadable: true, retryAfter: res.headers["retry-after"] }));
       });
       // A wall deadline, including DNS, connection and a trickling body; socket inactivity alone is not a deadline.
-      timer = setTimeout(() => { finish({ error: "timeout" }); req.destroy(); }, timeoutMs);
+      timer = setTimeout(() => { finish({ error: "timeout" }); req?.destroy(); }, timeoutMs);
       req.on("upgrade", (res, socket) => { finish({ status: res.statusCode }); socket.destroy(); });
       req.on("error", () => finish({ error: "network" }));
       req.end(body);
@@ -247,14 +265,14 @@ function postOtel(url, body, headers, timeoutMs) {
   });
 }
 
-function countDrop(st, code, n = 1) {
+function countDrop(st: State, code: string, n = 1) {
   st.dropped_by_code[code] = (st.dropped_by_code[code] ?? 0) + n;
   if (code !== "partial_warning" && code !== "response_unreadable") st.dropped_total += n;
 }
-function accepted(reply, signal) {
+function accepted(reply: Reply, signal: Signal): { code?: string; count?: number } {
   if (reply.unreadable) return { code: "response_unreadable", count: 1 };
   try {
-    const body = JSON.parse(reply.body);
+    const body = JSON.parse(reply.body ?? "");
     if (!body || typeof body !== "object" || Array.isArray(body)) throw 0;
     const partial = body.partialSuccess;
     if (!partial) return {};
@@ -264,12 +282,12 @@ function accepted(reply, signal) {
     return count > 0 ? { code: "rejected", count } : partial.errorMessage ? { code: "partial_warning", count: 1 } : {};
   } catch { return { code: "response_unreadable", count: 1 }; }
 }
-const retryAfterMs = (value, now) => {
+const retryAfterMs = (value: unknown, now: number) => {
   if (typeof value !== "string") return 0;
   if (/^\d+$/.test(value)) return Math.min(RETRY_CAP, Number(value) * 1000);
   const t = Date.parse(value); return Number.isFinite(t) ? Math.min(RETRY_CAP, Math.max(0, t - now)) : 0;
 };
-export async function sendOtel({ home = userHome(), configPath = /** @type {string | undefined} */ (undefined), env = process.env, write = writeJsonAtomic, timeoutMs = 10_000, now = Date.now, random = Math.random, capBytes = CAP, release, stat = lstatSync, monotonic = () => performance.now(), began = monotonic(), beganWall = now(), sweepOnly = false } = {}) {
+export async function sendOtel({ home = userHome(), configPath, env = process.env, write = writeJsonAtomic, timeoutMs = 10_000, now = Date.now, random = Math.random, capBytes = CAP, release, stat = lstatSync, monotonic = () => performance.now(), began = monotonic(), beganWall = now(), sweepOnly = false }: Sender = {}): Promise<void> {
   const p = paths(home), configFile = configPath ?? p.config;
   if (!readConfig(configFile)) return; // Unknown config is not a revocation; leave every queued file alone
   if (existsSync(p.uninstall)) return;
@@ -278,16 +296,16 @@ export async function sendOtel({ home = userHome(), configPath = /** @type {stri
   const token = randomUUID();
   if (!takeLock(p.lock, (f) => olderThan(5 * 60_000)(f) || lockIsStale(f), { token })) return;
   let healthy = true;
-  const within = (limit) => monotonic() - began < limit && now() - beganWall < limit;
+  const within = (limit: number) => monotonic() - began < limit && now() - beganWall < limit;
   const held = () => lockOwned(p.lock, token) && within(70_000) && !existsSync(p.uninstall);
   const st = { ...freshState(), ...readConfig(p.state) };
   st.gauge_sent = st.gauge_sent && typeof st.gauge_sent === "object" && !Array.isArray(st.gauge_sent) ? st.gauge_sent : {};
   if (st.next_attempt_at != null && (!Number.isFinite(st.next_attempt_at) || st.next_attempt_at - now() > RETRY_CAP)) st.next_attempt_at = null;
   const save = () => { if (!held()) throw new Error("sender stopped"); write(p.state, st, { mkdir: false, mode: 0o600, preserveOnError: true }); };
-  const remove = (file, code) => { if (!held()) throw 0; countDrop(st, code); save(); if (!held()) throw 0; unlinkSync(file); };
-  const discard = (file) => { if (!held()) throw 0; unlinkSync(file); };
-  const metricBatch = (nonce) => {
-    const latest = new Map();
+  const remove = (file: string, code: string) => { if (!held()) throw 0; countDrop(st, code); save(); if (!held()) throw 0; unlinkSync(file); };
+  const discard = (file: string) => { if (!held()) throw 0; unlinkSync(file); };
+  const metricBatch = (nonce: string) => {
+    const latest = new Map<string, { file: ReturnType<typeof queued>[number]; observation: Point }>();
     for (const f of queued(p, "metrics")) {
       if (f.nonce !== nonce) continue;
       const observation = headroomObservation(readConfig(f.file));
@@ -346,7 +364,7 @@ export async function sendOtel({ home = userHome(), configPath = /** @type {stri
     while (!sweepOnly && held() && within(60_000)) {
       const config = readConfig(configFile); if (!config) throw new Error("config unreadable");
       const sw = otelSwitch(config, env);
-      if (!sw.on || st.next_attempt_at > now()) break;
+      if (!sw.on || (st.next_attempt_at ?? 0) > now()) break;
       const file = SIGNALS.flatMap((s) => queued(p, s))[0];
       if (!file) break;
       // A batch of an earlier consent, met here when consent changed after the sweep: never sent, and the closing sweep
@@ -383,8 +401,8 @@ export async function sendOtel({ home = userHome(), configPath = /** @type {stri
       const reply = await postOtel(new URL(`${sw.endpoint}/v1/${file.signal}`), body, headers, timeoutMs);
       // Acknowledge the response under this lock before reading consent again. A broken config must stop the next
       // claim, not turn an accepted batch into an unnecessary resend.
-      const ok = reply.status >= 200 && reply.status < 300, retry = Boolean(reply.error) || [429, 502, 503, 504].includes(reply.status);
-      const code = reply.error ?? `http_${reply.status}`, partial = ok ? accepted(reply, file.signal) : {};
+      const ok = reply.status != null && reply.status >= 200 && reply.status < 300, retry = Boolean(reply.error) || [429, 502, 503, 504].includes(reply.status ?? 0);
+      const code = reply.error ?? `http_${reply.status}`, partial: ReturnType<typeof accepted> = ok ? accepted(reply, file.signal) : {};
       st.last_export = { at: new Date(now()).toISOString(), ok, sent: ok ? 1 : 0, refused: !ok && !retry ? 1 : 0, error: ok ? null : code };
       if (partial.code) countDrop(st, partial.code, partial.count);
       if (retry) {
@@ -414,7 +432,7 @@ export async function sendOtel({ home = userHome(), configPath = /** @type {stri
     if (!healthy || sweepOnly || existsSync(p.uninstall) || !within(60_000)) return;
     const config = readConfig(configFile); if (!config) return;
     const on = otelSwitch(config, env).on;
-    if (!on || (!(st.next_attempt_at > now()) && SIGNALS.some((s) => queued(p, s).length)))
+    if (!on || (!((st.next_attempt_at ?? 0) > now()) && SIGNALS.some((s) => queued(p, s).length)))
       return sendOtel({ home, configPath, env, write, timeoutMs, now, random, capBytes, release, stat, monotonic, began, beganWall, sweepOnly: !on });
   } catch {}
 }

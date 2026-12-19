@@ -6,9 +6,9 @@
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
 import { warning } from "../../cli/warnings.ts";
 import { leadPlace } from "../../launch/backends.mjs";
-import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.mjs";
+import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
 import { assignSession, sessionSource, workerSession } from "../worker-session.mjs";
-import { sessionId } from "../../observability/trace-context.mjs";
+import { sessionId } from "../../observability/trace-context.ts";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";

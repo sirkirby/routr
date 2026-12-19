@@ -10,7 +10,7 @@ import { COMMANDS } from "../cli/command-table.ts";
 import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.ts";
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
-import { envOff, setTelemetry } from "../observability/telemetry.mjs";
+import { envOff, setTelemetry } from "../observability/telemetry.ts";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.mjs";
@@ -24,7 +24,7 @@ import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROV
 import { secretsFor } from "../advice/systemone.ts";
 import { CANCEL, createUI } from "../cli/tui.mjs";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
-import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.mjs";
+import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.ts";
 
 const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
 const NAMES = `one of: ${Object.keys(HARNESSES).join(", ")}, or an extra account's name (<harness>-<name>)`;

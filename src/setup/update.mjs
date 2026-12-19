@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.ts";
-import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.mjs";
+import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
 import { newer, ROUTR_VERSION } from "../platform/version.ts";
 
 const REPO = "sirkirby/routr";

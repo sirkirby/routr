@@ -4,7 +4,7 @@
 import { decisionTarget, decisionTargets, decisionCommand, isProvider, PROVIDER_NAMES, PROVIDERS, SECRETS_FILE } from "../advice/providers.ts";
 import { loadConfig } from "./config.ts";
 import { failureMessage, ping, writeSecrets } from "../advice/systemone.ts";
-import { parseOtelHeaders } from "../observability/otel.mjs";
+import { parseOtelHeaders } from "../observability/otel.ts";
 
 export const KEYS_URL = PROVIDERS.typesafe.keysUrl;
 

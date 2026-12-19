@@ -1,5 +1,5 @@
-import { adviceForLaunch, commandTrace, completeLaunch, openLaunchId } from "../observability/traces.mjs";
-import { takeLeadSession } from "../observability/trace-context.mjs";
+import { adviceForLaunch, commandTrace, completeLaunch, openLaunchId } from "../observability/traces.ts";
+import { takeLeadSession } from "../observability/trace-context.ts";
 import { milliseconds } from "../cli/command-line.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";

@@ -35,7 +35,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { probe, run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
-import { sessionId } from "../observability/trace-context.mjs";
+import { sessionId } from "../observability/trace-context.ts";
 import { askClaude } from "../usage/usage.ts";
 import { savedConfigLocations } from "../platform/worker-env.ts";
 

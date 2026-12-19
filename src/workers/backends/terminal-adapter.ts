@@ -2,7 +2,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { delivered, handingOver } from "../../observability/traces.mjs";
+import { delivered, handingOver } from "../../observability/traces.ts";
 import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";

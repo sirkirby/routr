@@ -3,7 +3,7 @@
 // start and the prompt; what a launch that stopped part way leaves, and what to do about it.
 import { paneReadiness } from "./pane-readiness.ts";
 import { warning } from "../../cli/warnings.ts";
-import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.mjs";
+import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { configOf } from "../../setup/config.ts";

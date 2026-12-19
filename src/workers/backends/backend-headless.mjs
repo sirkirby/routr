@@ -5,7 +5,7 @@
 // Answers carry report paths, never worker text.
 import { note } from "../../ledger/observed.ts";
 import { warning } from "../../cli/warnings.ts";
-import { launchCarriers, currentLaunch } from "../../observability/traces.mjs";
+import { launchCarriers, currentLaunch } from "../../observability/traces.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.mjs";

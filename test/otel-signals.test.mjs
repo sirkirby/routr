@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.mjs";
+import * as otel from "../src/observability/otel.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
 
-import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
+import { commandTrace, usageSpans } from "../src/observability/traces.ts";
 import { summarize } from "../src/usage/usage.ts";
 import { withBilling } from "../src/harnesses/harnesses.ts";
 test("commands queue only fresh numeric windows with the original reading time and exact observation fields", async () => {
@@ -91,7 +91,7 @@ test("warning code names in shipped source match the single stable table", () =>
   expect([...calls].sort()).toEqual(Object.keys(warnings.WARNING_CODES).sort());
 });
 
-import { workerTurn } from "../src/observability/traces.mjs";
+import { workerTurn } from "../src/observability/traces.ts";
 test("holder transitions are INFO events on the finished turn, with fresh consent and idempotent completion", () => {
   const f = install("http://127.0.0.1:4318"), worker = { name: "fixture", kind: "claude", cwd: f.opts.home, model: "sonnet" };
   const turn = workerTurn(worker, 1, { env: {}, otel: f.opts });
@@ -208,7 +208,7 @@ test("an old queued Grok Build headroom observation exports under the current id
 
 import { adviseCommand } from "../src/cli/commands.mjs";
 import { parseHeadroom } from "../src/cli/headroom.ts";
-import { takeLeadSession } from "../src/observability/trace-context.mjs";
+import { takeLeadSession } from "../src/observability/trace-context.ts";
 test("advice accepts input warnings before its batch ends, including a refused brief", async () => {
   for (const brief of ["task", ""]) {
     const f = install("http://127.0.0.1:4318"), input = [...parseHeadroom(["bad"]).notes, ...takeLeadSession(["--lead-session", "bad"]).warnings, warnings.warning("brief_flag", "--json was read as brief text")];

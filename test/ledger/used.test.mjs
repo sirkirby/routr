@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../../src/ledger/ledger.ts";
 import { closeRun, openRun } from "../../src/ledger/observed.ts";
-import { telemetryRows } from "../../src/observability/telemetry.mjs";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { claudeProjectFolders } from "../../src/usage/usage.ts";
 import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../../src/ledger/used.ts";
 import { cfg, scratch } from "../helpers.mjs";

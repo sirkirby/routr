@@ -23,7 +23,13 @@ import { ROUTR_VERSION } from "../platform/version.ts";
 export const ENDPOINT = process.env.ROUTR_TELEMETRY_URL || "https://telemetry.routr.build";
 const STATE = (ledger = LEDGER_PATH()) => join(dirname(ledger), "telemetry.json"); // beside the ledger: { install_id, sent_through }
 const OS = `${process.platform}-${process.arch}`;
-const off = (v) => /^(0|false|off|no)$/i.test(String(v ?? "").trim());
+import type { Row } from "../ledger/ledger.ts";
+import { fields } from "../platform/fields.ts";
+type Settings = { telemetry?: boolean } | null | undefined;
+type State = { install_id?: string; opted_in_at?: string | null; sent_through?: string; started?: string };
+type Data = Record<string, unknown>;
+type Shareable = Row & { chose: Data; advised: Data; outcome: Data };
+const off = (v: unknown) => /^(0|false|off|no)$/i.test(String(v ?? "").trim());
 
 // What keeps telemetry off whatever the config says.
 export const envOff = (env = process.env) => (env.CI ? "running in CI" : env.DO_NOT_TRACK && !off(env.DO_NOT_TRACK) ? "DO_NOT_TRACK is set"
@@ -31,7 +37,7 @@ export const envOff = (env = process.env) => (env.CI ? "running in CI" : env.DO_
 
 // On only when the config says true AND `routr telemetry on` recorded the person's yes (opted_in_at). A `true` left by
 // 0.1.21, whose setup prompt defaulted to yes, is not a yes.
-export function telemetryStatus(config, env = process.env, st = state()) {
+export function telemetryStatus(config: Settings, env = process.env, st = state()) {
   const why = envOff(env) ?? (config?.telemetry !== true ? "not turned on (the default): routr telemetry on"
     : !st.opted_in_at ? "turned on before sharing became opt-in: run routr telemetry on to confirm" : null);
   return { on: !why, why_off: why };
@@ -52,7 +58,7 @@ export const DAILY_STARTERS = ["subagent", "dispatch", "check", "record", "asses
 // Whether the daily send can run here, and whether its last run left a result: one judgement, which `telemetry status`
 // and doctor both show. The job stamps first and logs its send after it, so a stamp newer than the last logged send,
 // with no live owner of the lock, is a run that stopped before it could say how the send went.
-export function dailyTelemetrySend(config, env = process.env, isStandalone = standalone(), nowMs = Date.now()) {
+export function dailyTelemetrySend(config: Settings, env = process.env, isStandalone = standalone(), nowMs = Date.now()) {
   const st = telemetryStatus(config, env);
   const why = !isStandalone ? "running from source: the daily job never runs here; use routr telemetry send" : !st.on ? `telemetry off: ${st.why_off}` : null;
   if (why) return { can_run: false, why_not: why };
@@ -68,7 +74,7 @@ export function dailyTelemetrySend(config, env = process.env, isStandalone = sta
     started_by: `the first of these commands after next_run: ${DAILY_STARTERS.join(", ")}` };
 }
 // Hours between an ISO time and now, for a person to read at a glance.
-export const hoursAgo = (iso, nowMs = Date.now()) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? Math.max(0, Math.round((nowMs - t) / 3600000)) : null; };
+export const hoursAgo = (iso: string | null | undefined, nowMs = Date.now()) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? Math.max(0, Math.round((nowMs - t) / 3600000)) : null; };
 
 // How many ledger rows the next send would carry: only rows after the mark (`telemetry on` sets it to that moment).
 export function pendingCount(ledger = LEDGER_PATH()) {
@@ -79,19 +85,26 @@ export function pendingCount(ledger = LEDGER_PATH()) {
 
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
 // a later hand edit back to true cannot send the rows recorded in between.
-export function forgetConsentUnlessOn(config, ledger) {
+export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
   if (config?.telemetry === true) return;
   const s = state(ledger);
   if (s.opted_in_at) saveState({ ...s, opted_in_at: null }, ledger);
 }
 
-export const telemetryState = (ledger) => state(ledger); // read-only view, for callers that pass their own ledger
+export const telemetryState = (ledger?: string) => state(ledger); // read-only view, for callers that pass their own ledger
 
-function state(ledger) { try { return JSON.parse(readFileSync(STATE(ledger), "utf8")); } catch { return {}; } }
+function state(ledger?: string): State {
+  try {
+    const raw = fields(JSON.parse(readFileSync(STATE(ledger), "utf8")));
+    const text = (k: string) => typeof raw[k] === "string" ? raw[k] : undefined;
+    return { ...raw, install_id: text("install_id"), started: text("started"), sent_through: text("sent_through"),
+      opted_in_at: raw.opted_in_at === null ? null : text("opted_in_at") };
+  } catch { return {}; }
+}
 // Written whole: a reader (the daily send, telemetry status) never sees it half written.
-function saveState(s, ledger) { writeJsonAtomic(STATE(ledger), s, { preserveOnError: true }); } // never missing for a moment: consent and install id live here
+function saveState(s: State, ledger?: string) { writeJsonAtomic(STATE(ledger), s, { preserveOnError: true }); } // never missing for a moment: consent and install id live here
 // A random id made on this machine, so rows from one install can be grouped. It is not derived from anything about you.
-export function installId(ledger, { create = true } = {}) { const s = state(ledger); if (s.install_id || !create) return s.install_id ?? null; s.install_id = randomUUID(); saveState(s, ledger); return s.install_id; }
+export function installId(ledger?: string, { create = true } = {}) { const s = state(ledger); if (s.install_id || !create) return s.install_id ?? null; s.install_id = randomUUID(); saveState(s, ledger); return s.install_id; }
 
 // Every string a lead can type into the ledger (`record --model/--effort/...`, a report's SUBAGENTS line) is cut down
 // here, before it can leave the machine, to an exact list or a narrow shape; anything else becomes "other". No shape
@@ -101,34 +114,35 @@ const WORK_TYPES = Object.keys(questions.work_type.criteria);
 const SUBSCRIPTIONS = Object.keys(HARNESSES);                            // a harness's name; an extra account is sent as its harness's
 const jevVersion = shaped(/^jev-\d+(\.\d+){0,3}$/);
 // A decision model is one routr offers (providers.ts), or a Jev version the maintainers tried; anything else is "other".
-const decisionModel = (v) => (v == null || v === "" ? null : KNOWN_MODELS.includes(v) ? v : jevVersion(v));
+const decisionModel = (v: unknown) => (v == null || v === "" ? null : typeof v === "string" && KNOWN_MODELS.includes(v) ? v : jevVersion(v));
 export { EFFORTS } from "./shaped.ts";
 // A model name is the one field no list can check (routr holds no model knowledge, and reading the harnesses' lists
 // would mean running them in the background). It must LOOK like one; a slug an agent passes as a model is sent as
 // written, and docs/telemetry.md says so.
-const num = (v) => (Number.isFinite(v) ? v : null);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 // Pure: ledger entries → the rows sent, field by field. A line that is not a ledger row is skipped, never sent.
-function telemetryEntries(entries) {
-  entries = ownLines(entries); // never a line the join left out (a row under a run's id that is another launch's)
+function telemetryEntries(rows: Row[]) {
+  const entries = ownLines(rows); // never a line the join left out (a row under a run's id that is another launch's)
   // Older versions already shared each recorded line, including revisions. Keep their keys and order. For runs
   // opened by launch only the latest judgement is shareable, as record wrote that line: a closing line written
   // afterwards (which can change the count a joined reader sees) changes nothing sent under that row's key.
   const launched = new Set(entries.filter((e) => e?.observed?.launched_at && typeof e.run_id === "string").map((e) => e.run_id));
-  const observed = (e) => launched.has(e?.run_id);
-  const runs = new Map();
+  const observed = (e: Row) => launched.has(e?.run_id);
+  const shareable = (row?: Row): row is Shareable => !!row?.advised && !!row.chose && isJudged(row);
+  const runs = new Map<string | undefined, Row>();
   for (const e of entries) if (observed(e) && isJudged(e)) runs.set(e.run_id, e);
   return entries.flatMap((e) => {
-    if (!observed(e)) return e?.advised && e.chose && isJudged(e) ? [e] : [];
+    if (!observed(e)) return shareable(e) ? [e] : [];
     const run = runs.get(e.run_id);
     runs.delete(e.run_id);
-    return run?.advised && run.chose ? [run] : [];
+    return shareable(run) ? [run] : [];
   });
 }
 
-export function telemetryRows(entries, install) { return telemetryEntries(entries).map((e) => telemetryRow(e, install)); }
+export function telemetryRows(entries: Row[], install: string) { return telemetryEntries(entries).map((e) => telemetryRow(e, install)); }
 
-function telemetryRow(e, install) {
+function telemetryRow(e: Shareable, install: string) {
   const a = e.advised;
   return {
     row_key: createHash("sha256").update(`${install}|${e.ts}|${e.id}`).digest("hex").slice(0, 32),
@@ -151,7 +165,7 @@ function telemetryRow(e, install) {
 const BATCH_BYTES = 200 * 1024;
 export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
   let s = state(ledger);
-  const install = installId(ledger);
+  const install = installId(ledger)!;
   if (!s.started && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
   const from = all ? "" : s.sent_through ?? "";
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
@@ -168,7 +182,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
     try { refused += (await res.json()).refused ?? 0; } catch {}
     sent += batch.length;
-    const through = batch.map((b) => b.ts).sort().at(-1); // the latest time sent, not the last line: lines can arrive out of order
+    const through = batch.map((b) => b.ts).sort().at(-1)!; // the latest time sent, not the last line: lines can arrive out of order
     const cur = state(ledger);
     if (!all || through > (cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: through > (cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
   }
@@ -176,7 +190,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
 }
 
 // `routr feedback "<text>"`: the one thing sent that is free text, because the person wrote it to send it.
-export async function sendFeedback(text, { fetchFn = fetch, ledger } = {}) {
+export async function sendFeedback(text: string, { fetchFn = fetch, ledger }: { fetchFn?: typeof fetch; ledger?: string } = {}) {
   const t = String(text ?? "").trim();
   if (!t) return { ok: false, error: 'nothing to send: routr feedback "what worked, what did not"' };
   if (t.length > 4000) return { ok: false, error: `too long (${t.length} characters; 4000 at most)` };
@@ -184,14 +198,14 @@ export async function sendFeedback(text, { fetchFn = fetch, ledger } = {}) {
     const res = await fetchFn(`${ENDPOINT}/v1/feedback`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ install_id: installId(ledger), version: ROUTR_VERSION, os: OS, text: t }), signal: AbortSignal.timeout(15000) });
     return res.ok ? { ok: true, note: "sent. Thank you." } : { ok: false, error: `endpoint answered ${res.status}` };
-  } catch (e) { return { ok: false, error: String(e?.message ?? e).slice(0, 160) }; }
+  } catch (e) { return { ok: false, error: String(fields(e).message ?? e).slice(0, 160) }; }
 }
 
 // `routr telemetry on|off`: the one config key this writes (everything else in the file is kept as it is), plus the
 // person's yes in the state file. Turning it on starts the send mark NOW: nothing recorded while it was off, or before,
 // is ever sent by the daily job.
-export function setTelemetry(on, path = CONFIG_PATH(), { ledger, now = new Date().toISOString() } = {}) {
-  let config = {};
+export function setTelemetry(on: boolean, path = CONFIG_PATH(), { ledger, now = new Date().toISOString() }: { ledger?: string; now?: string } = {}) {
+  let config: unknown = {};
   if (existsSync(path)) { try { config = JSON.parse(readFileSync(path, "utf8")); } catch { return { ok: false, error: `${path} is not valid JSON; fix it first` }; } }
   // As setup refuses one: a list took the key and kept nothing, with the switch said to be on.
   if (!isSettings(config)) return { ok: false, error: `${path} holds no settings object; fix it first` };
@@ -202,13 +216,13 @@ export function setTelemetry(on, path = CONFIG_PATH(), { ledger, now = new Date(
     config.telemetry = on;
     // As setup writes it: whole, so another command never reads it half written, and never missing for a moment.
     writeJsonAtomic(path, config, { indent: 2, preserveOnError: true, userFile: true });
-  } catch (e) { return { ok: false, error: String(e?.message ?? e).slice(0, 160) }; }
+  } catch (e) { return { ok: false, error: String(fields(e).message ?? e).slice(0, 160) }; }
   return { ok: true, telemetry: on ? "on" : "off", config: path };
 }
 
 export const NOTICE = "routr can share anonymous outcomes with its maintainers once a day to help tune its questions: what it read from each brief, what was chosen, how it went. Never your briefs or any text. It is off unless you turn it on. Details: https://github.com/sirkirby/routr/blob/main/docs/telemetry.md";
 
-export function telemetryCommand(args, config, configPath) {
+export function telemetryCommand(args: string[], config: Settings, configPath?: string) {
   const sub = args[0] ?? "status";
   if (sub === "on" || sub === "off") {
     const r = setTelemetry(sub === "on", configPath);

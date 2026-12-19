@@ -98,7 +98,7 @@ keeps it), so note it first if you may want your rows deleted later.
 
 ## For contributors
 
-The client is [`src/observability/telemetry.mjs`](../src/observability/telemetry.mjs). A new field in a sent row changes this page in the
+The client is [`src/observability/telemetry.ts`](../src/observability/telemetry.ts). A new field in a sent row changes this page in the
 same pull request.
 
 Account class, usage reading state, source and window names stay out of anonymous telemetry. OpenTelemetry

@@ -1,6 +1,6 @@
 import { staticReach } from "./source-imports.mjs";
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.mjs";
+import * as otel from "../src/observability/otel.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
@@ -10,7 +10,7 @@ import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../src/ledger/ledger.ts";
-import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { telemetryRows } from "../src/observability/telemetry.ts";
 import { loadConfig } from "../src/setup/config.ts";
 import { setup, showSettings } from "../src/setup/setup.mjs";
 import { guided } from "../src/setup/setup-guided.mjs";

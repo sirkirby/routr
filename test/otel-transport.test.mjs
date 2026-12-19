@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.mjs";
+import * as otel from "../src/observability/otel.ts";
 import { readdirSync, writeFileSync } from "node:fs";
 import { writeJsonAtomic } from "../src/platform/state-files.ts";
 import { join } from "node:path";

@@ -233,7 +233,7 @@ export const COMMANDS = {
     flags: [{ name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" }],
     reach: "first", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, loadConfig, failed }: First) => {
-      const { sendRows, telemetryCommand, telemetryStatus } = await import("../observability/telemetry.mjs");
+      const { sendRows, telemetryCommand, telemetryStatus } = await import("../observability/telemetry.ts");
       const ci = args.indexOf("--config"), cfg = ci >= 0 ? args[ci + 1] : undefined;
       const words = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config"); // flags in any order
       const { config } = loadConfig(cfg);
@@ -250,7 +250,7 @@ export const COMMANDS = {
     flags: [],
     reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // The text is an argument, never read from stdin: a pipe left open would hang.
-    run: async ({ args }: First) => (await import("../observability/telemetry.mjs")).sendFeedback(args.join(" ")),
+    run: async ({ args }: First) => (await import("../observability/telemetry.ts")).sendFeedback(args.join(" ")),
   },
   update: {
     name: "update",

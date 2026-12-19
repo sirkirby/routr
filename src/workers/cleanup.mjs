@@ -15,7 +15,7 @@
 // limit this narrows and does not close.
 import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
 import { warning } from "../cli/warnings.ts";
-import { commandTrace, cleanupLink } from "../observability/traces.mjs";
+import { commandTrace, cleanupLink } from "../observability/traces.ts";
 import { configOf, oneReading } from "../setup/config.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";

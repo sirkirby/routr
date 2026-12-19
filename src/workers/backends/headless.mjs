@@ -39,7 +39,7 @@
 // Worker text reaches one place, the report file of each turn (owner-only, removed by cleanup); only its path leaves
 // routr. Nothing else of the harness's output is kept: its stderr is not read, and a tool is shown by a fixed name.
 import { afterExit } from "./held-messages.ts";
-import { workerTracing } from "../../observability/traces.mjs";
+import { workerTracing } from "../../observability/traces.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

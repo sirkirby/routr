@@ -50,4 +50,4 @@ type Adapter<View> = {
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
 // terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
 // a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
-export const ADAPTERS = { headless, terminal, pane } satisfies { [K in Backend]: Adapter<K extends "headless" ? WaitView : WaitView | ScreenView> };
+export const ADAPTERS: { [K in Backend]: Adapter<K extends "headless" ? WaitView : WaitView | ScreenView> } = { headless, terminal, pane };

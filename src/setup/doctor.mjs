@@ -16,9 +16,9 @@ import { staleReaders } from "../usage/usage-failure.ts";
 import { home } from "../platform/state-files.ts";
 import { resolveCommand, standalone } from "../platform/processes.ts";
 import { autoUpdateStatus } from "./update.mjs";
-import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
+import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.ts";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
-import { otelStatus } from "../observability/otel.mjs";
+import { otelStatus } from "../observability/otel.ts";
 import { extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.mjs";
 
 // Search PATH directly (no shell), so this works the same on macOS, Linux, and Windows. On Windows it is the process

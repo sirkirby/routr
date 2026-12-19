@@ -1,4 +1,4 @@
-// telemetry.mjs: what is shared, when, and that nothing leaks
+// telemetry.ts: what is shared, when, and that nothing leaks
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -22,7 +22,7 @@ test("legacy share and sender bytes match v3 exactly, including both versions of
   const cli = Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
   expect(cli.exitCode).toBe(0);
   expect(readFileSync(file, "utf8")).toBe(`${first}\n${second}\n`);
-  const { sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
+  const { sendRows } = await import("../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(body); return new Response("{}"); };
   expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0]).toEndWith(`"rows":[${first},${second}]}`);
@@ -40,7 +40,7 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   const write = (rows) => writeFileSync(ledger, rows.map((e) => JSON.stringify(e)).join("\n") + "\n");
   writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
   const share = () => Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
-  const { pendingCount, sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
+  const { pendingCount, sendRows } = await import("../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(JSON.parse(body)); return new Response("{}"); };
   write([open, closed, close(closed)]);
   expect(share().stdout.toString()).toContain("nothing to share yet");
@@ -58,7 +58,7 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
 });
 
 test("shared question-set and outcome projections retain their published values", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.ts");
   expect(questionSet("r5")).toBe("r5"); expect(questionSet("c1")).toBe("c1"); expect(questionSet("PRIVATE_MARKER")).toBe("other");
   for (const verdict of VERDICTS) for (const check of CHECK_RESULTS) {
     const out = telemetryRows([row({ outcome: { verdict, check } })], "fixture")[0];
@@ -91,7 +91,7 @@ test("telemetry status reads the last daily send and explains scheduling without
     // The daily job's own view, as a release binary sees it (standalone), with a clock the test sets.
     const yes = { telemetry: true, auto_update: false };
     const daily = (config, switches = {}, now = Date.parse("2026-09-25T20:00:00.000Z")) => JSON.parse(Bun.spawnSync([process.execPath, "-e",
-      `import { dailyTelemetrySend } from './src/observability/telemetry.mjs'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
+      `import { dailyTelemetrySend } from './src/observability/telemetry.ts'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
     { env: { ...env, ...switches } }).stdout.toString());
     writeFileSync(state, JSON.stringify({ opted_in_at: "2026-09-24T00:00:00.000Z" }));
     // Opted in, auto-update off: the job still runs for the send. ROUTR_NO_UPDATE stops updates, never a send.
@@ -133,7 +133,7 @@ test("the decision model that answered, and its provider, travel from the advice
 });
 
 test("telemetry rows carry what tuning needs, never text or anything that points back at the user's work", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.ts");
   const [r] = telemetryRows([row({ jev_model: "jev-1.13.0" })], "install-a");
   const text = JSON.stringify(r);
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "usable", "count files"]) expect(text).not.toContain(secret);
@@ -169,7 +169,7 @@ test("telemetry rows carry what tuning needs, never text or anything that points
 });
 
 test("telemetry is off unless the person turns it on, and the usual switches keep it off", async () => {
-  const { telemetryStatus, setTelemetry } = await import("../src/observability/telemetry.mjs");
+  const { telemetryStatus, setTelemetry } = await import("../src/observability/telemetry.ts");
   const yes = { opted_in_at: "2026-09-24T00:00:00.000Z" };
   expect(telemetryStatus({}, {}, {}).on).toBe(false);                               // the default: nothing is shared
   expect(telemetryStatus({ telemetry: "yes" }, {}, yes).on).toBe(false);            // only a real true turns it on
@@ -195,7 +195,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
     setTelemetry(false, join(dir, "c.json"), { ledger });
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
     // A hand edit to false, seen by the daily job, withdraws the yes too.
-    const { forgetConsentUnlessOn } = await import("../src/observability/telemetry.mjs");
+    const { forgetConsentUnlessOn } = await import("../src/observability/telemetry.ts");
     setTelemetry(true, join(dir, "c.json"), { ledger });
     forgetConsentUnlessOn({ telemetry: false }, ledger);
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
@@ -207,7 +207,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
   try {
     const ledger = join(dir, "ledger.jsonl");
     writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
-    const { sendRows } = await import("../src/observability/telemetry.mjs");
+    const { sendRows } = await import("../src/observability/telemetry.ts");
     const bodies = [];
     let status = 500;
     const fetchFn = async (_u, init) => { bodies.push(JSON.parse(init.body)); return new Response("{}", { status }); };
@@ -225,7 +225,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
     expect(bodies[1]).toMatchObject({ version: expect.any(String), os: `${process.platform}-${process.arch}` });
     expect(JSON.stringify(bodies)).not.toContain("private note");
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe("2026-09-22T10:00:00.000Z"); // beside the ledger it read
-    const { pendingCount } = await import("../src/observability/telemetry.mjs");
+    const { pendingCount } = await import("../src/observability/telemetry.ts");
     expect(pendingCount(ledger)).toBe(0);
     writeFileSync(ledger, readFileSync(ledger, "utf8") + JSON.stringify(row({ ts: "2026-09-23T10:00:00.000Z" })) + "\n");
     expect(pendingCount(ledger)).toBe(1);                                                        // what share reports as waiting
@@ -233,7 +233,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
 });
 
 test("feedback sends what the person wrote, and nothing when there is nothing to send", async () => {
-  const { sendFeedback } = await import("../src/observability/telemetry.mjs");
+  const { sendFeedback } = await import("../src/observability/telemetry.ts");
   const dir = scratch("fb"), ledger = join(dir, "ledger.jsonl");
   const sent = [];
   const fetchFn = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
@@ -363,7 +363,7 @@ test("OpenAI's Decisions API is asked in its own shape and its answers read as S
 // ---- Telemetry: data must not be LOST either. Leak tests above check that text cannot get out; these check that real
 // values survive, that what routr says about sending matches what it does, and that the disclosure page lists every field.
 test("every value seen in real rows survives telemetry, with former subscription ids exported as their current ids", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.ts");
   const seen = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/seen-values.json"), "utf8"));
   // What `routr record` documents (help table) belongs in the seen lists too.
   const doc = Object.fromEntries(COMMANDS.record.flags.filter((f) => /^<.*\|.*>$/.test(f.arg ?? "")).map((f) => [f.name.slice(2), f.arg.slice(1, -1).split("|")]));
@@ -405,7 +405,7 @@ test("routr share says what will really happen to the rows, in each state", asyn
 });
 
 test("docs/telemetry.md lists every field a sent row carries", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.ts");
   const page = readFileSync(join(import.meta.dir, "../docs/telemetry.md"), "utf8").toLowerCase();
   const [r] = telemetryRows([row({ provider: "cloudflare", decision_model: "clef" })], "i");
   const missing = [];
@@ -466,7 +466,7 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
 });
 
 test("the commands telemetry status names as starting the daily job are the ones that start it", async () => {
-  const { DAILY_STARTERS } = await import("../src/observability/telemetry.mjs");
+  const { DAILY_STARTERS } = await import("../src/observability/telemetry.ts");
   expect([...DAILY_STARTERS].sort()).toEqual(Object.values(COMMANDS).filter((c) => c.autoUpdate).map((c) => c.name).sort());
 });
 

@@ -5,5 +5,5 @@ mock.module("node:fs", () => ({ ...fs, readFileSync: (file, ...args) => {
   if (file === configPath) throw Object.assign(new Error("permission denied"), { code: "EACCES" });
   return fs.readFileSync(file, ...args);
 } }));
-const { sendOtel } = await import("../../src/observability/otel.mjs");
+const { sendOtel } = await import("../../src/observability/otel.ts");
 await sendOtel({ home, configPath, env: {} });

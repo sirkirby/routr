@@ -15,7 +15,7 @@ import { recordStore } from "../workers/worker-record.mjs";
 import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
-import { otelSenderRunning } from "../observability/otel.mjs";
+import { otelSenderRunning } from "../observability/otel.ts";
 
 
 // A folder's entries; none when it is not there. Anything else unreadable is thrown: it is not known to be empty.

@@ -3,7 +3,7 @@
 // and historical assessment. None of them may fail an agent: an error becomes output, and the caller exits 0.
 import { whereOf } from "../launch/backends.mjs";
 import { warning } from "./warnings.ts";
-import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.mjs";
+import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.ts";
 import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.ts";
 import { answer, refusal } from "./output.ts";
 import { doNext, recordRevisionNext, takeOverNext } from "./next.ts";
@@ -17,7 +17,7 @@ import { DecisionError, decisionTarget, failedReading, readingModel } from "../a
 import { append, appendRow, briefSha, judgeEntry, LEDGER_PATH, latestRuns, read, read as readLedger, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "../ledger/ledger.ts";
 import { assess, causeDetailsOf, causeRepeats, firstReports, REPEAT_DAYS } from "../ledger/assessment.ts";
 import { parseReportSubagents } from "../ledger/subagents.ts";
-import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
+import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../observability/telemetry.ts";
 import { ensureParent, folderSha } from "../platform/state-files.ts";
 import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "../ledger/observed.ts";
 import { standalone } from "../platform/processes.ts";

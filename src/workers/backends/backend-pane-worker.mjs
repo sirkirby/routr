@@ -20,7 +20,7 @@ import { runHerdr } from "../../platform/herdr.ts";
 import { callHerdr } from "../../platform/process-boundary.ts";
 import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES, savedAccount } from "../../harnesses/harnesses.ts";
-import { sessionId } from "../../observability/trace-context.mjs";
+import { sessionId } from "../../observability/trace-context.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { amend, newRecord, recordStore } from "../worker-record.mjs";
