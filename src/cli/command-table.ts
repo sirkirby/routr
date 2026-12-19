@@ -240,7 +240,7 @@ export const COMMANDS = {
       const st = telemetryStatus(config);
       return words[0] !== "send" ? telemetryCommand(words, config, cfg)
         : !st.on ? { ok: false, error: `telemetry is off (${st.why_off}): nothing was sent` }
-        : await sendRows({ all: args.includes("--all") }).catch(failed);
+        : await sendRows({ configPath: cfg, all: args.includes("--all") }).catch(failed);
     },
   },
   feedback: {
