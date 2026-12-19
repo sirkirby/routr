@@ -9,7 +9,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v0.25.2.md)
 
-- routr tells a Codex worker's session, in a terminal of the Herdr app, from its subagents' copies of it. Before, such copies could leave the worker with no session id, and cleanup with none to read its usage by. (#277)
+- A subagent's copy of a Codex worker's session, in a terminal of the Herdr app, no longer leaves the worker with no session id, and cleanup with none to read its usage by: routr leaves out sessions that Codex records as coming from another. (#277)
 
 ## v0.25.1 — 2026-12-19
 
