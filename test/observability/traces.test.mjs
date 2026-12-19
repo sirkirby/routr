@@ -1,26 +1,26 @@
 import { expect, spyOn, test } from "bun:test";
-import { parseTraceparent, leadSession, takeLeadSession } from "../src/observability/trace-context.ts";
+import { parseTraceparent, leadSession, takeLeadSession } from "../../src/observability/trace-context.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.ts";
-import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
-import { parseHeadroom } from "../src/cli/headroom.ts";
-import { launch } from "../src/launch/launch.ts";
-import { ask } from "../src/advice/systemone.ts";
-import { replyFetch } from "./fixtures/provider-fetch.mjs";
-import { cleanup } from "../src/workers/cleanup.mjs";
-import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/workers/workers.mjs";
-import * as channel from "../src/workers/channel.ts";
-import { LaunchIndex } from "../src/launch/launch-index.ts";
-import { traceIdentity } from "../src/observability/trace-identity.ts";
-import { briefSha } from "../src/ledger/ledger.ts";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.ts";
-import { summarize } from "../src/usage/usage.ts";
-import { warningCode } from "../src/cli/warnings.ts";
-import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
+import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "../helpers.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../../src/observability/otel.ts";
+import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../../src/cli/commands.mjs";
+import { parseHeadroom } from "../../src/cli/headroom.ts";
+import { launch } from "../../src/launch/launch.ts";
+import { ask } from "../../src/advice/systemone.ts";
+import { replyFetch } from "../fixtures/provider-fetch.mjs";
+import { cleanup } from "../../src/workers/cleanup.mjs";
+import { sendCommand, waitCommand, workersCommand, stopCommand } from "../../src/workers/workers.mjs";
+import * as channel from "../../src/workers/channel.ts";
+import { LaunchIndex } from "../../src/launch/launch-index.ts";
+import { traceIdentity } from "../../src/observability/trace-identity.ts";
+import { briefSha } from "../../src/ledger/ledger.ts";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
+import { summarize } from "../../src/usage/usage.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
+import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
 
 function exporting(env = {}) {
   const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
@@ -690,7 +690,7 @@ test("every command's queue, launch index and worker metadata exclude content an
 });
 
 test("the published attribute names and types and error codes equal the shipped allow-lists in both directions", () => {
-  const doc = readFileSync(new URL("../docs/opentelemetry.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
   const fields = Object.fromEntries([...doc.matchAll(/^\| `([^`]+)` \| `(string\[\]|string|boolean|int|double)` \|/gm)].map((m) => [m[1], m[2]]));
   expect(fields).toEqual({ ...OTEL_RESOURCE_ATTRIBUTES, ...OTEL_ATTRIBUTES });
   const errors = doc.match(/<!-- span-errors -->\s*([^]*?)\s*<!-- \/span-errors -->/)?.[1].match(/`[^`]+`/g)?.map((s) => s.slice(1, -1));
@@ -766,12 +766,12 @@ test("lead ids use the measured harness formats before a strict explicit fallbac
 });
 
 test("the shipped trace contract defines values and ignores malformed optional lead ids", () => {
-  const doc = readFileSync(new URL("../docs/opentelemetry.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
   expect(doc).not.toContain("As defined above"); expect(doc).toContain("no `traceState`"); expect(doc).not.toContain("or worker id");
-  const contract = readFileSync(new URL("../docs/contracts.md", import.meta.url), "utf8");
+  const contract = readFileSync(new URL("../../docs/contracts.md", import.meta.url), "utf8");
   expect(contract).not.toContain("refuses malformed explicit values");
   expect(contract).toContain("--lead-session was ignored: no valid session id was supplied");
-  const guide = readFileSync(new URL("../skills/routr/references/handoff.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../../skills/routr/references/handoff.md", import.meta.url), "utf8");
   expect(guide).toContain("https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md");
   expect(guide).not.toContain("planned span and index");
 });
@@ -875,7 +875,7 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
 test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
   const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
   const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../src/cli/warnings.ts");
+  const { warning } = await import("../../src/cli/warnings.ts");
   try {
     for (const jump of [hour, -hour]) {
       let shift = 0; clock.mockImplementation(() => realNow() + shift);

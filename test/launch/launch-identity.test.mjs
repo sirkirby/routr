@@ -4,13 +4,13 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { cfg, scratch } from "./helpers.mjs";
-import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../src/launch/launch-identity.ts";
-import { launch } from "../src/launch/launch.ts";
-import { LaunchIndex } from "../src/launch/launch-index.ts";
-import { briefSha, latestRuns, read } from "../src/ledger/ledger.ts";
-import { rowLink } from "../src/ledger/observed.ts";
-import { prepareOtel } from "../src/observability/otel.ts";
+import { cfg, scratch } from "../helpers.mjs";
+import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../../src/launch/launch-identity.ts";
+import { launch } from "../../src/launch/launch.ts";
+import { LaunchIndex } from "../../src/launch/launch-index.ts";
+import { briefSha, latestRuns, read } from "../../src/ledger/ledger.ts";
+import { rowLink } from "../../src/ledger/observed.ts";
+import { prepareOtel } from "../../src/observability/otel.ts";
 
 test("a launch id is a lowercase random UUID, and a store's file is named for one", () => {
   const id = newLaunchId();

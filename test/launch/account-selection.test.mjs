@@ -1,18 +1,18 @@
 // The maintainer's setups: reader replies flow through the command's real ranking and launch history.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/usage/usage.ts";
-import { claudeBilling } from "../src/harnesses/auth-status.ts";
-import { withBilling } from "../src/harnesses/harnesses.ts";
+import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../../src/usage/usage.ts";
+import { claudeBilling } from "../../src/harnesses/auth-status.ts";
+import { withBilling } from "../../src/harnesses/harnesses.ts";
 import { randomUUID } from "node:crypto";
-import { appendRow, launchEntry } from "../src/ledger/ledger.ts";
+import { appendRow, launchEntry } from "../../src/ledger/ledger.ts";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
-import { DEFAULTS } from "../src/setup/config.ts";
-import { adviseCommand, usageCommand } from "./contract.mjs";
-import { ans, scratch } from "./helpers.mjs";
+import { DEFAULTS } from "../../src/setup/config.ts";
+import { adviseCommand, usageCommand } from "../contract.mjs";
+import { ans, scratch } from "../helpers.mjs";
 
 const T = Date.UTC(2026, 10, 3) / 1000;
-const recorded = (file) => JSON.parse(readFileSync(new URL(`./fixtures/admin-limits/${file}.json`, import.meta.url))).rateLimits;
+const recorded = (file) => JSON.parse(readFileSync(new URL(`../fixtures/admin-limits/${file}.json`, import.meta.url))).rateLimits;
 const codex = (reply = recorded("codex-before-saved")) => codexSnapshot(reply, "app-server", T, T);
 const noBudget = () => { const reply = recorded("codex-before-saved"); delete reply.individualLimit; return reply; };
 const claude = () => withBilling("claude", claudeSnapshot({ ts: T, answered: true }, T), claudeBilling(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", subscriptionType: "enterprise" })));
