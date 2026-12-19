@@ -758,7 +758,7 @@ test("a pane launch for an account that stops at a startup question offers a fre
 });
 
 test("routr board ranks an account from its kept reading, and leaves a signed-out one out by its harness's step", async () => {
-  const { boardCommand } = await import("../src/views/board.mjs");
+  const { boardCommand } = await import("../src/views/board.ts");
   const { config } = loadConfig(configFile({ testy: sub({ accounts: { b: B, out: OUT } }) })), dir = scratch("accounts-board");
   // Kept as a live read keeps them: each sign-in answer and reading under its own source key, in routr's own cache.
   for (const n of ["testy", "testy-b", "testy-out"]) { const a = accountOf(n, config); await signIn(a ?? n, { fresh: true }); fileStore().put(sourceKey(n, config), { source: "testy usage", takenAt: Date.now() / 1000, windows: [{ name: "week", usedPct: 20 }] }, undefined); }

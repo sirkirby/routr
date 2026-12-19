@@ -12,7 +12,7 @@ import { notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.mjs
 import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.mjs";
-import { isOurStatusline } from "../views/statusline.mjs";
+import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
 import { otelSenderRunning } from "../observability/otel.mjs";

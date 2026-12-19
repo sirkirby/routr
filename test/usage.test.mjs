@@ -12,7 +12,7 @@ import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { signInHint } from "../src/harnesses/signin.ts";
 import { olderThan, takeLock } from "../src/platform/state-files.ts";
 import { usageCommand } from "./contract.mjs";
-import { snapshotFrom } from "../src/views/statusline.mjs";
+import { snapshotFrom } from "../src/views/statusline.ts";
 import { cfg, cliEnv, live, metered, none, NOW, scratch, SCRIPT, win } from "./helpers.mjs";
 // Recorded 2026-09-22 from `codex app-server` (`account/rateLimits/read`, CLI 0.155.1), identifiers removed: a ChatGPT
 // Enterprise seat on flexible pricing, and a Pro login. Member-limit replies were recorded on 2026-11-03 (0.166.0).

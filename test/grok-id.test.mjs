@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { boardCommand } from "../src/views/board.mjs";
+import { boardCommand } from "../src/views/board.ts";
 import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.ts";
 import { assess } from "../src/ledger/assessment.ts";
 import { recentLaunches } from "../src/advice/shares.ts";

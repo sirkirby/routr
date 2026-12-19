@@ -9,7 +9,7 @@ import { judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, rea
 import { firstReportMinutes, firstTime, workTypeOf } from "../ledger/assessment.ts";
 import { doNext } from "../cli/next.ts";
 import { answer, refusal } from "../cli/output.ts";
-import { readFlags } from "../cli/command-line.mjs";
+import { readFlags } from "../cli/command-line.ts";
 import { CACHE_DIR, home, writeTextAtomic } from "../platform/state-files.ts";
 import { openInBrowser } from "../platform/processes.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
