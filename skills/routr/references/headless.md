@@ -94,4 +94,4 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   For temporary read failures, `wait` keeps waiting. Retry the command in a moment. On Windows a process may hold
   the file. If it stays unreadable, check permissions and look for damage. Before removing anything yourself,
   make sure nothing of the worker still runs, finish its worktree with `routr cleanup --path` and keep what you
-  need from the run folder named in `next`.
+  need from the run folder named in `next`. Only then remove that folder yourself.

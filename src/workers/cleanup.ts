@@ -297,7 +297,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
     const at = () => {
       try { lstatSync(path); } catch (e) { return fields(e).code === "ENOENT" ? { gone: true } : null; }
       if (!sameFolder()) return null;
-      try { return { entries: readdirSync(path).length }; } catch { return null; }
+      try { const entries = readdirSync(path).length; return sameFolder() ? { entries } : null; } catch { return null; }
     };
     const until = performance.now() + settleMs, unread = out.unavailable.length;
     // One look and, unless something stands in the way, the act; again for a while, as a folder something is ending in
@@ -431,7 +431,10 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       const changedHands = () => refuse(`${o.pane} no longer holds the worker's terminal: it changed hands since it was looked at`, runNext("Look at the worker again.", ["routr", "workers"]));
       if (ownTerminal && p.terminal_id !== ownTerminal) return changedHands();
       const spaces = spacesOf((await herdr(["workspace", "list"], true)).data);
-      if (!spaces) return refuse("herdr did not return a readable workspace list, so the pane was kept", runNext("Inspect the workspaces.", ["herdr", "workspace", "list"]));
+      if (!spaces) {
+        missing("pane", o.pane);
+        return refuse("herdr did not return a readable workspace list, so the pane was kept", runNext("Inspect the workspaces.", ["herdr", "workspace", "list"]));
+      }
       const ws = spaces.find((x) => x.workspace_id === p.workspace_id);
       if (ws?.worktree?.is_linked_worktree && panes.filter((x) => x.workspace_id === p.workspace_id).length === 1) {
         return refuse(`${o.pane} is the only pane of worktree ${ws.worktree.checkout_path}: closing it would leave the worktree behind`,

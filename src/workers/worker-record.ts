@@ -97,7 +97,8 @@ export function usableRecord(w: Stored): w is ManagedRecord {
   const tree = plain(w.worktree) ? w.worktree : {};
   return typeof w.kind === "string" && typeof w.model === "string" && typeof w.cwd === "string"
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
-    && optional(w.herdr_socket) && optional(w.pane_session) && optional(w.pane)
+    && (w.backend !== "pane" || typeof w.pane === "string" && w.pane.trim().length > 0 && typeof w.pane_terminal === "string" && w.pane_terminal.trim().length > 0)
+    && (w.herdr_socket == null || optional(w.herdr_socket)) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
     && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
     && (w.worktree == null || [tree.source, tree.path, tree.branch].every((v) => typeof v === "string") && (tree.folder == null || optional(tree.folder)));

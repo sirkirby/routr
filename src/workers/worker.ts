@@ -71,10 +71,13 @@ function checkpoint(name: string, { fixes: { count }, launch_id, ledger }: Retur
 
 // A worker file that stays unreadable (its permissions, or damage), and routr acts on none of the worker: what a person
 // does then. `w` is its record when that was read, for its worktree.
-const damagedNext = (dir: string, name: string, w: Worker["record"] = null, code?: string | null) => code === "invalid"
-  ? [doNext(`Inspect ${name}'s malformed record and state in ${dir}. Verify what still runs and keep any work you need before cleanup.`)]
-  : [runNext("Look again in a moment.", ["routr", "workers", "--name", name]),
-  doNext(`If it stays unreadable, routr will not act on ${name}: check the file's permissions, or whether it is damaged; then make sure nothing of it still runs${w?.worktree ? `, finish its worktree with ${displayCommand(["routr", "cleanup", "--cwd", w.worktree.source, "--path", w.worktree.path])}` : ""}, keep what you need from ${dir}, then remove that folder yourself.`)];
+const damagedNext = (dir: string, name: string, w: Worker["record"] = null, code?: string | null) => {
+  const tree = w?.worktree ? `, finish its worktree with ${displayCommand(["routr", "cleanup", "--cwd", w.worktree.source, "--path", w.worktree.path])}` : "";
+  const finish = `make sure nothing of it still runs${tree}, keep what you need from ${dir}, then remove that folder yourself.`;
+  if (code === "invalid") return [doNext(`Inspect ${name}'s malformed record and state. Before manual cleanup, ${finish}`)];
+  return [runNext("Look again in a moment.", ["routr", "workers", "--name", name]),
+    doNext(`If it stays unreadable, routr will not act on ${name}: check the file's permissions, or whether it is damaged; then ${finish}`)];
+};
 // A worker whose record cannot be read, as every command shows it: there, with nothing it would have said.
 const unreadableView = (name: string) => ({ name, kind: null, model: null, effort: null, cwd: null, state: "unreadable", gen: 0, turn: 0, seconds_since_event: null,
   last_tool: null, tasks: 0, queued: 0, session: null, report: null, turns: [] });
