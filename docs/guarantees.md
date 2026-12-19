@@ -90,7 +90,7 @@ a failure.
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
-  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Grok Build
+  when routr opened it. Closing a pane requires a known workspace and another pane if it is a linked worktree. See "Workers in a herdr pane" below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree

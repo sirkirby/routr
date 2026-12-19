@@ -1093,6 +1093,8 @@ Inputs:
   <pane>, is not in the workspace of <path>, so removing the worktree would leave it running"; `next`: the `herdr pane
   close` template, then cleanup again), looked for before a dry run plans or a copy is removed, and again at the last
   look.
+- `--pane` refuses if the pane cannot be matched to a listed workspace. The `pane` entry in `unavailable`
+  marks the missing check. Cleanup keeps the only pane of a linked worktree and refuses a pane that moved to another workspace during the check.
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
   or folder was the worktree removed: its name is
