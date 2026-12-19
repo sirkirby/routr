@@ -1,7 +1,7 @@
 // `routr board`: what only routr knows, for a folder's project, in one answer `routr top` draws for a person (and any
 // agent can read). The room each account has (as `usage` ranks it, from kept readings: no harness is called), each
 // launch's decision and its judgement from the ledger, and a 7-day count. Reads only:
-// it changes nothing of the user's and writes nothing but a usage refresh's mark (usage-readings.mjs). Fails open:
+// it changes nothing of the user's and writes nothing but a usage refresh's mark (usage-readings.ts). Fails open:
 // a part it cannot read is said in `unavailable` and its numbers are null, never zero. Every field is projected here,
 // field by field: a ledger note (the recorder's text) never reaches its output.
 import { resolve } from "node:path";
@@ -10,7 +10,7 @@ import { answer, refusal } from "../cli/output.ts";
 import { fixesSoFar } from "../ledger/observed.mjs";
 import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.mjs";
 import { firstTime, launchesInRuns } from "../ledger/assessment.mjs";
-import { usageReadings } from "../usage/usage-readings.mjs";
+import { usageReadings } from "../usage/usage-readings.ts";
 import { capacityFailure, capacityView } from "../advice/capacity.ts";
 import { launchCounts, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
 
@@ -48,9 +48,9 @@ function outcomesOf(launches, rows, judged, now) {
   };
 }
 
-// What is kept for `names` (usage-readings.mjs), as rows: no harness is called. `configPath`, the `--config` given, goes
+// What is kept for `names` (usage-readings.ts), as rows: no harness is called. `configPath`, the `--config` given, goes
 // to the background refresh, so it reads the subscriptions this config names. `config`: the caller's, for its extra
-// accounts (usage-readings.mjs).
+// accounts (usage-readings.ts).
 const keptUsage = (names, { config, configPath }) => {
   const { served, refreshing } = usageReadings({ configPath, config }).kept(names);
   return { rows: served.map((s) => s.row), refreshing };

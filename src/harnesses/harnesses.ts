@@ -42,7 +42,7 @@
 //     Signed-in and signed-out answers were measured for each harness. The parser reads the answer, even when both cases exit 0.
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
 //     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
-//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.ts), and it settles a reading that
+//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.ts), kept with the sign-in answer (signin.ts), and it settles a reading that
 //     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
 //     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
 //     usage shape, usage.ts); the other status answers say nothing about billing (measured 2026-09-26).
@@ -78,7 +78,7 @@
 //   suggested: the settings setup offers for it. usage: `source` names its reader. `read` runs on every call and must be
 //     fast (it returns a row, usage.ts). A source too slow for that has `check` instead: it takes a fresh reading now
 //     and answers it raw (`routr usage <name>`, and the background refresh), and `reading(raw, at)` turns that raw
-//     answer into the reading routr keeps (usage-readings.mjs keeps it and refreshes it in the background). `byHand(name)`: how a person reads its
+//     answer into the reading routr keeps (usage-readings.ts keeps it and refreshes it in the background). `byHand(name)`: how a person reads its
 //     usage when routr cannot (said with a failed read, and as a next step). `windows`: the names of the windows its
 //     reader produces, the only ones OpenTelemetry export sends. `readHelp`, `checkHelp`: what help says of how it is
 //     read, and of what `check` does.
@@ -100,7 +100,12 @@ import type { Auth, Billing, Options, State } from "./signin.ts";
 import type { Reading } from "../usage/reading.ts";
 import { fields } from "../platform/fields.ts";
 type Lookup = { account?: Account | null };
-type ReadContext = Lookup & { key?: string; harness?: string; configPath?: string; nowSec?: number };
+type ReadContext = Lookup & { key?: string; harness?: string; configPath?: string | null; nowSec?: number };
+type Source = { source: string; windows: string[]; byHand(name?: string): string; readHelp?: string; checkHelp?: string;
+  unexplainedNoWindows?: boolean } & (
+    { read(o?: ReadContext): Promise<Reading>; check?: never } |
+    { read?: never; check(o?: ReadContext & { cwd?: string }): Promise<unknown>; reading(raw: unknown, at: number): Promise<unknown>;
+      fields: string[]; used(r: { used_pct: number }): string; left: { warning(): string; next: string } });
 type Entry = Harness & Auth & {
   shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
   skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };
@@ -108,10 +113,8 @@ type Entry = Harness & Auth & {
   quiet?: string[]; herdrAlso?: string[]; startup?: string; list?: string; before?: { executable: string; then: string };
   effortInId?: boolean; autoEffortMeans?: string; remembersEffort?: string; unknownModelRunsDefault?: boolean; openList?: string;
   models(o?: Lookup): Promise<string[] | null>; efforts?: (model?: string) => Promise<string[] | null>;
-  usage: { source: string; windows: string[]; byHand(name?: string): string; readHelp?: string; checkHelp?: string;
-    unexplainedNoWindows?: boolean; read?: (o?: ReadContext) => Promise<Reading>; check?: (o?: { cwd?: string }) => Promise<unknown>;
-    reading?: (raw: unknown, at: number) => Promise<unknown>; fields?: string[]; used?: (r: { used_pct: number }) => string;
-    left?: { warning(): string; next: string } };
+  usage: Source;
+
 };
 const tomlString = (s: string) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
 // A TOML literal string where the text allows one ('…': no escapes, so no backslash for a shell to collapse: fish reads
@@ -378,5 +381,5 @@ export function withBilling(name: string, u: Reading, b: Billing | null | undefi
   if (kept && u.headroom != null) return { ...summarize({ pool: u.pool, source: u.source, cls: "metered", note: `metered: ${b.why}. Usage windows kept from an earlier reading are not ranked for this sign-in` }), billing };
   const rest = { ...u };
   delete rest.reason; // the "no windows" reason asks the user to set billing, which is now known
-  return { ...rest, source: from, class: "metered", billing, note: `metered: ${b.why}` };
+  return { ...rest, source: from, class: "metered" as const, billing, note: `metered: ${b.why}` };
 }

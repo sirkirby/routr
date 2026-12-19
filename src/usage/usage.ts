@@ -105,7 +105,7 @@ export function codexSnapshot(input: unknown, source: string, ts: number, nowSec
 // or a plan that sends none) is served the last windows seen, however old: `ageSec` says how old, and a lapsed window
 // rolls over to empty, as before. Absence is NOT read as "no quota": the statusline docs list only Pro and Max as
 // sending `rate_limits` (yet a Team seat's `/usage` shows the same windows: the plan does not change it), and a plan
-// with no quota is the user's `billing: "metered"` to say, unless Claude's sign-in status says so (an API key: usage-readings.mjs).
+// with no quota is the user's `billing: "metered"` to say, unless Claude's sign-in status says so (an API key: usage-readings.ts).
 // The one `reason` a reading carries when its harness answered and showed no windows (Claude's `/usage`, Codex's app
 // server on a key sign-in), so doctor and billing key on it and not on the wording of the note.
 export const NO_WINDOWS_AFTER_ANSWER = "no_windows_after_answer";

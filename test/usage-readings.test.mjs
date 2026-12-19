@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { codexSnapshot, summarize } from "../src/usage/usage.ts";
 import { kiroReading } from "../src/usage/kiro-usage.ts";
 import { staleReaders, usageFailure } from "../src/usage/usage-failure.ts";

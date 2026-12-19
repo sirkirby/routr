@@ -8,7 +8,7 @@ import { delimiter, join, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.ts";
 import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { signInHint } from "../harnesses/signin.ts";
-import { usageReadings } from "../usage/usage-readings.mjs";
+import { usageReadings } from "../usage/usage-readings.ts";
 import { failureMessage, ping, secretsFor } from "../advice/systemone.mjs";
 import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
 import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.ts";
@@ -106,7 +106,7 @@ export function nextSteps(r) {
   // A harness whose reader answered with no windows for a reason routr cannot tell (its `usage.unexplainedNoWindows`:
   // Claude's /usage, or its statusline after a prompt): a seat with no quota, or a plan routr has not seen send them.
   // routr does not guess which; the user says, either way, and the step clears. Nor is there anything to ask when its
-  // sign-in status already said how it bills (an API key login: `usage_billing`, usage-readings.mjs).
+  // sign-in status already said how it bills (an API key login: `usage_billing`, usage-readings.ts).
   for (const n of KINDS.filter((k) => HARNESSES[k].usage.unexplainedNoWindows)) {
     const h = r.harnesses[n];
     if (h?.installed && h.usage_reason === NO_WINDOWS_AFTER_ANSWER && !h.usage_billing && !r.config.billing?.[n])

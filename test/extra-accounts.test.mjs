@@ -22,7 +22,7 @@ import { terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeRun } from "../src/ledger/observed.mjs";
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
-import { fileStore, memoryStore, usageReaders, usageReadings } from "../src/usage/usage-readings.mjs";
+import { fileStore, memoryStore, usageReaders, usageReadings } from "../src/usage/usage-readings.ts";
 import { claudeProjectFolders, failedUsage, readClaude, summarize } from "../src/usage/usage.ts";
 import { launch } from "./contract.mjs";
 import { install } from "./fixtures/otel-signals.mjs";

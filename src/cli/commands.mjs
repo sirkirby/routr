@@ -29,7 +29,7 @@ import { enabledSubscriptions } from "../setup/config.ts";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
 import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.ts";
-import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";
+import { usageReaders, usageReadings } from "../usage/usage-readings.ts";
 import { usageFailure } from "../usage/usage-failure.ts";
 import { capacityFailure, capacityView, emptyRanking } from "../advice/capacity.ts";
 
@@ -299,7 +299,7 @@ async function usageCommandBody(words, config, given = {}, { sources = SOURCES, 
       return refuse(`usage: --level takes one of ${LEVELS.join(", ")}, given once; eligibility was not refreshed`);
     level = words[at + 1]; words.splice(at, 2);
   }
-  // The background refresh's claim, handed over by the call that claimed the keys it reads (usage-readings.mjs).
+  // The background refresh's claim, handed over by the call that claimed the keys it reads (usage-readings.ts).
   const claimAt = words.indexOf("--claim"), token = claimAt === -1 ? undefined : words[claimAt + 1];
   if (claimAt !== -1) {
     if (!words.includes("--background") || words.lastIndexOf("--claim") !== claimAt || !token || token.startsWith("-")) return refuse("usage: --claim is routr's own, for its background refresh only");

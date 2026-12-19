@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.ts";
 import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.ts";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
-import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { signInHint } from "../src/harnesses/signin.ts";
 import { olderThan, takeLock } from "../src/platform/state-files.ts";
 import { usageCommand } from "./contract.mjs";

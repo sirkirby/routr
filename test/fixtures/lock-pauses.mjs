@@ -48,7 +48,7 @@ if (mode === "guard" || mode === "claim") {
   out.released = releaseFileLock(file);
   out.lock = record(file)?.token ?? null;
 } else if (mode === "mark") {
-  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.mjs");
+  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.ts");
   const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Once the claimer has its lock, its next write by name is the first step toward its mark: there another call takes
   // the lock over and its refresh lands a complete reading.
@@ -63,7 +63,7 @@ if (mode === "guard" || mode === "claim") {
   usageReadings({ configPath: null, store: fileStore(dir, { legacy: null }), clock: { now: () => T }, starter: { start: () => { started++; return true; } }, readers, signIn: { kept: () => null, why: () => "" } }).kept(["kiro"]);
   out.started = started; out.entry = record(entry);
 } else if (mode === "spawn") {
-  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.mjs");
+  const { fileStore, usageReadings } = await import("../../src/usage/usage-readings.ts");
   const entry = join(dir, "kiro.json"), lock = `${entry}.lock`, T = 1_800_000_000;
   // Its mark has landed and the mark's guard is gone: as it goes to start the refresh (publishing the guard again),
   // paused past the lock's age, another caller takes the lock over.

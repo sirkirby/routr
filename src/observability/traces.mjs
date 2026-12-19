@@ -209,7 +209,7 @@ function usageObservations({ row, takenAt, windowSince }, observations) {
     if (observation) observations.push(observation);
   }
 }
-// `x`: one Served (usage-readings.mjs), or a reader's row (a test's bulk reader).
+// `x`: one Served (usage-readings.ts), or a reader's row (a test's bulk reader).
 function usageRow(x, startTimeUnixNano, endTimeUnixNano) {
   try {
     const c = context.getStore(), served = servedRow(x), row = served.row; if (!c || !subscriptions.includes(row?.pool)) return;

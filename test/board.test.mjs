@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { fileStore } from "../src/usage/usage-readings.mjs";
+import { fileStore } from "../src/usage/usage-readings.ts";
 import { summarize } from "../src/usage/usage.ts";
 import { CACHE_DIR } from "../src/platform/state-files.ts";
 import { cliEnv, SCRIPT } from "./helpers.mjs";
@@ -13,7 +13,7 @@ import { cfg, scratch } from "./helpers.mjs";
 
 const NOW = 1_800_000_000; // seconds
 
-// Board's own wiring: what routr keeps (usage-readings.mjs, whose tests cover keeping, claiming and serving), as rows.
+// Board's own wiring: what routr keeps (usage-readings.ts, whose tests cover keeping, claiming and serving), as rows.
 test("board ranks what routr keeps, with no harness called: a kept 'not signed in' answer leaves one out, a missing reading is not_read_yet", async () => {
   const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = scratch("board-home"); // its own sign-in answers, read by no other test
