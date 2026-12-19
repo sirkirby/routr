@@ -744,7 +744,7 @@ test("legacy identities stay readable and are compared without coercion", async 
 
 test("invalid worker fields keep the run unreadable and untouched", async () => {
   const tree = { source: "/source", path: "/path", branch: "branch" };
-  for (const patch of [{ cwd: [] }, { model: 42 }, { kind: "" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
+  for (const patch of [{ cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
     const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, ...patch }));
     const ws = workers({ root, adapters: { headless: f.adapter } });
