@@ -222,8 +222,9 @@ export function loadConfig(path = CONFIG_PATH()) {
 // One command's reading of the config: its trace and its body see the same one, read once (a file edited meanwhile
 // can otherwise give the two different settings). `settings` is a command's own loader, or the user's file.
 type Loaded = ReturnType<typeof loadConfig>;
-export function oneReading(): () => Loaded;
+export function oneReading(settings?: undefined): () => Loaded;
 export function oneReading<T extends Config | Loaded>(settings: () => T): () => T;
+export function oneReading<T extends Config | Loaded>(settings: (() => T) | undefined): () => T | Loaded;
 export function oneReading(settings: () => Config | Loaded = () => loadConfig()) {
   let reading: Config | Loaded | undefined;
   return () => (reading ??= settings());
