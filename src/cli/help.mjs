@@ -1,6 +1,6 @@
 // Help text for routr and each of its commands, formatted from the command table: `routr --help`, `routr <command>
 // --help`, and the usage an unknown command line gets.
-import { COMMANDS } from "./command-table.mjs";
+import { COMMANDS } from "./command-table.ts";
 
 export const DESCRIPTION = "routr: quick, calibrated advice for an agent that is about to hand out work.";
 

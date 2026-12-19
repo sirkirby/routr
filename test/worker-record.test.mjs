@@ -101,7 +101,7 @@ test("uninstall reads records through the store: a run folder of routr's is a wo
 
 test("the command table alone gives the name rule a value, and the record module imports only node:, the state files and the former harness ids, which import nothing", async () => {
   // A process of its own: nothing else of routr loaded first.
-  const p = Bun.spawnSync([process.execPath, "-e", `const { COMMANDS } = await import(${JSON.stringify(new URL("../src/cli/command-table.mjs", import.meta.url).href)});
+  const p = Bun.spawnSync([process.execPath, "-e", `const { COMMANDS } = await import(${JSON.stringify(new URL("../src/cli/command-table.ts", import.meta.url).href)});
     console.log(JSON.stringify(COMMANDS.launch.flags.find((f) => f.name === "--name").description));`]);
   expect(p.exitCode).toBe(0);
   expect(JSON.parse(p.stdout.toString())).toBe(`worker agent name (${NAME_RULE})`);

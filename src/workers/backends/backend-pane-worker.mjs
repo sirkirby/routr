@@ -18,7 +18,7 @@ import { realOr } from "../../platform/state-files.mjs";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.mjs";
 import { callHerdr } from "../../platform/process-boundary.mjs";
-import { sentAs } from "../replies.mjs";
+import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES, savedAccount } from "../../harnesses/harnesses.mjs";
 import { sessionId } from "../../observability/trace-context.mjs";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.mjs";
@@ -183,13 +183,12 @@ export const pane = {
 
   async send(me, message, ctx = {}) {
     const w = me.record, seen = await seeing(me, ctx);
-    const nothing = (why, next = [], said = { code: "refused", why: "refused" }) => ({ state: "refused", ok: false, message: said, said: `${why}; nothing was sent`, next });
     if (seen.state !== "in_pane") return ["finished", "gone"].includes(seen.state)
-      ? nothing(`${w.name} is not running`, [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")], { code: "refused", why: "ended" })
-      : nothing(seen.why, unknownNext(w, seen));
-    if (me.still() !== "same") return nothing(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
+      ? nothingSent(`${w.name} is not running`, [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")], { code: "refused", why: "ended" })
+      : nothingSent(seen.why, unknownNext(w, seen));
+    if (me.still() !== "same") return nothingSent(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
     // herdr refuses a prompt for an agent at a question (`agent_blocked`); said here first, with how to read and answer it.
-    const asking = () => nothing(`${w.name} is at a question`, [readStep(seen.pane), answerStep(seen.pane)]);
+    const asking = () => nothingSent(`${w.name} is at a question`, [readStep(seen.pane), answerStep(seen.pane)]);
     if (seen.status === "blocked") return asking();
     // Sent once, and answered once herdr has seen the agent working (or at a question) after it: that is its next turn.
     // One already working takes it into the turn it is in, or as the turn after.
@@ -223,14 +222,14 @@ export const pane = {
   // opened: one the lead named with --pane may hold more than this worker.
   async stop(me, ctx = {}) {
     const w = me.record, seen = await seeing(me, ctx), none = { warnings: [], next: [] };
-    if (["finished", "gone"].includes(seen.state)) return { state: "absent", ok: true, said: `${w.name} is not running`, ...none };
-    if (seen.state === "unknown") return { state: "unknown", ok: false, said: `${seen.why}; nothing was stopped`, warnings: [], next: unknownNext(w, seen) };
-    if (me.still() !== "same") return { state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) };
-    if (!w.pane_opened) return { state: "unknown", ok: false, said: `${w.name} runs in pane ${seen.pane}, which routr did not open; nothing was stopped`, warnings: [],
-      next: [readStep(seen.pane), doNext("Stop it there yourself: interrupt the harness, or close the pane if nothing else is in it.", templateCommand(["herdr", "pane", "close", seen.pane]))] };
+    if (["finished", "gone"].includes(seen.state)) return /** @type {const} */ ({ state: "absent", ok: true, said: `${w.name} is not running`, ...none });
+    if (seen.state === "unknown") return /** @type {const} */ ({ state: "unknown", ok: false, said: `${seen.why}; nothing was stopped`, warnings: [], next: unknownNext(w, seen) });
+    if (me.still() !== "same") return /** @type {const} */ ({ state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) });
+    if (!w.pane_opened) return /** @type {const} */ ({ state: "unknown", ok: false, said: `${w.name} runs in pane ${seen.pane}, which routr did not open; nothing was stopped`, warnings: [],
+      next: [readStep(seen.pane), doNext("Stop it there yourself: interrupt the harness, or close the pane if nothing else is in it.", templateCommand(["herdr", "pane", "close", seen.pane]))] });
     const closed = await call(ctx.herdr, ["pane", "close", seen.pane], 10000);
-    return closed.ok ? { state: "stopped", ok: true, said: `stopped ${w.name} (closed pane ${seen.pane})`, ...none }
-      : { state: "unknown", ok: false, said: `herdr did not close pane ${seen.pane}; whether ${w.name} still runs is not known`, warnings: [], next: [readStep(seen.pane)] };
+    return closed.ok ? /** @type {const} */ ({ state: "stopped", ok: true, said: `stopped ${w.name} (closed pane ${seen.pane})`, ...none })
+      : /** @type {const} */ ({ state: "unknown", ok: false, said: `herdr did not close pane ${seen.pane}; whether ${w.name} still runs is not known`, warnings: [], next: [readStep(seen.pane)] });
   },
 
   // cleanup --worker: never while it works or asks. A worker with a worktree keeps its pane here: removing the worktree

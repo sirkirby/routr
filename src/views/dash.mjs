@@ -64,7 +64,7 @@ function writePage(file, html) {
 }
 
 // `home` is where the default file goes. `open` is the browser start (openInBrowser). `output.isTTY` is the terminal.
-export function dashCommand(words, { warnings = [], ledger = LEDGER_PATH(), home: homeDir = home(), cwd = process.cwd(), output = process.stdout, open = openInBrowser, now = () => new Date().toISOString() } = {}) {
+export function dashCommand(words, { warnings = /** @type {string[]} */ ([]), ledger = LEDGER_PATH(), home: homeDir = home(), cwd = process.cwd(), output = process.stdout, open = openInBrowser, now = () => new Date().toISOString() } = {}) {
   let o;
   try { o = parse(words); } catch (e) { return refusal("no dash", e.message, warnings); }
   const folder = o.cwd ?? resolve(cwd), project = projectName(folder) || null, file = o.out ?? join(CACHE_DIR(homeDir), "dash.html");

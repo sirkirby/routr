@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // @ts-check
 // routr: quick, calibrated advice for an agent that is about to hand out work. Every command is one entry of the command
-// table (src/cli/command-table.mjs): its flags and help text (`routr --help` prints them), how a line reaches it, how it
+// table (src/cli/command-table.ts): its flags and help text (`routr --help` prints them), how a line reaches it, how it
 // exits, and whether it is traced and keeps routr up to date. This file walks it.
 // A System One decision model (TypeSafe's Jev, Cloudflare's Clef, or OpenAI's GPT-6 Luna: providers.mjs) judges the WORK in well under a second; routr adds usage and ranks by arithmetic (docs/ranking.md);
 // the agent that asked makes the decision. Never names a model.
@@ -23,7 +23,7 @@ if (argv[0] === "--otel-sender") {
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
 if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.mjs")).statusline(); process.exit(0); }
 
-const { COMMANDS, runnerLine } = await import("./cli/command-table.mjs");
+const { COMMANDS, runnerLine } = await import("./cli/command-table.ts");
 const { guardRefusal, route } = await import("./cli/command-line.mjs");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
 const way = route(argv, COMMANDS);

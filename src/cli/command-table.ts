@@ -32,29 +32,34 @@ import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesse
 import { NAME_RULE } from "../workers/worker-record.mjs";
 import { LEVELS } from "../advice/questions.mjs";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
-const having = (test) => KINDS.filter((n) => test(HARNESSES[n]));
-const labels = (kinds, key = "label") => kinds.map((n) => HARNESSES[n][key]);
+import type { First, Global } from "./contexts.ts";
+type Help = { label: string; shortLabel?: string; skills?: unknown; openList?: unknown; subagents?: unknown; folder?: unknown;
+  effort?: unknown; effortInId?: unknown; efforts?: unknown; autoEffort?: unknown;
+  usage: { source: string; check?: unknown; checkHelp?: string; readHelp?: string } };
+const registry: Record<string, Help> = HARNESSES;
+const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
+const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
 const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
-const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => HARNESSES[n].usage.readHelp),
-  `${FRESH.map((n) => `\`routr usage ${n}\` ${HARNESSES[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
+const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => registry[n].usage.readHelp),
+  `${FRESH.map((n) => `\`routr usage ${n}\` ${registry[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
 const NOT_TRACED = false;
 const commands = () => import("./commands.mjs");
-const okCode = (r) => (r.ok ? 0 : 1);
+const okCode = (r: {ok: boolean}) => (r.ok ? 0 : 1);
 
 // The value flag that is the last word with no value after it, reading `args` in order with each of `valueFlags`
 // taking the word that follows; undefined when every one has its value.
-export function danglingFlag(args, valueFlags) {
+export function danglingFlag(args: string[], valueFlags: string[]) {
   for (let i = 0; i < args.length; i++) if (valueFlags.includes(args[i])) { if (i === args.length - 1) return args[i]; i++; }
   return undefined;
 }
 // A terminal worker's own program, by its whole form as launch writes it and nothing more: `workers --run <run folder>
 // --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
-export const runnerLine = (line) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
+export const runnerLine = (line: string[]) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
 
-export const COMMANDS = /** @type {const} */ ({
+export const COMMANDS = {
   subagent: {
     name: "subagent",
     contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning"] },
@@ -68,7 +73,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
-    run: async (ctx) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
+    run: async (ctx: Global) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
   },
   dispatch: {
     name: "dispatch",
@@ -84,7 +89,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--headroom", arg: "<subscription>=<share>", description: "override a reading with usage you read yourself: the share left, 0.9 or 90% (not for a harness that is not signed in)", required: false, repeatable: true },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
-    run: async (ctx) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
+    run: async (ctx: Global) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
   },
   usage: {
     name: "usage",
@@ -100,9 +105,9 @@ export const COMMANDS = /** @type {const} */ ({
     refusal: { headline: "no usage view", tail: "eligibility was not refreshed", extra: { level: "basic" }, beforeUpdate: true },
     reach: "globals", exit: "zero", indent: 1, autoUpdate: true, decisionModel: null, advice: true,
     // `usage --background` is the detached refresh routr starts itself.
-    trace: { state: false, lead: false, links: false, untraced: (line) => line.includes("--background") },
+    trace: { state: false, lead: false, links: false, untraced: (line: string[]) => line.includes("--background") },
     // Never blocks an agent.
-    run: async ({ args, loaded, given, notes, configPath }) => (await commands()).usageCommand(args, loaded().config, given, { warnings: [...loaded().notes, ...notes], otel: { configPath } }),
+    run: async ({ args, loaded, given, notes, configPath }: Global) => (await commands()).usageCommand(args, loaded().config, given, { warnings: [...loaded().notes, ...notes], otel: { configPath } }),
   },
   launch: {
     name: "launch",
@@ -135,7 +140,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--dry-run", arg: null, description: "plan worker actions without executing them; advice checks can refuse with ok:false; enabled OpenTelemetry export may queue the plan span (no launch index entry)", required: false, default: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: false }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }) => (await import("../launch/launch.mjs")).launch(args, settings),
+    run: async ({ args, settings }: First) => (await import("../launch/launch.mjs")).launch(args, settings),
   },
   cleanup: {
     name: "cleanup",
@@ -151,7 +156,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--dry-run", arg: null, description: "check and say what it would do; with export off, change nothing; when export is on, may queue records and start the detached sender", required: false, default: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }) => (await import("../workers/cleanup.mjs")).cleanup(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/cleanup.mjs")).cleanup(args, settings),
   },
   wait: {
     name: "wait",
@@ -162,7 +167,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }) => (await import("../workers/workers.mjs")).waitCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).waitCommand(args, settings),
   },
   send: {
     name: "send",
@@ -177,7 +182,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--task-file", arg: "<path>", description: "file containing the message (mutually exclusive with --task)", required: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }) => (await import("../workers/workers.mjs")).sendCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).sendCommand(args, settings),
   },
   workers: {
     name: "workers",
@@ -188,8 +193,8 @@ export const COMMANDS = /** @type {const} */ ({
     // `workers --hold <run folder>` is the holder itself, which launch and send start detached; it prints nothing and keeps
     // running. `workers --run <run folder> --id <id>` is a terminal worker's own program, the one hc runs in its terminal:
     // the harness has that terminal to itself, and its exit code is this one's. Neither is traced.
-    trace: { state: true, lead: false, links: true, untraced: (line) => ["--hold", "--run"].includes(line[1]) && Boolean(line[2]) },
-    run: async ({ args, settings, print }) => {
+    trace: { state: true, lead: false, links: true, untraced: (line: string[]) => ["--hold", "--run"].includes(line[1]) && Boolean(line[2]) },
+    run: async ({ args, settings, print }: First) => {
       if (args[0] === "--hold" && args[1]) { await (await import("../workers/backends/headless.mjs")).hold(args[1]); return null; }
       if (runnerLine(["workers", ...args])) return await (await import("../workers/backends/backend-terminal.mjs")).runWorker(args[1], args[3]);
       print(await (await import("../workers/workers.mjs")).workersCommand(args, settings)); return 0;
@@ -201,7 +206,7 @@ export const COMMANDS = /** @type {const} */ ({
     description: "stop a headless worker through its own process (macOS and Linux: SIGTERM to the harness's process group, then SIGKILL if the harness has not gone; Windows: taskkill /T), never by a saved process id; stop a terminal worker through hc after checking its id; stop a pane worker by closing its pane, and its screen with it, only when routr opened that pane and it still holds the worker's terminal",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "ok", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }) => (await import("../workers/workers.mjs")).stopCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).stopCommand(args, settings),
   },
   watch: {
     name: "watch",
@@ -209,7 +214,7 @@ export const COMMANDS = /** @type {const} */ ({
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // Text for a person, not an answer for an agent: it runs until the worker is cleaned up.
-    run: async ({ args }) => { try { return await (await import("../workers/watch.mjs")).watchCommand(args); } catch (e) { console.error(`routr: ${e?.message ?? e}`); return 1; } },
+    run: async ({ args }: First) => { try { return await (await import("../workers/watch.mjs")).watchCommand(args); } catch (e) { console.error(`routr: ${e && typeof e === "object" && "message" in e ? e.message ?? e : e}`); return 1; } },
   },
   share: {
     name: "share",
@@ -219,7 +224,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--ledger", arg: "<path>", description: "ledger to read", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: null, advice: false,
-    run: async ({ take, loaded }) => { console.log((await commands()).shareCommand({ ledger: take("--ledger"), out: take("--out") }, loaded().config)); },
+    run: async ({ take, loaded }: Global) => { console.log((await commands()).shareCommand({ ledger: take("--ledger"), out: take("--out") }, loaded().config)); },
   },
   telemetry: {
     name: "telemetry",
@@ -227,7 +232,7 @@ export const COMMANDS = /** @type {const} */ ({
     args: [{ name: "status|on|off|send", description: "show the setting, turn it on or off, or send the new rows now (send --all: also rows from before telemetry started here)", required: false }],
     flags: [{ name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" }],
     reach: "first", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, loadConfig, failed }) => {
+    run: async ({ args, loadConfig, failed }: First) => {
       const { sendRows, telemetryCommand, telemetryStatus } = await import("../observability/telemetry.mjs");
       const ci = args.indexOf("--config"), cfg = ci >= 0 ? args[ci + 1] : undefined;
       const words = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config"); // flags in any order
@@ -245,7 +250,7 @@ export const COMMANDS = /** @type {const} */ ({
     flags: [],
     reach: "first", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // The text is an argument, never read from stdin: a pipe left open would hang.
-    run: async ({ args }) => (await import("../observability/telemetry.mjs")).sendFeedback(args.join(" ")),
+    run: async ({ args }: First) => (await import("../observability/telemetry.mjs")).sendFeedback(args.join(" ")),
   },
   update: {
     name: "update",
@@ -255,7 +260,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--force", description: "install the channel's newest release even if this one is current or newer (back to stable from a beta)", required: false },
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, print }) => {
+    run: async ({ args, print }: First) => {
       const u = await import("../setup/update.mjs");
       if (args.includes("--background")) { await u.backgroundUpdate(); return 0; } // the daily job routr starts itself
       // By hand under the daily job's lock too (lockedUpdate): never two swaps at once.
@@ -274,7 +279,7 @@ export const COMMANDS = /** @type {const} */ ({
     args: [{ name: "install", description: "install or update the skills", required: true }],
     flags: [{ name: "--dry-run", description: "show where it would be written", required: false }],
     reach: "first", word: "install", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, loadConfig }) => (await import("../setup/skill-install.mjs")).installSkill({ dryRun: args.includes("--dry-run"), accounts: accountSkillFolders(loadConfig().config) }),
+    run: async ({ args, loadConfig }: First) => (await import("../setup/skill-install.mjs")).installSkill({ dryRun: args.includes("--dry-run"), accounts: accountSkillFolders(loadConfig().config) }),
   },
   key: {
     name: "key",
@@ -283,7 +288,7 @@ export const COMMANDS = /** @type {const} */ ({
     flags: [{ name: "--no-verify", description: "skip the test call", required: false }],
     reach: "first", word: "set", exit: "ok", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
     // `routr key set [typesafe|cloudflare|openai]`: the provider named, or the one the config asks.
-    run: async ({ args, loadConfig }) => {
+    run: async ({ args, loadConfig }: First) => {
       const ci = args.indexOf("--config"), named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config" && a !== "set")[0];
       const config = loadConfig(ci >= 0 ? args[ci + 1] : undefined).config;
       return (await import("../setup/key.mjs")).setKey({ provider: named, config, verify: !args.includes("--no-verify") });
@@ -294,14 +299,14 @@ export const COMMANDS = /** @type {const} */ ({
     description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. It leaves Claude Code's settings alone. At a terminal it is a guided screen (run again: a menu to change one thing; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
     flags: [
       { name: "--yes", description: "ask nothing: take the defaults and the flags given (the way an agent runs it)", required: false },
-      { name: "--model", arg: "<subscription>=<model id>", description: `your everyday model on a subscription, from the harness's live list (${having((h) => h.openList).map((n) => `${HARNESSES[n].label} also ${HARNESSES[n].openList}`).join("; ")}); repeatable. Also changes it on an existing config`, required: false, repeatable: true },
-      { name: "--account", arg: "<harness>-<name>=<folder>", description: `another account of a harness, signed in from that folder (claude-work=~/.claude-work): a subscription of its own with its harness's settings, until you give it its own with the flags here (--reserve claude-work=10%, --use claude-work=fallback, --disable claude-work). ${KINDS.filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" and ")} only. Refused until that folder is signed in, with the command to run; repeatable`, required: false, repeatable: true },
+      { name: "--model", arg: "<subscription>=<model id>", description: `your everyday model on a subscription, from the harness's live list (${having((h) => h.openList).map((n) => `${registry[n].label} also ${registry[n].openList}`).join("; ")}); repeatable. Also changes it on an existing config`, required: false, repeatable: true },
+      { name: "--account", arg: "<harness>-<name>=<folder>", description: `another account of a harness, signed in from that folder (claude-work=~/.claude-work): a subscription of its own with its harness's settings, until you give it its own with the flags here (--reserve claude-work=10%, --use claude-work=fallback, --disable claude-work). ${KINDS.filter((k) => registry[k].folder).map((k) => registry[k].label).join(" and ")} only. Refused until that folder is signed in, with the command to run; repeatable`, required: false, repeatable: true },
       { name: "--remove-account", arg: "<harness>-<name>", description: "take an extra account out of routr: its entry goes from your config, and its folder and sign-in stay as they are; repeatable", required: false, repeatable: true },
       { name: "--use", arg: "<subscription>=normal|fallback", description: "normal: consider for everyday work; fallback: only once no normal account that can do the work has room. Independent of billing; repeatable", required: false, repeatable: true },
       { name: "--share", arg: "<subscription>=<1-99>|off", description: "this account's weight in your ratio of launches between normal metered accounts with room (claude=3 and codex=1: about three workers on claude for every one on codex); advice, never enforced; off removes it; repeatable", required: false, repeatable: true },
       { name: "--hardest", arg: "<subscription>=basic|standard|strong", description: `${HARDEST.flag}: basic, standard, or strong; repeatable. Also changes it on an existing config`, required: false, repeatable: true },
       { name: "--reserve", arg: "<subscription>=<share>", description: `${RESERVE.flag}; repeatable. Also changes it on an existing config`, required: false, repeatable: true },
-      { name: "--effort", arg: "<subscription>=<level>", description: `your everyday effort there, one of the levels the harness takes for that model (${[...having((h) => h.autoEffort).map((n) => `${HARNESSES[n].label}: ${HARNESSES[n].autoEffort} leaves it to the model`), ...having((h) => h.effort && !h.efforts).map((n) => `${HARNESSES[n].label} lists no levels, so its level is saved unchecked`)].join("; ")}). Refused beside a model id that ends in an effort; repeatable`, required: false, repeatable: true },
+      { name: "--effort", arg: "<subscription>=<level>", description: `your everyday effort there, one of the levels the harness takes for that model (${[...having((h) => h.autoEffort).map((n) => `${registry[n].label}: ${registry[n].autoEffort} leaves it to the model`), ...having((h) => h.effort && !h.efforts).map((n) => `${registry[n].label} lists no levels, so its level is saved unchecked`)].join("; ")}). Refused beside a model id that ends in an effort; repeatable`, required: false, repeatable: true },
       ...LEVELS.map((level) => ({ name: `--${level}`, arg: "<subscription>=<model>[=<effort>]|off", description: `your model and optional effort for ${level} work, checked like --model and --effort; off removes the entry; repeatable`, required: false, repeatable: true })),
       { name: "--enable", arg: "<subscription>", description: "let routr hand work to this subscription again (it kept its settings while off); repeatable", required: false, repeatable: true },
       { name: "--disable", arg: "<subscription>", description: "turn a subscription off: routr gives it no work, and it keeps its settings; repeatable", required: false, repeatable: true },
@@ -318,8 +323,9 @@ export const COMMANDS = /** @type {const} */ ({
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: "probe", advice: false,
     // A person who stops the guided setup (Ctrl+C) has already been told nothing was written; 130 is the usual exit for it.
     // `--show` is JSON whatever else is passed: it is what an agent reads before it changes a setting.
-    run: async ({ args, print }) => {
-      const r = await (await import("../setup/setup.mjs")).setup(args);
+    run: async ({ args, print }: First) => {
+      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.mjs")).setup(args);
+      if (!r) throw new Error("setup returned no result");
       if (args.includes("--json") || args.includes("--show")) print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
       return r.ok ? 0 : r.cancelled ? 130 : 1;
     },
@@ -334,8 +340,8 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--json", arg: null, description: "output JSON instead of text", required: false, default: false },
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, print }) => {
-      const r = await (await import("../setup/uninstall.mjs")).uninstall(args);
+    run: async ({ args, print }: First) => {
+      const r: { ok: boolean; error?: string; dry_run?: boolean; note?: string; otel_sender_running?: boolean } = await (await import("../setup/uninstall.mjs")).uninstall(args);
       if (args.includes("--json")) print(r, 1); else if (r.error) console.error(r.error); else if (r.dry_run) print(r, 1); else if (r.note && !r.otel_sender_running) console.log(r.note);
       return okCode(r);
     },
@@ -350,7 +356,7 @@ export const COMMANDS = /** @type {const} */ ({
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints itself, text or JSON. `doctor --fix` is setup (command-line.mjs).
-    run: async ({ args, configPath }) => { await (await import("../setup/doctor.mjs")).doctor({ json: args.includes("--json"), configPath }); },
+    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.mjs")).doctor({ json: args.includes("--json"), configPath }); },
   },
   check: {
     name: "check",
@@ -361,7 +367,7 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--report", arg: "<file>", description: "path to worker report file", required: true },
     ],
     reach: "globals", exit: "zero", trace: { state: false, lead: false, links: false }, autoUpdate: true, decisionModel: "check", advice: true,
-    run: async ({ take, loaded, notes, configPath }) => (await commands()).checkCommand({ brief: take("--brief"), report: take("--report") }, { config: loaded().config, warnings: [...loaded().notes, ...notes], otel: { configPath } }),
+    run: async ({ take, loaded, notes, configPath }: Global) => (await commands()).checkCommand({ brief: take("--brief"), report: take("--report") }, { config: loaded().config, warnings: [...loaded().notes, ...notes], otel: { configPath } }),
   },
   record: {
     name: "record",
@@ -393,7 +399,7 @@ export const COMMANDS = /** @type {const} */ ({
     // usage: routr dispatch "<brief>" > advice.json ... then: routr record --advice advice.json --subscription codex --model <m> --effort low [--level basic] --verdict done --check pass [--seconds 24] [--note "..."]
     // `--launch` first, before any other flag can take it as its value (`--note --launch <id>`): with no value, or twice,
     // record refuses it, never reads it as absent (its guard covers a global flag that took it).
-    run: async ({ args, take, takeAll, loaded, notes, configPath }) => {
+    run: async ({ args, take, takeAll, loaded, notes, configPath }: Global) => {
       const launchFlags = args.filter((w) => w === "--launch").length, launch = launchFlags ? take("--launch") ?? "" : undefined;
       const repeated = launchFlags && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
         .find((flag) => args.indexOf(flag) !== args.lastIndexOf(flag));
@@ -404,7 +410,7 @@ export const COMMANDS = /** @type {const} */ ({
         "--run-id", "--launch", "--project", "--note", "--ledger", "--report", "--subagent"]);
       const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
-      const o = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
+      const o: Record<string, unknown> = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
       if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
       o.task_file = taskFile ?? (comparing ? "" : undefined);
       o.run_id = take("--run-id") ?? (revising ? "" : undefined); o.causes = takeAll("--cause"); o.cause_details = takeAll("--cause-detail");
@@ -424,7 +430,7 @@ export const COMMANDS = /** @type {const} */ ({
     refusal: { headline: "no board", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // Kept readings only, no harness called: `routr top` asks it every few seconds. Given --headroom is not used, and said.
-    run: async ({ args, loaded, warnings, configPath }) => (await import("../views/board.mjs")).boardCommand(args, loaded().config, { configPath, warnings: [...loaded().notes, ...warnings("board ranks routr's kept readings")] }),
+    run: async ({ args, loaded, warnings, configPath }: Global) => (await import("../views/board.mjs")).boardCommand(args, loaded().config, { configPath, warnings: [...loaded().notes, ...warnings("board ranks routr's kept readings")] }),
   },
   top: {
     name: "top",
@@ -437,7 +443,7 @@ export const COMMANDS = /** @type {const} */ ({
     refusal: "screen",
     reach: "globals", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // A person's screen, not an answer for an agent: text, kept current until they quit. Board's folder rule.
-    run: async ({ args, warnings, configPath }) => (await import("../views/top.mjs")).topCommand(args, { configPath, warnings: warnings("top draws routr's kept readings") }),
+    run: async ({ args, warnings, configPath }: Global) => (await import("../views/top.mjs")).topCommand(args, { configPath, warnings: warnings("top draws routr's kept readings") }),
   },
   dash: {
     name: "dash",
@@ -451,7 +457,7 @@ export const COMMANDS = /** @type {const} */ ({
     refusal: { headline: "no dash", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // The ledger only: no config, no harness, no network.
-    run: async ({ args, warnings }) => (await import("../views/dash.mjs")).dashCommand(args, { warnings: warnings("dash reads this machine's ledger only") }),
+    run: async ({ args, warnings }: Global) => (await import("../views/dash.mjs")).dashCommand(args, { warnings: warnings("dash reads this machine's ledger only") }),
   },
   assess: {
     name: "assess",
@@ -460,6 +466,6 @@ export const COMMANDS = /** @type {const} */ ({
       { name: "--ledger", arg: "<path>", description: "path to ledger file", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: null, advice: true,
-    run: async ({ take, loaded }) => { console.log((await commands()).assessCommand({ ledger: take("--ledger") }, loaded().config)); },
+    run: async ({ take, loaded }: Global) => { console.log((await commands()).assessCommand({ ledger: take("--ledger") }, loaded().config)); },
   },
-});
+} as const;

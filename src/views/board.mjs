@@ -56,7 +56,7 @@ const keptUsage = (names, { config, configPath }) => {
   return { rows: served.map((s) => s.row), refreshing };
 };
 // `usage` is keptUsage's seam; `ledger` and `now` are tests'.
-export async function boardCommand(words, config, { usage = keptUsage, ledger = LEDGER_PATH(), now = Date.now(), warnings = [], configPath } = {}) {
+export async function boardCommand(words, config, { usage = keptUsage, ledger = LEDGER_PATH(), now = Date.now(), warnings = /** @type {string[]} */ ([]), configPath = /** @type {string | undefined} */ (undefined) } = {}) {
   let o;
   try { o = parse(words); } catch (e) { return refusal("no board", e.message, warnings); }
   const project = o.cwd ? projectName(o.cwd) : null, inScope = (x) => project == null || x.project === project;

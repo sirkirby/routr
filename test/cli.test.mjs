@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/cli/help.mjs";
 import { guardRefusal, milliseconds, route } from "../src/cli/command-line.mjs";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
@@ -627,7 +627,7 @@ test("help, --version, the command table and statusline load none of the harness
   const root = join(import.meta.dir, "../src");
   const reach = (file) => staticReach(file).files;
   const heavy = ["commands.mjs", "kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
-  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.mjs", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
+  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }

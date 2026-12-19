@@ -7,7 +7,7 @@ import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/u
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
 import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";
-import { OWN_SKILL_FOLDERS } from "../src/cli/command-table.mjs";
+import { OWN_SKILL_FOLDERS } from "../src/cli/command-table.ts";
 
 const str = (v) => typeof v === "string" && v.length > 0;
 const strs = (v) => Array.isArray(v) && v.every(str);
