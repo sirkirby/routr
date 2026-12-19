@@ -11,6 +11,8 @@ const withoutHerdr = (path) => process.platform !== "win32" ? path
   : path.split(delimiter).filter((d) => !["herdr", "hc", "herdr-app"].flatMap((n) => [`${n}.exe`, `${n}.cmd`, `${n}.bat`]).some((f) => existsSync(join(d, f)))).join(delimiter);
 process.env.PATH = join(import.meta.dir, "fixtures", "no-herdr") + delimiter + withoutHerdr(process.env.PATH ?? "");
 delete process.env.HERDR_ENV;
+// A real lead session would override the fixture’s --lead-session and add its id to worker baggage.
+for (const k of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID"]) delete process.env[k];
 // Run from a terminal of the Herdr app, a launch would otherwise go to its terminal backend, and to the real hc.
 for (const k of ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"]) delete process.env[k];
 delete process.env.ROUTR_HOME; // routr's folders are under each test's scratch home, never a folder the maintainer named
