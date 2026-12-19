@@ -1,6 +1,6 @@
-import { sourceImports, staticReach } from "./source-imports.mjs";
+import { isAsset, sourceImports, staticReach } from "./source-imports.mjs";
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve, relative } from "node:path";
 
 const root = join(import.meta.dir, "../src");
@@ -30,6 +30,10 @@ test("all literal source imports resolve and static imports and re-exports stay 
     for (const { path: spec, kind } of sourceImports(source)) {
       if (spec.startsWith("node:")) continue;
       const target = relative(root, resolve(root, dirname(file), spec));
+      if (isAsset(spec)) {
+        expect(statSync(join(root, target), { throwIfNoEntry: false })?.isFile(), file + " embeds " + spec).toBe(true);
+        continue;
+      }
       expect(files.includes(target), file + " imports " + spec).toBe(true);
       // The dispatcher loads implementations on demand. A deferred edge can point back to the
       // command table (for example, setup reads its flag definitions).

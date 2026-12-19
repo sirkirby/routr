@@ -10,7 +10,7 @@ import { warning } from "../cli/warnings.mjs";
 import { linkWorker } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
-import { ADAPTERS } from "./adapters.ts";
+import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.mjs";
@@ -77,7 +77,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     const dir = store.runDir(name), record = found.worker ?? null, unreadable = found.unreadable ?? null;
     const backend = record ? record.backend : Object.keys(adapters).find((k) => adapters[k].owns?.(dir)) ?? null;
     const adapter = record ? adapterFor(adapters, record) : backend ? adapters[backend] : null, id = record?.id;
-    return { record, unreadable, backend, adapter, me: { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still: () => identity(name, id) } };
+    return { record, unreadable, backend, adapter, me: workerFor(name, dir, record, unreadable, damagedNext, () => identity(name, id)) };
   };
   const refuseIfFollowed = (act, op) => { const off = act.record ? act.adapter.follows(act.me, op) : null; if (off) throw new Refused(off.why, { state: "refused", next: off.next }); };
   // An action reads the worker again where it starts, as the commands always have: never from what an earlier read found.
@@ -98,7 +98,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     // A wait looks at what it watches through the adapter it chose when it began; one whose record could not be read
     // then is looked at as headless, as every worker was before terminal workers.
     const kept = start.record ? start.adapter : adapters.headless;
-    const meFor = (r) => ({ ...start.me, record: r, unreadable: null, damaged: () => damagedNext(dir, name, r), still: () => identity(name, r.id) });
+    const meFor = (r) => workerFor(name, dir, r, null, damagedNext, () => identity(name, r.id));
     return {
       name, dir, record: start.record, unreadable: start.unreadable, backend: start.backend, still: start.me.still,
       follows: (op) => (start.record ? start.adapter.follows(start.me, op) : null),

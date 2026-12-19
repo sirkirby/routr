@@ -269,7 +269,7 @@ const retryAfterMs = (value, now) => {
   if (/^\d+$/.test(value)) return Math.min(RETRY_CAP, Number(value) * 1000);
   const t = Date.parse(value); return Number.isFinite(t) ? Math.min(RETRY_CAP, Math.max(0, t - now)) : 0;
 };
-export async function sendOtel({ home = userHome(), configPath, env = process.env, write = writeJsonAtomic, timeoutMs = 10_000, now = Date.now, random = Math.random, capBytes = CAP, release, stat = lstatSync, monotonic = () => performance.now(), began = monotonic(), beganWall = now(), sweepOnly = false } = {}) {
+export async function sendOtel({ home = userHome(), configPath = /** @type {string | undefined} */ (undefined), env = process.env, write = writeJsonAtomic, timeoutMs = 10_000, now = Date.now, random = Math.random, capBytes = CAP, release, stat = lstatSync, monotonic = () => performance.now(), began = monotonic(), beganWall = now(), sweepOnly = false } = {}) {
   const p = paths(home), configFile = configPath ?? p.config;
   if (!readConfig(configFile)) return; // Unknown config is not a revocation; leave every queued file alone
   if (existsSync(p.uninstall)) return;

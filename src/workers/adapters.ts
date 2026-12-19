@@ -15,6 +15,12 @@ type Worker = {
   damaged(): unknown;
   still(): "same" | "gone" | "replaced" | { unreadable: unknown };
 };
+// Both a fresh action and a retained observation give the adapter this same view of one read.
+export function workerFor(name: string, dir: string, record: Worker["record"], unreadable: unknown,
+  damagedNext: (dir: string, name: string, record: Worker["record"]) => unknown, still: Worker["still"]): Worker {
+  return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
+}
+
 type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
 type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 type Action = { ok: boolean; state: string; said: string; next: unknown[] };

@@ -11,7 +11,7 @@ const tokens = (source, file = "<process allowlist>") => {
   const out = [], fail = (why) => { throw new Error(`cannot tokenize ${file}: ${why}`); };
   // Bun is the test runner, not an installed dependency. Validate syntax without executing or resolving imports;
   // the scanner below must also finish every lexical state before it may return any calls (the #109 regression).
-  try { (/\.[cm]?ts$/.test(file) ? typed : syntax).transformSync(source); } catch { fail("invalid source"); }
+  try { syntax.transformSync(source); } catch { fail("invalid source"); }
   let i = 0;
   const escaped = () => {
     if (i + 1 >= source.length) fail("unfinished escape");
@@ -107,6 +107,9 @@ const tokens = (source, file = "<process allowlist>") => {
 };
 const compact = (s) => tokens(s).join("");
 const calls = (source, file) => {
+  // Strip annotations and assertions before both the import and alias scans. Keep JavaScript
+  // verbatim so the inventory still checks the exact source of every exception.
+  if (/\.[cm]?ts$/.test(file)) source = typed.transformSync(source);
   const names = new Set(file === "platform/processes.mjs" ? ["start", "startSync"] : []);
   for (const m of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
     if (!/(?:processes\.(?:mjs|ts)|node:child_process)$/.test(m[2])) continue;
@@ -252,4 +255,11 @@ test("the inventory refuses malformed source with its filename instead of return
 test("a typed adapter cannot start a harness outside the inventory", () => {
   const source = 'import { start as launch } from "../../platform/processes.mjs"; const name: string = "fixture"; launch(name, [], {});';
   expect(calls(source, "workers/backends/example.ts")).toEqual(["launch(name,[],{})"]);
+});
+
+test("typed aliases and assertions still expose process starts", () => {
+  for (const alias of ["const launch: typeof start = start", "const launch = start as typeof start"]) {
+    const source = `import { start } from "../platform/processes.mjs"; ${alias}; launch("fixture", [], {});`;
+    expect(calls(source, "workers/example.ts")).toEqual(['launch("fixture",[],{})']);
+  }
 });
