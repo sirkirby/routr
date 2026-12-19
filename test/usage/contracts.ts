@@ -27,3 +27,7 @@ export type MissingPath = Input<Parameters<Refresh>[0], { config: LoadedConfig }
 type LiveRow = Awaited<ReturnType<ReturnType<Refresh>["live"]>>[number]["row"];
 export type LiveCapacity = Input<Capacity[1][number], LiveRow>;
 export type ServedExclusion = Input<Parameters<typeof import("../../src/usage/usage.ts").servedRow>[0], Exclusion>;
+
+type Served = import("../../src/usage/usage.ts").Served;
+// @ts-expect-error A public reading carries no private timestamp.
+export type PrivateTimestamp = Extract<Served["row"], { class: string }>["takenAt"];
