@@ -33,7 +33,7 @@ import { fields } from "../platform/fields.ts";
 type Registry = typeof ADAPTERS;
 type Adapter = Registry[keyof Registry];
 type RecordHere = Stored & NonNullable<Worker["record"]> & { pane_terminal?: string; launch?: unknown };
-type Found = { worker?: RecordHere; unreadable?: string };
+type Found = { worker?: RecordHere; unreadable?: string; invalidId?: unknown };
 type Setup = Partial<Omit<Context, "store">> & { root?: string; adapters?: Registry; usedRead?: Parameters<typeof usedBy>[2] };
 type Finish = { dryRun?: boolean; deleteBranch?: boolean; expect?: { id?: string; states?: string[] }; settleMs?: number };
 type Send = { settings: NonNullable<Options["settings"]>; as: string; call?: string; why?: string };
@@ -94,21 +94,21 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
   const read = (name: string): Found => {
     const { worker, unreadable } = store.read(name);
     if (!worker) return { unreadable };
-    if (!usable(worker)) return { unreadable: "invalid" };
+    if (!usable(worker)) return { unreadable: "invalid", invalidId: worker.id };
     linkWorker(worker);
     return { worker };
   };
 
   // Identity: the record under the name now against the id an action started with, compared as they are written, as
   // send and watch always have. A name is not an identity.
-  const identity = (name: string, id?: string): ReturnType<Worker["still"]> => { const r = store.read(name); return r.unreadable ? { unreadable: r.unreadable } : !r.worker ? "gone" : r.worker.id === id ? "same" : "replaced"; };
+  const identity = (name: string, id: unknown): ReturnType<Worker["still"]> => { const r = store.read(name); return r.unreadable ? { unreadable: r.unreadable } : !r.worker ? "gone" : r.worker.id === id ? "same" : "replaced"; };
   // The worker as one read found it, for an action: its record (or why there is none), the adapter that record picks
   // from the table, and `me`, what that adapter is given. With no record to say, the run folder's own markers say whose
   // it is, or nothing does. `me.still()` checks the record's id as read here.
   const actor = (name: string, found: Found) => {
     const dir = store.runDir(name), record = found.worker ?? null, unreadable = found.unreadable ?? null;
     const backend = record ? record.backend : (Object.keys(adapters) as (keyof Registry)[]).find((k) => adapters[k].owns?.(dir)) ?? null;
-    const adapter = record ? adapterFor(adapters, record) : backend ? adapters[backend as keyof Registry] : null, id = record?.id;
+    const adapter = record ? adapterFor(adapters, record) : backend ? adapters[backend as keyof Registry] : null, id = record ? record.id : found.invalidId;
     return { record, unreadable, backend, adapter, me: workerFor(name, dir, record, unreadable, damagedNext, () => identity(name, id)) };
   };
   const refuseIfFollowed = (act: ReturnType<typeof actor>, op: string) => { const off = act.record ? act.adapter!.follows(act.me, op) : null; if (off) throw new Refused(off.why, { state: "refused", next: off.next }); };
