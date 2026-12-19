@@ -238,7 +238,7 @@ export const usedStep = (w: Pick<Worker, "kind">) => { const h = HARNESSES[w?.ki
 // `turns`: the turn rows the worker's backend kept, for a harness whose count comes from its stream (streamUsed):
 // nothing is asked of it, so its sign-in is not checked. A backend that keeps none (a pane, a tab) has no reader.
 // With ROUTR_NO_USED_READ=1 nothing is asked and there is no entry at all (undefined): a person's own switch, and what
-// tests run under (test/setup.mjs), so a cleanup in a test starts no harness.
+// tests run under (test/setup.ts), so a cleanup in a test starts no harness.
 export async function usedBy(w: Worker, session: { session?: string } | null, { exec, ask, tmp, turns, ready = notReady, env = process.env }: Options = {}) {
   if (env.ROUTR_NO_USED_READ === "1") return undefined;
   try {

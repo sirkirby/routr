@@ -546,7 +546,7 @@ test("doctor offers a release the daily job saw only on the user's channel, newe
 });
 
 test("doctor shows the waiting release with its age, and with updates off the command that looks by hand", async () => {
-  const { nextSteps, render } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, render } = await import("../src/setup/doctor.ts");
   const r = { runtime: "routr 0.5.0 (standalone binary)", herdr: { path: "/bin/herdr", inside_session: true, skill: true }, skill: [], harnesses: {},
     decision: [{ works: true, model: "jev", ms: 300 }], config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] },
     auto_update: { on: true, channel: "stable", checked_hours_ago: 3, last: null }, update_available: "0.6.0", update_seen_hours_ago: 3, next_steps: [] };
@@ -558,7 +558,7 @@ test("doctor shows the waiting release with its age, and with updates off the co
 });
 
 test("doctor's inspection makes no network call for updates: fetch is never called, with automatic updates on", async () => {
-  const { inspect } = await import("../src/setup/doctor.mjs");
+  const { inspect } = await import("../src/setup/doctor.ts");
   const before = { fetch: globalThis.fetch, PATH: process.env.PATH, NO: process.env.ROUTR_NO_UPDATE, KEY: process.env.TYPESAFE_API_KEY };
   const calls = [];
   globalThis.fetch = async (u) => { calls.push(String(u)); throw new Error("no network in this test"); };

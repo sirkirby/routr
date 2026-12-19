@@ -1,6 +1,6 @@
 // Accessible setup with scripted menu answers; key entry still uses the real piped stdin and test fetch preload.
 import { join } from "node:path";
-import { setup } from "../../src/setup/setup.mjs";
+import { setup } from "../../src/setup/setup.ts";
 import { modelsHere, PROVIDER_NAMES } from "../../src/advice/providers.ts";
 const provider = process.env.ROUTR_TEST_PROVIDER;
 const order = PROVIDER_NAMES.flatMap((p) => modelsHere(p).map((m) => `${p}:${m}`));

@@ -180,7 +180,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
       "routr does not run the Cursor CLI, which Grok Build is replacing. \\`cursor-agent update --channel grok\\` switches it"],
     "src/views/dash.html": ["cursor: pointer"],
     "src/platform/herdr.ts": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
-    "src/cli/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],
+    "src/cli/tui.ts": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],
     "src/workers/backends/headless.mjs": ["first measured on the Cursor CLI it is replacing"],
     "src/ledger/ledger.ts": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
     "src/platform/processes.ts": ["20 to 70 windows flash per Cursor refresh"],

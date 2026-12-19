@@ -1,4 +1,4 @@
-// setup.mjs, doctor.mjs, uninstall.ts: what the user sees when setting routr up and taking it down
+// setup.ts, doctor.ts, uninstall.ts: what the user sees when setting routr up and taking it down
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,7 +48,7 @@ test("doctor reports opted-in telemetry sends in text and JSON and flags failure
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 test("doctor's next steps name the command for each thing missing, most important first", async () => {
-  const { nextSteps, starterConfig } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, starterConfig } = await import("../src/setup/doctor.ts");
   const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const base = { decision: [{ works: true }], config: { exists: true, subscriptions: ["claude"] }, harnesses: { claude: { installed: true, signed_in: true } }, skill: [{ where: "~/.agents/skills/routr", version: ROUTR_VERSION.split("-")[0] }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: ROUTR_VERSION.split("-")[0] }], herdr: { path: "/x", skill: true } };
   expect(nextSteps(base)).toEqual([]);
@@ -86,7 +86,7 @@ test("doctor's next steps name the command for each thing missing, most importan
 });
 
 test("--model takes repeatable subscription=id pairs", async () => {
-  const { parseModels } = await import("../src/setup/setup.mjs");
+  const { parseModels } = await import("../src/setup/setup.ts");
   expect(parseModels(["--yes", "--model", "claude=sonnet", "--model", "codex=m"])).toEqual({ claude: "sonnet", codex: "m" });
   expect(() => parseModels(["--model", "gpt=4"])).toThrow();
 });
@@ -165,7 +165,7 @@ test("setup reads old account settings without writing, then drops them when sav
 });
 
 test("hardest_work and reserve are read from flags, and a bad value is refused", async () => {
-  const { parseLevel, parseShare, parseHardest, parseReserve } = await import("../src/setup/setup.mjs");
+  const { parseLevel, parseShare, parseHardest, parseReserve } = await import("../src/setup/setup.ts");
   expect([parseLevel("Strong"), parseLevel("1"), parseLevel("3"), parseLevel("s"), parseLevel("")]).toEqual(["strong", "basic", "strong", null, null]);
   expect([parseShare("0.25"), parseShare("25%"), parseShare(".1"), parseShare("0"), parseShare("1.5"), parseShare("-1"), parseShare("x"), parseShare("")]).toEqual([0.25, 0.25, 0.1, 0, null, null, null, null]);
   expect(parseHardest(["--hardest", "grok=strong", "--hardest", "agy=2"])).toEqual({ grok: "strong", agy: "standard" });
@@ -200,7 +200,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
 async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
-  const { setup } = await import("../src/setup/setup.mjs");
+  const { setup } = await import("../src/setup/setup.ts");
   const dir = scratch("setup-run"), path = join(dir, "config.json");
   if (config) writeFileSync(path, JSON.stringify(config));
   if (raw !== undefined) writeFileSync(path, raw); // a file as the person left it, valid JSON or not
@@ -825,7 +825,7 @@ test("each decision-model finding stays fixed", async () => {
   expect(x.saved.decision).toEqual([{ provider: "cloudflare", model: "clef-flash" }]);
   // Leaving without saving after a key was typed says the settings were not changed, not that nothing was written.
   const savedKey = async () => ({ ok: true, file: "/k/env", works: true });
-  const { setup } = await import("../src/setup/setup.mjs");
+  const { setup } = await import("../src/setup/setup.ts");
   const dir = scratch("stop"), path = join(dir, "config.json"); writeFileSync(path, JSON.stringify(cf));
   const queue = ["3", "1", "8"]; // Clef Flash; then Exit without saving (the menu has a pending change)
   const inspect = async () => ({ harnesses: { agy: { installed: true, signed_in: true, models: [] } }, config: { path, exists: true, subscriptions: ["agy"], off: [] }, skill: [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], decision: [{ provider: "cloudflare", works: false }], next_steps: [] });
@@ -869,7 +869,7 @@ test("each decision-model finding stays fixed", async () => {
 });
 
 test("doctor names the decision model, its provider, and the fix that provider needs", async () => {
-  const { nextSteps, render: painted } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, render: painted } = await import("../src/setup/doctor.ts");
   // Doctor colours its marks when stdout is a terminal (bun test run by hand); the words are what is checked.
   const render = (x) => painted(x).replace(/\x1b\[[0-9;]*m/g, "");
   const r = (key) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", skill: true }, skill: [], harnesses: {}, decision: [key],
@@ -1188,7 +1188,7 @@ test("setup, guided: a metered seat can be normal use with unknown budget", asyn
 });
 
 test("account-use flags handle unknown billing and legacy settings without changing other preferences", async () => {
-  const { parseUse } = await import("../src/setup/setup.mjs");
+  const { parseUse } = await import("../src/setup/setup.ts");
   expect(parseUse(["--use", "claude=normal", "--use", "codex=fallback"])).toEqual({ claude: "normal", codex: "fallback" });
   for (const value of ["claude=normal=extra", "claude=free", "nope=normal", "claude"]) expect(() => parseUse(["--use", value])).toThrow("--use takes");
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.2, billing: "metered" }, codex: { hardest_work: "strong", reserve: 0.1, use: "fallback" } } };
@@ -1207,7 +1207,7 @@ test("account-use flags handle unknown billing and legacy settings without chang
 });
 
 test("--share sets a launch weight, off removes it, --force keeps it, and --show refuses it", async () => {
-  const { parseLaunchShare } = await import("../src/setup/setup.mjs");
+  const { parseLaunchShare } = await import("../src/setup/setup.ts");
   expect(parseLaunchShare(["--share", "claude=3", "--share", "codex=off"])).toEqual({ claude: 3, codex: "off" });
   for (const value of ["claude=0", "claude=100", "claude=2.5", "claude=-1", "claude=three", "claude", "nope=3"]) expect(() => parseLaunchShare(["--share", value])).toThrow("--share takes <subscription>=<1-99>|off");
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "normal" }, codex: { hardest_work: "strong", reserve: 0, use: "normal", share: 2 } } };
@@ -1305,7 +1305,7 @@ test("from the verification pass: a model change on the screen shows the effort 
 });
 
 test("doctor's text says each harness's state in words: signed in, signed out, turned off, off PATH, missing", async () => {
-  const { render } = await import("../src/setup/doctor.mjs");
+  const { render } = await import("../src/setup/doctor.ts");
   const many = Array.from({ length: 30 }, (_, i) => `m${i}`);
   const r = {
     runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", inside_session: true, skill: true }, skill: [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }],
@@ -1335,7 +1335,7 @@ test("doctor's text says each harness's state in words: signed in, signed out, t
 });
 
 test("the update channel is a setting: --channel writes it, says what happens next, and the menu changes it too", async () => {
-  const { channelNote, parseChannel } = await import("../src/setup/setup.mjs");
+  const { channelNote, parseChannel } = await import("../src/setup/setup.ts");
   const config = { telemetry: false, subscriptions: { agy: { hardest_work: "standard", reserve: 0.1 } } };
   const beta = await runSetup({ config, found: ["agy"], args: ["--yes", "--channel", "beta"], isStandalone: () => true });
   expect(beta.saved).toEqual({ ...config, update_channel: "beta" });
@@ -1376,7 +1376,7 @@ test("the update channel is a setting: --channel writes it, says what happens ne
 });
 
 test("doctor reports both skills with their versions, setup repairs a missing one, and uninstall removes both everywhere", async () => {
-  const { nextSteps, render, skillsMissing } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, render, skillsMissing } = await import("../src/setup/doctor.ts");
   const r = { runtime: "routr 0.0.0-dev (from source)", from_source: true, herdr: { path: "/bin/herdr", inside_session: true, skill: true },
     skill: [{ name: "routr", where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr", where: "~/.kiro/skills/routr", version: "0.0.0-dev" }],
     harnesses: {}, decision: [{ works: true, model: "jev", ms: 300 }], config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] },
@@ -1423,7 +1423,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
 });
 
 test("the shared copy of each skill is required on its own: a harness copy does not stand in for a deleted ~/.agents/skills one", async () => {
-  const { skillsMissing } = await import("../src/setup/doctor.mjs");
+  const { skillsMissing } = await import("../src/setup/doctor.ts");
   const { installSkill } = await import("../src/setup/skill-install.ts");
   const { cpSync, symlinkSync } = await import("node:fs");
   const home = scratch("shared-gone"), env = cliEnv(home, { PATH: home }); mkdirSync(join(home, ".claude"));
@@ -1509,7 +1509,7 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
 // Grok Build's adds what to do when the Cursor CLI it replaces is there instead: the vendor's switch is a command a
 // person runs, so a machine can have `cursor-agent` and no `grok` (docs/harnesses.md).
 test("a missing harness is said in one sentence, and Grok Build's says what to do when only the Cursor CLI is here", async () => {
-  const { notFound, replacedHere } = await import("../src/setup/doctor.mjs");
+  const { notFound, replacedHere } = await import("../src/setup/doctor.ts");
   const { HARNESSES, reportWhy } = await import("../src/harnesses/harnesses.ts");
   // The lookup joins a folder and a name with this platform's separator, so the files are named the same way.
   const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.map((f) => join(f)).includes(p) });
@@ -1546,7 +1546,7 @@ test("a missing harness is said in one sentence, and Grok Build's says what to d
 
   // A harness in the settings and turned on, which routr cannot start, is a step: not found, or installed off PATH.
   // One turned off, or not in the settings, is not.
-  const { nextSteps, render } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, render } = await import("../src/setup/doctor.ts");
   const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const OFF_PATH = "`agy` is installed at /h/.local/bin/agy but not on PATH: add its folder to PATH so routr and herdr can start it";
   const report = (config, harnesses) => ({ runtime: "routr", from_source: true, herdr: { path: "/bin/herdr", inside_session: true, skill: true }, decision: [{ works: true, model: "jev", ms: 1 }],
@@ -1575,7 +1575,7 @@ test("a missing harness is said in one sentence, and Grok Build's says what to d
   expect(doc2.next_steps).toEqual(expect.arrayContaining([`Claude Code is set up in routr but gets no work: ${doc2.harnesses.claude.sign_in}`, `claude-work is set up in routr but gets no work: ${doc2.harnesses.claude.sign_in}`]));
 
   // The guided screen, on a machine with no harness to offer, lists Grok Build with the sentence before it stops.
-  const { setup } = await import("../src/setup/setup.mjs");
+  const { setup } = await import("../src/setup/setup.ts");
   const said = [], path = join(scratch("legacy-cursor-guided"), "config.json");
   const inspect = async () => ({ harnesses: { claude: { command: "claude", installed: false, sign_in: "`claude` was not found on this machine" }, grok: gone.grok },
     config: { path, exists: false, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] });

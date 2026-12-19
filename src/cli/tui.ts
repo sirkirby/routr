@@ -3,7 +3,7 @@
 // answer collapsed to one dim line) and Charm's huh (an accessible mode of numbered questions for screen readers).
 // Research notes: routr-lab, 2026-09-26. Every prompt returns its value, BACK (Esc: one step back), or CANCEL (Ctrl+C).
 // Drawn on stderr, so stdout stays free for --json; the terminal is always restored (cursor shown, raw mode off).
-import { createInterface, emitKeypressEvents } from "node:readline";
+import { type Key, type Interface, createInterface, emitKeypressEvents } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 
 export const BACK = Symbol("back"), CANCEL = Symbol("cancel");
@@ -15,7 +15,7 @@ export function unicodeOk(env = process.env, platform = process.platform) {
     || env.TERM_PROGRAM === "vscode" || env.TERM === "xterm-256color" || env.TERM === "alacritty" || env.TERMINAL_EMULATOR === "JetBrains-JediTerm");
 }
 // Colour only for a terminal, never under NO_COLOR (https://no-color.org) or TERM=dumb; FORCE_COLOR wins.
-export function colourOk(stream, env = process.env) {
+export function colourOk(stream: { isTTY?: boolean }, env = process.env) {
   if (env.FORCE_COLOR && env.FORCE_COLOR !== "0") return true;
   return Boolean(stream?.isTTY) && !env.NO_COLOR && env.TERM !== "dumb";
 }
@@ -29,10 +29,10 @@ const GLYPHS = {
 const SGR = { cyan: 36, green: 32, yellow: 33, red: 31, gray: 90, dim: 2, bold: 1, strike: 9, inverse: 7 };
 // The glyphs this terminal draws, and a style per SGR name (plain text without colour): every routr screen draws with these.
 export const glyphsFor = (env = process.env, platform = process.platform) => GLYPHS[unicodeOk(env, platform) ? "unicode" : "ascii"];
-export const styler = (colour) => Object.fromEntries(Object.entries(SGR).map(([k, n]) => [k, (s) => (colour ? `\x1b[${n}m${s}\x1b[${n === 1 || n === 2 ? 22 : n === 9 ? 29 : n === 7 ? 27 : 39}m` : String(s))]));
+export const styler = (colour: boolean): Record<keyof typeof SGR, (s: unknown) => string> => Object.fromEntries(Object.entries(SGR).map(([k, n]) => [k, (s: unknown) => (colour ? `\x1b[${n}m${s}\x1b[${n === 1 || n === 2 ? 22 : n === 9 ? 29 : n === 7 ? 27 : 39}m` : String(s))])) as Record<keyof typeof SGR, (s: unknown) => string>;
 
 // Plain text broken into lines that fit beside the gutter, at word boundaries (a word longer than a line stays whole).
-export function wrap(text, width) {
+export function wrap(text: string | null, width: number) {
   const out = [];
   for (const para of String(text).split("\n")) {
     let line = "";
@@ -45,30 +45,39 @@ export function wrap(text, width) {
 }
 
 // The number of screen rows a frame takes at this width (wide characters are counted as one column: a known limit).
-const rows = (text, width) => text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(stripVTControlCharacters(line).length / Math.max(1, width))), 0);
+const rows = (text: string, width: number) => text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(stripVTControlCharacters(line).length / Math.max(1, width))), 0);
 
 // `input` and `output` are streams (a test passes fakes: an EventEmitter with setRawMode, and a writer).
 // `ask(question)` reads one line: accessible mode's only way in.
-export function createUI({ input = process.stdin, output = process.stderr, env = process.env, platform = process.platform, accessible = accessibleOk(env), ask } = {}) {
+export type Navigation = typeof BACK | typeof CANCEL;
+export type UI = ReturnType<typeof createUI>;
+export type Ask = (q: string) => Promise<string | typeof CANCEL>;
+type Display = { write(s: string): unknown; isTTY?: boolean; columns?: number; rows?: number } & Partial<Pick<NodeJS.WriteStream, "on" | "removeListener">>;
+type Option<T> = { value: T; label: string; hint?: string; disabled?: string; typed?: boolean };
+type Selection<T> = { message: string; options: Option<T>[]; initial?: T };
+type Answer<T> = Promise<T | Navigation>;
+type Prompt<S, T> = { message: string; init: S; view(state: S, error: string | null): string[];
+  key(state: S, s: string, key: Key): S | { error: string } | { submit: T }; answer(value: T): string };
+export function createUI({ input = process.stdin, output = process.stderr, env = process.env, platform = process.platform, accessible = accessibleOk(env), ask }: { input?: NodeJS.ReadStream; output?: Display; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; accessible?: boolean; ask?: Ask } = {}) {
   const g = glyphsFor(env, platform);
   const c = styler(colourOk(output, env));
-  const write = (s) => output.write(s);
+  const write = (s: string) => { output.write(s); };
   const width = () => output.columns || 80, height = () => output.rows || 24;
-  let rawOn = false, prev = null, timer = null, lines = null;
+  let rawOn = false, prev: string | null = null, timer: ReturnType<typeof setInterval> | undefined, lines: string[] | null = null;
   // Accessible mode reads a line at a time: from the caller, or from the terminal itself.
-  let reader = null;
+  let reader: Interface | undefined;
   // Each question resumes input first: the key prompt pauses it when it is done, which left the next question unanswered.
-  if (accessible && !ask) { reader = createInterface({ input, output, terminal: false }); ask = (q) => new Promise((done) => {
+  if (accessible && !ask) { const rl = reader = createInterface({ input, terminal: false }); ask = (q) => new Promise((done) => {
     // Ctrl+C at a question cancels the run as it does at a drawn prompt, so what the run did so far is still said:
     // read a line at a time, the terminal sends it to the process, and unhandled it ends routr with nothing said.
     // The line is listened for here, not with readline's question: a question left pending would swallow the next one.
-    const line = (a) => { process.off("SIGINT", stop); done(a); }, stop = () => { reader.off("line", line); write("\n"); done(CANCEL); };
-    input.resume?.(); process.once("SIGINT", stop); write(q); reader.once("line", line);
+    const line = (a: string) => { process.off("SIGINT", stop); done(a); }, stop = () => { rl.off("line", line); write("\n"); done(CANCEL); };
+    input.resume?.(); process.once("SIGINT", stop); write(q); rl.once("line", line);
   }); }
   // Raw mode off first: a terminal left in raw mode is the worst way to leave, so nothing that can throw comes before it.
   const restore = () => {
     if (rawOn) { try { input.setRawMode(false); } catch {} rawOn = false; }
-    if (timer) { clearInterval(timer); timer = null; }
+    if (timer) { clearInterval(timer); timer = undefined; }
     if (!accessible) try { write("\x1b[?25h"); } catch {}
   };
   process.once?.("exit", restore);
@@ -76,22 +85,22 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
 
   // Redraw in place: back to the start of what was drawn, erase below, write the new frame in one write. The last frame
   // is measured at the width the terminal has NOW: after a resize the terminal has already re-wrapped it.
-  const draw = (next) => {
+  const draw = (next: string[]) => {
     lines = next;
     const frame = next.join("\n"), shown = prev == null ? 0 : rows(prev, width());
     const up = shown > 1 ? `\x1b[${shown - 1}A` : "";
     write(`\x1b[?2026h${prev != null ? `\r${up}\x1b[J` : "\x1b[?25l"}${frame}\x1b[?2026l`);
     prev = frame;
   };
-  const settle = (next) => { draw(next); write("\n"); prev = null; lines = null; };
+  const settle = (next: string[]) => { draw(next); write("\n"); prev = null; lines = null; };
   const onResize = () => { if (lines) draw(lines); };
   output.on?.("resize", onResize);
 
   // One prompt: `view(state, error)` gives its lines, `key(state, str, k)` gives the next state, or { submit }, BACK, CANCEL.
-  const run = ({ message, view, key, init, answer }) => new Promise((resolve) => {
-    let state = init, error = null;
-    const frame = (mark) => [c.gray(g.bar), `${mark}  ${message}`, ...view(state, error).map((l) => `${c.cyan(g.bar)}  ${l}`), error ? c.yellow(`${g.end}  ${error}`) : c.cyan(g.end)];
-    const onKey = (str, k = {}) => {
+  const run = <S, T>({ message, view, key, init, answer }: Prompt<S, T>): Answer<T> => new Promise<T | Navigation>((resolve) => {
+    let state = init, error: string | null = null;
+    const frame = (mark: string) => [c.gray(g.bar), `${mark}  ${message}`, ...view(state, error).map((l) => `${c.cyan(g.bar)}  ${l}`), error ? c.yellow(`${g.end}  ${error}`) : c.cyan(g.end)];
+    const onKey = (str: string, k: Key = {}) => {
       if (k.ctrl && k.name === "c") return finish(CANCEL);
       if (k.name === "escape") return finish(BACK);
       if (k.name === "enter") k = { ...k, name: "return" }; // Node names a line feed "enter": the same key to a person
@@ -102,7 +111,7 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
       state = next ?? state;
       draw(frame(c.cyan(g.active)));
     };
-    const finish = (value) => {
+    const finish = (value: T | Navigation) => {
       input.removeListener("keypress", onKey);
       const said = value === CANCEL ? c.strike(c.dim("cancelled")) : value === BACK ? c.dim("back") : c.dim(answer(value));
       settle([c.gray(g.bar), `${value === CANCEL ? c.red(g.cancel) : c.green(g.done)}  ${message}`, `${c.gray(g.bar)}  ${said}`]);
@@ -117,32 +126,55 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
   });
 
   // Help lines are written with ↑/↓ and · and shown with the glyph table's words, so ASCII terminals get plain ones.
-  const help = (s) => c.dim(s.replaceAll("↑/↓", g.updown).replaceAll("←/→", g.leftright).replaceAll(" · ", g.sep));
-  const plain = async (question) => { const a = await ask(question); return a === CANCEL ? CANCEL : a.trim(); };
-  const listed = (opts, current) => opts.map((o, i) => `  ${String(i + 1).padStart(2)}. ${o.label}${o.hint ? ` (${o.hint})` : ""}${o.value === current ? " [current]" : ""}`).join("\n");
+  const help = (s: string) => c.dim(s.replaceAll("↑/↓", g.updown).replaceAll("←/→", g.leftright).replaceAll(" · ", g.sep));
+  const plain = async (question: string): Promise<string | typeof CANCEL> => { const a = await ask!(question); return a === CANCEL ? CANCEL : a.trim(); };
+  const listed = <T>(opts: Option<T>[], current?: T) => opts.map((o, i) => `  ${String(i + 1).padStart(2)}. ${o.label}${o.hint ? ` (${o.hint})` : ""}${o.value === current ? " [current]" : ""}`).join("\n");
+
+  type Text = { message: string; initial?: string; placeholder?: string };
+  function text<T>(prompt: Text & { parse(t: string): T }): Answer<T>;
+  function text(prompt: Text): Answer<string>;
+  async function text<T>({ message, initial = "", placeholder = "", parse }: Text & { parse?(t: string): T }): Answer<string | T> {
+    if (accessible) {
+      for (;;) {
+        const a = await plain(`${message}${initial ? ` [Enter = ${initial}]` : ""} (b = back): `);
+        if (a === CANCEL) return CANCEL;
+        if (/^b(ack)?$/i.test(a)) return BACK;
+        try { return parse ? parse(a || initial) : a || initial; } catch (e) { write(`  ${e instanceof Error ? e.message : String(e)}\n`); }
+      }
+    }
+    return run<string, string | T>({ message, init: initial,
+      view: (t) => [t ? `${t}${c.cyan(g.caret)}` : c.dim(placeholder || " "), help("enter confirm · esc back")],
+      key: (t, s, k) => {
+        if (k.name === "return") { try { return { submit: parse ? parse(t) : t }; } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; } }
+        if (k.name === "backspace") return t.slice(0, -1);
+        if (s && !k.ctrl && !k.meta && s.length === 1 && s >= " ") return t + s;
+        return t;
+      },
+      answer: (v) => String(v) });
+  }
 
   const ui = {
     glyphs: g, style: c, accessible,
-    intro: (title) => write(`${c.gray(g.start)}  ${c.bold(title)}\n`),
-    outro: (text) => write(`${c.gray(g.bar)}\n${c.gray(g.end)}  ${text}\n`),
-    cancel: (text) => write(`${c.gray(g.bar)}\n${c.red(g.end)}  ${text}\n`),
+    intro: (title: string) => write(`${c.gray(g.start)}  ${c.bold(title)}\n`),
+    outro: (text: string) => write(`${c.gray(g.bar)}\n${c.gray(g.end)}  ${text}\n`),
+    cancel: (text: string) => write(`${c.gray(g.bar)}\n${c.red(g.end)}  ${text}\n`),
     // A boxed block of lines under a title, for the settings summary and the review.
     // Lines are plain text, wrapped inside the gutter; `{ dim: true }` greys them.
-    note: (title, lines, { dim = false } = {}) => write(`${c.gray(g.bar)}\n${c.green(g.done)}  ${title}\n${lines.flatMap((l) => wrap(l, width() - 4)).map((l) => `${c.gray(g.bar)}  ${dim ? c.dim(l) : l}`).join("\n")}\n`),
-    line: (text, { dim = false } = {}) => write(`${wrap(text, width() - 4).map((l) => `${c.gray(g.bar)}  ${dim ? c.dim(l) : l}`).join("\n")}\n`),
+    note: (title: string, lines: string[], { dim = false } = {}) => write(`${c.gray(g.bar)}\n${c.green(g.done)}  ${title}\n${lines.flatMap((l) => wrap(l, width() - 4)).map((l) => `${c.gray(g.bar)}  ${dim ? c.dim(l) : l}`).join("\n")}\n`),
+    line: (text: string, { dim = false } = {}) => write(`${wrap(text, width() - 4).map((l) => `${c.gray(g.bar)}  ${dim ? c.dim(l) : l}`).join("\n")}\n`),
     // A step that takes a while; `stop(summary)` replaces it with its result.
-    spinner: (message) => {
-      if (accessible) { write(`${message}\n`); return { stop: (summary) => { if (summary) write(`${summary}\n`); } }; }
+    spinner: (message: string) => {
+      if (accessible) { write(`${message}\n`); return { stop: (summary?: string) => { if (summary) write(`${summary}\n`); } }; }
       // One line, cut to the width: a wrapped line would leave its first rows behind on every tick.
-      const fit = (t) => (t.length > width() - 4 ? `${t.slice(0, Math.max(1, width() - 4 - g.more.length))}${g.more}` : t); // glyph, two spaces, text
+      const fit = (t: string) => (t.length > width() - 4 ? `${t.slice(0, Math.max(1, width() - 4 - g.more.length))}${g.more}` : t); // glyph, two spaces, text
       let i = 0; write("\x1b[?25l");
       const tick = () => write(`\r\x1b[2K${c.cyan(g.spin[i++ % g.spin.length])}  ${fit(message)}`);
       tick(); timer = setInterval(tick, 80); timer.unref?.();
-      return { stop: (summary) => { clearInterval(timer); timer = null; write(`\r\x1b[2K${c.green(g.done)}  ${fit(summary ?? message)}\n`); } };
+      return { stop: (summary?: string) => { clearInterval(timer); timer = undefined; write(`\r\x1b[2K${c.green(g.done)}  ${fit(summary ?? message)}\n`); } };
     },
 
     // One of `options` ({ value, label, hint }). ↑/↓ (or j/k) move, a number jumps, Enter chooses.
-    select: async ({ message, options, initial }) => {
+    select: async <const T>({ message, options, initial }: Selection<T>): Answer<T> => {
       if (accessible) {
         for (;;) {
           const cur = options.findIndex((o) => o.value === initial);
@@ -154,7 +186,7 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
           write(`  a number from 1 to ${options.length}${cur >= 0 ? ", or Enter" : ""}\n`);
         }
       }
-      return run({ message, init: Math.max(0, options.findIndex((o) => o.value === initial)),
+      return run<number, T>({ message, init: Math.max(0, options.findIndex((o) => o.value === initial)),
         view: (i) => [...options.map((o, j) => (j === i ? `${c.green(g.on)} ${o.label}${o.hint ? ` ${c.dim(`(${o.hint})`)}` : ""}` : c.dim(`${g.off} ${o.label}`))), help("↑/↓ move · enter choose · esc back")],
         key: (i, s, k) => (k.name === "up" || s === "k" ? (i - 1 + options.length) % options.length
           : k.name === "down" || s === "j" ? (i + 1) % options.length
@@ -166,11 +198,11 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
     // Any of `options`. Space toggles, `a` toggles all, Enter confirms; `min` is how many must be chosen.
     // An option with `disabled: "why"` is shown, greyed, with why beside it, and cannot be chosen: a harness that is
     // installed but not signed in is listed where the person looks for it, with what to run.
-    multiselect: async ({ message, options, initial: given = [], min = 0 }) => {
+    multiselect: async <T>({ message, options, initial: given = [], min = 0 }: Omit<Selection<T>, "initial"> & { initial?: T[]; min?: number }): Answer<T[]> => {
       const need = `choose at least ${min}`;
       const open = options.filter((o) => !o.disabled);
       const initial = given.filter((v) => open.some((o) => o.value === v)); // a value that is not an option counts for nothing
-      const why = (o) => `${o.label}: ${o.disabled}`;
+      const why = (o: Option<T>) => `${o.label}: ${o.disabled}`;
       if (accessible) {
         const chosen = new Set(initial);
         for (;;) {
@@ -181,14 +213,14 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
           for (const n of a.split(/[\s,]+/)) { const o = options[Number(n) - 1]; if (o?.disabled) write(`  ${why(o)}\n`); else if (o) chosen.has(o.value) ? chosen.delete(o.value) : chosen.add(o.value); }
         }
       }
-      return run({ message, init: { i: Math.max(0, options.findIndex((o) => !o.disabled)), on: new Set(initial) },
+      return run<{ i: number; on: Set<T> }, T[]>({ message, init: { i: Math.max(0, options.findIndex((o) => !o.disabled)), on: new Set(initial) },
         view: ({ i, on }) => [...options.map((o, j) => (o.disabled ? c.dim(`${g.unchecked} ${o.label} (${o.disabled})`)
           : `${on.has(o.value) ? c.green(g.checked) : c.dim(g.unchecked)} ${j === i ? o.label : c.dim(o.label)}${j === i && o.hint ? ` ${c.dim(`(${o.hint})`)}` : ""}`)), help("↑/↓ move · space choose · a all · enter confirm · esc back")],
         key: ({ i, on }, s, k) => {
           if (k.name === "up" || s === "k") return { i: (i - 1 + options.length) % options.length, on };
           if (k.name === "down" || s === "j") return { i: (i + 1) % options.length, on };
           if (k.name === "space") { if (options[i].disabled) return { error: why(options[i]) }; const n = new Set(on); n.has(options[i].value) ? n.delete(options[i].value) : n.add(options[i].value); return { i, on: n }; }
-          if (s === "a") return { i, on: on.size === open.length ? new Set() : new Set(open.map((o) => o.value)) };
+          if (s === "a") return { i, on: on.size === open.length ? new Set<T>() : new Set(open.map((o) => o.value)) };
           if (k.name === "return") return on.size >= min ? { submit: options.filter((o) => on.has(o.value)).map((o) => o.value) } : { error: need };
           return { i, on };
         },
@@ -198,10 +230,10 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
     // One of a long list: typing filters it (every word must appear), ↑/↓ move within what matches, Enter chooses.
     // `typed: true` adds what was typed as the last choice, for a list that is not every value there is (a model id
     // the harness takes but does not list); it is one word, as ids are.
-    search: async ({ message, options, initial, pinned = [], typed = false }) => {
+    search: async ({ message, options, initial, pinned = [], typed = false }: Selection<string> & { pinned?: Option<string>[]; typed?: boolean }): Answer<string> => {
       const all = [...pinned, ...options];
-      const own = (q) => { const t = q.trim(); return typed && /^[^\s\p{Cc}]+$/u.test(t) && !all.some((o) => o.value === t) ? [{ value: t, label: t, hint: "as typed", typed: true }] : []; };
-      const match = (q) => { const words = q.toLowerCase().split(/\s+/).filter(Boolean); return [...all.filter((o) => words.every((w) => `${o.label} ${o.value}`.toLowerCase().includes(w))), ...own(q)]; };
+      const own = (q: string) => { const t = q.trim(); return typed && /^[^\s\p{Cc}]+$/u.test(t) && !all.some((o) => o.value === t) ? [{ value: t, label: t, hint: "as typed", typed: true }] : []; };
+      const match = (q: string) => { const words = q.toLowerCase().split(/\s+/).filter(Boolean); return [...all.filter((o) => words.every((w) => `${o.label} ${o.value}`.toLowerCase().includes(w))), ...own(q)]; };
       if (accessible) {
         let shown = all.length <= 20 ? all : [];
         for (;;) {
@@ -221,7 +253,7 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
       // The list window fits the terminal: the rest of the frame (gutter, question, search line, "…" marks, help, end)
       // takes about 8 rows, and a frame taller than the screen cannot be redrawn in place.
       const size = () => Math.max(1, Math.min(10, height() - 9));
-      return run({ message, init: { q: "", i: Math.max(0, all.findIndex((o) => o.value === initial)) },
+      return run<{ q: string; i: number }, string>({ message, init: { q: "", i: Math.max(0, all.findIndex((o) => o.value === initial)) },
         view: ({ q, i }) => {
           const hits = match(q), n = size(), top = Math.min(Math.max(0, i - Math.floor(n / 2)), Math.max(0, hits.length - n));
           const lines = [`${c.dim("search:")} ${q}${c.dim(q ? ` (${hits.length} match${hits.length === 1 ? "" : "es"})` : ` (${all.length}, type to filter${typed ? " or to use an id not listed" : ""})`)}`];
@@ -244,7 +276,7 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
     },
 
     // Yes or no. y/n answer at once, ←/→ switch, Enter confirms.
-    confirm: async ({ message, initial = true }) => {
+    confirm: async ({ message, initial = true }: { message: string; initial?: boolean }): Answer<boolean> => {
       if (accessible) {
         for (;;) {
           const a = await plain(`${message} ${initial ? "[Y/n]" : "[y/N]"} (b = back): `);
@@ -255,7 +287,7 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
           if (/^n/i.test(a)) return false;
         }
       }
-      return run({ message, init: initial,
+      return run<boolean, boolean>({ message, init: initial,
         view: (v) => [`${v ? `${c.green(g.on)} Yes` : c.dim(`${g.off} Yes`)} ${c.dim("/")} ${!v ? `${c.green(g.on)} No` : c.dim(`${g.off} No`)}`, help("y/n · ←/→ switch · enter confirm · esc back")],
         key: (v, s, k) => (s === "y" || s === "Y" ? { submit: true } : s === "n" || s === "N" ? { submit: false }
           : k.name === "left" || k.name === "right" ? !v : k.name === "return" ? { submit: v } : v),
@@ -263,29 +295,10 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
     },
 
     // A line of text; `parse(text)` gives the value, or throws with what is wrong (shown in yellow until the next key).
-    text: async ({ message, initial = "", placeholder = "", parse = (t) => t }) => {
-      if (accessible) {
-        for (;;) {
-          const a = await plain(`${message}${initial ? ` [Enter = ${initial}]` : ""} (b = back): `);
-          if (a === CANCEL) return CANCEL;
-          if (/^b(ack)?$/i.test(a)) return BACK;
-          try { return parse(a || initial); } catch (e) { write(`  ${e.message}\n`); }
-        }
-      }
-      return run({ message, init: initial,
-        view: (t) => [t ? `${t}${c.cyan(g.caret)}` : c.dim(placeholder || " "), help("enter confirm · esc back")],
-        key: (t, s, k) => {
-          if (k.name === "return") { try { return { submit: parse(t) }; } catch (e) { return { error: e.message }; } }
-          if (k.name === "backspace") return t.slice(0, -1);
-          if (s && !k.ctrl && !k.meta && s.length === 1 && s >= " ") return t + s;
-          return t;
-        },
-        answer: (v) => String(v) });
-    },
-
+    text,
     // Give the terminal to another program for a while (a harness's own sign-in): raw mode off, the cursor back, and
     // nothing of this UI reading the keyboard while it runs. The next question takes the terminal back as it needs it.
-    handOff: async (run) => {
+    handOff: async <T>(run: () => Promise<T>) => {
       restore(); reader?.pause(); input.pause?.();
       try { return await run(); } finally { reader?.resume(); }
     },

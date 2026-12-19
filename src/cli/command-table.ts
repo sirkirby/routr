@@ -324,7 +324,7 @@ export const COMMANDS = {
     // A person who stops the guided setup (Ctrl+C) has already been told nothing was written; 130 is the usual exit for it.
     // `--show` is JSON whatever else is passed: it is what an agent reads before it changes a setting.
     run: async ({ args, print }: First) => {
-      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.mjs")).setup(args);
+      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.ts")).setup(args);
       if (!r) throw new Error("setup returned no result");
       if (args.includes("--json") || args.includes("--show")) print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
       return r.ok ? 0 : r.cancelled ? 130 : 1;
@@ -356,7 +356,7 @@ export const COMMANDS = {
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints itself, text or JSON. `doctor --fix` is setup (command-line.ts).
-    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.mjs")).doctor({ json: args.includes("--json"), configPath }); },
+    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), configPath }); },
   },
   check: {
     name: "check",

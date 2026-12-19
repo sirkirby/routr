@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { guided } from "../src/setup/setup-guided.mjs";
+import { guided } from "../src/setup/setup-guided.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 
