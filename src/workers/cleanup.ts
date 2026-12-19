@@ -180,7 +180,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
     return r;
   };
   const gitRun = async (dir: string, a: string[]) => { out.ran.push(displayCommand(["git", "-C", dir, ...a])); return callGit(git, dir, a); };
-  const refuse = (why: string, next: Next) => { out.ok = false; out.state = "refused"; out.headline = `routr: kept ${out.worktree?.path ?? out.pane ?? out.cwd}: ${why}`; out.next.push(...(Array.isArray(next) ? next : [next])); step("refused", false, why); return out; };
+  const refuse = (why: string, next: Next) => { out.ok = false; out.state = "refused"; out.headline = `routr: kept ${out.name ?? out.worktree?.path ?? out.pane ?? out.cwd}: ${why}`; out.next.push(...(Array.isArray(next) ? next : [next])); step("refused", false, why); return out; };
   const inspect = (why: string, argv: string[]) => [runNext(why, argv), doNext("Inspect the result, resolve what kept this worker, then run cleanup again.")];
   const own = env.HERDR_PANE_ID;
   const missing = (part: string, value: string) => {
