@@ -316,7 +316,7 @@ export const headless = {
   },
   // Its channel's endpoints, each one this run made, before its folder goes.
   release(me: Here, assertOwned: () => void) {
-    if (!me.record.id) return;
+    if (typeof me.record.id !== "string" || !me.record.id) return;
     for (const n of generations(me.dir)) { assertOwned(); try { removeEndpoint(me.record.id, JSON.parse(readFileSync(join(me.dir, `gen-${n}.ready`), "utf8")).endpoint); } catch {} }
   },
 };

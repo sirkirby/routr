@@ -90,8 +90,10 @@ export const checkRecord = (value: unknown, name: string): Stored | null => (pla
     ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
 export const readRecordAt = (dir: string) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
-// A worker file that is there and cannot be read, said to a person: the file, the code, and that it may pass.
-export const unreadableWhy = (name: string, file: string, code: string) => `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
+// A worker file that is there and cannot be read, said to a person: distinguish a malformed record from a read that may succeed later.
+export const unreadableWhy = (name: string, file: string, code: string) => code === "invalid"
+  ? `${name}'s ${file} is malformed, so what it is doing is not known: inspect the record and worker before cleanup`
+  : `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // Where records are kept: `<root>/workers/<name>/worker.json`, root defaulting to this home's state folder.
