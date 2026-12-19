@@ -39,7 +39,11 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
   // whoever sends it. A record without `subscription` is of a harness's own entry.
   const savedAccount = (a?: Account | null) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[registry[a.kind].folder!.variable] === null } : {});
-  const workerAccount = (w: { subscription?: string; kind: string; config_dir?: string; default_folder?: boolean }) => (typeof w?.subscription === "string" ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
+  const workerAccount = (w: { subscription?: string; kind: string; config_dir?: string; default_folder?: unknown }) => {
+    if (typeof w?.subscription !== "string") return null;
+    if (w.default_folder !== undefined && typeof w.default_folder !== "boolean") throw new Error("Worker record has an invalid default_folder");
+    return accountAt(w.subscription, w.kind, w.config_dir, w.default_folder);
+  };
   // The source key of a login: what its sign-in answer and its usage reading are kept under. The harness's name for its
   // default folder, as before there were accounts, and the harness with a fingerprint of the folder for any other, so
   // two logins never share an answer, and a name pointed at another folder starts with none. `named`: the variable names

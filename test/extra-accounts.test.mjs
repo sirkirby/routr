@@ -161,6 +161,7 @@ test("a worker's record keeps whether its folder variable was removed: a later t
     there = { kind: "testy", ...savedAccount(accountAt("testy-home", "testy", dflt)) };
     expect(() => workerAccount(w)).toThrow(`testy-home's folder ${dflt} was its harness's default when it was launched, and here the default, ${join(home(), ".testy")}, is another folder: this worker runs only where the default is still ${dflt}`);
     expect(workerAccount(b).env).toEqual({ TESTY_HOME: B });
+    for (const default_folder of [1, "true", null, []]) expect(() => workerAccount({ ...w, default_folder })).toThrow("invalid default_folder");
     expect(workerAccount({ kind: "testy", subscription: "testy-home", config_dir: dflt }).env).toEqual({ TESTY_HOME: dflt });
   } finally { [process.env.HOME, process.env.USERPROFILE] = was; }
   expect(workerAccount(there).env).toEqual({ TESTY_HOME: dflt }); // launched where it was not the default: set here too
@@ -583,6 +584,13 @@ test("in the Herdr app, the worker's record keeps its account, and its runner st
   expect(seen.th).toEqual({ start: { TESTY_HOME: null, BAGGAGE: "<forwarded>" }, subscription: "testy-home", config_dir: join(home(), ".testy"), default_folder: true, ran: [0, [null]] });
   // A harness's own entry beside extra accounts: the folder the caller's environment named, not the core's.
   expect(seen.tp).toEqual({ start: { TESTY_HOME: "<forwarded>", BAGGAGE: "<forwarded>" }, subscription: "testy", config_dir: resolve("/caller/testy"), default_folder: false, ran: [0, [resolve("/caller/testy")]] }); // on Windows, with its drive
+  const file = join(at.th[0], "worker.json"), data = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(data), default_folder: "true" }));
+  const failures = [];
+  try {
+    expect(await runWorker(...at.th, { say: (s) => failures.push(s), on: () => {}, begin: () => { throw new Error("started"); } })).toBe(2);
+    expect(failures[0]).toContain("invalid default_folder");
+  } finally { writeFileSync(file, data); }
   // Its runner in a core whose home folder is another: the refusal, said, and nothing started.
   const was = [process.env.HOME, process.env.USERPROFILE], said = [];
   process.env.HOME = process.env.USERPROFILE = scratch("accounts-other-home");

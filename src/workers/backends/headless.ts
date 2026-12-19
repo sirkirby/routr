@@ -463,7 +463,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   if (typeof raw.id !== "string" || typeof raw.kind !== "string" || typeof raw.model !== "string" || typeof raw.cwd !== "string") return;
   const w = { ...raw, backend: raw.backend, id: raw.id, kind: raw.kind, model: raw.model, cwd: raw.cwd, effort: textOf(raw.effort),
     launch: raw.launch, carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
-    default_folder: typeof raw.default_folder === "boolean" ? raw.default_folder : undefined,
+    default_folder: raw.default_folder,
     subagent_model: textOf(raw.subagent_model), subagent_effort: textOf(raw.subagent_effort) };
   const p = await probe(dir);
   if (["alive", "starting", "unreachable"].includes(p.state)) return; // another holder has it, or may
