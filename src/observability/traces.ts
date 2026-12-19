@@ -355,7 +355,11 @@ function thenable(value: unknown): value is PromiseLike<unknown> {
   return value != null && (typeof value === "object" || typeof value === "function") && "then" in value && typeof value.then === "function";
 }
 
-export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = {}, run: () => T): T {
+// With tracing off the callback result passes through. With tracing on, a thenable
+// becomes a native promise, so callers cannot rely on a subclass or custom methods.
+type Traced<T> = T extends PromiseLike<unknown> ? T | Promise<Awaited<T>> : T;
+export function commandTrace<T>(command: string, setup: Setup | (() => Setup) | undefined, run: () => T): Traced<T>;
+export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = {}, run: () => T): T | Promise<unknown> {
   if (context.getStore()) return run(); // Internal cleanup of an unstarted launch belongs to that launch.
   let session: ReturnType<typeof otelSession> | undefined, span: Active | undefined, pending: Batch | undefined;
   try {
@@ -400,7 +404,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   return context.run(batch, () => {
     try {
       const result = run();
-      if (thenable(result)) return Promise.resolve(result).then(finish, (e: unknown) => { finish(); throw e; }) as T;
+      if (thenable(result)) return Promise.resolve(result).then(finish, (e: unknown) => { finish(); throw e; });
       finish(result);
       return result;
     } catch (e) { finish(); throw e; }
