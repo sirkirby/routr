@@ -12,8 +12,9 @@ export const USAGE_FAILURES = Object.freeze({
   not_read_yet: "routr has kept no usage reading for this subscription yet; routr usage reads one, and routr board starts that in the background.",
 });
 type FailureCode = keyof typeof USAGE_FAILURES;
+type Failure = { code: FailureCode; why: string };
 const known = (v: unknown): v is FailureCode => typeof v === "string" && Object.hasOwn(USAGE_FAILURES, v);
-export const usageFailure = (input: unknown) => {
+export const usageFailure = (input: unknown): Failure => {
   const code = known(input) ? input : "read_failed";
   return { code, why: USAGE_FAILURES[code] };
 };
@@ -26,10 +27,10 @@ type Reading = {
   ageSec: number | null;
   headroom: number | null;
   class: "included" | "metered" | "unknown";
-  failure?: ReturnType<typeof usageFailure>;
+  failure?: Failure;
   kept?: { source: string; ageSec: number | null };
 };
-type FailedReading = Reading & { failure: ReturnType<typeof usageFailure> };
+type FailedReading = Reading & { failure: Failure };
 type Settings = { subscriptions?: Record<string, { billing?: string | null; harness?: string }> };
 
 export const usageUnavailable = (rows: readonly Reading[]) => rows.filter((r): r is FailedReading => !!r.failure && r.signedIn !== false && (r.headroom == null || !!r.kept))
