@@ -147,7 +147,25 @@ const bySignIn = <T>(read: (env?: Account["env"]) => Promise<T>) => {
 // `claude --help`: its model aliases and its effort levels come from the same text.
 const readClaudeHelp = bySignIn((account) => run("claude", ["--help"], { timeoutMs: 10000, account }));
 // `codex debug models`: the model list and each model's own effort levels come from the same answer.
-const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then((out) => { try { const o: unknown = JSON.parse(out ?? "null"), rows = fields(o).models ?? o; return Array.isArray(rows) ? rows.map(fields) : null; } catch { return null; } }));
+const nonempty = (v: unknown): v is string => typeof v === "string" && !!v;
+const modelJson = (text: string | null): unknown => { try { return JSON.parse(text ?? "null"); } catch { return null; } };
+export function codexList(text: string | null) {
+  const reply = modelJson(text), rows = fields(reply).models ?? reply;
+  if (!Array.isArray(rows)) return null;
+  const entries = rows.map(fields);
+  return {
+    models: entries.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(nonempty),
+    efforts(model?: string) {
+      const levels = entries.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels;
+      return Array.isArray(levels) ? levels.map((e: unknown) => fields(e).effort ?? e).filter(nonempty) : null;
+    },
+  };
+}
+export function kiroList(text: string | null) {
+  const rows = fields(modelJson(text)).models;
+  return Array.isArray(rows) ? rows.map((m: unknown) => fields(m).model_id).filter(nonempty) : null;
+}
+const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then(codexList));
 const lines = async (cmd: string, args: string[], pattern: RegExp) => ((await run(cmd, args, { timeoutMs: 20000 })) ?? "").split("\n").map((l) => l.match(pattern)?.[1]).filter((s): s is string => !!s);
 
 export const HARNESSES: Record<string, Entry> = {
@@ -205,11 +223,8 @@ export const HARNESSES: Record<string, Entry> = {
     // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
     auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), billing: (out) => codexBilling(out), signIn: "run `codex login`" },
     // Only the models Codex lists (visibility "list"); each carries its own levels (gpt-5.5 stops at xhigh, measured).
-    models: async (o) => (await readCodexModels(o))?.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter((s): s is string => typeof s === "string" && !!s) ?? null,
-    efforts: async (model) => {
-      const levels = (await readCodexModels())?.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels;
-      return Array.isArray(levels) ? levels.map((e: unknown) => fields(e).effort ?? e).filter((e): e is string => typeof e === "string") : null;
-    },
+    models: async (o) => (await readCodexModels(o))?.models ?? null,
+    efforts: async (model) => (await readCodexModels())?.efforts(model) ?? null,
     suggested: { hardest_work: "strong", reserve: 0.2 },
     // Its rate limits' primary and secondary, a member's monthly cap, and a spend control's stop (codexSnapshot).
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
@@ -291,8 +306,7 @@ export const HARNESSES: Record<string, Entry> = {
     auth: { check: ["whoami", "--format", "json"], signedIn: (out, code) => code === 0 && /"email"\s*:\s*"[^"]/.test(out), signIn: "run `kiro-cli login`" },
     // Its help lists the levels; `auto` (no flag) leaves effort to the model, and is the only choice a model without levels has.
     efforts: async () => { const l = effortsInHelp(await run("kiro-cli", ["chat", "--help"], { timeoutMs: 10000 })); return l ? ["auto", ...l] : null; },
-    models: async () => { try { const rows = fields(JSON.parse(await run("kiro-cli", ["chat", "--list-models", "--format", "json"], { timeoutMs: 20000 }) ?? "null")).models;
-      return Array.isArray(rows) ? rows.map((m: unknown) => fields(m).model_id).filter((s): s is string => typeof s === "string" && !!s) : null; } catch { return null; } },
+    models: async () => kiroList(await run("kiro-cli", ["chat", "--list-models", "--format", "json"], { timeoutMs: 20000 })),
     // Kiro's own router, which its docs recommend and which picks the model per task, and effort left to the model:
     // `auto` passes no --effort, which Kiro would otherwise remember as the user's default for that model.
     suggested: { hardest_work: "standard", reserve: 0.1, default_model: "auto", default_effort: "auto" },
