@@ -250,7 +250,7 @@ export const selfCommand = (args: string[]) => standalone() ? [process.execPath,
 // `status: true` resolves the exit code instead, for a command whose only answer is on stderr. `exitZero: true` resolves
 // null for a command that printed and then exited non-zero: what it printed is not taken as its answer.
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
-export function run(cmd: string, args: string[], opts: Run & { status: true }): Promise<number | null>;
+export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
 export function run(cmd: string, args: string[], { input, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
