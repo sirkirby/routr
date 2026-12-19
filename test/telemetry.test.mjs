@@ -535,3 +535,23 @@ test("a damaged send watermark cannot include history from before consent", asyn
   expect(JSON.parse(bodies[0]).rows[0].day).toBe("2026-09-22");
   expect(await sendRows({ ledger, fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
 });
+
+test("whole-second ledger timestamps respect consent and never send twice", async () => {
+  const dir = scratch("seconds"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { pendingCount, sendRows, telemetryRows } = await import("../src/observability/telemetry.ts");
+  const consent = "2026-09-22T00:00:00.500Z", ts = "2026-09-23T10:00:00Z", sent = row({ ts });
+  const entries = [row({ ts: "2026-09-22T00:00:00Z" }), sent];
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const mark = (sent_through) => writeFileSync(state, JSON.stringify({ install_id: "demo", opted_in_at: consent, started: consent, sent_through }));
+  const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
+  mark(consent);
+  expect(pendingCount(ledger)).toBe(1);
+  expect((await sendRows({ ledger, fetchFn })).sent).toBe(1);
+  expect(rows).toEqual(telemetryRows([sent], "demo"));
+  expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe("2026-09-23T10:00:00.000Z");
+  for (const cursor of ["2026-09-23T10:00:00.000Z", ts]) {
+    mark(cursor);
+    expect(pendingCount(ledger)).toBe(0);
+    expect((await sendRows({ ledger, fetchFn })).sent).toBe(0);
+  }
+});
