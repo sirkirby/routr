@@ -7,7 +7,7 @@ import { adviseCommand, checkCommand } from "./contract.mjs";
 import { checkQuestions, questions } from "../src/advice/questions.mjs";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 // What the command table says of a command line's decision model: its answer carries a reading (or an unavailable
 // naming the model), it reads a brief, or it only tests the model.
 const reading = ([c]) => ["assessment", "check"].includes(COMMANDS[c].decisionModel);

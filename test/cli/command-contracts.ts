@@ -1,19 +1,23 @@
 // Check every real table entry, keeping each literal name and reach mode from the JavaScript definition.
 import type { First, Global } from "../../src/cli/contexts.ts";
-import type { COMMANDS } from "../../src/cli/command-table.mjs";
+import type { COMMANDS } from "../../src/cli/command-table.ts";
+
+type Handler<C> =
+  | { exit: "own"; run: (ctx: C) => Promise<number | null> }
+  | { exit: "ok" | "natural"; run: (ctx: C) => Promise<{ ok: boolean }> }
+  | { exit: "zero"; run: (ctx: C) => Promise<object | void> };
 
 type Command<Name> = {
   name: Name;
   description: string;
-  exit: "zero" | "natural" | "ok" | "own";
   trace: false | { state: boolean; lead: boolean; links: boolean; untraced?: (line: string[]) => boolean };
   autoUpdate: boolean;
   decisionModel: "assessment" | "check" | "probe" | null;
   advice: boolean;
 } & (
   | { reach: "early"; run: null; exit: "own" }
-  | { reach: "first"; run: (ctx: First) => Promise<unknown> }
-  | { reach: "brief" | "globals"; run: (ctx: Global) => Promise<unknown> }
+  | ({ reach: "first" } & Handler<First>)
+  | ({ reach: "brief" | "globals" } & Handler<Global>)
 );
 type Check<T extends { [K in keyof typeof COMMANDS]: Command<K> }> = T;
 export type CheckedCommands = Check<typeof COMMANDS>;
@@ -27,3 +31,7 @@ export type MissingSettings = RequiredInput<First, Omit<First, "settings">>;
 export type MissingNotes = RequiredInput<Global, Omit<Global, "notes">>;
 // @ts-expect-error A missing record is represented by null, never an absent field.
 export type MissingRecord = RequiredInput<Worker, Omit<Worker, "record">>;
+// @ts-expect-error An acting command must return an answer with ok.
+export type MissingOutcome = RequiredInput<Handler<First>, { exit: "ok"; run: () => Promise<{ state: string }> }>;
+// @ts-expect-error A command handling its own output returns an exit code or null.
+export type PrintedTwice = RequiredInput<Handler<Global>, { exit: "own"; run: () => Promise<{ ok: boolean }> }>;

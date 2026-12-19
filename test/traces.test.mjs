@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.mjs";
 import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
 import { parseHeadroom } from "../src/cli/headroom.ts";

@@ -6,7 +6,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { FILES } from "../src/setup/skill-install.mjs";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.mjs";
 import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/advice/providers.mjs";

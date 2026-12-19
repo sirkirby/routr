@@ -1,7 +1,7 @@
 // All signals share this typed allow-list. Values are classified at their origin before projection; no text catch-all.
 import { FACTS, CHECKS } from "../advice/questions.mjs";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
-import { COMMANDS } from "../cli/command-table.mjs";
+import { COMMANDS } from "../cli/command-table.ts";
 // The semantic conventions every batch follows (docs/opentelemetry.md), named once so a bump moves every signal.
 export const SCHEMA_URL = "https://opentelemetry.io/schemas/1.44.0";
 // The GenAI token counts a span may carry, as gen_ai.usage.<key>. A dotted one (a part of another) is sent only when above 0.

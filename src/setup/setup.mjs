@@ -5,7 +5,7 @@
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { optionSaid } from "../cli/next.mjs";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { COMMANDS } from "../cli/command-table.mjs";
+import { COMMANDS } from "../cli/command-table.ts";
 import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "../advice/questions.mjs";
 import { settingSummary } from "../cli/wording.mjs";
