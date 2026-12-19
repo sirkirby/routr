@@ -1671,3 +1671,12 @@ test("guided setup: an account that walks its harness's table and changes nothin
   const own = await guidedRun({ config, skipLevelModels: false, answers: ["", "2", "6", "y", "3", "", "b", "b", "8"] });
   expect([own.r.ok, own.left, own.saved.claude.accounts.work.by_level]).toEqual([true, 0, { basic: { model: "m2" } }]);
 });
+
+test("flag and guided saves keep unrecognized values alongside a real model change", async () => {
+  const other = { empty: null, text: "other", count: 42, list: ["future", { option: true }] };
+  const config = { subscriptions: { claude: BASE, ...other } };
+  for (const flow of [{ args: ["--yes", "--model", "claude=m2"], answers: [] }, { answers: ["1", "1", "1", "m2", "b", "b", "8"] }]) {
+    const g = await guidedRun({ config, ...flow });
+    expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { claude: { ...BASE, default_model: "m2" }, ...other }]);
+  }
+});
