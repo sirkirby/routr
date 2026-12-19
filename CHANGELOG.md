@@ -10,7 +10,7 @@ A short history of what changed in each routr release, one line per change. Each
 - Headless workers ignore malformed message content and reject invalid session IDs. (#305)
 - Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
-- A damaged telemetry send timestamp no longer lets a normal send include history from before consent. (#299)
+- A damaged telemetry send timestamp no longer lets a normal send include history from before consent. Failed sends can retry rows that share a timestamp across batches. (#299)
 - `routr top` now shows board warnings that were previously missing from the terminal. (#298)
 - Recording rejects broken subscription rankings, and damaged run history no longer implies a first-pass success or blocks sharing and assessment. (#297)
 - Antigravity usage retries a malformed Gemini reading and reports it unavailable if a reported limit is still unreadable. (#293)

@@ -555,3 +555,17 @@ test("whole-second ledger timestamps respect consent and never send twice", asyn
     expect((await sendRows({ ledger, fetchFn })).sent).toBe(0);
   }
 });
+
+test("a failed batch can retry rows sharing its timestamp with the previous batch", async () => {
+  const dir = scratch("retry"), ledger = join(dir, "ledger.jsonl"), consent = "2026-09-01T00:00:00.000Z";
+  const { pendingCount, sendRows } = await import("../src/observability/telemetry.ts");
+  writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "demo", opted_in_at: consent, started: consent, sent_through: consent }));
+  const entries = Array.from({ length: 501 }, (_, i) => row({ ts: "2026-09-22T00:00:00.000Z", run_id: String(i) }));
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  let calls = 0;
+  const fetchFn = async () => new Response("{}", { status: ++calls === 2 ? 503 : 200 });
+  expect((await sendRows({ ledger, fetchFn })).ok).toBe(false);
+  expect(pendingCount(ledger)).toBe(entries.length);
+  expect((await sendRows({ ledger, fetchFn })).sent).toBe(entries.length);
+  expect(pendingCount(ledger)).toBe(0);
+});
