@@ -33,11 +33,12 @@ import { fields } from "../platform/fields.ts";
 type Registry = typeof ADAPTERS;
 type Adapter = Registry[keyof Registry];
 type RecordHere = ManagedRecord;
-type Found = { worker?: RecordHere; unreadable?: string; invalidId?: unknown };
+type Scope = { lead: unknown; backend: unknown };
+type Found = { worker?: RecordHere; scope?: Scope; unreadable?: string; invalidId?: unknown };
 type Setup = Partial<Omit<Context, "store">> & { root?: string; adapters?: Registry; usedRead?: Parameters<typeof usedBy>[2] };
 type Finish = { dryRun?: boolean; deleteBranch?: boolean; expect?: { id?: string; states?: string[] }; settleMs?: number };
 type Send = { settings: NonNullable<Options["settings"]>; as: string; call?: string; why?: string };
-type Observe = Partial<Look> & { kept?: boolean; only?(w: RecordHere): boolean };
+type Observe = Partial<Look> & { kept?: boolean; only?(scope: Scope): boolean };
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
 const sessionOf = async (adapter: Adapter, me: Worker, done: {worktree?: string}) => { try { return (await adapter.session?.(me, done)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
@@ -91,9 +92,11 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
   const read = (name: string): Found => {
     const { worker, unreadable } = store.read(name);
     if (!worker) return { unreadable };
-    if (!usableRecord(worker)) return { unreadable: "invalid", invalidId: worker.id };
+    // An invalid command input does not erase the lead a parsed record belongs to.
+    const scope = { lead: worker.lead, backend: worker.backend };
+    if (!usableRecord(worker)) return { scope, unreadable: "invalid", invalidId: worker.id };
     linkWorker(worker);
-    return { worker };
+    return { worker, scope };
   };
 
   // Identity: the record under the name now against the id an action started with, compared as they are written, as
@@ -130,7 +133,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     const kept = start.record ? start.adapter! : adapters.headless;
     const meFor = (r: RecordHere) => workerFor(name, dir, r, null, damagedNext, () => identity(name, r.id));
     return {
-      name, dir, record: start.record, unreadable: start.unreadable, backend: start.backend, still: start.me.still,
+      name, dir, scope: found.scope, record: start.record, unreadable: start.unreadable, backend: start.backend, still: start.me.still,
       follows: (op: string) => (start.record ? start.adapter!.follows(start.me, op) : null),
       // What it looks like now: { view, next }, or null when no record of routr's is there (cleaned up). One whose record
       // cannot be read is shown, as `unreadable`, never left out as no worker. `kept`: through the adapter chosen when
@@ -140,10 +143,10 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
       // never made of a worker its caller does not cover.
       async look({ check = true, ms, kept: keep = false, wait = false, at, only }: Observe = {}) {
         const now = read(name);
+        if (only && now.scope && !only(now.scope)) return { left: true as const };
         if (now.unreadable) return { view: unreadableView(name), malformed: now.unreadable === "invalid",
           next: now.unreadable === "invalid" ? damagedNext(dir, name, null, now.unreadable) : [] };
         if (!now.worker) return null;
-        if (only && !only(now.worker)) return { left: true as const };
         const me = meFor(now.worker);
         const result = await (keep ? kept : adapterFor(adapters, now.worker)).look(me, { check, ms, wait, ...(at == null ? {} : { at }) }, ctx);
         return wait ? { ...result, still: me.still } : result;

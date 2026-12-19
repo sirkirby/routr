@@ -92,16 +92,17 @@ export const checkRecord = (value: unknown, name: string): Stored | null => (pla
 // Validate the shared fields before managing a worker or starting its detached runner.
 export type ManagedRecord = Stored & { launch?: unknown; id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null;
   cwd: string; terminal?: string | null; terminal_name?: string; pane_terminal?: string; pane_opened?: boolean };
+const present = (v: unknown) => typeof v === "string" && v.trim().length > 0;
 const optional = (v: unknown) => v === undefined || typeof v === "string";
 export function usableRecord(w: Stored): w is ManagedRecord {
   const tree = plain(w.worktree) ? w.worktree : {};
-  return typeof w.kind === "string" && typeof w.model === "string" && typeof w.cwd === "string"
+  return present(w.kind) && present(w.model) && present(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
-    && (w.backend !== "pane" || typeof w.pane === "string" && w.pane.trim().length > 0 && typeof w.pane_terminal === "string" && w.pane_terminal.trim().length > 0)
-    && (w.herdr_socket == null || optional(w.herdr_socket)) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
+    && (w.backend !== "pane" || present(w.pane) && present(w.pane_terminal))
+    && (w.herdr_socket == null || present(w.herdr_socket)) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
     && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
-    && (w.worktree == null || [tree.source, tree.path, tree.branch].every((v) => typeof v === "string") && (tree.folder == null || optional(tree.folder)));
+    && (w.worktree == null || [tree.source, tree.path, tree.branch].every(present) && (tree.folder == null || optional(tree.folder)));
 }
 
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
