@@ -108,7 +108,7 @@ export function readFlags(command: string, words: string[], kinds: Record<string
 // The brief a command that reads one (subagent, dispatch) advises on, and its answer: the advice, or a refusal that says
 // how to supply the exact task. `ctx` is the dispatcher's: the words after the command, the input notes so far.
 export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNotes, given, lead, configPath }: Global) {
-  const { warning } = await import("./warnings.ts"), { doNext } = await import("./next.ts"), commands = await import("./commands.mjs"), { whereOf } = await import("../launch/backends.mjs");
+  const { warning } = await import("./warnings.ts"), { doNext } = await import("./next.ts"), commands = await import("./commands.mjs"), { whereOf } = await import("../launch/backends.ts");
   // A dispatch says where the lead is whether or not it advises: a refused one is still the first answer a lead reads.
   const briefRefusal = (error: string) => ({ ok: false, headline: `routr: no advice: ${error}`, unavailable: [], warnings: [...loaded().notes, ...inputNotes],
     next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error, ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) });

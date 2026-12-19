@@ -6,7 +6,7 @@ import { delivered, handingOver } from "../../observability/traces.ts";
 import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
-import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
+import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, isAddress, client, statusWord, turnOf } from "../../platform/hc.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";

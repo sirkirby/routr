@@ -17,8 +17,8 @@ import { OUTCOME_CAUSES } from "../ledger/ledger.ts";
 import { servedRow } from "../usage/usage.ts";
 import { usageFailure, USAGE_FAILURES } from "../usage/usage-failure.ts";
 import { traceIdentity, pathHash } from "./trace-identity.ts";
-import { LaunchIndex, launchContext } from "../launch/launch-index.mjs";
-import { findableByRerun, newLaunchId, takesOver } from "../launch/launch-identity.mjs";
+import { LaunchIndex, launchContext } from "../launch/launch-index.ts";
+import { findableByRerun, newLaunchId, takesOver } from "../launch/launch-identity.ts";
 import { callHerdr, herdrId } from "../platform/process-boundary.ts";
 import { COMMANDS } from "../cli/command-table.ts";
 import { MISSING, sessionSource } from "../workers/worker-session.mjs";
@@ -37,7 +37,7 @@ type Output = { ok?: boolean; state?: string; warnings?: string[]; level?: unkno
 type Queue = NonNullable<Parameters<typeof otelSession>[2]>;
 type Setup = { config?: unknown; env?: NodeJS.ProcessEnv; otel?: Queue; lead?: string | null; explicitLevel?: boolean; cwd?: string; launchId?: string };
 type Worker = { name: string; kind: string; backend?: string; model?: string | null; effort?: string | null; cwd?: string; launch?: unknown; carriers?: unknown };
-type Launch = Worker & { pane?: string; state: string; worker?: { session?: string | null; session_missing?: string }; advice?: { matches?: boolean }; start?: { env?: Data } };
+type Launch = Omit<Worker, "name" | "kind"> & { name: string | null; kind: string | null; pane?: string | null; state: string; worker?: { session?: string | null; session_missing?: string }; advice?: { matches?: boolean }; start?: { env?: Data } };
 type Run = Parameters<typeof callHerdr>[0];
 type Session = { session?: string | null; missing?: string };
 type Wait = { assigned?: string | null; sleep?: (ms: number) => Promise<void>; now?: () => number; facts?: Data | null };
@@ -123,7 +123,7 @@ export const SESSION_WAIT_MS = 20000;
 export const tracing = () => { try { return Boolean(context.getStore()?.span); } catch { return false; } };
 // A pane worker's id: the one launch gave it (Claude Code), or herdr's report of its harness's hook, looked for until it
 // comes. An agent a `--pane` rerun adopted kept its own session: only herdr can name it. Kiro has no hook.
-async function paneSession(r: Launch, run: Run, { assigned, facts, sleep = (ms) => new Promise<void>((ok) => setTimeout(ok, ms)), now = () => Date.now() }: Wait) {
+async function paneSession(r: Launch & { kind: string }, run: Run, { assigned, facts, sleep = (ms) => new Promise<void>((ok) => setTimeout(ok, ms)), now = () => Date.now() }: Wait) {
   if (assigned) return { session: assigned };
   if (!sessionSource(r.kind)) return { missing: "no_source" };
   for (const until = now() + SESSION_WAIT_MS; ;) {
@@ -178,20 +178,21 @@ export async function completeLaunch(r: Launch, run: Run, { rerun = false, backe
   // The task, as the worker took it. The worker's id goes on that child, never on the launch span: the launch runs in the
   // lead's conversation. A terminal launch has already looked for it (its worker's `session`). An adopted pane's agent
   // kept its own model and effort, which launch cannot know (as its history record has it): the child names neither.
-  if (r.state === "prompted" && ["pane", "terminal"].includes(backend ?? "")) {
+  if (r.name && r.kind && r.state === "prompted" && ["pane", "terminal"].includes(backend ?? "")) {
+    const worker = { ...r, name: r.name, kind: r.kind };
     const known = backend === "terminal" ? { session: r.worker?.session ?? null, missing: r.worker?.session_missing }
-      : await paneSession(r, run, { assigned: adopted ? null : assigned, facts, sleep, now });
-    invocation(c, adopted ? { ...r, model: null, effort: null } : r, { backend, launchId: c.launchId, identity: identity.attributes, known });
+      : await paneSession(worker, run, { assigned: adopted ? null : assigned, facts, sleep, now });
+    invocation(c, adopted ? { ...worker, model: null, effort: null } : worker, { backend, launchId: c.launchId, identity: identity.attributes, known });
   }
   const reused = rerun && c.adviceId && facts?.terminal_id ? c.index!.recovery({ advice_id: c.adviceId, pane_id: r.pane, terminal_id: facts.terminal_id }) : null;
   // A recovery rerun is its own launch, with its own id (launch's, as its history record has it whether or not anything is
   // exported), linked to the launch it finishes. Whether it takes the pane over, and whether this launch is indexed,
-  // are a launch's identity's rules (launch-identity.mjs).
+  // are a launch's identity's rules (launch-identity.ts).
   const finishes = Boolean(reused), tookOver = takesOver({ state: r.state, finishes });
   if (reused) link(reused);
-  if (tookOver) c.replaces = reused.launch_id;
+  if (tookOver && reused) c.replaces = reused.launch_id;
   put(c.span, { "routr.kind": pick(r.kind, subscriptions), "routr.backend": backend, "routr.launch.id": c.launchId,
-    "gen_ai.agent.name": WORKER_NAME.test(r.name) ? r.name : null, "routr.model": modelName(r.model), "routr.effort": pick(r.effort, EFFORTS),
+    "gen_ai.agent.name": r.name && WORKER_NAME.test(r.name) ? r.name : null, "routr.model": modelName(r.model), "routr.effort": pick(r.effort, EFFORTS),
     "routr.advice.matched": typeof r.advice?.matches === "boolean" ? r.advice.matches : null, "routr.carriers.forwarded": CARRIERS.filter((n) => r.start?.env?.[n] === "<forwarded>") });
   if (findableByRerun({ state: r.state, started: Boolean(herdrId(r.pane) || r.worker), finishes })) c.entry = { launch_id: c.launchId, advice_id: c.adviceId ?? null, backend, repository: identity.attributes["vcs.repository.url.full"] ?? null,
     project_hash: identity.project_hash ?? null, path_hash: identity.path_hash ?? null, branch: identity.attributes["vcs.ref.head.name"] ?? null,
@@ -365,7 +366,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
       // The command runs in the lead's conversation; a worker's is on the invocation it starts (invocation).
       const id = leadSession(env, lead); if (id && traceOf(command).lead) put(span, { "gen_ai.conversation.id": id });
       const identity = traceIdentity(cwd); put(span, identity.attributes);
-      // A launch's id (launch-identity.mjs). The CLI opens a launch's trace before launch runs (routr.mjs), so the id is
+      // A launch's id (launch-identity.ts). The CLI opens a launch's trace before launch runs (routr.mjs), so the id is
       // made here, and launch takes it (openLaunchId): one id in its answer, history, worker record, span and index.
       pending = { ...pending, span, spans: [span], logs: [], inherited, env, explicitLevel, identity, command, index: new LaunchIndex({ home: otel.home }), launchId: launchId ?? (command === "launch" ? newLaunchId() : null), matched: new Set(), observed: new Set() };
     }

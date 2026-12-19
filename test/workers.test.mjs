@@ -17,8 +17,8 @@ import { Writable } from "node:stream";
 import { worktreesFromGit } from "../src/workers/cleanup.mjs";
 import { callGit } from "../src/platform/process-boundary.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { launch } from "../src/launch/launch.mjs";
-import { isLaunchId } from "../src/launch/launch-identity.mjs";
+import { launch } from "../src/launch/launch.ts";
+import { isLaunchId } from "../src/launch/launch-identity.ts";
 import { read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.ts";
 import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.ts";
 import { CARRIERS } from "../src/platform/worker-env.ts";
@@ -306,7 +306,7 @@ function world(over = {}) {
     } else if (["launch", "send"].includes(process.argv[2])) {
       const spawn = (args) => { const c = start(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: "ignore", env: harnessEnv() }); c.on("error", () => {}); c.unref(); return true; };
       const result = process.argv[2] === "launch"
-        ? await (await import(${JSON.stringify(new URL("../src/launch/launch.mjs", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
+        ? await (await import(${JSON.stringify(new URL("../src/launch/launch.ts", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
         : await (await import(${JSON.stringify(new URL("../src/workers/workers.mjs", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
       console.log(JSON.stringify(result));
     } else await import(${JSON.stringify(new URL("../src/routr.mjs", import.meta.url).href)});

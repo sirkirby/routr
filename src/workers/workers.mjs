@@ -8,7 +8,7 @@ import { commandTrace } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./replies.ts";
-import { leadPlace, samePlace, whereOf } from "../launch/backends.mjs";
+import { leadPlace, samePlace, whereOf } from "../launch/backends.ts";
 import { workers as workersOf } from "./worker.mjs";
 import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { sandboxOf } from "./worker-start.mjs";

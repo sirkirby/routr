@@ -122,7 +122,7 @@ export function herdrResult(args: string[], r: HerdrResponse | null): HerdrResul
   } else if (key !== "pane read") data = { result: {} }; // successful actions carry no free text
   return { ok: true, data };
 }
-export async function callHerdr(run: (args: string[], ms?: number) => Promise<HerdrResponse | null>, args: string[], timeout?: number) {
+export async function callHerdr(run: (args: string[], ms: number) => Promise<HerdrResponse | null>, args: string[], timeout: number) {
   try { return herdrResult(args, await run(args, timeout)); }
   catch (e) { return { ...processFailure("herdr", args, "herdr_unreachable", fields(e).code === "ENOENT"), data: {} }; }
 }

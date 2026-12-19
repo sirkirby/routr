@@ -1,3 +1,7 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { fields } from "../platform/fields.ts";
+import type { Config } from "../setup/config.ts";
+import type { Step } from "../cli/next.ts";
 import { adviceForLaunch, commandTrace, completeLaunch, openLaunchId } from "../observability/traces.ts";
 import { takeLeadSession } from "../observability/trace-context.ts";
 import { milliseconds } from "../cli/command-line.ts";
@@ -14,11 +18,11 @@ import { CLOSING } from "../cli/wording.ts";
 import { BRANCH, runHerdr } from "../platform/herdr.ts";
 import { answer } from "../cli/output.ts";
 import { openRun, takenOver } from "../ledger/observed.ts";
-import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
+import { countsTowardShare, newLaunchId } from "./launch-identity.ts";
 import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { accountFor, rankSubscriptions } from "../advice/pick.ts";
-import { executionFor, whereOf } from "./backends.mjs";
-import { launchFailed } from "./launch-answer.mjs";
+import { executionFor, whereOf } from "./backends.ts";
+import { launchFailed } from "./launch-answer.ts";
 import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.mjs";
 import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
@@ -37,7 +41,7 @@ export const PROMPT_OPENING = "You are a routr worker.";
 // `rules` is the lead's process text (what the worker may and may not do, how to report, git steps): the worker reads it
 // after the task, and routr never does. Only the task is the work that `dispatch` and `--advice` judge. (Measured
 // 2026-09-26: 18 of 36 real tasks carried such text, 5 to 38% of each, and it moved Jev's readings.)
-export function composePrompt(task, guide = WORKER_GUIDE(), rules = null) {
+export function composePrompt(task: string, guide = WORKER_GUIDE(), rules: string | null = null) {
   return `${PROMPT_OPENING} Your first action, before any other tool call, is to read the routr worker guide at ${guide}. It is mandatory for this task: it says how to size each subagent before you spawn it and the exact report format the orchestrator parses.\n\n${task}${rules ? `\n\n${rules.trim()}` : ""}\n\n${CLOSING}`;
 }
 
@@ -45,20 +49,26 @@ export function composePrompt(task, guide = WORKER_GUIDE(), rules = null) {
 // of one. `account(name)`: the extra account it names, when it names one (harnesses' accountOf). `o.kind` is the
 // harness it runs on, and `o.account` what an extra account's processes carry. `--harness` names the harness alone, and
 // `pick(o)` answers the account: the one the task's advice gives for it.
-export function parseLaunchArgs(args, account = () => null, pick = () => null) {
+const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"] as const;
+type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean };
+type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; copy?: string[]; continue?: boolean;
+  "lead-session"?: string; leadWarnings?: string[] };
+export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account };
+export function parseLaunchArgs(args: string[], account: (name: string) => Account | null = () => null,
+  pick: (flags: Flags & { harness: string }) => string | null = () => null): LaunchArgs {
   const lead = takeLeadSession(args); args = lead.args;
-  const o = { timeout: "120s", dryRun: false, ...(lead.lead ? { "lead-session": lead.lead } : {}), ...(lead.warnings.length ? { leadWarnings: lead.warnings } : {}) };
-  const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"];
+  const o: Flags = { timeout: "120s", dryRun: false, ...(lead.lead ? { "lead-session": lead.lead } : {}), ...(lead.warnings.length ? { leadWarnings: lead.warnings } : {}) };
+
   // PowerShell's IsSingleQuote/IsDoubleQuote (CharTraits.cs): ASCII quotes and U+2018–U+201E, but not U+201F.
   // Herdr encodes the command for the pane's shell; refuse these on all paths so the same launch stays portable.
   const choices = ["model", "effort", "subagent-model", "subagent-effort"];
   // A harness's own name too, whatever the settings list by now: the last extra account may have gone since launch gave the rerun.
-  const continues = (name) => account(name) || Object.hasOwn(HARNESSES, name ?? "");
+  const continues = (name: string) => account(name) || Object.hasOwn(HARNESSES, name ?? "");
   const seen = new Set();
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
     if (args[i] === "--continue" && args.includes("--pane") && continues(args[args.indexOf("--subscription") + 1])) { o.continue = true; continue; } // routr's own, on the --pane rerun of an account held to its folder
-    if (!args[i].startsWith("--") || (!values.includes(key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
+    if (!args[i].startsWith("--") || (!values.some((v) => v === key) && key !== "dry-run" && key !== "copy")) throw new Error(`Unknown launch option: ${optionSaid(args[i])}`);
     if (key === "copy") {
       if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error("--copy requires a path");
       (o.copy ??= []).push(args[++i]); continue;
@@ -69,7 +79,7 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);
     if (args[i + 1].includes("\0")) throw new Error(`--${key} must not contain NUL`);
     if (choices.includes(key) && /['"\u2018-\u201e]/.test(args[i + 1])) throw new Error(`--${key} must not contain quote characters recognized by PowerShell (ASCII quotes or U+2018–U+201E)`);
-    o[key] = args[++i];
+    o[key as typeof values[number]] = args[++i];
   }
   const hasTask = o.task != null || o["task-file"] != null;
   if (o.harness != null) {
@@ -82,15 +92,15 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
     if (!whyOf(o["account-why"])) throw new Error(`--account-why takes a short reason, at most ${WHY_MAX} characters`);
   }
   if (o.task != null && o["task-file"] != null) throw new Error("Use only one of --task and --task-file");
-  if (o.harness != null) o.subscription = pick(o);
+  if (o.harness != null) o.subscription = pick({ ...o, harness: o.harness }) ?? undefined;
   if (o.subscription == null) throw new Error("Give --harness <name>, and launch takes the account the advice gives, or --subscription <name> to name the account yourself");
   // A pane the lead named keeps its own shell's environment: a harness's own entry goes there as it always did.
   const named = account(o.subscription), a = named?.own && o.pane && !o.continue ? null : named;
-  Object.assign(o, a ? { kind: a.kind, account: a } : { kind: o.subscription });
-  if (!Object.hasOwn(HARNESSES, o.kind)) throw kindError();
+  const kind = a ? a.kind : o.subscription;
+  if (!Object.hasOwn(HARNESSES, kind)) throw kindError();
   if (o.worktree && o.pane) throw new Error("--worktree creates its own pane; do not pass --pane with it");
   // A worker in an existing pane would run on another account than the one checked, read and recorded: refused.
-  if (o.pane && o.account && !o.continue) throw new Error(`--pane cannot be used with ${o.subscription}: an existing pane keeps its own shell's environment. Leave --pane off, and routr splits a pane with it`);
+  if (o.pane && a && !o.continue) throw new Error(`--pane cannot be used with ${o.subscription}: an existing pane keeps its own shell's environment. Leave --pane off, and routr splits a pane with it`);
   if (o.copy && !o.worktree) throw new Error("--copy only makes sense with --worktree");
   if (o.base && !o.worktree) throw new Error("--base goes with --worktree: it is the commit the worktree's branch starts from");
   for (const c of o.copy ?? []) if (isAbsolute(c) || c.split(/[\\/]/).includes("..")) throw new Error("--copy takes paths inside the repository, relative to --cwd");
@@ -100,8 +110,7 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
   if (!WORKER_NAME.test(o.name ?? "")) throw new Error(`--name must match ${NAME_RULE}`);
   if (o.direction && !["right", "down"].includes(o.direction)) throw new Error("--direction must be right or down");
   if (o["rules-file"] != null && o.task == null && o["task-file"] == null) throw new Error("--rules-file goes with a task: pass --task-file (or --task) too");
-  o.timeout = milliseconds(o.timeout);
-  return o;
+  return { ...o, kind, name: o.name!, subscription: o.subscription, ...(a ? { account: a } : {}), timeout: milliseconds(o.timeout) };
 }
 
 // Whether the work goes where the user's settings send it. Which harness and model suit the work is the lead's call;
@@ -110,7 +119,26 @@ export function parseLaunchArgs(args, account = () => null, pick = () => null) {
 // the launch is refused, or null. Fit does not come into it: one harness's accounts run the same models, and an account
 // the user keeps from work this hard is not in `rows`. A harness's own name can be the login of an extra account here
 // (its environment names that folder): it is judged as that account, as dispatch ranks it.
-function checkAccount(o, rows, { config, env, out, stale, again }) {
+type Advice = ReturnType<typeof readAdvice>;
+type Given = { task?: string; advice: Advice | null; problem: string | null };
+type Ranked = { subscription: string; usable: number | null; use: string; room_at?: string; due?: boolean };
+type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+  ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
+  spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
+export type Outcome = { attempted: boolean; submitted: boolean; adopted: boolean; cleanup: string[] | null; created?: boolean; started?: boolean; refused?: boolean };
+export type LaunchResult = {
+  ok: boolean; state: "failed" | "planned" | "prompted" | "ready" | "needs_input"; kind: string | null; subscription: string | null;
+  name: string | null; pane: string | null; cwd: string; model: string | null; effort: string | null; prompt_chars: number | null;
+  ran: string[]; next: Step[]; start: { executable: string | null; argv: string[]; env: Record<string, string | null> };
+  steps: { step: string; ok: boolean; detail: string }[]; warnings: string[]; unavailable: { part: string; code: string; why: string; subscription?: string }[];
+  launch_id?: string | null; run_id?: string | null; advice?: { file: string; matches: boolean }; error?: string;
+  account?: { advised: string; chosen: string; why: string | null }; takes_over?: ReturnType<typeof takenOver>;
+  where?: ReturnType<typeof whereOf>; would_run?: string[]; needs_input?: { why: string; herdr?: { state?: string } };
+  headline?: string; worker?: { name: string; run: string; backend: "pane" | "headless" | "terminal"; pane?: string; terminal?: string | null; session?: string | null; session_missing?: string };
+  worktree?: { branch: string; path: string; workspace?: string | null; base?: string };
+};
+function checkAccount(o: LaunchArgs, rows: Ranked[], { config, env, out, stale, again }:
+  { config: Config; env: NodeJS.ProcessEnv; out: LaunchResult; stale: string | null; again(): void }) {
   const first = accountFor(rows), why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
   const now = config?.subscriptions?.[as], fallback = (now ? now.use : rows.find((r) => r.subscription === as)?.use) === "fallback";
   // A normal account named by hand needs no comparison to be allowed; a fallback one does, with advice that still holds:
@@ -127,30 +155,30 @@ function checkAccount(o, rows, { config, env, out, stale, again }) {
   }
   out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken${o.pane && config?.subscriptions?.[first.subscription]?.harness ? " (leave --pane off: an extra account starts in a pane of its own)" : ""}. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
     templateCommand(["routr", "launch", "<its flags>", "--harness", o.kind])));
-  return `${as === o.subscription ? as : `${o.subscription} is the same login as ${as} here, which`} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
+  return `${as === o.subscription ? as : `${o.subscription} is the same login as ${as} here, which`} is a fallback account, and ${first.subscription} comes first: it ${Number.isFinite(first.usable) ? `has ${Math.round(first.usable! * 100)}% to use` : "is offered, its room unknown"}. How far an account runs down is the user's reserve to say, so little room left is no reason to skip it. Nothing was started; --account-why "<reason>" launches on ${o.subscription} all the same`;
 }
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.ts). `settings()`: the user's config.
-async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms), now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
-  models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand } = {}) {
-  const out = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
+async function launchBody(args: string[], { run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
+  models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand }: Options = {}) {
+  const out: LaunchResult = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
-  const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
-  // Where this launch runs (backends.mjs): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
-  let backend = executionFor(env), outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions = null, planned = false, advised = null, subscription = null;
+  const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
+  // Where this launch runs (backends.ts): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
+  let backend = executionFor(env), outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
   // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.ts).
-  const finish = (launchId, row = false) => {
+  const finish = (launchId: string | null, row = false) => {
     out.next = launchNext(out.next, { record: recordOptions, cleanup: outcome.cleanup, adopted: outcome.adopted, launchId, row,
       attempted: outcome.attempted, planned, submitted: outcome.submitted, failed: out.state === "failed" });
   };
-  let assigned = null, ledger = null;
+  let assigned: string | null = null, ledger: string | null = null;
   const done = () => ({ out, backend, finish, adopted: outcome.adopted, advised, subscription, assigned, ledger });
   try {
     // The task and the advice on it, read once. `problem`: why the advice is not one this launch can act on.
-    let given = null;
-    const givenOf = (o) => {
+    let given: Given | null = null;
+    const givenOf = (o: Pick<Flags, "task" | "task-file" | "advice">): Given => {
       if (given) return given;
       const task = o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task;
       if (task != null && !task.trim()) throw new Error("The task must not be empty");
@@ -161,37 +189,40 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
         out.advice = { file: o.advice, matches: false };
         matchAdvice(advice, task);
         given.advice = advice;
-      } catch (e) { given.problem = e.message; }
+      } catch (e) { given.problem = e instanceof Error ? e.message : String(e); }
       return given;
     };
-    const dispatchAgain = (o) => out.next.push(o["task-file"]
+    const dispatchAgain = (o: Pick<Flags, "task-file">) => out.next.push(o["task-file"]
       ? runNext("Dispatch the exact task and save stdout as the advice file.", ["routr", "dispatch", "--task-file", resolve(o["task-file"])], resolve(`${o["task-file"]}.advice.json`))
       : doNext("Save your exact inline task to a file, fill this dispatch template and save its stdout as advice, then launch with --advice; never borrow another worker's advice.", "routr dispatch --task-file <task-file>"));
     const config = () => configOf(settings());
     // The advice's rows for one harness's accounts, best first.
     // Advice that ranked none and left none out (its ranking failed) says nothing about room: then they are the settings'
     // accounts, each with its room unknown, so a fallback one is still not taken over a normal one unseen.
-    const rankedIn = (advice) => {
-      const rows = (Array.isArray(advice.subscriptions?.ranked) ? advice.subscriptions.ranked : []).filter((r) => typeof r?.subscription === "string");
-      return rows.length || advice.subscriptions?.excluded?.length ? rows
-        : rankSubscriptions(advice.level, [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
+    const rankedIn = (advice: Advice): Ranked[] => {
+      const ranked = fields(advice.subscriptions).ranked;
+      const rows = Array.isArray(ranked) ? ranked.map(fields).flatMap((r): Ranked[] => typeof r.subscription === "string" ? [{
+        subscription: r.subscription, usable: typeof r.usable === "number" ? r.usable : null, use: r.use === "fallback" ? "fallback" : "normal",
+        room_at: typeof r.room_at === "string" ? r.room_at : undefined }] : []) : [];
+      return rows.length || fields(fields(advice.subscriptions).excluded).length ? rows
+        : rankSubscriptions(typeof advice.level === "string" ? advice.level : config().fallback_level, [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
     };
-    const accountsOf = (kind, advice) => rankedIn(advice)
+    const accountsOf = (kind: string, advice: Advice) => rankedIn(advice)
       .filter((r) => (config()?.subscriptions?.[r.subscription]?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) === kind);
     // Why the advice no longer says which account comes first, or null: the accounts themselves changed, or the one that
     // would come first had no room then and is due to have it by now (`room_at`).
-    const staleFor = (kind, advice) => {
-      if ((advice.account_prints?.[kind] ?? null) !== accountsPrint(kind, config(), env)) return `the ${HARNESSES[kind].label} accounts in your settings, or the account its name stands for here, changed after this advice was given, so which comes first now is not known. Dispatch the exact task again; nothing was started`;
-      const due = (r) => r.usable === 0 && typeof r.room_at === "string" && Date.now() >= Date.parse(r.room_at);
+    const staleFor = (kind: string, advice: Advice) => {
+      if ((fields(advice.account_prints)[kind] ?? null) !== accountsPrint(kind, config(), env)) return `the ${HARNESSES[kind].label} accounts in your settings, or the account its name stands for here, changed after this advice was given, so which comes first now is not known. Dispatch the exact task again; nothing was started`;
+      const due = (r: Ranked) => r.usable === 0 && typeof r.room_at === "string" && Date.now() >= Date.parse(r.room_at);
       const first = accountFor(accountsOf(kind, advice).map((r) => (due(r) ? { ...r, usable: null, due: true } : r)));
       return first?.due ? `${first.subscription} had no room when the advice was given, and was due to have some again before now. Dispatch the exact task again; nothing was started` : null;
     };
     const o = parseLaunchArgs(args, (name) => launchAccount(name, config(), env), (o) => {
       const { advice, problem } = givenOf(o);
-      if (problem) { dispatchAgain(o); throw new Error(problem); }
+      if (problem || !advice) { dispatchAgain(o); throw new Error(problem ?? "No advice was supplied"); }
       const row = accountFor(accountsOf(o.harness, advice)), stale = staleFor(o.harness, advice);
       if (stale) { dispatchAgain(o); throw new Error(stale); }
-      if (!rankedIn(advice).length && !advice.subscriptions?.excluded?.length) {
+      if (!rankedIn(advice).length && !fields(fields(advice.subscriptions).excluded).length) {
         out.next.push(doNext("Name the account with --subscription; `routr setup` lists the user's accounts in their settings, and the next dispatch ranks them."));
         throw new Error("the advice lists no accounts, so launch cannot tell which one comes first; nothing was started");
       }
@@ -220,7 +251,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // A dry run shows where it goes.
     if (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" && !o.dryRun) assigned = randomUUID();
     const shownSession = assigned ?? (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" ? "<session id>" : undefined);
-    const planFor = (cwd) => plan({ ...o, cwd, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"], session: shownSession });
+    const planFor = (cwd: string) => plan({ ...o, cwd, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"], session: shownSession });
     let p = planFor(o.worktree ? "<worktree-path>" : out.cwd);
     // A harness that takes its effort from its environment (Grok Build) cannot be given one in a pane that already
     // exists: that pane keeps the environment it started with. The effort is checked as given (the plan above), then
@@ -237,7 +268,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // A harness that takes an effort and lists no levels (Grok Build): routr checked none, and only a worker's screen
     // shows the effort in force.
     if (h.effort && !h.efforts && o.effort && backend !== "headless") out.next.push(doNext("Read the worker’s screen once it has started: it shows the effort in force, and nothing else says when the model did not take yours"));
-    const { task, advice, problem: unfit } = givenOf(o);
+    const { task, advice: saved, problem: unfit } = givenOf(o);
     const rules = o["rules-file"] != null ? readFileSync(resolve(o["rules-file"]), "utf8") : null;
     if (rules != null && !rules.trim()) throw new Error("The rules file must not be empty");
     const prompt = task == null ? null : composePrompt(task, WORKER_GUIDE(), rules);
@@ -246,13 +277,14 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     // another worker's advice. No escape flag: fallback dispatch still answers, while model and effort stay the lead's.
     let adviceProblem = null;
     if (task != null) {
+      const advice = saved!;
       let problem = unfit;
-      if (!problem && o.account) try { matchAccount(advice, o.account); } catch (e) { problem = e.message; }
+      if (!problem && o.account) try { matchAccount(advice, o.account); } catch (e) { problem = e instanceof Error ? e.message : String(e); }
       if (problem) dispatchAgain(o);
       else {
-        out.advice.matches = true; adviceForLaunch(advice.id); advised = advice;
+        out.advice!.matches = true; adviceForLaunch(advice.id); advised = advice;
         out.unavailable.push(...savedDecisionFailures(advice));
-        recordOptions = { ...o, advice: resolve(o.advice), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
+        recordOptions = { ...o, advice: resolve(o.advice!), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
         problem = checkAccount(o, accountsOf(o.kind, advice), { config: config(), env, out, stale: staleFor(o.kind, advice), again: () => dispatchAgain(o) });
       }
       if (problem) {
@@ -273,7 +305,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     const checkListed = async () => {
       if (!HARNESSES[o.kind].unknownModelRunsDefault) return;
       let ids; try { ids = await models(o.kind); } catch { ids = null; }
-      if (ids?.length && !ids.includes(o.model)) throw new Error(`${HARNESSES[o.kind].executable} does not list --model ${o.model}, and ${o.kind} runs its default model on an id it does not know. Its ids: \`${HARNESSES[o.kind].list}\``);
+      if (ids?.length && !ids.includes(o.model!)) throw new Error(`${HARNESSES[o.kind].executable} does not list --model ${o.model}, and ${o.kind} runs its default model on an id it does not know. Its ids: \`${HARNESSES[o.kind].list}\``);
       if (ids?.length) step("model", true, `${o.model} is in ${o.kind}'s own list`);
       else if (backend !== "headless") { out.unavailable.push({ part: "model list", subscription: o.kind, code: "unreadable", why: `The ${o.kind} model list could not be read. Its model footer confirms which model started.` }); out.next.push(doNext(`Look at the model footer in ${backend === "pane" ? "the pane" : "its terminal"} before trusting the model choice`)); }
       else { out.unavailable.push({ part: "model list", subscription: o.kind, code: "unreadable", why: `The ${o.kind} model list could not be read, so whether ${o.kind} runs this --model is not known: a headless worker shows no model footer.` }); out.next.push(doNext(`If the model choice matters, launch again once \`${HARNESSES[o.kind].list}\` answers, or use --model auto.`)); }
@@ -291,19 +323,19 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
       // read before anything is started there, and the record written once the launch left a pane, a harness or a task
       // behind. With its record, finishing it is the same one command everywhere. A launch that leaves none gives the
       // name back.
-      let claimed = null, terminal = null;
+      let claimed: Awaited<ReturnType<typeof claimPaneName>> | null = null, terminal: string | null = null;
       try {
         const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger : arg)) : args;
         outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
           claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
-          paned: async (pane, adoptedTerminal, adopted) => {
+          paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
             terminal = await paneTerminal(pane, { run, ran: out.ran });
             // The agent launch judged fit to adopt is the one in that pane now, or nothing is sent.
             if (adoptedTerminal && terminal && adoptedTerminal !== terminal) throw new Error(`pane ${pane} changed hands while launch was looking at it; nothing was sent`);
             // Its session is about to hold this run's turns too: no record keeps it as one worker's alone, but for
             // this worker's own earlier launch that handed over no task. By the terminal herdr named for the agent
             // when launch judged it, so a `pane get` that does not answer leaves no record its id.
-            if (adopted) await sharePaneSession(adoptedTerminal ?? terminal, { keep: claimed?.unstarted ? o.name : null });
+            if (adopted) await sharePaneSession(adoptedTerminal ?? terminal, { keep: claimed && "unstarted" in claimed && claimed.unstarted ? o.name : null });
           } });
         // Written for a pane this launch opened and left, sent a task to, or started a harness in: not for a pane the
         // lead named where the start failed, which is as the lead had it.
@@ -320,33 +352,34 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
     out.headline = out.state === "planned" ? `routr: planned ${out.subscription ?? out.kind} launch, nothing ran${out.error ? `; a real launch would refuse: ${out.error}` : ""}`
       : out.state === "prompted" ? `routr: ${out.name} (${out.subscription}) took its task${inTerminal ? ` ${inTerminal}` : out.worker && out.worker.backend !== "pane" ? ", running headless" : ` in pane ${out.pane}`}`
       : out.state === "ready" ? `routr: ${out.name} is ready in pane ${out.pane}; no task sent`
-      : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input.why}`
+      : out.state === "needs_input" ? `routr: ${out.name} needs input ${inTerminal ?? `in pane ${out.pane}`}: ${out.needs_input!.why}`
       : `routr: launch failed: ${out.error}`;
     if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
     out.where = whereOf(env);
-    const ordered = answer(out); for (const key of Object.keys(out)) delete out[key]; Object.assign(out, ordered);
+    const { error, ...rest } = out;
+    const ordered = error === undefined ? answer(rest) : answer({ ...rest, ok: false, error }); for (const key of Object.keys(out)) Reflect.deleteProperty(out, key); Object.assign(out, ordered);
   }
   return done();
 }
 
-// One identity per launch (launch-identity.mjs), made here, whether or not anything is exported: its ledger row, its
+// One identity per launch (launch-identity.ts), made here, whether or not anything is exported: its ledger row, its
 // answer's `launch_id`, its record template's `--launch`, and its trace's `routr.launch.id` when launch starts its own
 // trace (a `--pane` recovery rerun links to the launch it finishes, with its own id). From the CLI the trace is opened
 // before launch runs (routr.mjs): launch takes that trace's id (openLaunchId), so its answer, ledger row, worker record,
 // span and launch index all carry one id.
-export function launch(args, opts = {}) {
+export function launch(args: string[], opts: Options = {}) {
   const lead = takeLeadSession(args); args = [...lead.args, ...(lead.lead ? ["--lead-session", lead.lead] : [])];
   const settings = oneReading(opts.settings), made = openLaunchId() ?? newLaunchId();
   return commandTrace("launch", () => ({ config: configOf(settings()), ...opts, cwd: args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : undefined, lead: lead.lead, launchId: made }), async () => { const { out: r, backend, finish, adopted, advised, subscription, assigned, ledger } = await launchBody(args, { ...opts, settings }); r.warnings.push(...lead.warnings);
-    // Whether it counts toward the user's launch share, and so gets its launch_id and row (launch-identity.mjs).
+    // Whether it counts toward the user's launch share, and so gets its launch_id and row (launch-identity.ts).
     const took = countsTowardShare({ state: r.state, backend });
     // Its ledger row: the decision as checked fields, never the task. An adopted pane's agent kept its own model and
     // effort, which launch cannot know. The project is the repository the worker's folder is in (its worktree's).
     // Link the row before trace lookups can wait for the session to become visible.
     r.launch_id = null;
     r.run_id = null;
-    if (took) {
+    if (took && r.name && subscription) {
       r.launch_id = made;
       const row = openRun(advised, { launch_id: made, subscription, model: adopted ? null : r.model, effort: adopted ? null : r.effort,
         project: projectName(r.worktree?.path ?? r.cwd), backend, name: r.name, takes_over: r.takes_over, account: r.account }, { ledger, dir: r.worker?.run });

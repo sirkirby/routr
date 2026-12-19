@@ -6,7 +6,7 @@ import type { Served } from "../usage/usage.ts";
 import type { Provider } from "../advice/providers.ts";
 import { leftOf } from "../advice/pick.ts";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { inCore, whereOf } from "../launch/backends.mjs";
+import { inCore, whereOf } from "../launch/backends.ts";
 import { delimiter, join, win32 } from "node:path";
 import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.ts";
 import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.ts";

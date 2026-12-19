@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "./helpers.mjs";
-import { LaunchIndex } from "../src/launch/launch-index.mjs";
+import { LaunchIndex } from "../src/launch/launch-index.ts";
 
 const first = { launch_id: "12345678-1234-4123-8123-123456789abc", advice_id: "abc12345", backend: "pane", repository: "https://github.com/acme/repo", project_hash: "a".repeat(64), path_hash: "b".repeat(64), branch: "worker", pane_id: "pane-1", terminal_id: "terminal-1", traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7", created_at: "2026-10-25T12:00:00.000Z" };
 test("launch index links only a unique match, fences pane reuse, and retains immutable recovery entries", () => {

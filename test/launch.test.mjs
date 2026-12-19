@@ -1,4 +1,4 @@
-// launch.mjs, herdr.ts, harnesses.ts: starting a worker in a herdr pane
+// launch.ts, herdr.ts, harnesses.ts: starting a worker in a herdr pane
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
@@ -11,7 +11,7 @@ import { briefSha, read } from "../src/ledger/ledger.ts";
 import { launchesWithin } from "../src/ledger/assessment.ts";
 import { closeRun, note, rowLink } from "../src/ledger/observed.ts";
 import { recordStore } from "../src/workers/worker-record.mjs";
-import { isLaunchId } from "../src/launch/launch-identity.mjs";
+import { isLaunchId } from "../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../src/cli/next.ts";
 import { EventEmitter } from "node:events";
 import { herdrError, herdrOK, SCRATCH, scratch, SCRIPT, shellInfo } from "./helpers.mjs";

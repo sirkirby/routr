@@ -2,7 +2,7 @@
 // wrote and changes nothing, so closing it stops nothing. Fixed words only: tool names, states and report paths, never
 // the worker's text. In a herdr-core terminal it also reports status over OSC 7501, the only way core takes one.
 import { workers } from "./worker.mjs";
-import { inCore } from "../launch/backends.mjs";
+import { inCore } from "../launch/backends.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { parseNamed } from "./workers.mjs";
 

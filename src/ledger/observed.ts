@@ -11,7 +11,7 @@
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { appendRow, closeEntry, countFixes, FIX_CALLS, fixesOf, launchEntry, LEDGER_PATH, lineStart, read, roundsOf, runOfLaunch, SEND_KINDS, takesOver, taskRounds, whyOf } from "./ledger.ts";
-import { isLaunchId } from "../launch/launch-identity.mjs";
+import { isLaunchId } from "../launch/launch-identity.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { recordStore, WORKER_NAME, runDir } from "../workers/worker-record.mjs";
 

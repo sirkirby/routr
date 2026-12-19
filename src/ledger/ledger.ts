@@ -14,7 +14,7 @@ import { LEVELS, questions } from "../advice/questions.ts";
 import { isProvider } from "../advice/providers.ts";
 import { DATA_DIR, ensureParent } from "../platform/state-files.ts";
 import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.ts";
-import { isLaunchId } from "../launch/launch-identity.mjs";
+import { isLaunchId } from "../launch/launch-identity.ts";
 import { WORKER_NAME } from "../workers/worker-record.mjs";
 import { parseSubagent } from "./subagents.ts";
 
