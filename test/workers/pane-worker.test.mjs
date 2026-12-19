@@ -808,6 +808,7 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
     const invalid = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
     expect([invalid.state, existsSync(dir), existsSync(path)]).toEqual(["refused", true, true]);
     expect(invalid.headline).toContain("terminal");
+    expect(commands(invalid)).toContain("routr workers --name w1");
   }
   writeFileSync(recordFile, JSON.stringify(worker.record));
   // Its pane closed by the lead: the worktree goes, and the worker's record with it.
@@ -975,4 +976,34 @@ test("cleanup checks the worker record again after the final pane list", async (
     expect(herdr.words()).not.toContain("pane close");
     if (pane_opened === "false") expect((await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV })).next[0].why).toContain("worktree");
   }
+});
+
+test("an unnamed terminal cannot prove a worker disappeared", async () => {
+  for (const when of ["initial", "workspace"]) {
+    const { dir } = paneWorker(), herdr = herdrSim(), run = herdr.run;
+    herdr.set("idle");
+    const moved = () => { herdr.panes = [{ pane_id: "w1:p9" }]; };
+    if (when === "initial") moved();
+    herdr.run = async (args) => {
+      const result = await run(args);
+      if (args[0] === "workspace") moved();
+      return result;
+    };
+    const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+    expect([kept.state, existsSync(dir)]).toEqual(["refused", true]);
+  }
+});
+
+test("the last shell pane stays when its companion disappears during process inspection", async () => {
+  const herdr = herdrSim([{ pane_id: "w1:p2", terminal_id: "term_a" }, { pane_id: "w1:p3", terminal_id: "term_b" }]), run = herdr.run;
+  herdr.workspaces = [{ workspace_id: "w1", worktree: { is_linked_worktree: true, checkout_path: process.cwd() } }];
+  let checks = 0;
+  herdr.run = async (args) => {
+    const result = await run(args);
+    if (args[1] === "process-info" && ++checks === 2) herdr.panes.pop();
+    return result;
+  };
+  const kept = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+  expect([kept.state, herdr.panes.length]).toEqual(["refused", 1]);
+  expect(herdr.words()).not.toContain("pane close");
 });
