@@ -84,12 +84,12 @@
 //     read, and of what `check` does.
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
 //     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
+import { claudeBilling, codexBilling, grokSignedIn } from "./auth-status.ts";
 import { warning } from "../cli/warnings.mjs";
-import { createHash } from "node:crypto";
+import { accountsFor } from "./accounts.ts";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.mjs";
-import { configDirOf, folderSha, home, realOr } from "../platform/state-files.mjs";
-import { envOn } from "../platform/worker-env.mjs";
+import { configDirOf } from "../platform/state-files.mjs";
 import { probe, run } from "../platform/processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.mjs";
@@ -130,67 +130,6 @@ const readClaudeHelp = bySignIn((account) => run("claude", ["--help"], { timeout
 // `codex debug models`: the model list and each model's own effort levels come from the same answer.
 const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then((out) => { try { const o = JSON.parse(out); return o.models ?? o; } catch { return null; } }));
 const lines = async (cmd, args, pattern) => ((await run(cmd, args, { timeoutMs: 20000 })) ?? "").split("\n").map((l) => l.match(pattern)?.[1]).filter(Boolean);
-
-// What `claude auth status` says about billing (Claude's `auth.billing`). Measured 2026-10-07 (Claude Code,
-// macOS): an API key login prints `"authMethod": "api_key"`, `"apiProvider": "firstParty"` and no
-// subscriptionType, and its `/usage` then shows only a session cost summary, no windows: the same as a
-// subscription login whose credentials were not available (`--bare`, 2026-10-05). So `/usage` alone cannot tell
-// per-token billing from missing credentials, and authMethod can. A subscription login prints `"authMethod":
-// "claude.ai"` and a subscriptionType: windows decide. Read from Claude Code's own code (2.1.293), not
-// measured: `api_key_helper` is an API key from the user's apiKeyHelper; the apiProvider values its code sets
-// for a cloud provider (below) are that provider's account, billed per token by it (its docs); `gateway` is a
-// Claude apps gateway, whose spend limit arrives as a window, so it is left to the windows.
-// Both are allow-lists: any other value, or one that is not a string, is null (an unknown provider once counted
-// as metered, its raw text in the reason). Every reason is a fixed string from these tables, never text from
-// the answer, which also carries the email, organisation and ids. Its code always sets authMethod, to one of
-// CLAUDE_AUTH (initialised to "none"), and with a cloud provider always to `third_party`; so authMethod is
-// checked first, and a cloud provider counts only beside `third_party`. Only an ABSENT apiProvider is
-// first-party (an older answer); an explicit null or any non-string is no reading (`null` once read as
-// first-party, and a cloud provider once counted whatever authMethod said).
-// A usage-based Enterprise seat, measured 2026-10-27 (Claude Code 2.1.311, macOS): `"authMethod": "claude.ai"`,
-// `"apiProvider": "firstParty"` and `"subscriptionType": "enterprise"`, with `/usage` showing no windows and only
-// credits spent. An Enterprise seat with a quota keeps the same subscriptionType (Anthropic's Team/Enterprise
-// article: older Enterprise seats carry limits), so the plan name alone does not decide: this reading applies only
-// to a `/usage` that answered with no windows (`when`, withBilling). A failed read stays a failed read.
-const CLAUDE_AUTH = new Set(["none", "third_party", "claude.ai", "api_key_helper", "oauth_token", "api_key"]);
-const CLAUDE_CLOUD = new Set(["bedrock", "vertex", "foundry", "anthropicAws", "anthropicGoogleCloud", "mantle"]);
-const CLAUDE_CLOUD_WHY = "Claude Code runs through a cloud provider's account, billed per token by that provider (from its docs, not measured)";
-const CLAUDE_ENTERPRISE_WHY = "signed in to a Claude Enterprise seat whose /usage shows no usage windows, billed by usage";
-const KEY_WHY = "signed in with an API key, billed per token";
-const CLAUDE_KEY_WHY = { api_key: KEY_WHY, api_key_helper: "signed in with an API key from apiKeyHelper, billed per token (not measured)" };
-function authJson(text) {
-  try {
-    const o = JSON.parse(text);
-    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
-  } catch { return null; }
-}
-export function claudeBilling(out) {
-  const text = String(out ?? "");
-  const o = authJson(text) ?? authJson(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-  if (o?.loggedIn !== true) return null;
-  const auth = o.authMethod;
-  if (typeof auth !== "string" || !CLAUDE_AUTH.has(auth)) return null;
-  const provider = Object.hasOwn(o, "apiProvider") ? o.apiProvider : "firstParty";
-  if (typeof provider !== "string") return null;
-  if (CLAUDE_CLOUD.has(provider)) return auth === "third_party" ? { billing: "metered", why: CLAUDE_CLOUD_WHY } : null;
-  if (provider !== "firstParty") return null;
-  if (auth === "claude.ai") return o.subscriptionType === "enterprise" ? { billing: "metered", why: CLAUDE_ENTERPRISE_WHY, when: "no_windows" } : null;
-  if (!Object.hasOwn(CLAUDE_KEY_WHY, auth)) return null;
-  return { billing: "metered", why: CLAUDE_KEY_WHY[auth] };
-}
-
-// The probe combines stdout and stderr, so the answer can have diagnostics on lines of their own around it. The answer
-// is the block from the first line that opens an object to the last line that closes one, read as one JSON object. It
-// counts only when it is not a member of a larger JSON value: in one, the character before the object is `[`, `,` or
-// `:`, and the one after it `,`, `]` or `}`, however the lines fall. Anything else is not a signed-in answer.
-function grokSignedIn(out) {
-  const text = String(out ?? "");
-  if (/"isAuthenticated"\s*:\s*false\b/.test(text)) return false;
-  const found = text.match(/^[ \t]*(\{[\s\S]*\})[ \t\r]*$/m);
-  if (!found) return false;
-  const before = text.slice(0, found.index).trimEnd().slice(-1), after = text.slice(found.index + found[0].length).trimStart()[0];
-  return !"[,:".includes(before || " ") && !",]}".includes(after ?? " ") && authJson(found[1])?.isAuthenticated === true;
-}
 
 export const HARNESSES = {
   claude: { label: "Claude Code", executable: "claude", app: "claude-code", installAs: "Claude Code", shortLabel: "Claude", skills: ".claude/skills", otelProvider: "anthropic",
@@ -348,83 +287,8 @@ export const KINDS = Object.keys(HARNESSES);
 export const absent = (harness) => `\`${harness.executable}\` was not found on this machine`;
 export const reportWhy = (r, n) => r.harnesses[n]?.sign_in ?? absent(HARNESSES[n]);
 export const modelOffList = (harness, list, model) => Boolean(list?.length && !HARNESSES[harness]?.openList && !list.includes(model));
-// An extra account of a harness: the subscription `name`, on `kind`, signed in from `dir`. `{ name, kind, dir, env }`:
-// `dir` is the folder as a full path. `env` is what every process routr starts for it gets over its own environment
-// (the worker-environment module's accountEnv): the harness's folder variable naming `dir`, or null, which removes
-// it, where the harness must find its default folder unnamed (`unnamed`). A folder that is not a full path (a
-// record changed since launch) throws: started without it, the worker would run on another account. `saved`: that
-// choice as launch made it (a worker's record); removed, where this home folder's default is another, it throws too.
-const atDefault = (kind, dir) => realOr(dir) === realOr(join(home(), HARNESSES[kind].folder.default));
-export function accountAt(name, kind, dir, saved) {
-  const f = HARNESSES[kind].folder; dir = configDirOf(dir);
-  if (!dir) throw new Error(`${name}'s folder is not a full path`);
-  const atHome = Boolean(f.unnamed) && atDefault(kind, dir);
-  if (saved && !atHome) throw new Error(`${name}'s folder ${dir} was its harness's default when it was launched, and here the default, ${join(home(), f.default)}, is another folder: this worker runs only where the default is still ${dir}`);
-  return { name, kind, dir, env: { [f.variable]: (saved ?? atHome) ? null : dir } };
-}
-// An extra account's name read as one (`claude-work`): its harness and its short name, or null. The shape alone, for
-// where no config says (a flag before the config is read, a ledger line sent later): launch takes only a harness or an
-// extra account, so a subscription named this way in the ledger is one.
-export const accountName = (name) => { const h = KINDS.find((k) => HARNESSES[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
-// The same for an account being added: its own part starts with a letter or a digit. Narrower than what is read, so
-// an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
-// removed by that name; no new one is written.
-export const newAccountName = (name) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
-// The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
-// whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
-export const accountOf = (name, config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
-// What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
-// whoever sends it. A record without `subscription` is of a harness's own entry.
-export const savedAccount = (a) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[HARNESSES[a.kind].folder.variable] === null } : {});
-export const workerAccount = (w) => (typeof w?.subscription === "string" ? accountAt(w.subscription, w.kind, w.config_dir, w.default_folder) : null);
-// The source key of a login: what its sign-in answer and its usage reading are kept under. The harness's name for its
-// default folder, as before there were accounts, and the harness with a fingerprint of the folder for any other, so
-// two logins never share an answer, and a name pointed at another folder starts with none. `named`: the variable names
-// the folder; where the default must go unnamed, the default named is another login (it reads as signed out).
-const keyAt = (kind, dir, named) => (atDefault(kind, dir) && !(HARNESSES[kind].folder.unnamed && named) ? kind : `${kind}~${folderSha(dir)}`);
-const accountKey = (a) => keyAt(a.kind, a.dir, a.env[HARNESSES[a.kind].folder.variable] !== null);
-// The source key of a subscription's name: an extra account's folder is its config's; a harness's own entry is on the
-// folder the environment names, or its default, so in an environment that names an extra account's folder the two are
-// one login, with one key (sameLogin, below). Anything else (a harness with one account, a name routr does not
-// know) is its own key.
-export const sourceKey = (name, config, env = process.env) => {
-  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
-  return a ? accountKey(a) : own ? keyAt(name, own.dir, own.named) : name;
-};
-// The folder a harness's own entry is on, here, and whether the environment names it; null for a harness with one login.
-const ownFolder = (kind, env) => {
-  const f = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind].folder : null, named = f ? configDirOf(envOn(env, f.variable)) : null;
-  return f ? { dir: named ?? join(home(), f.default), named: Boolean(named) } : null;
-};
-// What launch starts a worker on, as accountAt: an extra account, and a harness's own entry too (`own`) once the
-// settings list an extra account of that harness. The entry was ranked as the login it is for the lead, and a pane's
-// shell or a herdr-core terminal can name another folder, or none: the worker would run on an account nobody chose.
-// Null without extra accounts: such an entry runs on whatever the worker's environment names.
-export const launchAccount = (name, config, env = process.env) => {
-  const a = accountOf(name, config), own = a ? null : ownFolder(name, env);
-  if (a || !own || !Object.values(config?.subscriptions ?? {}).some((s) => s?.harness === name)) return a;
-  return { ...accountAt(name, name, own.dir, HARNESSES[name].folder.unnamed ? !own.named : undefined), own: true, named: own.named };
-};
-// What decides which of one harness's accounts comes first, as a fingerprint: each account's name, whether it is on, what
-// it is for, its reserve, hardest work, billing and share, and the login and real folder its name is here, in the
-// settings' order (which decides between equals). Dispatch saves it and launch compares it, so any change between the two
-// is seen, whichever it is. Null when the settings hold none.
-export const accountsPrint = (kind, config, env = process.env) => {
-  const login = (n) => { try { const dir = accountOf(n, config)?.dir ?? ownFolder(n, env)?.dir; return [sourceKey(n, config, env), dir ? folderSha(dir) : null]; } catch { return null; } };
-  const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind)
-    .map(([n, s]) => [n, s.enabled !== false, s.use ?? "normal", s.reserve ?? null, s.hardest_work ?? null, s.billing ?? null, s.share ?? null, login(n)]);
-  return rows.length ? createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 12) : null;
-};
-// The extra account a harness's own entry is the same login as, here: the environment names that account's folder, or
-// names none and the account lists the default. Its name, or null. `sameLoginWhy` says so where the harness's own entry
-// is left out of a ranking: the login is ranked once, as the account, whose settings are written for it. An account
-// turned off stands in for nothing: the harness's own entry is then the login's one name, and is ranked.
-export const sameLogin = (name, config, env = process.env) => (Object.hasOwn(HARNESSES, name) && HARNESSES[name].folder
-  ? Object.keys(config?.subscriptions ?? {}).find((n) => config.subscriptions[n].harness === name && config.subscriptions[n].enabled !== false && sourceKey(n, config, env) === sourceKey(name, config, env)) ?? null : null);
-export const sameLoginWhy = (name, config, env = process.env) => {
-  const other = sameLogin(name, config, env), v = other && HARNESSES[name].folder.variable;
-  return other ? `the same account as ${other} here: ${configDirOf(envOn(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${HARNESSES[name].label}'s default`}` : null;
-};
+const { atDefault, accountKey, ...accounts } = accountsFor(HARNESSES, KINDS);
+export const { accountAt, accountName, newAccountName, accountOf, savedAccount, workerAccount, sourceKey, launchAccount, accountsPrint, sameLogin, sameLoginWhy } = accounts;
 // Its sign-in check runs with its folder, and its answer is kept under its source key. The step names the folder to
 // sign in with.
 const signInAs = (a, o) => signInState(accountKey(a), HARNESSES[a.kind], { ...o, ask: (cmd, args) => (o?.ask ?? probe)(cmd, args, { account: a.env }) });
@@ -463,52 +327,6 @@ export const accountSkillFolders = (config) => Object.entries(config?.subscripti
 // The skills routr installs, each a folder under skills/ in this repository: the routr skill, and routr-orchestrate,
 // which only the user starts (`/routr-orchestrate <plan>`).
 export const SKILLS = ["routr", "routr-orchestrate"];
-
-
-export const MODEL_REQUIRED = "--model is required; a worker must not use the harness default";
-export function subagentDefaults({ kind, subagentModel, subagentEffort }) {
-  const h = Object.hasOwn(HARNESSES, kind) && HARNESSES[kind];
-  if (!h) throw kindError();
-  if ((subagentModel || subagentEffort) && !h.subagents) throw new Error(`${h.label} (${kind}) has no setting for all subagents; --subagent-model and --subagent-effort are unsupported`);
-  return { argv: [], env: {}, warnings: [], ...(h.subagents?.({ model: subagentModel, effort: subagentEffort }) ?? {}) };
-}
-// What a harness's start is given in its environment beside its arguments: its subagent fallbacks, and its effort where
-// the harness takes that from the environment (`effortEnv`). The same for a pane, a tab and every headless turn.
-export const startEnv = ({ kind, effort, subagentModel, subagentEffort }) => { const h = HARNESSES[kind];
-  return { ...subagentDefaults({ kind, subagentModel, subagentEffort }).env, ...(effort && effort !== h.autoEffort && h.effortEnv ? h.effortEnv(effort) : {}) }; };
-// `interactive: false`: the flags for a headless start, which has words of its own in place of `interactive`. `core`: as it
-// starts in a herdr-core terminal.
-// `session`: the id an `assign` harness starts its conversation under (worker-session.mjs); ignored by any other.
-export function plan({ kind, model, effort, cwd, dryRun = false, subagentModel, subagentEffort, interactive = true, core = false, session }) {
-  const h = Object.hasOwn(HARNESSES, kind) && HARNESSES[kind];
-  if (!h) throw kindError();
-  const subagents = subagentDefaults({ kind, subagentModel, subagentEffort });
-  if (!model && !dryRun) throw new Error(MODEL_REQUIRED);
-  if (effort && !h.effort) throw new Error(h.noEffort);
-  if (effort && effortInModel(kind, model)) throw new Error(`${model} already ends in an effort: leave --effort off, or use the id without the ending`);
-  if (h.dirFlag && !cwd) throw new Error(`${kind} requires a directory for ${h.dirFlag}`);
-  if (effort === h.autoEffort) effort = undefined;
-  const start = core ? { ...h, ...h.core } : h;
-  const argv = [...(interactive ? start.interactive ?? [] : []), ...start.permissions, ...(interactive && start.trust && cwd ? start.trust(cwd) : []), ...(h.dirFlag ? [h.dirFlag, cwd] : []), ...(model ? [h.model, model] : []),
-    ...(effort && !h.effortEnv ? [h.effort, h.effortValue?.(effort) ?? effort] : []), ...(session && h.session?.flag ? [h.session.flag, session] : []), ...subagents.argv];
-  return {
-    executable: h.executable, argv, env: startEnv({ kind, effort, subagentModel, subagentEffort }),
-    warnings: [...(!model ? [warning("model_required", "Plan only: choose --model before launching.")] : []), ...(h.notes?.(model, effort) ?? []), ...subagents.warnings],
-  };
-}
-
-// What a harness runs with in a herdr-core terminal: its plan there, and its first message as an argument. That message is never the brief: `hc` keeps a terminal's argv, and `ps` shows it (p50).
-export const terminalPlan = (o, firstMessage) => {
-  const h = HARNESSES[o.kind], p = plan({ ...o, core: true });
-  return { ...p, argv: [...p.argv, ...(h.promptFlag ? [h.promptFlag] : []), firstMessage] };
-};
-
-// What `codex login status` says about billing (Codex's `auth.billing`). Measured 2026-11-29 (codex-cli 0.172.0,
-// macOS): signed in with `codex login --with-api-key` it prints "API key configured - <the key, masked>", and its
-// app server then answers the rate-limit read with an error ("chatgpt authentication required to read rate
-// limits", usage.mjs): a key has no plan window, so this line is what says how the account is paid for. A fixed
-// reason, never text from the answer, which carries the masked key.
-export const codexBilling = (out) => (/^\s*API key configured\b/m.test(String(out ?? "")) ? { billing: "metered", why: KEY_WHY } : null);
 
 // Each harness's usage reader, by name, so doctor, dispatch, and `routr usage` read the same way.
 export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usage]));

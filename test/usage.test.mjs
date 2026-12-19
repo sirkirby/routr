@@ -496,7 +496,8 @@ test("Codex signed in with an API key counts as signed in", () => {
   expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
 });
 test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
-  const { codexBilling, withBilling } = await import("../src/harnesses/harnesses.mjs");
+  const { codexBilling } = await import("../src/harnesses/auth-status.ts");
+  const { withBilling } = await import("../src/harnesses/harnesses.mjs");
   const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/usage/usage.mjs");
   // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
   // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.

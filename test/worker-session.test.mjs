@@ -3,7 +3,7 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "./helpers.mjs";
 import { assignSession, findSession, workerSession } from "../src/workers/worker-session.mjs";
-import { plan, terminalPlan } from "../src/harnesses/harnesses.mjs";
+import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { firstMessage } from "../src/workers/backends/backend-terminal.mjs";
 
 const withHome = async (fn) => {
