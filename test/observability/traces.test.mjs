@@ -953,6 +953,11 @@ test("a saved output only describes a command that returned successfully", async
       expect(mode).toBe("return");
     } catch (e) { expect(e).toBe(failure); }
     expect(attrs(x.spans()[0])["routr.cleanup.state"]).toBe(mode === "return" ? "removed" : undefined);
+    if (mode !== "return") {
+      expect(x.spans()[0].status.code).toBe(2);
+      expect(attrs(x.spans()[0])["error.type"]).toBe("failed");
+      expect(JSON.stringify(x.spans())).not.toContain(failure.message);
+    }
   }
 });
 

@@ -187,13 +187,14 @@ function telemetryRow(e: Shareable, install: string) {
 
 // Sends the rows written since the last successful send; the caller checks telemetryStatus first. `telemetry on` sets
 // the mark to that moment, so only rows recorded after the person's yes go; `--all` (a person's explicit choice) adds
-// the rows before it. A state with no mark starts from now as well. Batches are cut by size, far below the endpoint's limit, and the mark moves only on success.
+// the rows before it. A missing mark starts at consent. Batches are cut by size, far below the endpoint's limit, and the mark moves only on success.
 const BATCH_BYTES = 200 * 1024;
 export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
-  let s = state(ledger);
+  const s = state(ledger), consent = s.opted_in_at;
+  const stopped = (sent: number) => ({ ok: false, sent, error: "telemetry consent changed or is missing" });
+  if (!consent) return stopped(0);
   const install = installId(ledger)!;
-  if ((!s.started || !s.sent_through) && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
-  const from = all ? "" : s.sent_through ?? "";
+  const from = all ? "" : s.sent_through ?? now;
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
   const fresh = afterMark(ledger, from).sort((x, y) => x.ts === y.ts ? 0 : later(x.ts, y.ts) ? 1 : -1);
   const rows = fresh.map(({ entry, ts }) => ({ r: telemetryRow(entry, install), ts }));
@@ -203,16 +204,18 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
     const batch = [];
     for (let size = 0; i < rows.length && batch.length < 500 && size + JSON.stringify(rows[i].r).length < BATCH_BYTES; i++) { batch.push(rows[i]); size += JSON.stringify(rows[i].r).length + 1; }
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
+    if (state(ledger).opted_in_at !== consent) return stopped(sent);
     const res = await fetchFn(`${ENDPOINT}/v1/rows`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) }), signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
     try { refused += (await res.json()).refused ?? 0; } catch {}
     sent += batch.length;
+    const cur = state(ledger);
+    if (cur.opted_in_at !== consent) return stopped(sent);
     // A timestamp split across batches stays pending until its final batch succeeds.
     // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
     const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
     if (!through) continue;
-    const cur = state(ledger);
     if (!all || later(through, cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: later(through, cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
   }
   return { ok: true, sent, ...(refused ? { refused } : {}) };
