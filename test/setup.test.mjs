@@ -1067,7 +1067,7 @@ test("a headless launch that reserves its run folder while uninstall holds its l
 // ---- Setup regression cases (2026-09-21) ----
 
 test("only routr's own statusline counts as ours", async () => {
-  const { isOurStatusline } = await import("../src/views/statusline.mjs");
+  const { isOurStatusline } = await import("../src/views/statusline.ts");
   for (const c of ["/home/u/.local/bin/routr statusline", '"C:\\Users\\u\\.local\\bin\\routr.exe" statusline', "routr statusline", "~/.claude/claude-statusline-usage.sh"]) expect(isOurStatusline(c)).toBe(true);
   for (const c of ["myroutr statusline", "~/mine.sh", "routr-statusline-fork", "", undefined]) expect(isOurStatusline(c)).toBe(false);
 });

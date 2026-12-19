@@ -7,7 +7,7 @@ import { fileStore } from "../src/usage/usage-readings.ts";
 import { summarize } from "../src/usage/usage.ts";
 import { CACHE_DIR } from "../src/platform/state-files.ts";
 import { cliEnv, SCRIPT } from "./helpers.mjs";
-import { boardCommand, DECISIONS_MAX } from "../src/views/board.mjs";
+import { boardCommand, DECISIONS_MAX } from "../src/views/board.ts";
 import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.ts";
 import { cfg, scratch } from "./helpers.mjs";
 

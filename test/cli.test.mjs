@@ -7,7 +7,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/cli/help.mjs";
-import { guardRefusal, milliseconds, route } from "../src/cli/command-line.mjs";
+import { guardRefusal, milliseconds, route } from "../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
 const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
@@ -627,14 +627,14 @@ test("help, --version, the command table and statusline load none of the harness
   const root = join(import.meta.dir, "../src");
   const reach = (file) => staticReach(file).files;
   const heavy = ["commands.mjs", "kiro-usage.ts", "herdr.ts", "launch.mjs", "usage-readings.ts"];
-  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.ts"]) {
+  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.ts", "views/statusline.ts", "harnesses/harnesses.ts"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }
   expect(readFileSync(join(root, "routr.mjs"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
   // statusline reaches only the state files, and the line reader only wording: neither loads the table.
-  expect([...reach(join(root, "views/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.ts", "statusline.mjs"]);
-  expect([...reach(join(root, "cli/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.ts"]);
+  expect([...reach(join(root, "views/statusline.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.ts", "statusline.ts"]);
+  expect([...reach(join(root, "cli/command-line.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.ts", "wording.ts"]);
 });
 
 test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {
@@ -668,7 +668,7 @@ test("small CLI fixes: help for a command however it is asked, --headroom never 
 
 test("--headroom: a share or a percent is read; empty, % alone, out of range, or no name is a note, never a 0", async () => {
   const { parseHeadroom } = await import("../src/cli/headroom.ts");
-  const { takeGlobals } = await import("../src/cli/command-line.mjs");
+  const { takeGlobals } = await import("../src/cli/command-line.ts");
   const trailing = takeGlobals(["usage", "--headroom"]);
   expect(trailing.headroom).toEqual([undefined]);
   expect(parseHeadroom(trailing.headroom)).toMatchObject({ given: {}, notes: [expect.stringContaining("--headroom")] });

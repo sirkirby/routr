@@ -14,8 +14,8 @@ import { takeOverNext } from "../../src/cli/next.ts";
 import { takenOver } from "../../src/ledger/observed.ts";
 import { recordCommand } from "../contract.mjs";
 import { cfg, row, scratch } from "../helpers.mjs";
-import { boardCommand } from "../../src/views/board.mjs";
-import { detailLines } from "../../src/views/top.mjs";
+import { boardCommand } from "../../src/views/board.ts";
+import { detailLines } from "../../src/views/top.ts";
 
 const advice = { id: "cause-advice", brief_sha: "abc", level: "standard", mode: "dispatch", facts: {} };
 const choice = { subscription: "codex", model: "worker-model", effort: "medium", level: "standard", verdict: "done", check: "pass", project: "acme" };

@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/views/top.mjs";
+import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/views/top.ts";
 import { repositoryName, projectName } from "../src/ledger/ledger.ts";
 import { glyphsFor, styler } from "../src/cli/tui.mjs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
@@ -317,4 +317,10 @@ test("the pick stays on its decision when one arrives before any key is pressed"
   expect(s.slice(s.lastIndexOf("routr top"))).toMatch(/Decisions {2}2\/4[\s\S]*›rev · review/);
   input.emit("keypress", "q", { name: "q" });
   expect(await running).toBe(0);
+});
+
+test("top shows board warning strings without terminal controls", () => {
+  const screen = draw(board({ warnings: ["Check the\n settings\u0007"] })).join("\n");
+  expect(screen).toContain("! Check the settings");
+  expect(screen).not.toContain("\u0007");
 });

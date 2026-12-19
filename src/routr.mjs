@@ -21,17 +21,18 @@ if (argv[0] === "--otel-sender") {
 }
 /** @param {string[]} args */
 const asksHelp = (args) => args.includes("--help") || args.includes("-h");
-if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.mjs")).statusline(); process.exit(0); }
+if (argv[0] === "statusline" && !asksHelp(argv)) { if (!homeProblem) (await import("./views/statusline.ts")).statusline(); process.exit(0); }
 
 const { COMMANDS, runnerLine } = await import("./cli/command-table.ts");
-const { guardRefusal, route } = await import("./cli/command-line.mjs");
+const { guardRefusal, route } = await import("./cli/command-line.ts");
 // Where this line goes, read once: the command runs there, and its trace is that command's.
-const way = route(argv, COMMANDS);
-if (way.to === "help") {
+const routed = route(argv, COMMANDS);
+if (routed.to === "help") {
   const { formatCommandHelp, formatTopLevelHelp } = await import("./cli/help.mjs");
-  console.log(way.entry ? formatCommandHelp(way.entry) : formatTopLevelHelp());
+  console.log(routed.entry ? formatCommandHelp(routed.entry) : formatTopLevelHelp());
   process.exit(0);
 }
+const way = routed;
 if (homeProblem && !runnerLine(argv)) { console.error(`routr: ${homeProblem}`); process.exit(2); }
 
 /** @type {(result: unknown) => void} */
@@ -58,7 +59,7 @@ const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f
 
 // The entry's exit rule, applied to what its run answered.
 /** @param {{ exit: string, indent?: number }} entry
- * @param {number | null | undefined | { ok: boolean }} out */
+ * @param {number | null | void | { ok: boolean }} out */
 function exited(entry, out) {
   if (entry.exit === "own") return /** @type {number | null} */ (out); // null: the holder keeps running until its worker is done, then exits by itself
   if (out !== undefined) print(out, entry.indent);
@@ -71,16 +72,17 @@ async function main() {
   const { warning } = await import("./cli/warnings.ts"), { list } = await import("./cli/wording.ts");
   if (way.to === "version") { console.log((await import("./platform/version.ts")).ROUTR_VERSION); return 0; }
   if (way.to === "unknown") { console.error((await import("./cli/help.mjs")).formatUnknownUsage()); return 2; }
-  const { entry } = way;
-  if (entry.reach === "first") {
+  if (way.args) {
+    const { entry } = way;
     /** @satisfies {import("./cli/contexts.ts").First} */
     const context = { args: way.args, settings, print, failed, loadConfig };
     return exited(entry, await entry.run(context));
   }
 
+  const { entry } = way;
   // Reached after the global flags. --headroom grok=0.97 : usage the caller read itself (repeatable); it overrides any
   // reading. A share (0.97) or a percent (97%) is read; anything else is said in the answer, never dropped without a word.
-  const { words, configPath, headroom } = /** @type {ReturnType<typeof import("./cli/command-line.mjs").takeGlobals>} */ (way.line);
+  const { words, configPath, headroom } = way.line;
   const { given, notes } = (await import("./cli/headroom.ts")).parseHeadroom(headroom);
   let line = words, lead = null;
   if (entry.reach === "brief") {
@@ -92,11 +94,11 @@ async function main() {
   /** @param {string} reason */
   const refuse = async (reason) => {
     if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as unknown usage does
-    const { headline, extra, indent } = entry.refusal;
+    const { headline, extra, indent } = entry.refusal ?? { headline: "no answer" };
     print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
     return 0;
   };
-  if (refused && entry.refusal.beforeUpdate) return await refuse(refused);
+  if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
   if (entry.autoUpdate) (await import("./setup/update.mjs")).maybeAutoUpdate(loaded().config);
   if (refused) return await refuse(refused);
@@ -118,7 +120,7 @@ async function main() {
 const value = (flag) => argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined;
 const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?.(argv) ? way.entry.name : null;
 let invoke = main;
-if (traced) {
+if (traced && way.to === "run") {
   try {
     const tracing = await import("./observability/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.mjs"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },

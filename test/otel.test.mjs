@@ -760,7 +760,7 @@ test("strict sender-state replacement works repeatedly over an existing file on 
 });
 
 test("config and statusline static imports do not load the OTLP network modules", () => {
-  for (const root of ["setup/config.ts", "views/statusline.mjs"]) {
+  for (const root of ["setup/config.ts", "views/statusline.ts"]) {
     const { builtins: imports } = staticReach(join(import.meta.dir, `../src/${root}`));
     for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
   }

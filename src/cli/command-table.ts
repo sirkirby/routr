@@ -73,7 +73,7 @@ export const COMMANDS = {
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
-    run: async (ctx: Global) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
+    run: async (ctx: Global) => (await import("./command-line.ts")).adviseOnBrief(ctx),
   },
   dispatch: {
     name: "dispatch",
@@ -89,7 +89,7 @@ export const COMMANDS = {
       { name: "--headroom", arg: "<subscription>=<share>", description: "override a reading with usage you read yourself: the share left, 0.9 or 90% (not for a harness that is not signed in)", required: false, repeatable: true },
     ],
     reach: "brief", exit: "natural", trace: { state: false, lead: true, links: false }, autoUpdate: true, decisionModel: "assessment", advice: true,
-    run: async (ctx: Global) => (await import("./command-line.mjs")).adviseOnBrief(ctx),
+    run: async (ctx: Global) => (await import("./command-line.ts")).adviseOnBrief(ctx),
   },
   usage: {
     name: "usage",
@@ -355,7 +355,7 @@ export const COMMANDS = {
       { name: "--fix", arg: null, description: "do what can be done of the next steps: the same as `routr setup` (takes its flags, such as --yes)", required: false, default: false },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
-    // It prints itself, text or JSON. `doctor --fix` is setup (command-line.mjs).
+    // It prints itself, text or JSON. `doctor --fix` is setup (command-line.ts).
     run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.mjs")).doctor({ json: args.includes("--json"), configPath }); },
   },
   check: {
@@ -430,7 +430,7 @@ export const COMMANDS = {
     refusal: { headline: "no board", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // Kept readings only, no harness called: `routr top` asks it every few seconds. Given --headroom is not used, and said.
-    run: async ({ args, loaded, warnings, configPath }: Global) => (await import("../views/board.mjs")).boardCommand(args, loaded().config, { configPath, warnings: [...loaded().notes, ...warnings("board ranks routr's kept readings")] }),
+    run: async ({ args, loaded, warnings, configPath }: Global) => (await import("../views/board.ts")).boardCommand(args, loaded().config, { configPath, warnings: [...loaded().notes, ...warnings("board ranks routr's kept readings")] }),
   },
   top: {
     name: "top",
@@ -443,7 +443,7 @@ export const COMMANDS = {
     refusal: "screen",
     reach: "globals", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // A person's screen, not an answer for an agent: text, kept current until they quit. Board's folder rule.
-    run: async ({ args, warnings, configPath }: Global) => (await import("../views/top.mjs")).topCommand(args, { configPath, warnings: warnings("top draws routr's kept readings") }),
+    run: async ({ args, warnings, configPath }: Global) => (await import("../views/top.ts")).topCommand(args, { configPath, warnings: warnings("top draws routr's kept readings") }),
   },
   dash: {
     name: "dash",

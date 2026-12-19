@@ -3,7 +3,7 @@
 // hc and the pane adapter through herdr. Answers carry report paths, never
 // worker text.
 import { warning } from "../cli/warnings.ts";
-import { milliseconds } from "../cli/command-line.mjs";
+import { milliseconds } from "../cli/command-line.ts";
 import { commandTrace } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
