@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Headless workers ignore malformed message content and reject invalid session IDs. (#305)
 - Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
 - `routr top` now shows board warnings that were previously missing from the terminal. (#298)
