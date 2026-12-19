@@ -457,7 +457,7 @@ export const COMMANDS = {
     refusal: { headline: "no dash", indent: 1 },
     reach: "globals", exit: "zero", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // The ledger only: no config, no harness, no network.
-    run: async ({ args, warnings }: Global) => (await import("../views/dash.mjs")).dashCommand(args, { warnings: warnings("dash reads this machine's ledger only") }),
+    run: async ({ args, warnings }: Global) => (await import("../views/dash.ts")).dashCommand(args, { warnings: warnings("dash reads this machine's ledger only") }),
   },
   assess: {
     name: "assess",

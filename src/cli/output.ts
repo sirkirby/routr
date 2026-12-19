@@ -1,6 +1,6 @@
 // Shared envelope: the five fields always lead, while an error exists only for a stopped command.
 import type { Step } from "./next.ts";
-type Envelope = { ok?: boolean; headline?: string; unavailable?: { part: string; code: string }[]; warnings?: string[]; next?: Step[] };
+type Envelope = ({ ok?: boolean; error?: never } | { ok?: false; error: string }) & { headline?: string; unavailable?: { part: string; code: string; why: string }[]; warnings?: string[]; next?: Step[] };
 export function answer<T extends Envelope>(out: T) {
   const { ok = false, headline = "routr: no answer", unavailable = [], warnings = [], next = [], ...own } = out;
   return { ok, headline, unavailable, warnings, next, ...own };

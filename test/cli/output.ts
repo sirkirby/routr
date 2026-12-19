@@ -13,3 +13,19 @@ for (const step of reply.next) {
 warning("missing_warning", "example");
 // @ts-expect-error the envelope carries a boolean result
 answer({ ok: "yes" });
+answer({ ok: false });
+// @ts-expect-error unavailable parts include fixed recovery guidance
+answer({ unavailable: [{ part: "ledger", code: "unreadable" }] });
+// @ts-expect-error an error is text
+answer({ ok: false, error: 1 });
+// @ts-expect-error a successful answer cannot carry an error
+answer({ ok: true, error: "failed" });
+
+import type { dashCommand } from "../../src/views/dash.ts";
+type Dashboard = Extract<ReturnType<typeof dashCommand>, { file: unknown }>;
+function dashboard(reply: Dashboard) {
+  reply.file.toUpperCase();
+  // @ts-expect-error dashboard output is checked at the producer
+  reply.ok = "yes";
+}
+export type DashboardContract = typeof dashboard;

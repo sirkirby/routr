@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { delimiter, dirname, join } from "node:path";
 import { adviseCommand, checkCommand, cleanup, contract, launch, recordCommand, usageCommand } from "./contract.mjs";
 import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
-import { DASH_PAGE } from "../src/views/dash.mjs";
+import { DASH_PAGE } from "../src/views/dash.ts";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { callGit, callHerdr } from "../src/platform/process-boundary.mjs";
