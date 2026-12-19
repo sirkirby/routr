@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, launch, adviseCommand, checkCommand, usageCommand, contract, noMovedInstructions } from "./contract.mjs";
 import { cfg, scratch, herdrOK, herdrError, shellInfo, cliEnv, fakeExecutable, SCRIPT, live } from "./helpers.mjs";
-import { briefSha } from "../src/ledger/ledger.mjs";
+import { briefSha } from "../src/ledger/ledger.ts";
 import { processFailure } from "../src/platform/process-boundary.ts";
 const base = ["--subscription", "claude", "--name", "worker", "--model", "model"];
 const text = (r) => r.next.map((n) => n.why).join(" ");

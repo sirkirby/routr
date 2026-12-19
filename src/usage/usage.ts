@@ -275,7 +275,7 @@ function removeProjectFolder(folder: string) {
 
 // One quiet `/usage` of Claude's own, in a private folder routr has just made, with what it left there removed after:
 // `{ out }`, its JSON answer as text, or `{ code }`, why there is none (a usage failure code). `more`: arguments after
-// the usage ones (a session to resume, for what that session used: used.mjs). `account`, `exec`, `tmp`, `projects`: as
+// the usage ones (a session to resume, for what that session used: used.ts). `account`, `exec`, `tmp`, `projects`: as
 // readClaude takes them.
 type Claude = { quiet?: string[]; account?: Account | null; configDir?: string; exec?: typeof run; tmp?: string; projects?: string };
 export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = join(configDir, "projects") }: Claude & { more?: string[] } = {}) {

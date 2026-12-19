@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { launch } from "./contract.mjs";
 import { recordCommand, adviseCommand } from "./contract.mjs";
-import { briefSha } from "../src/ledger/ledger.mjs";
+import { briefSha } from "../src/ledger/ledger.ts";
 import { templateCommand } from "../src/cli/next.ts";
 import { readAdvice, readTask } from "../src/advice/advice-file.ts";
 import { cleanup } from "./contract.mjs";

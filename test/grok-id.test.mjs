@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { boardCommand } from "../src/views/board.mjs";
-import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.mjs";
-import { assess } from "../src/ledger/assessment.mjs";
+import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.ts";
+import { assess } from "../src/ledger/assessment.ts";
 import { recentLaunches } from "../src/advice/shares.ts";
 import { sendRows } from "../src/observability/telemetry.mjs";
 import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "./helpers.mjs";
@@ -182,13 +182,13 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/platform/herdr.ts": ["let cursor = 0", 'if (char === "\\r") cursor = 0', "cursor = Math.max(0, cursor - 1)", "chars[cursor++]"],
     "src/cli/tui.mjs": ["cursor shown, raw mode off", "TERM=dumb has no cursor", "raw mode off, the cursor back"],
     "src/workers/backends/headless.mjs": ["first measured on the Cursor CLI it is replacing"],
-    "src/ledger/ledger.mjs": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
+    "src/ledger/ledger.ts": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
     "src/platform/processes.ts": ["20 to 70 windows flash per Cursor refresh"],
     "src/harnesses/signin.ts": ["it left Cursor out of"],
     "src/observability/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
     "src/usage/usage-failure.ts": ["Cursor's reader failed on every try"],
     "src/usage/usage-readings.ts": ["v0.7.0 failed every Cursor"],
-    "src/ledger/used.mjs": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
+    "src/ledger/used.ts": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
     "src/platform/worker-env.ts": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",
       "CURSOR_AGENT_STORE_FILES_DIR", "CURSOR_AGENT_STORE_SHARED_PATHS", "CURSOR_AGENT", "CURSOR_SANDBOX"],
   };

@@ -26,8 +26,8 @@ import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-fi
 import { amend, newRecord, recordStore } from "../worker-record.mjs";
 import { ownedBy, reserve } from "../worker-start.mjs";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
-import { removeRunFolder } from "../../ledger/observed.mjs";
-import { usedBy } from "../../ledger/used.mjs";
+import { removeRunFolder } from "../../ledger/observed.ts";
+import { usedBy } from "../../ledger/used.ts";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 const MESSAGE_MAX = 30000;

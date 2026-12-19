@@ -7,9 +7,9 @@ import { plan, startEnv, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { headlessArgv } from "../src/workers/backends/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/platform/herdr.ts";
-import { briefSha, read } from "../src/ledger/ledger.mjs";
-import { launchesWithin } from "../src/ledger/assessment.mjs";
-import { closeRun, note, rowLink } from "../src/ledger/observed.mjs";
+import { briefSha, read } from "../src/ledger/ledger.ts";
+import { launchesWithin } from "../src/ledger/assessment.ts";
+import { closeRun, note, rowLink } from "../src/ledger/observed.ts";
 import { recordStore } from "../src/workers/worker-record.mjs";
 import { isLaunchId } from "../src/launch/launch-identity.mjs";
 import { displayCommand, templateCommand } from "../src/cli/next.ts";
@@ -128,7 +128,7 @@ test("launch prompt preserves the required opening, task with verification, and 
 });
 
 test("--rules-file goes to the worker after the task, and only the task is compared with the advice", async () => {
-  const { briefSha } = await import("../src/ledger/ledger.mjs");
+  const { briefSha } = await import("../src/ledger/ledger.ts");
   expect(composePrompt("Do X.", "/g.md", "Do not push.\n")).toBe(composePrompt("Do X.\n\nDo not push.", "/g.md"));
   expect(composePrompt("Do X.", "/g.md", null)).toBe(composePrompt("Do X.", "/g.md"));
   const dir = scratch("rules-file"), task = join(dir, "task.md"), rules = join(dir, "rules.md"), advice = join(dir, "advice.json");
@@ -180,7 +180,7 @@ test("pane reads extract text from JSON without mistaking envelope fields for pa
 });
 
 test("launch --advice refuses when the advice was given on a different text than the task it sends", async () => {
-  const { briefSha } = await import("../src/ledger/ledger.mjs");
+  const { briefSha } = await import("../src/ledger/ledger.ts");
   const dir = scratch("launch-advice"), task = join(dir, "task.md"), advice = join(dir, "advice.json");
   writeFileSync(task, "Fix the flaky retry test in src/retry.mjs.\n");
   const go = (a) => launch([...launchArgs, "--task-file", task, "--advice", a, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });

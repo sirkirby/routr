@@ -63,7 +63,7 @@
 //     Grok Build (`-s`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:
 //     no id routr can prove (Kiro). Measured 2026-11-20, docs/harnesses.md. `used`: the read that asks it what a
-//     finished session used, for the run's row (used.mjs); none: routr has no such read for it yet.
+//     finished session used, for the run's row (used.ts); none: routr has no such read for it yet.
 //   folder: where it keeps its sign-in, for a harness that takes another folder for it, and so more than one account:
 //     `variable`, the documented variable that names the folder (Claude Code's CLAUDE_CONFIG_DIR, Codex's CODEX_HOME:
 //     docs/harnesses.md has each source), and `default`, the folder under the home folder it uses with the

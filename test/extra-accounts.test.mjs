@@ -12,15 +12,15 @@ import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, K
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
 import { keptSignIn } from "../src/harnesses/signin.ts";
 import { FISH_PATH, SHELLS } from "../src/platform/herdr.ts";
-import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
-import { assess } from "../src/ledger/assessment.mjs";
+import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.ts";
+import { assess } from "../src/ledger/assessment.ts";
 import { rankSubscriptions } from "../src/advice/pick.ts";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.ts";
 import { capacityView, emptyRanking } from "../src/advice/capacity.ts";
 import { run, start } from "../src/platform/processes.ts";
 import { terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { closeRun } from "../src/ledger/observed.mjs";
+import { closeRun } from "../src/ledger/observed.ts";
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
 import { fileStore, memoryStore, usageReaders, usageReadings } from "../src/usage/usage-readings.ts";
 import { claudeProjectFolders, failedUsage, readClaude, summarize } from "../src/usage/usage.ts";

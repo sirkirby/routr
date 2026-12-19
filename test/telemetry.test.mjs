@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.mjs";
+import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.ts";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
 import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.ts";
 
@@ -113,7 +113,7 @@ test("telemetry status reads the last daily send and explains scheduling without
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 test("shared rows carry what tuning needs and nothing that identifies the user or the work", async () => {
-  const { shareRows } = await import("../src/ledger/ledger.mjs");
+  const { shareRows } = await import("../src/ledger/ledger.ts");
   const text = JSON.stringify(shareRows([row()]));
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "big-model", "small-model", "usable"]) expect(text).not.toContain(secret);
   const [r] = shareRows([row()]);
@@ -122,7 +122,7 @@ test("shared rows carry what tuning needs and nothing that identifies the user o
 });
 
 test("the decision model that answered, and its provider, travel from the advice into the ledger and the shared rows", async () => {
-  const { toEntry, shareRows } = await import("../src/ledger/ledger.mjs");
+  const { toEntry, shareRows } = await import("../src/ledger/ledger.ts");
   const e = toEntry({ id: "x", level: "basic", sure: true, facts: {}, question_set: "r5", provider: "cloudflare", decision_model: "clef" }, { verdict: "done", check: "pass" });
   expect(e).toMatchObject({ provider: "cloudflare", decision_model: "clef" });
   expect(shareRows([e])[0]).toMatchObject({ provider: "cloudflare", decision_model: "clef" }); // routr's instrument, not the user's: it identifies nothing
@@ -371,7 +371,7 @@ test("every value seen in real rows survives telemetry, with former subscription
   const { HARNESSES } = await import("../src/harnesses/harnesses.ts");
   expect(seen.subscription.sort()).toEqual([...Object.keys(HARNESSES), "cursor"].sort());
   const ledger = join(scratch("seen-telemetry"), "ledger.jsonl");
-  const { read } = await import("../src/ledger/ledger.mjs");
+  const { read } = await import("../src/ledger/ledger.ts");
   const lost = [];
   const at = (field, v) => row({ chose: { subscription: field === "subscription" ? v : "codex", model: field === "model" ? v : "m-1", effort: field === "effort" ? v : "low", level: "basic" },
     outcome: { verdict: field === "verdict" ? v : "done", check: field === "check" ? v : "pass", attempts: 1 } });
@@ -474,7 +474,7 @@ test("each provider finding stays fixed", async () => {
   const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.ts");
   const { decisionTarget, ollamaHost } = await import("../src/advice/providers.ts");
   const { loadConfig } = await import("../src/setup/config.ts");
-  const { toEntry } = await import("../src/ledger/ledger.mjs");
+  const { toEntry } = await import("../src/ledger/ledger.ts");
   const { parsePiped } = await import("../src/setup/key.mjs");
   const dir = scratch("core-review");
   // 1. A provider or model named after an object property is not a provider: the default, a note, and advice still answers.

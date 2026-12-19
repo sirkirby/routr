@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/views/top.mjs";
-import { repositoryName, projectName } from "../src/ledger/ledger.mjs";
+import { repositoryName, projectName } from "../src/ledger/ledger.ts";
 import { glyphsFor, styler } from "../src/cli/tui.mjs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 

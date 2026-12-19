@@ -7,9 +7,9 @@
 import { resolve } from "node:path";
 import { readFlags } from "../cli/command-line.mjs";
 import { answer, refusal } from "../cli/output.ts";
-import { fixesSoFar } from "../ledger/observed.mjs";
-import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.mjs";
-import { firstTime, launchesInRuns } from "../ledger/assessment.mjs";
+import { fixesSoFar } from "../ledger/observed.ts";
+import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.ts";
+import { firstTime, launchesInRuns } from "../ledger/assessment.ts";
 import { usageReadings } from "../usage/usage-readings.ts";
 import { capacityFailure, capacityView } from "../advice/capacity.ts";
 import { launchCounts, SHARE_WINDOW_DAYS } from "../advice/shares.ts";

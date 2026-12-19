@@ -1,7 +1,7 @@
 // The boundary for commands handed back to a lead. Backslashes need quotes for bash; adjacent or final ones change
 // double-quote parsing. PowerShell 5.1 also splits dotted/colon-bearing dash arguments unless quoted.
 import { resolve } from "node:path";
-import { LEDGER_PATH } from "../ledger/ledger.mjs";
+import { LEDGER_PATH } from "../ledger/ledger.ts";
 const safeWord = (w: unknown): w is string => typeof w === "string" && /^[A-Za-z0-9_.\/:=@+\-,\\ ~]+$/.test(w) && !w.startsWith("~") && !w.includes("\\\\") && !w.endsWith("\\");
 const needsQuotes = (w: string) => /[ \\@,~]/.test(w) || (w.startsWith("-") && (/[.:]/.test(w) || w === "--"));
 const word = (w: string) => needsQuotes(w) ? `"${w}"` : w;

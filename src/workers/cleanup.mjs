@@ -29,8 +29,8 @@ import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/sta
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "../launch/backends.mjs";
-import { removeRunFolder } from "../ledger/observed.mjs";
-import { usedBy } from "../ledger/used.mjs";
+import { removeRunFolder } from "../ledger/observed.ts";
+import { usedBy } from "../ledger/used.ts";
 // A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and
 // no wait reports the worker lost. Only records of the herdr session cleanup runs in, each removed under its lock while
 // it is still the record matched. `own`: the worker `cleanup --worker` is finishing, whose record that command removes.

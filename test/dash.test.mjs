@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { DASH_PAGE, dashCommand, dashRows } from "../src/views/dash.ts";
-import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.mjs";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.ts";
 import { browserArgv, openInBrowser } from "../src/platform/processes.ts";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 

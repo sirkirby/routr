@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./replies.ts";
 import { leadPlace, samePlace, whereOf } from "../launch/backends.mjs";
 import { workers as workersOf } from "./worker.mjs";
-import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.mjs";
+import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
@@ -19,7 +19,7 @@ import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
-import { note, observedIn } from "../ledger/observed.mjs";
+import { note, observedIn } from "../ledger/observed.ts";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // wait, workers and stop read the channel, which a sandbox may block: they say what it may have made them see.

@@ -50,7 +50,7 @@ import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
 import { start, stop } from "../../platform/processes.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
-import { agyCount } from "../../ledger/used.mjs";
+import { agyCount } from "../../ledger/used.ts";
 
 // What the holder wrote last (this module is its only writer and reader), as readJsonFile reads it: { value }, { absent: true }
 // before a holder has written one, or { unreadable }.
@@ -104,7 +104,7 @@ export function agyReader() {
       const tool = s.step_type === "tool" && s.state === "ACTIVE" ? (s.tool_name === "call_mcp_tool" ? "mcp" : AGY_TOOLS.has(s.tool_name) ? s.tool_name : "other") : null;
       return { ...(start ? { turn: true } : {}), ...(tool ? { tool } : { activity: true }) };
     }
-    // A finished turn's `usage` is the conversation's running total (used.mjs): kept as a count, or null where it is
+    // A finished turn's `usage` is the conversation's running total (used.ts): kept as a count, or null where it is
     // not one. A turn that did not finish held zeros there (a print time limit, measured), so its usage is not read.
     if (e.event === "result") { between = true; const r = e.result ?? {}, failed = r.status !== "SUCCESS";
       return { result: { failed, text: typeof r.response === "string" ? cut(r.response) : null, ...(!failed && r.usage !== undefined && r.usage !== null ? { used: agyCount(r.usage) } : {}) } }; }
@@ -486,7 +486,7 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
   // `carried`: messages the turn's own prompt carries (a resume that runs them), counted on it too.
   const beginTurn = (carried = 0, prompted = 0) => { trace ??= newTurnTrace(st.turn + 1); promptMessages = prompted; inTurn = true; const taken = conn?.queues ? Math.min(1, pending) : pending; pending -= taken; const delivered = taken + carried; save({ turn: st.turn + 1, turns: [...st.turns, { turn: st.turn + 1, started_at: new Date().toISOString(), delivered }], state: "working" }); };
   // `used`: what the harness's stream said its session had used when this turn finished (a count, or null for a
-  // usage that was not one), kept on the turn's row with the session it was said of, for cleanup's read (used.mjs:
+  // usage that was not one), kept on the turn's row with the session it was said of, for cleanup's read (used.ts:
   // streamUsed). It stays in the state file: no output, row of a turn or export holds it.
   const endTurn = (outcome, text, used) => {
     if (!inTurn) return;

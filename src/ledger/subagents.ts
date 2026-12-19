@@ -2,11 +2,13 @@ import { LEVELS } from "../advice/questions.ts";
 import { EFFORTS } from "../observability/shaped.ts";
 
 const SUBAGENT_EFFORT = new RegExp(`^(.*)\\s*(?:→|->)\\s*(${EFFORTS.join("|")})\\s*$`, "i");
-export function parseSubagent(s) {
-  if (!s) return null;
-  if (typeof s === "object") {
+import { fields } from "../platform/fields.ts";
+export function parseSubagent(value: unknown) {
+  if (!value) return null;
+  if (typeof value === "object") {
+    const s = fields(value);
     const rawAdvised = s.advised ? String(s.advised).trim().toLowerCase() : null;
-    const advised = LEVELS.includes(rawAdvised) ? rawAdvised : null;
+    const advised = rawAdvised && LEVELS.includes(rawAdvised) ? rawAdvised : null;
     if (advised) {
       return {
         subtask: String(s.subtask ?? "").trim(),
@@ -21,7 +23,7 @@ export function parseSubagent(s) {
       model: null,
     };
   }
-  const raw = String(s).trim();
+  const raw = String(value).trim();
   const text = raw.replace(/^SUBAGENTS:\s*/i, "").trim();
   if (!text || text.toLowerCase() === "none" || /^none\s*\(.*\)$/i.test(text)) return null;
   const m = text.match(/^(.*?)\s*(?:→|->)\s*(basic|standard|strong)\s*(?:→|->)\s*(.*)$/i);
@@ -43,7 +45,7 @@ export function parseSubagent(s) {
   };
 }
 
-export function parseReportSubagents(reportText) {
+export function parseReportSubagents(reportText?: string) {
   if (!reportText) return [];
   const lines = reportText.split("\n");
   const result = [];
