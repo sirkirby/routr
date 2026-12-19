@@ -202,7 +202,7 @@ export function startOtelSender({ home = userHome(), configPath, spawn = spawnSe
 // The command seam: start captures consent without any I/O. End re-reads it, writes once, starts detached, returns.
 export function otelSession(config: unknown, env = process.env, opts: Queue = {}) {
   const initial = otelSwitch(config, env);
-  if (!initial.on) return { on: false, queue() {} };
+  if (!initial.on) return { on: false, queue(_signal: Signal, _requestBody: object) { return undefined; } };
   return { on: true, queue(signal: Signal, requestBody: object) {
     try {
       const { home = userHome(), configPath, write = writeJsonAtomic, capBytes = CAP, now = Date.now } = opts, p = paths(home);
