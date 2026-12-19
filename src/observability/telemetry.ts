@@ -76,11 +76,27 @@ export function dailyTelemetrySend(config: Settings, env = process.env, isStanda
 // Hours between an ISO time and now, for a person to read at a glance.
 export const hoursAgo = (iso: string | null | undefined, nowMs = Date.now()) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? Math.max(0, Math.round((nowMs - t) / 3600000)) : null; };
 
+// Normalize UTC instants for ordering only. A row key always uses the original ledger text.
+function timestamp(value: unknown) {
+  if (typeof value !== "string") return;
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,3}))?Z$/.exec(value);
+  if (!match) return;
+  const iso = `${match[1]}.${(match[2] ?? "").padEnd(3, "0")}Z`;
+  return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString() === iso ? iso : undefined;
+}
+
+function afterMark(ledger: string, mark: string) {
+  return telemetryEntries(read(ledger)).flatMap((entry) => {
+    const ts = timestamp(entry.ts);
+    return ts && ts > mark ? [{ entry, ts }] : [];
+  });
+}
+
 // How many ledger rows the next send would carry: only rows after the mark (`telemetry on` sets it to that moment).
 export function pendingCount(ledger = LEDGER_PATH()) {
   const mark = state(ledger).sent_through;
   if (!mark) return 0; // not turned on yet: turning it on starts from that moment
-  return telemetryEntries(read(ledger)).filter((e) => String(e.ts ?? "") > mark).length;
+  return afterMark(ledger, mark).length;
 }
 
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
@@ -99,12 +115,8 @@ function state(ledger?: string): State {
     const text = (k: string) => typeof raw[k] === "string" ? raw[k] : undefined;
     // The writer uses UTC ISO strings. A broken timestamp must never mean "send all", and
     // even a valid one (including one left by --all) cannot predate the latest consent.
-    const timestamp = (key: string) => {
-      const value = text(key);
-      return value && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value ? value : undefined;
-    };
-    const consent = timestamp("opted_in_at"), mark = timestamp("sent_through");
-    return { ...raw, install_id: text("install_id"), started: timestamp("started"),
+    const consent = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
+    return { ...raw, install_id: text("install_id"), started: timestamp(raw.started),
       sent_through: consent && (!mark || mark < consent) ? consent : mark,
       opted_in_at: raw.opted_in_at === null ? null : consent };
   } catch { return {}; }
@@ -177,8 +189,8 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
   if ((!s.started || !s.sent_through) && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
   const from = all ? "" : s.sent_through ?? "";
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
-  const fresh = telemetryEntries(read(ledger)).filter((e) => String(e.ts ?? "") > from).sort((x, y) => String(x.ts).localeCompare(String(y.ts)));
-  const rows = fresh.map((e) => ({ r: telemetryRow(e, install), ts: String(e.ts) }));
+  const fresh = afterMark(ledger, from).sort((x, y) => x.ts.localeCompare(y.ts));
+  const rows = fresh.map(({ entry, ts }) => ({ r: telemetryRow(entry, install), ts }));
   if (!rows.length) return { ok: true, sent: 0 };
   let sent = 0, refused = 0;
   for (let i = 0; i < rows.length; ) {

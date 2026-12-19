@@ -744,7 +744,7 @@ test("legacy identities stay readable and are compared without coercion", async 
 
 test("invalid worker fields keep the run unreadable and untouched", async () => {
   const tree = { source: "/source", path: "/path", branch: "branch" };
-  for (const patch of [{ cwd: [] }, { model: 42 }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
+  for (const patch of [{ cwd: [] }, { model: 42 }, { kind: "" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
     const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, ...patch }));
     const ws = workers({ root, adapters: { headless: f.adapter } });
@@ -774,4 +774,22 @@ test("malformed turn state gives an inspection step without another wait", async
   expect(r.next.map((step) => step.kind)).toEqual(["do"]);
   expect(r.next[0].why).toContain("Inspect");
   await expect(watchCommand(["--name", "w1"], { workers: ws, write: () => {} })).rejects.toThrow("malformed");
+});
+
+test("malformed records retain the lead's place at discovery and during a wait", async () => {
+  const env = { HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock" };
+  const other = leadPlace({ ...env, HERDR_SOCKET_PATH: "/tmp/b.sock" });
+  const root = scratch("worker-malformed-lead"), { dir, record } = worker(root, "w1", { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true });
+  const write = (lead, model) => writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, lead, model }));
+  const f = fake(), ws = workers({ root, adapters: { pane: f.adapter, headless: f.adapter } });
+  write(other, 42);
+  const elsewhere = await waitCommand([], opts(ws, { env }));
+  expect([elsewhere.state, elsewhere.elsewhere, elsewhere.workers]).toEqual(["none", ["w1"], []]);
+  expect(JSON.stringify(elsewhere)).not.toContain(dir);
+  write(leadPlace(env), "m");
+  const moved = await waitCommand([], opts(ws, { env, pause: async () => write(other, 42) }));
+  expect([moved.state, moved.elsewhere, moved.workers]).toEqual(["none", ["w1"], []]);
+  expect(JSON.stringify(moved)).not.toContain(dir);
+  const named = await waitCommand(["--name", "w1"], opts(ws, { env }));
+  expect(named.workers[0].state).toBe("unreadable");
 });

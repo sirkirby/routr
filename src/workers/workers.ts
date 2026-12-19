@@ -107,9 +107,9 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     // outside both. Anywhere else nothing names the place, and every worker is watched.
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
     const all = o.names.length ? [] : ws.all({ strangers: true });
-    const own = (w: Pick<Handle, "record">) => !here || !w.record || samePlace(w.record.lead, here) || (w.record.lead == null && w.record.backend !== "headless");
-    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w) && w.pending(seenOf(w).turn));
-    out.elsewhere = all.filter((w) => !own(w)).map((w) => w.name);
+    const own = (scope: Handle["scope"]) => !here || !scope || samePlace(scope.lead, here) || (scope.lead == null && scope.backend !== "headless");
+    const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w.scope) && w.pending(seenOf(w).turn));
+    out.elsewhere = all.filter((w) => !own(w.scope)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
     const none = () => {
       const n = out.elsewhere.length, place = here?.in === "pane" ? "this pane" : "this terminal";
@@ -126,8 +126,8 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     // name is asked again once the looks are back, for a launch that landed during one. What that leaves: a launch
     // that lands between a check and the write it guards (a pane worker's turn count, the mark below), a moment with
     // nothing awaited in it. Closing it would take a lock held by every launch and every look.
-    const scoped = Boolean(here) && !o.names.length, only = scoped ? (record: NonNullable<Handle["record"]>) => own({ record }) : undefined;
-    const theirs = (w: Handle) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
+    const scoped = Boolean(here) && !o.names.length, only = scoped ? own : undefined;
+    const theirs = (w: Handle) => { try { const now = ws.one(w.name); return !own(now.scope); } catch { return false; } };
     const deadline = now() + timeout;
     let views: Reading[] = [], lastCheck = -Infinity, relooked = false;
     for (;;) {

@@ -742,7 +742,7 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   session's socket path in the worker's record, as the place it was run from. Every other worker is named and
   nothing is asked of it. A pane worker whose record names no place (a routr from before places were saved launched
   it, or its launch's environment named no pane), and one whose record cannot be read, is watched from every place,
-  as it was. Outside herdr and the Herdr app nothing names the place, and it watches
+  as it was. When a readable record names a lead but has other malformed fields, its saved place still scopes the wait. Outside herdr and the Herdr app nothing names the place, and it watches
   every worker. The place is the pane's id as your lead's environment had it at launch: a lead moved to another pane
   waits on its earlier workers by name, and a later lead in a pane given the same id in the same session would cover
   them (docs/harnesses.md has what was measured of that).

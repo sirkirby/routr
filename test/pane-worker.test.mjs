@@ -873,7 +873,7 @@ test("no unreadable workspace list hides the only pane of a worktree", async () 
 test("pane ownership needs a pane and a terminal before cleanup acts", async () => {
   const { dir, record } = paneWorker(), herdr = herdrSim();
   herdr.set("idle");
-  for (const field of ["pane", "pane_terminal"]) for (const value of [undefined, "", " "]) {
+  for (const field of ["pane", "pane_terminal", "herdr_socket"]) for (const value of field === "herdr_socket" ? ["", " "] : [undefined, "", " "]) {
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, [field]: value }));
     const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
     expect([kept.state, herdr.panes.length, existsSync(dir)]).toEqual(["refused", 1, true]);
