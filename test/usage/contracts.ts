@@ -31,3 +31,4 @@ export type ServedExclusion = Input<Parameters<typeof import("../../src/usage/us
 type Served = import("../../src/usage/usage.ts").Served;
 // @ts-expect-error A public reading carries no private timestamp.
 export type PrivateTimestamp = Extract<Served["row"], { class: string }>["takenAt"];
+export type NoLegacy = Input<Parameters<typeof import("../../src/usage/usage-readings.ts").fileStore>[1], { legacy: null }>;
