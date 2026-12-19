@@ -202,7 +202,10 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
     try { refused += (await res.json()).refused ?? 0; } catch {}
     sent += batch.length;
-    const through = batch.map((b) => b.ts).sort().at(-1)!; // the latest time sent, not the last line: lines can arrive out of order
+    // A timestamp split across batches stays pending until its final batch succeeds.
+    // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
+    const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
+    if (!through) continue;
     const cur = state(ledger);
     if (!all || through > (cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: through > (cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
   }
