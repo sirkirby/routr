@@ -1,16 +1,18 @@
-// The regular suite runs before dependencies are installed. Exercise the compiler API in the adoption job.
+// The behavioral suite runs before dependencies are installed. Exercise the compiler API in the adoption job.
 import assert from "node:assert/strict";
-import { inspect, problems } from "./type-adoption.mjs";
-const js = (header) => inspect("src/example.mjs", header + "\nexport const x = 1;");
-const typed = inspect("src/example.ts", "export const x = 1;");
-const checked = js("// @ts-check");
-assert.deepEqual(problems(null, typed), []);
-assert.deepEqual(problems(js(""), js("")), []); // unchanged JavaScript or a detected move
-assert.ok(problems(null, js("")).length);
-assert.ok(problems(null, checked).length);
-assert.deepEqual(problems(null, js("#!/usr/bin/env bun\n// @ts-check\n// JavaScript because Node runs this directly")), []);
-assert.ok(problems(checked, js("")).length);
-assert.ok(problems(typed, checked).length);
-assert.ok(problems(null, inspect("src/a.ts", "// @ts-nocheck\nexport {}")).length);
-assert.ok(problems(null, inspect("src/a.ts", "// @ts-ignore\nexport {}")).length);
-assert.deepEqual(problems(null, inspect("src/a.ts", "// @ts-expect-error deliberately invalid input\nexport {}")), []);
+import { resolve } from "node:path";
+import { inspect } from "./type-adoption.mjs";
+
+const check = (extension, header = "", path = "src/domain/example." + extension) =>
+  inspect(path, header + "\nexport const x = 1;", new Set([resolve(path)]));
+assert.deepEqual(check("ts"), { kind: "modules", issues: [] });
+assert.equal(check("d.ts").kind, "declarations");
+assert.equal(check("html"), null);
+assert.ok(inspect("src/missing.ts", "", new Set()).issues.length);
+for (const extension of ["mjs", "cjs", "js", "jsx", "mts", "cts", "tsx", "JS", "TS"]) {
+  assert.ok(check(extension, "// @ts-check\n// JavaScript because Node runs this directly").issues.length, extension);
+}
+for (const header of ["// @ts-nocheck", "// @ts-ignore deliberate workaround", "// @ts-ignore @ts-expect-error bypass attempt", "// @ts-expect-error"]) {
+  assert.ok(check("ts", header).issues.length, header);
+}
+assert.deepEqual(check("ts", "// @ts-expect-error deliberately invalid input").issues, []);

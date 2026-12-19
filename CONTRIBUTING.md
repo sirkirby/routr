@@ -187,23 +187,24 @@ Use direct imports with explicit extensions. Keep static imports acyclic and loa
 on demand. A re-export can load a whole implementation before a command runs. Check the fast paths when
 moving shared code. The [structure skill](.agents/skills/routr-structure/SKILL.md) covers path-sensitive checks.
 
-Use strict TypeScript for new production modules. When JavaScript is necessary, put `// @ts-check` and
-`// JavaScript because <specific reason>` above the first statement. Keep existing checks and TypeScript
-through moves. Explain a necessary type suppression on its own directive line. Never disable checking for a file.
-Run `bun run adoption` after committing to compare HEAD with origin/main and see coverage by directory.
-CI compares the proposed merge with its base. Git recognizes similar renames, so commit mechanical moves
-in their own PR when a rewrite would obscure the original file.
+Write production modules under `src/` in strict TypeScript (`.ts`). Use `import type` for types.
+Keep declaration files for assets separate from executable modules. Tests, development scripts, fixtures
+and the script embedded in the dashboard page can use JavaScript.
 
-Migrate existing JavaScript when changing a shared interface, including its producers and callers. Type the actual implementation or check it against the contract. A type annotation alone
-cannot validate a provider reply, a saved record or a harness response. Keep those checks and their fixtures.
-The checker follows imports from JavaScript for inference. It checks TypeScript and opted-in JavaScript,
-so a passing check makes no claim about every JavaScript caller.
+Type both sides of shared interfaces. Check the actual producer and consumers, including older saved records.
+Validate input from providers, harnesses and files at runtime. Keep representative malformed inputs in the
+behavior tests. Use negative type tests for invalid combinations the compiler should reject. Explain any
+necessary `@ts-expect-error` on the same line. Never disable checking for a file.
+
+Run `bun run adoption` to check the whole working tree under `src/`, including new files. It verifies module
+extensions, inclusion in the TypeScript project and suppression directives. It reports executable modules
+and declarations separately by directory. CI runs it on pull requests and pushes to main.
 
 ## Building and releasing
 
 Agents preparing or publishing a release follow the [repo release skill](.agents/skills/routr-release/SKILL.md).
 
-The source uses JavaScript and TypeScript ES modules under `src/`, run with Bun while developing
+The source uses TypeScript ES modules under `src/`, run with Bun while developing
 (`bun src/routr.ts doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
 Bun version in `.bun-version`; develop with the same one to see what CI sees. A Bun upgrade changes that file in its
 own PR, so a change in Bun's behaviour shows in that PR's tests apart from any other change. Release builds add
@@ -256,6 +257,7 @@ fixtures and repository-wide guarantee tests at the test root. Older suites can 
     bun install --frozen-lockfile
     bun run lint
     bun run typecheck
+    bun run adoption
     bun run test
 
 The development dependencies support linting JavaScript and checking types without emitting files.

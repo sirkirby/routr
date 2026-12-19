@@ -1,4 +1,4 @@
-// Check every real table entry, keeping each literal name and reach mode from the JavaScript definition.
+// Check every real table entry, keeping each literal name and reach mode from the table.
 import type { First, Global } from "../../src/cli/contexts.ts";
 import type { COMMANDS } from "../../src/cli/command-table.ts";
 
