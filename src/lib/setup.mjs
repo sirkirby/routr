@@ -134,15 +134,15 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
   return `update channel: stable. ${pre ? `You stay on ${running} until a stable release is newer; \`routr update --force\` installs the newest stable now${auto ? "" : later}` : `\`routr update\` installs the newest stable release now${later}`}`;
 }
 
-// What setup answers over a harness's entry in the settings file that is not an object (text, a number, a list, null):
-// one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
-// is a reading of the file's subscriptions; null when every harness entry holds settings.
-const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `subscriptions.${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
+// What setup answers over `subscriptions`, or a harness's entry in it, that is not an object (text, a number, a list,
+// null): one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
+// is a reading of the file's subscriptions; null when all of it holds settings.
+const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
 // A new account's own name starts with a letter or a digit. One the file already has under another keeps its flag, to
 // point it at another folder: asked of the file as written, since one the settings reader leaves out (a folder it
 // cannot take) is there to be repaired. Checked at both reads, as an entry that holds no settings is.
 const unnamedRefusal = (adds, { subscriptions }) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !(isSettings(subscriptions[a.harness]?.accounts) && Object.hasOwn(subscriptions[a.harness].accounts, a.short))) ? { ok: false, error: accountFlagTakes() } : null);
-const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(null); } };
+const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
 // do anything are taken out, and a key read under a harness's former id (config's readSubscriptions) is said as renamed,
@@ -335,8 +335,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // An effort must be one the harness takes for the model it will run: the one given now, or the one already set.
   let old = null, unreadable = false;
   try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
-  const { subscriptions: current, renamed } = readSubscriptions(old?.subscriptions);
-  { const refused = (!args.includes("--force") && notSettingsRefusal({ subscriptions: current, renamed }, path)) || unnamedRefusal(adds, { subscriptions: current }); if (refused) return refused; }
+  const read = readSubscriptions(old?.subscriptions), { subscriptions: current, renamed } = read;
+  { const refused = (!args.includes("--force") && notSettingsRefusal(read, path)) || unnamedRefusal(adds, { subscriptions: current }); if (refused) return refused; }
   for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
     const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
@@ -372,18 +372,19 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const skillFailures = [];
   const failure = () => (skillFailures.length ? { ok: false, error: `routr's skills were not fully installed (${skillFailures.join("; ")}): fix that, then run routr skill install`, failed: skillFailures } : {});
   // A person at a terminal gets the guided flow; flags and --yes (an agent) never ask anything.
+  // A file that holds no settings object takes none: a save over a list said it wrote settings the file did not keep.
+  const unsettled = unreadable ? "is not valid JSON" : isSettings(old) ? null : "holds no settings object";
   let config = null;
   if (r.config.exists && !args.includes("--force")) {
-    if (unreadable) return { ok: false, error: `${path} is not valid JSON. Fix it, or rewrite it with: routr setup --force` };
+    if (unsettled) return { ok: false, error: `${path} ${unsettled}. Fix it, or rewrite it with: routr setup --force` };
     config = renamed.length ? { ...old, subscriptions: current } : old;
   }
   // With no file kept as it is (a first run, or --force), the write starts from the rebuild baseline. A guided
   // `--force` over an existing file is a rebuild: its screen starts from that baseline, and is given the file as it was
   // (its subscriptions under their current names), to say what the rebuild itself changes.
   const baseline = config ? null : rebuildBaseline(old, current, renamed, found);
-  const settingsObject = old && typeof old === "object" && !Array.isArray(old);
-  const rebuild = args.includes("--force") && r.config.exists ? { file: { ...(settingsObject ? old : {}), subscriptions: current },
-    said: [...(settingsObject ? [] : [`${path} ${unreadable ? "is not valid JSON" : "holds no settings object"}: the rebuild writes it anew`]), ...baseline.renamed] } : null;
+  const rebuild = args.includes("--force") && r.config.exists ? { file: { ...(unsettled ? {} : old), subscriptions: current },
+    said: [...(unsettled ? [`${path} ${unsettled}: the rebuild writes it anew`] : []), ...(read.held ? [] : ["subscriptions was not written as settings ({ … }): the rebuild writes it anew"]), ...baseline.renamed] } : null;
   // Installed but not signed in, and not in the file this run writes (--force keeps only what the rebuild keeps): said
   // in every kind of run (--json too), so an agent can tell the person.
   const leftOut = (kept) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))

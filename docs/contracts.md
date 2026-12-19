@@ -157,8 +157,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   Refused, with nothing written, when the harness has no folder setting routr knows, the folder is not a full path or
   under `~/`, the harness is not installed, another account lists that folder, or that folder is not signed in (the
   error names the command to run; a flag run never signs in), and when a new name is not a-z, 0-9, `-` and `_` (one already in
-  the file under another name still works). Every `setup` run but `--show` and `--force` is also refused while a harness's entry is
-  written as anything but an object. `setup --remove-account <harness>-<name>` takes one out:
+  the file under another name still works). Every `setup` run but `--show` and `--force` is also refused while the settings file,
+  its `subscriptions` or a harness's entry there is written as anything but an object. `setup --remove-account <harness>-<name>` takes one out:
   its entry goes, and its folder, its sign-in and routr's skills linked there stay; a name that is not an account in
   the config is refused. The guided screen adds and removes one too, and alone may run the harness's sign-in for an
   account being added, on the person's yes.
@@ -1003,7 +1003,7 @@ supplied. A launch row was already checked at launch when it had a task. `next`:
   check and note placeholders, and causes when supplied. Otherwise it carries the original advice, task file
   when supplied, worker choice, project, run id and ledger, with verdict, check and note placeholders. Advice and
   task paths in the full template are absolute. For stdin advice it asks for the same advice saved to a file.
-- Unless the judgement is `done` with `check pass`, a `launch` template with `--takes-over`, when the run has a launch id: for another
+- Unless the judgement is `done` with `check pass`, a `launch` template with `--takes-over` (and `--ledger`, when the row is not in the default one), when the run has a launch id: for another
   worker that takes the work over, so the count of fixes goes with it.
 - When the advice was unchecked, the next step asks for the task file on revision or an explanation in the note.
   An unknown or malformed `--run-id` in the full form points to the earlier output and the selected ledger for the

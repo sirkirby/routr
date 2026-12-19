@@ -130,9 +130,10 @@ function settingsOf(s, name, where, notes, base = null, kind = name) {
 export const isSettings = (entry) => entry != null && typeof entry === "object" && !Array.isArray(entry);
 // The file's subscriptions with an entry under a harness's former id read as its current one, in the file's order and
 // whole, so setup writes it back as given; `renamed` says which. Where the file has both, the current one is used
-// (`collision`) and the old one is left out.
+// (`collision`) and the old one is left out. `held`: false where the file has `subscriptions` written as anything but
+// settings, so no entry of it can be read; a file without one holds that as it should.
 export function readSubscriptions(raw) {
-  const renamed = [], given = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const renamed = [], held = raw === undefined || isSettings(raw), given = held ? raw ?? {} : {};
   const subscriptions = Object.fromEntries(Object.entries(given).flatMap(([name, settings]) => {
     const id = currentHarnessId(name);
     if (id === name) return [[name, settings]];
@@ -140,12 +141,13 @@ export function readSubscriptions(raw) {
     renamed.push({ name, id, collision });
     return collision ? [] : [[id, settings]];
   }));
-  return { subscriptions, renamed };
+  return { subscriptions, renamed, held };
 }
 // The key the file has for the entry read as `id`: a former id's where that one is read as it.
 export const writtenAs = (id, renamed) => renamed.find((was) => was.id === id && !was.collision)?.name ?? id;
-// The harness entries of a reading (readSubscriptions) that hold no settings, each under the key the file has for it.
-export const notSettings = ({ subscriptions, renamed }) => Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => writtenAs(n, renamed));
+// What a reading (readSubscriptions) found written as anything but settings, as the file names it: `subscriptions` itself,
+// else each such harness entry. Nothing can be saved over one: text spread into its letters, and a list kept no entry.
+export const notSettings = ({ subscriptions, renamed, held }) => !held ? ["subscriptions"] : Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => `subscriptions.${writtenAs(n, renamed)}`);
 
 // Never throws: a missing or broken config means defaults plus a note, so the router still answers.
 export function loadConfig(path = CONFIG_PATH()) {
@@ -178,7 +180,7 @@ export function loadConfig(path = CONFIG_PATH()) {
     else notes.push(warning("config_otel", `OpenTelemetry export is off: ${setting.why_off}; set an endpoint with routr setup --otel-endpoint <url>`));
   }
   for (const [k, v] of Object.entries(raw.prefer ?? DEFAULTS.prefer)) isLevel(v) ? (config.prefer[k] = v) : notes.push(warning("config_prefer", `prefer.${k}: "${v}" is not a level, ignored`));
-  const { subscriptions, renamed } = readSubscriptions(raw.subscriptions);
+  const { subscriptions, renamed, held } = readSubscriptions(raw.subscriptions);
   for (const { name, id, collision } of renamed) {
     const old = `subscriptions.${name}`, now = `subscriptions.${id}`;
     // An entry that holds no settings is left out below, under the key the file has: setup renames and removes
@@ -191,7 +193,7 @@ export function loadConfig(path = CONFIG_PATH()) {
   // A subscription is a harness's own entry, or an extra account under one. An entry under any other name (a
   // misspelt harness, an account written beside its harness) is nothing routr can start a worker on: left out, with a
   // note, so the advice never ranks it.
-  const own = {}, unheld = [];
+  const own = {}, unheld = held ? [] : [warning("config_choice", "subscriptions: it is not written as settings ({ … }), so every entry is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file")];
   for (const [name, s] of Object.entries(subscriptions)) {
     // A harness's entry that is not an object holds no settings to read: left out too, not read as one with none
     // set, which named setup flags for it that setup cannot apply. Its note comes before every other: setup refuses to

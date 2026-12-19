@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { setTelemetry } from "../src/lib/telemetry.mjs";
 import { enabledSubscriptions, loadConfig } from "../src/lib/config.mjs";
 import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/lib/harnesses.mjs";
 import { runWorker } from "../src/lib/backend-terminal.mjs";
@@ -1407,6 +1408,43 @@ test("a routr setup save leaves a settings entry under a name that is no harness
   expect(r.did.join("\n").match(/foo\.metered_rank removed[^,\n]*/)?.[0]).toBe("foo.metered_rank removed (no longer used)");
   // The closing line names the settings of the entries setup writes, where it read "foo takes undefined work, reserve NaN%".
   expect(said.join("\n")).toMatch(/Your settings are plain JSON at .+: claude takes strong work, reserve 20%\. Change one/);
+});
+
+test("settings written as anything but an object are never saved over: setup is refused with the file as written, and --force says it wrote them anew", async () => {
+  // A save over text as `subscriptions` wrote it back a letter to a key, and one over a list as the whole file said it
+  // wrote settings the file did not keep. The settings reader said nothing of the first, and nor did --force.
+  const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("not-settings"), path = join(dir, "config.json");
+  const run = (written, flags) => {
+    writeFileSync(path, JSON.stringify(written));
+    return setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
+      install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+  };
+  const saved = () => JSON.parse(readFileSync(path, "utf8")), anew = (r) => r.did.filter((d) => d.endsWith("the rebuild writes it anew"));
+  for (const bad of ["text", [], [{ claude: BASE }], 0, false, null]) {
+    const section = { telemetry: false, subscriptions: bad };
+    for (const flags of [[], ["--reserve", "claude=20%"]]) {
+      const r = await run(section, flags), file = await run(bad, flags);
+      expect([r.ok, r.error]).toEqual([false, `subscriptions in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
+      expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it, or rewrite it with: routr setup --force`, bad]);
+    }
+    await run(section, []);
+    expect(saved()).toEqual(section);
+    // The other command that writes the file, refused before its own state is written.
+    writeFileSync(path, JSON.stringify(bad));
+    for (const on of [true, false]) expect([setTelemetry(on, path, { ledger: join(dir, "ledger.jsonl") }), saved(), readdirSync(dir)]).toEqual([{ ok: false, error: `${path} holds no settings object; fix it first` }, bad, readdirSync(dir).filter((f) => f.startsWith("config.json"))]);
+    writeFileSync(path, JSON.stringify(section));
+    const read = loadConfig(path);
+    expect([Object.keys(read.config.subscriptions), read.notes]).toEqual([[], ["subscriptions: it is not written as settings ({ … }), so every entry is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file"]]);
+    const forced = await run(section, ["--force"]);
+    expect([forced.ok, anew(forced), Object.keys(saved().subscriptions)]).toEqual([true, ["--force: subscriptions was not written as settings ({ … }): the rebuild writes it anew"], ["claude"]]);
+    const whole = await run(bad, ["--force"]);
+    expect([whole.ok, anew(whole), Object.keys(saved().subscriptions)]).toEqual([true, [`--force: ${path} holds no settings object: the rebuild writes it anew`], ["claude"]]);
+  }
+  // A file with no subscriptions, or none in it yet, takes settings as before, and nothing is said to be wrong.
+  for (const fine of [{ telemetry: false }, { telemetry: false, subscriptions: {} }]) for (const flags of [[], ["--force"]]) {
+    const r = await run(fine, flags);
+    expect([r.ok, anew(r), Object.keys(saved().subscriptions)]).toEqual([true, [], ["claude"]]);
+  }
 });
 
 test("a harness entry written as anything but settings is left out with a note, and routr setup is refused over it with the file as written", async () => {
