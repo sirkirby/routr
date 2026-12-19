@@ -180,7 +180,7 @@ test("cleanup counts processes and classifies herdr and git across read, remove 
       run: async (a) => {
         if (`${a[0]}-${a[1]}` === op || a[1] === op) return failure();
         if (a[0] === "pane" && a[1] === "list") return herdrOK({ panes: [{ pane_id: "w2:p1", workspace_id: "w2", agent_status: "unknown" }] });
-        if (a[0] === "workspace") return herdrOK({ workspaces: [] });
+        if (a[0] === "workspace") return herdrOK({ workspaces: [{ workspace_id: "w2" }] });
         if (a[1] === "process-info") return shellInfo([{ pid: 1 }, ...(op === "process-name" ? [{ pid: 2, name: MARK, argv0: MARK }] : [])]);
         return herdrOK({ source: { source_checkout_path: f.dir }, worktrees: [worktree] });
       },
@@ -351,7 +351,7 @@ else if (a[1] === 'explain') yes({ state: 'blocked', matched_rule: { id: 'trust_
 else if (a[1] === 'prompt') { writeFileSync(process.env.FAKE_SENT, 'sent'); yes({ state: 'working' }); }
 else if (a[0] === 'pane' && a[1] === 'read') yes({ text: mark });
 else if (a[0] === 'pane' && a[1] === 'list') yes({ panes: mode === 'absent' ? [] : [{ pane_id: 'w2:p1', workspace_id: 'w2', agent_status: mode === 'refused' ? 'working' : 'done' }] });
-else if (a[0] === 'workspace') yes({ workspaces: [] });
+else if (a[0] === 'workspace') yes({ workspaces: [{ workspace_id: "w2" }] });
 else if (a[0] === 'pane' && a[1] === 'current') yes({ pane: { pane_id: 'w1:p1' } });
 else if (a[0] === 'pane' && a[1] === 'layout') yes({ layout: { panes: [{ pane_id: 'w1:p1', rect: { width: 100, height: 40 } }] } });
 else if (a[0] === 'pane' && a[1] === 'split') { writeFileSync(process.env.FAKE_SPLIT, JSON.stringify(a)); yes({ pane: { pane_id: 'w1:p9' } }); }

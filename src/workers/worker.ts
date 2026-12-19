@@ -98,7 +98,8 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
 
   // Identity: the record under the name now against the id an action started with, compared as they are written, as
   // send and watch always have. A name is not an identity.
-  const identity = (name: string, id: unknown): ReturnType<Worker["still"]> => { const r = store.read(name); return r.unreadable ? { unreadable: r.unreadable } : !r.worker ? "gone" : r.worker.id === id ? "same" : "replaced"; };
+  const identity = (name: string, id: unknown): ReturnType<Worker["still"]> => { const r = store.read(name); return r.unreadable ? { unreadable: r.unreadable } : !r.worker ? "gone" : r.worker.id !== id ? "replaced"
+    : usableRecord(r.worker) ? "same" : { unreadable: "invalid" }; };
   // The worker as one read found it, for an action: its record (or why there is none), the adapter that record picks
   // from the table, and `me`, what that adapter is given. With no record to say, the run folder's own markers say whose
   // it is, or nothing does. `me.still()` checks the record's id as read here.
