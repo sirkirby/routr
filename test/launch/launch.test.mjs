@@ -3,19 +3,19 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { plan, startEnv, terminalPlan } from "../src/harnesses/start-plan.ts";
-import { headlessArgv } from "../src/workers/backends/headless.ts";
-import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
-import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/platform/herdr.ts";
-import { briefSha, read } from "../src/ledger/ledger.ts";
-import { launchesWithin } from "../src/ledger/assessment.ts";
-import { closeRun, note, rowLink } from "../src/ledger/observed.ts";
-import { recordStore } from "../src/workers/worker-record.ts";
-import { isLaunchId } from "../src/launch/launch-identity.ts";
-import { displayCommand, templateCommand } from "../src/cli/next.ts";
+import { plan, startEnv, terminalPlan } from "../../src/harnesses/start-plan.ts";
+import { headlessArgv } from "../../src/workers/backends/headless.ts";
+import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "../contract.mjs";
+import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../../src/platform/herdr.ts";
+import { briefSha, read } from "../../src/ledger/ledger.ts";
+import { launchesWithin } from "../../src/ledger/assessment.ts";
+import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
+import { recordStore } from "../../src/workers/worker-record.ts";
+import { isLaunchId } from "../../src/launch/launch-identity.ts";
+import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";
-import { herdrError, herdrOK, SCRATCH, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
-import { warningCode } from "../src/cli/warnings.ts";
+import { herdrError, herdrOK, SCRATCH, scratch, SCRIPT, shellInfo } from "../helpers.mjs";
+import { warningCode } from "../../src/cli/warnings.ts";
 // Every task launch keeps testing its original behavior, with advice on exactly the task it sends.
 function matchingAdvice(args) {
   if (args.includes("--advice")) return args;
@@ -121,14 +121,14 @@ test("a model is required except when only planning; unknown kinds are rejected"
 test("launch prompt preserves the required opening, task with verification, and closing verbatim", () => {
   const task = "TASK\nFix the parser. Work only in /work.\n\nHOW TO VERIFY\nbun test";
   const prompt = composePrompt(task);
-  const doc = readFileSync(new URL("../skills/routr/references/task.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../../skills/routr/references/task.md", import.meta.url), "utf8");
   const opening = doc.match(/       You are a routr worker\.[\s\S]*?orchestrator parses\./)[0].trim().replace(/\s*\n\s*/g, " ").replace("~/.agents/skills/routr/references/worker.md", WORKER_GUIDE());
   expect(isAbsolute(WORKER_GUIDE())).toBe(true);
   expect(prompt).toBe(`${opening}\n\n${task}\n\nFinish with the report block from the worker guide, starting with the line \`VERDICT: done | partial | blocked\`.`);
 });
 
 test("--rules-file goes to the worker after the task, and only the task is compared with the advice", async () => {
-  const { briefSha } = await import("../src/ledger/ledger.ts");
+  const { briefSha } = await import("../../src/ledger/ledger.ts");
   expect(composePrompt("Do X.", "/g.md", "Do not push.\n")).toBe(composePrompt("Do X.\n\nDo not push.", "/g.md"));
   expect(composePrompt("Do X.", "/g.md", null)).toBe(composePrompt("Do X.", "/g.md"));
   const dir = scratch("rules-file"), task = join(dir, "task.md"), rules = join(dir, "rules.md"), advice = join(dir, "advice.json");
@@ -180,7 +180,7 @@ test("pane reads extract text from JSON without mistaking envelope fields for pa
 });
 
 test("launch --advice refuses when the advice was given on a different text than the task it sends", async () => {
-  const { briefSha } = await import("../src/ledger/ledger.ts");
+  const { briefSha } = await import("../../src/ledger/ledger.ts");
   const dir = scratch("launch-advice"), task = join(dir, "task.md"), advice = join(dir, "advice.json");
   writeFileSync(task, "Fix the flaky retry test in src/retry.mjs.\n");
   const go = (a) => launch([...launchArgs, "--task-file", task, "--advice", a, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
@@ -563,7 +563,7 @@ test("startup next uses the guide's trust rule and leaves an unauthorized questi
   expect(instruction.why).toContain('the default answer can be "No, exit"');
   expect(instruction.why).toContain("Read the pane and its options before sending keys");
   expect(instruction.why).toContain("secret or sign-in");
-  const guide = readFileSync(new URL("../skills/routr/references/launch.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../../skills/routr/references/launch.md", import.meta.url), "utf8");
   const rule = guide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)?.[1].replace(/\s*\n\s*/g, " ");
   expect(instruction.why).toBe(rule);
   expect(r.state).toBe("needs_input");
@@ -624,7 +624,7 @@ test("dry runs perform no transport calls, for any pane harness", async () => {
 });
 
 test("task files are read and wrapped before any launch operation", async () => {
-  const file = `${import.meta.dir}/../package.json`;
+  const file = `${import.meta.dir}/../../package.json`;
   const r = await launch([...launchArgs, "--task-file", file, "--dry-run"]);
   expect(r.state).toBe("planned");
   expect(r.prompt_chars).toBe(composePrompt(readFileSync(file, "utf8")).length);
@@ -639,7 +639,7 @@ test("launch CLI emits one JSON object for invalid input and preserves --version
   expect(JSON.parse(result.stdout.toString()).state).toBe("failed");
   const version = Bun.spawnSync(["bun", SCRIPT, "--version"]);
   expect(version.exitCode).toBe(0);
-  expect(version.stdout.toString().trim()).toBe(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+  expect(version.stdout.toString().trim()).toBe(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version);
 });
 
 test("launch rejects missing subscriptions, flag values, empty values, NUL, and every repeated option", () => {
@@ -1214,7 +1214,7 @@ unixOnly("transport timeouts return a timeout code, even if the subprocess print
   try {
     const executable = join(root, "herdr");
     writeFileSync(executable, '#!/bin/sh\nprintf \'{"result":{}}\'\nexec sleep 30\n'); chmodSync(executable, 0o755);
-    const modulePath = new URL("../src/platform/herdr.ts", import.meta.url).href;
+    const modulePath = new URL("../../src/platform/herdr.ts", import.meta.url).href;
     const result = Bun.spawnSync(["bun", "-e", `import { runHerdr } from ${JSON.stringify(modulePath)}; console.log(JSON.stringify(await runHerdr([], 50)));`],
       { env: { ...process.env, PATH: `${root}:${process.env.PATH}` } });
     expect(result.exitCode).toBe(0);
@@ -1257,7 +1257,7 @@ test("through the transport, typing into a pane succeeds on exit 0 with no outpu
 });
 
 test("launch --copy is repeatable, needs --worktree, and refuses paths outside the repository", async () => {
-  const { parseLaunchArgs } = await import("./contract.mjs");
+  const { parseLaunchArgs } = await import("../contract.mjs");
   const base = ["--subscription", "codex", "--name", "w", "--model", "m"];
   expect(parseLaunchArgs([...base, "--worktree", "b", "--copy", ".env.test", "--copy", "fixtures"]).copy).toEqual([".env.test", "fixtures"]);
   expect(() => parseLaunchArgs([...base, "--copy", "x"])).toThrow("--worktree");
@@ -1298,7 +1298,7 @@ test("Windows shell prompts count as ready; a bare continuation prompt still doe
 });
 
 test("launch never puts the brief in its result: not in the command log, not in a dry run", async () => {
-  const { launch } = await import("./contract.mjs");
+  const { launch } = await import("../contract.mjs");
   const secret = "REFACTOR-THE-PAYMENTS-LEDGER-7731";
   const r = await launch(["--subscription", "codex", "--name", "w", "--cwd", process.cwd(), "--worktree", "b", "--model", "m", "--task", `Do this: ${secret}`, "--dry-run"]);
   expect(r.prompt_chars).toBeGreaterThan(secret.length);
@@ -1307,7 +1307,7 @@ test("launch never puts the brief in its result: not in the command log, not in 
 });
 
 test("launch uses the pane shell's syntax for changing folders", async () => {
-  const { SHELLS, shellFamily } = await import("../src/platform/herdr.ts");
+  const { SHELLS, shellFamily } = await import("../../src/platform/herdr.ts");
   expect(["zsh", "bash", "fish", undefined].map(shellFamily)).toEqual(["posix", "posix", "posix", "posix"]);
   expect(["powershell.exe", "pwsh", "cmd.exe", "CMD"].map(shellFamily)).toEqual(["powershell", "powershell", "cmd", "cmd"]);
   expect(SHELLS.cmd.cd("C:\\a b")).toBe('cd /d "C:\\a b"');
@@ -1318,7 +1318,7 @@ const QUOTED_PATHS = ["C:\\it's here", ...[..."\u2018\u2019\u201A\u201B"].map((q
   "C:\\it's Chris\u2019s", "C:\\''\u2018\u2019 end'", "C:\\plain"];
 
 test("a folder path typed into PowerShell reaches it exactly: ' and the four smart quotes are doubled", async () => {
-  const { SHELLS } = await import("../src/platform/herdr.ts");
+  const { SHELLS } = await import("../../src/platform/herdr.ts");
   const ps = SHELLS.powershell;
   expect(ps.cd("C:\\it's here")).toBe("Set-Location -LiteralPath 'C:\\it''s here'");
   for (const q of "\u2018\u2019\u201A\u201B") expect(ps.cd(`C:\\Chris${q}s`)).toBe(`Set-Location -LiteralPath 'C:\\Chris${q}${q}s'`);
@@ -1339,7 +1339,7 @@ $variable = (Parse $env:ROUTR_TYPED_ENV).Find({ param($n) $n -is [System.Managem
 [pscustomobject]@{ cd = (PathOf (Parse $env:ROUTR_TYPED_CD) 'Set-Location'); env = $variable.Right.Expression.Value } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii`;
 
 test.skipIf(!PWSH)("PowerShell itself parses each typed line back to the exact folder path", async () => {
-  const { SHELLS } = await import("../src/platform/herdr.ts");
+  const { SHELLS } = await import("../../src/platform/herdr.ts");
   for (const path of QUOTED_PATHS) {
     const r = Bun.spawnSync([PWSH, "-NoProfile", "-NonInteractive", "-Command", PARSE_TYPED],
       { env: { ...process.env, ROUTR_TYPED_CD: SHELLS.powershell.cd(path), ROUTR_TYPED_ENV: SHELLS.powershell.set("CLAUDE_CONFIG_DIR", path) } });
@@ -1349,7 +1349,7 @@ test.skipIf(!PWSH)("PowerShell itself parses each typed line back to the exact f
 }, 60000);
 
 test("a folder path with % or ! is never typed into cmd: it would expand even inside quotes", async () => {
-  const { CMD_PATH, SHELLS } = await import("../src/platform/herdr.ts");
+  const { CMD_PATH, SHELLS } = await import("../../src/platform/herdr.ts");
   expect(CMD_PATH).toBe("A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use a folder whose path has neither, or a pane running PowerShell.");
   for (const path of ["C:\\100%", "C:\\%PATH%", "C:\\hi!", "C:\\!x!"]) {
     expect(() => SHELLS.cmd.cd(path)).toThrow(CMD_PATH);
@@ -1358,7 +1358,7 @@ test("a folder path with % or ! is never typed into cmd: it would expand even in
 });
 
 test("launch refuses a cmd pane before typing anything when a folder it would type there holds % or !", async () => {
-  const { CMD_PATH } = await import("../src/platform/herdr.ts");
+  const { CMD_PATH } = await import("../../src/platform/herdr.ts");
   const cmdShell = (cwd) => (a) => a[1] === "process-info" ? herdrOK({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1, name: "cmd.exe", cwd }] } }) : undefined;
   // --pane: the shell is elsewhere, so launch would `cd` to the work folder.
   const work = scratch("cmd-100%");
@@ -1370,7 +1370,7 @@ test("launch refuses a cmd pane before typing anything when a folder it would ty
 });
 
 test("launch refuses a PowerShell or cmd pane before typing anything when herdr would type a typographic quote in the worker's command", async () => {
-  const { HERDR_PS_QUOTE, herdrTypable } = await import("../src/platform/herdr.ts");
+  const { HERDR_PS_QUOTE, herdrTypable } = await import("../../src/platform/herdr.ts");
   expect([herdrTypable("posix", ["C:\\Chris’s"]), herdrTypable("powershell", ["C:\\Chris's"]), herdrTypable("powershell", ["C:\\Chris’s"]), herdrTypable("cmd", ["‘x‛"])]).toEqual([true, true, false, false]);
   // Codex's trust names its folder, and Antigravity's --add-dir does: either breaks herdr's line in that pane.
   for (const [kind, model, shellName] of [["codex", "gpt-6.1-sol", "pwsh.exe"], ["agy", "gemini-3.8-flash-low", "cmd.exe"]]) {
@@ -1382,7 +1382,7 @@ test("launch refuses a PowerShell or cmd pane before typing anything when herdr 
 });
 
 test("launch refuses a fish pane before typing anything when a word would reach fish changed: \\\\, \\' or a trailing \\", async () => {
-  const { FISH_PATH, fishTypable } = await import("../src/platform/herdr.ts");
+  const { FISH_PATH, fishTypable } = await import("../../src/platform/herdr.ts");
   expect(["/tmp/a\\b", "C:\\Users\\x", "/tmp/it's"].map((w) => fishTypable(w))).toEqual([true, true, true]);
   expect(["/tmp/a\\\\b", "/tmp/x\\", "/tmp/a\\'b", '"/it\'s\\\\q"'].map((w) => fishTypable(w))).toEqual([false, false, false, false]);
   if (process.platform === "win32") return; // a backslash is a separator there, not a folder name's
@@ -1399,7 +1399,7 @@ test("launch refuses a fish pane before typing anything when a word would reach 
 });
 
 test("waitForShell: ready at a settled prompt; stops at any question, a busy adopted pane, or the wrong folder", async () => {
-  const { waitForShell } = await import("../src/platform/herdr.ts");
+  const { waitForShell } = await import("../../src/platform/herdr.ts");
   const here = process.cwd();
   const pane = (screens, { busy = false } = {}) => {
     const pressed = [];
@@ -1449,7 +1449,7 @@ test("launch refuses a subscription the user turned off, before any herdr call",
 // prompt over two rows, the last not a drive path, and the shell wait ran out. The visible screen stays the authority:
 // the unwrapped lines finish a prompt only when their last line ends with the visible last row.
 test("waitForShell finishes a prompt wider than its pane from its unwrapped line, tied to the visible screen", async () => {
-  const { deadline, paneView, shellPrompt, waitForShell } = await import("../src/platform/herdr.ts");
+  const { deadline, paneView, shellPrompt, waitForShell } = await import("../../src/platform/herdr.ts");
   const here = process.cwd(), prompt = `PS C:\\Users\\chris\\.herdr\\worktrees\\repo\\routr-smoke-008e1983>`;
   const wrapped = `${prompt.slice(0, 57)}\n${prompt.slice(57)}`;
   expect(shellPrompt(wrapped)).toBe("unrecognized"); // the visible screen alone: no drive path on its last row
@@ -1502,7 +1502,7 @@ test("waitForShell finishes a prompt wider than its pane from its unwrapped line
 });
 
 test("a pane whose folder is gone is a person's call, not a crash; no process information is waited out", async () => {
-  const { waitForShell } = await import("../src/platform/herdr.ts");
+  const { waitForShell } = await import("../../src/platform/herdr.ts");
   let t = 0, infos = 0;
   const time = { sleep: async (ms) => { t += ms; }, now: () => t, remaining: () => 60000 };
   const pane = { read: async () => "chris % ", keys: async () => {}, info: async () => (++infos < 3 ? undefined : { shell_pid: 1, foreground_processes: [{ pid: 1, name: "zsh", cwd: "/no/such/folder-routr" }] }) };
@@ -1635,7 +1635,7 @@ const typed = (calls) => calls.filter((a) => a[0] === "pane" && ["run", "send-te
 const baggageOf = (inherited) => `gen_ai.agent.name=worker${inherited ? `,${inherited}` : ""}`;
 
 test("split arguments name all three carriers: a forwarded value, or empty for one routr does not have; shown, only names", async () => {
-  const { splitArgs } = await import("../src/platform/herdr.ts");
+  const { splitArgs } = await import("../../src/platform/herdr.ts");
   const base = ["pane", "split", "--current", "--direction", "right", "--cwd", "/w", "--no-focus"];
   expect(splitArgs("right", "/w", CARRIED)).toEqual([...base, "--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", `TRACESTATE=${CARRIED.TRACESTATE}`, "--env", `BAGGAGE=${CARRIED.BAGGAGE}`]);
   // Absent or withheld (the caller passes only what it forwards): an empty value, which OpenTelemetry reads as absent.

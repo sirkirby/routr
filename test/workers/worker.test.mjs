@@ -5,18 +5,18 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { takeOverNext } from "../src/cli/next.ts";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.ts";
-import { watchCommand } from "../src/workers/watch.ts";
-import { workers } from "../src/workers/worker.ts";
-import { closeRun, fixesSent, note, openRun, takenOver } from "../src/ledger/observed.ts";
-import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/ledger/ledger.ts";
-import { warningCode } from "../src/cli/warnings.ts";
-import { amend, newRecord, recordStore } from "../src/workers/worker-record.ts";
-import { leadPlace, samePlace } from "../src/launch/backends.ts";
-import { CLOSING } from "../src/cli/wording.ts";
-import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.ts";
-import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { takeOverNext } from "../../src/cli/next.ts";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../../src/workers/workers.ts";
+import { watchCommand } from "../../src/workers/watch.ts";
+import { workers } from "../../src/workers/worker.ts";
+import { closeRun, fixesSent, note, openRun, takenOver } from "../../src/ledger/observed.ts";
+import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../../src/ledger/ledger.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
+import { amend, newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { leadPlace, samePlace } from "../../src/launch/backends.ts";
+import { CLOSING } from "../../src/cli/wording.ts";
+import { takeLock, releaseFileLock, lockIsStale } from "../../src/platform/state-files.ts";
+import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";
 // A run folder with a record built as launch builds it.
@@ -401,7 +401,7 @@ test("an action reads its worker again where it starts: one whose record could n
 
 // ---- the headless adapter's classification, against a stubbed channel ------------------------------------------------
 const classify = (cases) => {
-  const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "fixtures/headless-classify.mjs"), JSON.stringify(cases)], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "../fixtures/headless-classify.mjs"), JSON.stringify(cases)], { stdout: "pipe", stderr: "pipe" });
   if (p.exitCode !== 0) throw new Error(p.stderr.toString());
   return JSON.parse(p.stdout.toString());
 };
