@@ -125,7 +125,8 @@ async function observePane(w: Prior, { run, env = process.env, ms = 5000, ran }:
     // Not an agent in this worker's terminal at that id: the pane list says where the terminal is, or that it is nowhere.
     const panes = await call(run, ["pane", "list"], ms, ran);
     if (!panes.ok) return unanswered(panes);
-    const at = list(resultOf(panes.data).panes).find((p) => p.terminal_id === w.pane_terminal);
+    const all = list(resultOf(panes.data).panes), at = all.find((p) => p.terminal_id === w.pane_terminal);
+    if (!at && all.some((p) => !p.terminal_id)) return { state: "unknown", why: `herdr did not name every terminal, so whether ${w.name} is still running is unknown` };
     if (!at) return { state: "gone" };
     if (at.pane_id !== w.pane) { pane = textOf(at.pane_id) ?? pane; got = await call(run, ["agent", "get", pane], ms, ran); if (!got.ok && !absent(got)) return unanswered(got); }
   }

@@ -265,14 +265,16 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   // the folder's removal, with its record gone: the worker `--worker` names, and each worker in `tenants`.
   const strayFrom = async (path: string, workspace: string | null | undefined, tenants: Stored[], panes?: Pane[]) => {
     if (viaGit || !(ownTerminal || tenants.length)) return null;
-    if (tenants.some((t) => typeof t.pane_terminal !== "string" || !t.pane_terminal.trim())) {
+    const damaged = tenants.filter((t) => typeof t.pane_terminal !== "string" || !t.pane_terminal.trim());
+    if (damaged.length) {
       missing("worktree", path);
-      return { why: `a worker of ${path} has no usable terminal identity, so whether it is still running is unknown`,
-        next: [runNext("Inspect the panes.", ["herdr", "pane", "list"])] };
+      return { why: `missing terminal identity for ${few(damaged.map((w) => w.name))} in ${path}, so whether work is still running is unknown`,
+        next: damaged.map((w) => runNext("Inspect the worker record.", ["routr", "workers", "--name", w.name])) };
     }
     const panesNow = panes ?? await paneList([]);
     for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
       const at = panesNow.find((x) => x.terminal_id === terminal);
+      if (!at && panesNow.some((x) => !x.terminal_id)) return { why: `herdr did not name every terminal, so a worker of ${path} may still be running`, next: [runNext("Inspect the panes.", ["herdr", "pane", "list"])] };
       if (at && at.workspace_id !== workspace) return { why: `a worker's pane, ${at.pane_id}, is not in the workspace of ${path}, so removing the worktree would leave it running`,
         next: [doNext("Close that pane once nothing in it is needed.", templateCommand(["herdr", "pane", "close", at.pane_id])), runNext("Then run cleanup again.", ["routr", "cleanup", ...(ownWorkerName ? ["--worker", ownWorkerName] : args)])] };
     }
@@ -433,7 +435,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       const panes = await paneList([]);
       const p = panes.find((x) => x.pane_id === o.pane);
       const changedHands = () => refuse(`${o.pane} no longer holds the worker's terminal: it changed hands since it was looked at`, runNext("Look at the worker again.", ["routr", "workers"]));
-      if (!p && ownTerminal && panes.some((x) => x.terminal_id === ownTerminal)) return changedHands();
+      if (!p && ownTerminal && panes.some((x) => !x.terminal_id || x.terminal_id === ownTerminal)) return changedHands();
       if (!p) { out.ok = true; out.state = "absent"; step("pane", true, `No pane ${o.pane}: nothing to close`); return out; }
       if (ownTerminal && p.terminal_id !== ownTerminal) return changedHands();
       const spaces = spacesOf((await herdr(["workspace", "list"], true)).data);
@@ -450,7 +452,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would close ${o.pane}`); return out; }
       // Again, right before closing: a worker may have started since.
       const current = await paneList([]), now = current.find((x) => x.pane_id === o.pane);
-      if (!now && p.terminal_id && current.some((x) => x.terminal_id === p.terminal_id)) return changedHands();
+      if (!now && p.terminal_id && current.some((x) => !x.terminal_id || x.terminal_id === p.terminal_id)) return changedHands();
       if (!now) { out.ok = true; out.state = "absent"; step("pane", true, `No pane ${o.pane}: nothing to close`); return out; }
       if (ownTerminal && now.terminal_id !== ownTerminal) return changedHands();
       if (now.workspace_id !== p.workspace_id || (ws.worktree?.is_linked_worktree && !current.some((x) => x.workspace_id === p.workspace_id && x.pane_id !== o.pane)))
@@ -458,6 +460,14 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       // What is forgotten afterwards is the terminal this last look saw there, when herdr named one both times.
       const closing = now.terminal_id && now.terminal_id === p.terminal_id ? now.terminal_id : null;
       const again = await busy([now]); if (again) return refuse(again.why, again.next);
+      // A shell requires an asynchronous process inspection. Its pane or its
+      // companions can change while that runs.
+      if (!["idle", "done"].includes(now.agent_status)) {
+        const last = await paneList([]), target = last.find((x) => x.pane_id === o.pane);
+        if (!target || target.terminal_id !== now.terminal_id || target.agent_status !== now.agent_status ||
+          target.workspace_id !== p.workspace_id || (ws.worktree?.is_linked_worktree && !last.some((x) => x.workspace_id === p.workspace_id && x.pane_id !== o.pane)))
+          return refuse(`the pane or workspace of ${o.pane} changed during process inspection`, runNext("Check the panes again.", ["herdr", "pane", "list"]));
+      }
       assertOwned();
       await herdr(["pane", "close", o.pane]);
       step("close", true, `Closed ${o.pane}`);
