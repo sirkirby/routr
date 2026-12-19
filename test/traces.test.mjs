@@ -925,3 +925,17 @@ test("command tracing waits for a thenable before closing the span", async () =>
   expect(await answer).toBe(result);
   expect(x.spans()).toHaveLength(1);
 });
+
+test("an absent command result never invents a state or assessment", async () => {
+  const failure = new Error("fixture");
+  for (const run of [() => { throw failure; }, async () => { throw failure; }, () => undefined, () => 0]) {
+    for (const command of ["cleanup", "dispatch"]) {
+      const x = exporting();
+      try { await commandTrace(command, x, run); } catch (error) { expect(error).toBe(failure); }
+      expect(x.spans()).toHaveLength(1);
+      const values = attrs(x.spans()[0]);
+      expect(values["routr.cleanup.state"]).toBeUndefined();
+      expect(values["routr.candidates"]).toBeUndefined();
+    }
+  }
+});
