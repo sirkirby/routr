@@ -599,7 +599,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // Either way they are said here, after what the flags and answers changed.
   { const t = baseline ?? tidy(config, renamed); changed.push(...t.legacy, ...t.renamed); }
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
-    if (r.config.exists) copyFileSync(path, `${path}.bak`);
+    // Whatever is there now is kept, not only what the inspection saw: questions take minutes, and a file can appear meanwhile.
+    if (existsSync(path)) { copyFileSync(path, `${path}.bak`); if (!r.config.exists) did.push(`kept the ${path} that was written while setup ran, as ${path}.bak`); }
     writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
     did.push(...forced.map((line) => `--force: ${line}`));
     if (changed.length) did.push(`changed ${changed.join(", ")}`);

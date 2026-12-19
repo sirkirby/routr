@@ -95,7 +95,7 @@ export function rebuildChanges(rebuild, config, r, arrow = "→") {
   for (const n of Object.keys(file)) if (!Object.hasOwn(before, n)) out.push(`${named(n)}: added · ${describe(n, file[n])}`);
   const known = (k) => k === "otel" || Object.hasOwn(DEFAULTS, k); // the settings routr reads at the top of the file
   const top = Object.keys(rebuild.file).filter((k) => k !== "subscriptions" && (json(rebuild.file[k]) !== json(config[k]) || (!known(k) && !Object.hasOwn(config, k))));
-  for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
+  for (const k of top) out.push(`${k} ${json(rebuild.file[k])}: ${!Object.hasOwn(config, k) || config[k] === undefined ? "not kept" : `back to routr's default, ${json(config[k])}`}`);
   return out;
 }
 

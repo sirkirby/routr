@@ -1443,6 +1443,8 @@ test("settings written as anything but an object are never saved over: setup is 
     const whole = await run(bad, ["--force"]);
     expect([whole.ok, anew(whole), Object.keys(saved().subscriptions)]).toEqual([true, [`--force: ${path} holds no settings object: the rebuild writes it anew`], ["claude"]]);
   }
+  // A key no setting has is said as gone, also one every object answers to.
+  expect((await run({ telemetry: false, subscriptions: {}, constructor: 1 }, ["--force"])).did).toContain("--force: constructor 1: not kept");
   // A file with no subscriptions, or none in it yet, takes settings as before, and nothing is said to be wrong.
   for (const fine of [{ telemetry: false }, { telemetry: false, subscriptions: {} }]) for (const flags of [[], ["--force"]]) {
     const r = await run(fine, flags);
@@ -1459,6 +1461,11 @@ test("a settings file written after setup looked for one is never replaced, what
       install: () => { throw new Error("nothing is installed in a refused run"); }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
     expect([r.ok, r.error, readFileSync(path, "utf8"), readdirSync(dir)]).toEqual([false, `${path} was written while routr setup was looking at this machine, so it changes nothing: run it again`, late, ["config.json"]]);
   }
+  // One that appears later, while the questions are answered or the skill is installed, is kept as the backup, and said.
+  rmSync(path, { force: true });
+  const mine = JSON.stringify({ telemetry: false, subscriptions: { claude: BASE } }), r = await setup(["--config", path, "--yes", "--json"], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: false, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
+    install: () => { writeFileSync(path, mine); return {}; }, share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
+  expect([r.ok, readFileSync(`${path}.bak`, "utf8"), r.did.filter((d) => d.startsWith("kept "))]).toEqual([true, mine, [`kept the ${path} that was written while setup ran, as ${path}.bak`]]);
 });
 
 test("a harness entry written as anything but settings is left out with a note, and routr setup is refused over it with the file as written", async () => {
