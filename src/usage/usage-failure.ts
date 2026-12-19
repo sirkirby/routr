@@ -21,7 +21,7 @@ export const usageFailure = (input: unknown): Failure => {
 
 import type { Reading, RankingRow } from "./reading.ts";
 type FailedReading = Reading & { failure: Failure };
-type Settings = { subscriptions?: Record<string, { billing?: string | null; harness?: string }> };
+type Settings = { subscriptions?: Partial<Record<string, { billing?: string | null; harness?: string }>> };
 
 export const usageUnavailable = (rows: readonly RankingRow[]) => rows.filter((r): r is FailedReading => !!r.failure && r.signedIn !== false && (r.headroom == null || !!r.kept))
   .map((r) => ({ part: "usage", subscription: r.pool, source: r.source, ...usageFailure(r.failure.code),

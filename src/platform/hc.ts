@@ -34,7 +34,7 @@ export const callHc = async (args: string[], run: Client, ms = 10000) => {
 // A call whose exit is its answer: `kill`, `rm`.
 export const actHc = async (args: string[], run: Client, ms = 10000) => {
   const r = await run("hc", args, ms);
-  return r == null ? { ok: false as const, code: "not_available" as const } : r.code === 0 ? { ok: true } : { ok: false as const, code: failure(r) };
+  return r == null ? { ok: false as const, code: "not_available" as const } : r.code === 0 ? { ok: true as const } : { ok: false as const, code: failure(r) };
 };
 
 // `t7`, or `machine/t7` (its schema): printed and passed on as an identifier, so only that shape counts as one.
