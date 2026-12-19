@@ -13,10 +13,11 @@
 // remove-if-unchanged, so right before the removal the commit is compared with the one checked and then the
 // panes are read again, last: a commit made after that comparison, or a worker started after that read, is the
 // limit this narrows and does not close.
+import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
 import { warning } from "../cli/warnings.mjs";
 import { commandTrace, cleanupLink } from "../observability/traces.mjs";
 import { configOf, oneReading } from "../setup/config.mjs";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.mjs";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "../platform/herdr.mjs";
@@ -24,7 +25,7 @@ import { count } from "../cli/wording.mjs";
 import { answer } from "../cli/output.mjs";
 import { callHerdr, callGit, processError, processSteps } from "../platform/process-boundary.mjs";
 import { probe } from "../platform/processes.mjs";
-import { folderId, realOr, realPath, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.mjs";
+import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.mjs";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.mjs";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
 import { inCore } from "../launch/backends.mjs";
@@ -88,25 +89,6 @@ export function parseStatus(text) {
     if (/[RC]/.test(xy)) i++;
   }
   return { changed, untracked };
-}
-
-// The same file, or the same link, at both paths.
-export function sameFile(a, b) {
-  try {
-    const x = lstatSync(a), y = lstatSync(b);
-    if (x.isSymbolicLink() || y.isSymbolicLink()) return x.isSymbolicLink() && y.isSymbolicLink() && readlinkSync(a) === readlinkSync(b);
-    return x.isFile() && y.isFile() && x.size === y.size && readFileSync(a).equals(readFileSync(b));
-  } catch { return false; }
-}
-
-// Remove one file copied in at launch, only if it is still that copy and is reached through no link: a folder
-// swapped for a link, the worktree's own included, would aim the removal at the main checkout. `rootReal` is
-// the worktree's real path when it was checked. Compared again here, right before the removal.
-export function dropCopy(root, source, rel, rootReal = real(root)) {
-  const target = join(root, rel);
-  try { if (realPath(root) !== rootReal || realPath(dirname(target)) !== join(rootReal, dirname(rel))) return false; } catch { return false; }
-  if (!sameFile(target, join(source, rel))) return false;
-  rmSync(target, { force: true }); return true;
 }
 
 // A linked worktree's folder holds a `.git` file pointing into the repository's worktrees; the main checkout holds the

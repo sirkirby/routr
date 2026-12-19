@@ -60,3 +60,8 @@ test("startup follows a re-export through a side-effect import but skips lazy co
   expect([...result.files]).toEqual([start, middle, driver]);
   expect([...result.builtins]).toEqual(["node:http"]);
 });
+
+test("making a worktree does not eagerly load worker cleanup", () => {
+  const { files } = staticReach(join(root, "platform/worktree.mjs"));
+  expect(files.has(join(root, "workers/cleanup.mjs"))).toBe(false);
+});
