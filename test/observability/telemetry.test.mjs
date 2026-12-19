@@ -569,3 +569,12 @@ test("a failed batch can retry rows sharing its timestamp with the previous batc
   expect((await sendRows({ ledger, fetchFn })).sent).toBe(entries.length);
   expect(pendingCount(ledger)).toBe(0);
 });
+
+test("a truncated consent time cannot authorize sharing earlier rows in the same second", async () => {
+  const dir = scratch("consent"), ledger = join(dir, "ledger.jsonl");
+  const { telemetryState, telemetryStatus } = await import("../../src/observability/telemetry.ts");
+  for (const opted_in_at of ["2026-09-22T00:00:00Z", "2026-09-22T00:00:00.5Z"]) {
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at }));
+    expect(telemetryStatus({ telemetry: true }, {}, telemetryState(ledger)).on).toBe(false);
+  }
+});

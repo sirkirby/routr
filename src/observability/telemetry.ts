@@ -115,7 +115,9 @@ function state(ledger?: string): State {
     const text = (k: string) => typeof raw[k] === "string" ? raw[k] : undefined;
     // The writer uses UTC ISO strings. A broken timestamp must never mean "send all", and
     // even a valid one (including one left by --all) cannot predate the latest consent.
-    const consent = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
+    const parsed = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
+    // Consent always includes milliseconds. Padding a truncated value could move it earlier.
+    const consent = parsed === raw.opted_in_at ? parsed : undefined;
     return { ...raw, install_id: text("install_id"), started: timestamp(raw.started),
       sent_through: consent && (!mark || mark < consent) ? consent : mark,
       opted_in_at: raw.opted_in_at === null ? null : consent };
