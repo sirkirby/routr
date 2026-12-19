@@ -9,7 +9,7 @@ import type { RankingRow } from "../usage/reading.ts";
 type Ranking = ReturnType<typeof rankSubscriptions>;
 type Unavailable = ReturnType<typeof usageUnavailable>;
 type Subscription = {
-  reserve: number; hardest_work: string; enabled?: boolean; use?: string; share?: number | null; billing?: string | null;
+  reserve: number; hardest_work: string; enabled?: boolean; use?: string | null; share?: number | null; billing?: string | null;
   harness?: string; config_dir?: string; default_model?: string | null; default_effort?: string | null;
   by_level?: Record<string, { model: string; effort?: string | null }> | null;
 };

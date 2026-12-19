@@ -4,7 +4,7 @@ import { configDirOf, folderSha, home, realOr } from "../platform/state-files.mj
 import { envOn } from "../platform/worker-env.mjs";
 
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;
-type Subscription = { harness?: string; config_dir?: string; enabled?: boolean; use?: string; reserve?: number;
+type Subscription = { harness?: string; config_dir?: string; enabled?: boolean; use?: string | null; reserve?: number;
   hardest_work?: string; billing?: string | null; share?: number | null };
 type Config = { subscriptions?: Record<string, Subscription> };
 type Account = { name: string; kind: string; dir: string; env: Record<string, string | null> };
@@ -28,11 +28,11 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // An extra account's name read as one (`claude-work`): its harness and its short name, or null. The shape alone, for
   // where no config says (a flag before the config is read, a ledger line sent later): launch takes only a harness or an
   // extra account, so a subscription named this way in the ledger is one.
-  const accountName = (name: string) => { const h = kinds.find((k) => registry[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
+  const accountName = (name: unknown) => { const h = kinds.find((k) => registry[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
   // The same for an account being added: its own part starts with a letter or a digit. Narrower than what is read, so
   // an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
   // removed by that name; no new one is written.
-  const newAccountName = (name: string) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
+  const newAccountName = (name: unknown) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
   // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
   // whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
   const accountOf = (name: string, config?: Config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };

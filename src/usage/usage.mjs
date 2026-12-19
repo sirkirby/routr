@@ -152,7 +152,7 @@ export function readCodex({ sessions = CODEX_SESSIONS(), nowSec = now() } = {}) 
 // model names (AGENTS.md), and the router does not choose models. Anything else (the line about the subscription,
 // the local breakdown that follows) is left out. The same lines on Max and Team (measured). An API key login shows only a
 // session cost summary and no windows (measured 2026-10-07), as a subscription without its credentials does: its class
-// comes from `claude auth status` instead (harnesses.mjs, `claudeBilling`).
+// comes from `claude auth status` instead (the harness auth status reading).
 const CLAUDE_LINES = { "session": { name: "five_hour", windowMin: 300 }, "week (all models)": { name: "seven_day", windowMin: 10080 } };
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
