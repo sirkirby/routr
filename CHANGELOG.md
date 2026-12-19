@@ -5,8 +5,13 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v0.25.1 — 2026-12-18
+
+[Full notes](docs/releases/v0.25.1.md)
+
 - Try routing a task across subscriptions and find the install commands at [routr.build](https://routr.build/). (#272)
 - When a run is recorded in a ledger of its own (`--ledger`), the command routr gives for handing its work to another worker names that ledger. Without it, launch refused the command once the first worker was cleaned up. (#271)
+- The README starts with installing, the setup page is written to the person setting routr up, and the docs are corrected against what routr does. (#270)
 
 ## v0.25.0 — 2026-12-18
 
