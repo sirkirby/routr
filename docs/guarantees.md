@@ -85,7 +85,8 @@ a failure.
   for the lock is kept, and cleanup says its record changed. A state
   or record it cannot read is not taken as one recording no group: cleanup keeps the worker.
   For a read failure, retry and follow the recovery steps if it persists. For malformed worker fields or turn history,
-  inspect the saved files and check what is still running before cleanup. A
+  inspect the saved files. Before manual removal, verify nothing still runs, finish the worktree if present and
+  save any work you need from the run folder. A
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed

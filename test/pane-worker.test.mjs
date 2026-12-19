@@ -832,12 +832,12 @@ test("a missing harness kind cannot strand the record of a pane cleanup closed",
   } finally { if (off === undefined) delete process.env.ROUTR_NO_USED_READ; else process.env.ROUTR_NO_USED_READ = off; }
 });
 
-for (const swapAt of [1, 2]) test(`ownership read ${swapAt} preserves a replacement after the workspace closes`, async () => {
+for (const swapAt of [2, 3, 4]) test(`ownership read ${swapAt} protects replacements before and after workspace closure`, async () => {
   const f = halfRemoved("piece-last"), read = fs.readdirSync;
   let swapped = false, reads = 0;
   const spy = spyOn(fs, "readdirSync").mockImplementation((path, ...args) => {
     const entries = read(path, ...args);
-    if (path === f.path && f.at.closed.length && ++reads === swapAt) {
+    if (path === f.path && f.herdr.worktrees.worktrees.length === 1 && ++reads === swapAt) {
       swapped = true;
       renameSync(path, path + "-old");
       mkdirSync(path);
@@ -847,6 +847,7 @@ for (const swapAt of [1, 2]) test(`ownership read ${swapAt} preserves a replacem
   try {
     const r = await f.finish();
     expect(swapped).toBe(true);
+    expect(f.at.closed).toEqual(swapAt === 2 ? [] : ["w5"]);
     expect([r.state, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", true, true]);
     expect(r.headline).toContain("changed while cleanup");
   } finally { spy.mockRestore(); }
@@ -866,4 +867,23 @@ test("no unreadable workspace list hides the only pane of a worktree", async () 
   herdr.workspaces = [{ workspace_id: "w1", worktree: { is_linked_worktree: true, checkout_path: "/work" } }, null];
   const kept = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
   expect([kept.state, herdr.panes.length]).toEqual(["refused", 1]);
+  expect(kept.unavailable).toMatchObject([{ part: "pane", pane: "w1:p2", code: "unreadable" }]);
+});
+
+test("pane ownership needs a pane and a terminal before cleanup acts", async () => {
+  const { dir, record } = paneWorker(), herdr = herdrSim();
+  herdr.set("idle");
+  for (const field of ["pane", "pane_terminal"]) for (const value of [undefined, "", " "]) {
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, [field]: value }));
+    const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+    expect([kept.state, herdr.panes.length, existsSync(dir)]).toEqual(["refused", 1, true]);
+  }
+});
+
+test("nullable legacy pane fields remain readable without permission to close a reused pane", async () => {
+  const { dir, record } = paneWorker(), herdr = herdrSim();
+  herdr.set("idle");
+  writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: undefined, pane_session: null, herdr_socket: null }));
+  const result = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([result.state, herdr.panes.length, existsSync(dir)]).toEqual(["removed", 1, false]);
 });

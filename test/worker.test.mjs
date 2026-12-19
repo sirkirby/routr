@@ -288,7 +288,8 @@ test("a record's backend picks only the table's own adapters: any other name, an
   const root = scratch("worker-dispatch"), store = recordStore(root), f = fake();
   for (const [name, backend] of [["a1", "constructor"], ["b2", "toString"], ["c3", "__proto__"], ["d4", "pane"]]) {
     mkdirSync(store.runDir(name), { recursive: true });
-    writeFileSync(join(store.runDir(name), "worker.json"), JSON.stringify({ format: 1, id: name.repeat(16), name, kind: "claude", model: "m", cwd: "/work", backend }));
+    writeFileSync(join(store.runDir(name), "worker.json"), JSON.stringify({ format: 1, id: name.repeat(16), name, kind: "claude", model: "m", cwd: "/work", backend,
+      ...(backend === "pane" ? { pane: "w1:p2", pane_terminal: "term_a" } : {}) }));
   }
   const r = await workersCommand([], opts(workers({ root, adapters: { headless: f.adapter, terminal: elsewhere } })));
   expect([r.ok, r.workers.map((w) => [w.name, w.state])]).toEqual([true, [["a1", "working"], ["b2", "working"], ["c3", "working"], ["d4", "working"]]]);
