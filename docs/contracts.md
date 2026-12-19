@@ -1238,7 +1238,7 @@ state is `unreadable` is waited for as one running: unnamed, it is watched; at t
 names it with `(its state could not be read)`. When the worker record has invalid fields or its saved turn
 history is malformed, `wait` returns immediately. With no other news or questions the result is still
 `running` with the same unreadable-state headline. The worker remains `unreadable` because it may still be running.
-Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
+A parsed record still scopes an unnamed wait to the saved launch place even when other fields are malformed. Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
 `watch` reports the malformed data and stops.
 
 `ok`: true unless refused; the exit status is 0 either way, so a script reads `ok`. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
