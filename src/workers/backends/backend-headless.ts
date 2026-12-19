@@ -78,7 +78,10 @@ async function becomeHolder(store: Context['store'], name: string, { spawn = spa
   while (Date.now() < until) { p = await probe(dir); if (p.gen > before && ["alive", "released"].includes(p.state)) return p; await sleep(150); }
   // A holder never starts over a worker file it cannot read: say that, not the last generation's state.
   const rec = store.read(name), st = stateAt(dir);
-  if (rec.unreadable || st.unreadable) return { state: "unreadable", unreadable: { file: rec.unreadable ? "worker.json" : "state.json", code: rec.unreadable ?? st.unreadable! } };
+  if (rec.unreadable || st.unreadable) {
+    const file = rec.unreadable ? "worker.json" : "state.json", code = rec.unreadable ?? st.unreadable!;
+    return { state: "unreadable", why: unreadableWhy(name, file, code), unreadable: { file, code } };
+  }
   return p ?? { state: "not_started" };
 }
 const ask = async (dir: string, p: Probe, op: string, extra = {}, ms = 5000) => {
