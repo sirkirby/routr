@@ -31,7 +31,7 @@ type Registry = ReturnType<typeof workersOf>;
 type Handle = ReturnType<Registry["one"]>;
 type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep };
 type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
-type Reading = { w: Handle; v: Waiting; next: Step[]; still?: Worker["still"]; outsideTurns?: number[] };
+type Reading = { malformed: boolean; w: Handle; v: Waiting; next: Step[]; still?: Worker["still"]; outsideTurns?: number[] };
 type Common = { ok: boolean; headline: string; unavailable: never[]; warnings: string[]; next: Step[] };
 type Named = Common & { state: string; name: string | null; message?: { code: string; why?: string }; fixes?: Awaited<ReturnType<Handle["send"]>>["fixes"] | null };
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -139,7 +139,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
         const l = await w.look({ check, kept: true, wait: true, at: now(), only });
         if (l && "left" in l && l.left) unlooked.push(w);
         if (!l?.view || l.view.gen == null) return null;
-        return { w, v: l.view, next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
+        return { w, v: l.view, malformed: "malformed" in l && l.malformed === true, next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
       }))).filter((x) => x !== null);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
@@ -149,7 +149,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       // round), and not taken for a worker with nothing running. Once in a wait: a name passed back and forth
       // again is looked at in a later round where others are still running, and by the next wait where not.
       if (!relooked && unlooked.some((w) => watched.includes(w))) { relooked = true; continue; }
-      if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
+      if (views.some(({ w, v, malformed }) => malformed || isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
     const done: {v: Waiting; turns: Waiting["turns"]; noticed: boolean; next: Step[]}[] = [];
@@ -192,7 +192,12 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
       else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind ?? ""]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
       if (v.tasks) out.next.push(doNext(`${v.name} still has ${v.tasks} background command${v.tasks > 1 ? "s" : ""} running; it may start another turn by itself when ${v.tasks > 1 ? "they end" : "it ends"}.`));
     }
-    if (running.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...running.flatMap((v) => ["--name", v.name])]));
+    const retry = [];
+    for (const { v, next, malformed } of views) {
+      if (malformed) out.next.push(...next);
+      else if (pending(v)) retry.push(v);
+    }
+    if (retry.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...retry.flatMap((v) => ["--name", v.name])]));
   } catch (e) { return failed(out, e, "wait"); }
   return answer(out);
 }

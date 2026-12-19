@@ -28,7 +28,7 @@ import { HARNESSES, savedAccount } from "../../harnesses/harnesses.ts";
 import { sessionId } from "../../observability/trace-context.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
-import { amend, newRecord, recordStore } from "../worker-record.ts";
+import { amend, newRecord, recordStore, usableRecord } from "../worker-record.ts";
 import { ownedBy, reserve } from "../worker-start.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { removeRunFolder } from "../../ledger/observed.ts";
@@ -36,10 +36,8 @@ import { usedBy } from "../../ledger/used.ts";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 function priorPane(w: Stored): w is Stored & Prior {
-  return w.backend === "pane" && typeof w.kind === "string" && typeof w.cwd === "string" && typeof w.pane === "string"
-    && typeof w.pane_terminal === "string" && (w.worktree == null || ["branch", "path", "source"].every((k) => typeof fields(w.worktree)[k] === "string"))
-    && (w.pane_opened == null || typeof w.pane_opened === "boolean") && (w.pane_session == null || typeof w.pane_session === "string")
-    && (w.herdr_socket == null || typeof w.herdr_socket === "string");
+  return w.backend === "pane" && usableRecord(w) && typeof w.pane === "string"
+    && typeof w.pane_terminal === "string";
 }
 type PaneRecord = Extract<BuiltRecord, { backend: "pane" }>;
 type Here = Worker & { record: PaneRecord; session?: string | null; withWorktree?: boolean };

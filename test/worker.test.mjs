@@ -752,10 +752,25 @@ test("invalid worker fields keep the run unreadable and untouched", async () => 
     const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
     expect(sent.ok).toBe(false);
     expect(sent.error).toContain("malformed");
+    expect(sent.next[0].why).toContain("Inspect");
+    expect((await workersCommand([], opts(ws))).next[0].why).toContain("Inspect");
+    const wait = await waitCommand(["--name", "w1"], opts(ws, { pause: async () => { throw new Error("unexpected retry"); } }));
+    expect(wait.next.map((step) => step.kind)).toEqual(["do"]);
+    await expect(watchCommand(["--name", "w1"], { workers: ws })).rejects.toThrow("malformed");
     const kept = await ws.finish("w1", {}, cleanupOut());
     expect(kept.state).toBe("refused");
     expect(kept.headline).toContain("malformed");
     expect(existsSync(dir)).toBe(true);
     expect(f.calls).toEqual([]);
   }
+});
+
+test("malformed turn state gives an inspection step without another wait", async () => {
+  const root = scratch("worker-state-invalid"), { dir } = worker(root), ws = workers({ root });
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ turns: [null] }));
+  const r = await waitCommand(["--name", "w1"], opts(ws, { pause: async () => { throw new Error("unexpected retry"); } }));
+  expect(r.workers[0].state).toBe("unreadable");
+  expect(r.next.map((step) => step.kind)).toEqual(["do"]);
+  expect(r.next[0].why).toContain("Inspect");
+  await expect(watchCommand(["--name", "w1"], { workers: ws, write: () => {} })).rejects.toThrow("malformed");
 });

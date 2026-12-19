@@ -113,7 +113,7 @@ export const terminal = {
     if (reply.code === "handed_to_harness" && reply.turn != null) try { writeJsonAtomic(join(me.dir, SEND_FILE), { turn: reply.turn }, { mkdir: false, mode: 0o600 }); } catch {}
     const sent = sentAs(w.name, w.kind, reply);
     // The id it took the message under, looked up again: one its harness wrote after launch looked is found now.
-    if (sent.ok) delivered(w, await sessionNow(w, me.dir).catch(() => null));
+    if (sent.ok) delivered({ ...w, backend: "terminal" }, await sessionNow(w, me.dir).catch(() => null));
     if (reply.code === "refused") sent.next.push(readStep(w), doNext("Read the question and answer it only when it is yours to answer.", templateCommand(["hc", "keys", checked.target, "<keys>"])));
     return sent;
   },
