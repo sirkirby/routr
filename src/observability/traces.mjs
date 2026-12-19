@@ -5,7 +5,7 @@ import { warningCode } from "../cli/warnings.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { encodeTraces, encodeLogs, headroomObservation, otelSession, otelSwitch } from "./otel.mjs";
-import { loadConfig } from "../setup/config.mjs";
+import { loadConfig } from "../setup/config.ts";
 import { CARRIERS, carriersFrom, launchFound, savedCarriers } from "../platform/worker-env.mjs";
 import { WORKER_NAME } from "../workers/worker-record.mjs";
 import { parseTraceparent, leadSession, sessionId } from "./trace-context.mjs";

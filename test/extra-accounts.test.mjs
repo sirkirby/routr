@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTelemetry } from "../src/observability/telemetry.mjs";
-import { enabledSubscriptions, loadConfig } from "../src/setup/config.mjs";
+import { enabledSubscriptions, loadConfig } from "../src/setup/config.ts";
 import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.mjs";
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
 import { keptSignIn } from "../src/harnesses/signin.mjs";

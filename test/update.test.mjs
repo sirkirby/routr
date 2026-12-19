@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { startSync } from "../src/platform/processes.mjs";
-import { loadConfig } from "../src/setup/config.mjs";
+import { loadConfig } from "../src/setup/config.ts";
 import { SCRATCH, scratch } from "./helpers.mjs";
 
 test("update picks the right release asset and compares versions like semver", async () => {

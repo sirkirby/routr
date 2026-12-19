@@ -10,7 +10,7 @@ import { recordStore, runDir } from "./worker-record.mjs";
 import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.ts";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.mjs";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
-import { configOf } from "../setup/config.mjs";
+import { configOf } from "../setup/config.ts";
 import { OFF } from "../cli/wording.ts";
 
 // A lead's sandbox carries over to what it starts (prototype p36, 2026-10-22): inside Claude Code's Bash sandbox a

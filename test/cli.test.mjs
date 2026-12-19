@@ -639,7 +639,7 @@ test("help, --version, the command table and statusline load none of the harness
 
 test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {
   const { home, CACHE_DIR } = await import("../src/platform/state-files.ts");
-  const { CONFIG_PATH } = await import("../src/setup/config.mjs");
+  const { CONFIG_PATH } = await import("../src/setup/config.ts");
   expect(home()).toBe(process.env.HOME);
   expect(CONFIG_PATH().startsWith(process.env.HOME)).toBe(true);
   expect(CACHE_DIR().startsWith(process.env.HOME)).toBe(true);

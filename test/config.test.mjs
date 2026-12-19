@@ -1,8 +1,8 @@
-// config.mjs: settings are validated and a broken config still answers
+// config.ts: settings are validated and a broken config still answers
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
-import { DEFAULTS, loadConfig } from "../src/setup/config.mjs";
+import { DEFAULTS, loadConfig } from "../src/setup/config.ts";
 import { SCRATCH, scratch } from "./helpers.mjs";
 test("billing is validated and removed settings warn without rewriting config", () => {
   const odd = join(SCRATCH, "odd2.json"), raw = JSON.stringify({ subscriptions: { claude: { hardest_work: "strong", reserve: 0.1, billing: "free", metered_rank: "first", assumed_headroom: 0.9 }, codex: { hardest_work: "strong", reserve: 0.1, billing: "metered" } } });

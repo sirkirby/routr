@@ -33,7 +33,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
   // removed by that name; no new one is written.
   const newAccountName = (name: unknown) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
-  // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
+  // The extra account a subscription's name is (config.ts accounts), or null for a harness's own entry: that one runs on
   // whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
   const accountOf = (name: string, config?: Config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
   // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,

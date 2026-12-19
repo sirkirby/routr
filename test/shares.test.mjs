@@ -7,7 +7,7 @@ import { recentLaunches, shareView } from "../src/advice/shares.mjs";
 import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/ledger/ledger.mjs";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
 import { rankSubscriptions } from "../src/advice/pick.mjs";
-import { loadConfig } from "../src/setup/config.mjs";
+import { loadConfig } from "../src/setup/config.ts";
 import { cfg, live, metered, scratch } from "./helpers.mjs";
 
 const DAY = 86400000, NOW = 1_800_000_000_000;

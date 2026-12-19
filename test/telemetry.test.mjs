@@ -179,7 +179,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
   expect(telemetryStatus({ telemetry: true }, { DO_NOT_TRACK: "0" }, yes).on).toBe(true);
   expect(telemetryStatus({ telemetry: true }, { ROUTR_TELEMETRY: "off" }, yes).on).toBe(false);
   expect(telemetryStatus({ telemetry: true }, { CI: "true" }, yes).why_off).toBe("running in CI");
-  const { loadConfig } = await import("../src/setup/config.mjs");
+  const { loadConfig } = await import("../src/setup/config.ts");
   const dir = scratch("tel"), ledger = join(dir, "ledger.jsonl");
   try {
     writeFileSync(join(dir, "c.json"), JSON.stringify({ prefer: { review: "standard" } }));
@@ -473,7 +473,7 @@ test("the commands telemetry status names as starting the daily job are the ones
 test("each provider finding stays fixed", async () => {
   const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.mjs");
   const { decisionTarget, ollamaHost } = await import("../src/advice/providers.mjs");
-  const { loadConfig } = await import("../src/setup/config.mjs");
+  const { loadConfig } = await import("../src/setup/config.ts");
   const { toEntry } = await import("../src/ledger/ledger.mjs");
   const { parsePiped } = await import("../src/setup/key.mjs");
   const dir = scratch("core-review");

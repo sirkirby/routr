@@ -10,7 +10,7 @@ import { COMMANDS } from "../src/cli/command-table.ts";
 import { FILES } from "../src/setup/skill-install.mjs";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.mjs";
 import { isModel, isProvider, OLLAMA_MIN, PROVIDERS } from "../src/advice/providers.mjs";
-import { DEFAULTS } from "../src/setup/config.mjs";
+import { DEFAULTS } from "../src/setup/config.ts";
 
 // A Windows checkout can give the guides CRLF line endings: read them as the binary's skill install writes them, by line.
 const lf = (t) => t.replace(/\r\n/g, "\n");

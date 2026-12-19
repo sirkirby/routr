@@ -9,10 +9,21 @@ import { accountName, effortInModel, HARNESSES } from "../harnesses/harnesses.mj
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { SUBSCRIPTION } from "../ledger/ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "../advice/providers.mjs";
-import { otelSwitch } from "../observability/otel-settings.mjs";
+import { otelSwitch } from "../observability/otel-settings.ts";
 
-export const CONFIG_PATH = (h) => join(CONFIG_DIR(h), "config.json");
-export const DEFAULTS = {
+type Fields = Record<string, unknown>;
+export type Model = { model: string; effort?: string };
+type Choices = Record<string, Model>;
+type Account = { harness: string; config_dir: string };
+export type Settings = { enabled: boolean; hardest_work: string; reserve: number; default_model: string | null; default_effort: string | null;
+  by_level: Choices | null; billing: string | null; use: string | null; share: number | null };
+type Renamed = { name: string; id: string; collision: boolean };
+export type Config = { fallback_level: string; sure_at: number | null; risk_above: number; decision: { provider: string; model: string | null }[];
+  auto_update: boolean; update_channel: string; telemetry: boolean; cause_repeat_days: number; prefer: Record<string, string>;
+  subscriptions: Record<string, Settings & Partial<Account>>; otel?: { endpoint: string; consent: string } };
+const registry: Record<string, { label: string; folder?: unknown; effort?: unknown }> = HARNESSES;
+export const CONFIG_PATH = (h?: string) => join(CONFIG_DIR(h), "config.json");
+export const DEFAULTS: Config = {
   fallback_level: "standard",  // advised when the decision model cannot be reached
   sure_at: null,               // confidence from which a level is presented as settled; null: the decision model's own (providers.mjs; Jev 1.14's is 0.7)
   decision: [{ provider: DEFAULT_PROVIDER, model: null }], // which System One model reads the brief (providers.mjs); model null: the provider's default
@@ -33,37 +44,37 @@ export const UPDATE_CHANNELS = ["stable", "beta"];
 export const SUB_DEFAULTS = { enabled: true, hardest_work: "strong", reserve: 0, default_model: null, default_effort: null, by_level: null, billing: null, use: null, share: null };
 const BILLING = ["included", "metered"];
 export const ACCOUNT_USE = ["normal", "fallback"];
-const isLevel = (v) => LEVELS.includes(v);
+const isLevel = (v: unknown): v is string => typeof v === "string" && LEVELS.includes(v);
 // Whether an entry holds a hardest work, reserve or account use: a value routr reads as written. Any other (missing,
 // null, a reserve in quotes) is read as the default, or for an extra account as its harness's.
-export const HOLDS = { hardest_work: isLevel, reserve: (v) => typeof v === "number" && v >= 0 && v <= 1, use: (v) => ACCOUNT_USE.includes(v) };
-const object = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const HOLDS = { hardest_work: isLevel, reserve: (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 1, use: (v: unknown): v is string => typeof v === "string" && ACCOUNT_USE.includes(v) };
+const object = (v: unknown): v is Fields => v !== null && typeof v === "object" && !Array.isArray(v);
 
 // A table replaces the inherited table as a whole. Only an absent or ignored table inherits. With `kind`, its harness,
 // an effort a launch there would refuse beside its model (a harness that takes none, an id that ends in one: the
 // registry's rule, which setup's flags check too) is left out, so a row never shows a pair that cannot be launched.
-export function levelModels(value, inherited = null, leave = () => {}, kind = null) {
-  const h = Object.hasOwn(HARNESSES, kind ?? "") ? HARNESSES[kind] : null;
+export function levelModels(value: unknown, inherited: Choices | null = null, leave: (key: string, why: string) => void = () => {}, kind: string | null = null) {
+  const h = Object.hasOwn(HARNESSES, kind ?? "") ? registry[kind ?? ""] : null;
   if (value === undefined) return inherited;
   if (value === null) return null;
   if (!object(value)) { leave("", "must be an object"); return inherited; }
-  const out = {};
+  const out: Choices = {};
   for (const [level, entry] of Object.entries(value)) {
     if (!isLevel(level)) { leave(`.${level}`, "is not a work level"); continue; }
     if (!object(entry) || typeof entry.model !== "string" || !entry.model.trim()) { leave(`.${level}`, "must be an object with a string model"); continue; }
     out[level] = { model: entry.model };
     if (entry.effort === undefined) continue;
     const why = typeof entry.effort !== "string" || !entry.effort ? "must be a string" : h && !h.effort ? `${h.label} takes no separate effort` : h && effortInModel(kind, entry.model) ? `${entry.model} already ends in an effort` : null;
-    if (why) leave(`.${level}.effort`, why); else out[level].effort = entry.effort;
+    if (why) leave(`.${level}.effort`, why); else if (typeof entry.effort === "string") out[level].effort = entry.effort;
   }
   return out;
 }
-export const sameLevelModel = (a, b) => a?.model === b?.model && a?.effort === b?.effort;
+export const sameLevelModel = (a?: Model | null, b?: Model | null) => a?.model === b?.model && a?.effort === b?.effort;
 // `share`: this account's weight in the user's ratio of launches between normal metered accounts with room. A whole number,
 // so 3 and 1 read as "three for every one"; anything else is reported and left out, which means no ratio of its own.
 export const SHARE_MAX = 99;
-export const isShare = (v) => Number.isInteger(v) && v >= 1 && v <= SHARE_MAX;
-function launchShare(v, name, notes) {
+export const isShare = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= SHARE_MAX;
+function launchShare(v: unknown, name: string, notes: string[]) {
   if (v === undefined || v === null) return SUB_DEFAULTS.share;
   if (isShare(v)) return v;
   notes.push(warning("config_choice", `subscriptions.${name}.share: ${JSON.stringify(v)} is not a whole number from 1 to ${SHARE_MAX}, so it is left out`));
@@ -74,16 +85,16 @@ function launchShare(v, name, notes) {
 // written as its folder, or as `{ folder, ...settings }` where it differs from its harness: `{ harness, config_dir, own }`,
 // `own` the settings it states. One routr cannot use is left out, with a note saying why. `subs`: the harnesses' own
 // entries, the only ones routr reads accounts under.
-function accounts(subs, notes) {
-  const out = {};
-  const leave = (target, why) => notes.push(warning("config_choice", `${target}: ${why}, so it is left out`));
+function accounts(subs: Record<string, Fields>, notes: string[]) {
+  const out: Record<string, Account & { own: Fields; target: string }> = {};
+  const leave = (target: string, why: string) => notes.push(warning("config_choice", `${target}: ${why}, so it is left out`));
   for (const [h, s] of Object.entries(subs)) {
     if (s?.accounts == null) continue;
     if (typeof s.accounts !== "object" || Array.isArray(s.accounts)) { leave(`subscriptions.${h}.accounts`, "accounts must be an object of <name>: <folder>"); continue; }
     for (const [short, v] of Object.entries(s.accounts)) {
       const name = `${h}-${short}`, target = `subscriptions.${h}.accounts.${short}`;
-      const own = v && typeof v === "object" && !Array.isArray(v) ? v : null, folder = own ? own.folder : v, dir = configDirOf(folder);
-      if (!HARNESSES[h].folder) leave(target, `${HARNESSES[h].label} has no folder setting routr knows`);
+      const own = object(v) ? v : null, folder = own ? own.folder : v, dir = configDirOf(folder);
+      if (!registry[h].folder) leave(target, `${registry[h].label} has no folder setting routr knows`);
       else if (!SUBSCRIPTION.test(name)) leave(target, `${name} is not a name routr takes: a-z, 0-9, - and _, 32 characters at most`);
       else if (Object.hasOwn(HARNESSES, name)) leave(target, `${name} is a harness's own name`);
       else if (!dir) leave(target, `folder ${JSON.stringify(folder)} is not a full path or one under ~/`);
@@ -97,25 +108,25 @@ function accounts(subs, notes) {
 // One subscription's settings as written (`s`), checked: `where` is how a note names it. `base`: an extra account's
 // harness's settings, as loaded: a setting the account leaves out is its harness's, and is not noted as unset. Whether
 // it is on is each one's own: a harness turned off leaves its extra accounts as they are.
-function settingsOf(s, name, where, notes, base = null, kind = name) {
+function settingsOf(s: Fields, name: string, where: string, notes: string[], base: Settings | null = null, kind = name): Settings {
   const from = base ?? SUB_DEFAULTS;
   // An account that writes `null` for its model, effort or launch share has none, where its harness has one: leaving
   // the setting out is how it takes its harness's.
-  const none = (k) => Boolean(base) && s?.[k] === null;
+  const none = (k: string) => Boolean(base) && s?.[k] === null;
   // The two settings that decide where work may go are the user's: a missing or invalid one is a problem to fix, and
   // the note says how. Until then the router still answers, on the stand-in named.
-  const validReserve = HOLDS.reserve(s?.reserve);
+  const reserve = s.reserve, validReserve = HOLDS.reserve(reserve);
   if (s?.hardest_work === undefined) { if (!base) notes.push(warning("config_hardest", `${HARDEST.unset(name)}. ${HARDEST.choose(name)}`)); }
   else if (!isLevel(s.hardest_work)) notes.push(warning("config_hardest", base ? `${where}.hardest_work: ${JSON.stringify(s.hardest_work)} is not a level, so its harness's is used` : `${HARDEST.invalid(name, s.hardest_work)}. ${HARDEST.choose(name)}`));
   if (s?.reserve === undefined) { if (!base) notes.push(warning("config_reserve", `${RESERVE.unset(name)}. ${RESERVE.choose(name)}`)); }
   else if (!validReserve) notes.push(warning("config_reserve", base ? `${where}.reserve: ${JSON.stringify(s.reserve)} is not a share from 0 to 1, so its harness's is used` : `${RESERVE.invalid(name, s.reserve)}. ${RESERVE.choose(name)}`));
-  const oneOf = (k, allowed) => { const v = s?.[k]; if (v === undefined || v === null) return from[k]; if (allowed.includes(v)) return v; notes.push(warning("config_choice", `${where}.${k}: ${JSON.stringify(v)} is not one of ${allowed.join(", ")}, using ${from[k] ?? (k === "use" ? "normal use" : "the harness's own reading")}`)); return from[k]; };
+  const oneOf = (k: "billing" | "use", allowed: string[]) => { const v = s?.[k]; if (v === undefined || v === null) return from[k]; if (typeof v === "string" && allowed.includes(v)) return v; notes.push(warning("config_choice", `${where}.${k}: ${JSON.stringify(v)} is not one of ${allowed.join(", ")}, using ${from[k] ?? (k === "use" ? "normal use" : "the harness's own reading")}`)); return from[k]; };
   if (s?.enabled !== undefined && typeof s.enabled !== "boolean") notes.push(warning("config_enabled", `${where}.enabled: ${JSON.stringify(s.enabled)} is not true or false, so it stays on`));
   if (s?.metered_rank !== undefined || s?.assumed_headroom !== undefined) notes.push(warning("config_choice", `${where}: metered_rank and assumed_headroom no longer do anything; the next routr setup change removes them, or delete them by hand. routr setup --use ${name}=fallback keeps this seat out of everyday work`));
   return {
     enabled: s?.enabled !== false,
     hardest_work: isLevel(s?.hardest_work) ? s.hardest_work : from.hardest_work,
-    reserve: validReserve ? s.reserve : from.reserve, // noted above when missing or invalid
+    reserve: validReserve ? reserve : from.reserve, // noted above when missing or invalid
     // The user's everyday model for this harness: where the orchestrator starts before moving up or down. Passed through, never interpreted.
     default_model: typeof s?.default_model === "string" ? s.default_model : none("default_model") ? SUB_DEFAULTS.default_model : from.default_model,
     default_effort: typeof s?.default_effort === "string" ? s.default_effort : none("default_effort") ? SUB_DEFAULTS.default_effort : from.default_effort,
@@ -127,14 +138,14 @@ function settingsOf(s, name, where, notes, base = null, kind = name) {
 }
 
 // Whether an entry holds settings: an object. Text, a number, a list and null hold none.
-export const isSettings = (entry) => entry != null && typeof entry === "object" && !Array.isArray(entry);
+export const isSettings = object;
 // The file's subscriptions with an entry under a harness's former id read as its current one, in the file's order and
 // whole, so setup writes it back as given; `renamed` says which. Where the file has both, the current one is used
 // (`collision`) and the old one is left out. `held`: false where the file has `subscriptions` written as anything but
 // settings, so no entry of it can be read; a file without one holds that as it should.
-export function readSubscriptions(raw) {
-  const renamed = [], held = raw === undefined || isSettings(raw), given = held ? raw ?? {} : {};
-  const subscriptions = Object.fromEntries(Object.entries(given).flatMap(([name, settings]) => {
+export function readSubscriptions(raw: unknown) {
+  const renamed: Renamed[] = [], held = raw === undefined || isSettings(raw), given = held ? raw ?? {} : {};
+  const subscriptions: Fields = Object.fromEntries(Object.entries(given).flatMap(([name, settings]) => {
     const id = currentHarnessId(name);
     if (id === name) return [[name, settings]];
     const collision = Object.hasOwn(given, id);
@@ -144,35 +155,35 @@ export function readSubscriptions(raw) {
   return { subscriptions, renamed, held };
 }
 // The key the file has for the entry read as `id`: a former id's where that one is read as it.
-export const writtenAs = (id, renamed) => renamed.find((was) => was.id === id && !was.collision)?.name ?? id;
+export const writtenAs = (id: string, renamed: Renamed[]) => renamed.find((was) => was.id === id && !was.collision)?.name ?? id;
 // What a reading (readSubscriptions) found written as anything but settings, as the file names it: `subscriptions` itself,
 // else each such harness entry. Nothing can be saved over one: text spread into its letters, and a list kept no entry.
-export const notSettings = ({ subscriptions, renamed, held }) => !held ? ["subscriptions"] : Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => `subscriptions.${writtenAs(n, renamed)}`);
+export const notSettings = ({ subscriptions, renamed, held }: ReturnType<typeof readSubscriptions>) => !held ? ["subscriptions"] : Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => `subscriptions.${writtenAs(n, renamed)}`);
 
 // Never throws: a missing or broken config means defaults plus a note, so the router still answers.
 export function loadConfig(path = CONFIG_PATH()) {
-  const notes = [];
-  let raw = {};
+  const notes: string[] = [];
+  let input: unknown = {};
   try {
-    if (existsSync(path)) raw = JSON.parse(readFileSync(path, "utf8"));
+    if (existsSync(path)) input = JSON.parse(readFileSync(path, "utf8"));
     else notes.push(warning("config_missing", NO_CONFIG(path)));
   } catch (e) {
-    notes.push(warning("config_unreadable", `config unreadable (${String(e?.message ?? e).slice(0, 80)}): using defaults`));
+    notes.push(warning("config_unreadable", `config unreadable (${String(e instanceof Error ? e.message : e).slice(0, 80)}): using defaults`));
   }
   // Valid JSON that is not an object (`null`, a list, a number) holds no settings: the same as an unreadable file.
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    notes.push(warning("config_unreadable", `config unreadable (${Array.isArray(raw) ? "a list" : JSON.stringify(raw)}, not an object): using defaults`));
-    raw = {};
+  const raw = object(input) ? input : {};
+  if (raw !== input) {
+    notes.push(warning("config_unreadable", `config unreadable (${Array.isArray(input) ? "a list" : JSON.stringify(input)}, not an object): using defaults`));
   }
   // Every number here is a share between 0 and 1. Anything else (a reserve of -1 would turn an empty subscription into
   // a full one) is reported and replaced by the default.
-  const share = (v, fallback, where) => { if (v === undefined) return fallback; if (typeof v === "number" && v >= 0 && v <= 1) return v; notes.push(warning("config_share", `${where}: ${JSON.stringify(v)} is not a number from 0 to 1, using ${fallback ?? "the decision model's own"}`)); return fallback; };
-  const num = (k) => share(raw[k], DEFAULTS[k], k);
-  const config = { fallback_level: isLevel(raw.fallback_level) ? raw.fallback_level : DEFAULTS.fallback_level, sure_at: raw.sure_at === null ? null : num("sure_at"), risk_above: num("risk_above"),
+  const share = <T extends number | null>(v: unknown, fallback: T, where: string) => { if (v === undefined) return fallback; if (typeof v === "number" && v >= 0 && v <= 1) return v; notes.push(warning("config_share", `${where}: ${JSON.stringify(v)} is not a number from 0 to 1, using ${fallback ?? "the decision model's own"}`)); return fallback; };
+  const num = <K extends "sure_at" | "risk_above">(k: K) => share(raw[k], DEFAULTS[k], k);
+  const config: Config = { fallback_level: isLevel(raw.fallback_level) ? raw.fallback_level : DEFAULTS.fallback_level, sure_at: raw.sure_at === null ? null : num("sure_at"), risk_above: num("risk_above"),
     decision: decisionSetting(raw.decision, notes), auto_update: raw.auto_update !== false, update_channel: DEFAULTS.update_channel, telemetry: raw.telemetry === true, cause_repeat_days: DEFAULTS.cause_repeat_days, prefer: {}, subscriptions: {} };
-  if (Number.isInteger(raw.cause_repeat_days) && raw.cause_repeat_days >= 0 && raw.cause_repeat_days <= 365) config.cause_repeat_days = raw.cause_repeat_days;
+  if (typeof raw.cause_repeat_days === "number" && Number.isInteger(raw.cause_repeat_days) && raw.cause_repeat_days >= 0 && raw.cause_repeat_days <= 365) config.cause_repeat_days = raw.cause_repeat_days;
   else if (raw.cause_repeat_days !== undefined) notes.push(warning("config_repeat", `cause_repeat_days: ${JSON.stringify(raw.cause_repeat_days)} is not a whole number of days from 0 to 365, using ${DEFAULTS.cause_repeat_days}`));
-  if (UPDATE_CHANNELS.includes(raw.update_channel)) config.update_channel = raw.update_channel;
+  if (typeof raw.update_channel === "string" && UPDATE_CHANNELS.includes(raw.update_channel)) config.update_channel = raw.update_channel;
   else if (raw.update_channel !== undefined) notes.push(warning("config_channel", `update_channel: ${JSON.stringify(raw.update_channel)} is not one of ${UPDATE_CHANNELS.join(", ")}, using stable: routr setup --channel stable|beta`));
   if (raw.otel !== undefined) {
     const setting = otelSwitch({ otel: raw.otel }, {});
@@ -193,7 +204,7 @@ export function loadConfig(path = CONFIG_PATH()) {
   // A subscription is a harness's own entry, or an extra account under one. An entry under any other name (a
   // misspelt harness, an account written beside its harness) is nothing routr can start a worker on: left out, with a
   // note, so the advice never ranks it.
-  const own = {}, unheld = held ? [] : [warning("config_choice", "subscriptions: it is not written as settings ({ … }), so every entry is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file")];
+  const own: Record<string, Fields> = {}, unheld = held ? [] : [warning("config_choice", "subscriptions: it is not written as settings ({ … }), so every entry is left out: correct or delete it in the file first, as routr setup changes nothing until then but with --force, which rebuilds the file")];
   for (const [name, s] of Object.entries(subscriptions)) {
     // A harness's entry that is not an object holds no settings to read: left out too, not read as one with none
     // set, which named setup flags for it that setup cannot apply. Its note comes before every other: setup refuses to
@@ -209,16 +220,16 @@ export function loadConfig(path = CONFIG_PATH()) {
 
 // One command's reading of the config: its trace and its body see the same one, read once (a file edited meanwhile
 // can otherwise give the two different settings). `settings` is a command's own loader, or the user's file.
-export const oneReading = (settings = () => loadConfig()) => { let r; return () => (r ??= settings()); };
+export const oneReading = (settings = () => loadConfig()) => { let r: ReturnType<typeof loadConfig> | undefined; return () => (r ??= settings()); };
 // A loader may give `{ config, notes }` (loadConfig) or, in tests, the config itself.
-export const configOf = (loaded) => loaded.config ?? loaded;
+export const configOf = (loaded: Config | ReturnType<typeof loadConfig>) => "config" in loaded ? loaded.config : loaded;
 
 // The same provider/model checks and duplicate warnings as setup, without changing the user's file.
-function decisionSetting(setting, notes) {
+function decisionSetting(setting: unknown, notes: string[]) {
   const { decision, warnings } = decisionSettings(setting);
   notes.push(...warnings);
   return decision;
 }
 
 // The subscriptions routr may hand work to: every configured one the user has not turned off.
-export const enabledSubscriptions = (config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n].enabled !== false);
+export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n].enabled !== false);

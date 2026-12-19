@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configOf, loadConfig, oneReading } from "../setup/config.mjs";
+import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { plan, MODEL_REQUIRED } from "../harnesses/start-plan.ts";
 import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.mjs";

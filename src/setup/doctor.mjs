@@ -5,7 +5,7 @@ import { leftOf } from "../advice/pick.mjs";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "../launch/backends.mjs";
 import { delimiter, join, win32 } from "node:path";
-import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.mjs";
+import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./config.ts";
 import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.mjs";
 import { signInHint } from "../harnesses/signin.mjs";
 import { usageReadings } from "../usage/usage-readings.mjs";

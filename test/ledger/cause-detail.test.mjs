@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { loadConfig } from "../../src/setup/config.mjs";
+import { loadConfig } from "../../src/setup/config.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { appendRow, closeEntry, launchEntry, latestRuns, read, toEntry } from "../../src/ledger/ledger.mjs";
 import { assess, causeRepeats } from "../../src/ledger/assessment.mjs";

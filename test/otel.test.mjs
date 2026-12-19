@@ -11,7 +11,7 @@ import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
-import { loadConfig } from "../src/setup/config.mjs";
+import { loadConfig } from "../src/setup/config.ts";
 import { setup, showSettings } from "../src/setup/setup.mjs";
 import { guided } from "../src/setup/setup-guided.mjs";
 import { createServer } from "node:http";
@@ -47,6 +47,8 @@ test("export needs a valid persisted consent and ignores ambient exporters, DNT 
   for (const env of [{}, { CI: "1", DO_NOT_TRACK: "1" }, { OTEL_EXPORTER_OTLP_ENDPOINT: "http://elsewhere" }, { OTEL_SDK_DISABLED: "false" }])
     expect(otel.otelSwitch(config, env)).toMatchObject({ on: true, why_off: null });
   for (const env of [{ OTEL_SDK_DISABLED: "TrUe" }, { ROUTR_OTEL: "0" }]) expect(otel.otelSwitch(config, env).on).toBe(false);
+  expect(otel.otelSwitch({ otel: { ...config.otel, consent: [config.otel.consent] } }, {}))
+    .toEqual({ on: false, why_off: "missing or malformed consent", endpoint: null, consent: null });
   for (const value of [undefined, {}, { endpoint: config.otel.endpoint }, { ...config.otel, consent: "bad" }, { ...config.otel, endpoint: "http://elsewhere" }])
     expect(otel.otelSwitch({ otel: value }, {}).on).toBe(false);
   expect(otel.otelSwitch({}, { OTEL_EXPORTER_OTLP_ENDPOINT: "https://example.test" }).on).toBe(false);
@@ -758,8 +760,8 @@ test("strict sender-state replacement works repeatedly over an existing file on 
 });
 
 test("config and statusline static imports do not load the OTLP network modules", () => {
-  for (const root of ["setup/config", "views/statusline"]) {
-    const { builtins: imports } = staticReach(join(import.meta.dir, `../src/${root}.mjs`));
+  for (const root of ["setup/config.ts", "views/statusline.mjs"]) {
+    const { builtins: imports } = staticReach(join(import.meta.dir, `../src/${root}`));
     for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
   }
 });

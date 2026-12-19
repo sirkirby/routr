@@ -25,7 +25,7 @@ import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } fr
 import { ADVICE_STEPS, count } from "./wording.ts";
 import { recentLaunches } from "../advice/shares.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
-import { enabledSubscriptions } from "../setup/config.mjs";
+import { enabledSubscriptions } from "../setup/config.ts";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.mjs";
 import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.mjs";
@@ -254,7 +254,7 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
 }
 
 // `routr share`: write exactly what telemetry sends to a file the user can read. Sends nothing itself.
-export function shareCommand({ ledger = LEDGER_PATH(), out }, config = /** @type {ReturnType<typeof import("../setup/config.mjs").loadConfig>["config"] | null} */ (null), { env = process.env, isStandalone = standalone } = {}) {
+export function shareCommand({ ledger = LEDGER_PATH(), out }, config = /** @type {ReturnType<typeof import("../setup/config.ts").loadConfig>["config"] | null} */ (null), { env = process.env, isStandalone = standalone } = {}) {
   const entries = read(ledger);
   if (!entries.length) return "The ledger is empty: there is nothing to share yet.";
   const rows = telemetryRows(entries, installId(ledger, { create: false }) ?? "not-yet-created"); // looking must not create an id
@@ -371,4 +371,4 @@ export const usageCommand = (words, config, given = {}, opts = {}) => words.incl
 
 export const adviseCommand = (mode, brief, loaded, given = {}, opts = {}) => commandTrace(mode, () => ({ config: loaded.config, ...opts }), () => adviseCommandBody(mode, brief, loaded, given, opts));
 export const checkCommand = (files, opts = {}) => commandTrace("check", () => opts, () => checkCommandBody(files, opts));
-export const recordCommand = (o, subagents = [], config = /** @type {ReturnType<typeof import("../setup/config.mjs").loadConfig>["config"] | null} */ (null), opts = {}) => commandTrace("record", () => ({ config, ...opts }), () => recordCommandBody(o, subagents, config, opts));
+export const recordCommand = (o, subagents = [], config = /** @type {ReturnType<typeof import("../setup/config.ts").loadConfig>["config"] | null} */ (null), opts = {}) => commandTrace("record", () => ({ config, ...opts }), () => recordCommandBody(o, subagents, config, opts));

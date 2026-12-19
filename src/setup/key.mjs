@@ -2,7 +2,7 @@
 // transcript. The USER runs this in their own terminal; a secret is typed with no echo (or piped in) and merged into
 // ~/.config/routr/env, owner-only, beside any other provider's. Ollama needs nothing: it runs on this machine.
 import { decisionTarget, decisionTargets, decisionCommand, isProvider, PROVIDER_NAMES, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
-import { loadConfig } from "./config.mjs";
+import { loadConfig } from "./config.ts";
 import { failureMessage, ping, writeSecrets } from "../advice/systemone.mjs";
 import { parseOtelHeaders } from "../observability/otel.mjs";
 

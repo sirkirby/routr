@@ -10,7 +10,7 @@ import { createInterface, emitKeypressEvents } from "node:readline";
 import { stripVTControlCharacters } from "node:util";
 import { boardCommand } from "./board.mjs";
 import { readFlags } from "../cli/command-line.mjs";
-import { loadConfig } from "../setup/config.mjs";
+import { loadConfig } from "../setup/config.ts";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { projectName } from "../ledger/ledger.mjs";
 import { spawnSelf } from "../platform/processes.mjs";
