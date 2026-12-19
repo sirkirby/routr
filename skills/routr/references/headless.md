@@ -87,15 +87,11 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   id: look at the group (`pgrep -lf -g <group>` on macOS, `pgrep -a -g <group>` on Linux), stop it if it is this worker's, then clean up.
   Use the reports to check what the worker actually took before resending or giving your own attempt count.
   A message the lost holder was still holding can remain in routr's round count.
-- **Unreadable.** When a worker's `state.json` or `worker.json` is there and cannot be read, `workers` says
-  `unreadable`. A temporary read failure keeps `wait` waiting. Cleanup refuses and names the file. Stop still
-  stops a worker process that answers, and send still delivers to one when only `state.json` is unreadable; otherwise
-  they refuse too. A marker its process writes (`gen-<n>.claim`, `.ready`, `.released`) that cannot be read makes the
-  worker `unreachable`, and send, stop and cleanup name it the same way.
-  When routr reports malformed worker fields or turn history, `wait` returns immediately. Inspect the run folder
-  and check what is still running before attempting cleanup. For a temporary read failure, try again in a moment
-  (on Windows another process may have held the file). If it stays unreadable, routr will
-  not act on that worker: check the file's permissions, or whether it is damaged; then make sure nothing of it still
-  runs, finish its worktree with
-  `routr cleanup --path`, keep what you need from its run folder (the error's `next` names it), and remove that folder
-  yourself.
+- **Unreadable.** If `state.json` or `worker.json` cannot be read, `workers` says `unreadable` and cleanup refuses.
+  Stop can still stop a process that answers. Send can reach it when only `state.json` is unreadable. An unreadable
+  marker (`gen-<n>.claim`, `.ready`, `.released`) makes the worker `unreachable`. Send, stop and cleanup name the marker.
+  For malformed worker fields or turn history, `wait` returns immediately. Inspect the run folder before cleanup.
+  For temporary read failures, `wait` keeps waiting. Retry the command in a moment. On Windows a process may hold
+  the file. If it stays unreadable, check permissions and look for damage. Before removing anything yourself,
+  make sure nothing of the worker still runs, finish its worktree with `routr cleanup --path` and keep what you
+  need from the run folder named in `next`.
