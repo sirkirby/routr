@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { paneReadiness } from "../src/workers/backends/pane-readiness.ts";
-import { afterExit } from "../src/workers/backends/held-messages.ts";
+import { paneReadiness } from "../../src/workers/backends/pane-readiness.ts";
+import { afterExit } from "../../src/workers/backends/held-messages.ts";
 
 test("a new sighting restarts the gone grace and a missing or busy agent must settle again", () => {
   let t = 0;
