@@ -23,10 +23,13 @@ export function workerFor(name: string, dir: string, record: Worker["record"], u
 
 type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
 type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
+// Only a wait view has a generation. Every such view supplies the turns that wait filters.
+type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
+type ScreenView = { state: string; gen?: never; turns?: never };
 type Action = { ok: boolean; state: string; said: string; next: unknown[] };
 type Session = { session: string } | { missing: string } | null;
 type Step = { why: string };
-type Adapter = {
+type Adapter<View> = {
   owns(dir: string): boolean;
   session?(worker: Worker, done: { worktree?: string }): Session | Promise<Session>;
   beforeSend?(worker: Worker): string[];
@@ -34,7 +37,7 @@ type Adapter = {
   keptTurns?(worker: Worker): unknown[];
   observedTurns?(dir: string): { at: string; by: string }[] | undefined;
   follows(worker: Worker, operation: string): { why: string; next: unknown[] } | null;
-  look(worker: Worker, options: Look, context: Context): Promise<{ view: { state: string }; next: unknown[] }>;
+  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: unknown[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
   send(worker: Worker, text: string, context: Context): Promise<Action>;
   stop(worker: Worker, context: Context): Promise<Action>;
@@ -46,4 +49,4 @@ type Adapter = {
 // A record that names a backend this routr has no adapter for is read as headless, as every record was before
 // terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
 // a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
-export const ADAPTERS = { headless, terminal, pane } satisfies Record<Backend, Adapter>;
+export const ADAPTERS = { headless, terminal, pane } satisfies { [K in Backend]: Adapter<K extends "headless" ? WaitView : WaitView | ScreenView> };

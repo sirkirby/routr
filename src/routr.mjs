@@ -42,9 +42,16 @@ const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, nul
 const failed = (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) });
 const { loadConfig } = await import("./setup/config.mjs");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
+/** @type {Map<string | undefined, ReturnType<typeof loadConfig>>} */
 const readings = new Map();
 /** @param {string | undefined} path */
-const configAt = (path) => { if (!readings.has(path)) readings.set(path, loadConfig(path)); return readings.get(path); };
+const configAt = (path) => {
+  const cached = readings.get(path);
+  if (cached) return cached;
+  const reading = loadConfig(path);
+  readings.set(path, reading);
+  return reading;
+};
 const settings = { settings: () => configAt(undefined) }; // the commands reached first read the user's own file
 // The commands that name --headroom in their help, for the note of one that does not use it.
 const headroomFor = Object.values(COMMANDS).filter((c) => c.flags?.some((f) => f.name === "--headroom")).map((c) => c.name);

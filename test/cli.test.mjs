@@ -668,6 +668,10 @@ test("small CLI fixes: help for a command however it is asked, --headroom never 
 
 test("--headroom: a share or a percent is read; empty, % alone, out of range, or no name is a note, never a 0", async () => {
   const { parseHeadroom } = await import("../src/cli/headroom.ts");
+  const { takeGlobals } = await import("../src/cli/command-line.mjs");
+  const trailing = takeGlobals(["usage", "--headroom"]);
+  expect(trailing.headroom).toEqual([undefined]);
+  expect(parseHeadroom(trailing.headroom)).toMatchObject({ given: {}, notes: [expect.stringContaining("--headroom")] });
   const r = parseHeadroom(["claude=40%", "codex=0.9", "grok=%", "agy=% ", "kiro=150%", "x=1.5", "claude-work =0.5", "=0.5", "lots", "y="]);
   expect(r.given).toEqual({ claude: 0.4, codex: 0.9, "claude-work": 0.5 });
   expect(r.notes.map((n) => n.split(" is not")[0])).toEqual(["--headroom grok=%", "--headroom agy=% ", "--headroom kiro=150%", "--headroom x=1.5", "--headroom =0.5", "--headroom lots", "--headroom y="]);
