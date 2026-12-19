@@ -5,8 +5,14 @@ import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.mjs";
 
-const hasCandidates = (r) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
-export const emptyRanking = (note) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });
+import type { Reading } from "../usage/reading.ts";
+import type { Settings } from "../usage/usage-failure.ts";
+type Ranking = ReturnType<typeof rankSubscriptions>;
+type Unavailable = ReturnType<typeof usageUnavailable>;
+type Config = Required<Settings>;
+type Options = { named?: string | null; configured?: boolean; unavailable?: Unavailable };
+const hasCandidates = (r: Ranking) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
+export const emptyRanking = (note: string) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });
 
 // The view of `usage` (rows from a read or kept readings) ranked for `level`. `named`: the subscription a named `usage`
 // view ranks alone, which never offers a lower level. `configured`: whether routr has any subscription configured,
@@ -15,7 +21,7 @@ export const emptyRanking = (note) => ({ most_room: null, candidates: { normal: 
 // command says that its own way, with capacityFailure.
 // Returns `subscriptions`, `unavailable`, `next` (the capacity steps, which go first in a command's `next`) and `stale`,
 // each reader that stopped working as `{ pool, warning, retry }`: its warning, and the step to try it again.
-export function capacityView(level, usage, config, launches = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] } = {}) {
+export function capacityView(level: string, usage: Reading[], config: Config, launches: Parameters<typeof rankSubscriptions>[3] = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] }: Options = {}) {
   const subscriptions = rankSubscriptions(level, usage, config, launches);
   const unavailable = usageUnavailable(usage).filter((u) => !subscriptions.excluded.some((e) => e.subscription === u.subscription));
   for (const u of extra) if (!unavailable.some((x) => x.subscription === u.subscription)) unavailable.push(u);
@@ -29,7 +35,7 @@ export function capacityFailure(why = usageFailure("internal_error").why) {
   return { failure: { part: "usage", subscription: null, source: "routr", ...usageFailure("internal_error"), why }, next: doNext("Read capacity yourself before choosing an account") };
 }
 
-function capacityNext(r, unavailable, level, configured, named, config) {
+function capacityNext(r: Ranking, unavailable: Unavailable, level: string, configured: boolean, named: string | null, config: Config) {
   const steps = [];
   if (!configured) steps.push(doNext("Tell the user routr is not set up (routr setup), and ask which subscription to use meanwhile"));
   else if (!r.ranked.length) steps.push(doNext(level !== "basic" && !named && r.excluded.some((e) => e.why === levelExcludedWhy(level))
@@ -40,7 +46,7 @@ function capacityNext(r, unavailable, level, configured, named, config) {
     // Each harness's own words for reading it by hand: shared by reader diagnostics and these steps, never tucked into a ranked row's note.
     // An extra account's are its harness's, with its folder and its own name.
     const a = accountOf(u.subscription, config), h = a?.kind ?? u.subscription;
-    const byHand = Object.hasOwn(HARNESSES, h) ? HARNESSES[h].usage.byHand(u.subscription) : null;
+    const byHand = Object.hasOwn(HARNESSES, h) ? HARNESSES[h as keyof typeof HARNESSES].usage.byHand(u.subscription) : null;
     if (u.code === "command_shadowed") steps.push(doNext("Rename or remove your own usage skill or command, or pass --headroom from a number you already have", `--headroom ${u.subscription}=<share left>`));
     else if (byHand) steps.push(doNext(`Read ${u.subscription}'s usage by hand${a ? ` ${withFolder(a)}` : ""}: ${byHand}`, `--headroom ${u.subscription}=<share left>`));
   }

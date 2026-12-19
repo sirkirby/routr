@@ -1,0 +1,49 @@
+import { usageFailure, type Failure } from "./usage-failure.ts";
+
+type Window = { name: string; usedPct: number; resetsAt?: number | null; windowMin?: number | null };
+export type Reading = {
+  windows: Window[];
+  note?: string;
+  reason?: string;
+  takenAt?: number | null;
+  trustedUntil?: number | null;
+  windowSince?: Record<string, number>;
+  pool: string;
+  source: string;
+  signedIn?: boolean;
+  ageSec: number | null;
+  headroom: number | null;
+  class: "included" | "metered" | "unknown";
+  failure?: Failure;
+  kept?: { source: string; ageSec: number | null };
+};
+type Input = Pick<Reading, "source" | "pool" | "note" | "reason" | "kept"> & {
+  windows?: Window[]; ts?: number | null; nowSec?: number; cls?: Reading["class"];
+  failure?: { code: unknown }; until?: number | null;
+};
+const finite = (value: unknown): value is number => Number.isFinite(value);
+
+// One subscription's usage as every reader returns it. `ts` is when the harness reported it (null: nothing read);
+// `cls` the class, from the windows when not given; `reason` a stable key for a note doctor acts on. `nowSec` is
+// injectable so the recorded shapes are tests that do not age. `until`: past it, or before `ts`, the windows are not used
+// and the class is unknown, as the live source would answer then.
+export function summarize({ pool, source, ts = null, windows = [], note, cls, nowSec = Date.now() / 1000, reason, failure, kept, until }: Input): Reading {
+  if (finite(until) && (nowSec >= until || !(finite(ts) && nowSec >= ts))) return summarize({ pool, source, ts, nowSec, failure, kept, note: "the reading is too old to use: remaining capacity is unknown" });
+  return summarizeNow({ pool, source, ts, windows, note, cls, nowSec, reason, failure, kept, until });
+}
+// A window that has reset since the reading: rolled over to empty from its reset. Caps roll only after the observation;
+// plan windows roll as before (synthetic probes, 2026-11-03, not seen live).
+const rolledOver = (w: Window, ts: number | null, nowSec: number): w is Window & { resetsAt: number } => finite(w.resetsAt) && w.resetsAt > 0 && w.resetsAt < nowSec
+  && !(["monthly_cap", "spend_limit"].includes(w.name) && (!finite(ts) || ts <= 0 || w.resetsAt <= ts));
+function summarizeNow({ pool, source, ts, windows, note, cls, nowSec, reason, failure, kept, until }: Input & { windows: Window[]; nowSec: number; ts: number | null }): Reading {
+  windows = windows.filter((w) => finite(w.usedPct)); // a window without a number must not turn headroom into NaN
+  cls ??= windows.length ? "included" : "unknown";
+  const ageSec = ts ? Math.round(nowSec - ts) : null;
+  const missing: Pick<Reading, "failure" | "kept"> = failure ? { failure: usageFailure(failure.code), ...(kept ? { kept } : {}) } : {};
+  const from = { takenAt: finite(ts) && ts > 0 ? ts : null, ...(finite(until) ? { trustedUntil: until } : {}) };
+  if (!windows.length) return { pool, source, ageSec, windows, headroom: null, class: cls, note: note ?? missing.failure?.why ?? "no usage data", ...(reason ? { reason } : {}), ...missing, ...from };
+  const since: Record<string, number> = {};
+  const live = windows.map((w) => { if (!rolledOver(w, ts, nowSec)) return w; since[w.name] = w.resetsAt; return { ...w, usedPct: 0 }; });
+  const headroom = Math.min(...live.map((w) => Math.max(0, 1 - w.usedPct / 100)));
+  return { pool, source, ageSec, windows: live, headroom, class: cls, note, ...missing, ...from, ...(Object.keys(since).length ? { windowSince: since } : {}) };
+}

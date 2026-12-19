@@ -12,26 +12,16 @@ export const USAGE_FAILURES = Object.freeze({
   not_read_yet: "routr has kept no usage reading for this subscription yet; routr usage reads one, and routr board starts that in the background.",
 });
 type FailureCode = keyof typeof USAGE_FAILURES;
-type Failure = { code: FailureCode; why: string };
+export type Failure = { code: FailureCode; why: string };
 const known = (v: unknown): v is FailureCode => typeof v === "string" && Object.hasOwn(USAGE_FAILURES, v);
 export const usageFailure = (input: unknown): Failure => {
   const code = known(input) ? input : "read_failed";
   return { code, why: USAGE_FAILURES[code] };
 };
 
-// Only normalized fields used when reporting a failed reading. A retained reading may still have headroom.
-type Reading = {
-  pool: string;
-  source: string;
-  signedIn?: boolean;
-  ageSec: number | null;
-  headroom: number | null;
-  class: "included" | "metered" | "unknown";
-  failure?: Failure;
-  kept?: { source: string; ageSec: number | null };
-};
+import type { Reading } from "./reading.ts";
 type FailedReading = Reading & { failure: Failure };
-type Settings = { subscriptions?: Record<string, { billing?: string | null; harness?: string }> };
+export type Settings = { subscriptions?: Record<string, { billing?: string | null; harness?: string }> };
 
 export const usageUnavailable = (rows: readonly Reading[]) => rows.filter((r): r is FailedReading => !!r.failure && r.signedIn !== false && (r.headroom == null || !!r.kept))
   .map((r) => ({ part: "usage", subscription: r.pool, source: r.source, ...usageFailure(r.failure.code),
