@@ -8,7 +8,7 @@ import { delimiter, dirname, join } from "node:path";
 import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/workers/channel.ts";
 import { prepareOtel } from "../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../src/observability/traces.ts";
-import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.mjs";
+import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.ts";
 import { workers } from "../src/workers/worker.mjs";
 import { newRecord, recordStore } from "../src/workers/worker-record.ts";
 import { unmakeWorktree } from "../src/platform/worktree.ts";
@@ -278,7 +278,7 @@ function world(over = {}) {
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
-      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.mjs", import.meta.url).href)});
+      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.ts", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.ts", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
@@ -2030,3 +2030,12 @@ test.skipIf(!POSIX)("a lost worker stays lost in watch, and a record it cannot r
   expect(after).not.toContain("state=working");
   expect(after).toContain("  cleaned up\n");
 }, 60000);
+
+test("headless readers ignore malformed content and never coerce a list to a session identifier", () => {
+  const id = "12345678-1234-1234-1234-123456789abc";
+  for (const read of [readEvent, grokReader()]) {
+    expect(read(JSON.stringify({ type: "system", subtype: "init", session_id: [id] }))).toEqual({ turn: true });
+    expect(read(JSON.stringify({ type: "assistant", message: { content: { text: "PRIVATE" } } }))).toEqual({ activity: true });
+  }
+  expect(agyReader()(JSON.stringify({ event: "init", conversation_id: [id] }))).toEqual({ turn: true });
+});

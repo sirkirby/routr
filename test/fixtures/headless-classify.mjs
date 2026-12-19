@@ -14,7 +14,7 @@ mock.module("../../src/workers/channel.ts", () => ({ ...channel,
     return { request: async () => { if (now.requestError !== undefined) throw failing(now.requestError); return now.reply; }, close() {} };
   },
 }));
-const { headless } = await import("../../src/workers/backends/backend-headless.mjs");
+const { headless } = await import("../../src/workers/backends/backend-headless.ts");
 const { newRecord, recordStore } = await import("../../src/workers/worker-record.ts");
 const root = mkdtempSync(join(tmpdir(), "classify-")), store = recordStore(root), dir = store.runDir("w1");
 mkdirSync(dir, { recursive: true });

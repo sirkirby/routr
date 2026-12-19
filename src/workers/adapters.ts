@@ -1,4 +1,4 @@
-import { headless } from "./backends/backend-headless.mjs";
+import { headless } from "./backends/backend-headless.ts";
 import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.ts";
 import type { executionFor } from "../launch/backends.ts";
@@ -11,17 +11,17 @@ export type Worker = {
   name: string;
   dir: string;
   record: { id: string; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
-  unreadable: unknown;
-  damaged(): unknown;
-  still(): "same" | "gone" | "replaced" | { unreadable: unknown };
+  unreadable: string | null | undefined;
+  damaged(): import("../cli/next.ts").Step[];
+  still(): "same" | "gone" | "replaced" | { unreadable: string | null | undefined };
 };
 // Both a fresh action and a retained observation give the adapter this same view of one read.
-export function workerFor(name: string, dir: string, record: Worker["record"], unreadable: unknown,
-  damagedNext: (dir: string, name: string, record: Worker["record"]) => unknown, still: Worker["still"]): Worker {
+export function workerFor(name: string, dir: string, record: Worker["record"], unreadable: string | null | undefined,
+  damagedNext: (dir: string, name: string, record: Worker["record"]) => import("../cli/next.ts").Step[], still: Worker["still"]): Worker {
   return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
 }
 
-export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: typeof import("../platform/herdr.ts").runHerdr | undefined };
+export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: typeof import("../platform/processes.ts").spawnSelf | undefined; hc?: typeof client; herdr: typeof import("../platform/herdr.ts").runHerdr | undefined };
 export type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 // Only a wait view has a generation. Every such view supplies the turns that wait filters.
 type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };

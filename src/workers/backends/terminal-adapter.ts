@@ -34,7 +34,7 @@ const actionLook = (w: RecordHere, action: "send" | "stop" | "wait") => [runNext
 const cleanupStep = (w: RecordHere, state: string) => runNext(`${w.name}'s terminal ${state === "gone" ? "is gone" : "has finished"}: finish the worker, which removes its worktree through its checks and then its record.`, ["routr", "cleanup", "--worker", w.name]);
 
 // ---- the adapter: what the worker commands do to a terminal worker ---------------------------------------------------
-// `me` and `ctx` as the worker module gives them (backend-headless.mjs says what each holds). Only watch stays on the
+// `me` and `ctx` as the worker module gives them (backend-headless.ts says what each holds). Only watch stays on the
 // worker's own terminal.
 export const terminal = {
   // The runner's record in the run folder: what decides where a worker whose record cannot be read runs.

@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, ownLines, read, roundsOf, runOfLaunch, toEntry, unjudgedRuns } from "../../src/ledger/ledger.ts";
 import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../../src/ledger/observed.ts";
-import { headless } from "../../src/workers/backends/backend-headless.mjs";
+import { headless } from "../../src/workers/backends/backend-headless.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { recordNext } from "../../src/cli/next.ts";
 import { danglingFlag } from "../../src/cli/command-table.ts";

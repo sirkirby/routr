@@ -42,7 +42,7 @@ export const ownRoot = (h = home(), env = process.env) => {
   return set?.dir ?? h;
 };
 export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
-// Headless workers: each one's run folder, and the sockets of their channels (channel.ts, headless.mjs).
+// Headless workers: each one's run folder, and the sockets of their channels (channel.ts, headless.ts).
 export const STATE_DIR = (h = home()) => join(ownRoot(h), ".local/state/routr");
 // The user's settings and keys, and routr's ledger and headless worktrees.
 export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");

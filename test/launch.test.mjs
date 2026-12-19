@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { plan, startEnv, terminalPlan } from "../src/harnesses/start-plan.ts";
-import { headlessArgv } from "../src/workers/backends/headless.mjs";
+import { headlessArgv } from "../src/workers/backends/headless.ts";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/platform/herdr.ts";
 import { briefSha, read } from "../src/ledger/ledger.ts";

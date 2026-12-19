@@ -306,7 +306,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     // instead of reading a pane. Kiro's ACP mode takes an id it does not list too (session/new reports it as its model;
     // p40): checked once the subscription is on and signed in (asking a signed-out harness anything can open its sign-in),
     // before anything is written.
-    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.mjs")).launchHeadless(o, out, { prompt, env, settings, ready, spawn, checkListed });
+    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
     else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
     else {

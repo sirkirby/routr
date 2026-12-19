@@ -195,7 +195,7 @@ export const COMMANDS = {
     // the harness has that terminal to itself, and its exit code is this one's. Neither is traced.
     trace: { state: true, lead: false, links: true, untraced: (line: string[]) => ["--hold", "--run"].includes(line[1]) && Boolean(line[2]) },
     run: async ({ args, settings, print }: First) => {
-      if (args[0] === "--hold" && args[1]) { await (await import("../workers/backends/headless.mjs")).hold(args[1]); return null; }
+      if (args[0] === "--hold" && args[1]) { await (await import("../workers/backends/headless.ts")).hold(args[1]); return null; }
       if (runnerLine(["workers", ...args])) return await (await import("../workers/backends/backend-terminal.ts")).runWorker(args[1], args[3]);
       print(await (await import("../workers/workers.mjs")).workersCommand(args, settings)); return 0;
     },
