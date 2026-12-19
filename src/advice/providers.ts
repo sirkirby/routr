@@ -324,6 +324,7 @@ const DECISION_MESSAGES = {
 } satisfies Record<string, (detail: Detail) => string>;
 type Code = keyof typeof DECISION_MESSAGES;
 export const DECISION_CODES = Object.keys(DECISION_MESSAGES);
+export const isDecisionCode = (code: unknown): code is Code => typeof code === "string" && Object.hasOwn(DECISION_MESSAGES, code);
 
 type Attempt = { provider: Provider | null; model?: string | null };
 export class DecisionError extends Error {

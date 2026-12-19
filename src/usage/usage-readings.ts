@@ -207,7 +207,7 @@ function sweepLegacy(dir: string, entries: { file: string; stale?: (file: string
 // and a lock cannot be taken in it), then the lock, then the check and the write only while the lock is still this
 // caller's. A command tries once (a busy key's put is bookkeeping, dropped); `wait` (the refresh job, a person's named
 // read) tries for about a second.
-export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR(), lockAgeSec = CLOCKS.claimLockSec }: { legacy?: string; lockAgeSec?: number } = {}): Store {
+export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR(), lockAgeSec = CLOCKS.claimLockSec }: { legacy?: string | null; lockAgeSec?: number } = {}): Store {
   const fileOf = (key: string) => join(dir, `${encodeURIComponent(key)}.json`);
   const stale = (f: string) => olderThan(lockAgeSec * 1000)(f) || lockIsStale(f);
   const retired = OLD_KEYS.map((key) => ({ file: `${encodeURIComponent(key)}.json`, stale }));
@@ -219,7 +219,7 @@ export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR
   // The old files go only after this store's own write has landed, and are tried again on later writes until gone.
   const write = (file: string, entry: Entry) => {
     writeJsonAtomic(file, entry, { mode: 0o600 });
-    if (!swept) swept = sweepLegacy(legacy, LEGACY);
+    if (!swept && legacy) swept = sweepLegacy(legacy, LEGACY);
     if (!sweptKeys) sweptKeys = sweepLegacy(dir, retired);
   };
   // The key's lock, taken (`{ file, lock, token }`) or null: its folder made first, so a new machine can take one.
