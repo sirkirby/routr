@@ -28,7 +28,7 @@ import { HARNESSES, savedAccount } from "../../harnesses/harnesses.ts";
 import { sessionId } from "../../observability/trace-context.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
-import { amend, newRecord, recordStore, usableRecord } from "../worker-record.ts";
+import { amend, newRecord, recordStore, unreadableWhy, usableRecord } from "../worker-record.ts";
 import { ownedBy, reserve } from "../worker-start.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { removeRunFolder } from "../../ledger/observed.ts";
@@ -206,7 +206,9 @@ export const pane = {
     if (seen.state !== "in_pane") return (seen.state === "finished" || seen.state === "gone")
       ? nothingSent(`${w.name} is not running`, [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")], { code: "refused", why: "ended" })
       : nothingSent(seen.why, unknownNext(w, seen));
-    if (me.still() !== "same") return nothingSent(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
+    const identity = me.still();
+    if (typeof identity === "object" && identity.unreadable) return nothingSent(unreadableWhy(w.name, "worker.json", identity.unreadable), me.damaged(identity.unreadable));
+    if (identity !== "same") return nothingSent(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
     // herdr refuses a prompt for an agent at a question (`agent_blocked`); said here first, with how to read and answer it.
     const asking = () => nothingSent(`${w.name} is at a question`, [readStep(seen.pane), answerStep(seen.pane)]);
     if (seen.status === "blocked") return asking();
@@ -244,7 +246,9 @@ export const pane = {
     const w = me.record, seen = await seeing(me, ctx), none = { warnings: [], next: [] };
     if ((seen.state === "finished" || seen.state === "gone")) return ({ state: "absent", ok: true, said: `${w.name} is not running`, ...none });
     if (seen.state === "unknown") return ({ state: "unknown", ok: false, said: `${seen.why}; nothing was stopped`, warnings: [], next: unknownNext(w, seen) });
-    if (me.still() !== "same") return ({ state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) });
+    const identity = me.still();
+    if (typeof identity === "object" && identity.unreadable) return { state: "unknown", ok: false, said: unreadableWhy(w.name, "worker.json", identity.unreadable), warnings: [], next: me.damaged(identity.unreadable) };
+    if (identity !== "same") return ({ state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) });
     if (!w.pane_opened) return ({ state: "unknown", ok: false, said: `${w.name} runs in pane ${seen.pane}, which routr did not open; nothing was stopped`, warnings: [],
       next: [readStep(seen.pane), doNext("Stop it there yourself: interrupt the harness, or close the pane if nothing else is in it.", templateCommand(["herdr", "pane", "close", seen.pane]))] });
     const closed = await call(ctx.herdr, ["pane", "close", seen.pane], 10000);

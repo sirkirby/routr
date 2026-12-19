@@ -78,7 +78,7 @@ async function becomeHolder(store: Context['store'], name: string, { spawn = spa
   while (Date.now() < until) { p = await probe(dir); if (p.gen > before && ["alive", "released"].includes(p.state)) return p; await sleep(150); }
   // A holder never starts over a worker file it cannot read: say that, not the last generation's state.
   const rec = store.read(name), st = stateAt(dir);
-  if (rec.unreadable || st.unreadable) return { state: "unreadable", why: unreadableWhy(name, rec.unreadable ? "worker.json" : "state.json", rec.unreadable ?? st.unreadable!) };
+  if (rec.unreadable || st.unreadable) return { state: "unreadable", unreadable: { file: rec.unreadable ? "worker.json" : "state.json", code: rec.unreadable ?? st.unreadable! } };
   return p ?? { state: "not_started" };
 }
 const ask = async (dir: string, p: Probe, op: string, extra = {}, ms = 5000) => {
@@ -178,7 +178,7 @@ export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe;
     return ({ state: ok ? "stopped" : code === "still_exiting" ? "still_exiting" : "unknown", ok, said: ok ? `stopped ${name}` : `${name} was told to stop and has not finished exiting`, warnings, next });
   }
   if (["released", "none", "abandoned"].includes(p.state) && !left) return ({ state: "absent", ok: true, said: `${name} is not running`, warnings, next });
-  if (p.unreadable) next.push(...me.damaged());
+  if (p.unreadable) next.push(...me.damaged(p.unreadable?.code));
   const said = p.unreadable ? markerWhy(name, p) : p.state === "unreachable" ? `${name}'s process does not answer`
     : `${name}'s process is gone${left ? `, and its harness may still be running (process group ${pgid})` : ""}`;
   warnings.push(warning("process_unseen", "routr stops a worker only through its own process, never by a saved process id: it cannot see whether the harness is still running"));
@@ -247,7 +247,7 @@ export const headless = {
     const { name, dir, record: w } = me;
     // The worker it was asked for, by its run id: one cleaned up and launched again under that name meanwhile is not it.
     // Still the worker it was asked for: "replaced" only when its record says so; one it cannot read is said as that.
-    const same = () => { const r = me.still(); if (typeof r === "object" && r.unreadable) throw refusal(unreadableWhy(name, "worker.json", r.unreadable), me.damaged()); return r === "same"; };
+    const same = () => { const r = me.still(); if (typeof r === "object" && r.unreadable) throw refusal(unreadableWhy(name, "worker.json", r.unreadable), me.damaged(r.unreadable)); return r === "same"; };
     let p: Probe = await probe(dir), r: Reply | undefined;
     const hand = async (op: string, ms: number) => {
       if (!same()) throw refusal(`${name} was cleaned up and launched again meanwhile; nothing was sent`);
@@ -257,7 +257,7 @@ export const headless = {
     if (p.state === "alive") r = await hand("send", 45000);
     if (p.state !== "alive" || (r?.code === "refused" && r.why === "ended")) {
       // A new holder: everything a launch checks before it starts one.
-      if (p.unreadable) throw refusal(markerWhy(name, p), me.damaged());
+      if (p.unreadable) throw refusal(markerWhy(name, p), me.damaged(p.unreadable?.code));
       if (["unreachable", "starting"].includes(p.state)) throw refusal(`${name}'s process does not answer; run routr workers, and wait or stop it before sending`);
       // Its session and process group come from its state: one that cannot be read is neither "no session" nor "no group".
       const read = stateAt(dir);
@@ -272,12 +272,12 @@ export const headless = {
       for (let i = 0; i < 20 && p.state === "alive"; i++) { await sleep(150); p = await probe(dir); }
       p = await store.lock(name, async (assertOwned) => {
         const r = me.still();
-        if (typeof r === "object" && r.unreadable) return { state: "unreadable", why: unreadableWhy(name, "worker.json", r.unreadable) };
+        if (typeof r === "object" && r.unreadable) return { state: "unreadable", unreadable: { file: "worker.json", code: r.unreadable } };
         if (r !== "same") return { state: "replaced" };
         return becomeHolder(store, name, { spawn, assertOwned });
       });
       if (p.state === "replaced") throw refusal(`${name} was cleaned up and launched again meanwhile; nothing was sent`);
-      if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged());
+      if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged(p.unreadable?.code));
       if (p.state !== "alive") throw refusal(`${name}: ${NOT_STARTED(p)}`);
       r = await hand("send", 45000);
     }
@@ -306,7 +306,7 @@ export const headless = {
     const { name, dir } = me, held = (why: string, next: Step | Step[]) => ({ why, next });
     const p: Probe = await probe(dir);
     if (["alive", "starting"].includes(p.state)) return held(`${name} is still running`, [runNext("Wait for it to finish.", ["routr", "wait", "--name", name]), runNext("Or stop it first.", ["routr", "stop", "--name", name])]);
-    if (p.unreadable) return held(markerWhy(name, p), me.damaged());
+    if (p.unreadable) return held(markerWhy(name, p), me.damaged(p.unreadable?.code));
     if (p.state === "unreachable") return held(`${name}'s process does not answer, so whether it runs is not known`, runNext("Look at it.", ["routr", "workers", "--name", name]));
     const read = stateAt(dir);
     if (read.unreadable) return held(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));

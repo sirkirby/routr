@@ -9,6 +9,7 @@ import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.t
 import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, isAddress, client, statusWord, turnOf } from "../../platform/hc.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
+import { unreadableWhy } from "../worker-record.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";
 import { RUN_FILE, SILENT_MS, unreported, silentWhy, addressOf, readStep, followSteps, observeTerminal,
   sendToTerminal, endTerminal, runRecord, sessionNow } from "./backend-terminal.ts";
@@ -20,9 +21,10 @@ const nextMessage = (file: string) => `Your message is in ${file}. Read that who
 const TERMINAL_FOLLOWED = (w: RecordHere) => `${w.name} runs in ${w.terminal ? `terminal ${w.terminal}` : "a herdr-core terminal"}: follow it with hc`;
 // An action follows the terminal that `observeTerminal` checked, never its reusable name. The record is checked too:
 // replacing a worker between that look and the action does not let the old action reach the new worker.
-const checkedTarget = (me: Worker, t: unknown): { why: string } | { target: string } => {
+const checkedTarget = (me: Worker, t: unknown): { why: string; code?: string } | { target: string } => {
   const same = me.still();
-  if (same !== "same") return { why: typeof same === "object" && same.unreadable ? `${me.name}'s worker record could not be read just now` : `${me.name} was cleaned up and launched again meanwhile` };
+  if (typeof same === "object" && same.unreadable) return { why: unreadableWhy(me.name, "worker.json", same.unreadable), code: same.unreadable };
+  if (same !== "same") return { why: `${me.name} was cleaned up and launched again meanwhile` };
   if (!t || typeof t !== "object" || !("address" in t) || !isAddress(t.address)) return { why: `${me.name} has no checked terminal address` };
   return { target: t.address };
 };
@@ -96,7 +98,7 @@ export const terminal = {
       ? nothingSent(`${w.name} is not running`, [cleanupStep(w, seen.state)], { code: "refused", why: "ended" })
       : nothingSent(`whether ${w.name}'s terminal runs is not known`, actionLook(w, "send"));
     const checked = checkedTarget(me, seen.terminal);
-    if ("why" in checked) return nothingSent(checked.why, lookAgain(w.name));
+    if ("why" in checked) return nothingSent(checked.why, checked.code ? me.damaged(checked.code) : lookAgain(w.name));
     // Never typed into a harness at a question: hc presses Enter, and at Claude Code's folder question that picks its
     // default, "No, exit" (seen 2026-11-10: the worker's terminal finished). A harness that has reported no status
     // yet is starting or at a question it reports nothing for. `blocked` is at one.
@@ -122,7 +124,7 @@ export const terminal = {
     if (["finished", "gone"].includes(seen.state)) return { state: "absent", ok: true, said: `${w.name} is not running`, ...base };
     if (seen.state === "unknown") return { state: "unknown", ok: false, said: `whether ${w.name}'s terminal runs is not known; nothing was stopped`, warnings: [], next: actionLook(w, "stop") };
     const checked = checkedTarget(me, seen.terminal);
-    if ("why" in checked) return { state: "unknown", ok: false, said: `${checked.why}; nothing was stopped`, warnings: [], next: lookAgain(w.name) };
+    if ("why" in checked) return { state: "unknown", ok: false, said: `${checked.why}; nothing was stopped`, warnings: [], next: checked.code ? me.damaged(checked.code) : lookAgain(w.name) };
     const killed = await actHc(["kill", checked.target], hc, 15000);
     if (killed.ok) return { state: "stopped", ok: true, said: `stopped ${w.name}`, ...base };
     if (killed.code === "not_found") return { state: "absent", ok: true, said: `${w.name} is not running`, ...base };
