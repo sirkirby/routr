@@ -1,8 +1,8 @@
-// advise.mjs and pick.mjs: the level, the facts, and how subscriptions are ranked
+// advise.ts and pick.ts: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
 import { DecisionError, decisionTarget } from "../src/advice/providers.mjs";
-import { advise, forSubagent } from "../src/advice/advise.mjs";
-import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { advise, forSubagent } from "../src/advice/advise.ts";
+import { rankSubscriptions } from "../src/advice/pick.ts";
 import { NOW, ans, cfg, fact, live, none, scratch, win } from "./helpers.mjs";
 
 test("rounds to the nearest level and never adjusts it", () => {
@@ -157,7 +157,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
 });
 
 test("the headline gives the level, the kind of work, what the brief leaves open, and any warning in capitals", async () => {
-  const { headline } = await import("../src/advice/advise.mjs");
+  const { headline } = await import("../src/advice/advise.ts");
   const facts = { approach_open: { reading: "yes" }, standalone: { reading: "yes" }, cross_cutting: { reading: "no" } };
   expect(headline({ level: "standard", sure: true, work_type: "debug", facts })).toBe("routr: standard, debug work; approach_open");
   expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "split it across workers" }, notes: ["Fix the brief: it names no check"] }))

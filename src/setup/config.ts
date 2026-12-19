@@ -2,7 +2,7 @@
 import { warning } from "../cli/warnings.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { LEVELS } from "../advice/questions.mjs";
+import { LEVELS } from "../advice/questions.ts";
 import { HARDEST, NO_CONFIG, RESERVE } from "../cli/wording.ts";
 import { CONFIG_DIR, configDirOf, realOr } from "../platform/state-files.ts";
 import { accountName, effortInModel, HARNESSES } from "../harnesses/harnesses.ts";

@@ -1,7 +1,7 @@
 // `routr doctor`: read-only setup check. Finds the harnesses that are installed, the usage sources that exist,
 // the decision model (its provider's key, or a local Ollama), and the config, and ends with the commands that fix what is missing. It writes nothing:
 // `routr setup` (setup/setup.mjs) does, from the same inspection.
-import { leftOf } from "../advice/pick.mjs";
+import { leftOf } from "../advice/pick.ts";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { inCore, whereOf } from "../launch/backends.mjs";
 import { delimiter, join, win32 } from "node:path";

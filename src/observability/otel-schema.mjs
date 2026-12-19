@@ -1,5 +1,5 @@
 // All signals share this typed allow-list. Values are classified at their origin before projection; no text catch-all.
-import { FACTS, CHECKS } from "../advice/questions.mjs";
+import { FACTS, CHECKS } from "../advice/questions.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { COMMANDS } from "../cli/command-table.ts";
 // The semantic conventions every batch follows (docs/opentelemetry.md), named once so a bump moves every signal.

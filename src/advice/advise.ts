@@ -2,11 +2,19 @@
 // System One feeds System Two: the decision model (Jev, Clef, or GPT-6 Luna: providers.mjs) reads what the brief says, fast and
 // calibrated; the agent, who knows the codebase and the purpose of the work, decides how much intelligence and
 // reasoning to buy. Nothing here overrides either.
-import { FACTS, LEVELS } from "./questions.mjs";
+import { FACTS, LEVELS } from "./questions.ts";
 import { doNext } from "../cli/next.ts";
 import { decisionTarget } from "./providers.mjs";
 
-const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;
+import type { Answer, Finding } from "./questions.ts";
+export type Answers = Record<string, Answer> & {
+  level: { score: number; confidence: number; probabilities?: number[] };
+  work_type: { choice: string; probabilities?: Record<string, number> };
+  high_blast_radius: { noul: number };
+};
+type Settings = { sure_at?: number | null; risk_above: number; prefer: Record<string, string> };
+type Profile = { sure_at: number; torn: { low: number; high: number; of: number; right: number } };
+const pct = (p: number | undefined) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer
 
 // `routr subagent` sizes a subagent of the asker's own harness: the same four suggestions, with reasons that hold for
@@ -17,11 +25,11 @@ const SUBAGENT_WHY = {
   "split it across workers": "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece",
   "worth a worker": "routr read no reason to keep it with you or to split it; it runs on your own subscription",
 };
-export const forSubagent = (advice) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
+export const forSubagent = (advice: ReturnType<typeof advise>) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
 
 // `profile` is the answering model's (providers.mjs): its sure_at, unless the user set one, and the numbers the torn note
 // quotes. Jev's when not given.
-export function advise(a, c, profile = decisionTarget(null, {}).profile) {
+export function advise(a: Answers, c: Settings, profile: Profile = decisionTarget(null, {}).profile) {
   const s = a.level;
   const sure = s.confidence >= (c.sure_at ?? profile.sure_at);
   // Sure: round to the nearest level. Torn: the MOST LIKELY level (r5). Measured on 36 real tasks from the
@@ -35,7 +43,7 @@ export function advise(a, c, profile = decisionTarget(null, {}).profile) {
   const between = sure || !s.probabilities ? null : topTwo.map((i) => LEVELS[i]);
   const likely = [0, 1, 2].reduce((best, i) => (probs[i] > probs[best] ? i : best), 0);
   const level = between ? LEVELS[likely] : LEVELS[Math.min(2, Math.max(0, Math.round(s.score)))];
-  const notes = [], next = [], briefSteps = [], facts = {}, unclear = [];
+  const notes = [], next = [], briefSteps = [], facts: Record<string, Finding> = {}, unclear = [];
   for (const [k, f] of Object.entries(FACTS)) {
     const p = a[k]?.noul;
     if (p == null) continue;
@@ -64,8 +72,8 @@ export function advise(a, c, profile = decisionTarget(null, {}).profile) {
   const risky = a.high_blast_radius.noul > c.risk_above;
   if (risky) { notes.push(`A mistake here could be costly (${pct(a.high_blast_radius.noul)} likely high risk).`); next.push(doNext("Do not go below standard, and review the result")); }
   // Worth a worker? A suggestion from three literal facts; the agent knows what else is running and may overrule it.
-  const is = (k) => facts[k]?.reading === "yes";
-  const worker = is("needs_user") ? { suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; a worker cannot ask them" }
+  const is = (k: string) => facts[k]?.reading === "yes";
+  const worker: { suggestion: keyof typeof SUBAGENT_WHY; why: string } = is("needs_user") ? { suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; a worker cannot ask them" }
     : is("tiny") ? { suggestion: "do it yourself", why: "it is one or two small edits or one command; a worker adds start-up overhead" }
     : is("separable") ? { suggestion: "split it across workers", why: "the pieces do not depend on each other, so they can run side by side; ask routr again per piece" }
     : { suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" };
@@ -78,10 +86,10 @@ export function advise(a, c, profile = decisionTarget(null, {}).profile) {
 // that read yes and bear on difficulty, then the two warnings. Facts about the brief or the launch are left out: they
 // have their own fields.
 const NOT_ABOUT_DIFFICULTY = /^(states_check|standalone|names_location|tiny|separable|needs_user)$/;
-export function headline(advice) {
+export function headline(advice: ReturnType<typeof advise>) {
   const lead = advice.worker && advice.worker.suggestion !== "worth a worker" ? `${advice.worker.suggestion.toUpperCase()} · ` : "";
   const level = `${advice.level}${advice.sure ? "" : advice.between ? ` (torn between ${advice.between.join(" and ")})` : " (unsure)"}`;
   const yes = Object.entries(advice.facts ?? {}).filter(([k, f]) => f.reading === "yes" && !NOT_ABOUT_DIFFICULTY.test(k)).map(([k]) => k);
-  const fixBrief = ["worth a worker", "split it across workers"].includes(advice.worker?.suggestion) && Object.entries(advice.facts ?? {}).some(([k, f]) => FACTS[k]?.about === "brief" && f.reading === "no");
+  const fixBrief = ["worth a worker", "split it across workers"].includes(advice.worker?.suggestion) && Object.entries(advice.facts ?? {}).some(([k, f]) => FACTS[k as keyof typeof FACTS]?.about === "brief" && f.reading === "no");
   return `routr: ${lead}${level}, ${advice.work_type ?? "unknown"} work${yes.length ? `; ${yes.join(", ")}` : ""}${advice.high_risk ? "; HIGH RISK" : ""}${fixBrief ? "; FIX THE BRIEF FIRST" : ""}`;
 }

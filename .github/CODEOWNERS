@@ -2,7 +2,7 @@
 *       @sirkirby
 
 # The question sets and the evidence behind them: a wording change needs its measurement (see CONTRIBUTING.md).
-/src/advice/questions.mjs   @sirkirby
+/src/advice/questions.ts   @sirkirby
 /docs/evidence.md                         @sirkirby
 
 # Release and install paths.

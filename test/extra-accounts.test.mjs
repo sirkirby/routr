@@ -14,7 +14,7 @@ import { keptSignIn } from "../src/harnesses/signin.ts";
 import { FISH_PATH, SHELLS } from "../src/platform/herdr.ts";
 import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
 import { assess } from "../src/ledger/assessment.mjs";
-import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { rankSubscriptions } from "../src/advice/pick.ts";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.ts";
 import { capacityView, emptyRanking } from "../src/advice/capacity.ts";
 import { run, start } from "../src/platform/processes.ts";

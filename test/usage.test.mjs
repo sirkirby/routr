@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { usageFailure } from "../src/usage/usage-failure.ts";
-import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { rankSubscriptions } from "../src/advice/pick.ts";
 import { tmpdir } from "node:os";
 import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.ts";
 import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.ts";

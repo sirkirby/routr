@@ -4,14 +4,14 @@
 import { whereOf } from "../launch/backends.mjs";
 import { warning } from "./warnings.ts";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.mjs";
-import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.mjs";
+import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.ts";
 import { answer, refusal } from "./output.ts";
 import { doNext, recordRevisionNext, takeOverNext } from "./next.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { advise, forSubagent, headline } from "../advice/advise.mjs";
-import { readReport } from "../advice/check.mjs";
+import { advise, forSubagent, headline } from "../advice/advise.ts";
+import { readReport } from "../advice/check.ts";
 import { ask } from "../advice/systemone.mjs";
 import { DecisionError, decisionTarget, failedReading, readingModel } from "../advice/providers.mjs";
 import { append, appendRow, briefSha, judgeEntry, LEDGER_PATH, latestRuns, read, read as readLedger, resolveEffort, runOfLaunch, RunIdError, toEntry, unjudgedRuns } from "../ledger/ledger.mjs";
@@ -21,9 +21,9 @@ import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus
 import { ensureParent, folderSha } from "../platform/state-files.ts";
 import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "../ledger/observed.mjs";
 import { standalone } from "../platform/processes.ts";
-import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "../advice/questions.mjs";
+import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "../advice/questions.ts";
 import { ADVICE_STEPS, count } from "./wording.ts";
-import { recentLaunches } from "../advice/shares.mjs";
+import { recentLaunches } from "../advice/shares.ts";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { enabledSubscriptions } from "../setup/config.ts";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
@@ -79,7 +79,7 @@ async function adviseCommandBody(mode, brief, { config, notes: configNotes = [] 
     catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [] }; }
     out.subscriptions = capacity.subscriptions;
     // Each extra account's folder as this config named it, as a fingerprint: launch reads the default config, and
-    // refuses a name that is another folder there (advice-file.mjs matchAccount). Absent without extra accounts.
+    // refuses a name that is another folder there (advice-file.ts matchAccount). Absent without extra accounts.
     const accounts = Object.entries(config.subscriptions).filter(([, s]) => s.harness).map(([name, s]) => [name, folderSha(s.config_dir)]);
     if (accounts.length) out.accounts = Object.fromEntries(accounts);
     // What launch compares, per harness, before it takes an account from this ranking.

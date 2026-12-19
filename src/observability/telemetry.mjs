@@ -15,7 +15,7 @@ import { CONFIG_PATH, isSettings } from "../setup/config.ts";
 import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";
-import { FACTS, questions } from "../advice/questions.mjs";
+import { FACTS, questions } from "../advice/questions.ts";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";

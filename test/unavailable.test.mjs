@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { adviseCommand, checkCommand, usageCommand } from "./contract.mjs";
 import { launch } from "./contract.mjs";
-import { savedDecisionUnavailable } from "../src/advice/advice-file.mjs";
+import { savedDecisionUnavailable } from "../src/advice/advice-file.ts";
 import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src/advice/providers.mjs";
 import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.ts";

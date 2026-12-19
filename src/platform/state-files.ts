@@ -85,7 +85,7 @@ export const configDirOf = (v: unknown) => {
   const p = /^~[\\/]/.test(v) ? join(home(), v.slice(2)) : v;
   return isAbsolute(p) ? resolve(p) : null;
 };
-// What dispatch advice keeps of an extra account's folder, for launch to compare (advice-file.mjs): never the path.
+// What dispatch advice keeps of an extra account's folder, for launch to compare (advice-file.ts): never the path.
 export const folderSha = (dir: string) => createHash("sha256").update(realOr(dir)).digest("hex").slice(0, 12);
 
 const fileCode = (error: unknown) => error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;

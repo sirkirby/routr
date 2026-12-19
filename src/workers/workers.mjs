@@ -14,7 +14,7 @@ import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.mjs";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
-import { readTask } from "../advice/advice-file.mjs";
+import { readTask } from "../advice/advice-file.ts";
 import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";

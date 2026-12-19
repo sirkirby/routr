@@ -23,7 +23,7 @@ export const launchIdOfFile = (name) => (typeof name === "string" ? LAUNCH_FILE.
 // `--pane` recovery rerun that found, in the launch index, the launch it finishes.
 const delivered = (state) => state === "prompted" || state === "ready";
 
-// Counts toward the user's launch share (shares.mjs), and gets `launch_id` in its answer and a ledger row:
+// Counts toward the user's launch share (shares.ts), and gets `launch_id` in its answer and a ledger row:
 // a worker that took its task, or was left ready for one. A dry run, a refusal and a failed start count nothing. A
 // terminal worker stopped at a question has its task and goes on once answered: no rerun will count it later. A pane
 // worker stopped at a question is counted by the `--pane` rerun that finishes it, so it counts once.

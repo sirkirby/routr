@@ -9,43 +9,52 @@ import { currentHarnessId } from "../harnesses/harness-ids.ts";
 // Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;
 // Set-Content -Encoding utf8 writes a UTF-8 BOM. A BOM-less UTF-16 file of text starts with an ASCII character
 // followed by NUL, which cannot occur in UTF-8 text. null: an odd length cannot be UTF-16.
-function decode(bytes) {
+function decode(bytes: Buffer) {
   const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes.length > 1 && bytes[1] === 0);
   if (utf16 && bytes.length % 2) return null;
   return bytes.toString(utf16 ? "utf16le" : "utf8").replace(/^\uFEFF/, "");
 }
 
-export function readAdvice(file) {
+export type Saved = Record<string, unknown>;
+type Advice = Saved & { id: string; brief_sha: string };
+import { fields } from "../platform/fields.ts";
+export function readAdvice(file: string) {
   let bytes;
   try { bytes = readFileSync(file); } catch { throw new Error("--advice: could not read it; supply a readable advice file"); }
-  let advice;
-  try { advice = JSON.parse(decode(bytes)); } catch { throw new Error("--advice: not JSON; save the dispatch result as JSON"); }
-  usableAdvice(advice);
+  let raw: unknown;
+  try { raw = JSON.parse(decode(bytes) ?? ""); } catch { throw new Error("--advice: not JSON; save the dispatch result as JSON"); }
+  const advice = usableAdvice(raw);
+  const subscriptions = fields(advice.subscriptions);
   // Launch and record carry the saved ranking into the ledger's headroom map.
-  if (Array.isArray(advice.subscriptions?.ranked)) {
-    const names = new Set(advice.subscriptions.ranked.map((row) => row?.subscription));
-    advice.subscriptions.ranked = advice.subscriptions.ranked.flatMap((row) => {
+  if (Array.isArray(subscriptions.ranked)) {
+    const names = new Set(subscriptions.ranked.map((row: unknown) => fields(row).subscription));
+    subscriptions.ranked = subscriptions.ranked.flatMap((value: unknown) => {
+      const row = fields(value);
       const id = currentHarnessId(row?.subscription);
-      if (id === row?.subscription) return [row];
+      if (id === row?.subscription) return [value];
       return names.has(id) ? [] : [{ ...row, subscription: id }];
     });
   }
   return advice;
 }
-export function usableAdvice(advice) {
+export function usableAdvice(value: unknown): Advice {
+  const advice = fields(value);
   if (advice && (advice.ok === false || Object.hasOwn(advice, "error"))) throw new Error("--advice: this is a refused dispatch, not advice; dispatch the exact task again");
-  for (const field of ["id", "brief_sha"]) if (typeof advice?.[field] !== "string" || !advice[field].trim()) throw new Error(`--advice: missing ${field}; dispatch the exact task again`);
-  return advice;
+  for (const field of ["id", "brief_sha"]) {
+    const text = advice[field];
+    if (typeof text !== "string" || !text.trim()) throw new Error(`--advice: missing ${field}; dispatch the exact task again`);
+  }
+  return advice as Advice;
 }
 // A pane worker's advice: only dispatch ranks the accounts and applies the user's reserves and level limits, and
 // subagent advice skips both, so launch takes dispatch advice only.
-export function dispatchAdvice(advice) {
+export function dispatchAdvice<T extends Saved>(advice: T) {
   if (advice?.mode !== "dispatch") throw new Error(advice?.mode === "subagent"
     ? "--advice: this is routr subagent advice, which sizes a subagent and ranks no accounts; dispatch the exact task"
     : "--advice: not dispatch advice; dispatch the exact task again");
   return advice;
 }
-export function matchAdvice(advice, task) {
+export function matchAdvice(advice: Saved, task: string) {
   usableAdvice(advice);
   if (typeof advice?.brief_sha !== "string" || !advice.brief_sha) throw new Error("--advice: missing brief_sha; dispatch the exact task again");
   if (advice.brief_sha !== briefSha(task)) throw new Error("--advice was given on a different text than this task; dispatch the exact task again");
@@ -53,13 +62,13 @@ export function matchAdvice(advice, task) {
 // An extra account's name is a folder only in one config file, as it reads now: advice that ranked the name from
 // another folder (dispatch --config, or `accounts` changed since) is not advice on the account launch would start.
 // Advice that says nothing of the name is taken as it always was.
-export function matchAccount(advice, account) {
-  const ranked = advice.accounts?.[account.name];
+export function matchAccount(advice: Saved, account: { name: string; dir: string }) {
+  const ranked = fields(advice.accounts)[account.name];
   if (ranked !== undefined && ranked !== folderSha(account.dir)) throw new Error(`--advice ranked ${account.name} from a different folder than this launch would start; dispatch the exact task again, without --config`);
 }
 // Saved advice is an outside boundary too: project known fields and regenerate the sentence from its code. A
 // missing/invalid identity stays unknown; today's config must never fill in yesterday's attempted model.
-export function savedDecisionUnavailable(advice) {
+export function savedDecisionUnavailable(advice: Saved) {
   const entry = Array.isArray(advice.unavailable) ? advice.unavailable.find((u) => u?.part === "decision model") : null;
   if (!entry || !isProvider(entry.provider) || typeof entry.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(entry.model)
     || typeof entry.code !== "string" || !DECISION_CODES.includes(entry.code) || entry.code === "attempt_unknown")
@@ -67,7 +76,7 @@ export function savedDecisionUnavailable(advice) {
   // Rebuilt Ollama hints use today's host, never today's model: that comes from saved advice.
   return decisionUnavailable(new DecisionError(entry, entry.code, entry.status), entry);
 }
-export function readTask(file) {
+export function readTask(file: unknown) {
   if (typeof file !== "string" || !file.trim() || /^-\S/.test(file)) throw new Error("--task-file requires a usable path");
   let text;
   try { text = decode(readFileSync(file)); } catch { throw new Error("--task-file: could not read the task file"); }
@@ -75,7 +84,7 @@ export function readTask(file) {
   return text;
 }
 
-export function savedDecisionFailures(advice) {
+export function savedDecisionFailures(advice: Saved) {
   const entries = Array.isArray(advice.unavailable) ? advice.unavailable.filter((u) => u?.part === "decision model") : [];
   return entries.length ? entries.map((entry) => savedDecisionUnavailable({ unavailable: [entry] })) : fallbackAdvice(advice) ? [savedDecisionUnavailable(advice)] : [];
 }

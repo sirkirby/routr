@@ -43,7 +43,7 @@
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
 //     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
 //     own: it reads the answer routr already asks for (when that is asked again: usage-readings.ts), kept with the sign-in answer (signin.ts), and it settles a reading that
-//     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
+//     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.ts).
 //     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
 //     usage shape, usage.ts); the other status answers say nothing about billing (measured 2026-09-26).
 //   quiet: the harness's own arguments that keep the user's lifecycle hooks (and MCP servers) out of routr's own read
@@ -362,7 +362,7 @@ export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usag
 // windows, set billing yourself" (measured 2026-10-07: its /usage cannot tell). Windows the read of this call returned
 // are kept, and the disagreement is noted, not resolved by a guess. Windows from any earlier reading (behind a failed
 // read, or routr's own kept copy) are not ranked: they may be another sign-in's. The user's own `billing` still wins
-// over this (pick.mjs).
+// over this (pick.ts).
 export function withBilling(name: string, u: Reading, b: Billing | null | undefined, { kept = false } = {}) {
   if (b?.billing !== "metered" || !u) return u;
   // A reading that holds only when the seat answered with no windows (an Enterprise login) leaves windows, and a

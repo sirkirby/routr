@@ -21,7 +21,7 @@ commit subject and, at the next tag, a line in the release notes: write it for a
 
 ## Changing a question
 
-The question sets live in `src/advice/questions.mjs` and carry a version (`VERSION` for the advice,
+The question sets live in `src/advice/questions.ts` and carry a version (`VERSION` for the advice,
 `CHECK_VERSION` for the judge step). A wording change is a new version. In the pull request, say what you ran it
 against (the briefs or reports, how they were labelled, by whom) and the result next to the old wording's result on
 the same items. Narrow, literal questions about what a text states do well; questions that estimate what work will

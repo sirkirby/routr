@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/setup/config.ts";
-import { rankSubscriptions } from "../src/advice/pick.mjs";
+import { rankSubscriptions } from "../src/advice/pick.ts";
 import { append, closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../src/ledger/ledger.mjs";
 import { assess, levelReview } from "../src/ledger/assessment.mjs";
 import { recordCommand, usageCommand } from "./contract.mjs";
