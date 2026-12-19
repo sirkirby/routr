@@ -383,7 +383,9 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
     try {
       const output = failed ? undefined : batch.output ?? (result ? fields(result) : undefined);
       if (span) {
-        resultAttributes(command, span, output); span.endTimeUnixNano = spanNow(span);
+        if (failed) error(span, "failed");
+        else resultAttributes(command, span, output);
+        span.endTimeUnixNano = spanNow(span);
         if (batch.inputCode) batch.logs.push(logRecord(span, "routr.needs_input", { "routr.needs_input.why": batch.inputCode }));
         for (const text of list(output?.warnings)) {
           if (typeof text !== "string") continue;
