@@ -29,7 +29,7 @@ const few = (n: number) => (n < MIN ? "   (too few to read)" : "");
 const REPORTED = ["done", "partial"];
 export function firstReportMinutes(e: Row) {
   const o = isObject(e?.observed) ? e.observed : null;
-  if (!o || !hadTask(e) || !isJudged(e) || !REPORTED.includes(String(e.outcome.verdict)) || o.end !== "cleaned_up" || o.truncated === true || o.unread === true) return null;
+  if (!o || !hadTask(e) || !isJudged(e) || typeof e.outcome.verdict !== "string" || !REPORTED.includes(e.outcome.verdict) || o.end !== "cleaned_up" || o.truncated === true || o.unread === true) return null;
   const first = Array.isArray(o.turns) ? o.turns[0] : null;
   if (!isObject(first) || first.outside === true) return null;
   const from = Date.parse(String(o.launched_at)), to = Date.parse(String(first.at)), sent = Date.parse(Array.isArray(o.sends) ? o.sends[0] : null);
@@ -205,7 +205,7 @@ export function levelReview(rows: Row[]) {
   const entries = judgedRuns(rows);
   const flags = [];
   // The stricter verified-acceptance rule must not turn an unchecked result into a known failure.
-  const failed = (e: Judged) => e.outcome.check === "fail" || ["partial", "blocked"].includes(String(e.outcome.verdict));
+  const failed = (e: Judged) => e.outcome.check === "fail" || (typeof e.outcome.verdict === "string" && ["partial", "blocked"].includes(e.outcome.verdict));
   const evaluated = entries.filter((e) => good(e) || failed(e));
   for (const L of LEVELS) {
     const at = evaluated.filter((e) => e.chose?.level === L && e.advised?.level === L);
