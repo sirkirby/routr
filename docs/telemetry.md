@@ -22,7 +22,7 @@ you. Nothing is sent, not even by `routr telemetry send`, while it is off, while
 `DO_NOT_TRACK=1` is set, or in CI. A setting left by routr 0.1.21 (which shared by default) does not count: it stays off
 until you run `routr telemetry on`.
 
-Routr checks recorded consent before each batch. Turning sharing off stops later batches, even if you turn it
+Routr checks the setting and recorded consent before each batch. Each opt-in has a fresh local identifier that stays on this machine. Turning sharing off stops later batches, even if you turn it
 back on while a request is in flight. A request already sent cannot be recalled.
 
 Each time you turn it on, only rows recorded from that moment are shared. Rows recorded before, or while it was off,
