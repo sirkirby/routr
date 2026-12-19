@@ -1,21 +1,21 @@
-import { staticReach } from "./source-imports.mjs";
+import { staticReach } from "../source-imports.mjs";
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.ts";
+import * as otel from "../../src/observability/otel.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
-import { ROUTR_VERSION } from "../src/platform/version.ts";
-import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.ts";
-import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { formatCommandHelp } from "../src/cli/help.mjs";
-import { briefSha, read as readLedger } from "../src/ledger/ledger.ts";
-import { telemetryRows } from "../src/observability/telemetry.ts";
-import { loadConfig } from "../src/setup/config.ts";
-import { setup, showSettings } from "../src/setup/setup.mjs";
-import { guided } from "../src/setup/setup-guided.mjs";
+import { cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
+import { ROUTR_VERSION } from "../../src/platform/version.ts";
+import { REPLACE_BUSY_MS, writeJsonAtomic } from "../../src/platform/state-files.ts";
+import { carryOut, uninstall } from "../../src/setup/uninstall.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { formatCommandHelp } from "../../src/cli/help.mjs";
+import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
+import { loadConfig } from "../../src/setup/config.ts";
+import { setup, showSettings } from "../../src/setup/setup.mjs";
+import { guided } from "../../src/setup/setup-guided.mjs";
 import { createServer } from "node:http";
-import { writeSecrets } from "../src/advice/systemone.ts";
+import { writeSecrets } from "../../src/advice/systemone.ts";
 
 async function receiver(handle) {
   const requests = [], server = createServer(async (req, res) => {
@@ -118,7 +118,7 @@ test("the gauge identity helper lazily derives UUIDv5 from the persistent instal
   expect(otel.otelGaugeInstanceId({ home })).toBe("7d27dd02-0951-5268-b356-413ed1cf4b75");
   const concurrentHome = scratch("otel-gauge-concurrent");
   mkdirSync(join(concurrentHome, ".local/state/routr"), { recursive: true });
-  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-child.mjs"), "gauge"], { env: cliEnv(concurrentHome), stdout: "pipe", stderr: "pipe" }));
+  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "gauge"], { env: cliEnv(concurrentHome), stdout: "pipe", stderr: "pipe" }));
   const ids = await Promise.all(children.map(async (p) => { expect(await p.exited).toBe(0); return new Response(p.stdout).text(); }));
   expect(new Set(ids)).toEqual(new Set([otel.otelGaugeInstanceId({ home: concurrentHome }) + "\n"]));
 });
@@ -395,7 +395,7 @@ test("a sender recovers every owned .sending file only after taking the lock, an
 
 test("concurrent processes write complete distinct batches with their own process identities and no id file", async () => {
   const f = install(); otel.prepareOtel(f.opts);
-  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home), stdout: "pipe", stderr: "pipe" }));
+  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home), stdout: "pipe", stderr: "pipe" }));
   const ids = await Promise.all(children.map(async (p) => { expect(await p.exited).toBe(0); return new Response(p.stdout).text(); }));
   expect(new Set(ids).size).toBe(8);
   const files = readdirSync(join(f.root, "traces")); expect(files).toHaveLength(80);
@@ -414,7 +414,7 @@ test("killing a sender before POST keeps the batch; after 2xx it resends the sam
     const f = install(r.endpoint); otel.prepareOtel(f.opts);
     otel.otelSession(f.config, {}, f.opts).queue("traces", { resourceSpans: [{ traceId: "5b8efff798038103d269b633813fc60c" }] });
     const child = async (mode) => {
-      const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-child.mjs"), mode], { env: cliEnv(f.home), stdout: "ignore", stderr: "pipe" });
+      const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), mode], { env: cliEnv(f.home), stdout: "ignore", stderr: "pipe" });
       const code = await p.exited;
       if (process.platform === "win32") expect(code).not.toBe(0); // TerminateProcess has an exit code, not a POSIX signal
       else expect(p.signalCode).toBe("SIGKILL");
@@ -722,7 +722,7 @@ test("a config still missing after confirmation means export is off and the send
 test("a config permission error keeps all batches and creates no sender state", async () => {
   const f = install(); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
   const before = readdirSync(join(f.root, "traces"));
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-config-denied.mjs"), f.home, f.configPath], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-config-denied.mjs"), f.home, f.configPath], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited).toBe(0);
   expect(readdirSync(join(f.root, "traces"))).toEqual(before);
   expect(existsSync(join(f.root, "sender.json"))).toBe(false);
@@ -761,7 +761,7 @@ test("strict sender-state replacement works repeatedly over an existing file on 
 
 test("config and statusline static imports do not load the OTLP network modules", () => {
   for (const root of ["setup/config.ts", "views/statusline.ts"]) {
-    const { builtins: imports } = staticReach(join(import.meta.dir, `../src/${root}`));
+    const { builtins: imports } = staticReach(join(import.meta.dir, `../../src/${root}`));
     for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
   }
 });
@@ -896,7 +896,7 @@ test("the sender repairs signal folders inside an existing cache but never recre
 
 test("queue writers racing the sender's removals lose no complete batches", async () => {
   const r = await receiver((req, res) => res.end("{}")), f = install(r.endpoint); otel.prepareOtel(f.opts);
-  const children = Array.from({ length: 4 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home, { ROUTR_TEST_QUEUE_COUNT: "100" }), stdout: "ignore", stderr: "pipe" }));
+  const children = Array.from({ length: 4 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home, { ROUTR_TEST_QUEUE_COUNT: "100" }), stdout: "ignore", stderr: "pipe" }));
   let active = children.length;
   const exits = children.map(async (c) => { try { expect(await c.exited).toBe(0); } finally { active--; } });
   try {
