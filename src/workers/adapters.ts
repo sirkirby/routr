@@ -3,22 +3,22 @@ import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.ts";
 import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
-import type { recordStore } from "./worker-record.ts";
+import type { recordStore, ManagedRecord } from "./worker-record.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
 
 type Backend = ReturnType<typeof executionFor>;
 export type Worker = {
   name: string;
   dir: string;
-  record: { id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
+  record: ManagedRecord | null;
   unreadable: string | null | undefined;
-  damaged(): import("../cli/next.ts").Step[];
+  damaged(code?: string): import("../cli/next.ts").Step[];
   still(): "same" | "gone" | "replaced" | { unreadable: string | null | undefined };
 };
 // Both a fresh action and a retained observation give the adapter this same view of one read.
 export function workerFor(name: string, dir: string, record: Worker["record"], unreadable: string | null | undefined,
-  damagedNext: (dir: string, name: string, record: Worker["record"]) => import("../cli/next.ts").Step[], still: Worker["still"]): Worker {
-  return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
+  damagedNext: (dir: string, name: string, record: Worker["record"], code?: string | null) => import("../cli/next.ts").Step[], still: Worker["still"]): Worker {
+  return { name, dir, record, unreadable, damaged: (code) => damagedNext(dir, name, record, code ?? unreadable), still };
 }
 
 export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: typeof import("../platform/processes.ts").spawnSelf | undefined; hc?: typeof client; herdr: typeof import("../platform/herdr.ts").runHerdr | undefined };

@@ -83,8 +83,9 @@ a failure.
   has ended and no process group it recorded still has members, under the lock a new holder is started under, and only
   while its record is still the one cleanup first read: a worker launched again under that name while cleanup waited
   for the lock is kept, and cleanup says its record changed. A state
-  or record it cannot read is not taken as one recording no group: cleanup keeps the worker and says to try again,
-  and what to do if the file stays unreadable. A
+  or record it cannot read is not taken as one recording no group: cleanup keeps the worker.
+  For a read failure, retry and follow the recovery steps if it persists. For malformed worker fields or turn history,
+  inspect the saved files and check what is still running before cleanup. A
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed

@@ -1233,7 +1233,10 @@ names covers", below), `--timeout <duration>` (default `90s`: a whole number wit
 `no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (the timeout came first), `idle`
 (nothing watched is running and nothing is new), `none` (no worker to wait on), `failed` (refused). A worker whose
 state is `unreadable` is waited for as one running: unnamed, it is watched; at the timeout, `running`, and the headline
-names it with `(its state could not be read)`.
+names it with `(its state could not be read)`. When the worker record has invalid fields or its saved turn
+history is malformed, `wait` returns immediately. The worker remains `unreadable` because it may still be running.
+Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
+`watch` reports the malformed data and stops.
 
 `ok`: true unless refused; the exit status is 0 either way, so a script reads `ok`. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
 a notice, `<name> needs input` for `needs_input`). A turn that did not finish is said by its outcome, never as finished (a worker that has itself ended, such as one `failed`, by its state):

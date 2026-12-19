@@ -818,21 +818,26 @@ test("herdr reports both names of the Grok Build agent under the grok subscripti
 });
 
 test("a missing harness kind cannot strand the record of a pane cleanup closed", async () => {
-  const mine = paneWorker(), herdr = herdrSim(), path = join(mine.dir, "worker.json");
+  const mine = paneWorker(), herdr = herdrSim(), path = join(mine.dir, "worker.json"), observed = linkedRow(mine);
   const record = JSON.parse(readFileSync(path, "utf8"));
   delete record.kind;
   writeFileSync(path, JSON.stringify(record));
   herdr.set("idle");
-  const closed = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
-  expect([closed.state, existsSync(mine.dir)]).toEqual(["closed", false]);
+  const off = process.env.ROUTR_NO_USED_READ;
+  try {
+    delete process.env.ROUTR_NO_USED_READ;
+    const closed = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+    expect([closed.state, existsSync(mine.dir)]).toEqual(["closed", false]);
+    expect(observed.run().observed.used).toEqual({ missing: "no_reader" });
+  } finally { if (off === undefined) delete process.env.ROUTR_NO_USED_READ; else process.env.ROUTR_NO_USED_READ = off; }
 });
 
-test("the final ownership read preserves a replacement after the workspace closes", async () => {
+for (const swapAt of [1, 2]) test(`ownership read ${swapAt} preserves a replacement after the workspace closes`, async () => {
   const f = halfRemoved("piece-last"), read = fs.readdirSync;
-  let swapped = false;
+  let swapped = false, reads = 0;
   const spy = spyOn(fs, "readdirSync").mockImplementation((path, ...args) => {
     const entries = read(path, ...args);
-    if (path === f.path && f.at.closed.length && !swapped) {
+    if (path === f.path && f.at.closed.length && ++reads === swapAt) {
       swapped = true;
       renameSync(path, path + "-old");
       mkdirSync(path);
@@ -845,4 +850,20 @@ test("the final ownership read preserves a replacement after the workspace close
     expect([r.state, existsSync(f.path), existsSync(f.dir)]).toEqual(["refused", true, true]);
     expect(r.headline).toContain("changed while cleanup");
   } finally { spy.mockRestore(); }
+});
+
+test("a wrong-typed opened flag never authorizes a pane close", async () => {
+  const { dir, record } = paneWorker(), herdr = herdrSim();
+  herdr.set("idle");
+  writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: "false" }));
+  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([kept.state, herdr.panes.length, existsSync(dir)]).toEqual(["refused", 1, true]);
+});
+
+test("no unreadable workspace list hides the only pane of a worktree", async () => {
+  const herdr = herdrSim();
+  herdr.set("idle");
+  herdr.workspaces = [{ workspace_id: "w1", worktree: { is_linked_worktree: true, checkout_path: "/work" } }, null];
+  const kept = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+  expect([kept.state, herdr.panes.length]).toEqual(["refused", 1]);
 });

@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
+import { amend, newRecord, readRecordAt, usableRecord, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { terminalPlan } from "../../harnesses/start-plan.ts";
@@ -246,7 +246,7 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
-  if (w?.backend !== "terminal" || w.id !== id || typeof w.kind !== "string" || typeof w.model !== "string" || typeof w.cwd !== "string") { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
+  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w)) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
     default_folder: w.default_folder })?.env; } catch (e) { say(`routr: ${fields(e).message}; nothing was started`); return 2; }

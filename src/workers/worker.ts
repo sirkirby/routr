@@ -9,7 +9,7 @@
 import { warning } from "../cli/warnings.ts";
 import { linkWorker } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
-import { recordStore, unreadableWhy } from "./worker-record.ts";
+import { recordStore, unreadableWhy, usableRecord } from "./worker-record.ts";
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
@@ -23,7 +23,7 @@ import { usedBy, usedStep } from "../ledger/used.ts";
 import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.ts";
 
 // The states of a send the worker took (every backend's words for it).
-import type { Stored } from "./worker-record.ts";
+import type { ManagedRecord, Stored } from "./worker-record.ts";
 import type { Context, Worker, Look } from "./adapters.ts";
 import type { Cleanup } from "./cleanup.ts";
 import type { Step } from "../cli/next.ts";
@@ -32,20 +32,12 @@ import { fields } from "../platform/fields.ts";
 
 type Registry = typeof ADAPTERS;
 type Adapter = Registry[keyof Registry];
-type RecordHere = Stored & NonNullable<Worker["record"]> & { pane_terminal?: string; launch?: unknown };
+type RecordHere = ManagedRecord;
 type Found = { worker?: RecordHere; unreadable?: string; invalidId?: unknown };
 type Setup = Partial<Omit<Context, "store">> & { root?: string; adapters?: Registry; usedRead?: Parameters<typeof usedBy>[2] };
 type Finish = { dryRun?: boolean; deleteBranch?: boolean; expect?: { id?: string; states?: string[] }; settleMs?: number };
 type Send = { settings: NonNullable<Options["settings"]>; as: string; call?: string; why?: string };
 type Observe = Partial<Look> & { kept?: boolean; only?(w: RecordHere): boolean };
-const optional = (v: unknown) => v === undefined || typeof v === "string";
-function usable(w: Stored): w is RecordHere {
-  const tree = fields(w.worktree);
-  return typeof w.kind === "string" && typeof w.model === "string" && typeof w.cwd === "string"
-    && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
-    && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
-    && (w.worktree == null || [tree.source, tree.path, tree.branch].every((v) => typeof v === "string") && (tree.folder == null || optional(tree.folder)));
-}
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
 const sessionOf = async (adapter: Adapter, me: Worker, done: {worktree?: string}) => { try { return (await adapter.session?.(me, done)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
@@ -79,7 +71,9 @@ function checkpoint(name: string, { fixes: { count }, launch_id, ledger }: Retur
 
 // A worker file that stays unreadable (its permissions, or damage), and routr acts on none of the worker: what a person
 // does then. `w` is its record when that was read, for its worktree.
-const damagedNext = (dir: string, name: string, w: Worker["record"] = null) => [runNext("Look again in a moment.", ["routr", "workers", "--name", name]),
+const damagedNext = (dir: string, name: string, w: Worker["record"] = null, code?: string | null) => code === "invalid"
+  ? [doNext(`Inspect ${name}'s malformed record and state in ${dir}. Verify what still runs and keep any work you need before cleanup.`)]
+  : [runNext("Look again in a moment.", ["routr", "workers", "--name", name]),
   doNext(`If it stays unreadable, routr will not act on ${name}: check the file's permissions, or whether it is damaged; then make sure nothing of it still runs${w?.worktree ? `, finish its worktree with ${displayCommand(["routr", "cleanup", "--cwd", w.worktree.source, "--path", w.worktree.path])}` : ""}, keep what you need from ${dir}, then remove that folder yourself.`)];
 // A worker whose record cannot be read, as every command shows it: there, with nothing it would have said.
 const unreadableView = (name: string) => ({ name, kind: null, model: null, effort: null, cwd: null, state: "unreadable", gen: 0, turn: 0, seconds_since_event: null,
@@ -94,7 +88,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
   const read = (name: string): Found => {
     const { worker, unreadable } = store.read(name);
     if (!worker) return { unreadable };
-    if (!usable(worker)) return { unreadable: "invalid", invalidId: worker.id };
+    if (!usableRecord(worker)) return { unreadable: "invalid", invalidId: worker.id };
     linkWorker(worker);
     return { worker };
   };
@@ -142,7 +136,8 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
       // never made of a worker its caller does not cover.
       async look({ check = true, ms, kept: keep = false, wait = false, at, only }: Observe = {}) {
         const now = read(name);
-        if (now.unreadable) return { view: unreadableView(name), next: [] };
+        if (now.unreadable) return { view: unreadableView(name), malformed: now.unreadable === "invalid",
+          next: now.unreadable === "invalid" ? damagedNext(dir, name, null, now.unreadable) : [] };
         if (!now.worker) return null;
         if (only && !only(now.worker)) return { left: true as const };
         const me = meFor(now.worker);
@@ -233,7 +228,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
       const dir = store.runDir(name);
       out.name = name;
       const first = read(name);
-      if (first.unreadable) return refuse(unreadableWhy(name, "worker.json", first.unreadable), damagedNext(dir, name));
+      if (first.unreadable) return refuse(unreadableWhy(name, "worker.json", first.unreadable), damagedNext(dir, name, null, first.unreadable));
       if (!first.worker) {
         if (existsSync(dir)) return refuse("its folder is not one routr's launch wrote", doNext(`Look at ${dir} yourself.`));
         out.ok = true; out.state = "absent"; out.headline = `routr: nothing to remove: no worker ${name}`; return out;
@@ -243,7 +238,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         // Read again under the lock: it may have changed while cleanup waited for it. Still this worker, by its id: one
         // cleaned up and launched again under that name meanwhile is another, and is not finished on this one's checks.
         const again = read(name), w = again.worker, same = it.me.still();
-        if (!w || same !== "same") return refuse(again.unreadable ? unreadableWhy(name, "worker.json", again.unreadable) : "its record changed while cleanup waited", damagedNext(dir, name));
+        if (!w || same !== "same") return refuse(again.unreadable ? unreadableWhy(name, "worker.json", again.unreadable) : "its record changed while cleanup waited", damagedNext(dir, name, null, again.unreadable));
         // A finish for a worker someone was shown binds its id: a record with none, or an action that names none, is
         // never finished by its name and state alone.
         if (expect) {

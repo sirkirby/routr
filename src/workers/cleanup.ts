@@ -71,7 +71,7 @@ const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {e
       if (mine(w)) await store.lock(n, async (assertOwned) => {
         const current = store.read(n).worker;
         if (!mine(current) || current.id !== w.id) return;
-        const used = typeof current.kind === "string" ? await usedBy({ ...current, kind: current.kind }, null) : undefined;
+        const used = await usedBy({ ...current, kind: typeof current.kind === "string" ? current.kind : "" }, null);
         assertOwned();
         removeRunFolder(store.runDir(n), { used });
       });
@@ -293,9 +293,10 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   const takeEmptied = async (source: string, it: Folder, { dry = false } = {}): Promise<Remnant> => {
     const { path } = it;
     // What is at the path now: nothing, the folder checked with how much is in it, or null for anything else.
+    const sameFolder = () => it.folder && folderId(path, { link: true }) === it.folder && (!it.rootReal || realOr(path) === it.rootReal);
     const at = () => {
       try { lstatSync(path); } catch (e) { return fields(e).code === "ENOENT" ? { gone: true } : null; }
-      if (!it.folder || folderId(path, { link: true }) !== it.folder || (it.rootReal && realOr(path) !== it.rootReal)) return null;
+      if (!sameFolder()) return null;
       try { return { entries: readdirSync(path).length }; } catch { return null; }
     };
     const until = performance.now() + settleMs, unread = out.unavailable.length;
@@ -358,6 +359,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       if (!last || last.entries) return { final: true, why: `${path} changed while cleanup was finishing its removal` };
       if (last.gone) return { done: true, gone: true };
       assertOwned();
+      if (!sameFolder()) return { final: true, why: `${path} changed while cleanup was finishing its removal` };
       try { rmdirSync(path); return { done: true }; }
       catch (e) { return { why: `git no longer lists the worktree at ${path}, but its empty folder could not be removed (${fields(e).code ?? "unknown"}): something may still be in it`, next: [doNext(`Close what still uses ${path}, then run cleanup again.`)] }; }
     };
@@ -428,7 +430,9 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       if (!p) { out.ok = true; out.state = "absent"; step("pane", true, `No pane ${o.pane}: nothing to close`); return out; }
       const changedHands = () => refuse(`${o.pane} no longer holds the worker's terminal: it changed hands since it was looked at`, runNext("Look at the worker again.", ["routr", "workers"]));
       if (ownTerminal && p.terminal_id !== ownTerminal) return changedHands();
-      const ws = (spacesOf((await herdr(["workspace", "list"])).data) ?? []).find((x) => x.workspace_id === p.workspace_id);
+      const spaces = spacesOf((await herdr(["workspace", "list"], true)).data);
+      if (!spaces) return refuse("herdr did not return a readable workspace list, so the pane was kept", runNext("Inspect the workspaces.", ["herdr", "workspace", "list"]));
+      const ws = spaces.find((x) => x.workspace_id === p.workspace_id);
       if (ws?.worktree?.is_linked_worktree && panes.filter((x) => x.workspace_id === p.workspace_id).length === 1) {
         return refuse(`${o.pane} is the only pane of worktree ${ws.worktree.checkout_path}: closing it would leave the worktree behind`,
           runNext("Remove the worktree instead of closing its only pane.", ["routr", "cleanup", "--cwd", ws.worktree?.repo_root ?? ws.worktree.checkout_path, "--path", ws.worktree.checkout_path]));

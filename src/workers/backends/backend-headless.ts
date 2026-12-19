@@ -168,7 +168,7 @@ const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // what a holder that answered said to being asked to stop.
 export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe; read: {unreadable?: string}; pgid?: number | null; left: boolean; reply?: Reply}): Stop {
   const { name } = me, warnings: string[] = [], next: Step[] = [];
-  if (read.unreadable) return ({ state: "unknown", ok: false, said: unreadableWhy(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged() });
+  if (read.unreadable) return ({ state: "unknown", ok: false, said: unreadableWhy(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged(read.unreadable) });
   if (p.state === "alive") {
     const code = reply?.code, ok = code === "stopped";
     if (!ok) next.push(runNext("Look again in a moment.", ["routr", "workers", "--name", name]));
@@ -215,8 +215,8 @@ export const headless = {
     // The channel says something about the state only when both are of one generation: read again when they are not (a
     // holder ended and the next began in between), and when they never agree, take neither as lost or unreachable.
     // A state it could not read is shown as `unreadable`, never as one not written yet (`starting`).
-    let channel = null, unread = false;
-    const load = () => { const r = stateAt(dir); unread = Boolean(r.unreadable); return r.value ?? {}; };
+    let channel = null, unread: string | undefined;
+    const load = () => { const r = stateAt(dir); unread = r.unreadable; return r.value ?? {}; };
     let st = load();
     for (let i = 0; i < 3 && check; i++) {
       const p: Probe = await probe(dir);
@@ -229,7 +229,7 @@ export const headless = {
     const reported = (st.turns ?? []).filter((t) => t.report).at(-1);
     // The carriers the holder withheld from its harness (its worker.json changed since launch), by name only.
     const withheld = Array.isArray(st.carriers_withheld) ? CARRIERS.filter((n) => st.carriers_withheld!.includes(n)) : [];
-    return { next: [], view: { name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, state, gen: st.gen ?? 0, turn: st.turn ?? 0,
+    return { malformed: unread === "invalid", next: unread === "invalid" ? me.damaged(unread) : [], view: { name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, state, gen: st.gen ?? 0, turn: st.turn ?? 0,
       seconds_since_event: ago(st.last_event_at ?? st.updated_at), last_tool: st.last_tool ?? null, tasks: st.tasks ?? 0, queued: st.queued ?? 0,
       session: st.session_id ?? null, report: reported?.report ?? null, ...(withheld.length ? { carriers_withheld: withheld } : {}), ...(!RUNNING.has(state) && groupAlive(st.harness_pgid) ? { harness_group: st.harness_pgid } : {}),
       turns: (st.turns ?? []).map((t) => ({ turn: t.turn, outcome: t.outcome ?? "running", report: t.report ?? null, delivered: t.delivered ?? 0 })) } };
@@ -261,7 +261,7 @@ export const headless = {
       if (["unreachable", "starting"].includes(p.state)) throw refusal(`${name}'s process does not answer; run routr workers, and wait or stop it before sending`);
       // Its session and process group come from its state: one that cannot be read is neither "no session" nor "no group".
       const read = stateAt(dir);
-      if (read.unreadable) throw refusal(unreadableWhy(name, "state.json", read.unreadable), me.damaged());
+      if (read.unreadable) throw refusal(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));
       const st = read.value ?? {};
       if (groupAlive(st.harness_pgid)) throw refusal(`${name}'s harness may still be running (process group ${st.harness_pgid}); stop what runs of it before sending`);
       refuseSandbox(env);
@@ -309,7 +309,7 @@ export const headless = {
     if (p.unreadable) return held(markerWhy(name, p), me.damaged());
     if (p.state === "unreachable") return held(`${name}'s process does not answer, so whether it runs is not known`, runNext("Look at it.", ["routr", "workers", "--name", name]));
     const read = stateAt(dir);
-    if (read.unreadable) return held(unreadableWhy(name, "state.json", read.unreadable), me.damaged());
+    if (read.unreadable) return held(unreadableWhy(name, "state.json", read.unreadable), me.damaged(read.unreadable));
     const pg = read.value?.harness_pgid;
     if (groupAlive(pg)) return held(`${name}'s harness may still be running (process group ${pg})`, doNext(`Look at process group ${pg} and stop it if it is this worker's, then run cleanup again.`));
     return null;

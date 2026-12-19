@@ -88,6 +88,21 @@ export const checkRecord = (value: unknown, name: string): Stored | null => (pla
   ? { ...value, format: FORMAT, name, backend: value.backend ?? "headless",
     ...(Object.hasOwn(value, "kind") ? { kind: currentHarnessId(value.kind) } : {}),
     ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
+// Recognition keeps even a damaged record visible for identity and occupancy checks.
+// Validate the shared fields before managing a worker or starting its detached runner.
+export type ManagedRecord = Stored & { launch?: unknown; id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null;
+  cwd: string; terminal?: string | null; terminal_name?: string; pane_terminal?: string; pane_opened?: boolean };
+const optional = (v: unknown) => v === undefined || typeof v === "string";
+export function usableRecord(w: Stored): w is ManagedRecord {
+  const tree = plain(w.worktree) ? w.worktree : {};
+  return typeof w.kind === "string" && typeof w.model === "string" && typeof w.cwd === "string"
+    && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
+    && optional(w.herdr_socket) && optional(w.pane_session) && optional(w.pane)
+    && optional(w.subscription) && optional(w.terminal_name) && optional(w.pane_terminal)
+    && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
+    && (w.worktree == null || [tree.source, tree.path, tree.branch].every((v) => typeof v === "string") && (tree.folder == null || optional(tree.folder)));
+}
+
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
 export const readRecordAt = (dir: string) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
 // A worker file that is there and cannot be read, said to a person: distinguish a malformed record from a read that may succeed later.
