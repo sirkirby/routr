@@ -58,7 +58,7 @@ function fake({ worktrees = [], panes = {}, processes = {}, status = {}, flags =
         const fg = processes[a[3]] === undefined ? [{ pid: 1 }] : processes[a[3]];
         return fg === null ? herdrError("timeout") : herdrOK({ process_info: { shell_pid: 1, foreground_processes: fg } });
       }
-      if (a[0] === "workspace" && a[1] === "list") return herdrOK({ workspaces: worktrees.filter((w) => w.open_workspace_id).map((w) => ({ workspace_id: w.open_workspace_id, worktree: { is_linked_worktree: true, checkout_path: w.path, repo_root: source } })) });
+      if (a[0] === "workspace" && a[1] === "list") return herdrOK({ workspaces: [{ workspace_id: "w1" }, ...worktrees.filter((w) => w.open_workspace_id).map((w) => ({ workspace_id: w.open_workspace_id, worktree: { is_linked_worktree: true, checkout_path: w.path, repo_root: source } }))] });
       if (a[0] === "worktree" && a[1] === "remove") return removeFails ? herdrError(removeFails) : herdrOK({ type: "worktree_removed" });
       if (a[0] === "pane" && a[1] === "close") return herdrOK({ type: "ok" });
       throw new Error(`Unexpected herdr ${a.join(" ")}`);

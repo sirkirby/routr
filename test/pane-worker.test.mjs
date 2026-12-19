@@ -41,7 +41,7 @@ function herdrSim(panes = [{ pane_id: "w1:p2", terminal_id: "term_a", agent: { a
     if (key === "pane list") return herdrOK({ panes: sim.panes.filter((x) => a[2] !== "--workspace" || x.workspace_id === a[3]).map((x) => ({ pane_id: x.pane_id, terminal_id: x.terminal_id, workspace_id: x.workspace_id ?? "w1", agent_status: x.agent?.agent_status ?? "unknown" })) });
     if (key === "agent prompt") { const r = sim.onPrompt?.(a); if (r) return r; sim.set("working", a[2]); return herdrOK({ state: "working" }); }
     if (key === "pane close") { sim.panes = sim.panes.filter((x) => x.pane_id !== a[2]); return herdrOK({}); }
-    if (key === "workspace list") return herdrOK({ workspaces: sim.workspaces ?? [] });
+    if (key === "workspace list") return herdrOK({ workspaces: sim.workspaces ?? [{ workspace_id: "w1" }] });
     if (key === "pane process-info") return herdrOK({ process_info: { shell_pid: 1, foreground_processes: sim.commands?.[a[3]] ?? [{ pid: 1 }] } });
     if (key === "worktree list") return herdrOK(sim.worktrees);
     if (key === "worktree remove") { sim.onRemove(a); sim.panes = sim.panes.filter((x) => x.workspace_id !== a[3]); return herdrOK({}); }
@@ -547,7 +547,7 @@ test("a worktree worker whose terminal left its worktree's workspace has that pa
   const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-b", path, source: repo, folder: folderId(path) } });
   // Its terminal now sits in the lead's own workspace, w1; the worktree's workspace, w5, holds only a shell.
   const herdr = herdrSim([{ pane_id: "w1:p7", terminal_id: "term_a", workspace_id: "w1", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }, { pane_id: "w5:p9", terminal_id: "term_shell", workspace_id: "w5", agent: null }]);
-  herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
+  herdr.workspaces = [{ workspace_id: "w1" }, { workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
   herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-b", path, is_linked_worktree: true, open_workspace_id: "w5" }] };
   herdr.onRemove = () => git(repo, "worktree", "remove", path);
   const done = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
@@ -613,7 +613,7 @@ test("a worktree is not removed from under a worker whose pane left its workspac
   git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-c", path);
   const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-c", path, source: repo, folder: folderId(path) } });
   const herdr = herdrSim([{ pane_id: "w5:p2", terminal_id: "term_a", workspace_id: "w5", agent: { agent: "claude", agent_status: "idle", state_change_seq: 2 } }]);
-  herdr.workspaces = [{ workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
+  herdr.workspaces = [{ workspace_id: "w1" }, { workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: path, repo_root: repo } }];
   herdr.worktrees = { source: { source_checkout_path: repo }, worktrees: [{ branch: "main", path: repo, is_linked_worktree: false }, { branch: "piece-c", path, is_linked_worktree: true, open_workspace_id: "w5" }] };
   herdr.onRemove = () => git(repo, "worktree", "remove", path);
   // The adapter saw it in its worktree's workspace; as cleanup starts on the worktree, herdr moves it to w1.
@@ -886,4 +886,47 @@ test("nullable legacy pane fields remain readable without permission to close a 
   writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: undefined, pane_session: null, herdr_socket: null }));
   const result = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
   expect([result.state, herdr.panes.length, existsSync(dir)]).toEqual(["removed", 1, false]);
+});
+
+test("a pane needs a matching workspace before cleanup may close it", async () => {
+  for (const listed of [[], [{ workspace_id: "w2" }]]) {
+    const herdr = herdrSim();
+    herdr.set("idle");
+    herdr.workspaces = listed;
+    const result = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+    expect([result.state, herdr.panes.length]).toEqual(["refused", 1]);
+    expect(result.unavailable).toMatchObject([{ part: "pane", pane: "w1:p2", code: "unreadable" }]);
+  }
+});
+
+test("a stop rechecks ownership fields after looking at the live pane", async () => {
+  const { dir, record } = paneWorker(), herdr = herdrSim(), run = herdr.run;
+  herdr.set("working");
+  herdr.run = async (args) => {
+    const result = await run(args);
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: "false" }));
+    return result;
+  };
+  const stopped = await stopCommand(["--name", "w1"], opts(herdr));
+  expect([stopped.ok, herdr.panes.length]).toEqual([false, 1]);
+});
+
+test("a pane that moves or becomes the worktree's only pane during cleanup stays open", async () => {
+  for (const move of [true, false]) {
+    const herdr = herdrSim(), run = herdr.run;
+    herdr.set("idle");
+    herdr.workspaces = [{ workspace_id: "w1", worktree: { is_linked_worktree: true, checkout_path: process.env.HOME } }];
+    herdr.panes.push({ pane_id: "w1:p3", terminal_id: "term_b" });
+    herdr.run = async (a) => {
+      const result = await run(a);
+      if (a[0] === "workspace") {
+        if (move) herdr.panes[0].workspace_id = "w2";
+        else herdr.panes.pop();
+      }
+      return result;
+    };
+    const result = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+    expect(result.state).toBe("refused");
+    expect(herdr.words()).not.toContain("pane close");
+  }
 });
