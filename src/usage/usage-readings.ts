@@ -329,7 +329,7 @@ const registrySignIn = (account: (name: string) => Account | null, at: (name: st
     why: (name, state) => (known(name) ? signInWhy(known(name)!, state) : "not signed in"),
   };
 };
-// Tests set ROUTR_NO_REFRESH (test/setup.ts): a command run in a test starts no detached refresh.
+// Tests set ROUTR_NO_REFRESH (test/setup.mjs): a command run in a test starts no detached refresh.
 const selfStarter = () => ({ start: (argv: string[]) => (process.env.ROUTR_NO_REFRESH === "1" ? false : spawnSelf(argv)) });
 const realClock = () => ({ now: () => Date.now() / 1000 });
 
