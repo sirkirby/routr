@@ -1414,16 +1414,19 @@ test("settings written as anything but an object are never saved over: setup is 
   // A save over text as `subscriptions` wrote it back a letter to a key, and one over a list as the whole file said it
   // wrote settings the file did not keep. The settings reader said nothing of the first, and nor did --force.
   const { setup } = await import("../src/lib/setup.mjs"), dir = scratch("not-settings"), path = join(dir, "config.json");
+  let inspected = 0;
   const run = (written, flags) => {
     writeFileSync(path, JSON.stringify(written));
-    return setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => ({ harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
+    return setup(["--config", path, "--yes", "--json", ...flags], { inspect: async () => (inspected++, { harnesses: { claude: { installed: true, signed_in: true, models: [] } }, accounts: {}, config: { path, exists: true, subscriptions: [], off: [] }, skill: [], decision: [{ works: true }], next_steps: [] }),
       install: () => ({}), share: () => {}, key: async () => ({ ok: true }), hasKey: () => true, print: () => {} });
   };
   const saved = () => JSON.parse(readFileSync(path, "utf8")), anew = (r) => r.did.filter((d) => d.endsWith("the rebuild writes it anew"));
   for (const bad of ["text", [], [{ claude: BASE }], 0, false, null]) {
     const section = { telemetry: false, subscriptions: bad };
-    for (const flags of [[], ["--reserve", "claude=20%"]]) {
+    inspected = 0;
+    for (const flags of [[], ["--reserve", "claude=20%"], ["--account", `claude-work=${WORK}`]]) {
       const r = await run(section, flags), file = await run(bad, flags);
+      expect(inspected).toBe(0); // refused first, so no harness or account is said to be what is wrong
       expect([r.ok, r.error]).toEqual([false, `subscriptions in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
       expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it, or rewrite it with: routr setup --force`, bad]);
     }

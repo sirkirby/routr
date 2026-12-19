@@ -142,6 +142,9 @@ const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); re
 // point it at another folder: asked of the file as written, since one the settings reader leaves out (a folder it
 // cannot take) is there to be repaired. Checked at both reads, as an entry that holds no settings is.
 const unnamedRefusal = (adds, { subscriptions }) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !(isSettings(subscriptions[a.harness]?.accounts) && Object.hasOwn(subscriptions[a.harness].accounts, a.short))) ? { ok: false, error: accountFlagTakes() } : null);
+// Why a settings file takes no settings as it is written, or null: one there is none of, or that holds an object, does.
+const unsettledAt = (path) => { if (!existsSync(path)) return null; try { return isSettings(JSON.parse(readFileSync(path, "utf8"))) ? null : "holds no settings object"; } catch { return "is not valid JSON"; } };
+const unsettledRefusal = (path, why) => (why ? { ok: false, error: `${path} ${why}. Fix it, or rewrite it with: routr setup --force` } : null);
 const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
@@ -242,7 +245,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // number stopped with an error, and one over a list said it set what the file did not keep. Refused here, before
   // anything is inspected, asked or written, and again at the read the write is made from (below): the file may have
   // changed while the harnesses were asked. A rebuild writes every entry anew, so --force goes on.
-  { const read = subscriptionsAt(path), refused = (!args.includes("--force") && notSettingsRefusal(read, path)) || unnamedRefusal(adds, read); if (refused) return refused; }
+  { const read = subscriptionsAt(path), refused = (!args.includes("--force") && (unsettledRefusal(path, unsettledAt(path)) ?? notSettingsRefusal(read, path))) || unnamedRefusal(adds, read); if (refused) return refused; }
 
   const guidedRun = interactive && !flagged;
   // Scripted answers (a test, or a caller with its own line reader) drive the tui's accessible mode: numbered questions.
@@ -376,7 +379,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const unsettled = unreadable ? "is not valid JSON" : isSettings(old) ? null : "holds no settings object";
   let config = null;
   if (r.config.exists && !args.includes("--force")) {
-    if (unsettled) return { ok: false, error: `${path} ${unsettled}. Fix it, or rewrite it with: routr setup --force` };
+    if (unsettled) return unsettledRefusal(path, unsettled);
     config = renamed.length ? { ...old, subscriptions: current } : old;
   }
   // With no file kept as it is (a first run, or --force), the write starts from the rebuild baseline. A guided
