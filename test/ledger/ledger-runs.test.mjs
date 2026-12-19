@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendRow, closeEntry, isJudged, judgeEntry, judgedRuns, latestRuns, launchEntry, observedOf, read, roundsOf, runOfLaunch, unjudgedRuns } from "../../src/ledger/ledger.ts";
-import { FIRST_REPORT_DAYS, FIRST_REPORT_RUNS, firstReportMinutes, firstReports, firstTime, launchesWithin, within, workTypeOf } from "../../src/ledger/assessment.ts";
+import { FIRST_REPORT_DAYS, FIRST_REPORT_RUNS, firstReportMinutes, levelReview, firstReports, firstTime, launchesWithin, within, workTypeOf } from "../../src/ledger/assessment.ts";
 import { closeRun, note, observedIn, OBSERVED_FILE, openRun, roundsSoFar, rowLink, runIn } from "../../src/ledger/observed.ts";
 
 const LAUNCH = "0f0e0d0c-0b0a-4a09-8807-060504030201", OTHER = "1f0e0d0c-0b0a-4a09-8807-060504030201";
@@ -424,4 +424,16 @@ test("first reports are stated by kind of work, over the window, each launch onc
   // A launch whose row was copied under another run id is still one launch.
   const copy = runs("review", [8], 13).map((l) => ({ ...l, run_id: "6f0e0d0c-0b0a-4a09-8807-060504030201" }));
   expect(firstReports([...lines, ...copy], { now }).has("review")).toBe(false);
+});
+
+test("a list containing a verdict is neither a report nor a failed verification", () => {
+  const row = { advised: { level: "standard" }, chose: { level: "standard" },
+    observed: { launched_at: "2026-01-01T10:00:00Z", turns: [{ at: "2026-01-01T10:01:00Z" }], end: "cleaned_up" },
+    outcome: { verdict: ["partial"] } };
+  const tooLow = () => levelReview(Array(5).fill(row)).some((line) => line.startsWith("TOO LOW?"));
+  expect([firstReportMinutes(row), tooLow()]).toEqual([null, false]);
+  row.outcome.check = "fail";
+  expect(tooLow()).toBe(true);
+  row.outcome.verdict = "partial";
+  expect(firstReportMinutes(row)).toBe(1);
 });
