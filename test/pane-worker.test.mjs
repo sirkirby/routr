@@ -802,6 +802,14 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   expect(kept.headline).toContain("a worker's pane, w1:p7, is not in the workspace of");
   expect(commands(kept)).toContain("herdr pane close w1:p7");
   expect(read(ledger)).toEqual([row]);
+  const recordFile = join(dir, "worker.json");
+  for (const pane_terminal of [undefined, [], " "]) {
+    writeFileSync(recordFile, JSON.stringify({ ...worker.record, pane_terminal }));
+    const invalid = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
+    expect([invalid.state, existsSync(dir), existsSync(path)]).toEqual(["refused", true, true]);
+    expect(invalid.headline).toContain("terminal");
+  }
+  writeFileSync(recordFile, JSON.stringify(worker.record));
   // Its pane closed by the lead: the worktree goes, and the worker's record with it.
   herdr.panes = [];
   const done = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
@@ -909,6 +917,13 @@ test("a stop rechecks ownership fields after looking at the live pane", async ()
   };
   const stopped = await stopCommand(["--name", "w1"], opts(herdr));
   expect([stopped.ok, herdr.panes.length]).toEqual([false, 1]);
+  expect(stopped.headline).toContain("malformed");
+  expect(stopped.next[0].why).toContain("Inspect");
+  writeFileSync(join(dir, "worker.json"), JSON.stringify(record));
+  const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "test"], opts(herdr));
+  expect(sent.ok).toBe(false);
+  expect(sent.next[0].why).toContain("Inspect");
+  expect(herdr.words()).not.toContain("agent prompt");
 });
 
 test("a pane that moves or becomes the worktree's only pane during cleanup stays open", async () => {
@@ -929,4 +944,19 @@ test("a pane that moves or becomes the worktree's only pane during cleanup stays
     expect(result.state).toBe("refused");
     expect(herdr.words()).not.toContain("pane close");
   }
+});
+
+test("a disappearing pane with its terminal elsewhere keeps the worker and its reports", async () => {
+  const { dir } = paneWorker(), herdr = herdrSim(), run = herdr.run;
+  herdr.set("idle");
+  const report = join(dir, "report.md");
+  writeFileSync(report, "work");
+  herdr.run = async (args) => {
+    const result = await run(args);
+    if (args[0] === "workspace" && args[1] === "list") herdr.panes[0].pane_id = "w1:p9";
+    return result;
+  };
+  const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+  expect([kept.state, existsSync(report), herdr.panes.length]).toEqual(["refused", true, 1]);
+  expect(herdr.words()).not.toContain("pane close");
 });
