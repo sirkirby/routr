@@ -20,7 +20,7 @@ export type Settings = { enabled: boolean; hardest_work: string; reserve: number
 type Renamed = { name: string; id: string; collision: boolean };
 export type Config = { fallback_level: string; sure_at: number | null; risk_above: number; decision: { provider: string; model: string | null }[];
   auto_update: boolean; update_channel: string; telemetry: boolean; cause_repeat_days: number; prefer: Record<string, string>;
-  subscriptions: Record<string, Settings & Partial<Account>>; otel?: { endpoint: string; consent: string } };
+  subscriptions: Partial<Record<string, Settings & Partial<Account>>>; otel?: { endpoint: string; consent: string } };
 const registry: Record<string, { label: string; folder?: unknown; effort?: unknown }> = HARNESSES;
 export const CONFIG_PATH = (h?: string) => join(CONFIG_DIR(h), "config.json");
 export const DEFAULTS: Config = {
@@ -232,4 +232,4 @@ function decisionSetting(setting: unknown, notes: string[]) {
 }
 
 // The subscriptions routr may hand work to: every configured one the user has not turned off.
-export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n].enabled !== false);
+export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n]?.enabled !== false);
