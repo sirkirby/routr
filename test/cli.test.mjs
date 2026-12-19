@@ -1,3 +1,4 @@
+import { staticReach } from "./source-imports.mjs";
 // the CLI: help, dispatch, versions, skill install, key set
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
@@ -624,12 +625,7 @@ test("the file-and-ledger commands answer instead of failing", async () => {
 test("help, --version, the command table and statusline load none of the harness drivers: those load only when a command reads usage", () => {
   // Static imports only: `await import()` is how the drivers are reached on demand, and is exactly what stays out.
   const root = join(import.meta.dir, "../src");
-  const reach = (file, seen = new Set()) => {
-    if (seen.has(file)) return seen;
-    seen.add(file);
-    for (const [, rel] of readFileSync(file, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+\.(?:mjs|ts))";/gm)) reach(join(dirname(file), rel), seen);
-    return seen;
-  };
+  const reach = (file) => staticReach(file).files;
   const heavy = ["commands.mjs", "kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
   for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.mjs", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));

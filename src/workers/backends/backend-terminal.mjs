@@ -72,13 +72,13 @@ async function observeTerminal(w, dir, { hc = client, ms } = {}) {
     const read = runRecord(w.name, dir), ran = read.value;
     if (read.unreadable) return { state: "unknown", why: `${w.name}'s ${RUN_FILE} could not be read just now (${read.unreadable}), so whether it runs is not known: try again in a moment`, next: look };
     if (ran && !ran.ended_at && Number.isInteger(ran.pid) && processAlive(ran.pid)) return { state: "unknown", why: `hc does not find ${w.name}'s terminal, yet its process ${ran.pid} is there: it may be in another core`, next: look };
-    return { state: "gone" };
+    return /** @type {const} */ ({ state: "gone" });
   }
   const t = got.data;
   if (!isAddress(t.address)) return { state: "unknown", why: `hc did not give a checked address for ${w.name}'s terminal, so whether it runs is not known`, next: look };
   // Addresses last on one core only, and a name can be used again: the id launch labelled it with is what makes it this worker's.
   if (t.labels?.[WORKER_LABEL] !== w.id) return { state: "unknown", foreign: true, why: `terminal ${ref} does not carry ${w.name}'s id, so it is not this worker's, or not on this core`, next: doNext(`Look at ${ref} with hc. Run cleanup from the core that started ${w.name}; if that core has gone, make sure nothing of it runs, then remove ${dir} and its worktree yourself.`) };
-  return { state: isFinished(t) ? "finished" : "in_terminal", terminal: t };
+  return /** @type {const} */ ({ state: isFinished(t) ? "finished" : "in_terminal", terminal: t });
 }
 
 // An action follows the terminal that `observeTerminal` checked, never its reusable name. The record is checked too:

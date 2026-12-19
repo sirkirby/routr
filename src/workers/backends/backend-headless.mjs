@@ -1,8 +1,8 @@
 // The headless backend: a worker run by its harness's own headless mode, under routr's holder (headless.mjs). Starting
 // one, and its adapter for the worker module: what looking at one, sending to one, stopping one and finishing one do.
 // Each talks to a worker's holder only through its channel (channel.mjs) and reads what the holder wrote; none stops a
-// process by a saved id. The holder's replies and the channel's codes are classified here, into a closed list, and
-// nothing else of them leaves. Answers carry report paths, never worker text.
+// process by a saved id. Shared worker replies classify send results and channel codes.
+// Answers carry report paths, never worker text.
 import { note } from "../../ledger/observed.mjs";
 import { warning } from "../../cli/warnings.mjs";
 import { launchCarriers, currentLaunch } from "../../observability/traces.mjs";

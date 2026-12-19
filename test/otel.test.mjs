@@ -1,7 +1,8 @@
+import { staticReach } from "./source-imports.mjs";
 import { expect, test } from "bun:test";
 import * as otel from "../src/observability/otel.mjs";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 import { ROUTR_VERSION } from "../src/platform/version.mjs";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.mjs";
@@ -758,14 +759,7 @@ test("strict sender-state replacement works repeatedly over an existing file on 
 
 test("config and statusline static imports do not load the OTLP network modules", () => {
   for (const root of ["setup/config", "views/statusline"]) {
-    const seen = new Set(), imports = new Set();
-    const walk = (file) => {
-      if (seen.has(file)) return; seen.add(file);
-      for (const m of readFileSync(file, "utf8").matchAll(/^(?:import\s+(?:[^;\n]+?\s+from\s+)?|export\s+[^;\n]+?\s+from\s+)["']([^"']+)["']/gm)) {
-        imports.add(m[1]); if (m[1].startsWith(".")) walk(resolve(dirname(file), m[1]));
-      }
-    };
-    walk(join(import.meta.dir, `../src/${root}.mjs`));
+    const { builtins: imports } = staticReach(join(import.meta.dir, `../src/${root}.mjs`));
     for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
   }
 });

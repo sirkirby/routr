@@ -28,7 +28,7 @@ export function dashRow(e) {
     a: advised?.level ?? null, unsure: advised?.sure === false, risk: !!advised?.high_risk,
     c: chose?.level ?? null, s: chose?.subscription ?? null, m: chose?.model ?? null, f: chose?.effort ?? null,
     // The kind of work routr read, when it is a kind routr asks about, and the minutes to the worker's first report
-    // where the row can say (ledger.mjs: the same two rules dispatch states a time by).
+    // where the row can say (the same assessment rules dispatch uses).
     w: workTypeOf(e), r1: firstReportMinutes(e),
     first: outcome ? firstTime({ outcome }) : false, attempts: Number.isInteger(outcome?.attempts) ? outcome.attempts : null,
     fail: outcome?.check === "fail", causes: Array.isArray(outcome?.causes) ? outcome.causes.filter((x) => typeof x === "string") : [],

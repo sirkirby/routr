@@ -18,13 +18,21 @@ type Worker = {
 type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
 type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 type Action = { ok: boolean; state: string; said: string; next: unknown[] };
+type Session = { session: string } | { missing: string } | null;
+type Step = { why: string };
 type Adapter = {
+  owns(dir: string): boolean;
+  session?(worker: Worker, done: { worktree?: string }): Session | Promise<Session>;
+  beforeSend?(worker: Worker): string[];
+  limit?(message: string): string | null;
+  keptTurns?(worker: Worker): unknown[];
+  observedTurns?(dir: string): { at: string; by: string }[] | undefined;
   follows(worker: Worker, operation: string): { why: string; next: unknown[] } | null;
   look(worker: Worker, options: Look, context: Context): Promise<{ view: { state: string }; next: unknown[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
   send(worker: Worker, text: string, context: Context): Promise<Action>;
   stop(worker: Worker, context: Context): Promise<Action>;
-  end(worker: Worker, options: { dryRun: boolean; out: unknown; assertOwned(): void }, context: Context): Promise<unknown>;
+  end(worker: Worker, options: { dryRun: boolean; out: unknown; assertOwned(): void }, context: Context): Promise<{ why: string; next: Step | Step[] } | null>;
   release(worker: Worker, assertOwned: () => void): void;
 };
 

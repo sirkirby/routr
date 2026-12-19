@@ -1,3 +1,5 @@
+// Worker replies shared by the commands and adapters: active states, how to inspect a process group,
+// and the closed vocabulary of send results that may reach the lead.
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { runNext } from "../cli/next.mjs";
 

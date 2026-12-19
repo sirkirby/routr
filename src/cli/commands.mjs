@@ -1,6 +1,6 @@
 // The advice commands (`subagent`, `dispatch`), the file-and-ledger commands, and `usage`: `check`, `record`, `assess`, `share`. Each takes its parsed flags and returns what to
-// print, so a test can drive it without a process. The pure parts stay where they were (check.mjs, ledger.mjs); this is
-// the I/O around them. None of them may fail an agent: an error becomes output, and the caller exits 0.
+// print, so a test can drive it without a process. These commands handle I/O around the report check, ledger entries
+// and historical assessment. None of them may fail an agent: an error becomes output, and the caller exits 0.
 import { whereOf } from "../launch/backends.mjs";
 import { warning } from "./warnings.mjs";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.mjs";

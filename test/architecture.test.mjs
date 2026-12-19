@@ -1,11 +1,10 @@
+import { sourceImports, staticReach } from "./source-imports.mjs";
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, relative } from "node:path";
 
 const root = join(import.meta.dir, "../src");
 const files = readdirSync(root, { recursive: true }).filter((f) => /\.[cm]?[jt]s$/.test(f));
-const scanner = new Bun.Transpiler({ loader: "ts" });
-const imports = (source) => scanner.scanImports(source.replace(/^#!.*/, ""));
 function checkGraph(graph) {
   const done = new Set(), path = [];
   function visit(file) {
@@ -28,8 +27,8 @@ test("all literal source imports resolve and static imports and re-exports stay 
   const graph = new Map();
   for (const file of files) {
     const source = readFileSync(join(root, file), "utf8"), deps = [];
-    for (const { path: spec, kind } of imports(source)) {
-      if (spec.startsWith("node:") || /\.(md|html|yaml)$/.test(spec)) continue;
+    for (const { path: spec, kind } of sourceImports(source)) {
+      if (spec.startsWith("node:")) continue;
       const target = relative(root, resolve(root, dirname(file), spec));
       expect(files.includes(target), file + " imports " + spec).toBe(true);
       // The dispatcher loads implementations on demand. A deferred edge can point back to the
@@ -42,8 +41,18 @@ test("all literal source imports resolve and static imports and re-exports stay 
 });
 
 test("the scanner distinguishes deferred loads from re-exports and side effects and ignores erased types", () => {
-  expect(imports('import "./a.mjs"; export * from "./b.ts"; import type { C } from "./c.ts"; import("./d.mjs");'))
+  expect(sourceImports('import "./a.mjs"; export * from "./b.ts"; import type { C } from "./c.ts"; import("./d.mjs");'))
     .toEqual([{ path: "./a.mjs", kind: "import-statement" }, { path: "./b.ts", kind: "import-statement" },
       { path: "./d.mjs", kind: "dynamic-import" }]);
   expect(() => checkGraph(new Map([["a", ["b"]], ["b", ["a"]]]))).toThrow("a -> b -> a");
+});
+
+test("startup follows a re-export through a side-effect import but skips lazy code and assets", () => {
+  const start = join(root, "start.mjs"), middle = join(root, "middle.ts"), driver = join(root, "driver.mjs");
+  const sources = new Map([[start, 'export * from "./middle.ts"; import("./lazy.mjs");'],
+    [middle, 'import "./driver.mjs"; import page from "./page.html" with { type: "text" };'],
+    [driver, 'import "node:http";']]);
+  const result = staticReach(start, (file) => sources.get(file));
+  expect([...result.files]).toEqual([start, middle, driver]);
+  expect([...result.builtins]).toEqual(["node:http"]);
 });
