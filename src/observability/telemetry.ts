@@ -97,8 +97,16 @@ function state(ledger?: string): State {
   try {
     const raw = fields(JSON.parse(readFileSync(STATE(ledger), "utf8")));
     const text = (k: string) => typeof raw[k] === "string" ? raw[k] : undefined;
-    return { ...raw, install_id: text("install_id"), started: text("started"), sent_through: text("sent_through"),
-      opted_in_at: raw.opted_in_at === null ? null : text("opted_in_at") };
+    // The writer uses UTC ISO strings. A broken timestamp must never mean "send all", and
+    // even a valid one (including one left by --all) cannot predate the latest consent.
+    const timestamp = (key: string) => {
+      const value = text(key);
+      return value && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value ? value : undefined;
+    };
+    const consent = timestamp("opted_in_at"), mark = timestamp("sent_through");
+    return { ...raw, install_id: text("install_id"), started: timestamp("started"),
+      sent_through: consent && (!mark || mark < consent) ? consent : mark,
+      opted_in_at: raw.opted_in_at === null ? null : consent };
   } catch { return {}; }
 }
 // Written whole: a reader (the daily send, telemetry status) never sees it half written.
@@ -166,7 +174,7 @@ const BATCH_BYTES = 200 * 1024;
 export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
   let s = state(ledger);
   const install = installId(ledger)!;
-  if (!s.started && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
+  if ((!s.started || !s.sent_through) && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
   const from = all ? "" : s.sent_through ?? "";
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
   const fresh = telemetryEntries(read(ledger)).filter((e) => String(e.ts ?? "") > from).sort((x, y) => String(x.ts).localeCompare(String(y.ts)));

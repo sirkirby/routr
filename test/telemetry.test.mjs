@@ -514,3 +514,24 @@ test("each provider finding stays fixed", async () => {
   // 6. Advice saved by an older routr (jev_model) keeps the model that answered when it is recorded now.
   expect(toEntry({ id: "z", level: "basic", sure: true, facts: {}, jev_model: "jev-1.13.0" }, {})).toMatchObject({ provider: "typesafe", decision_model: "jev-1.13.0" });
 });
+
+test("a damaged send watermark cannot include history from before consent", async () => {
+  const dir = scratch("damaged-watermark"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { pendingCount, sendRows } = await import("../src/observability/telemetry.ts");
+  const consent = "2026-09-22T00:00:00.000Z", now = "2026-09-23T00:00:00.000Z";
+  const bodies = [], fetchFn = async (_url, init) => { bodies.push(init.body); return new Response("{}"); };
+  writeFileSync(ledger, JSON.stringify(row({ ts: "2026-09-21T10:00:00.000Z" })) + "\n");
+  for (const sent_through of [123, undefined, "", "0", "2026-09-01T00:00:00.000Z"]) {
+    writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent, sent_through }));
+    expect(pendingCount(ledger)).toBe(0);
+    expect(await sendRows({ ledger, fetchFn, now })).toEqual({ ok: true, sent: 0 });
+    expect(bodies).toHaveLength(0);
+    expect(pendingCount(ledger)).toBe(0);
+  }
+  writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent }));
+  writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  expect(pendingCount(ledger)).toBe(1);
+  expect(await sendRows({ ledger, fetchFn, now: "2026-09-20T00:00:00.000Z" })).toEqual({ ok: true, sent: 1 });
+  expect(JSON.parse(bodies[0]).rows[0].day).toBe("2026-09-22");
+  expect(await sendRows({ ledger, fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
+});
