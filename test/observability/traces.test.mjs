@@ -17,7 +17,7 @@ import * as channel from "../../src/workers/channel.mjs";
 import { LaunchIndex } from "../../src/launch/launch-index.ts";
 import { traceIdentity } from "../../src/observability/trace-identity.ts";
 import { briefSha } from "../../src/ledger/ledger.ts";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
 import { summarize } from "../../src/usage/usage.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
@@ -937,5 +937,29 @@ test("an absent command result never invents a state or assessment", async () =>
       expect(values["routr.cleanup.state"]).toBeUndefined();
       expect(values["routr.candidates"]).toBeUndefined();
     }
+  }
+});
+
+test("a saved output only describes a command that returned successfully", async () => {
+  const failure = new Error("failed after output");
+  for (const mode of ["return", "throw", "reject"]) {
+    const x = exporting();
+    try {
+      await commandTrace("cleanup", x, () => {
+        traceOutput({ ok: true, state: "removed" });
+        if (mode === "throw") throw failure;
+        if (mode === "reject") return Promise.reject(failure);
+      });
+      expect(mode).toBe("return");
+    } catch (e) { expect(e).toBe(failure); }
+    expect(attrs(x.spans()[0])["routr.cleanup.state"]).toBe(mode === "return" ? "removed" : undefined);
+  }
+});
+
+test("only assessment scores within the documented range are exported", () => {
+  for (const score of [-1, 0, 1.5, 2, 99]) {
+    const x = exporting();
+    commandTrace("dispatch", x, () => ({ answers: { level: { score } } }));
+    expect(attrs(x.spans()[0])["routr.assessment.level"]).toBe(score < 0 || score > 2 ? undefined : score);
   }
 });
