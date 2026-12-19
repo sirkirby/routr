@@ -23,30 +23,9 @@ const now = () => Date.now() / 1000;
 // OpenTelemetry stamps a headroom observation with them, never with now.
 const PROVENANCE = ["takenAt", "trustedUntil", "windowSince"];
 
-// One subscription's usage as every reader returns it. `ts` is when the harness reported it (null: nothing read);
-// `cls` the class, from the windows when not given; `reason` a stable key for a note doctor acts on. `nowSec` is
-// injectable so the recorded shapes are tests that do not age. `until`: past it, or before `ts`, the windows are not used
-// and the class is unknown, as the live source would answer then.
-export function summarize({ pool, source, ts = null, windows = [], note, cls, nowSec = now(), reason, failure, kept, until }) {
-  if (Number.isFinite(until) && (nowSec >= until || !(Number.isFinite(ts) && nowSec >= ts))) return summarize({ pool, source, ts, nowSec, failure, kept, note: "the reading is too old to use: remaining capacity is unknown" });
-  return summarizeNow({ pool, source, ts, windows, note, cls, nowSec, reason, failure, kept, until });
-}
-// A window that has reset since the reading: rolled over to empty from its reset. Caps roll only after the observation;
-// plan windows roll as before (synthetic probes, 2026-11-03, not seen live).
-const rolledOver = (w, ts, nowSec) => Number.isFinite(w.resetsAt) && w.resetsAt > 0 && w.resetsAt < nowSec
-  && !(["monthly_cap", "spend_limit"].includes(w.name) && (!Number.isFinite(ts) || ts <= 0 || w.resetsAt <= ts));
-function summarizeNow({ pool, source, ts, windows, note, cls, nowSec, reason, failure, kept, until }) {
-  windows = windows.filter((w) => Number.isFinite(w.usedPct)); // a window without a number must not turn headroom into NaN
-  cls ??= windows.length ? "included" : "unknown";
-  const ageSec = ts ? Math.round(nowSec - ts) : null;
-  const missing = failure ? { failure: usageFailure(failure.code), ...(kept ? { kept } : {}) } : {};
-  const from = { takenAt: Number.isFinite(ts) && ts > 0 ? ts : null, ...(Number.isFinite(until) ? { trustedUntil: until } : {}) };
-  if (!windows.length) return { pool, source, ageSec, windows, headroom: null, class: cls, note: note ?? missing.failure?.why ?? "no usage data", ...(reason ? { reason } : {}), ...missing, ...from };
-  const since = {};
-  const live = windows.map((w) => { if (!rolledOver(w, ts, nowSec)) return w; since[w.name] = w.resetsAt; return { ...w, usedPct: 0 }; });
-  const headroom = Math.min(...live.map((w) => Math.max(0, 1 - w.usedPct / 100)));
-  return { pool, source, ageSec, windows: live, headroom, class: cls, note, ...missing, ...from, ...(Object.keys(since).length ? { windowSince: since } : {}) };
-}
+import { summarize } from "./reading.ts";
+export { summarize };
+
 // What every entry point of the usage-readings module serves for one subscription: `row`, exactly the reader's row
 // without its provenance, and that provenance in milliseconds (`takenAt`, and `windowSince` by window name), which only
 // OpenTelemetry reads. A value already served passes through, so a command can take either.
