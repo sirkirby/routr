@@ -46,7 +46,11 @@ const only = (found) => (new Set(found.map((f) => f.id)).size === 1 ? found[0].i
 
 // Codex: `<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`, by the local date it started. Its first line is
 // `session_meta` (payload.id, a UUIDv7, its session id, the one it names as CODEX_THREAD_ID); the worker's first message
-// is a `response_item` user message. The folder is the worker's account's, or the one launch saved for it.
+// is a `response_item` user message. The folder is the worker's account's, or the one launch saved for it. A subagent
+// Codex starts with its parent's history, and a session a person forks, hold that message too, copied: Codex names the
+// session each came from (`parent_thread_id`, `forked_from_id`), and neither is the one the worker started. Read
+// 2026-12-19 over 275 workers' sessions on one machine (codex-cli 0.169.0 to 0.179.0): 3 workers had such copies (5, all
+// subagents'), and leaving them out named one session for each of the 275, the first to hold its message.
 const codexHome = (w) => (typeof w.subscription === "string" && typeof w.config_dir === "string" ? w.config_dir : savedConfigLocations(w.config ?? {}).CODEX_HOME ?? join(home(), ".codex"));
 const dayDir = (root, t) => { const d = new Date(t); return join(root, String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")); };
 // Codex files a session as it starts, usually seconds after the worker's runner did: under the day the runner started
@@ -64,7 +68,7 @@ function findCodex(w, message, since, today) {
       const file = join(dir, name);
       try { if (statSync(file).mtimeMs < since - SLACK_MS) continue; } catch { continue; }
       const lines = records(readPart(file, { bytes: HEAD_BYTES })), meta = lines[0];
-      if (meta?.type !== "session_meta") continue;
+      if (meta?.type !== "session_meta" || meta.payload?.parent_thread_id || meta.payload?.forked_from_id) continue;
       const id = sessionId(meta.payload?.id), at = Date.parse(meta.payload?.timestamp);
       if (!id || !(at >= since - SLACK_MS)) continue;
       const asked = lines.some((e) => e.type === "response_item" && e.payload?.type === "message" && e.payload.role === "user"
