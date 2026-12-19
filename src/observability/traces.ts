@@ -274,7 +274,7 @@ function resultAttributes(command: string, span: Active, r?: Data) {
     } else {
       for (const key of Object.keys(FACTS)) put(span, { [`routr.assessment.${key}`]: probability(fields(fields(r.facts)[key]).p) });
       const answers = fields(r.answers), score = fields(answers.level).score, candidates = fields(fields(r.subscriptions).candidates);
-      put(span, { "routr.assessment.level": typeof score === "number" ? score : null, "routr.assessment.high_blast_radius": probability(answers.high_blast_radius),
+      put(span, { "routr.assessment.level": typeof score === "number" && score >= 0 && score <= 2 ? score : null, "routr.assessment.high_blast_radius": probability(answers.high_blast_radius),
         "routr.assessment.work_type": pick(fields(answers.work_type).choice, Object.keys(questions.work_type.criteria)), "routr.candidates": [...list(candidates.normal), ...list(candidates.fallback)].map((v) => pick(v, subscriptions)) });
     }
   }
@@ -379,9 +379,9 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   } catch {} // Setup is optional too: a bad config or identity lookup cannot refuse a command.
   if (!pending || !session) return run();
   const batch = pending, exporter = session;
-  const finish = <R>(result?: R) => {
+  const finish = <R>(result: R, failed = false) => {
     try {
-      const output = batch.output ?? (result ? fields(result) : undefined);
+      const output = failed ? undefined : batch.output ?? (result ? fields(result) : undefined);
       if (span) {
         resultAttributes(command, span, output); span.endTimeUnixNano = spanNow(span);
         if (batch.inputCode) batch.logs.push(logRecord(span, "routr.needs_input", { "routr.needs_input.why": batch.inputCode }));
@@ -403,9 +403,9 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   return context.run(batch, () => {
     try {
       const result = run();
-      if (thenable(result)) return Promise.resolve(result).then(finish, (e: unknown) => { finish(); throw e; });
+      if (thenable(result)) return Promise.resolve(result).then(finish, (e: unknown) => { finish(undefined, true); throw e; });
       finish(result);
       return result;
-    } catch (e) { finish(); throw e; }
+    } catch (e) { finish(undefined, true); throw e; }
   });
 }
