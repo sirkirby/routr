@@ -5,7 +5,8 @@
 // live in the old history folder, which no reader uses. The share starts counting again from the upgrade.
 import { DATA_DIR } from "../platform/state-files.mjs";
 import { join } from "node:path";
-import { launchesWithin, read, SUBSCRIPTION } from "../ledger/ledger.mjs";
+import { read, SUBSCRIPTION } from "../ledger/ledger.mjs";
+import { launchesWithin } from "../ledger/assessment.mjs";
 
 export const SHARE_WINDOW_DAYS = 7;
 

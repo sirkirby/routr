@@ -85,7 +85,7 @@ test("assess counts joined judgements, including a no-advice judgement, separate
   expect(report).toContain("1 runs with multiple attempts; 0 unknown");
 });
 test("parsing of →, ->, none, and malformed lines for subagents", async () => {
-  const { parseSubagent, parseReportSubagents } = await import("../src/ledger/ledger.mjs");
+  const { parseSubagent, parseReportSubagents } = await import("../src/ledger/subagents.mjs");
 
   // unicode arrow →
   expect(parseSubagent("Count Python files → basic → haiku")).toEqual({
@@ -275,7 +275,7 @@ test("toEntry stores subagents correctly and never stores brief or report text",
 });
 
 test("assess includes subagent section with counts and models by advised level", async () => {
-  const { toEntry, assess } = await import("../src/ledger/ledger.mjs");
+  const { toEntry } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
   const advice = {
     id: "a1",
     ts: "2026-09-21T12:00:00.000Z",
@@ -314,7 +314,7 @@ test("assess includes subagent section with counts and models by advised level",
 });
 
 test("old ledger rows without a subagents field assess without error", async () => {
-  const { assess } = await import("../src/ledger/ledger.mjs");
+  const { assess } = await import("../src/ledger/assessment.mjs");
   const oldRow = {
     ts: "2026-09-20T10:00:00.000Z",
     id: "old12345",
@@ -413,7 +413,7 @@ test("CLI round trip for record with repeatable --subagent and --report flags", 
 }, 20000); // several CLI spawns: over 5 s when the machine is busy (seen with four test runs at once)
 
 test("assess reports outcomes without treating different tasks and attempts as a model comparison", async () => {
-  const { assess } = await import("../src/ledger/ledger.mjs");
+  const { assess } = await import("../src/ledger/assessment.mjs");
   const c = { prefer: { research: "strong" }, subscriptions: { codex: { hardest_work: "standard", reserve: 0.2 } } };
   expect(assess([row(), row()], c)).toContain("Nothing here argues for changing your settings yet");
   const six = Array.from({ length: 6 }, () => row());                       // six research pieces run BELOW the preference, all delivered
@@ -428,7 +428,7 @@ test("assess reports outcomes without treating different tasks and attempts as a
 });
 
 test("ledger rows are labelled with their project, a worktree counts as its repository, and the label is never shared", async () => {
-  const { projectName, toEntry, shareRows, assess } = await import("../src/ledger/ledger.mjs");
+  const { projectName, toEntry, shareRows } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
   const root = scratch("proj");
   mkdirSync(join(root, "acme-api", ".git"), { recursive: true }); mkdirSync(join(root, "acme-api", "src", "deep"), { recursive: true });
   expect(projectName(join(root, "acme-api", "src", "deep"))).toBe("acme-api");
@@ -444,7 +444,7 @@ test("ledger rows are labelled with their project, a worktree counts as its repo
 });
 
 test("assess says how long ago each row's latest run started, so an old count is not read as today's habit", async () => {
-  const { assess, toEntry } = await import("../src/ledger/ledger.mjs");
+  const { toEntry } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
   const now = Date.parse("2026-12-12T12:00:00Z"), day = (days) => new Date(now - days * 86400000).toISOString();
   const run = (model, days, project = "site", over = {}) => ({ ...toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { subscription: "codex", model, project, verdict: "done", check: "pass" }), ts: day(days), ...over });
   const report = assess([run("m-new", 0.5, "api"), run("m-old", 40), run("m-old", 20.2), run("m-mid", 1.5, "api"), { ...run("m-undated", 3, "api"), ts: "never" },

@@ -12,7 +12,8 @@ import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, K
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
 import { keptSignIn } from "../src/harnesses/signin.mjs";
 import { FISH_PATH, SHELLS } from "../src/platform/herdr.mjs";
-import { assess, briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
+import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
+import { assess } from "../src/ledger/assessment.mjs";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.mjs";
 import { capacityView, emptyRanking } from "../src/advice/capacity.mjs";

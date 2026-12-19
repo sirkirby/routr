@@ -13,9 +13,10 @@ import { currentHarnessId } from "../harnesses/harness-ids.mjs";
 import { LEVELS, questions } from "../advice/questions.mjs";
 import { isProvider } from "../advice/providers.mjs";
 import { DATA_DIR, ensureParent } from "../platform/state-files.mjs";
-import { CHECK_RESULTS, EFFORTS, VERDICTS } from "../observability/shaped.mjs";
+import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { WORKER_NAME } from "../workers/worker-record.mjs";
+import { parseSubagent } from "./subagents.mjs";
 
 // The ledger is one file per user, shared by every project on the machine. Each row is labelled with its project so
 // `assess` can tell them apart: the folder name of the git repository the work happened in. A worktree counts as its
@@ -37,63 +38,6 @@ export function repositoryName(cwd = process.cwd()) {
 }
 
 export const LEDGER_PATH = () => join(DATA_DIR(), "ledger.jsonl");
-
-// advice = the JSON that `routr dispatch|subagent` printed. chose/outcome = what the agent did and what it verified.
-const SUBAGENT_EFFORT = new RegExp(`^(.*)\\s*(?:→|->)\\s*(${EFFORTS.join("|")})\\s*$`, "i");
-export function parseSubagent(s) {
-  if (!s) return null;
-  if (typeof s === "object") {
-    const rawAdvised = s.advised ? String(s.advised).trim().toLowerCase() : null;
-    const advised = LEVELS.includes(rawAdvised) ? rawAdvised : null;
-    if (advised) {
-      return {
-        subtask: String(s.subtask ?? "").trim(),
-        advised,
-        model: s.model ? String(s.model).trim() : null,
-        ...(s.effort ? { effort: String(s.effort).trim().toLowerCase() } : {}),
-      };
-    }
-    return {
-      subtask: String(s.raw ?? s.subtask ?? "").trim(),
-      advised: null,
-      model: null,
-    };
-  }
-  const raw = String(s).trim();
-  const text = raw.replace(/^SUBAGENTS:\s*/i, "").trim();
-  if (!text || text.toLowerCase() === "none" || /^none\s*\(.*\)$/i.test(text)) return null;
-  const m = text.match(/^(.*?)\s*(?:→|->)\s*(basic|standard|strong)\s*(?:→|->)\s*(.*)$/i);
-  if (m && m[1].trim()) {
-    // The fourth part is optional, so a line without it still has its model. Only a known level after the last arrow is
-    // an effort: a model name can hold an arrow (`local->small`), and everything before that arrow stays the model.
-    const e = m[3].match(SUBAGENT_EFFORT);
-    return {
-      subtask: m[1].trim(),
-      advised: m[2].trim().toLowerCase(),
-      model: (e ? e[1] : m[3]).trim() || null,
-      ...(e ? { effort: e[2].toLowerCase() } : {}),
-    };
-  }
-  return {
-    subtask: text,
-    advised: null,
-    model: null,
-  };
-}
-
-export function parseReportSubagents(reportText) {
-  if (!reportText) return [];
-  const lines = reportText.split("\n");
-  const result = [];
-  for (const line of lines) {
-    const m = line.match(/^\s*SUBAGENTS:\s*(.*)$/i);
-    if (m) {
-      const parsed = parseSubagent(m[1]);
-      if (parsed) result.push(parsed);
-    }
-  }
-  return result;
-}
 
 // The ledger's key for a brief (never the brief itself). `dispatch` hashes the brief it read; `launch --advice` hashes
 // the task it sends the same way, so the two can be compared.
@@ -223,14 +167,6 @@ function readRow(row) {
   return row;
 }
 
-const MIN = 5; // below this many runs a rate is an anecdote, and the report says so
-const good = (e) => e.outcome?.verdict === "done" && e.outcome.check === "pass";
-// A row's causes as a list, whatever a hand edit left there.
-const causesOf = (e) => (Array.isArray(e?.outcome?.causes) ? e.outcome.causes : []);
-export const firstTime = (e) => good(e) && e.outcome.attempts === 1 && Array.isArray(e.outcome.causes) && !e.outcome.causes.length;
-const idx = (l) => LEVELS.indexOf(l);
-const few = (n) => (n < MIN ? "   (too few to read)" : "");
-
 // Only explicit run identities join revisions. Advice ids and brief hashes can be shared by different workers.
 // A run is its lines joined, and each kind of line owns its own part, so no line can undo another's by having been
 // written from an older reading of the run:
@@ -260,7 +196,7 @@ function joined(entries) {
   }
   return { runs, lines };
 }
-const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const isClosing = (e) => isObject(e.observed) && !Object.hasOwn(e, "chose") && !Object.hasOwn(e, "outcome");
 // A closing line that can close this run: its launch's, saying how and when it ended, for a run not yet closed. A run
 // is closed once: a second closing line (none is written) changes nothing.
@@ -316,7 +252,7 @@ const word = (v) => (typeof v === "string" && WORD.test(v) && !/:[\\/]|\.\./.tes
 export const RUN_BACKENDS = Object.freeze(["pane", "terminal", "headless"]);
 export const RUN_ENDS = Object.freeze(["cleaned_up", "stopped", "lost"]);
 // A work type the questions name, and where an effort came from, as a launch's row may hold them.
-const knownWorkType = (v) => (typeof v === "string" && Object.hasOwn(questions.work_type.criteria, v) ? v : null);
+export const knownWorkType = (v) => (typeof v === "string" && Object.hasOwn(questions.work_type.criteria, v) ? v : null);
 const EFFORT_FROM = ["given", "model id"];
 const effortOf = (r) => (r.effort == null || r.effort_from === "config default" ? { effort: null, effort_from: null } : { effort: r.effort, effort_from: r.effort_from });
 // The room each account showed, as a row keeps it: an account's name, a number or null, and how it was read.
@@ -539,207 +475,6 @@ export function appendRow(entry, path = LEDGER_PATH()) {
   try { ensureParent(path); appendFileSync(path, lineStart(path) + JSON.stringify(entry) + "\n"); return true; } catch { return false; }
 }
 
-// How long a run's worker took to its first report: the minutes from the launch to the first turn end routr noted.
-// Null when the row cannot say that a report came then:
-//   no task; lists cut at their bound or notes unread; no noted turn, or one at or before the launch;
-//   a first turn routr did not hand the worker (`outside`), or one a message reached first (it covers both);
-//   a run not cleaned up (the notes reach the row then), or ended by a stop or a lost holder: its turn may be the stop;
-//   a run the lead did not judge done or partial: a turn can end by failing, and the row does not keep how it ended.
-// A turn a wait saw (`seen`) is noted when the wait looked, so the time is the latest the report can have come and
-// holds the lead's gap before looking; a holder's is the turn's own end. Not told apart: a first turn that was stopped
-// in a run a later message resumed, and a terminal launch's wait at a start-up question (its row is written before).
-const REPORTED = ["done", "partial"];
-export function firstReportMinutes(e) {
-  const o = isObject(e?.observed) ? e.observed : null;
-  if (!o || !hadTask(e) || !isJudged(e) || !REPORTED.includes(e.outcome.verdict) || o.end !== "cleaned_up" || o.truncated === true || o.unread === true) return null;
-  const first = Array.isArray(o.turns) ? o.turns[0] : null;
-  if (!isObject(first) || first.outside === true) return null;
-  const from = Date.parse(o.launched_at), to = Date.parse(first.at), sent = Date.parse(Array.isArray(o.sends) ? o.sends[0] : null);
-  return Number.isFinite(from) && Number.isFinite(to) && to > from && !(sent <= to) ? (to - from) / 60000 : null;
-}
-// The kind of work routr read for a run, when it is one of the question's kinds: what a time is stated under.
-export const workTypeOf = (e) => knownWorkType(e?.advised?.work_type);
-// The shortest whole number of minutes that at least `share` of the runs came back within (rounded up, so the
-// statement holds of every run counted). The dash page draws its own with the same rule.
-export function within(minutes, share = 0.5) {
-  const v = minutes.filter(Number.isFinite).sort((a, b) => a - b);
-  return v.length ? Math.max(1, Math.ceil(v[Math.ceil(share * v.length) - 1])) : null;
-}
-// What dispatch states of a kind of work: the first reports of this machine's launches in the last FIRST_REPORT_DAYS,
-// every project, whoever the work went to, each launch once. A kind with fewer than FIRST_REPORT_RUNS of them is not
-// stated: one long run would be the answer. Both are bounds on a measurement, not weights: the window keeps a
-// statement from resting on runs of harnesses as they were months ago.
-export const FIRST_REPORT_DAYS = 30, FIRST_REPORT_RUNS = 5;
-export function firstReports(entries, { now = Date.now(), days = FIRST_REPORT_DAYS } = {}) {
-  const by = new Map(), counted = new Set();
-  for (const e of launchesWithin(entries, { now, days })) {
-    const minutes = firstReportMinutes(e), kind = workTypeOf(e);
-    if (minutes == null || !kind || counted.has(e.launch_id)) continue;
-    counted.add(e.launch_id);
-    if (by.has(kind)) by.get(kind).push(minutes); else by.set(kind, [minutes]);
-  }
-  return new Map([...by].filter(([, v]) => v.length >= FIRST_REPORT_RUNS).map(([kind, v]) => [kind, { work_type: kind, runs: v.length, days, minutes: within(v) }]));
-}
-
-// The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run
-// counts by the time its launch wrote, never by a later line's.
-export function launchesWithin(entries, { now = Date.now(), days = 7 } = {}) {
-  const ms = days * 86400000;
-  return latestRuns(entries).filter((e) => isLaunchId(e.launch_id) && isObject(e.observed)).map((e) => ({ e, at: Date.parse(e.observed.launched_at) }))
-    .filter(({ at }) => Number.isFinite(at) && at <= now + 60000 && at >= now - ms).sort((x, y) => x.at - y.at).map(({ e }) => e);
-}
-
-// How many days back a cause detail counts as a repeat (config `cause_repeat_days`); 0 turns the reminder off.
-export const REPEAT_DAYS = 7;
-// A row's cause details as record would have kept them: a hand-edited row's non-list, overlong, malformed or repeated
-// tags are dropped, so every reader counts the same thing.
-export const causeDetailsOf = (e) => Array.isArray(e?.outcome?.cause_details)
-  ? [...new Set(e.outcome.cause_details.filter((d) => typeof d === "string" && d.length <= CAUSE_DETAIL_MAX && CAUSE_DETAIL.test(d)))] : [];
-const projectOf = (e) => e.project ?? "(unlabelled)";
-const awaitingJudgement = (n) => `${n} ${n === 1 ? "run" : "runs"} awaiting judgement.`;
-
-// The other runs in this entry's project, within the window, that carry one of its cause details: a second time is a
-// missing rule, and record says so before the next launch. Counts runs (latest revision once), never this run.
-export function causeRepeats(entries, entry, { days = REPEAT_DAYS, now = Date.now() } = {}) {
-  const tags = causeDetailsOf(entry);
-  if (!tags.length || !(days > 0)) return [];
-  const since = now - days * 86400000, recent = judgedRuns(entries).filter((e) => e.run_id !== entry.run_id && projectOf(e) === projectOf(entry) && Date.parse(e.ts) >= since);
-  return tags.map((tag) => ({ tag, runs: recent.filter((e) => causeDetailsOf(e).includes(tag)).length })).filter((r) => r.runs > 0);
-}
-
-// assess: the lead's own tags, grouped by project, with how many fell in the repeat window.
-function causeDetails(entries, config) {
-  const days = config?.cause_repeat_days ?? REPEAT_DAYS, since = Date.now() - days * 86400000, byProject = new Map();
-  for (const e of entries) for (const tag of causeDetailsOf(e)) {
-    const tags = byProject.get(projectOf(e)) ?? new Map(), c = tags.get(tag) ?? { runs: 0, recent: 0 };
-    c.runs++; if (Date.parse(e.ts) >= since) c.recent++;
-    tags.set(tag, c); byProject.set(projectOf(e), tags);
-  }
-  if (!byProject.size) return [];
-  const out = ["cause details (your own tags), by project:"];
-  const width = Math.max(...[...byProject.values()].flatMap((tags) => [...tags.keys()].map((t) => t.length)));
-  for (const [project, tags] of [...byProject].sort((a, b) => a[0].localeCompare(b[0]))) {
-    out.push(`  ${project}`);
-    for (const [tag, c] of [...tags].sort((a, b) => b[1].runs - a[1].runs || a[0].localeCompare(b[0])))
-      out.push(`    ${tag.padEnd(width)}  ${c.runs === 1 ? "1 run" : `${c.runs} runs`}${days > 0 ? `, ${c.recent} in the last ${days} days` : ""}`);
-  }
-  return out;
-}
-
-// Attempts describe activity, not the cause of trouble or comparative model quality. Keep causes explicit.
-// Pure: entries (+ the user's config, when there is one) → report text.
-export function assess(entries, config = null, { now = Date.now(), fixes = fixesOf } = {}) {
-  const rowCount = entries.length, unjudged = unjudgedRuns(entries).length;
-  // A judgement a report can read: a row with its choice (a hand-made object with an outcome alone is not one).
-  entries = judgedRuns(entries).filter((e) => isObject(e.chose));
-  const unjudgedLine = awaitingJudgement(unjudged);
-  if (!entries.length) return `${rowCount ? "No judged runs yet." : "The ledger is empty."} Record work with \`routr record\` (see the routr skill's references/recording.md).\n${unjudgedLine}`;
-  const out = [], suggestions = [];
-  const delivered = entries.filter(good), corrected = (e) => causesOf(e).includes("execution");
-  out.push(`${entries.length} recorded runs (${rowCount} rows) · ${delivered.length} verified accepted · ${entries.filter(firstTime).length} accepted first pass · ${entries.filter(corrected).length} execution corrections · ${entries.length - delivered.length} not verified accepted`);
-  out.push(unjudgedLine);
-  out.push("First pass requires done, check pass, attempts 1 and cause none. Missing attempts or causes stay unknown, and a run with no --cause counts as not recorded. Execution corrections include fixes made by the lead; review follow-ups and launch trouble are separate.");
-
-  // One row of a table of runs: how many, how they went, and how long ago the latest started. The tables hold every
-  // judged run of any age, most runs first, so without the last column a model or project the user left months ago
-  // reads as today's habit (a lead chose a Codex model from its count alone, 2026-11-30). A run's time is its launch,
-  // which a later judgement of it does not move; one recorded without a launch has only the time it was recorded. A
-  // time ahead of now is no time, as for the launch window (launchesWithin): one such row would read as today.
-  const COLUMNS = "runs  accepted  execution corrections  not verified accepted       last run";
-  const startedAt = (e) => [e.observed?.launched_at, e.ts].map((t) => Date.parse(t)).find((at) => at <= now + 60000) ?? NaN;
-  const ago = (g) => {
-    const latest = Math.max(...g.map(startedAt).filter(Number.isFinite)), days = Math.floor((now - latest) / 86400000);
-    return !Number.isFinite(latest) ? "unknown" : days <= 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
-  };
-  const tableRow = (k, g) => `  ${k.padEnd(30)} ${String(g.length).padStart(3)}  ${String(g.filter(good).length).padStart(8)}  ${String(g.filter(corrected).length).padStart(21)}  ${String(g.filter((e) => !good(e)).length).padStart(21)}  ${ago(g).padStart(13)}${few(g.length)}`;
-  // What is listed under each name, most first and equal counts in the ledger's order. A Map: a name is the user's
-  // text (a project or a model can be called `constructor`, or `7`), which a plain object would meet with its own
-  // properties and order. A hand edit can leave a name that is not text: it is listed as it reads.
-  const grouped = (list, name) => {
-    const by = new Map();
-    for (const e of list) { const k = String(name(e)); if (by.has(k)) by.get(k).push(e); else by.set(k, [e]); }
-    return [...by].sort((x, y) => y[1].length - x[1].length);
-  };
-  // Where the work went, and how it did there: this is what `hardest_work` and `default_model` are about.
-  out.push(`\nwhere your work went            ${COLUMNS}`);
-  for (const [k, g] of grouped(entries, (e) => `${e.chose.subscription ?? "?"} · ${e.chose.model ?? "?"}`)) out.push(tableRow(k, g));
-
-  const projects = grouped(entries, (e) => e.project ?? "(unlabelled)");
-  if (projects.length > 1) {
-    out.push(`\nby project                      ${COLUMNS}`);
-    for (const [pr, g] of projects) out.push(tableRow(pr, g));
-  }
-  out.push("\nlevel chosen   runs   verified accepted (done, check pass)");
-  for (const L of LEVELS) {
-    const g = entries.filter((e) => e.chose.level === L);
-    if (g.length) out.push(`  ${L.padEnd(11)} ${String(g.length).padStart(4)}   ${g.filter(good).length}/${g.length}${few(g.length)}`);
-  }
-  out.push(`\nattempts: ${entries.filter((e) => e.outcome.attempts > 1).length} runs with multiple attempts; ${entries.filter((e) => e.outcome.attempts == null).length} unknown. Multiple attempts alone do not establish execution corrections.`);
-  const sentBack = entries.map((e) => fixes(e)), calls = sentBack.flatMap((f, i) => f.calls.slice(takesOver(entries[i].observed?.takes_over)?.fixes.calls.length ?? 0)); // a call is its own run's once, not again for each that took its work over
-  out.push(`fixes sent back (routr send --kind fix, with those of the work a worker took over): ${sentBack.filter((f) => f.count).length} runs with any, ${sentBack.filter((f) => f.count >= FIX_CHECKPOINT).length} with ${FIX_CHECKPOINT} or more; ${sentBack.filter((f) => !f.all).length} may have more than routr could count.`
-    + (calls.length ? ` Your calls, each under the run it was made on: ${FIX_CALLS.map((c) => `${c} ${calls.filter((x) => x === c).length}`).join(", ")}.` : ""));
-  // "not recorded" is apart from unknown: a lead that gave no --cause said nothing, which is not "not established".
-  out.push("causes (a run may have several): " + OUTCOME_CAUSES.map((c) => `${c} ${entries.filter((e) => causesOf(e).includes(c)).length}`).join(", ")
-    + `, not recorded ${entries.filter((e) => !Array.isArray(e.outcome.causes)).length}`);
-  out.push(...causeDetails(entries, config));
-  const advised = entries.filter((e) => isObject(e.advised));
-  if (advised.length) out.push(`\nroutr was torn between two levels on ${advised.filter((e) => !e.advised.sure).length}/${advised.length}; your agents settled on a different level than advised on ${advised.filter((e) => e.chose.level !== e.advised.level).length}.`);
-
-  out.push("\nThese outcomes are observations of different tasks, not a model comparison. Review the task and correction evidence before changing model, effort or work-level preferences.");
-
-  const allSubagents = entries.flatMap((e) => e.subagents ?? []);
-  if (allSubagents.length) {
-    out.push(`\nsubagents: ${allSubagents.length} recorded (which models and efforts your workers gave their subagents, by the level routr advised)`);
-    for (const L of LEVELS) {
-      const at = allSubagents.filter((x) => x.advised === L);
-      if (!at.length) continue;
-      const counts = grouped(at, (x) => [x.model ?? "unknown", x.effort].filter(Boolean).join(" ")).map(([m, g]) => [m, g.length]);
-      out.push(`  ${L}: ${counts.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([m, c]) => `${m} ${c}`).join(", ")}`);
-    }
-  }
-
-  // Usage over time comes free: every dispatch recorded each subscription's usable headroom. This bears on `reserve`.
-  const subs = [...new Set(entries.flatMap((e) => Object.keys(e.headroom ?? {})))];
-  if (subs.length) {
-    out.push("\nusable headroom, first → last recorded dispatch · lowest seen (work sent there)");
-    for (const name of subs) {
-      // Without a recorded number, there is no evidence for lowering a reserve.
-      const seen = entries.filter((e) => e.headroom?.[name]?.usable != null), us = seen.map((e) => e.headroom[name].usable);
-      if (!seen.length) { out.push(`  ${name.padEnd(8)} room unknown: no headroom number   (${entries.filter((e) => e.chose.subscription === name).length} pieces)`); continue; }
-      out.push(`  ${name.padEnd(8)} ${us[0]} → ${us.at(-1)} · ${Math.min(...us)}   (${entries.filter((e) => e.chose.subscription === name).length} pieces)`);
-      const atReserve = us.filter((u) => u <= 0.02).length;
-      if (seen.length >= MIN && atReserve / seen.length >= 0.3)
-        suggestions.push(`subscriptions.${config?.subscriptions?.[name]?.harness ?? name}.reserve: it was at its reserve in ${atReserve} of ${seen.length} dispatches, so routr kept work away from it. If you want it used more, lower the reserve.`);
-    }
-  }
-
-  out.push(suggestions.length ? "\nworth a look in ~/.config/routr/config.json:\n" + suggestions.map((x) => "  - " + x).join("\n")
-    : `\nNothing here argues for changing your settings yet (a suggestion needs at least ${MIN} runs behind it).`);
-  out.push("\nroutr's questions are tuned on real outcomes like these. To contribute yours: `routr share` writes a file you can\nread first (no briefs, no notes, nothing identifying) and tells you where to post it. Nothing is ever sent for you.");
-  return out.join("\n");
-}
-
-// For the people tuning routr's questions (the lab), not for a user's report: where does the ADVISED level look wrong?
-// Nothing in this repository calls it: the private workbench imports it, so the review reads rows exactly as routr writes them.
-export function levelReview(entries) {
-  const unjudged = unjudgedRuns(entries).length;
-  entries = judgedRuns(entries);
-  const flags = [];
-  // The stricter verified-acceptance rule must not turn an unchecked result into a known failure.
-  const failed = (e) => e.outcome.check === "fail" || ["partial", "blocked"].includes(e.outcome.verdict);
-  const evaluated = entries.filter((e) => good(e) || failed(e));
-  for (const L of LEVELS) {
-    const at = evaluated.filter((e) => e.chose?.level === L && e.advised?.level === L);
-    const failures = at.filter(failed);
-    if (at.length >= MIN && failures.length / at.length >= 0.3) flags.push(`TOO LOW?  ${L}: ${failures.length}/${at.length} pieces advised and run at ${L} explicitly failed verification or remained unfinished. Common facts: ${topFacts(failures)}`);
-    const lower = evaluated.filter((e) => e.advised?.level === L && idx(e.chose?.level) >= 0 && idx(e.chose.level) < idx(L));
-    if (lower.length >= MIN && lower.filter(good).length / lower.length >= 0.8) flags.push(`TOO HIGH? ${L}: agents went lower ${lower.length} times and ${lower.filter(good).length} delivered anyway.`);
-    const higher = entries.filter((e) => e.advised?.level === L && idx(e.chose?.level) > idx(L));
-    if (higher.length >= MIN) flags.push(`DISAGREED UP ${L}: agents went higher ${higher.length} times. Common facts: ${topFacts(higher)}`);
-  }
-  return [...flags, awaitingJudgement(unjudged)];
-}
-
 // `routr share`: the rows a user may choose to publish. Everything that could identify them or their work is
 // left out: no ids, no brief hashes, no notes, no timestamps finer than the day, no usage numbers, and no model names
 // unless they ask for them. What remains is what tuning needs: what routr read (and which decision model read it), what
@@ -756,9 +491,3 @@ export function shareRows(entries, { withModels = false } = {}) {
 
 // Which decision model answered a ledger row. Rows from before providers existed carry only `jev_model`: TypeSafe's.
 export const decisionOf = (e) => ({ provider: e.provider ?? (e.jev_model ? "typesafe" : null), decision_model: e.decision_model ?? e.jev_model ?? null });
-
-function topFacts(es) {
-  const n = {};
-  for (const e of es) for (const [k, p] of Object.entries(e.advised.facts ?? {})) if (p >= 0.8) n[k] = (n[k] ?? 0) + 1;
-  return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, c]) => `${k} (${c})`).join(", ") || "none stand out";
-}
