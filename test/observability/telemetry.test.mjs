@@ -578,3 +578,19 @@ test("a truncated consent time cannot authorize sharing earlier rows in the same
     expect(telemetryStatus({ telemetry: true }, {}, telemetryState(ledger)).on).toBe(false);
   }
 });
+
+test("equivalent UTC forms retain row keys and order beyond milliseconds", async () => {
+  const dir = scratch("utc"), ledger = join(dir, "ledger.jsonl"), consent = "2026-09-22T10:00:00.123Z";
+  const { pendingCount, sendRows, telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const entries = ["00.123000+00:00", "00.123456Z", "01+00:00"].map((s) => row({ ts: "2026-09-22T10:00:" + s }));
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "demo", started: consent, opted_in_at: consent }));
+  const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
+  expect(pendingCount(ledger)).toBe(2);
+  await sendRows({ ledger, fetchFn });
+  expect(rows).toEqual(telemetryRows(entries.slice(1), "demo"));
+  expect(pendingCount(ledger)).toBe(0);
+  rows.length = 0;
+  await sendRows({ ledger, fetchFn, all: true });
+  expect(rows).toEqual(telemetryRows(entries, "demo"));
+});

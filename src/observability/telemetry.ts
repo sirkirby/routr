@@ -79,16 +79,20 @@ export const hoursAgo = (iso: string | null | undefined, nowMs = Date.now()) => 
 // Normalize UTC instants for ordering only. A row key always uses the original ledger text.
 function timestamp(value: unknown) {
   if (typeof value !== "string") return;
-  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,3}))?Z$/.exec(value);
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(?:Z|\+00:00)$/.exec(value);
   if (!match) return;
-  const iso = `${match[1]}.${(match[2] ?? "").padEnd(3, "0")}Z`;
-  return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString() === iso ? iso : undefined;
+  const fraction = (match[2] ?? "").padEnd(3, "0");
+  const iso = `${match[1]}.${fraction.slice(0, 3)}Z`;
+  return Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString() === iso ? iso.slice(0, -1) + fraction.slice(3).replace(/0+$/, "") + "Z" : undefined;
 }
+
+// Compare fractions without the final Z, which would sort a shorter fraction last.
+const later = (a: string, b: string) => a.slice(0, -1) > b.slice(0, -1);
 
 function afterMark(ledger: string, mark: string) {
   return telemetryEntries(read(ledger)).flatMap((entry) => {
     const ts = timestamp(entry.ts);
-    return ts && ts > mark ? [{ entry, ts }] : [];
+    return ts && later(ts, mark) ? [{ entry, ts }] : [];
   });
 }
 
@@ -117,9 +121,9 @@ function state(ledger?: string): State {
     // even a valid one (including one left by --all) cannot predate the latest consent.
     const parsed = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
     // Consent always includes milliseconds. Padding a truncated value could move it earlier.
-    const consent = parsed === raw.opted_in_at ? parsed : undefined;
+    const consent = parsed?.length === 24 && parsed === raw.opted_in_at ? parsed : undefined;
     return { ...raw, install_id: text("install_id"), started: timestamp(raw.started),
-      sent_through: consent && (!mark || mark < consent) ? consent : mark,
+      sent_through: consent && (!mark || later(consent, mark)) ? consent : mark,
       opted_in_at: raw.opted_in_at === null ? null : consent };
   } catch { return {}; }
 }
@@ -191,7 +195,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
   if ((!s.started || !s.sent_through) && !all) { s = { ...state(ledger), started: now, sent_through: s.sent_through ?? now }; saveState(s, ledger); }
   const from = all ? "" : s.sent_through ?? "";
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
-  const fresh = afterMark(ledger, from).sort((x, y) => x.ts.localeCompare(y.ts));
+  const fresh = afterMark(ledger, from).sort((x, y) => x.ts === y.ts ? 0 : later(x.ts, y.ts) ? 1 : -1);
   const rows = fresh.map(({ entry, ts }) => ({ r: telemetryRow(entry, install), ts }));
   if (!rows.length) return { ok: true, sent: 0 };
   let sent = 0, refused = 0;
@@ -209,7 +213,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
     const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
     if (!through) continue;
     const cur = state(ledger);
-    if (!all || through > (cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: through > (cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
+    if (!all || later(through, cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: later(through, cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
   }
   return { ok: true, sent, ...(refused ? { refused } : {}) };
 }
