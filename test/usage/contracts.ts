@@ -18,8 +18,17 @@ export type Saved = Input<Parameters<typeof summarize>[0], { pool: string; sourc
 export type Configured = Input<Capacity[2], { subscriptions: { example: { reserve: number; hardest_work: string } } }>;
 // @ts-expect-error Ranking needs both the reserve and the hardest work accepted.
 export type NoLevel = Input<Capacity[2], { subscriptions: { example: { reserve: number } } }>;
+
+type Refresh = typeof import("../../src/usage/usage-readings.ts").usageReadings;
+type LoadedConfig = ReturnType<typeof import("../../src/setup/config.ts").loadConfig>["config"];
+export type RefreshConfig = Input<Parameters<Refresh>[0], { configPath: null; config: LoadedConfig }>;
+// @ts-expect-error default config is explicit so a detached refresh uses the same settings
+export type MissingPath = Input<Parameters<Refresh>[0], { config: LoadedConfig }>;
+type LiveRow = Awaited<ReturnType<ReturnType<Refresh>["live"]>>[number]["row"];
+export type LiveCapacity = Input<Capacity[1][number], LiveRow>;
 export type ServedExclusion = Input<Parameters<typeof import("../../src/usage/usage.ts").servedRow>[0], Exclusion>;
 
 type Served = import("../../src/usage/usage.ts").Served;
 // @ts-expect-error A public reading carries no private timestamp.
 export type PrivateTimestamp = Extract<Served["row"], { class: string }>["takenAt"];
+export type NoLegacy = Input<Parameters<typeof import("../../src/usage/usage-readings.ts").fileStore>[1], { legacy: null }>;

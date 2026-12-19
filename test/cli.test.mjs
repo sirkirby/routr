@@ -626,7 +626,7 @@ test("help, --version, the command table and statusline load none of the harness
   // Static imports only: `await import()` is how the drivers are reached on demand, and is exactly what stays out.
   const root = join(import.meta.dir, "../src");
   const reach = (file) => staticReach(file).files;
-  const heavy = ["commands.mjs", "kiro-usage.ts", "herdr.ts", "launch.mjs", "usage-readings.mjs"];
+  const heavy = ["commands.mjs", "kiro-usage.ts", "herdr.ts", "launch.mjs", "usage-readings.ts"];
   for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.ts"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);

@@ -5,7 +5,7 @@ import { adviseCommand, checkCommand, usageCommand } from "./contract.mjs";
 import { launch } from "./contract.mjs";
 import { savedDecisionUnavailable } from "../src/advice/advice-file.mjs";
 import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src/advice/providers.mjs";
-import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.ts";
 import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
@@ -194,12 +194,12 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   mkdirSync(dir, { recursive: true }); mkdirSync(cache, { recursive: true });
   const snapshot = join(cache, "usage", "kiro.json"), ts = Date.now() / 1000 - 90000;
   mkdirSync(join(cache, "usage"), { recursive: true });
-  // What routr keeps of Kiro (usage-readings.mjs): its reading, read `age` seconds ago.
+  // What routr keeps of Kiro (usage-readings.ts): its reading, read `age` seconds ago.
   const keep = (age) => { const at = Date.now() / 1000 - age; writeFileSync(snapshot, JSON.stringify({ reading: { ...kiroReading({ credits_used: 20, credits_limit: 50, used_pct: 40 }, at), trustedUntil: at + 86400 }, attempt: { at, by: null, outcome: "ok" } })); };
   const subscriptions = Object.fromEntries(["codex", "kiro", "agy", "claude"].map((n) => [n, { hardest_work: "strong", enabled: n !== "claude" }]));
   writeFileSync(join(dir, "config.json"), JSON.stringify({ subscriptions, auto_update: false }));
   // A kept "not signed in" is asked again (signin.ts), and so is a kept "signed in" whose usage read gave no number
-  // (Codex's status also says how it is paid for: usage-readings.mjs), so the codex on this PATH answers as `answers` says.
+  // (Codex's status also says how it is paid for: usage-readings.ts), so the codex on this PATH answers as `answers` says.
   const run = (scenario, signedIn = true, answers = signedIn) => {
     fakeExecutable(home, "codex", answers ? "console.log('Logged in using ChatGPT'); process.exit(0);" : "console.log('Not logged in'); process.exit(1);");
     writeFileSync(join(cache, "signed-in.json"), JSON.stringify(Object.fromEntries(["codex", "kiro", "agy"].map((n) => [n, { state: n === "codex" && !signedIn ? "no" : "yes", ts: Date.now() / 1000 }]))));

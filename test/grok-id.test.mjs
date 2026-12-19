@@ -187,7 +187,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/harnesses/signin.ts": ["it left Cursor out of"],
     "src/observability/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
     "src/usage/usage-failure.ts": ["Cursor's reader failed on every try"],
-    "src/usage/usage-readings.mjs": ["v0.7.0 failed every Cursor"],
+    "src/usage/usage-readings.ts": ["v0.7.0 failed every Cursor"],
     "src/ledger/used.mjs": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
     "src/platform/worker-env.ts": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",
       "CURSOR_AGENT_STORE_FILES_DIR", "CURSOR_AGENT_STORE_SHARED_PATHS", "CURSOR_AGENT", "CURSOR_SANDBOX"],

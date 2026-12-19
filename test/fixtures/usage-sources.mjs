@@ -2,7 +2,7 @@
 // routr keeps (the test writes its entry); Antigravity is read in the call here, as a metered seat.
 import { SOURCES } from "../../src/harnesses/harnesses.ts";
 import { summarize } from "../../src/usage/usage.ts";
-import { usageReadings } from "../../src/usage/usage-readings.mjs";
+import { usageReadings } from "../../src/usage/usage-readings.ts";
 import { BRIEF_MARKER, KEY_MARKER } from "./provider-fetch.mjs";
 
 const scenario = process.env.ROUTR_TEST_USAGE;

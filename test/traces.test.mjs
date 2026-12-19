@@ -20,7 +20,7 @@ import { briefSha } from "../src/ledger/ledger.mjs";
 import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.mjs";
 import { summarize } from "../src/usage/usage.ts";
 import { warningCode } from "../src/cli/warnings.ts";
-import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
+import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 
 function exporting(env = {}) {
   const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
