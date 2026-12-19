@@ -906,3 +906,12 @@ test("span durations and their log times follow a monotonic clock when the wall 
     }
   } finally { clock.mockRestore(); }
 });
+
+test("malformed command fields cannot suppress the span or pass through private text", () => {
+  const x = exporting(), marker = "PRIVATE_INVALID_FIELD";
+  const result = { ok: true, warnings: { marker }, unavailable: [null], answers: { level: { score: marker } },
+    subscriptions: { candidates: { normal: { marker } } } };
+  expect(commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => result)).toBe(result);
+  expect(x.spans()).toHaveLength(1);
+  expect(JSON.stringify(x.spans())).not.toContain(marker);
+});
