@@ -11,9 +11,9 @@ type Unavailable = ReturnType<typeof usageUnavailable>;
 type Subscription = {
   reserve: number; hardest_work: string; enabled?: boolean; use?: string | null; share?: number | null; billing?: string | null;
   harness?: string; config_dir?: string; default_model?: string | null; default_effort?: string | null;
-  by_level?: Record<string, { model: string; effort?: string | null }> | null;
+  by_level?: Partial<Record<string, { model: string; effort?: string | null }>> | null;
 };
-type Config = { subscriptions: Record<string, Subscription>; now?: number };
+type Config = { subscriptions: Partial<Record<string, Subscription>>; now?: number };
 type Options = { named?: string | null; configured?: boolean; unavailable?: Unavailable };
 const hasCandidates = (r: Ranking) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
 export const emptyRanking = (note: string) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });
