@@ -61,7 +61,7 @@ function panesOf(data: unknown): Pane[] | null {
 }
 function spacesOf(data: unknown): Space[] | null {
   const rows = resultOf(data).workspaces;
-  return Array.isArray(rows) && rows.every((w) => typeof w?.workspace_id === "string" && (!w.worktree || typeof w.worktree.checkout_path === "string")) ? rows : null;
+  return Array.isArray(rows) && rows.every((w) => typeof w?.workspace_id === "string" && (w.worktree == null || typeof w.worktree.is_linked_worktree === "boolean" && typeof w.worktree.checkout_path === "string")) ? rows : null;
 }
 const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {env?: NodeJS.ProcessEnv; own?: unknown} = {}) => {
   try {

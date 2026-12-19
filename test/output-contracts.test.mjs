@@ -120,7 +120,7 @@ test("workspace list keeps each workspace's checkout path, a source checkout's t
   expect(r).toEqual({ ok: true, data: { result: { workspaces: [
     { workspace_id: "wEW", worktree: { is_linked_worktree: false, checkout_path: "/tmp/smoke/repo" } },
     { workspace_id: "w5", worktree: { is_linked_worktree: true, checkout_path: "/wt/b", repo_root: "/tmp/smoke/repo" } },
-    { workspace_id: "w1" }, { workspace_id: "w2" }] } } });
+    { workspace_id: "w1" }, { workspace_id: "w2", worktree: {} }] } } });
 });
 
 test("pane process-info keeps only shell vocabulary and drops private process names at callHerdr", async () => {
