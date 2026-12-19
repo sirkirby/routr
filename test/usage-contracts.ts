@@ -5,7 +5,16 @@ import type { usageUnavailable } from "../src/usage/usage-failure.ts";
 type Input<T, Value extends T> = Value;
 type Row = ReturnType<typeof summarize>;
 export type CapacityRow = Input<Parameters<typeof capacityView>[1][number], Row>;
-// @ts-expect-error Only normalized rows can be passed to the failure reporter.
-export type InvalidRows = Input<Parameters<typeof usageUnavailable>[0], number>;
+// @ts-expect-error Every row identifies its subscription.
+export type InvalidRows = Input<Parameters<typeof usageUnavailable>[0], Omit<Row, "pool">[]>;
 // @ts-expect-error A missing reading has null headroom, not an absent field.
 export type MissingHeadroom = Input<Parameters<typeof capacityView>[1][number], Omit<Row, "headroom">>;
+
+type Capacity = Parameters<typeof capacityView>;
+export type Supplied = Input<Capacity[1][number], { pool: string; source: string; given: true; ageSec: 0; windows: []; headroom: number }>;
+export type Exclusion = Input<Capacity[1][number], { pool: string; signedIn: false; note: string }>;
+export type Lazy = Input<Capacity[3], typeof import("../src/advice/shares.mjs").recentLaunches>;
+export type Saved = Input<Parameters<typeof summarize>[0], { pool: string; source: string; cls: "capped"; windows: [{ name: string; usedPct: null }] }>;
+export type Configured = Input<Capacity[2], { subscriptions: { example: { reserve: number; hardest_work: string } } }>;
+// @ts-expect-error Ranking needs both the reserve and the hardest work accepted.
+export type NoLevel = Input<Capacity[2], { subscriptions: { example: { reserve: number } } }>;

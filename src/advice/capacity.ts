@@ -5,11 +5,15 @@ import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.mjs";
 
-import type { Reading } from "../usage/reading.ts";
-import type { Settings } from "../usage/usage-failure.ts";
+import type { RankingRow } from "../usage/reading.ts";
 type Ranking = ReturnType<typeof rankSubscriptions>;
 type Unavailable = ReturnType<typeof usageUnavailable>;
-type Config = Required<Settings>;
+type Subscription = {
+  reserve: number; hardest_work: string; enabled?: boolean; use?: string; share?: number | null; billing?: string | null;
+  harness?: string; config_dir?: string; default_model?: string | null; default_effort?: string | null;
+  by_level?: Record<string, { model: string; effort?: string | null }> | null;
+};
+type Config = { subscriptions: Record<string, Subscription>; now?: number };
 type Options = { named?: string | null; configured?: boolean; unavailable?: Unavailable };
 const hasCandidates = (r: Ranking) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
 export const emptyRanking = (note: string) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });
@@ -21,7 +25,7 @@ export const emptyRanking = (note: string) => ({ most_room: null, candidates: { 
 // command says that its own way, with capacityFailure.
 // Returns `subscriptions`, `unavailable`, `next` (the capacity steps, which go first in a command's `next`) and `stale`,
 // each reader that stopped working as `{ pool, warning, retry }`: its warning, and the step to try it again.
-export function capacityView(level: string, usage: Reading[], config: Config, launches: Parameters<typeof rankSubscriptions>[3] = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] }: Options = {}) {
+export function capacityView(level: string, usage: RankingRow[], config: Config, launches: Parameters<typeof rankSubscriptions>[3] = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] }: Options = {}) {
   const subscriptions = rankSubscriptions(level, usage, config, launches);
   const unavailable = usageUnavailable(usage).filter((u) => !subscriptions.excluded.some((e) => e.subscription === u.subscription));
   for (const u of extra) if (!unavailable.some((x) => x.subscription === u.subscription)) unavailable.push(u);

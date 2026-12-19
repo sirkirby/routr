@@ -1,7 +1,9 @@
 import { usageFailure, type Failure } from "./usage-failure.ts";
 
-type Window = { name: string; usedPct: number; resetsAt?: number | null; windowMin?: number | null };
+type InputWindow = { name: string; label?: string; usedPct: number | null; resetsAt?: number | null; windowMin?: number | null };
+type Window = InputWindow & { usedPct: number };
 export type Reading = {
+  sameAs?: string;
   windows: Window[];
   note?: string;
   reason?: string;
@@ -13,12 +15,17 @@ export type Reading = {
   signedIn?: boolean;
   ageSec: number | null;
   headroom: number | null;
-  class: "included" | "metered" | "unknown";
+  class: "included" | "capped" | "metered" | "unknown";
   failure?: Failure;
   kept?: { source: string; ageSec: number | null };
 };
+// Explicit headroom bypasses the reader. A fresh sign-in refusal can exclude a pool before any read.
+type Given = Pick<Reading, "source" | "pool" | "ageSec" | "windows"> & { given: true; headroom: number; failure?: never; signedIn?: never };
+type Excluded = { pool: string; signedIn: false; note: string; failure?: never };
+export type RankingRow = Reading | Given | Excluded;
+
 type Input = Pick<Reading, "source" | "pool" | "note" | "reason" | "kept"> & {
-  windows?: Window[]; ts?: number | null; nowSec?: number; cls?: Reading["class"];
+  windows?: InputWindow[]; ts?: number | null; nowSec?: number; cls?: Reading["class"];
   failure?: { code: unknown }; until?: number | null;
 };
 const finite = (value: unknown): value is number => Number.isFinite(value);
@@ -35,8 +42,8 @@ export function summarize({ pool, source, ts = null, windows = [], note, cls, no
 // plan windows roll as before (synthetic probes, 2026-11-03, not seen live).
 const rolledOver = (w: Window, ts: number | null, nowSec: number): w is Window & { resetsAt: number } => finite(w.resetsAt) && w.resetsAt > 0 && w.resetsAt < nowSec
   && !(["monthly_cap", "spend_limit"].includes(w.name) && (!finite(ts) || ts <= 0 || w.resetsAt <= ts));
-function summarizeNow({ pool, source, ts, windows, note, cls, nowSec, reason, failure, kept, until }: Input & { windows: Window[]; nowSec: number; ts: number | null }): Reading {
-  windows = windows.filter((w) => finite(w.usedPct)); // a window without a number must not turn headroom into NaN
+function summarizeNow({ pool, source, ts, windows: supplied, note, cls, nowSec, reason, failure, kept, until }: Input & { windows: InputWindow[]; nowSec: number; ts: number | null }): Reading {
+  const windows = supplied.filter((w): w is Window => finite(w.usedPct)); // a window without a number must not turn headroom into NaN
   cls ??= windows.length ? "included" : "unknown";
   const ageSec = ts ? Math.round(nowSec - ts) : null;
   const missing: Pick<Reading, "failure" | "kept"> = failure ? { failure: usageFailure(failure.code), ...(kept ? { kept } : {}) } : {};

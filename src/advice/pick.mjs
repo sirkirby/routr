@@ -35,7 +35,7 @@ const roomAgainAt = (w, reserve, nowSec) => {
 
 export const levelExcludedWhy = (level) => `the user does not give it ${level} work`;
 // `launches` is recentLaunches' answer (shares.mjs), loaded by the caller so this stays pure; without it, no share.
-/** @param {ReturnType<typeof import("./shares.mjs").recentLaunches> | null} launches */
+/** @param {ReturnType<typeof import("./shares.mjs").recentLaunches> | typeof import("./shares.mjs").recentLaunches | null} launches */
 export function rankSubscriptions(level, usage, c, launches = null) {
   const ranked = [], excluded = [];
   for (const [name, s] of Object.entries(c.subscriptions)) {
