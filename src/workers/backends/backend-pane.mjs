@@ -1,6 +1,7 @@
 // The pane backend: a worker run interactively by its harness in a herdr pane, which the lead then follows through herdr.
 // The whole lifecycle of one launch into a pane: its shell, its split or worktree, adopting an agent already there, the
 // start and the prompt; what a launch that stopped part way leaves, and what to do about it.
+import { paneReadiness } from "./pane-readiness.ts";
 import { warning } from "../../cli/warnings.mjs";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.mjs";
 import { existsSync } from "node:fs";
@@ -316,12 +317,11 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // running can read ready once and drop a task pasted into it (seen 2026-10-11: Claude in a new worktree never
     // received a 3,783-character task that herdr's prompt reported stalled). Give herdr a short grace period if it reports
     // agent_not_running during startup.
-    const SETTLE_MS = 1500, GONE_GRACE_MS = 5000;
     const awaitReady = async (text) => {
       const h = HARNESSES[o.kind];
       const left = () => { try { return remaining(); } catch { return 0; } };
       let disagreed = null; // { text, reading } while herdr's state says blocked and its explain reads another state
-      let readySince = null, goneSince = null;
+      const readiness = paneReadiness(now);
       for (;;) {
         try {
           const waited = await call(["agent", "wait", out.pane, "--timeout", String(Math.min(1000, remaining()))], true);
@@ -329,12 +329,11 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           if (!waited.ok && code === "agent_not_running") {
             // A question read before it went is no longer what the pane shows: the exit is (an old blocked reading was
             // reported at the deadline instead of the harness's own message).
-            goneSince ??= now(); disagreed = null; readySince = null;
-            if (now() - goneSince > GONE_GRACE_MS) throw new Error("The agent is no longer running (herdr_refused)");
+            disagreed = null;
+            if (readiness.gone()) throw new Error("The agent is no longer running (herdr_refused)");
             await pause(); continue;
           }
           if (!waited.ok && !["timeout", "agent_not_found", "agent_not_ready"].includes(code)) throw processError(waited);
-          goneSince = null;
           text = await readPane();
           const got = await call(["agent", "get", out.pane], true);
           if (!got.ok && got.data?.error?.code !== "agent_not_found") throw processError(got);
@@ -349,10 +348,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           // kept the old one, and the deadline reported a block it no longer saw instead of failing.
           } else disagreed = null;
           // herdr may leave readiness unset. Only explicit false vetoes idle or done.
-          if (got.ok && waited.ok && ["idle", "done"].includes(agent?.agent_status) && agent.interactive_ready !== false) {
-            readySince ??= now();
-            if (now() - readySince >= SETTLE_MS) break;
-          } else readySince = null;
+          if (readiness.ready(got.ok && waited.ok && ["idle", "done"].includes(agent?.agent_status) && agent.interactive_ready !== false)) break;
           await pause();
         } catch (e) {
           if (disagreed && left() <= 0) return blockedAtStart(h, disagreed.text, disagreed.reading);

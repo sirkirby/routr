@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- When a terminal worker’s record is unreadable, `routr stop` reports an unknown state and how to check again. (#286)
+
 ## v0.25.2 — 2026-12-19
 
 [Full notes](docs/releases/v0.25.2.md)

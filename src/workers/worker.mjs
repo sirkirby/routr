@@ -161,7 +161,8 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         try {
           const act = actorNow(name);
           refuseIfFollowed(act, "stop");
-          if (act.adapter?.stop) {
+          // Only a headless holder can prove its identity through its channel without a readable record.
+          if (act.adapter?.stop && (act.record || act.backend === "headless")) {
             const { adapter, me } = act, folder = act.unreadable ? folderId(me.dir) : null;
             const same = () => (folder ? folderId(me.dir) === folder : me.still() === "same");
             const asked = Date.now();

@@ -1057,3 +1057,14 @@ test("cleanup --worker in herdr-core keeps the worktree while another terminal i
   expect((await go(hcWith([lead, own]))).state).toBe("removed");
   expect(existsSync(worktree.path)).toBe(false);
 });
+
+test("a runner marker alone cannot identify the terminal to stop when the worker record is unreadable", async () => {
+  await launched();
+  writeFileSync(join(runDir("w1"), "run.json"), "{}");
+  writeFileSync(join(runDir("w1"), "worker.json"), "{");
+  const hc = fakeHc(), result = await stopCommand(["--name", "w1"], { settings: () => cfg(), env: {}, hc: hc.run });
+  expect(hc.words()).toEqual([]);
+  expect(result.state).toBe("unknown");
+  expect(result.headline).toContain("worker.json");
+  expect(result.next.some((step) => step.argv?.[1] === "workers")).toBe(true);
+});
