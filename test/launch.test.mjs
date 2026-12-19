@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { plan, startEnv, terminalPlan } from "../src/harnesses/harnesses.mjs";
+import { plan, startEnv, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { headlessArgv } from "../src/workers/backends/headless.mjs";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "./contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../src/platform/herdr.mjs";

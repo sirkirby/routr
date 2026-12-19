@@ -1,6 +1,6 @@
-import type { capacityView } from "../src/advice/capacity.ts";
-import type { summarize } from "../src/usage/reading.ts";
-import type { usageUnavailable } from "../src/usage/usage-failure.ts";
+import type { capacityView } from "../../src/advice/capacity.ts";
+import type { summarize } from "../../src/usage/reading.ts";
+import type { usageUnavailable } from "../../src/usage/usage-failure.ts";
 
 type Input<T, Value extends T> = Value;
 type Row = ReturnType<typeof summarize>;
@@ -13,7 +13,7 @@ export type MissingHeadroom = Input<Parameters<typeof capacityView>[1][number], 
 type Capacity = Parameters<typeof capacityView>;
 export type Supplied = Input<Capacity[1][number], { pool: string; source: string; given: true; ageSec: 0; windows: []; headroom: number }>;
 export type Exclusion = Input<Capacity[1][number], { pool: string; signedIn: false; note: string }>;
-export type Lazy = Input<Capacity[3], typeof import("../src/advice/shares.mjs").recentLaunches>;
+export type Lazy = Input<Capacity[3], typeof import("../../src/advice/shares.mjs").recentLaunches>;
 export type Saved = Input<Parameters<typeof summarize>[0], { pool: string; source: string; cls: "capped"; windows: [{ name: string; usedPct: null }] }>;
 export type Configured = Input<Capacity[2], { subscriptions: { example: { reserve: number; hardest_work: string } } }>;
 // @ts-expect-error Ranking needs both the reserve and the hardest work accepted.
