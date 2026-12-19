@@ -5,7 +5,7 @@ import { launch } from "./contract.mjs";
 import { recordCommand, adviseCommand } from "./contract.mjs";
 import { briefSha } from "../src/ledger/ledger.mjs";
 import { templateCommand } from "../src/cli/next.ts";
-import { readAdvice, readTask } from "../src/advice/advice-file.mjs";
+import { readAdvice, readTask } from "../src/advice/advice-file.ts";
 import { cleanup } from "./contract.mjs";
 import { cfg, cliEnv, scratch, SCRIPT, herdrOK } from "./helpers.mjs";
 

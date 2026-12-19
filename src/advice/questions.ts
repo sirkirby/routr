@@ -3,7 +3,7 @@
 // (63-88% of answers below 0.2 or above 0.8) and unsure about estimates of what the work will take (22-43%), which
 // depend on the codebase: the asking agent knows that, Jev cannot. So Jev reads the brief; the agent decides.
 // All questions go in ONE request; the decision model answers them in parallel and none can see another's answer. Code combines them.
-export const VERSION = "r5"; // r5 asks the same questions as r3 and r4; a torn level now reads as the most likely one (advise.mjs, P32)
+export const VERSION = "r5"; // r5 asks the same questions as r3 and r4; a torn level now reads as the most likely one (advise.ts, P32)
 import { LEVEL_MEANING } from "../cli/wording.ts";
 
 export const LEVELS = ["basic", "standard", "strong"];
@@ -22,6 +22,8 @@ export const MEANING = {
 
 
 // Literal yes/no facts about the brief. Order here is the order they are reported in.
+export type Answer = { noul?: number; choice?: string; score?: number; confidence?: number; probabilities?: Record<string, number> | number[] };
+export type Finding = { reading: "yes" | "no" | "unclear"; p: number; means?: string };
 export const FACTS = {
   names_location: { about: "work", say: ["the brief names where to work", "the brief does not name where to work: the worker must find it"],
     instructions: "Does `task.brief` name the specific files, directories, or functions where the change should be made?" },
@@ -51,7 +53,7 @@ export const FACTS = {
 };
 
 export const questions = {
-  ...Object.fromEntries(Object.entries(FACTS).map(([k, f]) => [k, { type: "noul", instructions: f.instructions, ...(f.criteria ? { criteria: f.criteria } : {}) }])),
+  ...Object.fromEntries(Object.entries(FACTS).map(([k, f]) => [k, { type: "noul", instructions: f.instructions, ...("criteria" in f ? { criteria: f.criteria } : {}) }])),
   // The three Score levels ARE the three outcomes, so code only rounds; there is no difficulty scale to map.
   // Wording chosen by P23 (two wordings measured against 68 labelled briefs).
   // Each level describes a situation and stands on its own: Jev never sees level numbers or neighbouring levels.

@@ -1,5 +1,5 @@
 // The one System One client. Asks the configured provider (providers.mjs), unwraps its envelope, and normalizes the
-// answers, so advise.mjs and check.mjs read every provider the same way. Raw HTTP, node: built-ins only; exposes the
+// answers, so advise.ts and check.ts read every provider the same way. Raw HTTP, node: built-ins only; exposes the
 // exact answers, latency and tokens.
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { ensureParent } from "../platform/state-files.ts";

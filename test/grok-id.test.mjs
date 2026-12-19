@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { boardCommand } from "../src/views/board.mjs";
 import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.mjs";
 import { assess } from "../src/ledger/assessment.mjs";
-import { recentLaunches } from "../src/advice/shares.mjs";
+import { recentLaunches } from "../src/advice/shares.ts";
 import { sendRows } from "../src/observability/telemetry.mjs";
 import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "./helpers.mjs";
 

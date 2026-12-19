@@ -5,7 +5,7 @@
 // set and a menu to change one thing (aws configure's "Enter keeps the current value"), or to walk everything.
 import { accountName, effortInModel, HARNESSES, newAccountName, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { configDirOf } from "../platform/state-files.ts";
-import { LEVELS } from "../advice/questions.mjs";
+import { LEVELS } from "../advice/questions.ts";
 import { draftChanges, KEYS } from "./draft-changes.ts";
 import { asRead, describe, levelModelLabel, levelModelSummary, pct, rebuildChanges, signInText, takesSettings } from "./settings-review.ts";
 import { BACK, CANCEL } from "../cli/tui.mjs";

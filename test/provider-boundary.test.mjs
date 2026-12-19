@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { ask, failureMessage, secretsFor } from "../src/advice/systemone.mjs";
 import { DecisionError, decisionTarget, ollamaTooOld, PROVIDERS } from "../src/advice/providers.mjs";
 import { adviseCommand, checkCommand } from "./contract.mjs";
-import { checkQuestions, questions } from "../src/advice/questions.mjs";
+import { checkQuestions, questions } from "../src/advice/questions.ts";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 import { COMMANDS } from "../src/cli/command-table.ts";

@@ -30,7 +30,7 @@
 import { HARDEST, list, RESERVE } from "./wording.ts";
 import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { NAME_RULE } from "../workers/worker-record.mjs";
-import { LEVELS } from "../advice/questions.mjs";
+import { LEVELS } from "../advice/questions.ts";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
 import type { First, Global } from "./contexts.ts";
 type Help = { label: string; shortLabel: string; skills?: unknown; openList?: unknown; subagents?: unknown; folder?: unknown;

@@ -1,7 +1,7 @@
 // One capacity view wherever a command shows ranked subscriptions (dispatch, usage, board): the ranking, the usage that
 // could not be read, the readers that stopped working, and what to do next. Callers add what is only theirs.
 import { doNext, runNext } from "../cli/next.ts";
-import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
+import { levelExcludedWhy, rankSubscriptions } from "./pick.ts";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.ts";
 
@@ -13,7 +13,7 @@ type Subscription = {
   harness?: string; config_dir?: string; default_model?: string | null; default_effort?: string | null;
   by_level?: Partial<Record<string, { model: string; effort?: string | null }>> | null;
 };
-type Config = { subscriptions: Partial<Record<string, Subscription>>; now?: number };
+export type Config = { subscriptions: Partial<Record<string, Subscription>>; now?: number };
 type Options = { named?: string | null; configured?: boolean; unavailable?: Unavailable };
 const hasCandidates = (r: Ranking) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
 export const emptyRanking = (note: string) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });

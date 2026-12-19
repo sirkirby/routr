@@ -107,7 +107,7 @@ export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNote
     const at = rest.indexOf("--task-file");
     try {
       if (rest.length !== 2 || at !== 0) throw new Error("--task-file takes one path; quote the whole inline brief if it contains --task-file, or use --task-file <path>");
-      const brief = (await import("../advice/advice-file.mjs")).readTask(rest[1]).trim();
+      const brief = (await import("../advice/advice-file.ts")).readTask(rest[1]).trim();
       if (!brief) throw new Error("--task-file: the task must not be empty");
       return await commands.adviseCommand(mode, brief, loaded(), given, { lead, warnings: inputNotes, otel: { configPath } });
     } catch (e) { return briefRefusal(e.message); }

@@ -22,7 +22,10 @@ export type Reading = {
 // Explicit headroom bypasses the reader. A fresh sign-in refusal can exclude a pool before any read.
 type Given = Pick<Reading, "source" | "pool" | "ageSec" | "windows"> & { given: true; headroom: number; failure?: never; signedIn?: never };
 type Excluded = { pool: string; signedIn: false; note: string; failure?: never };
-export type RankingRow = Reading | Given | Excluded;
+export type RankingRow =
+  | (Reading & { given?: never })
+  | (Given & { sameAs?: never; note?: never; class?: never })
+  | (Excluded & { sameAs?: never; given?: never; class?: never; headroom?: never; ageSec?: never });
 
 type Input = Pick<Reading, "source" | "pool" | "note" | "reason" | "kept"> & {
   windows?: InputWindow[]; ts?: number | null; nowSec?: number; cls?: Reading["class"];

@@ -8,7 +8,7 @@ import { optionSaid } from "../cli/next.ts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "../cli/command-table.ts";
 import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.ts";
-import { LEVELS } from "../advice/questions.mjs";
+import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
@@ -74,7 +74,7 @@ function parsePairs(args, flag, parse, what, maxValues = 1) {
 }
 export const parseHardest = (args) => parsePairs(args, "--hardest", parseLevel, "basic|standard|strong");
 export const parseUse = (args) => parsePairs(args, "--use", (v) => ACCOUNT_USE.includes(v) ? v : null, "normal|fallback");
-// `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.mjs); `off` removes it.
+// `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.ts); `off` removes it.
 export const parseLaunchShare = (args) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
 // `--effort codex=high`: the everyday effort there, checked against the harness's own levels once it is found.
 const effortWord = (v) => /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;

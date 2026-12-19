@@ -1,6 +1,6 @@
 // Guided setup and a forced rebuild describe the same changes before the file is written.
 import { HARNESSES, reportWhy } from "../harnesses/harnesses.ts";
-import { LEVELS } from "../advice/questions.mjs";
+import { LEVELS } from "../advice/questions.ts";
 import { modelWithEffort } from "../cli/wording.ts";
 import { DEFAULTS, HOLDS, isSettings, isShare, SUB_DEFAULTS } from "./config.ts";
 

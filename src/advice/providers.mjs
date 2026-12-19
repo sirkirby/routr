@@ -2,7 +2,7 @@
 // harnesses.ts holds the harnesses: everything that differs between providers is here (where to send, how to sign the
 // request, how the answer comes back, what "ready" means), and systemone.mjs is the one client that uses it. Three
 // speak TypeSafe's System One contract (state + typed questions → typed answers); what differs is the envelope around it
-// and how each computes `confidence`, which systemone.mjs normalizes, so advise.mjs reads every provider the same way.
+// and how each computes `confidence`, which systemone.mjs normalizes, so advise.ts reads every provider the same way.
 // OpenAI's Decisions API asks the same typed questions in its own shape, which its `wrap` and `unwrap` translate.
 //
 // A model is offered only with a PROFILE measured on routr's saved items (routr-lab's gate, CONTRIBUTING.md): its own

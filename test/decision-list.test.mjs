@@ -7,7 +7,7 @@ import { ask } from "../src/advice/systemone.mjs";
 import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
 import { fallbackAdvice } from "../src/cli/output.ts";
 import { toEntry } from "../src/ledger/ledger.mjs";
-import { questions } from "../src/advice/questions.mjs";
+import { questions } from "../src/advice/questions.ts";
 import { askDecision } from "../src/setup/setup-guided.mjs";
 import { parseDecision } from "../src/setup/setup.mjs";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
