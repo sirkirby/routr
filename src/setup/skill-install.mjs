@@ -2,7 +2,7 @@
 // which only the user starts) into the shared skills folder, and link each into every harness's own skills folder, so
 // a machine with no Node and no Bun needs nothing but the routr binary. The files are embedded at build time.
 // routr touches only what is provably its own (`owner` below): anything else of the same name is kept and reported.
-import { doNext } from "../cli/next.mjs";
+import { doNext } from "../cli/next.ts";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.mjs";

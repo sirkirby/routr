@@ -2,7 +2,7 @@
 // worker is the worker module's, through the adapter for where it runs; the terminal adapter follows its worker through
 // hc and the pane adapter through herdr. Answers carry report paths, never
 // worker text.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { milliseconds } from "../cli/command-line.mjs";
 import { commandTrace } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
@@ -15,8 +15,8 @@ import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
 import { configOf, loadConfig, oneReading } from "../setup/config.mjs";
 import { readTask } from "../advice/advice-file.mjs";
-import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.mjs";
-import { answer } from "../cli/output.mjs";
+import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
+import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.mjs";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
 import { note, observedIn } from "../ledger/observed.mjs";

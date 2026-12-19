@@ -10,7 +10,7 @@ import { draftChanges, KEYS } from "./draft-changes.ts";
 import { asRead, describe, levelModelLabel, levelModelSummary, pct, rebuildChanges, signInText, takesSettings } from "./settings-review.mjs";
 import { BACK, CANCEL } from "../cli/tui.mjs";
 import { NOTICE } from "../observability/telemetry.mjs";
-import { LEVEL_MEANING, RESERVE } from "../cli/wording.mjs";
+import { LEVEL_MEANING, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.mjs";
 import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.mjs";
 import { otelEndpoint } from "../observability/otel.mjs";

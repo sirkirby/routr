@@ -4,12 +4,12 @@
 // still accepted, and does nothing, for scripts written for an older routr.
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { PAIR, subscriptionDefaults } from "./draft-changes.ts";
-import { optionSaid } from "../cli/next.mjs";
+import { optionSaid } from "../cli/next.ts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "../cli/command-table.ts";
 import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
 import { LEVELS } from "../advice/questions.mjs";
-import { settingSummary } from "../cli/wording.mjs";
+import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.mjs";
@@ -57,7 +57,7 @@ export function parseRemovals(args) {
 export const parseModels = (args) => parsePairs(args, "--model", (v) => v || null, "<model id>");
 
 // `--hardest grok=strong`: the most demanding work the user sends to a subscription.
-// `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.mjs has the words people see).
+// `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.ts has the words people see).
 // Both decide the ranking, so both are the user's to set: asked at a terminal, or passed as flags, at setup or any time.
 export const parseLevel = (a) => { const t = String(a ?? "").trim().toLowerCase(); return LEVELS.find((l, i) => t === l || t === String(i + 1)) ?? null; };
 export const parseShare = (a) => { const t = String(a ?? "").trim(), n = t.endsWith("%") ? Number(t.slice(0, -1)) / 100 : Number(t); return t && Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 100) / 100 : null; };

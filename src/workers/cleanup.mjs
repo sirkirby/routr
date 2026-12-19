@@ -14,15 +14,15 @@
 // panes are read again, last: a commit made after that comparison, or a worker started after that read, is the
 // limit this narrows and does not close.
 import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { commandTrace, cleanupLink } from "../observability/traces.mjs";
 import { configOf, oneReading } from "../setup/config.mjs";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.mjs";
+import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "../platform/herdr.mjs";
-import { count } from "../cli/wording.mjs";
-import { answer } from "../cli/output.mjs";
+import { count } from "../cli/wording.ts";
+import { answer } from "../cli/output.ts";
 import { callHerdr, callGit, processError, processSteps } from "../platform/process-boundary.mjs";
 import { probe } from "../platform/processes.mjs";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.mjs";

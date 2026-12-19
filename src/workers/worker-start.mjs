@@ -1,7 +1,7 @@
 // What starting a worker of routr's own (headless, or in a core terminal) takes before it runs: what refuses it, nothing
 // written yet, and then its run folder and worktree, taken back whole if the start stops before anything ran. Each backend
 // adds what it runs and how; `where` says, in its refusals, where this lead is.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.mjs";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.mjs";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.mjs";
-import { OFF } from "../cli/wording.mjs";
+import { OFF } from "../cli/wording.ts";
 
 // A lead's sandbox carries over to what it starts (prototype p36, 2026-10-22): inside Claude Code's Bash sandbox a
 // worker could not write routr's state folder or reach api.anthropic.com, and inside Codex's (workspace-write) it could

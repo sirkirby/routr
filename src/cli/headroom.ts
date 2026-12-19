@@ -1,5 +1,5 @@
-import { formerName } from "../harnesses/harness-ids.mjs";
-import { warning } from "./warnings.mjs";
+import { formerName } from "../harnesses/harness-ids.ts";
+import { warning } from "./warnings.ts";
 
 // `--headroom claude=0.4` or `=40%`: usage the caller read itself. A value that cannot be read (empty, "%" alone, out
 // of 0..1, no name) is a note in the answer, never dropped without a word, and never read as 0.

@@ -7,7 +7,7 @@ import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHome
 import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";
 import { splitArgs } from "../src/platform/herdr.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
+import { warningCode } from "../src/cli/warnings.ts";
 import { uninstall } from "../src/setup/uninstall.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
 

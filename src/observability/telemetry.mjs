@@ -7,7 +7,7 @@
 // On with `routr telemetry on` (setup asks a person once, default no). Kept off by ROUTR_TELEMETRY=0, DO_NOT_TRACK=1, CI,
 // for every send, `routr telemetry send` included.
 // Sending happens only in the detached daily job (update.mjs) or on an explicit command: never inside advice.
-import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.mjs";
+import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -102,7 +102,7 @@ const SUBSCRIPTIONS = Object.keys(HARNESSES);                            // a ha
 const jevVersion = shaped(/^jev-\d+(\.\d+){0,3}$/);
 // A decision model is one routr offers (providers.mjs), or a Jev version the maintainers tried; anything else is "other".
 const decisionModel = (v) => (v == null || v === "" ? null : KNOWN_MODELS.includes(v) ? v : jevVersion(v));
-export { EFFORTS } from "./shaped.mjs";
+export { EFFORTS } from "./shaped.ts";
 // A model name is the one field no list can check (routr holds no model knowledge, and reading the harnesses' lists
 // would mean running them in the background). It must LOOK like one; a slug an agent passes as a model is sent as
 // written, and docs/telemetry.md says so.

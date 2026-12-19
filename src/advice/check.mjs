@@ -1,6 +1,6 @@
 // Jev answers about a worker's report → a quick first read for the orchestrator, who is the judge. Pure: no I/O.
 // It never accepts or rejects work: the orchestrator's own check (run it, read the diff) decides.
-import { doNext } from "../cli/next.mjs";
+import { doNext } from "../cli/next.ts";
 import { CHECKS } from "./questions.mjs";
 
 export function readReport(a) {

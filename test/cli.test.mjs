@@ -634,7 +634,7 @@ test("help, --version, the command table and statusline load none of the harness
   expect(readFileSync(join(root, "routr.mjs"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
   // statusline reaches only the state files, and the line reader only wording: neither loads the table.
   expect([...reach(join(root, "views/statusline.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.mjs", "statusline.mjs"]);
-  expect([...reach(join(root, "cli/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.mjs"]);
+  expect([...reach(join(root, "cli/command-line.mjs"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.mjs", "wording.ts"]);
 });
 
 test("routr's own code in the test process sees the scratch home, not the maintainer's (Bun's os.homedir ignores a changed HOME)", async () => {

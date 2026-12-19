@@ -34,7 +34,7 @@ test("a config share outside 0..1 is reported and replaced: a negative reserve m
 });
 
 test("a hardest_work that is not a level is quoted the way a bad reserve is, whatever its type", async () => {
-  const { HARDEST, RESERVE } = await import("../src/cli/wording.mjs");
+  const { HARDEST, RESERVE } = await import("../src/cli/wording.ts");
   expect(HARDEST.invalid("x", 3)).toBe("subscriptions.x.hardest_work: 3 is not a level, so strong is used");
   expect(HARDEST.invalid("x", "huge")).toBe('subscriptions.x.hardest_work: "huge" is not a level, so strong is used');
   expect(HARDEST.invalid("x", { a: 1 })).not.toContain("[object Object]");

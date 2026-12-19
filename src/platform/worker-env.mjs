@@ -2,7 +2,7 @@
 // trace-context carriers taken out of what a harness inherits, the carriers checked and handed on (and the warnings when
 // they are not), the config locations, and what each backend adds on top: a headless turn, a terminal worker's runner,
 // a pane routr splits. The pane, headless and terminal backends all build their workers' environments here.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { routrHomeDir } from "./state-files.mjs";
 import { leadSession } from "../observability/trace-context.mjs";
 

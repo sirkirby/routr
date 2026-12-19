@@ -5,7 +5,7 @@ import { loadConfig } from "../src/setup/config.mjs";
 import { decisionTargets, PROVIDERS } from "../src/advice/providers.mjs";
 import { ask } from "../src/advice/systemone.mjs";
 import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
-import { fallbackAdvice } from "../src/cli/output.mjs";
+import { fallbackAdvice } from "../src/cli/output.ts";
 import { toEntry } from "../src/ledger/ledger.mjs";
 import { questions } from "../src/advice/questions.mjs";
 import { askDecision } from "../src/setup/setup-guided.mjs";

@@ -68,7 +68,7 @@ function exited(entry, out) {
 }
 
 async function main() {
-  const { warning } = await import("./cli/warnings.mjs"), { list } = await import("./cli/wording.mjs");
+  const { warning } = await import("./cli/warnings.ts"), { list } = await import("./cli/wording.ts");
   if (way.to === "version") { console.log((await import("./platform/version.mjs")).ROUTR_VERSION); return 0; }
   if (way.to === "unknown") { console.error((await import("./cli/help.mjs")).formatUnknownUsage()); return 2; }
   const { entry } = way;
@@ -89,16 +89,17 @@ async function main() {
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
   const refused = guardRefusal(entry, argv, args);
-  const refuse = async () => {
-    if (entry.refusal === "screen") { console.error(`routr: ${refused}`); return 2; } // a screen refuses as unknown usage does
+  /** @param {string} reason */
+  const refuse = async (reason) => {
+    if (entry.refusal === "screen") { console.error(`routr: ${reason}`); return 2; } // a screen refuses as unknown usage does
     const { headline, extra, indent } = entry.refusal;
-    print({ ...(await import("./cli/output.mjs")).refusal(headline, refused), ...extra }, indent);
+    print({ ...(await import("./cli/output.ts")).refusal(headline, reason), ...extra }, indent);
     return 0;
   };
-  if (refused && entry.refusal.beforeUpdate) return await refuse();
+  if (refused && entry.refusal.beforeUpdate) return await refuse(refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
   if (entry.autoUpdate) (await import("./setup/update.mjs")).maybeAutoUpdate(loaded().config);
-  if (refused) return await refuse();
+  if (refused) return await refuse(refused);
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   /** @param {string} name */
   const take = (name) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };

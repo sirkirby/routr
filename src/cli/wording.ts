@@ -13,9 +13,9 @@ export const LEVEL_MEANING = {
 export const HARDEST = {
   what: "the hardest work routr may send to a subscription",
   flag: "the hardest work routr may send there",
-  unset: (name) => `subscriptions.${name}.hardest_work is not set, so strong is used`,
-  invalid: (name, value) => `subscriptions.${name}.hardest_work: ${JSON.stringify(value)} is not a level, so strong is used`,
-  choose: (name) => `Choose one: routr setup --hardest ${name}=basic|standard|strong`,
+  unset: (name: string) => `subscriptions.${name}.hardest_work is not set, so strong is used`,
+  invalid: (name: string, value: unknown) => `subscriptions.${name}.hardest_work: ${JSON.stringify(value)} is not a level, so strong is used`,
+  choose: (name: string) => `Choose one: routr setup --hardest ${name}=basic|standard|strong`,
 };
 const ROOM = "so the orchestrator and anything you run outside routr still have room";
 const RULE = "routr stops sending workers there when less than this share is left";
@@ -26,23 +26,23 @@ export const RESERVE = {
   rule: RULE,
   none: NONE,
   flag: `the share routr holds back from workers, ${ROOM} (0.25 or 25%; ${NONE})`,
-  unset: (name) => `subscriptions.${name}.reserve is not set, ${UNSET_EFFECT}`,
-  invalid: (name, value) => `subscriptions.${name}.reserve: ${JSON.stringify(value)} is not a share from 0 to 1, ${UNSET_EFFECT}`,
-  choose: (name) => `Choose one: routr setup --reserve ${name}=<share, 0% for none>`,
+  unset: (name: string) => `subscriptions.${name}.reserve is not set, ${UNSET_EFFECT}`,
+  invalid: (name: string, value: unknown) => `subscriptions.${name}.reserve: ${JSON.stringify(value)} is not a share from 0 to 1, ${UNSET_EFFECT}`,
+  choose: (name: string) => `Choose one: routr setup --reserve ${name}=<share, 0% for none>`,
 };
 
 // A subscription the user turned off keeps its settings; routr just gives it no work until it is turned on again.
 export const OFF = {
-  reason: (name) => `turned off in your settings: routr setup --enable ${name}`,
-  launch: (label, name) => `${label} is turned off in your settings: turn it on with routr setup --enable ${name}`,
+  reason: (name: string) => `turned off in your settings: routr setup --enable ${name}`,
+  launch: (label: string, name: string) => `${label} is turned off in your settings: turn it on with routr setup --enable ${name}`,
 };
 
 // The one-line summary of what is set.
-export const settingSummary = (name, s) => `${name} takes ${s.hardest_work} work, reserve ${Math.round(s.reserve * 100)}%${s.use ? `, ${s.use} use` : ""}${s.share != null ? `, share ${s.share}` : ""}`;
-export const modelWithEffort = (model, effort) => model + (effort ? ` @ ${effort}` : "");
+export const settingSummary = (name: string, s: { hardest_work: string; reserve: number; use?: string | null; share?: number | null }) => `${name} takes ${s.hardest_work} work, reserve ${Math.round(s.reserve * 100)}%${s.use ? `, ${s.use} use` : ""}${s.share != null ? `, share ${s.share}` : ""}`;
+export const modelWithEffort = (model: string, effort?: string | null) => model + (effort ? ` @ ${effort}` : "");
 
 // A missing config is not an error: routr answers on its defaults, and says how to write one.
-export const NO_CONFIG = (path) => `no config at ${path}: using defaults (run \`routr setup\`)`;
+export const NO_CONFIG = (path: string) => `no config at ${path}: using defaults (run \`routr setup\`)`;
 
 // Standing advice becomes separate next steps, alongside steps specific to this call.
 export const ADVICE_STEPS = {
@@ -59,6 +59,6 @@ export const ADVICE_STEPS = {
 // The last words of every launch prompt, and of every message `routr send` adds to a worker's session.
 export const CLOSING = "Finish with the report block from the worker guide, starting with the line `VERDICT: done | partial | blocked`.";
 
-export const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+export const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 // Words joined for a sentence: "a, b and c" (`last` is the final joining word).
-export const list = (xs, last) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${last} ${xs.at(-1)}` : xs[0] ?? "");
+export const list = (xs: readonly string[], last: string) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${last} ${xs.at(-1)}` : xs[0] ?? "");

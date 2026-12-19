@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { delivered, handingOver } from "../../observability/traces.mjs";
 import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES } from "../../harnesses/harnesses.mjs";
-import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.mjs";
+import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { actHc, client, statusWord, turnOf } from "../../platform/hc.mjs";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";

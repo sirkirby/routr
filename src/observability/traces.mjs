@@ -1,7 +1,7 @@
 // Only this boundary builds shipped spans, events and usage observations. Raw output never enters an OTLP encoder.
 import { IDENTITY_ATTRIBUTES, LOG_EVENTS, NEEDS_INPUT_CODES, OTEL_ATTRIBUTES, SCHEMA_URL, TOKEN_USAGE, TRACE_ATTRIBUTES, signalAttributes, typed } from "./otel-schema.mjs";
 export { LOG_EVENTS, NEEDS_INPUT_CODES, OTEL_ATTRIBUTES, TRACE_ATTRIBUTES } from "./otel-schema.mjs";
-import { warningCode } from "../cli/warnings.mjs";
+import { warningCode } from "../cli/warnings.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { encodeTraces, encodeLogs, headroomObservation, otelSession, otelSwitch } from "./otel.mjs";
@@ -9,7 +9,7 @@ import { loadConfig } from "../setup/config.mjs";
 import { CARRIERS, carriersFrom, launchFound, savedCarriers } from "../platform/worker-env.mjs";
 import { WORKER_NAME } from "../workers/worker-record.mjs";
 import { parseTraceparent, leadSession, sessionId } from "./trace-context.mjs";
-import { pick, modelName, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.mjs";
+import { pick, modelName, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { HARNESSES, SOURCES } from "../harnesses/harnesses.mjs";
 import { CHECKS, FACTS, LEVELS, questions } from "../advice/questions.mjs";
 import { DECISION_CODES, decisionTarget, PROVIDER_NAMES, KNOWN_MODELS } from "../advice/providers.mjs";

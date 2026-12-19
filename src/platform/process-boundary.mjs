@@ -1,7 +1,7 @@
 // One vocabulary for herdr and git failures. Callers (including injected transports) cross this boundary before
 // inspecting results; process messages and unrecognised structured values never become routr's prose.
 import { isAbsolute, win32 } from "node:path";
-import { doNext } from "../cli/next.mjs";
+import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
 import { sessionId } from "../observability/trace-context.mjs";
 const kindOf = (name) => typeof name === "string"

@@ -1,7 +1,7 @@
 // Worker replies shared by the commands and adapters: active states, how to inspect a process group,
 // and the closed vocabulary of send results that may reach the lead.
 import { HARNESSES } from "../harnesses/harnesses.mjs";
-import { runNext } from "../cli/next.mjs";
+import { runNext } from "../cli/next.ts";
 
 export const RUNNING = new Set(["working", "waiting", "starting"]);
 // A process group's members with their command lines, on this system (pgrep's -a lists ancestors on macOS).

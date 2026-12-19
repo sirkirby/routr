@@ -19,7 +19,7 @@ import { traceIdentity } from "../src/observability/trace-identity.mjs";
 import { briefSha } from "../src/ledger/ledger.mjs";
 import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.mjs";
 import { summarize } from "../src/usage/usage.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
+import { warningCode } from "../src/cli/warnings.ts";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 
 function exporting(env = {}) {
@@ -875,7 +875,7 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
 test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
   const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
   const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../src/cli/warnings.mjs");
+  const { warning } = await import("../src/cli/warnings.ts");
   try {
     for (const jump of [hour, -hour]) {
       let shift = 0; clock.mockImplementation(() => realNow() + shift);

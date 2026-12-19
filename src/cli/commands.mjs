@@ -2,11 +2,11 @@
 // print, so a test can drive it without a process. These commands handle I/O around the report check, ledger entries
 // and historical assessment. None of them may fail an agent: an error becomes output, and the caller exits 0.
 import { whereOf } from "../launch/backends.mjs";
-import { warning } from "./warnings.mjs";
+import { warning } from "./warnings.ts";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.mjs";
 import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.mjs";
-import { answer, refusal } from "./output.mjs";
-import { doNext, recordRevisionNext, takeOverNext } from "./next.mjs";
+import { answer, refusal } from "./output.ts";
+import { doNext, recordRevisionNext, takeOverNext } from "./next.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -22,12 +22,12 @@ import { ensureParent, folderSha } from "../platform/state-files.mjs";
 import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "../ledger/observed.mjs";
 import { standalone } from "../platform/processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "../advice/questions.mjs";
-import { ADVICE_STEPS, count } from "./wording.mjs";
+import { ADVICE_STEPS, count } from "./wording.ts";
 import { recentLaunches } from "../advice/shares.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { enabledSubscriptions } from "../setup/config.mjs";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.mjs";
-import { formerName } from "../harnesses/harness-ids.mjs";
+import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.mjs";
 import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";
 import { usageFailure } from "../usage/usage-failure.ts";

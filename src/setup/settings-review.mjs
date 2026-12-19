@@ -1,7 +1,7 @@
 // Guided setup and a forced rebuild describe the same changes before the file is written.
 import { HARNESSES, reportWhy } from "../harnesses/harnesses.mjs";
 import { LEVELS } from "../advice/questions.mjs";
-import { modelWithEffort } from "../cli/wording.mjs";
+import { modelWithEffort } from "../cli/wording.ts";
 import { DEFAULTS, HOLDS, isSettings, isShare, SUB_DEFAULTS } from "./config.mjs";
 
 export const pct = (x) => `${Number((x * 100).toPrecision(12))}%`; // as it is, less floating-point noise: a reserve of 0.104 is 10.4%, not 10%

@@ -5,16 +5,16 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { takeOverNext } from "../src/cli/next.mjs";
+import { takeOverNext } from "../src/cli/next.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
 import { watchCommand } from "../src/workers/watch.mjs";
 import { workers } from "../src/workers/worker.mjs";
 import { closeRun, fixesSent, note, openRun, takenOver } from "../src/ledger/observed.mjs";
 import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/ledger/ledger.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
+import { warningCode } from "../src/cli/warnings.ts";
 import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { leadPlace, samePlace } from "../src/launch/backends.mjs";
-import { CLOSING } from "../src/cli/wording.mjs";
+import { CLOSING } from "../src/cli/wording.ts";
 import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 

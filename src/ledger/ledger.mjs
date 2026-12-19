@@ -4,16 +4,16 @@
 // worker (what was advised and chosen, and when), the command that finishes it (what routr saw of it: `observed`), and
 // `routr record` (the lead's judgement: `outcome`). Each is one appended line under the run's `run_id`, and a reader
 // takes the run as its lines joined (latestRuns). The advice commands stay side-effect free.
-import { fallbackAdvice } from "../cli/output.mjs";
+import { fallbackAdvice } from "../cli/output.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { effortInModel, HARNESSES } from "../harnesses/harnesses.mjs";
-import { currentHarnessId } from "../harnesses/harness-ids.mjs";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { LEVELS, questions } from "../advice/questions.mjs";
 import { isProvider } from "../advice/providers.mjs";
 import { DATA_DIR, ensureParent } from "../platform/state-files.mjs";
-import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.mjs";
+import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.ts";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { WORKER_NAME } from "../workers/worker-record.mjs";
 import { parseSubagent } from "./subagents.mjs";

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { currentHarnessId } from "../harnesses/harness-ids.mjs";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.mjs";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.

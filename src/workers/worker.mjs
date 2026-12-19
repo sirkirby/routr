@@ -6,7 +6,7 @@
 // fixed codes, routr's own words, paths and checked numbers, never text from outside. A refusal is a `Refused`, carrying
 // the warnings and next steps gathered before it. Finishing a worker (cleanup --worker) is here too: under its lock, only
 // while it is still the worker that was looked at, its backend's part, then its worktree and run folder.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { linkWorker } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
@@ -14,8 +14,8 @@ import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.mjs";
-import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.mjs";
-import { CLOSING, OFF } from "../cli/wording.mjs";
+import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
+import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.mjs";
 import { folderId, realOr, STATE_DIR } from "../platform/state-files.mjs";
 import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.mjs";

@@ -2,14 +2,14 @@
 // The whole lifecycle of one launch into a pane: its shell, its split or worktree, adopting an agent already there, the
 // start and the prompt; what a launch that stopped part way leaves, and what to do about it.
 import { paneReadiness } from "./pane-readiness.ts";
-import { warning } from "../../cli/warnings.mjs";
+import { warning } from "../../cli/warnings.ts";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { configOf } from "../../setup/config.mjs";
 import { HARNESSES } from "../../harnesses/harnesses.mjs";
-import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.mjs";
-import { OFF } from "../../cli/wording.mjs";
+import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
+import { OFF } from "../../cli/wording.ts";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.mjs";
 import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.mjs";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
