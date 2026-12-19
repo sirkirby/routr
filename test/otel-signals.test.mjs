@@ -83,7 +83,7 @@ function hasLiteralWarning(source) {
 }
 test("warning code names in shipped source match the single stable table", () => {
   const calls = new Set();
-  for (const file of new Glob("src/**/*.mjs").scanSync({ cwd: join(import.meta.dir, "..") })) {
+  for (const file of new Glob("src/**/*.{mjs,ts}").scanSync({ cwd: join(import.meta.dir, "..") })) {
     const text = readFileSync(join(import.meta.dir, "..", file), "utf8");
     expect({ file, uncoded: hasLiteralWarning(text) }).toEqual({ file, uncoded: false });
     for (const match of text.matchAll(/\bwarning\("([a-z_]+)"/g)) { expect(warnings.WARNING_CODES).toHaveProperty(match[1]); calls.add(match[1]); }
@@ -207,7 +207,7 @@ test("an old queued Grok Build headroom observation exports under the current id
 });
 
 import { adviseCommand } from "../src/cli/commands.mjs";
-import { parseHeadroom } from "../src/cli/headroom.mjs";
+import { parseHeadroom } from "../src/cli/headroom.ts";
 import { takeLeadSession } from "../src/observability/trace-context.mjs";
 test("advice accepts input warnings before its batch ends, including a refused brief", async () => {
   for (const brief of ["task", ""]) {

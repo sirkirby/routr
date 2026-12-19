@@ -627,11 +627,11 @@ test("help, --version, the command table and statusline load none of the harness
   const reach = (file, seen = new Set()) => {
     if (seen.has(file)) return seen;
     seen.add(file);
-    for (const [, rel] of readFileSync(file, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+\.mjs)";/gm)) reach(join(dirname(file), rel), seen);
+    for (const [, rel] of readFileSync(file, "utf8").matchAll(/^import [^;]*? from "(\.{1,2}\/[^"]+\.(?:mjs|ts))";/gm)) reach(join(dirname(file), rel), seen);
     return seen;
   };
-  const heavy = ["kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
-  for (const start of ["cli/help.mjs", "cli/command-table.mjs", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
+  const heavy = ["commands.mjs", "kiro-usage.mjs", "herdr.mjs", "launch.mjs", "usage-readings.mjs"];
+  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.mjs", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }
@@ -671,7 +671,7 @@ test("small CLI fixes: help for a command however it is asked, --headroom never 
 });
 
 test("--headroom: a share or a percent is read; empty, % alone, out of range, or no name is a note, never a 0", async () => {
-  const { parseHeadroom } = await import("../src/cli/headroom.mjs");
+  const { parseHeadroom } = await import("../src/cli/headroom.ts");
   const r = parseHeadroom(["claude=40%", "codex=0.9", "grok=%", "agy=% ", "kiro=150%", "x=1.5", "claude-work =0.5", "=0.5", "lots", "y="]);
   expect(r.given).toEqual({ claude: 0.4, codex: 0.9, "claude-work": 0.5 });
   expect(r.notes.map((n) => n.split(" is not")[0])).toEqual(["--headroom grok=%", "--headroom agy=% ", "--headroom kiro=150%", "--headroom x=1.5", "--headroom =0.5", "--headroom lots", "--headroom y="]);

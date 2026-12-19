@@ -4,14 +4,14 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const syntax = new Bun.Transpiler({ loader: "js" });
+const syntax = new Bun.Transpiler({ loader: "js" }), typed = new Bun.Transpiler({ loader: "ts" });
 const REGEX_PREFIX = new Set(["return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "yield", "await", "instanceof", "extends"]);
 const CONTROL = new Set(["if", "while", "for", "with", "switch", "catch"]);
 const tokens = (source, file = "<process allowlist>") => {
   const out = [], fail = (why) => { throw new Error(`cannot tokenize ${file}: ${why}`); };
   // Bun is the test runner, not an installed dependency. Validate syntax without executing or resolving imports;
   // the scanner below must also finish every lexical state before it may return any calls (the #109 regression).
-  try { syntax.transformSync(source); } catch { fail("invalid JavaScript"); }
+  try { (/\.[cm]?ts$/.test(file) ? typed : syntax).transformSync(source); } catch { fail("invalid source"); }
   let i = 0;
   const escaped = () => {
     if (i + 1 >= source.length) fail("unfinished escape");
@@ -109,14 +109,14 @@ const compact = (s) => tokens(s).join("");
 const calls = (source, file) => {
   const names = new Set(file === "platform/processes.mjs" ? ["start", "startSync"] : []);
   for (const m of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g)) {
-    if (!/(?:processes\.mjs|node:child_process)$/.test(m[2])) continue;
+    if (!/(?:processes\.(?:mjs|ts)|node:child_process)$/.test(m[2])) continue;
     for (const entry of m[1].split(",")) {
       const [name, alias] = entry.trim().split(/\s+as\s+/);
       if (["start", "startSync", "spawn", "spawnSync"].includes(name)) names.add(alias ?? name);
     }
   }
   // Refuse an unhandled import shape rather than silently missing namespace member calls.
-  if (/import\s+(?!\{)[^;]+from\s*["'][^"']*(?:processes\.mjs|child_process)["']/.test(source)) throw new Error(`unhandled process import: ${file}`);
+  if (/import\s+(?!\{)[^;]+from\s*["'][^"']*(?:processes\.(?:mjs|ts)|child_process)["']/.test(source)) throw new Error(`unhandled process import: ${file}`);
   const ts = tokens(source, file);
   for (let changed = true; changed;) {
     changed = false;
@@ -247,4 +247,9 @@ test("the inventory refuses malformed source with its filename instead of return
     const source = `import { start } from "./processes.mjs"; start("harness", [], {}); ${suffix}`;
     expect(() => calls(source, "lib/broken.mjs")).toThrow("lib/broken.mjs");
   }
+});
+
+test("a typed adapter cannot start a harness outside the inventory", () => {
+  const source = 'import { start as launch } from "../../platform/processes.mjs"; const name: string = "fixture"; launch(name, [], {});';
+  expect(calls(source, "workers/backends/example.ts")).toEqual(["launch(name,[],{})"]);
 });

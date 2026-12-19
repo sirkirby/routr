@@ -7,7 +7,7 @@ import { DASH_PAGE } from "../src/views/dash.mjs";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { callGit, callHerdr } from "../src/platform/process-boundary.mjs";
-import { usageFailure } from "../src/usage/usage-failure.mjs";
+import { usageFailure } from "../src/usage/usage-failure.ts";
 import { COMMANDS } from "../src/cli/command-table.mjs";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
 import { workers as workersOf } from "../src/workers/worker.mjs";

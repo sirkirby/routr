@@ -3,7 +3,7 @@
 import { tmpdir } from "node:os";
 import { run } from "../platform/processes.mjs";
 import { monthMinutes } from "./usage.mjs";
-import { usageFailure } from "./usage-failure.mjs";
+import { usageFailure } from "./usage-failure.ts";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 const kiroPlan = (p) => ["KIRO FREE", "KIRO PRO", "KIRO PRO+", "KIRO POWER"].includes(p) ? p : null;
 

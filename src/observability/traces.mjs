@@ -15,7 +15,7 @@ import { CHECKS, FACTS, LEVELS, questions } from "../advice/questions.mjs";
 import { DECISION_CODES, decisionTarget, PROVIDER_NAMES, KNOWN_MODELS } from "../advice/providers.mjs";
 import { OUTCOME_CAUSES } from "../ledger/ledger.mjs";
 import { servedRow } from "../usage/usage.mjs";
-import { usageFailure, USAGE_FAILURES } from "../usage/usage-failure.mjs";
+import { usageFailure, USAGE_FAILURES } from "../usage/usage-failure.ts";
 import { traceIdentity, pathHash } from "./trace-identity.mjs";
 import { LaunchIndex, launchContext } from "../launch/launch-index.mjs";
 import { findableByRerun, newLaunchId, takesOver } from "../launch/launch-identity.mjs";

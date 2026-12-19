@@ -54,7 +54,7 @@ export function danglingFlag(args, valueFlags) {
 // --id <id>`, neither of them a flag. The command and the entry's refusals know it by this one test.
 export const runnerLine = (line) => line.length === 5 && line[0] === "workers" && line[1] === "--run" && Boolean(line[2]) && !line[2].startsWith("-") && line[3] === "--id" && Boolean(line[4]) && !line[4].startsWith("-");
 
-export const COMMANDS = {
+export const COMMANDS = /** @type {const} */ ({
   subagent: {
     name: "subagent",
     contract: { fields: ["id", "ts", "mode", "question_set", "brief_sha", "brief_chars", "provider", "decision_model", "unmeasured", "ms", "answers", "level", "sure", "between", "work_type", "high_risk", "worker", "facts", "notes", "meaning"] },
@@ -462,4 +462,4 @@ export const COMMANDS = {
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: null, advice: true,
     run: async ({ take, loaded }) => { console.log((await commands()).assessCommand({ ledger: take("--ledger") }, loaded().config)); },
   },
-};
+});

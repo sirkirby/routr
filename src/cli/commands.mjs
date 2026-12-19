@@ -30,7 +30,7 @@ import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from
 import { formerName } from "../harnesses/harness-ids.mjs";
 import { failedUsage, servedRow } from "../usage/usage.mjs";
 import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";
-import { usageFailure } from "../usage/usage-failure.mjs";
+import { usageFailure } from "../usage/usage-failure.ts";
 import { capacityFailure, capacityView, emptyRanking } from "../advice/capacity.mjs";
 
 const short = (e, n = 160) => e instanceof DecisionError ? e.message : String(e?.message ?? e).slice(0, n);

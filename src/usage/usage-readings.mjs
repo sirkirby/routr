@@ -26,7 +26,7 @@ import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, sign
 import { currentHarnessId, formerHarnessIds } from "../harnesses/harness-ids.mjs";
 import { keptSignIn } from "../harnesses/signin.mjs";
 import { failedUsage, servedRow, summarize } from "./usage.mjs";
-import { usageFailure } from "./usage-failure.mjs";
+import { usageFailure } from "./usage-failure.ts";
 import { isVersion, newer, ROUTR_VERSION } from "../platform/version.mjs";
 
 // Every clock of the kept readings, in seconds, each named for what it means.

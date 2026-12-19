@@ -11,11 +11,28 @@ export const USAGE_FAILURES = Object.freeze({
   source_missing: "No usage reader is available for this subscription.",
   not_read_yet: "routr has kept no usage reading for this subscription yet; routr usage reads one, and routr board starts that in the background.",
 });
-export const usageFailure = (code) => {
-  code = typeof code === "string" && Object.hasOwn(USAGE_FAILURES, code) ? code : "read_failed";
+type FailureCode = keyof typeof USAGE_FAILURES;
+const known = (v: unknown): v is FailureCode => typeof v === "string" && Object.hasOwn(USAGE_FAILURES, v);
+export const usageFailure = (input: unknown) => {
+  const code = known(input) ? input : "read_failed";
   return { code, why: USAGE_FAILURES[code] };
 };
-export const usageUnavailable = (rows) => rows.filter((r) => r.failure && r.signedIn !== false && (r.headroom == null || r.kept))
+
+// Only normalized fields used when reporting a failed reading. A retained reading may still have headroom.
+type Reading = {
+  pool: string;
+  source: string;
+  signedIn?: boolean;
+  ageSec: number | null;
+  headroom: number | null;
+  class: "included" | "metered" | "unknown";
+  failure?: ReturnType<typeof usageFailure>;
+  kept?: { source: string; ageSec: number | null };
+};
+type FailedReading = Reading & { failure: ReturnType<typeof usageFailure> };
+type Settings = { subscriptions?: Record<string, { billing?: string | null; harness?: string }> };
+
+export const usageUnavailable = (rows: readonly Reading[]) => rows.filter((r): r is FailedReading => !!r.failure && r.signedIn !== false && (r.headroom == null || !!r.kept))
   .map((r) => ({ part: "usage", subscription: r.pool, source: r.source, ...usageFailure(r.failure.code),
     reading: r.kept ? "kept" : "unknown", ...(r.kept ? { reading_source: r.kept.source, age_sec: r.kept.ageSec } : {}) }));
 
@@ -26,7 +43,7 @@ export const READER_STOPPED_SEC = 24 * 3600;
 // One that never read anything is already `unknown` in `unavailable`; this is for one that worked and stopped. A
 // metered seat (said by its harness, or the user's `billing`) is ranked as unknown capacity, never given a made-up number: it is not
 // said here. Each is `{ pool, warning }`: the warning states what happened; trying again is a step in `next`.
-export const staleReaders = (rows, config = {}) => rows
-  .filter((r) => r.failure && r.signedIn !== false && r.headroom == null && r.class !== "metered" && config.subscriptions?.[r.pool]?.billing !== "metered"
+export const staleReaders = (rows: readonly Reading[], config: Settings = {}) => rows
+  .filter((r): r is FailedReading & { ageSec: number } => !!r.failure && r.signedIn !== false && r.headroom == null && r.class !== "metered" && config.subscriptions?.[r.pool]?.billing !== "metered"
     && r.ageSec != null && r.ageSec >= READER_STOPPED_SEC)
   .map((r) => ({ pool: r.pool, warning: warning("usage_stale", `${r.pool}'s usage has not been read for ${Math.round(r.ageSec / 3600)} h, and its last try failed (${r.failure.code}), so remaining capacity is unknown: an update of ${config.subscriptions?.[r.pool]?.harness ?? r.pool} may have changed what routr reads`) }));

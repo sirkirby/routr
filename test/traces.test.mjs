@@ -7,7 +7,7 @@ import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
 import { COMMANDS } from "../src/cli/command-table.mjs";
 import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.mjs";
 import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
-import { parseHeadroom } from "../src/cli/headroom.mjs";
+import { parseHeadroom } from "../src/cli/headroom.ts";
 import { launch } from "../src/launch/launch.mjs";
 import { ask } from "../src/advice/systemone.mjs";
 import { replyFetch } from "./fixtures/provider-fetch.mjs";

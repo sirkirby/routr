@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join, win32 } from "node:path";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
-import { USAGE_FAILURES } from "../src/usage/usage-failure.mjs";
+import { USAGE_FAILURES } from "../src/usage/usage-failure.ts";
 import { LOG_EVENTS, NEEDS_INPUT_CODES, IDENTITY_ATTRIBUTES, OTEL_ATTRIBUTES, SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";
 import { WARNING_CODES } from "../src/cli/warnings.mjs";
 import { TRACE_ATTRIBUTES, ERROR_CODES, WORKER_STATES } from "../src/observability/traces.mjs";

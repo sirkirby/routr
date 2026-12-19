@@ -2,7 +2,7 @@
 // could not be read, the readers that stopped working, and what to do next. Callers add what is only theirs.
 import { doNext, runNext } from "../cli/next.mjs";
 import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
-import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.mjs";
+import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.mjs";
 
 const hasCandidates = (r) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;

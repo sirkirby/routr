@@ -12,7 +12,7 @@ import { usageReadings } from "../usage/usage-readings.mjs";
 import { failureMessage, ping, secretsFor } from "../advice/systemone.mjs";
 import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
 import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.mjs";
-import { staleReaders } from "../usage/usage-failure.mjs";
+import { staleReaders } from "../usage/usage-failure.ts";
 import { home } from "../platform/state-files.mjs";
 import { resolveCommand, standalone } from "../platform/processes.mjs";
 import { autoUpdateStatus } from "./update.mjs";
@@ -182,7 +182,7 @@ export async function inspect({ configPath, quiet } = {}) {
   // How a reading reads in one line: a number, a billed seat's note, or why there is none.
   const said = (u) => (u.headroom != null ? `live: ${Math.round(leftOf(u.headroom) * 100)}% left (${u.source}, ${u.ageSec}s old)`
     : u.class === "metered" ? `${u.note} (${u.source})` : `none: ${u.note} (${u.source})`);
-  // A reader that has failed for over a day, said as a step (usage-failure.mjs).
+  // A reader that has failed for over a day, said as a step (usage-failure.ts).
   const stale = (n, u) => { const [s] = staleReaders([u], { subscriptions: config.subscriptions }); return s ? { usage_stale: `${s.warning}. Try reading ${n}'s usage again: routr usage ${n}` } : {}; };
   for (const n of KINDS) {
     const command = HARNESSES[n].executable;

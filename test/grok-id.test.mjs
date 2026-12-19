@@ -186,7 +186,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/platform/processes.mjs": ["20 to 70 windows flash per Cursor refresh"],
     "src/harnesses/signin.mjs": ["it left Cursor out of"],
     "src/observability/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
-    "src/usage/usage-failure.mjs": ["Cursor's reader failed on every try"],
+    "src/usage/usage-failure.ts": ["Cursor's reader failed on every try"],
     "src/usage/usage-readings.mjs": ["v0.7.0 failed every Cursor"],
     "src/ledger/used.mjs": ["Cursor (Grok Build's agent host 2.0.9, p74, 2026-12-09)"],
     "src/platform/worker-env.mjs": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",

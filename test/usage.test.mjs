@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { usageFailure } from "../src/usage/usage-failure.mjs";
+import { usageFailure } from "../src/usage/usage-failure.ts";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { tmpdir } from "node:os";
 import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.mjs";
@@ -768,7 +768,7 @@ test("routr usage leaves a turned-off subscription out, says how to turn it on, 
 // From the herdr 0.9.5 change of 2026-10-22: Grok's reader failed on every try for 89 h, and ranking quietly ran on the
 // unknown capacity. A reader that worked once and has failed for over a day is now said in `warnings`.
 test("a reader whose last reading is over a day old and whose last try failed is a warning; a fresh, never-read or signed-out one is not", async () => {
-  const { staleReaders, READER_STOPPED_SEC } = await import("../src/usage/usage-failure.mjs");
+  const { staleReaders, READER_STOPPED_SEC } = await import("../src/usage/usage-failure.ts");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: ageH == null ? null : NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
   const warned = staleReaders([row("kiro", 89), row("grok", 2), row("claude", null), row("agy", 30, { signedIn: false }), row("codex", 30, { failure: undefined })]);
   expect(warned).toEqual([{ pool: "kiro", warning: "kiro's usage has not been read for 89 h, and its last try failed (read_failed), so remaining capacity is unknown: an update of kiro may have changed what routr reads" }]);
@@ -783,7 +783,7 @@ test("a reader whose last reading is over a day old and whose last try failed is
 });
 
 test("the stale warning leaves metered seats out, keeps itself after a failed retry, and puts trying again in next", async () => {
-  const { staleReaders } = await import("../src/usage/usage-failure.mjs");
+  const { staleReaders } = await import("../src/usage/usage-failure.ts");
   const row = (pool, ageH, over = {}) => ({ ...summarize({ pool, source: `${pool} /usage`, ts: NOW - ageH * 3600, nowSec: NOW, failure: usageFailure("read_failed") }), ...over });
   expect(staleReaders([row("codex", 30, { class: "metered" }), row("claude", 30)], { subscriptions: { claude: { billing: "metered" } } })).toEqual([]);
   const config = cfg({ subscriptions: { kiro: {} } });

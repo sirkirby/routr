@@ -10,9 +10,7 @@ import { warning } from "../cli/warnings.mjs";
 import { linkWorker } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
-import { headless } from "./backends/backend-headless.mjs";
-import { terminal } from "./backends/backend-terminal.mjs";
-import { pane } from "./backends/backend-pane-worker.mjs";
+import { ADAPTERS } from "./adapters.ts";
 import { git } from "../platform/worktree.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.mjs";
@@ -24,11 +22,6 @@ import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/obse
 import { usedBy, usedStep } from "../ledger/used.mjs";
 import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.mjs";
 
-// Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
-// A record that names a backend this routr has no adapter for is read as headless, as every record was before
-// terminal workers; so is a folder that is not routr's when a wait asks whether it runs. The table's own entries only:
-// a record's `backend` is text from a file, and "constructor" or "__proto__" must not reach what an object inherits.
-export const ADAPTERS = { headless, terminal, pane };
 // The states of a send the worker took (every backend's words for it).
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.

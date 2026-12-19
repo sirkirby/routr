@@ -9,7 +9,7 @@ import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GROK } from "../harnesses/grok-command.mjs";
-import { usageFailure } from "./usage-failure.mjs";
+import { usageFailure } from "./usage-failure.ts";
 
 export { CLAUDE_SNAPSHOT };
 export const CODEX_SESSIONS = () => join(home(), ".codex/sessions");

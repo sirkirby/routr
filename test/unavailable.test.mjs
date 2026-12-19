@@ -8,7 +8,7 @@ import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src
 import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.mjs";
 import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.mjs";
-import { usageFailure } from "../src/usage/usage-failure.mjs";
+import { usageFailure } from "../src/usage/usage-failure.ts";
 import { briefSha, toEntry } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { BRIEF_MARKER, KEY_MARKER } from "./fixtures/provider-fetch.mjs";
