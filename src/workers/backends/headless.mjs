@@ -38,6 +38,7 @@
 // with its context.
 // Worker text reaches one place, the report file of each turn (owner-only, removed by cleanup); only its path leaves
 // routr. Nothing else of the harness's output is kept: its stderr is not read, and a tool is shown by a fixed name.
+import { afterExit } from "./held-messages.ts";
 import { workerTracing } from "../../observability/traces.mjs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -568,15 +569,11 @@ export async function hold(name, { run = start, noTaskMs = 30000, startMs = 3000
         const decide = (resumable) => {
           if (settled) return;
           if (queue.length && !stopAsked) {
-            const each = h.queues;
-            if (resumable) {
-              // Counted as the messages they are (a message holds paragraphs of its own: each message must retain its own paragraph boundaries).
-              const taken = each ? queue.splice(0, 1) : queue.splice(0);
-              save({ queued: queue.length });
-              runHarness(taken.join("\n\n"), st.session_id, { carried: taken.length }); return;
-            }
-            const all = queue.splice(0); save({ queued: 0 });
-            for (let i = 0; i < (each ? all.length : 1); i++) { beginTurn(each ? 1 : all.length); endTurn("not_started", null); }
+            const next = afterExit(queue, h.queues, resumable);
+            queue.splice(0, next.resume ? next.carried : queue.length);
+            save({ queued: queue.length });
+            if (next.resume) { runHarness(next.text, st.session_id, { carried: next.carried }); return; }
+            for (let i = 0; i < next.turns; i++) { beginTurn(next.carried); endTurn("not_started", null); }
           }
           settle();
         };

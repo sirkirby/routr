@@ -1,5 +1,5 @@
 import { headless } from "./backends/backend-headless.mjs";
-import { terminal } from "./backends/backend-terminal.mjs";
+import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.mjs";
 import type { executionFor } from "../launch/backends.mjs";
 import type { client } from "../platform/hc.mjs";
@@ -7,10 +7,10 @@ import type { recordStore } from "./worker-record.mjs";
 import type { notReady } from "../harnesses/harnesses.mjs";
 
 type Backend = ReturnType<typeof executionFor>;
-type Worker = {
+export type Worker = {
   name: string;
   dir: string;
-  record: object | null;
+  record: { id: string; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
   unreadable: unknown;
   damaged(): unknown;
   still(): "same" | "gone" | "replaced" | { unreadable: unknown };
@@ -21,13 +21,13 @@ export function workerFor(name: string, dir: string, record: Worker["record"], u
   return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
 }
 
-type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
-type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
+export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
+export type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 // Only a wait view has a generation. Every such view supplies the turns that wait filters.
 type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
 type ScreenView = { state: string; gen?: never; turns?: never };
 type Action = { ok: boolean; said: string; next: readonly unknown[] };
-type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
+export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
 type Session = { session: string } | { missing: string } | null;
 type Step = { why: string };
 type Adapter<View> = {
