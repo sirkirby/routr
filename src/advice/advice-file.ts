@@ -2,7 +2,7 @@
 import { fallbackAdvice } from "../cli/output.ts";
 import { readFileSync } from "node:fs";
 import { briefSha } from "../ledger/ledger.mjs";
-import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.ts";
+import { isDecisionCode, DecisionError, decisionUnavailable, isProvider } from "./providers.ts";
 import { folderSha } from "../platform/state-files.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 
@@ -69,12 +69,13 @@ export function matchAccount(advice: Saved, account: { name: string; dir: string
 // Saved advice is an outside boundary too: project known fields and regenerate the sentence from its code. A
 // missing/invalid identity stays unknown; today's config must never fill in yesterday's attempted model.
 export function savedDecisionUnavailable(advice: Saved) {
-  const entry = Array.isArray(advice.unavailable) ? advice.unavailable.find((u) => u?.part === "decision model") : null;
-  if (!entry || !isProvider(entry.provider) || typeof entry.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(entry.model)
-    || typeof entry.code !== "string" || !DECISION_CODES.includes(entry.code) || entry.code === "attempt_unknown")
+  const entry = fields(Array.isArray(advice.unavailable) ? advice.unavailable.find((u: unknown) => fields(u).part === "decision model") : null);
+  if (!isProvider(entry.provider) || typeof entry.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/.test(entry.model)
+    || !isDecisionCode(entry.code) || entry.code === "attempt_unknown")
     return { part: "decision model", provider: null, model: null, code: "attempt_unknown", why: new DecisionError({ provider: null, model: null }, "attempt_unknown").message };
   // Rebuilt Ollama hints use today's host, never today's model: that comes from saved advice.
-  return decisionUnavailable(new DecisionError(entry, entry.code, entry.status), entry);
+  const target = { provider: entry.provider, model: entry.model };
+  return decisionUnavailable(new DecisionError(target, entry.code, typeof entry.status === "number" ? entry.status : undefined), target);
 }
 export function readTask(file: unknown) {
   if (typeof file !== "string" || !file.trim() || /^-\S/.test(file)) throw new Error("--task-file requires a usable path");
