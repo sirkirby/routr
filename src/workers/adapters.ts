@@ -2,17 +2,30 @@ import { headless } from "./backends/backend-headless.mjs";
 import { terminal } from "./backends/backend-terminal.mjs";
 import { pane } from "./backends/backend-pane-worker.mjs";
 import type { executionFor } from "../launch/backends.mjs";
+import type { client } from "../platform/hc.mjs";
+import type { recordStore } from "./worker-record.mjs";
+import type { notReady } from "../harnesses/harnesses.mjs";
 
 type Backend = ReturnType<typeof executionFor>;
-type Action = { ok: boolean; state: string; said: string };
+type Worker = {
+  name: string;
+  dir: string;
+  record: object | null;
+  unreadable: unknown;
+  damaged(): unknown;
+  still(): "same" | "gone" | "replaced" | { unreadable: unknown };
+};
+type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
+type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
+type Action = { ok: boolean; state: string; said: string; next: unknown[] };
 type Adapter = {
-  follows(worker: unknown, operation: string): { why: string } | null;
-  look(worker: unknown): Promise<{ view: { state: string } }>;
-  pending(worker: unknown, reported: number): boolean;
-  send(worker: unknown, text: string, context: unknown): Promise<Action>;
-  stop(worker: unknown, context: unknown): Promise<Action>;
-  end(worker: unknown, options: { dryRun: boolean; out: unknown; assertOwned(): void }, context: unknown): Promise<unknown>;
-  release(worker: unknown, assertOwned: () => void): void;
+  follows(worker: Worker, operation: string): { why: string; next: unknown[] } | null;
+  look(worker: Worker, options: Look, context: Context): Promise<{ view: { state: string }; next: unknown[] }>;
+  pending(worker: Worker, reported: number, context: Context): boolean;
+  send(worker: Worker, text: string, context: Context): Promise<Action>;
+  stop(worker: Worker, context: Context): Promise<Action>;
+  end(worker: Worker, options: { dryRun: boolean; out: unknown; assertOwned(): void }, context: Context): Promise<unknown>;
+  release(worker: Worker, assertOwned: () => void): void;
 };
 
 // Where a worker runs, read from its record, picks the adapter that does what the commands ask of it. The one table.
