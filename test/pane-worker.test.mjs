@@ -897,7 +897,7 @@ test("nullable legacy pane fields remain readable without permission to close a 
 });
 
 test("a pane needs a matching workspace before cleanup may close it", async () => {
-  for (const listed of [[], [{ workspace_id: "w2" }]]) {
+  for (const listed of [[], [{ workspace_id: "w2" }], [{ workspace_id: "w1", worktree: { checkout_path: process.cwd() } }]]) {
     const herdr = herdrSim();
     herdr.set("idle");
     herdr.workspaces = listed;
@@ -959,4 +959,20 @@ test("a disappearing pane with its terminal elsewhere keeps the worker and its r
   const kept = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
   expect([kept.state, existsSync(report), herdr.panes.length]).toEqual(["refused", true, 1]);
   expect(herdr.words()).not.toContain("pane close");
+});
+
+test("cleanup checks the worker record again after the final pane list", async () => {
+  for (const pane_opened of ["false", false]) {
+    const { dir, record } = paneWorker(), herdr = herdrSim(), run = herdr.run;
+    herdr.set("idle");
+    herdr.run = async (args) => {
+      const result = await run(args);
+      if (args[0] === "workspace") writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened }));
+      return result;
+    };
+    const result = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
+    expect([result.state, existsSync(dir), herdr.panes.length]).toEqual(["refused", true, 1]);
+    expect(herdr.words()).not.toContain("pane close");
+    if (pane_opened === "false") expect((await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV })).next[0].why).toContain("worktree");
+  }
 });

@@ -18,6 +18,7 @@ import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext
 import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.ts";
 import { folderId, realOr, STATE_DIR } from "../platform/state-files.ts";
+import { isDeepStrictEqual } from "node:util";
 import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.ts";
 import { usedBy, usedStep } from "../ledger/used.ts";
 import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.ts";
@@ -73,7 +74,7 @@ function checkpoint(name: string, { fixes: { count }, launch_id, ledger }: Retur
 // A worker file that stays unreadable (its permissions, or damage), and routr acts on none of the worker: what a person
 // does then. `w` is its record when that was read, for its worktree.
 const damagedNext = (dir: string, name: string, w: Worker["record"] = null, code?: string | null) => {
-  const tree = w?.worktree ? `, finish its worktree with ${displayCommand(["routr", "cleanup", "--cwd", w.worktree.source, "--path", w.worktree.path])}` : "";
+  const tree = w?.worktree ? `, finish its worktree with ${displayCommand(["routr", "cleanup", "--cwd", w.worktree.source, "--path", w.worktree.path])}` : w ? "" : ", identify and finish any worktree it used";
   const finish = `make sure nothing of it still runs${tree}, keep what you need from ${dir}, then remove that folder yourself.`;
   if (code === "invalid") return [doNext(`Inspect ${name}'s malformed record and state. Before manual cleanup, ${finish}`)];
   return [runNext("Look again in a moment.", ["routr", "workers", "--name", name]),
@@ -241,7 +242,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         out.ok = true; out.state = "absent"; out.headline = `routr: nothing to remove: no worker ${name}`; return out;
       }
       const it = actor(name, first);
-      return store.lock(name, async (assertOwned) => {
+      return store.lock(name, async (assertLock) => {
         // Read again under the lock: it may have changed while cleanup waited for it. Still this worker, by its id: one
         // cleaned up and launched again under that name meanwhile is another, and is not finished on this one's checks.
         const again = read(name), w = again.worker, same = it.me.still();
@@ -257,6 +258,14 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
         // of an agent it adopted) is not acted on.
         const { adapter, me } = actor(name, again);
         if (!adapter) return refuse("worker record unavailable", damagedNext(dir, name));
+        // A lock excludes cooperating commands. The record itself may have been edited
+        // during a live lookup, so check its authority again where each removal acts.
+        const assertOwned = () => {
+          assertLock();
+          const current = read(name);
+          if (current.unreadable) throw new Error(unreadableWhy(name, "worker.json", current.unreadable));
+          if (!current.worker || !isDeepStrictEqual(current.worker, w)) throw new Error("the worker record changed during cleanup");
+        };
         const held = await adapter.end(me, { dryRun, out, assertOwned }, ctx);
         if (held) return refuse(held.why, held.next);
         let worktree; // what removing its worktree answered, for a backend whose worker ends with it (a pane's)
