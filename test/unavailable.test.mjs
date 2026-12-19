@@ -99,8 +99,19 @@ test("launch rebuilds every saved recovery action and HTTP status without trusti
   }
 });
 
+test("Antigravity cannot rank a partial set of Gemini buckets", async () => {
+  for (const bad of [null, {}, ...[null, "0.6", -0.1, 1.1].map((remaining_fraction) => ({ window: "weekly", remaining_fraction }))]) {
+    const buckets = [{ window: "5h", remaining_fraction: 0.5 }, bad];
+    const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets }] } } }) });
+    expect(row.headroom).toBeNull();
+    expect(row.failure).toEqual(usageFailure("invalid_response"));
+  }
+});
+
 test("Antigravity window names come from known keys instead of outside ids", async () => {
-  const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: ["weekly", "5h", marker].map((window) => ({ id: marker, window, remaining_fraction: 0.5 })) }] } } }) });
+  const row = await readAgy({ nowSec: 1900000000, exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: ["weekly", "5h", marker].map((window) => ({ id: marker, window, remaining_fraction: 0.5 })) }] } } }) });
+  expect(row.takenAt).toBe(1900000000);
+  expect(row.ageSec).toBe(0);
   expect(row.windows.map((w) => w.name)).toEqual(["weekly", "5h", "unknown"]); clean(row);
 });
 

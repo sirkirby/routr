@@ -38,7 +38,7 @@ export function launchCounts(launches: { chose?: { subscription?: unknown } }[] 
 // is below its target (left). The account furthest below its target is `due` (ties: the larger weight, then the
 // name); none is due when every one is at or above its target. `{ unreadable: true }` when a share would apply but
 // the ledger cannot be read.
-export function shareView(ranked: Sharer[], launches: Launches, subscriptions: Record<string, { share?: number | null }>) {
+export function shareView(ranked: Sharer[], launches: Launches, subscriptions: Partial<Record<string, { share?: number | null }>>) {
   const sharers = ranked.filter((r) => r.use === "normal" && r.class === "metered" && (r.usable == null || r.usable > 0));
   if (sharers.length < 2 || !sharers.some((r) => subscriptions[r.subscription]?.share != null) || !launches) return null;
   // The launches may come as a function (recentLaunches itself): the ledger is then read only now, when a share applies.

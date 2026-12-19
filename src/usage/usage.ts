@@ -33,8 +33,9 @@ export { summarize };
 // OpenTelemetry reads. A value already served passes through, so a command can take either.
 const numeric = (value: unknown) => typeof value === "number" ? value : null;
 const ms = (sec: unknown) => (typeof sec === "number" && Number.isFinite(sec) && sec > 0 && Number.isSafeInteger(Math.round(sec * 1000)) ? Math.round(sec * 1000) : null);
-type Row = Reading | (Extract<RankingRow, { given: true }> & Pick<Reading, typeof PROVENANCE[number]>);
-export type Served = { key: string; row: Row; takenAt: number | null; windowSince: Record<string, number> };
+type Row = RankingRow & Pick<Reading, typeof PROVENANCE[number]>;
+type PublicRow<T> = T extends unknown ? Omit<T, typeof PROVENANCE[number]> : never;
+export type Served = { key: string; row: PublicRow<RankingRow>; takenAt: number | null; windowSince: Record<string, number> };
 export function servedRow(x: Served | (Row & { key?: string }), key = x.key ?? ("pool" in x ? x.pool : "")): Served {
   if ("row" in x) return x;
   const row = { ...x };
@@ -384,7 +385,7 @@ export async function readCodexLive({ account = null, exec = run, fallback = acc
 
 // Antigravity: `/usage` in print mode is answered without an agent turn (0 tokens, ~2 s). It reports two pools;
 // routr routes to the harness's OWN models, so only the pool named for Gemini counts.
-export async function readAgy({ exec = run }: { exec?: typeof run; nowSec?: number } = {}) {
+export async function readAgy({ exec = run, nowSec }: { exec?: typeof run; nowSec?: number } = {}) {
   // Measured: the command answers in ~2 s, but about one call in six hangs. A short timeout and one retry turn that
   // into a rare failure instead of a common one; two hangs in a row are reported, never papered over.
   let code = "no_response";
@@ -400,14 +401,19 @@ export async function readAgy({ exec = run }: { exec?: typeof run; nowSec?: numb
       // presented as live headroom would steer work on a guess.
       const own = groups.map(fields).find((g) => typeof g.name === "string" && /gemini/i.test(g.name));
       if (!own) return failedUsage("agy", "agy /usage", "invalid_response");
-      if (!Array.isArray(own.buckets)) continue;
+      // A missing bucket may be the binding limit. Retry the whole read before reporting it unavailable.
+      const validBucket = (b: unknown): b is Record<string, unknown> & { remaining_fraction: number } => {
+        const fraction = fields(b).remaining_fraction;
+        return typeof fraction === "number" && fraction >= 0 && fraction <= 1;
+      };
+      if (!Array.isArray(own.buckets) || !own.buckets.length || !own.buckets.every(validBucket)) continue;
       const mins: Record<string, number> = { weekly: 10080, "5h": 300 };
-      const ws = own.buckets.map(fields).map((b) => {
+      const ws = own.buckets.map((b) => {
         const name = typeof b.window === "string" && Object.hasOwn(mins, b.window) ? b.window : "unknown";
-        return { name, usedPct: (1 - Number(b.remaining_fraction)) * 100, windowMin: mins[name] ?? 0, resetsAt: Date.parse(String(b.reset_time)) / 1000 };
+        return { name, usedPct: (1 - b.remaining_fraction) * 100, windowMin: mins[name] ?? 0, resetsAt: Date.parse(String(b.reset_time)) / 1000 };
       });
-      if (!ws.some((w) => Number.isFinite(w.usedPct))) return failedUsage("agy", "agy /usage", "invalid_response");
-      return summarize({ pool: "agy", source: "agy /usage", ts: now(), windows: ws, note: "Gemini pool" });
+      const ts = nowSec ?? now();
+      return summarize({ pool: "agy", source: "agy /usage", ts, nowSec: ts, windows: ws, note: "Gemini pool" });
     } catch {}
   }
   return failedUsage("agy", "agy /usage", code);
