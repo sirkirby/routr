@@ -126,7 +126,7 @@ herdr opened on that repository, and the repository. It spends no subscription.
 
 ## Changing a harness recipe
 
-`docs/harnesses.md` and `src/harnesses/harnesses.mjs` record flags and failure modes that were observed.
+`docs/harnesses.md` and `src/harnesses/harnesses.ts` record flags and failure modes that were observed.
 Say which version of the harness you ran and what you saw. Read the harness's own documentation too: one account shows
 only what its plan offers (Kiro's effort levels exist only on its newer models), and what comes from the docs alone is
 marked as claimed.

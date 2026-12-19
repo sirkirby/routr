@@ -1,6 +1,6 @@
 // Pin the actual registry and normalized defaults to their consumers across the JavaScript boundary.
 import type { accountsFor } from "../../src/harnesses/accounts.ts";
-import type { HARNESSES } from "../../src/harnesses/harnesses.mjs";
+import type { HARNESSES } from "../../src/harnesses/harnesses.ts";
 import type { SUB_DEFAULTS } from "../../src/setup/config.ts";
 import type { capacityView } from "../../src/advice/capacity.ts";
 

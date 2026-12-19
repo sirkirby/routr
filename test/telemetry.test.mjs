@@ -368,7 +368,7 @@ test("every value seen in real rows survives telemetry, with former subscription
   // What `routr record` documents (help table) belongs in the seen lists too.
   const doc = Object.fromEntries(COMMANDS.record.flags.filter((f) => /^<.*\|.*>$/.test(f.arg ?? "")).map((f) => [f.name.slice(2), f.arg.slice(1, -1).split("|")]));
   for (const k of ["verdict", "check"]) for (const v of doc[k]) expect(seen[k]).toContain(v);
-  const { HARNESSES } = await import("../src/harnesses/harnesses.mjs");
+  const { HARNESSES } = await import("../src/harnesses/harnesses.ts");
   expect(seen.subscription.sort()).toEqual([...Object.keys(HARNESSES), "cursor"].sort());
   const ledger = join(scratch("seen-telemetry"), "ledger.jsonl");
   const { read } = await import("../src/ledger/ledger.mjs");

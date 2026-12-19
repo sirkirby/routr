@@ -1,7 +1,7 @@
 // Workers in herdr-core: `routr watch`, and doctor. No hc and no harness run.
 import { expect, test } from "bun:test";
 import { changes, statusReport } from "../src/workers/watch.mjs";
-import { KINDS, HARNESSES } from "../src/harnesses/harnesses.mjs";
+import { KINDS, HARNESSES } from "../src/harnesses/harnesses.ts";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";

@@ -7,7 +7,7 @@
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadConfig } from "../src/setup/config.ts";
-import { accountOf, HARNESSES, notReady, signIn, signInWhy, withBilling } from "../src/harnesses/harnesses.mjs";
+import { accountOf, HARNESSES, notReady, signIn, signInWhy, withBilling } from "../src/harnesses/harnesses.ts";
 import { readAgy, readClaude, readCodexLive, readGrok } from "../src/usage/usage.mjs";
 import { kiroUsage } from "../src/usage/kiro-usage.mjs";
 

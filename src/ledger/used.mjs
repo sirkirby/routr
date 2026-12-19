@@ -29,7 +29,7 @@
 // harness's internal calls. What only one run showed is in docs/harnesses.md, not a rule here.
 // A count is whole numbers the harness gave, or it is absent with a fixed reason (the row's USED_MISSING, ledger.mjs):
 // not read is never zero.
-import { accountAt, HARNESSES, notReady, workerAccount } from "../harnesses/harnesses.mjs";
+import { accountAt, HARNESSES, notReady, workerAccount } from "../harnesses/harnesses.ts";
 import { modelName, USED_KINDS, usedOf } from "./ledger.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

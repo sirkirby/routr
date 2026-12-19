@@ -7,7 +7,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { plan, MODEL_REQUIRED } from "../harnesses/start-plan.ts";
-import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.mjs";
+import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.ts";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.mjs";
 import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { CLOSING } from "../cli/wording.ts";
@@ -131,7 +131,7 @@ function checkAccount(o, rows, { config, env, out, stale, again }) {
 }
 
 // Inject transport and time for tests; no test needs a live pane.
-// `ready(kind)`: null when the harness is signed in, or why not (harnesses.mjs). `settings()`: the user's config.
+// `ready(kind)`: null when the harness is signed in, or why not (harnesses.ts). `settings()`: the user's config.
 async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms), now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
   models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand } = {}) {
   const out = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,

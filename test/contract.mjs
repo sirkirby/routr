@@ -1,6 +1,6 @@
 // Every existing command scenario also checks the public envelope and absence of retired fields.
 import { expect } from "bun:test";
-import { HARNESSES } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import * as commands from "../src/cli/commands.mjs";
 import { launch as launchCommand } from "../src/launch/launch.mjs";
 import { cleanup as cleanupCommand } from "../src/workers/cleanup.mjs";

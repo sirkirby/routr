@@ -3,7 +3,7 @@
 // the worker's text. In a herdr-core terminal it also reports status over OSC 7501, the only way core takes one.
 import { workers } from "./worker.mjs";
 import { inCore } from "../launch/backends.mjs";
-import { HARNESSES } from "../harnesses/harnesses.mjs";
+import { HARNESSES } from "../harnesses/harnesses.ts";
 import { parseNamed } from "./workers.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

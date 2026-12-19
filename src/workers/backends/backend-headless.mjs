@@ -14,7 +14,7 @@ import { newRecord, recordStore, unreadableWhy } from "../worker-record.mjs";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
 import { startEnv } from "../../harnesses/start-plan.ts";
-import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.mjs";
+import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.mjs";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";

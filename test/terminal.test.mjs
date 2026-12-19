@@ -15,7 +15,7 @@ import { workers as workerSet } from "../src/workers/worker.mjs";
 import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/workers/backends/backend-terminal.mjs";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
 import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
-import { HARNESSES, KINDS } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES, KINDS } from "../src/harnesses/harnesses.ts";
 import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
 import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
 import { warningCode } from "../src/cli/warnings.ts";

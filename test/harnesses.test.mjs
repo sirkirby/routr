@@ -2,7 +2,7 @@
 // from it, so a new harness that misses one fails here, not on a user's machine.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/harnesses/harnesses.ts";
 import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/usage.mjs";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";

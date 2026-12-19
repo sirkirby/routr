@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTelemetry } from "../src/observability/telemetry.mjs";
 import { enabledSubscriptions, loadConfig } from "../src/setup/config.ts";
-import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.mjs";
+import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.ts";
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
-import { keptSignIn } from "../src/harnesses/signin.mjs";
+import { keptSignIn } from "../src/harnesses/signin.ts";
 import { FISH_PATH, SHELLS } from "../src/platform/herdr.ts";
 import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
 import { assess } from "../src/ledger/assessment.mjs";
@@ -977,7 +977,7 @@ test("an account launch is refused before anything is typed in a shell routr doe
 test("routr's skills are linked into an extra account's skills folder, and removed from it", async () => {
   const { installSkill, skillPlaces } = await import("../src/setup/skill-install.mjs");
   const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
-  const { accountSkillFolders } = await import("../src/harnesses/harnesses.mjs");
+  const { accountSkillFolders } = await import("../src/harnesses/harnesses.ts");
   const h = realpathSync(mkdtempSync(join(tmpdir(), "routr-acct-skills-"))), was = process.env.HOME, wasProfile = process.env.USERPROFILE;
   process.env.HOME = h; process.env.USERPROFILE = h; // the home routr reads, on every platform
   try {

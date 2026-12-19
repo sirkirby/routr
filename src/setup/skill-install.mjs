@@ -5,7 +5,7 @@
 import { doNext } from "../cli/next.ts";
 import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.mjs";
+import { HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.ts";
 import skillMd from "../../skills/routr/SKILL.md" with { type: "text" };
 import worker from "../../skills/routr/references/worker.md" with { type: "text" };
 import adviceGuide from "../../skills/routr/references/advice.md" with { type: "text" };

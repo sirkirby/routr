@@ -6,7 +6,7 @@ import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
 
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
 import { summarize } from "../src/usage/usage.mjs";
-import { withBilling } from "../src/harnesses/harnesses.mjs";
+import { withBilling } from "../src/harnesses/harnesses.ts";
 test("commands queue only fresh numeric windows with the original reading time and exact observation fields", async () => {
   const f = install("http://127.0.0.1:4318"), fresh = summarize({ pool: "claude", source: "statusline", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "five_hour", usedPct: 25 }, { name: "PRIVATE_WINDOW_MARKER", usedPct: 10 }], note: "PRIVATE_NOTE_MARKER" });
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [

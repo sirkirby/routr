@@ -1,5 +1,5 @@
 // The System One providers routr can ask, and the decision models it has measured on each. One registry, the way
-// harnesses.mjs holds the harnesses: everything that differs between providers is here (where to send, how to sign the
+// harnesses.ts holds the harnesses: everything that differs between providers is here (where to send, how to sign the
 // request, how the answer comes back, what "ready" means), and systemone.mjs is the one client that uses it. Three
 // speak TypeSafe's System One contract (state + typed questions → typed answers); what differs is the envelope around it
 // and how each computes `confidence`, which systemone.mjs normalizes, so advise.mjs reads every provider the same way.

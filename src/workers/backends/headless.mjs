@@ -46,7 +46,7 @@ import { join } from "node:path";
 import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.mjs";
 import { FORMAT, readWorker, runDir } from "../worker-record.mjs";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
-import { HARNESSES, workerAccount } from "../../harnesses/harnesses.mjs";
+import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
 import { start, stop } from "../../platform/processes.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";

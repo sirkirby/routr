@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { HARNESSES } from "../harnesses/harnesses.mjs";
+import { HARNESSES } from "../harnesses/harnesses.ts";
 import { home } from "../platform/state-files.ts";
 import { sessionId } from "../observability/trace-context.mjs";
 import { savedConfigLocations } from "../platform/worker-env.ts";

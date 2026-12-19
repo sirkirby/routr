@@ -35,14 +35,14 @@
 //     takes (Claude Code names its aliases; its help says it also takes a model's full name).
 //     efforts(model): the effort levels it accepts for that model, read from the harness too, or null when it does
 //     not say (a harness without `effort` has none: its model ids carry it).
-//   auth: how to tell it is signed in (signin.mjs): `check` is its own status command, which never starts a sign-in,
+//   auth: how to tell it is signed in (signin.ts): `check` is its own status command, which never starts a sign-in,
 //     `signedIn(out, code)` reads the answer (stdout and stderr together), `signIn` says how the user signs in.
 //     `login`, where it has `folder`: its own sign-in command, which guided setup runs in the person's terminal for an
 //     extra account they are adding or have listed, when they choose it, and routr runs nowhere else.
 //     Signed-in and signed-out answers were measured for each harness. The parser reads the answer, even when both cases exit 0.
 //     `billing(out, code)`, optional: what that same answer says about billing: `{ billing: "metered", why }` when
 //     it states per-token billing, else null (the usage windows decide, as before). The parser makes no call of its
-//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.mjs), and it settles a reading that
+//     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.ts), and it settles a reading that
 //     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
 //     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
 //     usage shape, usage.mjs); the other status answers say nothing about billing (measured 2026-09-26).
@@ -91,23 +91,42 @@ import { join, relative } from "node:path";
 import { GROK } from "./grok-command.ts";
 import { configDirOf } from "../platform/state-files.ts";
 import { probe, run } from "../platform/processes.ts";
-import { signInHint, signInState } from "./signin.mjs";
+import { signInHint, signInState } from "./signin.ts";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.mjs";
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
-const tomlString = (s) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
+import type { Account } from "./accounts.ts";
+import type { Harness } from "./start-plan.ts";
+import type { Auth, Billing, Options, State } from "./signin.ts";
+import type { Reading } from "../usage/reading.ts";
+import { fields } from "../platform/fields.ts";
+type Lookup = { account?: Account | null };
+type ReadContext = Lookup & { key?: string; harness?: string; configPath?: string; nowSec?: number };
+type Entry = Harness & Auth & {
+  shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
+  skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };
+  session?: { assign?: string; find?: string }; core?: { startup?: string; interactive?: string[] };
+  quiet?: string[]; herdrAlso?: string[]; startup?: string; list?: string; before?: { executable: string; then: string };
+  effortInId?: boolean; autoEffortMeans?: string; remembersEffort?: string; unknownModelRunsDefault?: boolean; openList?: string;
+  models(o?: Lookup): Promise<string[] | null>; efforts?: (model?: string) => Promise<string[] | null>;
+  usage: { source: string; windows: string[]; byHand(name?: string): string; readHelp?: string; checkHelp?: string;
+    unexplainedNoWindows?: boolean; read?: (o?: ReadContext) => Promise<Reading>; check?: (o?: { cwd?: string }) => Promise<unknown>;
+    reading?: (raw: unknown, at: number) => Promise<unknown>; fields?: string[]; used?: (r: { used_pct: number }) => string;
+    left?: { warning(): string; next: string } };
+};
+const tomlString = (s: string) => JSON.stringify(s).replaceAll("\x7f", "\\u007f");
 // A TOML literal string where the text allows one ('…': no escapes, so no backslash for a shell to collapse: fish reads
 // \\ inside single quotes as one), else a basic string. Literal strings hold no ' and no control character.
-const tomlText = (s) => (/['\x00-\x08\x0a-\x1f\x7f]/.test(s) ? tomlString(s) : `'${s}'`);
+const tomlText = (s: string) => (/['\x00-\x08\x0a-\x1f\x7f]/.test(s) ? tomlString(s) : `'${s}'`);
 
 // The levels a help text lists after its --effort flag: "(low, medium, high, xhigh, max)", as Claude Code and Kiro print them.
-export const effortsInHelp = (help) => { const m = String(help ?? "").match(/--effort\b[^(]*\((?:e\.g\.\s*)?([a-z]+(?:,\s*[a-z]+)+)\)/i); return m ? m[1].split(/,\s*/) : null; };
+export const effortsInHelp = (help: unknown) => { const m = String(help ?? "").match(/--effort\b[^(]*\((?:e\.g\.\s*)?([a-z]+(?:,\s*[a-z]+)+)\)/i); return m ? m[1].split(/,\s*/) : null; };
 // The aliases a help text names for --model: "an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet')", as
 // Claude Code prints it (2.1.283, 2026-09-26). The flag's description runs until the next flag.
 // Grok Build's model list: a line is `  - <id>`, or `  * <id> (default)` for the one it starts on, and nothing else on a
 // line is an id (its heading, a line of the older `<id> - <name>` list, a sentence that begins with a dash).
 const GROK_MODEL_LINE = /^\s*(?:-\s+([a-z0-9][\w.-]{0,127})|\*\s+([a-z0-9][\w.-]{0,127})\s+\(default\))\s*$/i;
-export const modelsInGrokList = (text) => String(text ?? "").split("\n").map((l) => l.match(GROK_MODEL_LINE)).filter(Boolean).map((m) => m[1] ?? m[2]);
-export const modelsInHelp = (help) => {
+export const modelsInGrokList = (text: unknown) => String(text ?? "").split("\n").map((l) => l.match(GROK_MODEL_LINE)).filter((m) => m !== null).map((m) => m[1] ?? m[2]);
+export const modelsInHelp = (help: unknown) => {
   const at = String(help ?? "").indexOf("--model <");
   if (at < 0) return null;
   const desc = String(help).slice(at).split(/\n\s*--?[a-z]/i)[0].replace(/\s+/g, " ");
@@ -117,9 +136,9 @@ export const modelsInHelp = (help) => {
 // A harness answer several lists come from, read once per run and per sign-in. A read that names a sign-in (`o`, as
 // the inspection gives it) other than the one remembered reads again: a second inspection in one run, after an account
 // was removed, must not show that account's list as the next one's. A read that names none takes the one there is.
-const bySignIn = (read) => {
-  let key = "null", value = null;
-  return (o) => {
+const bySignIn = <T>(read: (env?: Account["env"]) => Promise<T>) => {
+  let key = "null", value: Promise<T> | null = null;
+  return (o?: Lookup) => {
     const k = o ? JSON.stringify(o.account?.env ?? null) : key;
     if (value === null || k !== key) { key = k; value = read(o?.account?.env); }
     return value;
@@ -128,10 +147,28 @@ const bySignIn = (read) => {
 // `claude --help`: its model aliases and its effort levels come from the same text.
 const readClaudeHelp = bySignIn((account) => run("claude", ["--help"], { timeoutMs: 10000, account }));
 // `codex debug models`: the model list and each model's own effort levels come from the same answer.
-const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then((out) => { try { const o = JSON.parse(out); return o.models ?? o; } catch { return null; } }));
-const lines = async (cmd, args, pattern) => ((await run(cmd, args, { timeoutMs: 20000 })) ?? "").split("\n").map((l) => l.match(pattern)?.[1]).filter(Boolean);
+const nonempty = (v: unknown): v is string => typeof v === "string" && !!v;
+const modelJson = (text: string | null): unknown => { try { return JSON.parse(text ?? "null"); } catch { return null; } };
+export function codexList(text: string | null) {
+  const reply = modelJson(text), rows = fields(reply).models ?? reply;
+  if (!Array.isArray(rows)) return null;
+  const entries = rows.map(fields);
+  return {
+    models: entries.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(nonempty),
+    efforts(model?: string) {
+      const levels = entries.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels;
+      return Array.isArray(levels) ? levels.map((e: unknown) => fields(e).effort ?? e).filter(nonempty) : null;
+    },
+  };
+}
+export function kiroList(text: string | null) {
+  const rows = fields(modelJson(text)).models;
+  return Array.isArray(rows) ? rows.map((m: unknown) => fields(m).model_id).filter(nonempty) : null;
+}
+const readCodexModels = bySignIn((account) => run("codex", ["debug", "models"], { timeoutMs: 15000, account }).then(codexList));
+const lines = async (cmd: string, args: string[], pattern: RegExp) => ((await run(cmd, args, { timeoutMs: 20000 })) ?? "").split("\n").map((l) => l.match(pattern)?.[1]).filter((s): s is string => !!s);
 
-export const HARNESSES = {
+export const HARNESSES: Record<string, Entry> = {
   claude: { label: "Claude Code", executable: "claude", app: "claude-code", installAs: "Claude Code", shortLabel: "Claude", skills: ".claude/skills", otelProvider: "anthropic",
     folder: { variable: "CLAUDE_CONFIG_DIR", default: ".claude", unnamed: true, firstRun: true }, session: { assign: "uuid", flag: "--session-id", used: "claude" },
     permissions: ["--dangerously-skip-permissions"], model: "--model", effort: "--effort",
@@ -186,8 +223,8 @@ export const HARNESSES = {
     // (`codex login --with-api-key`) it says "API key configured - sk-***" instead (exit 0, measured 0.172.0, 2026-11-29).
     auth: { check: ["login", "status"], login: ["login"], signedIn: (out, code) => code === 0 && /^\s*(Logged in|API key configured)\b/m.test(out), billing: (out) => codexBilling(out), signIn: "run `codex login`" },
     // Only the models Codex lists (visibility "list"); each carries its own levels (gpt-5.5 stops at xhigh, measured).
-    models: async (o) => (await readCodexModels(o))?.filter((m) => m.visibility !== "hide").map((m) => m.slug ?? m.id).filter(Boolean) ?? null,
-    efforts: async (model) => (await readCodexModels())?.find((m) => (m.slug ?? m.id) === model)?.supported_reasoning_levels?.map((e) => e.effort ?? e) ?? null,
+    models: async (o) => (await readCodexModels(o))?.models ?? null,
+    efforts: async (model) => (await readCodexModels())?.efforts(model) ?? null,
     suggested: { hardest_work: "strong", reserve: 0.2 },
     // Its rate limits' primary and secondary, a member's monthly cap, and a spend control's stop (codexSnapshot).
     usage: { source: "app-server", read: readCodexLive, windows: ["primary", "secondary", "monthly_cap", "spend_limit"],
@@ -269,7 +306,7 @@ export const HARNESSES = {
     auth: { check: ["whoami", "--format", "json"], signedIn: (out, code) => code === 0 && /"email"\s*:\s*"[^"]/.test(out), signIn: "run `kiro-cli login`" },
     // Its help lists the levels; `auto` (no flag) leaves effort to the model, and is the only choice a model without levels has.
     efforts: async () => { const l = effortsInHelp(await run("kiro-cli", ["chat", "--help"], { timeoutMs: 10000 })); return l ? ["auto", ...l] : null; },
-    models: async () => { try { return JSON.parse(await run("kiro-cli", ["chat", "--list-models", "--format", "json"], { timeoutMs: 20000 })).models.map((m) => m.model_id).filter(Boolean); } catch { return null; } },
+    models: async () => kiroList(await run("kiro-cli", ["chat", "--list-models", "--format", "json"], { timeoutMs: 20000 })),
     // Kiro's own router, which its docs recommend and which picks the model per task, and effort left to the model:
     // `auto` passes no --effort, which Kiro would otherwise remember as the user's default for that model.
     suggested: { hardest_work: "standard", reserve: 0.1, default_model: "auto", default_effort: "auto" },
@@ -284,27 +321,27 @@ export const KINDS = Object.keys(HARNESSES);
 // A harness whose command is not on this machine, in one sentence. doctor's report holds it as that harness's
 // `sign_in` (adding what to do where the entry names a tool it replaces, `before`), and `reportWhy` is how any
 // command reads why a harness of that report gets no work.
-export const absent = (harness) => `\`${harness.executable}\` was not found on this machine`;
-export const reportWhy = (r, n) => r.harnesses[n]?.sign_in ?? absent(HARNESSES[n]);
-export const modelOffList = (harness, list, model) => Boolean(list?.length && !HARNESSES[harness]?.openList && !list.includes(model));
+export const absent = (harness: { executable: string }) => `\`${harness.executable}\` was not found on this machine`;
+export const reportWhy = (r: { harnesses: Record<string, { sign_in?: string }> }, n: string) => r.harnesses[n]?.sign_in ?? absent(HARNESSES[n]);
+export const modelOffList = (harness: string, list: string[] | null, model: string) => Boolean(list?.length && !HARNESSES[harness]?.openList && !list.includes(model));
 const { atDefault, accountKey, ...accounts } = accountsFor(HARNESSES, KINDS);
 export const { accountAt, accountName, newAccountName, accountOf, savedAccount, workerAccount, sourceKey, launchAccount, accountsPrint, sameLogin, sameLoginWhy } = accounts;
 // Its sign-in check runs with its folder, and its answer is kept under its source key. The step names the folder to
 // sign in with.
-const signInAs = (a, o) => signInState(accountKey(a), HARNESSES[a.kind], { ...o, ask: (cmd, args) => (o?.ask ?? probe)(cmd, args, { account: a.env }) });
-const hintAs = (a, state) => `${signInHint(HARNESSES[a.kind], state)}${state === "no" ? ` ${withFolder(a)}` : ""}`;
+const signInAs = (a: Account, o?: Options) => signInState(accountKey(a), HARNESSES[a.kind], { ...o, ask: (cmd, args) => (o?.ask ?? probe)(cmd, args, { account: a.env }) });
+const hintAs = (a: Account, state: State) => `${signInHint(HARNESSES[a.kind], state)}${state === "no" ? ` ${withFolder(a)}` : ""}`;
 // How a step names an extra account's folder: its variable set to it, or unset.
-export const withFolder = (a) => { const v = HARNESSES[a.kind].folder.variable; return `with ${v} ${a.env[v] === null ? "unset" : `set to ${a.dir}`}`; };
+export const withFolder = (a: Account) => { const v = HARNESSES[a.kind].folder!.variable; return `with ${v} ${a.env[v] === null ? "unset" : `set to ${a.dir}`}`; };
 // Is this harness signed in: `{ state, billing }`, the state "yes", "no", or "no answer", and what the same answer said
-// about billing. Kept in the cache between calls (signin.mjs); `fresh` checks again now. `notReady` says why a harness
+// about billing. Kept in the cache between calls (signin.ts); `fresh` checks again now. `notReady` says why a harness
 // gets no work, or null when it is signed in.
 // Each takes a harness's name, or an extra account (accountOf); `signInWhy` says why one in `state` gets no work.
-export const signIn = (name, o) => (typeof name === "string" ? signInState(sourceKey(name), HARNESSES[name], o) : signInAs(name, o));
-export const signInWhy = (name, state) => (typeof name === "string" ? signInHint(HARNESSES[name], state) : hintAs(name, state));
-export const notReady = async (name, o) => { const { state } = await signIn(name, o); return state === "yes" ? null : signInWhy(name, state); };
+export const signIn = (name: string | Account, o?: Options) => (typeof name === "string" ? signInState(sourceKey(name), HARNESSES[name], o) : signInAs(name, o));
+export const signInWhy = (name: string | Account, state: State) => (typeof name === "string" ? signInHint(HARNESSES[name], state) : hintAs(name, state));
+export const notReady = async (name: string | Account, o?: Options) => { const { state } = await signIn(name, o); return state === "yes" ? null : signInWhy(name, state); };
 // A slow source's `check` (a person's read now, or the background refresh): a harness's own reading must never start
 // its sign-in, so one that is not signed in is not read, and says why. (A function declaration: the entries above use it.)
-function gated(name, read) { return async (o) => { const why = await notReady(name); return why ? { ok: false, excluded: true, why } : read(o); }; }
+function gated<T>(name: string, read: (o?: { cwd?: string }) => Promise<T>) { return async (o?: { cwd?: string }) => { const why = await notReady(name); return why ? { ok: false, excluded: true, why } : read(o); }; }
 const KIND_ERROR = `--subscription must be ${KINDS.slice(0, -1).join(", ")}, or ${KINDS.at(-1)}, or an extra account of one in your config (<harness>-<name>)`;
 export const kindError = () => new Error(KIND_ERROR);
 // The harnesses that take a reasoning effort of their own. Antigravity's model ids carry it, and Grok Build's may.
@@ -313,17 +350,17 @@ export const TAKES_EFFORT = KINDS.filter((n) => HARNESSES[n].effort);
 // one whose ids may end in a level beside its flag (`effortInId`: Grok Build). One qualifier may follow the level
 // (`…-high-fast`). Such a model is its effort: setup keeps no everyday effort beside it, and record reads it from the id.
 const EFFORT_IN_ID = /-(minimal|low|medium|high|xhigh|max)(?:-[a-z0-9]+)?$/;
-export const effortInModel = (kind, model) => { const h = Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind] : null; return h && (!h.effort || h.effortInId) ? String(model ?? "").match(EFFORT_IN_ID)?.[1] ?? null : null; };
+export const effortInModel = (kind: string | null, model: unknown) => { const h = kind && Object.hasOwn(HARNESSES, kind) ? HARNESSES[kind] : null; return h && (!h.effort || h.effortInId) ? String(model ?? "").match(EFFORT_IN_ID)?.[1] ?? null : null; };
 // Where routr's skills are installed: the shared folder, then each harness's own.
 export const SKILL_FOLDERS = [".agents/skills", ...KINDS.map((n) => HARNESSES[n].skills).filter(Boolean)];
 // The skills folder of each extra account whose harness reads skills from its own folder: the same place inside the
 // account's folder as inside the harness's default one, so routr's skills are linked there as they are for the harness.
 // An account on the default folder has the harness's place already. A folder that is not a full path is left out.
-export const accountSkillFolder = (name, harness, folder) => {
+export const accountSkillFolder = (name: string, harness: string, folder: unknown) => {
   const h = HARNESSES[harness], dir = h?.skills && h.folder && configDirOf(folder);
-  return dir && !atDefault(harness, dir) ? [{ label: name, path: join(dir, relative(h.folder.default, h.skills)) }] : [];
+  return dir && h.folder && h.skills && !atDefault(harness, dir) ? [{ label: name, path: join(dir, relative(h.folder.default, h.skills)) }] : [];
 };
-export const accountSkillFolders = (config) => Object.entries(config?.subscriptions ?? {}).flatMap(([name, s]) => (s?.harness ? accountSkillFolder(name, s.harness, s.config_dir) : []));
+export const accountSkillFolders = (config: { subscriptions?: Partial<Record<string, { harness?: string; config_dir?: string }>> }) => Object.entries(config?.subscriptions ?? {}).flatMap(([name, s]) => (s?.harness ? accountSkillFolder(name, s.harness, s.config_dir) : []));
 // The skills routr installs, each a folder under skills/ in this repository: the routr skill, and routr-orchestrate,
 // which only the user starts (`/routr-orchestrate <plan>`).
 export const SKILLS = ["routr", "routr-orchestrate"];
@@ -337,7 +374,7 @@ export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usag
 // are kept, and the disagreement is noted, not resolved by a guess. Windows from any earlier reading (behind a failed
 // read, or routr's own kept copy) are not ranked: they may be another sign-in's. The user's own `billing` still wins
 // over this (pick.mjs).
-export function withBilling(name, u, b, { kept = false } = {}) {
+export function withBilling(name: string, u: Reading, b: Billing | null | undefined, { kept = false } = {}) {
   if (b?.billing !== "metered" || !u) return u;
   // A reading that holds only when the seat answered with no windows (an Enterprise login) leaves windows, and a
   // read that failed, as they are: a failed read can carry the reason from an old snapshot, and is still a failure.

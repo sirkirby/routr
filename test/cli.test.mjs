@@ -264,7 +264,7 @@ test("a pre-release or source build and its skill count as the same release", as
 
 test("routr skill install writes both skills and links each into every harness folder that is set up, Kiro and Antigravity included", async () => {
   const { FILES, installSkill } = await import("../src/setup/skill-install.mjs");
-  const { SKILLS, SKILL_FOLDERS } = await import("../src/harnesses/harnesses.mjs");
+  const { SKILLS, SKILL_FOLDERS } = await import("../src/harnesses/harnesses.ts");
   const { existsSync, readdirSync } = await import("node:fs");
   expect(Object.keys(FILES)).toEqual(SKILLS);              // every skill in the registry's list has its files embedded
   expect(SKILLS).toEqual(["routr", "routr-orchestrate"]);
@@ -627,7 +627,7 @@ test("help, --version, the command table and statusline load none of the harness
   const root = join(import.meta.dir, "../src");
   const reach = (file) => staticReach(file).files;
   const heavy = ["commands.mjs", "kiro-usage.mjs", "herdr.ts", "launch.mjs", "usage-readings.mjs"];
-  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.mjs"]) {
+  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.mjs", "views/statusline.mjs", "harnesses/harnesses.ts"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }

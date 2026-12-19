@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { delivered, handingOver } from "../../observability/traces.mjs";
 import { nothingSent, sentAs } from "../replies.ts";
-import { HARNESSES } from "../../harnesses/harnesses.mjs";
+import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { actHc, isAddress, client, statusWord, turnOf } from "../../platform/hc.ts";

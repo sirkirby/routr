@@ -12,7 +12,7 @@ import { answer, refusal } from "../cli/output.ts";
 import { readFlags } from "../cli/command-line.mjs";
 import { CACHE_DIR, home, writeTextAtomic } from "../platform/state-files.ts";
 import { openInBrowser } from "../platform/processes.ts";
-import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
+import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 
 const LEDGER_WHY = "The ledger could not be read: runs are not shown, and their counts are unknown";
 // The page carries this, and `--out` replaces a file only when the file already carries it.

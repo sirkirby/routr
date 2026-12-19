@@ -12,7 +12,7 @@ import { OTEL_RESOURCE_ATTRIBUTES, otelEndpoint, prepareOtel, newOtelConsent } f
 import { generations, genFile } from "../src/workers/channel.mjs";
 import { DEFAULTS } from "../src/setup/config.ts";
 import { start, stop, probe } from "../src/platform/processes.ts";
-import { HARNESSES } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { harnessEnv } from "../src/platform/worker-env.ts";
 import { briefSha } from "../src/ledger/ledger.mjs";
 import { launch } from "../src/launch/launch.mjs";

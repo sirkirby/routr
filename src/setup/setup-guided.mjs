@@ -3,7 +3,7 @@
 // `--yes` run uses, and the two can never disagree. Nothing is written here; the review screen comes before any write.
 // First run: which subscriptions routr may use, then one screen of settings for each. Run again: a summary of what is
 // set and a menu to change one thing (aws configure's "Enter keeps the current value"), or to walk everything.
-import { accountName, effortInModel, HARNESSES, newAccountName, TAKES_EFFORT } from "../harnesses/harnesses.mjs";
+import { accountName, effortInModel, HARNESSES, newAccountName, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { configDirOf } from "../platform/state-files.ts";
 import { LEVELS } from "../advice/questions.mjs";
 import { draftChanges, KEYS } from "./draft-changes.ts";
@@ -113,7 +113,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const signInOf = (n) => signInText(r, n);
   // One set up but not signed in (or not installed) keeps its settings and can be turned off, but not turned on, and
   // its settings are not walked: the model list and the effort levels come from the harness, and asking a harness that
-  // is not signed in can open its sign-in (signin.mjs).
+  // is not signed in can open its sign-in (signin.ts).
   const locked = (n) => !signedIn(n) && !(current[n] && current[n].enabled !== false);
   // The working copy: what is set now, or the suggestions for a harness routr has not set up yet.
   // An existing subscription is drafted as it is (no effort suggested where none is set: that would be a change the

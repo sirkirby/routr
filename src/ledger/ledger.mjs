@@ -8,7 +8,7 @@ import { fallbackAdvice } from "../cli/output.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { effortInModel, HARNESSES } from "../harnesses/harnesses.mjs";
+import { effortInModel, HARNESSES } from "../harnesses/harnesses.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { LEVELS, questions } from "../advice/questions.mjs";
 import { isProvider } from "../advice/providers.mjs";
