@@ -48,13 +48,19 @@ test("usage failure logs correlate with their usage child, including a recovered
 });
 test("a launch needing shell input logs only a fixed why code with its completed launch identity", async () => {
   const f = install("http://127.0.0.1:4318"); let time = 0;
-  const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right"], { env: { HERDR_ENV: "1" }, otel: f.opts, settings: () => ({ config: f.config }), ready: async () => null, models: async () => null, now: () => time, sleep: async (ms) => { time += ms; }, run: async (a) => {
-    const ok = (result) => ({ ok: true, data: { result } });
-    if (a[1] === "split") return ok({ pane: { pane_id: "w1:p2" } });
-    if (a[1] === "read") return ok({ text: "PRIVATE_SHELL_MARKER Source it? [y/N]" });
-    if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
-    return ok({});
-  } });
+  // The pane name is reserved in the worker store, independently of the export queue's home.
+  const { HOME, USERPROFILE } = process.env;
+  let r;
+  try {
+    process.env.HOME = process.env.USERPROFILE = f.opts.home;
+    r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--direction", "right"], { env: { HERDR_ENV: "1" }, otel: f.opts, settings: () => ({ config: f.config }), ready: async () => null, models: async () => null, now: () => time, sleep: async (ms) => { time += ms; }, run: async (a) => {
+      const ok = (result) => ({ ok: true, data: { result } });
+      if (a[1] === "split") return ok({ pane: { pane_id: "w1:p2" } });
+      if (a[1] === "read") return ok({ text: "PRIVATE_SHELL_MARKER Source it? [y/N]" });
+      if (a[1] === "process-info") return ok({ process_info: { shell_pid: 1, foreground_processes: [{ pid: 1 }] } });
+      return ok({});
+    } });
+  } finally { Object.assign(process.env, { HOME, USERPROFILE }); }
   expect(r.state).toBe("needs_input");
   const log = logsIn(f).find((l) => l.eventName === "routr.needs_input");
   expect(log).toBeDefined(); expect(attrs(log)).toMatchObject({ "routr.needs_input.why": "shell_not_ready", "gen_ai.agent.name": "fixture", "routr.kind": "claude" });
