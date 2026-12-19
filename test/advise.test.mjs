@@ -166,7 +166,7 @@ test("the headline gives the level, the kind of work, what the brief leaves open
 });
 
 test("a subscription turned off keeps its settings, is left out of dispatch with how to turn it on, and is not read", async () => {
-  const { loadConfig, enabledSubscriptions } = await import("../src/setup/config.mjs");
+  const { loadConfig, enabledSubscriptions } = await import("../src/setup/config.ts");
   const { adviseCommand } = await import("./contract.mjs");
   const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");

@@ -1,6 +1,6 @@
 // A draft compares with the settings the file would supply without these answers. Existing files can
 // hold malformed values, so comparison and rendering both retain those values until a person changes them.
-import { said } from "./settings-review.mjs";
+import { said } from "./settings-review.ts";
 
 const fields = {
   default_model: ["model", "models"], default_effort: ["effort", "efforts"],

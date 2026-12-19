@@ -14,7 +14,7 @@ import { standalone, start } from "../platform/processes.mjs";
 import { recordStore } from "../workers/worker-record.mjs";
 import { isOurStatusline } from "../views/statusline.mjs";
 import { accountSkillFolders } from "../harnesses/harnesses.mjs";
-import { CONFIG_PATH, loadConfig } from "./config.mjs";
+import { CONFIG_PATH, loadConfig } from "./config.ts";
 import { otelSenderRunning } from "../observability/otel.mjs";
 
 

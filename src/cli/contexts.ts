@@ -1,5 +1,5 @@
 // The dispatcher supplies these values to the handlers selected by each command's reach.
-import type { loadConfig } from "../setup/config.mjs";
+import type { loadConfig } from "../setup/config.ts";
 type Loaded = ReturnType<typeof loadConfig>;
 type Shared = { args: string[]; print(value: unknown, indent?: number): void };
 export type First = Shared & { settings: { settings(): Loaded }; failed(error: unknown): { ok: boolean; error: string }; loadConfig: typeof loadConfig };

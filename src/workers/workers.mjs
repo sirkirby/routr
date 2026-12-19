@@ -13,7 +13,7 @@ import { workers as workersOf } from "./worker.mjs";
 import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.mjs";
 import { sandboxOf } from "./worker-start.mjs";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
-import { configOf, loadConfig, oneReading } from "../setup/config.mjs";
+import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { readTask } from "../advice/advice-file.mjs";
 import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";

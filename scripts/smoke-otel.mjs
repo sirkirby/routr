@@ -10,7 +10,7 @@ import { WARNING_CODES } from "../src/cli/warnings.ts";
 import { TRACE_ATTRIBUTES, ERROR_CODES, WORKER_STATES } from "../src/observability/traces.mjs";
 import { OTEL_RESOURCE_ATTRIBUTES, otelEndpoint, prepareOtel, newOtelConsent } from "../src/observability/otel.mjs";
 import { generations, genFile } from "../src/workers/channel.mjs";
-import { DEFAULTS } from "../src/setup/config.mjs";
+import { DEFAULTS } from "../src/setup/config.ts";
 import { start, stop, probe } from "../src/platform/processes.mjs";
 import { HARNESSES } from "../src/harnesses/harnesses.mjs";
 import { harnessEnv } from "../src/platform/worker-env.mjs";

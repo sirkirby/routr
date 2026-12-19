@@ -16,7 +16,7 @@
 import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
 import { warning } from "../cli/warnings.ts";
 import { commandTrace, cleanupLink } from "../observability/traces.mjs";
-import { configOf, oneReading } from "../setup/config.mjs";
+import { configOf, oneReading } from "../setup/config.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";

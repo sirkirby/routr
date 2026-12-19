@@ -11,7 +11,7 @@ import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CONFIG_PATH, isSettings } from "../setup/config.mjs";
+import { CONFIG_PATH, isSettings } from "../setup/config.ts";
 import { accountName, HARNESSES } from "../harnesses/harnesses.mjs";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";

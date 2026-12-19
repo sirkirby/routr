@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { dirname, join } from "node:path";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { loadConfig } from "../src/setup/config.mjs";
+import { loadConfig } from "../src/setup/config.ts";
 import { claudeSnapshot } from "../src/usage/usage.mjs";
 import { HARDEST, LEVEL_MEANING, RESERVE } from "../src/cli/wording.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";

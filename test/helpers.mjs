@@ -1,7 +1,7 @@
 // Shared by several test files: fixtures, fakes, and the scratch folder the preload (setup.mjs) made.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEFAULTS } from "../src/setup/config.mjs";
+import { DEFAULTS } from "../src/setup/config.ts";
 // Made by test/setup.mjs, which bunfig.toml preloads for every test file.
 export const SCRATCH = process.env.ROUTR_TEST_SCRATCH;
 if (!SCRATCH) throw new Error("test/setup.mjs did not run: run the tests from the repository root with `bun test`, so bunfig.toml preloads it");

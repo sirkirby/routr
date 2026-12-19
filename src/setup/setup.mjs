@@ -7,7 +7,7 @@ import { PAIR, subscriptionDefaults } from "./draft-changes.ts";
 import { optionSaid } from "../cli/next.ts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { COMMANDS } from "../cli/command-table.ts";
-import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.mjs";
+import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig, notSettings, readSubscriptions, sameLevelModel, SHARE_MAX, UPDATE_CHANNELS } from "./config.ts";
 import { LEVELS } from "../advice/questions.mjs";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.mjs";
@@ -19,7 +19,7 @@ import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts
 import { updatesOff } from "./update.mjs";
 import { installSkill } from "./skill-install.mjs";
 import { askDecision, decisionLabel, guided } from "./setup-guided.mjs";
-import { rebuildChanges, takesSettings } from "./settings-review.mjs";
+import { rebuildChanges, takesSettings } from "./settings-review.ts";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.mjs";
 import { secretsFor } from "../advice/systemone.mjs";
 import { CANCEL, createUI } from "../cli/tui.mjs";
@@ -137,7 +137,7 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 }
 
 // What setup answers over `subscriptions`, or a harness's entry in it, that is not an object (text, a number, a list,
-// null): one the settings reader leaves out (config.mjs), and that setup's write, which sets keys on it, cannot take. `read`
+// null): one the settings reader leaves out (config.ts), and that setup's write, which sets keys on it, cannot take. `read`
 // is a reading of the file's subscriptions; null when all of it holds settings.
 const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
 // A new account's own name starts with a letter or a digit. One the file already has under another keeps its flag, to
@@ -523,7 +523,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     // A forced run with flags says each as a change from the rebuild, as the guided review says each answer.
     if (forcedRun || (!fresh.includes(n) && r.config.exists && !args.includes("--force"))) changed.push(`${n}.${k} ${sub[k] === undefined ? "set to" : `${JSON.stringify(sub[k])} →`} ${JSON.stringify(v)}`);
     // Nothing of its own: the key goes. For an account whose harness has that setting, null is written, which is how
-    // it has none where its harness has one (config.mjs).
+    // it has none where its harness has one (config.ts).
     if (v === null && !(isAccount(n) && config.subscriptions[of(n)]?.[k] != null)) delete sub[k]; else sub[k] = v;
   };
   for (const [n, s] of Object.entries(settings)) for (const k of PAIR) if (s[k] !== undefined) put(n, k, s[k]);

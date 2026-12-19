@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- OpenTelemetry stays off if the saved consent value is a list instead of a string. (#289)
 - When a terminal worker’s record is unreadable, `routr stop` reports an unknown state and how to check again. (#286)
 
 ## v0.25.2 — 2026-12-19

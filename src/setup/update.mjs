@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { loadConfig } from "./config.mjs";
+import { loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.mjs";
 import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.mjs";

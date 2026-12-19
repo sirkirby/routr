@@ -40,7 +40,7 @@ let traceOutput = () => {};
 const print = (r, indent) => { traceOutput(r); console.log(JSON.stringify(r, null, indent)); };
 /** @param {{message?: unknown} | null} e */
 const failed = (e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) });
-const { loadConfig } = await import("./setup/config.mjs");
+const { loadConfig } = await import("./setup/config.ts");
 // One reading of a config file per run: a command's trace and the command itself see the same settings, read once.
 /** @type {Map<string | undefined, ReturnType<typeof loadConfig>>} */
 const readings = new Map();

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../src/setup/config.mjs";
+import { loadConfig } from "../src/setup/config.ts";
 import { decisionTargets, PROVIDERS } from "../src/advice/providers.mjs";
 import { ask } from "../src/advice/systemone.mjs";
 import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";

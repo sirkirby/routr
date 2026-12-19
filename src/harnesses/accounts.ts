@@ -6,7 +6,7 @@ import { envOn } from "../platform/worker-env.mjs";
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;
 type Subscription = { harness?: string; config_dir?: string; enabled?: boolean; use?: string | null; reserve?: number;
   hardest_work?: string; billing?: string | null; share?: number | null };
-type Config = { subscriptions?: Record<string, Subscription> };
+type Config = { subscriptions?: Partial<Record<string, Subscription>> };
 type Account = { name: string; kind: string; dir: string; env: Record<string, string | null> };
 
 // Bind once to the registry. The registry's sign-in gates use these same login identities.
@@ -33,7 +33,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
   // removed by that name; no new one is written.
   const newAccountName = (name: unknown) => { const a = accountName(name); return a && /^[a-z0-9]/.test(a.short) ? a : null; };
-  // The extra account a subscription's name is (config.mjs accounts), or null for a harness's own entry: that one runs on
+  // The extra account a subscription's name is (config.ts accounts), or null for a harness's own entry: that one runs on
   // whatever the environment names. Launch alone holds it to a folder, beside an extra account (launchAccount).
   const accountOf = (name: string, config?: Config) => { const s = config?.subscriptions?.[name]; return s?.harness ? accountAt(name, s.harness, s.config_dir) : null; };
   // What a worker's record keeps of its account, and the account again from a record: every later turn runs on it,
@@ -75,7 +75,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   const accountsPrint = (kind: string, config?: Config, env = process.env) => {
     const login = (n: string) => { try { const dir = accountOf(n, config)?.dir ?? ownFolder(n, env)?.dir; return [sourceKey(n, config, env), dir ? folderSha(dir) : null]; } catch { return null; } };
     const rows = Object.entries(config?.subscriptions ?? {}).filter(([n, s]) => (s?.harness ?? n) === kind)
-      .map(([n, s]) => [n, s.enabled !== false, s.use ?? "normal", s.reserve ?? null, s.hardest_work ?? null, s.billing ?? null, s.share ?? null, login(n)]);
+      .map(([n, s]) => [n, s?.enabled !== false, s?.use ?? "normal", s?.reserve ?? null, s?.hardest_work ?? null, s?.billing ?? null, s?.share ?? null, login(n)]);
     return rows.length ? createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 12) : null;
   };
   // The extra account a harness's own entry is the same login as, here: the environment names that account's folder, or
@@ -83,7 +83,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // is left out of a ranking: the login is ranked once, as the account, whose settings are written for it. An account
   // turned off stands in for nothing: the harness's own entry is then the login's one name, and is ranked.
   const sameLogin = (name: string, config?: Config, env = process.env) => (Object.hasOwn(registry, name) && registry[name].folder
-    ? Object.keys(config?.subscriptions ?? {}).find((n) => config?.subscriptions?.[n].harness === name && config?.subscriptions?.[n].enabled !== false && sourceKey(n, config, env) === sourceKey(name, config, env)) ?? null : null);
+    ? Object.keys(config?.subscriptions ?? {}).find((n) => config?.subscriptions?.[n]?.harness === name && config?.subscriptions?.[n]?.enabled !== false && sourceKey(n, config, env) === sourceKey(name, config, env)) ?? null : null);
   const sameLoginWhy = (name: string, config?: Config, env = process.env) => {
     const other = sameLogin(name, config, env), v = registry[name]?.folder?.variable;
     return other && v ? `the same account as ${other} here: ${configDirOf(envOn(env, v)) ? `${v} names its folder` : `${v} is unset, and its folder is ${registry[name].label}'s default`}` : null;

@@ -7,7 +7,7 @@ import { withBilling } from "../src/harnesses/harnesses.mjs";
 import { randomUUID } from "node:crypto";
 import { appendRow, launchEntry } from "../src/ledger/ledger.mjs";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
-import { DEFAULTS } from "../src/setup/config.mjs";
+import { DEFAULTS } from "../src/setup/config.ts";
 import { adviseCommand, usageCommand } from "./contract.mjs";
 import { ans, scratch } from "./helpers.mjs";
 

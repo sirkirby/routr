@@ -6,7 +6,7 @@ import { warning } from "../../cli/warnings.ts";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { configOf } from "../../setup/config.mjs";
+import { configOf } from "../../setup/config.ts";
 import { HARNESSES } from "../../harnesses/harnesses.mjs";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
 import { OFF } from "../../cli/wording.ts";
