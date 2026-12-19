@@ -401,7 +401,8 @@ export async function readAgy({ exec = run, nowSec }: { exec?: typeof run; nowSe
       // presented as live headroom would steer work on a guess.
       const own = groups.map(fields).find((g) => typeof g.name === "string" && /gemini/i.test(g.name));
       if (!own) return failedUsage("agy", "agy /usage", "invalid_response");
-      // A missing bucket may be the binding limit. Retry the whole read before reporting it unavailable.
+      // Every reported bucket can bind. Retry a malformed one instead of ranking the rest.
+      // Registry window names allow export, not a required set. A weekly-only pool is valid too.
       const validBucket = (b: unknown): b is Record<string, unknown> & { remaining_fraction: number } => {
         const fraction = fields(b).remaining_fraction;
         return typeof fraction === "number" && fraction >= 0 && fraction <= 1;
