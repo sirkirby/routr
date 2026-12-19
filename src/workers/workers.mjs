@@ -17,7 +17,7 @@ import { configOf, loadConfig, oneReading } from "../setup/config.mjs";
 import { readTask } from "../advice/advice-file.mjs";
 import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
-import { readJsonFile, writeJsonAtomic } from "../platform/state-files.mjs";
+import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
 import { note, observedIn } from "../ledger/observed.mjs";
 

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { displayCommand } from "../cli/next.ts";
 import { callGit } from "./process-boundary.mjs";
 import { dropCopy } from "./worktree-copy.ts";
-import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
+import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.ts";
 import { probe as runProbe } from "./processes.mjs";
 
 // In routr's own folder, one per repository and branch, its branch new and starting at --base (or the checkout's HEAD).

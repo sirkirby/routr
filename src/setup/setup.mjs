@@ -15,7 +15,7 @@ import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig 
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.mjs";
 import { setKey } from "./key.mjs";
 import { attended, standalone } from "../platform/processes.mjs";
-import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.mjs";
+import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.mjs";
 import { installSkill } from "./skill-install.mjs";
 import { askDecision, decisionLabel, guided } from "./setup-guided.mjs";
@@ -23,7 +23,7 @@ import { rebuildChanges, takesSettings } from "./settings-review.mjs";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.mjs";
 import { secretsFor } from "../advice/systemone.mjs";
 import { CANCEL, createUI } from "../cli/tui.mjs";
-import { baseVersion, ROUTR_VERSION } from "../platform/version.mjs";
+import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.mjs";
 
 const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));

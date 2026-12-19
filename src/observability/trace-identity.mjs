@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { harnessEnv } from "../platform/worker-env.mjs";
-import { realPath } from "../platform/state-files.mjs";
+import { realPath } from "../platform/state-files.ts";
 import { startSync } from "../platform/processes.mjs";
 
 // VCS semantic conventions 1.44.0: a URL is a repository identity, never a transport credential or arbitrary

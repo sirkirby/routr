@@ -9,7 +9,7 @@ const [version, root = "."] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/.test(version ?? "")) { console.error(`not a release version: ${version}`); process.exit(1); }
 const base = version.split("-")[0]; // the skill and package.json carry the base version; the binary reports the full one
 const edits = [
-  ["src/platform/version.mjs", /const BASE = "[^"]*";/, `const BASE = "${version}";`],
+  ["src/platform/version.ts", /const BASE = "[^"]*";/, `const BASE = "${version}";`],
   ["package.json", /"version":\s*"[^"]*"/, `"version":"${base}"`],
   ["skills/routr/SKILL.md", /^(\s*version:\s*)"[^"]*"/m, `$1"${base}"`],
   ["skills/routr-orchestrate/SKILL.md", /^(\s*version:\s*)"[^"]*"/m, `$1"${base}"`],];

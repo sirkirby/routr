@@ -8,7 +8,7 @@ import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/usage
 import { codexSnapshot, summarize } from "../src/usage/usage.mjs";
 import { kiroReading } from "../src/usage/kiro-usage.mjs";
 import { staleReaders, usageFailure } from "../src/usage/usage-failure.ts";
-import { releaseFileLock, takeLock } from "../src/platform/state-files.mjs";
+import { releaseFileLock, takeLock } from "../src/platform/state-files.ts";
 import { scratch } from "./helpers.mjs";
 
 const T = 1_800_000_000;

@@ -10,7 +10,7 @@ import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usa
 import { HARNESSES } from "../src/harnesses/harnesses.mjs";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { signInHint } from "../src/harnesses/signin.mjs";
-import { olderThan, takeLock } from "../src/platform/state-files.mjs";
+import { olderThan, takeLock } from "../src/platform/state-files.ts";
 import { usageCommand } from "./contract.mjs";
 import { snapshotFrom } from "../src/views/statusline.mjs";
 import { cfg, cliEnv, live, metered, none, NOW, scratch, SCRIPT, win } from "./helpers.mjs";
@@ -628,7 +628,7 @@ test("an API-key Claude with no windows ranks as metered, with no doctor step as
   expect(mine).toMatchObject({ class: "included", usage: "unknown", use: "normal" });
   // doctor: the usage line names the billing and where it was read, and no step asks for `billing`.
   const { nextSteps } = await import("../src/setup/doctor.mjs");
-  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const v = ROUTR_VERSION.split("-")[0];
   const r = (h) => ({ decision: [{ works: true }], config: { exists: true, subscriptions: ["claude"], path: "config.json" }, herdr: { path: "/x", skill: true },
     skill: [{ where: "~/.agents/skills/routr", version: v }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: v }],

@@ -89,7 +89,7 @@ import { warning } from "../cli/warnings.ts";
 import { accountsFor } from "./accounts.ts";
 import { join, relative } from "node:path";
 import { GROK } from "./grok-command.ts";
-import { configDirOf } from "../platform/state-files.mjs";
+import { configDirOf } from "../platform/state-files.ts";
 import { probe, run } from "../platform/processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";
 import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.mjs";

@@ -18,7 +18,7 @@ import { append, appendRow, briefSha, judgeEntry, LEDGER_PATH, latestRuns, read,
 import { assess, causeDetailsOf, causeRepeats, firstReports, REPEAT_DAYS } from "../ledger/assessment.mjs";
 import { parseReportSubagents } from "../ledger/subagents.mjs";
 import { installId, pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
-import { ensureParent, folderSha } from "../platform/state-files.mjs";
+import { ensureParent, folderSha } from "../platform/state-files.ts";
 import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "../ledger/observed.mjs";
 import { standalone } from "../platform/processes.mjs";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "../advice/questions.mjs";

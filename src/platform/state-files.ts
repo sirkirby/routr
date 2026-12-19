@@ -21,7 +21,7 @@ export const home = () => (process.platform === "win32" ? process.env.USERPROFIL
 // on whichever drive the process is on, another for a worker started elsewhere. And no `..` in it: path joins drop
 // `x/..` as text, while the file system follows a link at `x` first, so the two can name different folders.
 export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it (on Windows, one that starts at a drive or a share), or unset it";
-export const routrHomeDir = (v, { platform = process.platform } = {}) => {
+export const routrHomeDir = (v: unknown, { platform = process.platform } = {}) => {
   const p = platform === "win32" ? win32 : posix;
   if (typeof v !== "string" || !/^[^\0-\x1f\x7f]{1,4096}$/.test(v) || !p.isAbsolute(v) || v.split(platform === "win32" ? /[\\/]/ : "/").includes("..")) return null;
   // A drive or a share, never a device name (`\\\\?\\…`, `\\\\.\\pipe\\…`), which parses as a share and is no folder of a disk.
@@ -29,7 +29,7 @@ export const routrHomeDir = (v, { platform = process.platform } = {}) => {
   return p.resolve(v);
 };
 // The variable by its name, in any case on Windows, as its environment is.
-const routrHome = (env, platform = process.platform) => {
+const routrHome = (env: NodeJS.ProcessEnv, platform = process.platform) => {
   const v = platform === "win32" ? Object.entries(env).find(([k]) => k.toUpperCase() === "ROUTR_HOME")?.[1] : env.ROUTR_HOME;
   return v == null || v === "" ? null : { dir: routrHomeDir(v, { platform }) };
 };
@@ -39,7 +39,7 @@ export const routrHomeProblem = (env = process.env, platform = process.platform)
 export const ownRoot = (h = home(), env = process.env) => {
   const set = routrHome(env);
   if (set && !set.dir) throw new Error(ROUTR_HOME_PROBLEM);
-  return set ? set.dir : h;
+  return set?.dir ?? h;
 };
 export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
 // Headless workers: each one's run folder, and the sockets of their channels (channel.mjs, headless.mjs).
@@ -49,12 +49,12 @@ export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");
 export const DATA_DIR = (h = home()) => join(ownRoot(h), ".local/share/routr");
 export const WORKTREES_DIR = (h = home()) => join(DATA_DIR(h), "worktrees"); // headless launches' git worktrees
 // The folder name a headless launch gives a branch's worktree, under WORKTREES_DIR.
-export const worktreeFolder = (branch) => branch.replace(/[\\/]/g, "-");
+export const worktreeFolder = (branch: string) => branch.replace(/[\\/]/g, "-");
 // Which folder this is, not where: a worktree removed and made again at the same path, even on the same branch,
 // is another folder. Device and file number, read whole (Windows' file IDs exceed 2^53). Its birth time too,
 // where the file system keeps one: Linux may give a removed folder's number to the next one made. `link: true`
 // reads the path itself, not what a link there points at.
-export const folderId = (path, { link = false } = {}) => { try { const st = (link ? lstatSync : statSync)(path, { bigint: true }); return st.isSymbolicLink() ? null : `${st.dev}:${st.ino}:${st.birthtimeNs}`; } catch { return null; } };
+export const folderId = (path: string, { link = false } = {}) => { try { const st = (link ? lstatSync : statSync)(path, { bigint: true }); return st.isSymbolicLink() ? null : `${st.dev}:${st.ino}:${st.birthtimeNs}`; } catch { return null; } };
 // Held by `routr uninstall` from its last check through its removal (its pid inside); a headless launch that reserves
 // a run folder while it is held backs out (worker-start.mjs reserve), so neither misses the other.
 export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
@@ -68,33 +68,35 @@ export const BINARY_LOCK = () => join(home(), ".cache/routr", "binary.lock");
 // Written by `routr statusline` on each Claude Code turn, read by the usage reader.
 // One per folder Claude Code runs with (`dir`: its CLAUDE_CONFIG_DIR, or none), so one account's is never read as
 // another's. The default folder's keeps the name it always had.
-export const CLAUDE_SNAPSHOT = (dir) => join(CACHE_DIR(), !dir || realOr(dir) === realOr(join(home(), ".claude")) ? "claude-usage.json" : `claude-usage-${folderSha(dir)}.json`);
+export const CLAUDE_SNAPSHOT = (dir?: string | null) => join(CACHE_DIR(), !dir || realOr(dir) === realOr(join(home(), ".claude")) ? "claude-usage.json" : `claude-usage-${folderSha(dir)}.json`);
 
 // A path as the file system names it, for comparing two paths. The native call: on Windows it also expands 8.3 short
 // names and folds case, which the JS one leaves as written (measured 2026-10-22, Bun 1.4.3 on Windows 11 x64:
 // C:\PROGRA~1 stays as it is, native gives C:\Program Files; GitHub's runner hands out %TEMP% as C:\Users\RUNNER~1,
 // and git lists the long name). `realPath` throws as realpathSync does; `realOr` gives a path that cannot be read
 // resolved as written.
-export const realPath = (p) => realpathSync.native(p);
-export const realOr = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+export const realPath = (p: string) => realpathSync.native(p);
+export const realOr = (p: string) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
 // The folder an extra account signs in from, as `accounts` in the config names it: a full path, or one under the home
 // folder (`~/…`), made absolute and normalised; null for anything else, or a control character, as worker-env's config
 // locations refuse. Here, not there: `statusline` reads it.
-export const configDirOf = (v) => {
+export const configDirOf = (v: unknown) => {
   if (typeof v !== "string" || !/^[^\0-\x1f\x7f]{1,4096}$/.test(v)) return null;
   const p = /^~[\\/]/.test(v) ? join(home(), v.slice(2)) : v;
   return isAbsolute(p) ? resolve(p) : null;
 };
 // What dispatch advice keeps of an extra account's folder, for launch to compare (advice-file.mjs): never the path.
-export const folderSha = (dir) => createHash("sha256").update(realOr(dir)).digest("hex").slice(0, 12);
+export const folderSha = (dir: string) => createHash("sha256").update(realOr(dir)).digest("hex").slice(0, 12);
 
-export function ensureParent(file, { mkdir = mkdirSync } = {}) {
+const fileCode = (error: unknown) => error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+
+export function ensureParent(file: string, { mkdir = mkdirSync } = {}) {
   const dir = dirname(resolve(file));
   try { mkdir(dir, { recursive: true }); }
   catch (e) {
     // Bun on Windows can report EEXIST for an existing parent even with recursive:true. A file or unreadable
     // parent is still a failure; permission and other mkdir errors must never be mistaken for success.
-    if (e?.code === "EEXIST") try { if (statSync(dir).isDirectory()) return; } catch {}
+    if (fileCode(e) === "EEXIST") try { if (statSync(dir).isDirectory()) return; } catch {}
     throw e;
   }
 }
@@ -117,14 +119,17 @@ export const REPLACE_BUSY_MS = 100;
 // session). On Windows a reader can meet a file another process holds or is replacing (writeJsonAtomic, above), so an
 // unreadable one is read again for up to `busyFor` ms; elsewhere routr's writers replace whole files, so one that does
 // not parse is broken, and is read once. `read`, `now` and `pause` are the file read, the clock and the wait, for tests.
-export function readJsonFile(file, { busyFor = process.platform === "win32" ? REPLACE_BUSY_MS : 0, now = () => performance.now(),
-  pause = (ms) => Atomics.wait(replacePause, 0, 0, ms), read = (f) => readFileSync(f, "utf8") } = {}) {
+type Retry = { busyFor?: number; now?: () => number; pause?: (ms: number) => void };
+type ReadResult = { value: unknown; absent?: never; unreadable?: never }
+  | { absent: true; value?: never; unreadable?: never } | { unreadable: string; value?: never; absent?: never };
+export function readJsonFile(file: string, { busyFor = process.platform === "win32" ? REPLACE_BUSY_MS : 0, now = () => performance.now(),
+  pause = (ms) => Atomics.wait(replacePause, 0, 0, ms), read = (f) => readFileSync(f, "utf8") }: Retry & { read?: (file: string) => string } = {}): ReadResult {
   for (const began = now(); ;) {
     let unreadable;
     try { return { value: JSON.parse(read(file)) }; }
     catch (e) {
-      if (e?.code === "ENOENT") return { absent: true };
-      unreadable = e instanceof SyntaxError ? "not_json" : typeof e?.code === "string" ? e.code : "read_failed";
+      if (fileCode(e) === "ENOENT") return { absent: true };
+      unreadable = e instanceof SyntaxError ? "not_json" : fileCode(e) ?? "read_failed";
     }
     if (now() - began >= busyFor) return { unreadable };
     pause(5);
@@ -133,7 +138,7 @@ export function readJsonFile(file, { busyFor = process.platform === "win32" ? RE
 // `userFile`: a file the person may keep elsewhere (config.json, Claude's settings.json linked from a dotfiles folder):
 // written where its link points, even a link to a file not made yet, keeping the link, and with exactly the mode it
 // has (set on the new file, so the umask cannot narrow it: 0660 under umask 022 came back 0640).
-const linkTarget = (file) => {
+const linkTarget = (file: string) => {
   for (let i = 0; i < 40; i++) {
     let st; try { st = lstatSync(file); } catch { return file; }
     if (!st.isSymbolicLink()) return realOr(file);
@@ -146,8 +151,9 @@ const linkTarget = (file) => {
 // A temp file in the same folder, then a rename over the path. The rename replaces a symlink at the path; it does not
 // follow one, so the link's target is never the file written. `userFile` is the exception, for a file the person keeps
 // elsewhere: written where its link points.
-function writeAtomic(file, text, { mkdir = true, mode, preserveOnError = false, rename = renameSync, userFile = false,
-  busyFor = process.platform === "win32" ? REPLACE_BUSY_MS : 0, now = () => performance.now(), pause = (ms) => Atomics.wait(replacePause, 0, 0, ms) } = {}) {
+type WriteOptions = Retry & { mkdir?: boolean; mode?: number; preserveOnError?: boolean; rename?: typeof renameSync; userFile?: boolean };
+function writeAtomic(file: string, text: string, { mkdir = true, mode, preserveOnError = false, rename = renameSync, userFile = false,
+  busyFor = process.platform === "win32" ? REPLACE_BUSY_MS : 0, now = () => performance.now(), pause = (ms) => Atomics.wait(replacePause, 0, 0, ms) }: WriteOptions = {}) {
   let exact;
   if (userFile) { file = linkTarget(file); try { exact = mode ??= statSync(file).mode & 0o777; } catch {} }
   if (mkdir) ensureParent(file);
@@ -158,7 +164,7 @@ function writeAtomic(file, text, { mkdir = true, mode, preserveOnError = false, 
     for (const began = now(); ;) {
       try { rename(tmp, file); return; }
       catch (e) {
-        if (["EPERM", "EACCES", "EBUSY"].includes(e?.code) && now() - began < busyFor) { pause(2); continue; }
+        if (["EPERM", "EACCES", "EBUSY"].includes(fileCode(e) ?? "") && now() - began < busyFor) { pause(2); continue; }
         if (preserveOnError) throw e;
         break;
       }
@@ -167,28 +173,31 @@ function writeAtomic(file, text, { mkdir = true, mode, preserveOnError = false, 
     rename(tmp, file);
   } catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
-export const writeTextAtomic = (file, text, opts) => writeAtomic(file, text, opts);
-export function writeJsonAtomic(file, value, { indent, ...opts } = {}) {
+export const writeTextAtomic = (file: string, text: string, opts?: WriteOptions) => writeAtomic(file, text, opts);
+export function writeJsonAtomic(file: string, value: unknown, { indent, ...opts }: WriteOptions & { indent?: number } = {}) {
   return writeAtomic(file, JSON.stringify(value, null, indent) + "\n", opts);
 }
 
 // Take a lock file, or say someone else holds it. Exclusive create, so two processes in a burst cannot both win; the
 // file holds the taker's pid and random token, published whole (publishLock, below). A lock `stale(file)` calls
 // abandoned is taken over. An unwritable folder means no lock, never a lock on every try.
-const locksHere = new Map();
-export const lockToken = (file) => locksHere.get(realOr(file));
-const lockRecord = (file) => { const value = JSON.parse(readFileSync(file, "utf8")); return typeof value === "number" ? { pid: value } : value; };
-export const processAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
-const createLock = (path, id, write = writeFileSync) => {
+const locksHere = new Map<string, string>();
+export const lockToken = (file: string) => locksHere.get(realOr(file));
+const lockRecord = (file: string) => { const value: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (typeof value === "number") return { pid: value };
+  if (!value || typeof value !== "object") return null;
+  return { pid: "pid" in value ? value.pid : undefined, token: "token" in value ? value.token : undefined }; };
+export const processAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return fileCode(e) === "EPERM"; } };
+const createLock = (path: string, id: string, write = writeFileSync) => {
   const fd = openSync(path, "wx", 0o600);
   try { try { write(fd, JSON.stringify({ pid: process.pid, token: id })); } finally { closeSync(fd); } }
   catch (e) { try { unlinkSync(path); } catch {} throw e; }
 };
-export function lockOwned(file, token = lockToken(file)) {
-  try { const owner = lockRecord(file); return Boolean(token) && owner?.token === token && owner.pid === process.pid; } catch { return false; }
+export function lockOwned(file: string, token = lockToken(file)) {
+  try { const owner = lockRecord(file); return !!token && owner?.token === token && owner.pid === process.pid; } catch { return false; }
 }
 // Old pid-only locks remain readable; new owners always prove the random token they made, never a read-back token.
-const dropOwn = (file, token) => {
+const dropOwn = (file: string, token?: string) => {
   try {
     const legacy = !token && lockRecord(file)?.pid === process.pid && !lockRecord(file)?.token;
     if (!legacy && !lockOwned(file, token)) return false;
@@ -200,11 +209,11 @@ const dropOwn = (file, token) => {
 // it is published cannot be taken for one that died. Where hard links are not supported (FAT, some network shares) it
 // is an exclusive open and then a write: only there (and in a lock an older routr wrote) can one be seen without a
 // pid, and taken as abandoned if its opener pauses ten minutes between the two.
-const publishLock = (path, token, { link = linkSync, write = writeFileSync } = {}) => {
+const publishLock = (path: string, token: string, { link = linkSync, write = writeFileSync } = {}) => {
   const tmp = `${path}.${randomUUID()}.tmp`;
   write(tmp, JSON.stringify({ pid: process.pid, token }), { flag: "wx", mode: 0o600 });
   try { link(tmp, path); }
-  catch (e) { if (e?.code === "EEXIST" || e?.code === "ENOENT") throw e; createLock(path, token, write); }
+  catch (e) { if (fileCode(e) === "EEXIST" || fileCode(e) === "ENOENT") throw e; createLock(path, token, write); }
   finally { try { unlinkSync(tmp); } catch {} }
 };
 // Every move or removal of a lock is made under its guard, `<lock>.takeover`, held for a few file operations, never
@@ -216,10 +225,11 @@ const publishLock = (path, token, { link = linkSync, write = writeFileSync } = {
 // creates the claim named for that guard's bytes and file: the dead owner cannot touch it, so the move takes exactly
 // the guard that was checked. A claim whose own holder died passes to the next number.
 // Returns the held guard, "busy", or null when the folder cannot be written.
-function holdGuard(file, { alive = processAlive, rename = renameSync } = {}) {
-  const guard = `${file}.takeover`, token = randomUUID(), gone = (f) => lockIsStale(f, { alive });
+type GuardOptions = { alive?: typeof processAlive; rename?: typeof renameSync };
+function holdGuard(file: string, { alive = processAlive, rename = renameSync } = {}) {
+  const guard = `${file}.takeover`, token = randomUUID(), gone = (f: string) => lockIsStale(f, { alive });
   const held = { held: () => lockOwned(guard, token), release: () => dropOwn(guard, token) };
-  try { publishLock(guard, token); return held; } catch (e) { if (e?.code !== "EEXIST") return null; }
+  try { publishLock(guard, token); return held; } catch (e) { if (fileCode(e) !== "EEXIST") return null; }
   const seen = () => { const st = statSync(guard, { bigint: true }); return `${readFileSync(guard, "utf8")}\0${st.dev}:${st.ino}:${st.mtimeNs}`; };
   let claim = null;
   try {
@@ -228,7 +238,7 @@ function holdGuard(file, { alive = processAlive, rename = renameSync } = {}) {
     const id = createHash("sha256").update(observed).digest("hex").slice(0, 16), dead = [];
     for (let k = 1; !claim; k++) {
       const name = `${guard}.${id}.${k}`;
-      try { publishLock(name, token); claim = name; } catch (e) { if (e?.code !== "EEXIST" || !gone(name)) return "busy"; dead.push(name); }
+      try { publishLock(name, token); claim = name; } catch (e) { if (fileCode(e) !== "EEXIST" || !gone(name)) return "busy"; dead.push(name); }
     }
     if (seen() !== observed || !gone(guard)) return "busy";
     const aside = `${guard}.stale.${randomUUID()}`, bytes = readFileSync(guard, "utf8");
@@ -244,7 +254,7 @@ function holdGuard(file, { alive = processAlive, rename = renameSync } = {}) {
 // leaves its lock, which the stale rule frees once its owner is gone). `wait`, for background work only, tries for a
 // second.
 const pause = new Int32Array(new SharedArrayBuffer(4));
-function underGuard(file, fn, { wait = false, ...opts } = {}) {
+function underGuard(file: string, fn: () => boolean, { wait = false, ...opts }: GuardOptions & { wait?: boolean } = {}) {
   for (let i = 0; i < (wait ? 200 : 1); i++) {
     if (i) Atomics.wait(pause, 0, 0, 5);
     const guard = holdGuard(file, opts);
@@ -253,13 +263,13 @@ function underGuard(file, fn, { wait = false, ...opts } = {}) {
   }
   return false;
 }
-export const releaseFileLock = (file, token = lockToken(file), { alive } = {}) => underGuard(file, () => dropOwn(file, token), { alive });
+export const releaseFileLock = (file: string, token = lockToken(file), { alive }: GuardOptions = {}) => underGuard(file, () => dropOwn(file, token), { alive });
 // `fn` only while this process owns the lock, and with no takeover possible until it returns: true once it has run.
-export const whileLockOwned = (file, token, fn, { wait = false } = {}) => underGuard(file, () => { if (!lockOwned(file, token)) return false; fn(); return true; }, { wait });
-export function takeLock(file, stale, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive } = {}) {
+export const whileLockOwned = (file: string, token: string | undefined, fn: () => void, { wait = false } = {}) => underGuard(file, () => { if (!lockOwned(file, token)) return false; fn(); return true; }, { wait });
+export function takeLock(file: string, stale: (file: string) => boolean, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive }: GuardOptions & { token?: string; write?: typeof writeFileSync } = {}) {
   const make = () => { publishLock(file, token, { write }); locksHere.set(realOr(file), token); };
   // Published only when nothing is there: a retry on a live lock writes nothing, not even a temporary file.
-  try { if (!existsSync(file)) { make(); return true; } } catch (e) { if (e?.code !== "EEXIST") return false; }
+  try { if (!existsSync(file)) { make(); return true; } } catch (e) { if (fileCode(e) !== "EEXIST") return false; }
   // A live (or never-stale) lock needs no writes, especially while uninstall removes its state folder.
   try { if (!stale(file)) return false; } catch { return false; }
   const guard = holdGuard(file, { alive, rename });
@@ -280,10 +290,10 @@ export function takeLock(file, stale, { token = randomUUID(), rename = renameSyn
 }
 // The updater's lock is only taken over when its owner is gone: age alone would let a slow download be overlapped by a
 // second swap. A lock with no readable pid (written by an older routr) falls back to age.
-export function lockIsStale(file, { alive = processAlive } = {}) {
+export function lockIsStale(file: string, { alive = processAlive } = {}) {
   let pid; try { pid = lockRecord(file)?.pid; } catch {}
-  if (Number.isInteger(pid) && pid > 0) return !alive(pid);
+  if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) return !alive(pid);
   return Date.now() - statSync(file).mtimeMs >= 10 * 60 * 1000;
 }
 // A lock whose file was last written `ms` or more before `nowMs`.
-export const olderThan = (ms, nowMs = Date.now()) => (file) => nowMs - statSync(file).mtimeMs >= ms;
+export const olderThan = (ms: number, nowMs = Date.now()) => (file: string) => nowMs - statSync(file).mtimeMs >= ms;

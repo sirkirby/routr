@@ -272,7 +272,7 @@ function world(over = {}) {
   if (over.FAKE_TRACE_WRITES) writeFileSync(entry, `
     import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
-    import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/platform/state-files.mjs", import.meta.url).href)};
+    import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/platform/state-files.ts", import.meta.url).href)};
     import { start } from ${JSON.stringify(new URL("../src/platform/processes.mjs", import.meta.url).href)};
     import { harnessEnv } from ${JSON.stringify(new URL("../src/platform/worker-env.mjs", import.meta.url).href)};
     import { fileURLToPath } from "node:url";

@@ -12,7 +12,7 @@ import { effortInModel, HARNESSES } from "../harnesses/harnesses.mjs";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { LEVELS, questions } from "../advice/questions.mjs";
 import { isProvider } from "../advice/providers.mjs";
-import { DATA_DIR, ensureParent } from "../platform/state-files.mjs";
+import { DATA_DIR, ensureParent } from "../platform/state-files.ts";
 import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.ts";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { WORKER_NAME } from "../workers/worker-record.mjs";

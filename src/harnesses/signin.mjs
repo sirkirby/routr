@@ -11,7 +11,7 @@
 // always check afresh.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CACHE_DIR, writeJsonAtomic } from "../platform/state-files.mjs";
+import { CACHE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 import { probe } from "../platform/processes.mjs";
 
 export const SIGNED_IN_FILE = () => join(CACHE_DIR(), "signed-in.json");

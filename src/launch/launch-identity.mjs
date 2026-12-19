@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { STATE_DIR, UNINSTALL_LOCK } from "../platform/state-files.mjs";
+import { STATE_DIR, UNINSTALL_LOCK } from "../platform/state-files.ts";
 
 // A launch id is a random (version 4) UUID, lowercase as node makes it: its answer's `launch_id`, its record template's
 // `--launch`, its trace's `routr.launch.id`, and the file name in the launch index.

@@ -3,7 +3,7 @@
 // they are not), the config locations, and what each backend adds on top: a headless turn, a terminal worker's runner,
 // a pane routr splits. The pane, headless and terminal backends all build their workers' environments here.
 import { warning } from "../cli/warnings.ts";
-import { routrHomeDir } from "./state-files.mjs";
+import { routrHomeDir } from "./state-files.ts";
 import { leadSession } from "../observability/trace-context.mjs";
 
 // A variable by name, case-insensitively, as Windows' environment is.
@@ -121,7 +121,7 @@ export const workerEnv = (carriers, extra = {}, env = process.env, account = nul
 // not its lead's (measured 2026-11-03, hc 0.1.17: variables set on the `hc run` client did not arrive), so a lead on a
 // sandboxed account would get workers on the core's account without these. Exactly these names, only when the caller
 // set them, saved with the worker and checked again on every load. Paths: no key or token is among them.
-// ROUTR_HOME goes with them: where routr keeps its own folders (state-files.mjs), so a routr command the worker runs
+// ROUTR_HOME goes with them: where routr keeps its own folders (state-files.ts), so a routr command the worker runs
 // reads the settings and writes the ledger its lead's does.
 export const OWN_FOLDERS = "ROUTR_HOME";
 export const CONFIG_LOCATIONS = Object.freeze(["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", OWN_FOLDERS]);

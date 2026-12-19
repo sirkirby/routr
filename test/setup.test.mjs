@@ -49,7 +49,7 @@ test("doctor reports opted-in telemetry sends in text and JSON and flags failure
 });
 test("doctor's next steps name the command for each thing missing, most important first", async () => {
   const { nextSteps, starterConfig } = await import("../src/setup/doctor.mjs");
-  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const base = { decision: [{ works: true }], config: { exists: true, subscriptions: ["claude"] }, harnesses: { claude: { installed: true, signed_in: true } }, skill: [{ where: "~/.agents/skills/routr", version: ROUTR_VERSION.split("-")[0] }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: ROUTR_VERSION.split("-")[0] }], herdr: { path: "/x", skill: true } };
   expect(nextSteps(base)).toEqual([]);
   // A reader that has failed for over a day is a step; one turned off is not.
@@ -1001,7 +1001,7 @@ test("routr uninstall stops while a headless worker is here, and --purge while a
 test("a headless launch that reserves its run folder while uninstall holds its lock backs out, so neither misses the other", async () => {
   const { OWNER, ownedBy, reserve } = await import("../src/workers/worker-start.mjs");
   const { runDir } = await import("../src/workers/worker-record.mjs");
-  const { UNINSTALL_LOCK } = await import("../src/platform/state-files.mjs");
+  const { UNINSTALL_LOCK } = await import("../src/platform/state-files.ts");
   const { removeState } = await import("../src/setup/uninstall.mjs");
   const home = scratch("un-lock"), saved = [process.env.HOME, process.env.USERPROFILE];
   process.env.HOME = process.env.USERPROFILE = home;
@@ -1547,7 +1547,7 @@ test("a missing harness is said in one sentence, and Grok Build's says what to d
   // A harness in the settings and turned on, which routr cannot start, is a step: not found, or installed off PATH.
   // One turned off, or not in the settings, is not.
   const { nextSteps, render } = await import("../src/setup/doctor.mjs");
-  const { ROUTR_VERSION } = await import("../src/platform/version.mjs");
+  const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const OFF_PATH = "`agy` is installed at /h/.local/bin/agy but not on PATH: add its folder to PATH so routr and herdr can start it";
   const report = (config, harnesses) => ({ runtime: "routr", from_source: true, herdr: { path: "/bin/herdr", inside_session: true, skill: true }, decision: [{ works: true, model: "jev", ms: 1 }],
     skill: ["routr", "routr-orchestrate"].map((name) => ({ name, where: `~/.agents/skills/${name}`, version: ROUTR_VERSION.split("-")[0] })),

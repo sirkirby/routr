@@ -3,7 +3,7 @@
 // identity's (launch-identity.mjs).
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { home as userHome, STATE_DIR, writeJsonAtomic } from "../platform/state-files.mjs";
+import { home as userHome, STATE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 import { isLaunchId, launchIdOfFile, storeWritable, sweepLaunches } from "./launch-identity.mjs";
 
 // Kept 30 days, for a cleanup or a record long after its launch; a finished entry stays for `record` until then.

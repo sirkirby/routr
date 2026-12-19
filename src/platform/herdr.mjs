@@ -2,7 +2,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { callHerdr } from "./process-boundary.mjs";
 import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.mjs";
-import { realPath } from "./state-files.mjs";
+import { realPath } from "./state-files.ts";
 import { start } from "./processes.mjs";
 
 // A branch name launch gives `herdr worktree create`, and cleanup finds a worktree by.
