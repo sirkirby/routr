@@ -1,6 +1,11 @@
 # routr
 
-![routr: the lead agent in your terminal hands work, through routr, to workers on the other AI subscriptions you pay for](assets/routr-banner.png)
+<a href="https://routr.build/">
+  <picture>
+    <source media="(max-width: 640px)" srcset="site/routr-social.png">
+    <img src="assets/routr-banner.png" alt="One lead agent. Every subscription. Try the routr.build demo to see how available quota affects which account gets the task.">
+  </picture>
+</a>
 
 routr lets one coding agent run a team of others across the AI subscriptions you already pay for: Claude Code,
 Codex, Grok Build, Antigravity, and Kiro.

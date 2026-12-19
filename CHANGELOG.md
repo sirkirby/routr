@@ -9,6 +9,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v0.25.1.md)
 
+- Open the [routing demo](https://routr.build/) from the README banner and see the same example in shared links. (#276)
 - Find installation, routing and verification guides in the [routr.build guide index](https://routr.build/llms.txt). (#274)
 - Try routing a task across subscriptions and find the install commands at [routr.build](https://routr.build/). (#272)
 - When a run is recorded in a ledger of its own (`--ledger`), the command routr gives for handing its work to another worker names that ledger. Without it, launch refused the command once the first worker was cleaned up. (#271)
