@@ -5,7 +5,7 @@ import { envOn } from "../platform/worker-env.mjs";
 
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;
 type Subscription = { harness?: string; config_dir?: string; enabled?: boolean; use?: string; reserve?: number;
-  hardest_work?: string; billing?: string; share?: number };
+  hardest_work?: string; billing?: string | null; share?: number | null };
 type Config = { subscriptions?: Record<string, Subscription> };
 type Account = { name: string; kind: string; dir: string; env: Record<string, string | null> };
 
