@@ -13,6 +13,7 @@
     "smoke:carriers": "bun --no-env-file scripts/smoke-carriers.mjs",
     "smoke:otel": "bun --no-env-file scripts/smoke-otel.mjs",
     "smoke:used": "bun --no-env-file scripts/smoke-used.mjs",
+    "adoption": "bun scripts/check-adoption.mjs && bun scripts/type-adoption.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

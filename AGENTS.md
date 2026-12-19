@@ -63,7 +63,8 @@ page and its tests in the same PR.
 - Group source by the responsibility it owns. Use the [source map](CONTRIBUTING.md#source-map) to place a change.
   Keep shared behavior with its owner and import it directly. Keep the static import graph acyclic and preserve
   lazy loading for command implementations. Avoid catch-all utility folders and directory-wide re-exports.
-- Prefer TypeScript for new modules with shared data or adapter contracts. Convert existing JavaScript incrementally
+- Use strict TypeScript for new production modules. Follow the contributor rules for checked JavaScript exceptions.
+  Convert existing JavaScript incrementally
   where checking a real interface helps. Use explicit extensions, type-only imports for types and no emitted build tree.
   Validate external input at runtime before narrowing it. Preserve unknown and legacy cases at the point of reading.
 - For a module move, split or type conversion, use the [repo structure skill](.agents/skills/routr-structure/SKILL.md).
@@ -90,7 +91,7 @@ page and its tests in the same PR.
 
 ## Quality gates
 
-- `bun test` MUST pass. Use `bun run test` for the repository timeout. Run `bun run lint` and `bun run typecheck`.
+- `bun test` MUST pass. Use `bun run test` for the repository timeout. Run `bun run lint`, `bun run typecheck` and, after committing, `bun run adoption`.
   Tests cover the pure parts and call no model and no harness. Source inventories and guarantee tests follow
   moved modules and cover JavaScript and TypeScript.
 - Group new domain tests under the matching directory in `test/`. Keep repository-wide checks at the root
