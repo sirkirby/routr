@@ -12,7 +12,7 @@ export type Answers = Record<string, Answer> & {
   work_type: { choice: string; probabilities?: Record<string, number> };
   high_blast_radius: { noul: number };
 };
-type Settings = { sure_at?: number | null; risk_above: number; prefer: Record<string, string> };
+type Settings = { sure_at?: number | null; risk_above: number; prefer: Partial<Record<string, string>> };
 import type { Profile } from "./providers.ts";
 const pct = (p: number | undefined) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer

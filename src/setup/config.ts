@@ -13,14 +13,14 @@ import { otelSwitch } from "../observability/otel-settings.ts";
 
 type Fields = Record<string, unknown>;
 export type Model = { model: string; effort?: string };
-type Choices = Record<string, Model>;
+type Choices = Partial<Record<string, Model>>;
 type Account = { harness: string; config_dir: string };
 export type Settings = { enabled: boolean; hardest_work: string; reserve: number; default_model: string | null; default_effort: string | null;
   by_level: Choices | null; billing: string | null; use: string | null; share: number | null };
 type Renamed = { name: string; id: string; collision: boolean };
 export type Config = { fallback_level: string; sure_at: number | null; risk_above: number; decision: { provider: string; model: string | null }[];
-  auto_update: boolean; update_channel: string; telemetry: boolean; cause_repeat_days: number; prefer: Record<string, string>;
-  subscriptions: Record<string, Settings & Partial<Account>>; otel?: { endpoint: string; consent: string } };
+  auto_update: boolean; update_channel: string; telemetry: boolean; cause_repeat_days: number; prefer: Partial<Record<string, string>>;
+  subscriptions: Partial<Record<string, Settings & Partial<Account>>>; otel?: { endpoint: string; consent: string } };
 const registry: Record<string, { label: string; folder?: unknown; effort?: unknown }> = HARNESSES;
 export const CONFIG_PATH = (h?: string) => join(CONFIG_DIR(h), "config.json");
 export const DEFAULTS: Config = {
@@ -62,10 +62,11 @@ export function levelModels(value: unknown, inherited: Choices | null = null, le
   for (const [level, entry] of Object.entries(value)) {
     if (!isLevel(level)) { leave(`.${level}`, "is not a work level"); continue; }
     if (!object(entry) || typeof entry.model !== "string" || !entry.model.trim()) { leave(`.${level}`, "must be an object with a string model"); continue; }
-    out[level] = { model: entry.model };
+    const choice: Model = { model: entry.model };
+    out[level] = choice;
     if (entry.effort === undefined) continue;
     const why = typeof entry.effort !== "string" || !entry.effort ? "must be a string" : h && !h.effort ? `${h.label} takes no separate effort` : h && effortInModel(kind, entry.model) ? `${entry.model} already ends in an effort` : null;
-    if (why) leave(`.${level}.effort`, why); else if (typeof entry.effort === "string") out[level].effort = entry.effort;
+    if (why) leave(`.${level}.effort`, why); else if (typeof entry.effort === "string") choice.effort = entry.effort;
   }
   return out;
 }
@@ -220,7 +221,13 @@ export function loadConfig(path = CONFIG_PATH()) {
 
 // One command's reading of the config: its trace and its body see the same one, read once (a file edited meanwhile
 // can otherwise give the two different settings). `settings` is a command's own loader, or the user's file.
-export const oneReading = (settings = () => loadConfig()) => { let r: ReturnType<typeof loadConfig> | undefined; return () => (r ??= settings()); };
+type Loaded = ReturnType<typeof loadConfig>;
+export function oneReading(): () => Loaded;
+export function oneReading<T extends Config | Loaded>(settings: () => T): () => T;
+export function oneReading(settings: () => Config | Loaded = () => loadConfig()) {
+  let reading: Config | Loaded | undefined;
+  return () => (reading ??= settings());
+}
 // A loader may give `{ config, notes }` (loadConfig) or, in tests, the config itself.
 export const configOf = (loaded: Config | ReturnType<typeof loadConfig>) => "config" in loaded ? loaded.config : loaded;
 
@@ -232,4 +239,4 @@ function decisionSetting(setting: unknown, notes: string[]) {
 }
 
 // The subscriptions routr may hand work to: every configured one the user has not turned off.
-export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n].enabled !== false);
+export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n]?.enabled !== false);

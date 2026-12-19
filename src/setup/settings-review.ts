@@ -4,27 +4,27 @@ import { LEVELS } from "../advice/questions.ts";
 import { modelWithEffort } from "../cli/wording.ts";
 import { DEFAULTS, HOLDS, isSettings, isShare, SUB_DEFAULTS } from "./config.ts";
 
-import type { Model, Settings } from "./config.ts";
 type Status = { installed?: boolean; signed_in?: boolean; sign_in?: string };
 type Report = { harnesses: Record<string, Status>; accounts?: Record<string, Status & { harness: string }> };
-type Entry = Partial<Settings> & Record<string, unknown>;
+type Entry = Record<string, unknown>;
 type FileSettings = { subscriptions?: Record<string, Entry> } & Record<string, unknown>;
 const registry: Record<string, { label: string }> = HARNESSES;
 const defaults: Record<string, unknown> = SUB_DEFAULTS;
 export const pct = (x: number) => `${Number((x * 100).toPrecision(12))}%`; // as it is, less floating-point noise: a reserve of 0.104 is 10.4%, not 10%
-export const levelModelLabel = (entry?: Model | null) => entry ? modelWithEffort(entry.model, entry.effort) : "no entry";
-export const levelModelSummary = (table: Settings["by_level"] | undefined) => LEVELS.filter((level) => table?.[level]).map((level) => `${level} ${levelModelLabel(table?.[level])}`).join(", ");
+const displayModel = (model: unknown, effort: unknown) => modelWithEffort(String(model), effort ? String(effort) : null);
+export const levelModelLabel = (entry: unknown) => isSettings(entry) ? displayModel(entry.model, entry.effort) : "no entry";
+export const levelModelSummary = (table: unknown) => isSettings(table) ? LEVELS.filter((level) => table[level]).map((level) => `${level} ${levelModelLabel(table[level])}`).join(", ") : "";
 // A subscription's settings as routr reads them. A hardest work, reserve, account use or launch share its entry does
 // not hold (null, misspelt, a reserve in quotes or above 1, a share of 0) is routr's default, as the config loader
 // reads it: what the lists and each question's starting answer show, since that is what work is sent on. The review
 // and the save are of the file as it is written.
-export const asRead = (s: Entry) => ({ ...s, hardest_work: HOLDS.hardest_work(s.hardest_work) ? s.hardest_work : SUB_DEFAULTS.hardest_work, reserve: HOLDS.reserve(s.reserve) ? s.reserve : SUB_DEFAULTS.reserve,
+export const asRead = (s: Entry): Entry & { hardest_work: string; reserve: number; use: string | null; share: number | null } => ({ ...s, hardest_work: HOLDS.hardest_work(s.hardest_work) ? s.hardest_work : SUB_DEFAULTS.hardest_work, reserve: HOLDS.reserve(s.reserve) ? s.reserve : SUB_DEFAULTS.reserve,
   use: HOLDS.use(s.use) ? s.use : SUB_DEFAULTS.use, share: isShare(s.share) ? s.share : SUB_DEFAULTS.share });
 // One line per subscription: what it runs and what it takes.
 export const describe = (_name: string, entry: Entry) => {
   const s = asRead(entry), byLevel = levelModelSummary(s.by_level);
   const settings = s.enabled === false ? "off (settings kept)"
-    : `${modelWithEffort(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
+    : `${displayModel(s.default_model || "model left to the lead agent", s.default_effort)} · ${s.hardest_work} work · reserve ${pct(s.reserve)}${s.use ? ` · ${s.use} use` : ""}${s.share != null ? ` · share ${s.share}` : ""}`;
   return byLevel ? `${settings} · ${byLevel}` : settings;
 };
 
