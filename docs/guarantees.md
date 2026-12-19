@@ -270,7 +270,7 @@ the `used` step says the count was kept, not asked.
   tab leaves the session routr knows, and the count is of that session. A person who resumes a worker's session
   by hand somewhere else works in that same session: what is done there, by them or by a worker a launch adopts
   there, is in its count, and routr does not see it. A Codex terminal worker's session is the
-  one whose record holds the worker's own first message: see "Workers in a herdr-core terminal".
+  one whose record holds the worker's own first message, and names no session it came from: see "Workers in a herdr-core terminal".
 - **Turning it off.** Set `ROUTR_NO_USED_READ=1` in the environment cleanup runs in: nothing is asked, an Antigravity worker's kept total is left out, and the row
   has no `used` entry.
 
@@ -795,7 +795,8 @@ Windows is not measured. What that means on your machine:
 - **Its session id.** For Claude Code the runner makes a new id and passes it with `--session-id`, and for Grok Build
   with `-s`: each starts a new conversation under that id. For Codex and Antigravity routr reads the harness's
   own session files to find the one session holding the worker's first message (a Codex rollout's head, at most 2 MB of
-  each written since the runner started; Antigravity's transcripts' first lines), and keeps only that id, in
+  each written since the runner started; Antigravity's transcripts' first lines). A Codex session whose own record
+  names the one it came from (a subagent's, a fork) is left out: it can hold a copy of that message. routr keeps only that id, in
   `session.json` in the run folder. Of what it reads there, only that session id is ever shown (`session`) or exported
   (`gen_ai.conversation.id`); no message text is printed, logged or sent.
 - **Its environment.** The base is the terminal's own, which is the core server's, not your lead's, through the same
