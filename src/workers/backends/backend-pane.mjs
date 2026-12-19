@@ -7,7 +7,7 @@ import { handingOver, inputNeeded, launchCarriers } from "../../observability/tr
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { configOf } from "../../setup/config.ts";
-import { HARNESSES } from "../../harnesses/harnesses.mjs";
+import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
 import { OFF } from "../../cli/wording.ts";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.ts";

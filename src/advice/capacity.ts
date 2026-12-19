@@ -3,7 +3,7 @@
 import { doNext, runNext } from "../cli/next.ts";
 import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
-import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.mjs";
+import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.ts";
 
 import type { RankingRow } from "../usage/reading.ts";
 type Ranking = ReturnType<typeof rankSubscriptions>;

@@ -2,7 +2,7 @@
 // inspecting results; process messages and unrecognised structured values never become routr's prose.
 import { isAbsolute, win32 } from "node:path";
 import { doNext } from "../cli/next.ts";
-import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
+import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.mjs";
 import type { Step } from "../cli/next.ts";
 import { fields } from "./fields.ts";

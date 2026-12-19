@@ -7,7 +7,7 @@ type Registry = Record<string, { label: string; folder?: { default: string; vari
 type Subscription = { harness?: string; config_dir?: string; enabled?: boolean; use?: string | null; reserve?: number;
   hardest_work?: string; billing?: string | null; share?: number | null };
 type Config = { subscriptions?: Record<string, Subscription> };
-type Account = { name: string; kind: string; dir: string; env: Record<string, string | null> };
+export type Account = { name: string; kind: string; dir: string; env: Record<string, string | null> };
 
 // Bind once to the registry. The registry's sign-in gates use these same login identities.
 export function accountsFor(registry: Registry, kinds: readonly string[]) {

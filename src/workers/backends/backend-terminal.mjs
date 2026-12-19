@@ -17,7 +17,7 @@ import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } fro
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
 import { terminalPlan } from "../../harnesses/start-plan.ts";
-import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.mjs";
+import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.ts";

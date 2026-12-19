@@ -1391,7 +1391,7 @@ test("doctor reports both skills with their versions, setup repairs a missing on
   expect(kept.r.did).toContain("installed the routr skills 0.0.0 for your agents"); // the base version
   // The real thing, in a scratch home: both skills in every folder, read by doctor, then removed by uninstall.
   const { installSkill } = await import("../src/setup/skill-install.mjs");
-  const { SKILL_FOLDERS, SKILLS } = await import("../src/harnesses/harnesses.mjs");
+  const { SKILL_FOLDERS, SKILLS } = await import("../src/harnesses/harnesses.ts");
   const home = scratch("skills-un"); for (const d of [".claude", ".kiro", ".gemini/config"]) mkdirSync(join(home, d), { recursive: true });
   installSkill({ home });
   const env = cliEnv(home, { PATH: home });
@@ -1510,7 +1510,7 @@ test("a model id that ends in an effort is its effort: setup keeps no everyday e
 // person runs, so a machine can have `cursor-agent` and no `grok` (docs/harnesses.md).
 test("a missing harness is said in one sentence, and Grok Build's says what to do when only the Cursor CLI is here", async () => {
   const { notFound, replacedHere } = await import("../src/setup/doctor.mjs");
-  const { HARNESSES, reportWhy } = await import("../src/harnesses/harnesses.mjs");
+  const { HARNESSES, reportWhy } = await import("../src/harnesses/harnesses.ts");
   // The lookup joins a folder and a name with this platform's separator, so the files are named the same way.
   const at = (...files) => ({ platform: "linux", env: { PATH: "/x/bin" }, dirHome: "/h", exists: (p) => files.map((f) => join(f)).includes(p) });
   const SWITCH = "`grok` was not found on this machine. `cursor-agent` is here: routr does not run the Cursor CLI, which Grok Build is replacing. `cursor-agent update --channel grok` switches it, or install Grok Build";

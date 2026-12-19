@@ -12,7 +12,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH, isSettings } from "../setup/config.ts";
-import { accountName, HARNESSES } from "../harnesses/harnesses.mjs";
+import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";
 import { FACTS, questions } from "../advice/questions.mjs";

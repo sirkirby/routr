@@ -169,7 +169,7 @@ test("CLI distinguishes failed reads, stale snapshots with age, valid metered un
   const keep = (age) => { const at = Date.now() / 1000 - age; writeFileSync(snapshot, JSON.stringify({ reading: { ...kiroReading({ credits_used: 20, credits_limit: 50, used_pct: 40 }, at), trustedUntil: at + 86400 }, attempt: { at, by: null, outcome: "ok" } })); };
   const subscriptions = Object.fromEntries(["codex", "kiro", "agy", "claude"].map((n) => [n, { hardest_work: "strong", enabled: n !== "claude" }]));
   writeFileSync(join(dir, "config.json"), JSON.stringify({ subscriptions, auto_update: false }));
-  // A kept "not signed in" is asked again (signin.mjs), and so is a kept "signed in" whose usage read gave no number
+  // A kept "not signed in" is asked again (signin.ts), and so is a kept "signed in" whose usage read gave no number
   // (Codex's status also says how it is paid for: usage-readings.mjs), so the codex on this PATH answers as `answers` says.
   const run = (scenario, signedIn = true, answers = signedIn) => {
     fakeExecutable(home, "codex", answers ? "console.log('Logged in using ChatGPT'); process.exit(0);" : "console.log('Not logged in'); process.exit(1);");

@@ -236,10 +236,10 @@ export const CLAUDE_FRESH_SEC = 5 * 60;
 // 18 reads, unlike agy's one in six, so one try, with room for a slower machine; a hang costs this once, and the call
 // carries on with the fallback.
 const CLAUDE_TIMEOUT_MS = 12000;
-// `quiet`: the registry's arguments that keep the user's hooks and MCP servers out of routr's read (harnesses.mjs).
+// `quiet`: the registry's arguments that keep the user's hooks and MCP servers out of routr's read (harnesses.ts).
 // `--no-session-persistence` leaves no session file. It runs in a private folder of its own under the system temp
 // folder, never the user's project (as Kiro's /usage runs in the temp folder).
-export const claudeUsageArgs = (quiet = []) => ["-p", "/usage", "--output-format", "json", "--no-session-persistence", ...quiet];
+export const claudeUsageArgs = (quiet = /** @type {string[]} */ ([])) => ["-p", "/usage", "--output-format", "json", "--no-session-persistence", ...quiet];
 const readJson = (file) => { try { return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null; } catch { return null; } };
 
 // Claude still makes `~/.claude/projects/<folder>/memory`, empty, for the folder it ran in (measured 2.1.289: the
@@ -267,7 +267,7 @@ function removeProjectFolder(folder) {
 // `{ out }`, its JSON answer as text, or `{ code }`, why there is none (a usage failure code). `more`: arguments after
 // the usage ones (a session to resume, for what that session used: used.mjs). `account`, `exec`, `tmp`, `projects`: as
 // readClaude takes them.
-export async function askClaude({ more = [], account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
+export async function askClaude({ more = [], account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = /** @type {string[]} */ ([]), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
   // The private folder, its identity, and the folders to clean, all fixed BEFORE Claude runs: nothing done after the
   // read is worked out from a path someone could have swapped for a link meanwhile. No private folder, no read:
   // Claude in the shared temp folder would leave a project folder routr could not call its own.
@@ -296,11 +296,11 @@ export async function askClaude({ more = [], account = null, configDir = account
 
 // Seams: `file` the statusline snapshot, `nowSec` the clock, `exec` the processes module's run, `tmp` the folder that holds
 // each read's private folder, `projects` Claude's projects folder. It is only called once the usage-readings module's sign-in gate says Claude is signed in. That
-// answer is kept up to 6 hours (signin.mjs, as for every harness), so one read may follow a sign-out; Claude's `-p`
+// answer is kept up to 6 hours (signin.ts, as for every harness), so one read may follow a sign-out; Claude's `-p`
 // does not open a browser sign-in.
 // `account`: an extra account (harnesses' accountAt), read with its folder: Claude is asked with its variables, and
 // that folder's `usage` names, `projects` and statusline snapshot are the ones looked at.
-export async function readClaude({ account = null, configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = [], file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
+export async function readClaude({ account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), configDir = account ? account.dir : (process.env.CLAUDE_CONFIG_DIR || join(home(), ".claude")), quiet = /** @type {string[]} */ ([]), file = CLAUDE_SNAPSHOT(configDir), nowSec = now(), exec = run, tmp = tmpdir(), projects = join(configDir, "projects") } = {}) {
   const snap = readJson(file);
   const fromSnap = snap ? claudeSnapshot(snap, nowSec) : null;
   // A snapshot from the future (a clock set back) is not fresh: its age says nothing.
@@ -338,7 +338,7 @@ export async function readClaude({ account = null, configDir = account ? account
 // so the session-log reader stays as the fallback.
 // `account`: an extra account (harnesses' accountAt): the app server is started with its variables, and the session
 // log is its folder's.
-export async function readCodexLive({ account = null, exec = run, fallback = account ? () => readCodex({ sessions: join(account.dir, "sessions") }) : readCodex, nowSec = now() } = {}) {
+export async function readCodexLive({ account = /** @type {import("../harnesses/accounts.ts").Account | null} */ (null), exec = run, fallback = account ? () => readCodex({ sessions: join(account.dir, "sessions") }) : readCodex, nowSec = now() } = {}) {
   const msgs = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { jsonrpc: "2.0", method: "initialized", params: {} },
@@ -373,6 +373,7 @@ export async function readCodexLive({ account = null, exec = run, fallback = acc
 
 // Antigravity: `/usage` in print mode is answered without an agent turn (0 tokens, ~2 s). It reports two pools;
 // routr routes to the harness's OWN models, so only the pool named for Gemini counts.
+/** @param {{exec?: typeof run, nowSec?: number}} [options] */
 export async function readAgy({ exec = run } = {}) {
   // Measured: the command answers in ~2 s, but about one call in six hangs. A short timeout and one retry turn that
   // into a rare failure instead of a common one; two hangs in a row are reported, never papered over.
@@ -404,6 +405,7 @@ export async function readAgy({ exec = run } = {}) {
 // over 100% is 100%, as Claude Code's is. A reset time not after the reading is no reset time: read now, the window
 // cannot have reset since, and the shared rule would otherwise count it as empty.
 export const GROK_USAGE_SOURCE = `${GROK} usage`;
+/** @param {{exec?: typeof probe, nowSec?: number}} [options] */
 export async function readGrok({ exec = probe, nowSec } = {}) {
   const pool = "grok", source = GROK_USAGE_SOURCE;
   let reply;

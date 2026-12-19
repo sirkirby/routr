@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { run } from "../platform/processes.ts";
 import { monthMinutes } from "./usage.mjs";
 import { usageFailure } from "./usage-failure.ts";
-import { HARNESSES } from "../harnesses/harnesses.mjs";
+import { HARNESSES } from "../harnesses/harnesses.ts";
 const kiroPlan = (p) => ["KIRO FREE", "KIRO PRO", "KIRO PRO+", "KIRO POWER"].includes(p) ? p : null;
 
 // Kiro: `kiro-cli chat --no-interactive /usage` answers without an agent turn (0 credits) with the plan's monthly

@@ -7,9 +7,9 @@ import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { tmpdir } from "node:os";
 import { claudeProjectFolders, claudeSnapshot, codexSnapshot, monthMinutes, NO_WINDOWS_AFTER_ANSWER, parseClaudeReset, parseClaudeUsage, readClaude, readCodex, readGrok, summarize } from "../src/usage/usage.mjs";
 import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../src/usage/kiro-usage.mjs";
-import { HARNESSES } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
-import { signInHint } from "../src/harnesses/signin.mjs";
+import { signInHint } from "../src/harnesses/signin.ts";
 import { olderThan, takeLock } from "../src/platform/state-files.ts";
 import { usageCommand } from "./contract.mjs";
 import { snapshotFrom } from "../src/views/statusline.mjs";
@@ -497,7 +497,7 @@ test("Codex signed in with an API key counts as signed in", () => {
 });
 test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
   const { codexBilling } = await import("../src/harnesses/auth-status.ts");
-  const { withBilling } = await import("../src/harnesses/harnesses.mjs");
+  const { withBilling } = await import("../src/harnesses/harnesses.ts");
   const { readCodexLive, summarize, NO_WINDOWS_AFTER_ANSWER } = await import("../src/usage/usage.mjs");
   // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
   // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
@@ -536,7 +536,7 @@ test("Codex signed in with an API key is metered: its sign-in status says so, an
   expect(liveWindows.headroom).toBeCloseTo(0.4); expect(liveWindows.note).toContain("yet usage windows arrived: ranked on the windows");
 });
 test("the sign-in answer is kept: signed in for hours, no answer for minutes, signed out never, and no answer is not signed in", async () => {
-  const { signInState } = await import("../src/harnesses/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.ts");
   const file = join(scratch("signin"), "signed-in.json"), T = 1_800_000_000;
   const asked = [];
   const ask = (answer) => async (cmd, args) => { asked.push([cmd, ...args]); return answer; };
@@ -595,7 +595,7 @@ test("Claude's sign-in status says how it bills: an API key is metered, a subscr
   expect(Object.keys(HARNESSES).filter((n) => HARNESSES[n].auth.billing)).toEqual(["claude", "codex"]);
 });
 test("the billing reading travels with the sign-in answer, kept with it for the same lifetime, and only its class and reason", async () => {
-  const { signInState } = await import("../src/harnesses/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.ts");
   const file = join(scratch("signin-billing"), "signed-in.json"), T = 1_800_000_000, name = "claude-fixture"; // not "claude": other tests read that name
   const o = (out, nowSec, extra = {}) => ({ file, nowSec, ask: async () => (out == null ? null : { out, code: 0 }), ...extra });
   const key = await signInState(name, HARNESSES.claude, o(AUTH_API_KEY, T));
@@ -687,7 +687,7 @@ test("an Enterprise login is metered only when its /usage answered with no windo
   expect(rankSubscriptions("standard", [u], cfg({ subscriptions: { claude: { ...cfg().subscriptions.claude, billing: "included" } } })).ranked.find((x) => x.subscription === "claude")).toMatchObject({ class: "included", usage: "unknown" });
 });
 test("the Enterprise reading is kept with its condition, and nothing the status printed about the account", async () => {
-  const { signInState } = await import("../src/harnesses/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.ts");
   const file = join(scratch("signin-enterprise"), "signed-in.json"), name = "claude-enterprise-fixture"; // not "claude": other tests read that name
   const answer = await signInState(name, HARNESSES.claude, { file, nowSec: 1_800_000_000, ask: async () => ({ out: AUTH_ENTERPRISE, code: 0 }) });
   expect(answer).toMatchObject({ state: "yes", billing: { billing: "metered", when: "no_windows" } });
@@ -696,7 +696,7 @@ test("the Enterprise reading is kept with its condition, and nothing the status 
   for (const leak of ["someone@example.com", "Example Org", "00000000-0000", "orgId", "email", "subscriptionType"]) expect(kept).not.toContain(leak);
 });
 test("a login switched within the sign-in cache's 6 hours: a reading without windows asks the status again, one with windows does not", async () => {
-  const { signInState } = await import("../src/harnesses/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.ts");
   const file = join(scratch("signin-switch"), "signed-in.json"), T = 1_800_000_000, name = "claude-switch"; // not "claude": other tests read that name
   const asked = [];
   const ask = (out) => async (cmd, args) => { asked.push([cmd, ...args]); return { out, code: 0 }; };
@@ -732,7 +732,7 @@ test("a login switched within the sign-in cache's 6 hours: a reading without win
   expect([codex.class, asked]).toEqual(["unknown", [["codex", "login", "status"]]]);
 });
 test("the fresh status check is a sign-in check: signed out or no answer now leaves the harness out of this call", async () => {
-  const { signInState } = await import("../src/harnesses/signin.mjs");
+  const { signInState } = await import("../src/harnesses/signin.ts");
   const file = join(scratch("signin-out"), "signed-in.json"), T = 1_800_000_000, name = "claude-out";
   const noWindows = { [name]: inline(async () => summarize({ pool: name, source: "claude /usage", reason: NO_WINDOWS_AFTER_ANSWER, note: "no windows" }), { billsBySignIn: true }) };
   const c = cfg({ subscriptions: { [name]: cfg().subscriptions.claude } });

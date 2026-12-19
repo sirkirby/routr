@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HARNESSES, KINDS, notReady } from "../src/harnesses/harnesses.mjs";
+import { HARNESSES, KINDS, notReady } from "../src/harnesses/harnesses.ts";
 import { start } from "../src/platform/processes.ts";
 import { harnessEnv } from "../src/platform/worker-env.ts";
 import { usedOf } from "../src/ledger/ledger.mjs";

@@ -175,7 +175,7 @@ test("recording with pre-upgrade advice writes current headroom keys", () => {
 test("source keeps only the deliberate uses of the old Grok Build spelling", () => {
   const allowed = {
     "src/harnesses/harness-ids.ts": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
-    "src/harnesses/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
+    "src/harnesses/harnesses.ts": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
       "// The Cursor CLI, which Grok Build is replacing and routr does not run.", 'before: { executable: "cursor-agent"',
       "routr does not run the Cursor CLI, which Grok Build is replacing. \\`cursor-agent update --channel grok\\` switches it"],
     "src/views/dash.html": ["cursor: pointer"],
@@ -184,7 +184,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/workers/backends/headless.mjs": ["first measured on the Cursor CLI it is replacing"],
     "src/ledger/ledger.mjs": ["13 of 44 rows said \"default\", \"none\" or nothing, all on Cursor", "cursor-grok-4.6-high-fast"],
     "src/platform/processes.ts": ["20 to 70 windows flash per Cursor refresh"],
-    "src/harnesses/signin.mjs": ["it left Cursor out of"],
+    "src/harnesses/signin.ts": ["it left Cursor out of"],
     "src/observability/trace-context.mjs": ["Cursor/Antigravity use UUIDv4", "CURSOR_CONVERSATION_ID"],
     "src/usage/usage-failure.ts": ["Cursor's reader failed on every try"],
     "src/usage/usage-readings.mjs": ["v0.7.0 failed every Cursor"],

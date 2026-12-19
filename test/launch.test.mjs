@@ -1,4 +1,4 @@
-// launch.mjs, herdr.ts, harnesses.mjs: starting a worker in a herdr pane
+// launch.mjs, herdr.ts, harnesses.ts: starting a worker in a herdr pane
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";

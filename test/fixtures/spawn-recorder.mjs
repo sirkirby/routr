@@ -9,7 +9,7 @@ const path = fileURLToPath(new URL("../../src/platform/processes.ts", import.met
 const real = await import(path);
 mock.module(path, () => ({ ...real, spawnSelf: (args) => { appendFileSync(process.env.ROUTR_TEST_SPAWNS, `${JSON.stringify(args)}\n`); return true; } }));
 if (process.env.ROUTR_TEST_KIRO_PCT) {
-  const { SOURCES } = await import("../../src/harnesses/harnesses.mjs");
+  const { SOURCES } = await import("../../src/harnesses/harnesses.ts");
   const pct = Number(process.env.ROUTR_TEST_KIRO_PCT);
   SOURCES.kiro.check = async () => ({ ok: true, subscription: "kiro", credits_used: pct / 2, credits_limit: 50, used_pct: pct, headroom: 1 - pct / 100 });
 }

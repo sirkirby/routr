@@ -4,7 +4,7 @@ import { pane } from "./backends/backend-pane-worker.mjs";
 import type { executionFor } from "../launch/backends.mjs";
 import type { client } from "../platform/hc.ts";
 import type { recordStore } from "./worker-record.mjs";
-import type { notReady } from "../harnesses/harnesses.mjs";
+import type { notReady } from "../harnesses/harnesses.ts";
 
 type Backend = ReturnType<typeof executionFor>;
 export type Worker = {

@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
-import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
+import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
 import { CLOSING, OFF } from "../cli/wording.ts";

@@ -1,10 +1,10 @@
-import { HARNESSES, effortInModel, kindError } from "./harnesses.mjs";
+import { HARNESSES, effortInModel, kindError } from "./harnesses.ts";
 import { warning } from "../cli/warnings.ts";
 
 type Defaults = { kind: string; subagentModel?: string | null; subagentEffort?: string | null };
 type Start = Defaults & { model?: string | null; effort?: string | null; cwd?: string; dryRun?: boolean; interactive?: boolean; core?: boolean; session?: string };
 type Flags = { interactive?: string[]; permissions: string[]; trust?: (cwd: string) => string[] };
-type Harness = Flags & {
+export type Harness = Flags & {
   label: string; executable: string; model: string; effort?: string; autoEffort?: string; noEffort?: string;
   dirFlag?: string; promptFlag?: string; session?: { flag?: string; used?: string }; core?: Partial<Flags>;
   effortEnv?: (level: string) => Record<string, string>; effortValue?: (level: string) => string;

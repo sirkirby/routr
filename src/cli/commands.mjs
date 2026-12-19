@@ -26,7 +26,7 @@ import { ADVICE_STEPS, count } from "./wording.ts";
 import { recentLaunches } from "../advice/shares.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { enabledSubscriptions } from "../setup/config.ts";
-import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.mjs";
+import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
 import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.mjs";
 import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";

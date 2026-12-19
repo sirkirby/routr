@@ -13,7 +13,7 @@ import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHom
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.mjs";
 import { isOurStatusline } from "../views/statusline.mjs";
-import { accountSkillFolders } from "../harnesses/harnesses.mjs";
+import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
 import { otelSenderRunning } from "../observability/otel.mjs";
 

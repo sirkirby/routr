@@ -28,7 +28,7 @@
 // too), with the entry's `refusal`: { headline, tail, extra, indent, beforeUpdate } for a JSON answer, or "screen" for
 // text on stderr and exit 2. `indent` is how the entry's JSON answer is printed.
 import { HARDEST, list, RESERVE } from "./wording.ts";
-import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.mjs";
+import { accountSkillFolders, HARNESSES, KINDS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { NAME_RULE } from "../workers/worker-record.mjs";
 import { LEVELS } from "../advice/questions.mjs";
 // What help says of the harnesses comes from the registry: which ones have a property, and what it says of itself.
