@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.ts";
+import * as otel from "../../src/observability/otel.ts";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
+import { ids, install, points, receiver } from "../fixtures/otel-signals.mjs";
 
-import { commandTrace, usageSpans } from "../src/observability/traces.ts";
-import { summarize } from "../src/usage/usage.ts";
-import { withBilling } from "../src/harnesses/harnesses.ts";
+import { commandTrace, usageSpans } from "../../src/observability/traces.ts";
+import { summarize } from "../../src/usage/usage.ts";
+import { withBilling } from "../../src/harnesses/harnesses.ts";
 test("commands queue only fresh numeric windows with the original reading time and exact observation fields", async () => {
   const f = install("http://127.0.0.1:4318"), fresh = summarize({ pool: "claude", source: "statusline", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "five_hour", usedPct: 25 }, { name: "PRIVATE_WINDOW_MARKER", usedPct: 10 }], note: "PRIVATE_NOTE_MARKER" });
   await commandTrace("usage", { config: f.config, env: {}, otel: f.opts }, () => usageSpans(async () => [
@@ -19,7 +19,7 @@ test("commands queue only fresh numeric windows with the original reading time a
   expect(JSON.parse(readFileSync(join(f.root, "metrics", files[0])))).toEqual({ subscription: "claude", window: "five_hour", value: 0.75, time: 1700000000000 });
 });
 
-import * as warnings from "../src/cli/warnings.ts";
+import * as warnings from "../../src/cli/warnings.ts";
 test("every emitted warning keeps its text for the caller but has a fixed origin code for export", async () => {
   const f = install("http://127.0.0.1:4318");
   await commandTrace("launch", { config: f.config, env: {}, otel: f.opts }, () => ({ ok: true, warnings: [warnings.warning("prompt_uncertain", "PRIVATE_WARNING_MARKER"), "PRIVATE_UNKNOWN_MARKER"] }));
@@ -33,8 +33,8 @@ test("every emitted warning keeps its text for the caller but has a fixed origin
   expect(log.flags).toBe(span.flags); expect(log.observedTimeUnixNano).toBe(log.timeUnixNano);
 });
 
-import { failedUsage } from "../src/usage/usage.ts";
-import { launch } from "../src/launch/launch.ts";
+import { failedUsage } from "../../src/usage/usage.ts";
+import { launch } from "../../src/launch/launch.ts";
 const logsIn = (f) => readdirSync(join(f.root, "logs")).sort().flatMap((n) => JSON.parse(readFileSync(join(f.root, "logs", n))).resourceLogs[0].scopeLogs[0].logRecords);
 const spansIn = (f) => readdirSync(join(f.root, "traces")).flatMap((n) => JSON.parse(readFileSync(join(f.root, "traces", n))).resourceSpans[0].scopeSpans[0].spans);
 const attrs = (r) => Object.fromEntries(r.attributes.map(({ key, value }) => [key, value.stringValue ?? Number(value.intValue)]));
@@ -83,15 +83,15 @@ function hasLiteralWarning(source) {
 }
 test("warning code names in shipped source match the single stable table", () => {
   const calls = new Set();
-  for (const file of new Glob("src/**/*.{mjs,ts}").scanSync({ cwd: join(import.meta.dir, "..") })) {
-    const text = readFileSync(join(import.meta.dir, "..", file), "utf8");
+  for (const file of new Glob("src/**/*.{mjs,ts}").scanSync({ cwd: join(import.meta.dir, "../..") })) {
+    const text = readFileSync(join(import.meta.dir, "../..", file), "utf8");
     expect({ file, uncoded: hasLiteralWarning(text) }).toEqual({ file, uncoded: false });
     for (const match of text.matchAll(/\bwarning\("([a-z_]+)"/g)) { expect(warnings.WARNING_CODES).toHaveProperty(match[1]); calls.add(match[1]); }
   }
   expect([...calls].sort()).toEqual(Object.keys(warnings.WARNING_CODES).sort());
 });
 
-import { workerTurn } from "../src/observability/traces.ts";
+import { workerTurn } from "../../src/observability/traces.ts";
 test("holder transitions are INFO events on the finished turn, with fresh consent and idempotent completion", () => {
   const f = install("http://127.0.0.1:4318"), worker = { name: "fixture", kind: "claude", cwd: f.opts.home, model: "sonnet" };
   const turn = workerTurn(worker, 1, { env: {}, otel: f.opts });
@@ -112,15 +112,15 @@ test("holder transitions are INFO events on the finished turn, with fresh consen
 });
 
 import { existsSync, rmSync } from "node:fs";
-import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
+import { cliEnv, scratch, SCRIPT } from "../helpers.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
 test("logs and gauge claims recover a killed sender before POST and after acknowledgement", async () => {
   await receiver(async (endpoint, requests) => {
     for (const signal of ["logs", "metrics"]) {
       const f = install(endpoint), before = requests.length;
       f.queue.queue(signal, signal === "logs" ? otel.encodeLogs([{ ...ids, eventName: "routr.warning", severityNumber: 13, severityText: "WARN", timeUnixNano: "1", attributes: {} }]) : { subscription: "claude", window: "five_hour", time: 1000, value: 0.5 });
       const die = async (mode) => {
-        const child = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/otel-child.mjs"), mode], { env: cliEnv(f.opts.home), stdout: "ignore", stderr: "pipe" });
+        const child = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), mode], { env: cliEnv(f.opts.home), stdout: "ignore", stderr: "pipe" });
         expect(await child.exited).not.toBe(0);
       };
       await die("die-before"); expect(requests).toHaveLength(before); expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(1);
@@ -178,7 +178,7 @@ test("invalid or unknown metric observations send no point, and extra content ne
 });
 
 test("event definitions and the warning table match the published schema exactly", () => {
-  const doc = readFileSync(join(import.meta.dir, "../docs/opentelemetry.md"), "utf8");
+  const doc = readFileSync(join(import.meta.dir, "../../docs/opentelemetry.md"), "utf8");
   const codes = doc.split("<!-- warning-codes -->")[1].split("<!-- /warning-codes -->")[0];
   expect([...codes.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]).sort()).toEqual(Object.keys(warnings.WARNING_CODES).sort());
   const events = doc.split("<!-- log-events -->")[1].split("<!-- /log-events -->")[0];
@@ -206,9 +206,9 @@ test("an old queued Grok Build headroom observation exports under the current id
   });
 });
 
-import { adviseCommand } from "../src/cli/commands.ts";
-import { parseHeadroom } from "../src/cli/headroom.ts";
-import { takeLeadSession } from "../src/observability/trace-context.ts";
+import { adviseCommand } from "../../src/cli/commands.ts";
+import { parseHeadroom } from "../../src/cli/headroom.ts";
+import { takeLeadSession } from "../../src/observability/trace-context.ts";
 test("advice accepts input warnings before its batch ends, including a refused brief", async () => {
   for (const brief of ["task", ""]) {
     const f = install("http://127.0.0.1:4318"), input = [...parseHeadroom(["bad"]).notes, ...takeLeadSession(["--lead-session", "bad"]).warnings, warnings.warning("brief_flag", "--json was read as brief text")];
@@ -297,7 +297,7 @@ test("gauge identity failures report a fixed status before folding or claiming a
   });
 });
 
-import { readCodexLive } from "../src/usage/usage.ts";
+import { readCodexLive } from "../../src/usage/usage.ts";
 test("a live session-log fallback preserves the snapshot time when its app-server refresh fails", async () => {
   const f = install("http://127.0.0.1:4318"), saved = summarize({ pool: "codex", source: "session log", ts: 1700000000, nowSec: 1700000001, windows: [{ name: "primary", usedPct: 25 }] });
   const row = await readCodexLive({ exec: async () => null, fallback: () => saved, nowSec: 1700000001 });

@@ -5,25 +5,25 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/workers/channel.ts";
-import { prepareOtel } from "../src/observability/otel.ts";
-import { TRACE_ATTRIBUTES } from "../src/observability/traces.ts";
-import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.ts";
-import { workers } from "../src/workers/worker.ts";
-import { newRecord, recordStore } from "../src/workers/worker-record.ts";
-import { unmakeWorktree } from "../src/platform/worktree.ts";
+import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../../src/workers/channel.ts";
+import { prepareOtel } from "../../src/observability/otel.ts";
+import { TRACE_ATTRIBUTES } from "../../src/observability/traces.ts";
+import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
+import { workers } from "../../src/workers/worker.ts";
+import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { unmakeWorktree } from "../../src/platform/worktree.ts";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
-import { worktreesFromGit } from "../src/workers/cleanup.ts";
-import { callGit } from "../src/platform/process-boundary.ts";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { launch } from "../src/launch/launch.ts";
-import { isLaunchId } from "../src/launch/launch-identity.ts";
-import { read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.ts";
-import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.ts";
-import { CARRIERS } from "../src/platform/worker-env.ts";
-import { installedAt, start, stop } from "../src/platform/processes.ts";
-import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
+import { worktreesFromGit } from "../../src/workers/cleanup.ts";
+import { callGit } from "../../src/platform/process-boundary.ts";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { launch } from "../../src/launch/launch.ts";
+import { isLaunchId } from "../../src/launch/launch-identity.ts";
+import { read as ledgerRows, runOfLaunch } from "../../src/ledger/ledger.ts";
+import { OBSERVED_FILE, rowLink } from "../../src/ledger/observed.ts";
+import { CARRIERS } from "../../src/platform/worker-env.ts";
+import { installedAt, start, stop } from "../../src/platform/processes.ts";
+import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "../helpers.mjs";
 
 // A worker's socket lives under its home, and macOS caps a socket path at 103 bytes: the test scratch folder under
 // macOS's long tmpdir would be refused (path_too_long, tested below). So these homes sit in /tmp there, removed after.
@@ -272,15 +272,15 @@ function world(over = {}) {
   if (over.FAKE_TRACE_WRITES) writeFileSync(entry, `
     import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
-    import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/platform/state-files.ts", import.meta.url).href)};
-    import { start } from ${JSON.stringify(new URL("../src/platform/processes.ts", import.meta.url).href)};
-    import { harnessEnv } from ${JSON.stringify(new URL("../src/platform/worker-env.ts", import.meta.url).href)};
+    import { writeJsonAtomic } from ${JSON.stringify(new URL("../../src/platform/state-files.ts", import.meta.url).href)};
+    import { start } from ${JSON.stringify(new URL("../../src/platform/processes.ts", import.meta.url).href)};
+    import { harnessEnv } from ${JSON.stringify(new URL("../../src/platform/worker-env.ts", import.meta.url).href)};
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
       process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
-      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.ts", import.meta.url).href)});
-      const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.ts", import.meta.url).href)});
+      const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
+      const { runDir } = await import(${JSON.stringify(new URL("../../src/workers/worker-record.ts", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
         ADAPTERS.agy.connect = (c, o) => {
@@ -307,10 +307,10 @@ function world(over = {}) {
     } else if (["launch", "send"].includes(process.argv[2])) {
       const spawn = (args) => { const c = start(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: "ignore", env: harnessEnv() }); c.on("error", () => {}); c.unref(); return true; };
       const result = process.argv[2] === "launch"
-        ? await (await import(${JSON.stringify(new URL("../src/launch/launch.ts", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
-        : await (await import(${JSON.stringify(new URL("../src/workers/workers.ts", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
+        ? await (await import(${JSON.stringify(new URL("../../src/launch/launch.ts", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
+        : await (await import(${JSON.stringify(new URL("../../src/workers/workers.ts", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
       console.log(JSON.stringify(result));
-    } else await import(${JSON.stringify(new URL("../src/routr.ts", import.meta.url).href)});
+    } else await import(${JSON.stringify(new URL("../../src/routr.ts", import.meta.url).href)});
   `);
   const outputs = [];
   const run = (args, extra = {}) => {
@@ -2061,8 +2061,8 @@ test("headless readers ignore malformed content and never coerce a list to a ses
 });
 
 test("a damaged turn cannot turn an earlier partial usage count into the worker total", async () => {
-  const { headless } = await import("../src/workers/backends/backend-headless.ts");
-  const { streamUsed } = await import("../src/ledger/used.ts");
+  const { headless } = await import("../../src/workers/backends/backend-headless.ts");
+  const { streamUsed } = await import("../../src/ledger/used.ts");
   const dir = scratch("broken-turn");
   writeFileSync(join(dir, "state.json"), JSON.stringify({ turns: [
     { turn: 1, outcome: "finished", used: { session: "one", count: { input: 5 } } },

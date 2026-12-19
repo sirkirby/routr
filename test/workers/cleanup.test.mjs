@@ -3,12 +3,12 @@ import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { templateCommand } from "../src/cli/next.ts";
-import { dropCopy, sameFile } from "../src/platform/worktree-copy.ts";
-import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "./contract.mjs";
-import { herdrError, herdrOK, scratch } from "./helpers.mjs";
-import { herdrWorktreeFolder } from "../src/platform/herdr.ts";
-import { worktreeFolder } from "../src/platform/state-files.ts";
+import { templateCommand } from "../../src/cli/next.ts";
+import { dropCopy, sameFile } from "../../src/platform/worktree-copy.ts";
+import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "../contract.mjs";
+import { herdrError, herdrOK, scratch } from "../helpers.mjs";
+import { herdrWorktreeFolder } from "../../src/platform/herdr.ts";
+import { worktreeFolder } from "../../src/platform/state-files.ts";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {
   expect(parseCleanupArgs(["--cwd", "/r", "--worktree", "feat/x", "--delete-branch"])).toMatchObject({ cwd: "/r", worktree: "feat/x", deleteBranch: true, dryRun: false });

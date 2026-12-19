@@ -1,10 +1,10 @@
 // Workers in herdr-core: `routr watch`, and doctor. No hc and no harness run.
 import { expect, test } from "bun:test";
-import { changes, statusReport } from "../src/workers/watch.ts";
-import { KINDS, HARNESSES } from "../src/harnesses/harnesses.ts";
+import { changes, statusReport } from "../../src/workers/watch.ts";
+import { KINDS, HARNESSES } from "../../src/harnesses/harnesses.ts";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
 const decoded = (s) => Object.fromEntries(s.slice("\x1b]7501;".length, -2).split(":").map((f) => f.split("=", 2)));
 test("a worker's state reads as program status, in core's encoding, under its harness's own name", () => {
@@ -39,7 +39,7 @@ test("watch says each change once, and only fixed words and paths", () => {
 });
 
 test("doctor sends an app user to neither the older herdr nor its skill, and says what the app gives", async () => {
-  const { nextSteps, render } = await import("../src/setup/doctor.ts");
+  const { nextSteps, render } = await import("../../src/setup/doctor.ts");
   const r = (core, herdr) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, core, herdr, skill: [], harnesses: {}, decision: [],
     config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] }, auto_update: { on: false, why_off: "running from source" }, next_steps: [] });
   const none = { path: null, inside_terminal: false }, app = { path: "/bin/hc", inside_terminal: true }, installed = { path: "/bin/hc", inside_terminal: false };
