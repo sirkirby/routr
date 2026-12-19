@@ -25,6 +25,6 @@ export function takeLeadSession(args: string[], { inline = false } = {}) {
   return { args: rest, lead, warnings: count && !lead ? [warning("lead_session_ignored", LEAD_SESSION_WARNING)] : [] };
 }
 export function leadSession(env: NodeJS.ProcessEnv, explicit?: unknown) {
-  for (const [key, format] of SOURCES) if (typeof env[key] === "string" && format.test(env[key])) return env[key];
+  for (const [key, format] of SOURCES) { const value = env[key]; if (typeof value === "string" && format.test(value)) return value; }
   return sessionId(explicit);
 }
