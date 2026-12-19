@@ -104,3 +104,13 @@ test("board keeps legacy judgements separate and counts open and closed runs wit
   expect(board.decisions.find((d) => d.run_id === here.run_id)).toMatchObject({ launch_id: null, launched_at: null });
   expect(board.decisions.map((d) => d.run_id).sort()).toEqual([open.run_id, closed.run_id, done.run_id, here.run_id].sort());
 });
+
+test("board keeps file order at the display boundary and counts the full history", async () => {
+  const w = world(), now = Date.parse("2026-11-04T12:00:00Z");
+  const rows = Array.from({ length: 10000 }, () => run({ ts: "2026-11-04T10:00:00Z" }));
+  rows.at(-1).ts = "2026-11-04T11:00:00Z";
+  writeFileSync(w.ledger, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  const b = await boardCommand([], config, { usage: usageOk, ledger: w.ledger, now });
+  expect(b.decisions.map((r) => r.run_id)).toEqual([rows.at(-1), ...rows.slice(0, DECISIONS_MAX - 1)].map((r) => r.run_id));
+  expect(b.outcomes.recorded).toBe(rows.length);
+});
