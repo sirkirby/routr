@@ -14,7 +14,7 @@ test("legacy share and sender bytes match v3 exactly, including both versions of
   const run_id = randomUUID(), old = row({ run_id, jev_model: "jev-1.13.0" });
   const revised = { ...old, ts: "2026-09-22T12:00:00.000Z", outcome: { verdict: "partial", check: "fail", attempts: 3, seconds: 75 } };
   writeFileSync(ledger, [old, revised].map((e) => JSON.stringify(e)).join("\n") + "\n");
-  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture", opted_in_at: "2026-09-01T00:00:00.000Z" }));
   const known = '{"v":3,"day":"2026-09-21","mode":"dispatch","question_set":"r4","provider":"typesafe","decision_model":"jev-1.13.0","brief_chars":300,"advised":{"level":"standard","sure":true,"between":null,"work_type":"research","high_risk":false,"fallback":false,"facts":{"approach_open":0.9}},"chose":{"subscription":"codex","model":"big-model","effort":"medium","level":"standard"},"outcome":{"verdict":"done","check":"pass","attempts":1,"seconds":60},"subagents":[{"advised":"basic","model":"small-model"}]}';
   const first = '{"row_key":"698b45eadac7149080c7e434866fd146",' + known.slice(1);
   const second = '{"row_key":"bc7eaed5baf6f5a097af7b9bd830a502",' + known.slice(1).replace("2026-09-21", "2026-09-22")
@@ -38,7 +38,7 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   const revised = judge({ verdict: "done", check: "pass", attempts: 2, seconds: 75 }, "2026-09-24T10:00:00.000Z");
   const close = (r) => ({ ...closeEntry(r, { end: "stopped", ended_at: at + 10000 }), ts: "2026-09-25T10:00:00.000Z" });
   const write = (rows) => writeFileSync(ledger, rows.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture", opted_in_at: "2026-09-01T00:00:00.000Z" }));
   const share = () => Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
   const { pendingCount, sendRows } = await import("../../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(JSON.parse(body)); return new Response("{}"); };
@@ -211,10 +211,12 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
     const bodies = [];
     let status = 500;
     const fetchFn = async (_u, init) => { bodies.push(JSON.parse(init.body)); return new Response("{}", { status }); };
-    // The first send on an install starts from now: history recorded before telemetry arrived stays local.
+    // A direct call without recorded consent cannot send even with --all.
+    expect((await sendRows({ ledger, fetchFn, all: true })).ok).toBe(false);
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-23T00:00:00.000Z" }));
     expect(await sendRows({ ledger, fetchFn, now: "2026-09-23T00:00:00.000Z" })).toEqual({ ok: true, sent: 0 });
     expect(bodies).toHaveLength(0);
-    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ started: "2026-09-01T00:00:00.000Z", sent_through: "2026-09-01T00:00:00.000Z" }));
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-01T00:00:00.000Z", started: "2026-09-01T00:00:00.000Z", sent_through: "2026-09-01T00:00:00.000Z" }));
     const failed = await sendRows({ ledger, fetchFn });
     expect(failed.ok).toBe(false);
     status = 200;
@@ -593,4 +595,23 @@ test("equivalent UTC forms retain row keys and order beyond milliseconds", async
   rows.length = 0;
   await sendRows({ ledger, fetchFn, all: true });
   expect(rows).toEqual(telemetryRows(entries, "demo"));
+});
+
+test("a change of consent during a send stops later batches and preserves the new marker", async () => {
+  const dir = scratch("renew"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const config = join(dir, "config.json"), consent = "2026-09-01T00:00:00.000Z", later = "2026-10-01T00:00:00.000Z";
+  writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
+  for (const all of [false, true]) {
+    setTelemetry(true, config, { ledger, now: consent });
+    let calls = 0;
+    const result = await sendRows({ ledger, all, fetchFn: async () => {
+      calls++;
+      setTelemetry(false, config, { ledger });
+      setTelemetry(true, config, { ledger, now: later });
+      return new Response("{}");
+    } });
+    expect([result.ok, calls]).toEqual([false, 1]);
+    expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(later);
+  }
 });

@@ -43,6 +43,7 @@ type Observe = Partial<Look> & { kept?: boolean; only?(scope: Scope): boolean };
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
 const sessionOf = async (adapter: Adapter, me: Worker, done: {worktree?: string}) => { try { return (await adapter.session?.(me, done)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
+const manageable = (record: Stored): record is ManagedRecord => usableRecord(record) && Object.hasOwn(HARNESSES, record.kind);
 const adapterFor = (adapters: Registry, record: Stored) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend as keyof Registry] : adapters.headless);
 
 export class Refused extends Error {
@@ -95,7 +96,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
     if (!worker) return { unreadable };
     // An invalid command input does not erase the lead a parsed record belongs to.
     const scope = { lead: worker.lead, backend: worker.backend };
-    if (!usableRecord(worker)) return { scope, unreadable: "invalid", invalidId: worker.id };
+    if (!manageable(worker)) return { scope, unreadable: "invalid", invalidId: worker.id };
     linkWorker(worker);
     return { worker, scope };
   };
@@ -103,7 +104,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
   // Identity: the record under the name now against the id an action started with, compared as they are written, as
   // send and watch always have. A name is not an identity.
   const identity = (name: string, id: unknown, prior: RecordHere | null): ReturnType<Worker["still"]> => { const r = store.read(name); return r.unreadable ? { unreadable: r.unreadable } : !r.worker ? "gone" : r.worker.id !== id ? "replaced"
-    : !usableRecord(r.worker) ? { unreadable: "invalid" }
+    : !manageable(r.worker) ? { unreadable: "invalid" }
     : prior?.backend === "pane" && ["backend", "pane", "pane_terminal", "pane_opened", "herdr_socket"].some((key) => prior[key] !== r.worker?.[key]) ? "replaced" : "same"; };
   // The worker as one read found it, for an action: its record (or why there is none), the adapter that record picks
   // from the table, and `me`, what that adapter is given. With no record to say, the run folder's own markers say whose

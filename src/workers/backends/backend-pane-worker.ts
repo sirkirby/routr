@@ -292,7 +292,7 @@ export const pane = {
     const { cleanup } = await import("../cleanup.ts");
     const r = await cleanup(["--pane", seen.pane, ...(dryRun ? ["--dry-run"] : [])], { ...(ctx.herdr ? { run: ctx.herdr } : {}), env: herdrEnv(ctx.env), assertOwned, ownWorker: w.id, ownTerminal: w.pane_terminal });
     out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
-    if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x: {step: string}) => x.step === "refused")?.detail ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
+    if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x: {step: string}) => x.step === "refused")?.detail ?? r.error ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
     step(r.state === "planned" ? "plan" : "pane", true, r.state === "planned" ? `Would close pane ${seen.pane}` : r.state === "absent" ? `${w.name}'s pane is gone` : `Closed pane ${seen.pane}`);
     // Only a pane this cleanup closed: one that went between the look and the close may have been moved, its harness
     // still running.

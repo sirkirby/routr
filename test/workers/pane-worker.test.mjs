@@ -892,7 +892,7 @@ test("pane ownership needs a pane and a terminal before cleanup acts", async () 
 test("nullable legacy pane fields remain readable without permission to close a reused pane", async () => {
   const { dir, record } = paneWorker(), herdr = herdrSim();
   herdr.set("idle");
-  writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: undefined, pane_session: null, herdr_socket: null }));
+  writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: null, pane_session: null, herdr_socket: null }));
   const result = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
   expect([result.state, herdr.panes.length, existsSync(dir)]).toEqual(["removed", 1, false]);
 });
