@@ -35,11 +35,14 @@ export function changes(v: View, seen: Seen, at = "") {
 }
 const clock = (t: number) => new Date(t).toTimeString().slice(0, 8);
 
+import { unreadableWhy } from "./worker-record.ts";
+
 export async function watchCommand(args: string[], { env = process.env, write = (s) => process.stdout.write(s), pause = sleep, now = () => Date.now(), workers: ws = workers({ env }) }: { env?: NodeJS.ProcessEnv; write?(s: string): void; pause?: typeof sleep; now?(): number; workers?: ReturnType<typeof workers> } = {}) {
   const o = parseNamed(args, "watch", ["name"]);
   if (o.names.length !== 1) throw new Error("watch takes one --name");
   const name = o.names[0], it = ws.one(name), off = it.follows("watch");
   // One whose record cannot be read is not followed: what it is is not known.
+  if (it.unreadable === "invalid") throw new Error(unreadableWhy(name, "worker.json", it.unreadable));
   if (!it.record) throw new Error(`no worker named ${name}; routr workers lists them`);
   if (off) throw new Error(`${off.why}; ${off.shown ?? "its terminal"} shows it`);
   const w = it.record, status = inCore(env), seen: Seen = { turns: new Set<number>(), state: null, turn: null, tool: null };
@@ -49,7 +52,9 @@ export async function watchCommand(args: string[], { env = process.env, write = 
     // Gone, or another worker launched under this name since: this one is over. A record it cannot read just now is
     // neither: view shows it as `unreadable`, and it is looked at again. Every look asks the holder, so a lost worker
     // stays lost: without that, its saved state would read `working` again between checks.
-    const id = it.still(), v = id === "same" || typeof id === "object" && id.unreadable ? (await it.look())?.view : null;
+    const id = it.still(), look = id === "same" || typeof id === "object" && id.unreadable ? await it.look() : null;
+    if (look && "malformed" in look && look.malformed) throw new Error(look.next[0].why);
+    const v = look?.view;
     if (!v) { write(`${clock(now())}  cleaned up\n`); return 0; }
     for (const l of changes(v, seen, clock(now()))) write(`${l}\n`);
     const report = status ? statusReport(v) : null;

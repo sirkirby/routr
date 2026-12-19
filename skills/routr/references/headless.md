@@ -88,11 +88,13 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   Use the reports to check what the worker actually took before resending or giving your own attempt count.
   A message the lost holder was still holding can remain in routr's round count.
 - **Unreadable.** When a worker's `state.json` or `worker.json` is there and cannot be read, `workers` says
-  `unreadable`, `wait` keeps waiting, and cleanup refuses rather than guess: the error names the file. Stop still
+  `unreadable`. A temporary read failure keeps `wait` waiting. Cleanup refuses and names the file. Stop still
   stops a worker process that answers, and send still delivers to one when only `state.json` is unreadable; otherwise
   they refuse too. A marker its process writes (`gen-<n>.claim`, `.ready`, `.released`) that cannot be read makes the
   worker `unreachable`, and send, stop and cleanup name it the same way.
-  Run the command again in a moment (on Windows another process may have held it). If it stays unreadable, routr will
+  When routr reports malformed worker fields or turn history, `wait` returns immediately. Inspect the run folder
+  and check what is still running before attempting cleanup. For a temporary read failure, try again in a moment
+  (on Windows another process may have held the file). If it stays unreadable, routr will
   not act on that worker: check the file's permissions, or whether it is damaged; then make sure nothing of it still
   runs, finish its worktree with
   `routr cleanup --path`, keep what you need from its run folder (the error's `next` names it), and remove that folder

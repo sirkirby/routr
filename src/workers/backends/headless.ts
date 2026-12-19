@@ -47,7 +47,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
-import { FORMAT, readWorker, runDir } from "../worker-record.ts";
+import { FORMAT, readWorker, runDir, usableRecord } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
@@ -460,7 +460,7 @@ export const savedTurn = (t: unknown): t is Turn => {
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
   const dir = runDir(name), raw = readWorker(name);
   if (raw?.backend !== "headless") return; // a terminal worker's own program runs it (backend-terminal.ts)
-  if (typeof raw.id !== "string" || typeof raw.kind !== "string" || typeof raw.model !== "string" || typeof raw.cwd !== "string") return;
+  if (typeof raw.id !== "string" || !usableRecord(raw)) return;
   const w = { ...raw, backend: raw.backend, id: raw.id, kind: raw.kind, model: raw.model, cwd: raw.cwd, effort: textOf(raw.effort),
     ...("launch" in raw ? { launch: raw.launch } : {}), carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
     default_folder: raw.default_folder,

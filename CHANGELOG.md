@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Worker commands explain when a malformed record needs inspection and keep the worker folder intact. (#306)
+- Worker commands explain when a malformed record needs inspection and keep the worker folder intact. Cleanup rechecks folder ownership and refuses malformed pane ownership flags. (#306)
 
 - Headless workers ignore malformed message content and reject invalid session IDs. (#305)
 - Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
