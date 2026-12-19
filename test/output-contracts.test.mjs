@@ -9,8 +9,8 @@ import { telemetryRows } from "../src/observability/telemetry.ts";
 import { callGit, callHerdr } from "../src/platform/process-boundary.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
-import { workers as workersOf } from "../src/workers/worker.mjs";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.ts";
+import { workers as workersOf } from "../src/workers/worker.ts";
 import { newRecord, recordStore } from "../src/workers/worker-record.ts";
 
 const MARK = "OUTSIDE_TEXT_MARKER_9c61";

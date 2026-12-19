@@ -156,7 +156,7 @@ export const COMMANDS = {
       { name: "--dry-run", arg: null, description: "check and say what it would do; with export off, change nothing; when export is on, may queue records and start the detached sender", required: false, default: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }: First) => (await import("../workers/cleanup.mjs")).cleanup(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/cleanup.ts")).cleanup(args, settings),
   },
   wait: {
     name: "wait",
@@ -167,7 +167,7 @@ export const COMMANDS = {
       { name: "--timeout", arg: "<duration>", description: "how long to wait: a whole number with its unit, ms, s, m or h (90s, 50m); a number without a unit is refused, except 0, which looks once and returns; in a foreground call, keep it under your own shell tool's command limit (Claude Code's default is 2 minutes)", required: false, default: "90s" },
     ],
     reach: "first", exit: "zero", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).waitCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).waitCommand(args, settings),
   },
   send: {
     name: "send",
@@ -182,7 +182,7 @@ export const COMMANDS = {
       { name: "--task-file", arg: "<path>", description: "file containing the message (mutually exclusive with --task)", required: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).sendCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).sendCommand(args, settings),
   },
   workers: {
     name: "workers",
@@ -197,7 +197,7 @@ export const COMMANDS = {
     run: async ({ args, settings, print }: First) => {
       if (args[0] === "--hold" && args[1]) { await (await import("../workers/backends/headless.ts")).hold(args[1]); return null; }
       if (runnerLine(["workers", ...args])) return await (await import("../workers/backends/backend-terminal.ts")).runWorker(args[1], args[3]);
-      print(await (await import("../workers/workers.mjs")).workersCommand(args, settings)); return 0;
+      print(await (await import("../workers/workers.ts")).workersCommand(args, settings)); return 0;
     },
   },
   stop: {
@@ -206,7 +206,7 @@ export const COMMANDS = {
     description: "stop a headless worker through its own process (macOS and Linux: SIGTERM to the harness's process group, then SIGKILL if the harness has not gone; Windows: taskkill /T), never by a saved process id; stop a terminal worker through hc after checking its id; stop a pane worker by closing its pane, and its screen with it, only when routr opened that pane and it still holds the worker's terminal",
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "ok", trace: { state: true, lead: false, links: true }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }: First) => (await import("../workers/workers.mjs")).stopCommand(args, settings),
+    run: async ({ args, settings }: First) => (await import("../workers/workers.ts")).stopCommand(args, settings),
   },
   watch: {
     name: "watch",
@@ -214,7 +214,7 @@ export const COMMANDS = {
     flags: [{ name: "--name", arg: "<name>", description: "the worker", required: true }],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     // Text for a person, not an answer for an agent: it runs until the worker is cleaned up.
-    run: async ({ args }: First) => { try { return await (await import("../workers/watch.mjs")).watchCommand(args); } catch (e) { console.error(`routr: ${e && typeof e === "object" && "message" in e ? e.message ?? e : e}`); return 1; } },
+    run: async ({ args }: First) => { try { return await (await import("../workers/watch.ts")).watchCommand(args); } catch (e) { console.error(`routr: ${e && typeof e === "object" && "message" in e ? e.message ?? e : e}`); return 1; } },
   },
   share: {
     name: "share",

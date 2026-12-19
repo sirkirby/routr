@@ -22,8 +22,8 @@ const SEND_WHYS = new Set([
 const closed = (set: Set<string>, v: unknown) => (v == null ? undefined : typeof v === "string" && set.has(v) ? v : OTHER);
 // A reply as routr can say it: its code and reason from the lists above, and nothing else of it.
 type Reply = { code?: unknown; why?: unknown };
-export type Sent = { state: "resumed" | "queued" | "delivered" | "unknown" | "refused"; ok: boolean;
-  message: { code: string; why?: string }; said: string; next: unknown[] };
+export type Sent = { warnings?: string[]; state: "resumed" | "queued" | "delivered" | "unknown" | "refused"; ok: boolean;
+  message: { code: string; why?: string }; said: string; next: import("../cli/next.ts").Step[] };
 const sentCode = (r: Reply | null | undefined) => { const code = closed(SEND_CODES, r?.code) ?? OTHER, why = closed(SEND_WHYS, r?.why); return { code, ...(why ? { why } : {}) }; };
 const SENT: Partial<Record<string, (label: string, why?: string) => string>> = { handed_to_harness: () => "written to the running worker's input (not yet proven read)",
   accepted: () => "taken by the running worker (into its running turn, or as its next)",
@@ -40,6 +40,6 @@ export function sentAs(name: string, kind: string, reply: Reply | null | undefin
 }
 
 // Refused before a message went to either screen backend.
-export function nothingSent(why: string, next: unknown[] = [], message = { code: "refused", why: "refused" }): Sent {
+export function nothingSent(why: string, next: import("../cli/next.ts").Step[] = [], message = { code: "refused", why: "refused" }): Sent {
   return { state: "refused", ok: false, message, said: `${why}; nothing was sent`, next };
 }

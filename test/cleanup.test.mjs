@@ -1,4 +1,4 @@
-// cleanup.mjs: finishing a worker, its worktree or its pane, without losing anything in it
+// cleanup.ts: finishing a worker, its worktree or its pane, without losing anything in it
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

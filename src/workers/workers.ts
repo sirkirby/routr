@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./replies.ts";
 import { leadPlace, samePlace, whereOf } from "../launch/backends.ts";
-import { workers as workersOf } from "./worker.mjs";
+import { workers as workersOf } from "./worker.ts";
 import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { sandboxOf } from "./worker-start.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
@@ -21,61 +21,78 @@ import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
 import { note, observedIn } from "../ledger/observed.ts";
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import type { WaitView, Worker } from "./adapters.ts";
+import type { Step } from "../cli/next.ts";
+import type { Options } from "../launch/launch.ts";
+import { fields } from "../platform/fields.ts";
+import { Refused } from "./worker.ts";
+
+type Registry = ReturnType<typeof workersOf>;
+type Handle = ReturnType<Registry["one"]>;
+type Setup = NonNullable<Parameters<typeof workersOf>[0]> & Pick<Options, "settings" | "now"> & { workers?: Registry; pause?: typeof sleep };
+type Waiting = Omit<WaitView, "kind" | "cwd" | "model"> & { kind: string | null; cwd: string | null; model: string | null };
+type Reading = { w: Handle; v: Waiting; next: Step[]; still?: Worker["still"]; outsideTurns?: number[] };
+type Common = { ok: boolean; headline: string; unavailable: never[]; warnings: string[]; next: Step[] };
+type Named = Common & { state: string; name: string | null; message?: { code: string; why?: string }; fixes?: Awaited<ReturnType<Handle["send"]>>["fixes"] | null };
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // wait, workers and stop read the channel, which a sandbox may block: they say what it may have made them see.
-const sandboxNote = (env) => { const s = sandboxOf(env); return s ? [warning("sandbox", `this command runs inside ${s}, which may keep it from reaching a worker's channel: a worker it reads as unreachable may be running`)] : []; };
+const sandboxNote = (env: NodeJS.ProcessEnv) => { const s = sandboxOf(env); return s ? [warning("sandbox", `this command runs inside ${s}, which may keep it from reaching a worker's channel: a worker it reads as unreachable may be running`)] : []; };
 
 // ---- wait ------------------------------------------------------------------------------------------------------------
 // Returns once a worker it waits on has a turn it has not reported yet, has newly failed, stopped, been lost or become
 // unreachable, once nothing it waits on is running, or at the timeout (still running). The default is under Claude
 // Code's own 2-minute command limit.
-export function parseNamed(args, cmd, values, flags = []) {
-  const o = { names: [] };
+export function parseNamed(args: string[], cmd: string, values: string[], flags: string[] = []) {
+  const o: { names: string[]; kind?: string; task?: string; "task-file"?: string; timeout?: string; why?: string; call?: string } = { names: [] };
   for (let i = 0; i < args.length; i++) {
     const key = args[i].replace(/^--/, "");
-    if (args[i].startsWith("--") && flags.includes(key)) { o[key] = true; continue; }
+    if (args[i].startsWith("--") && flags.includes(key)) { Object.assign(o, { [key]: true }); continue; }
     if (!args[i].startsWith("--") || !values.includes(key)) throw new Error(`Unknown ${cmd} option: ${optionSaid(args[i])}`);
     if (!args[i + 1]?.trim() || /^-\S/.test(args[i + 1])) throw new Error(`--${key} requires a value`);
     if (key === "name") { if (!WORKER_NAME.test(args[i + 1])) throw new Error(`--name must match ${NAME_RULE}`); o.names.push(args[++i]); continue; }
     if (Object.hasOwn(o, key)) throw new Error(`Repeated ${cmd} option: --${key}`);
-    o[key] = args[++i];
+    Object.assign(o, { [key]: args[++i] });
   }
   return o;
 }
 // What wait has reported of each worker: the highest turn, and the last notice (generation and state) it gave. Kept in
 // the worker's run folder, written only while that folder exists (a wait never makes one).
-const SEEN = (w) => join(w.dir, "seen.json");
+const SEEN = (w: Handle) => join(w.dir, "seen.json");
 // Written whole (writeJsonAtomic), so a wait never reads one half written; one it cannot read at all reports again.
-const seenOf = (w) => { const s = readJsonFile(SEEN(w)).value; return { turn: Number.isInteger(s?.turn) ? s.turn : 0, notice: typeof s?.notice === "string" ? s.notice : null }; };
+const seenOf = (w: Handle) => { const s = fields(readJsonFile(SEEN(w)).value); return { turn: typeof s.turn === "number" && Number.isInteger(s.turn) ? s.turn : 0, notice: typeof s?.notice === "string" ? s.notice : null }; };
 // needs_input: a terminal worker at a question, which returns for the lead to answer.
 const NOTICE = new Set(["failed", "stopped", "lost", "no_task", "unreachable", "needs_input"]);
-const stateWords = (state) => (state === "needs_input" ? "needs input" : state);
+const stateWords = (state: string) => (state === "needs_input" ? "needs input" : state);
 // The turns a wait reports, in its headline, by how each ended: one that did not finish is never said as finished
 // (measured live 2026-11-11: Claude turns that failed to sign in were headlined "finished a turn" before the holder
 // settled as failed).
-const OUTCOME_SAID = { failed: "failed", no_finish: "ended without finishing", not_started: "did not start", stopped: "was stopped" };
-const turnsSaid = (name, turns) => {
+const OUTCOME_SAID: Record<string, string> = { failed: "failed", no_finish: "ended without finishing", not_started: "did not start", stopped: "was stopped" };
+const turnsSaid = (name: string, turns: Waiting["turns"]) => {
   const bad = turns.filter((t) => t.outcome !== "finished"), good = turns.length - bad.length;
   const finished = good > 1 ? `finished ${good} turns` : good ? "finished a turn" : null, ended = bad.map((t) => `turn ${t.turn} ${OUTCOME_SAID[t.outcome] ?? t.outcome}`);
   return !ended.length ? `${name} ${finished}` : !finished ? `${name}'s ${ended.join(", ")}` : `${name} ${finished}, ${ended.join(", ")}`;
 };
 // A question is news once for each turn it comes at (a terminal worker's generation stays 0): a later question, after the
 // first was answered, is news again.
-const noticeOf = (v) => (!NOTICE.has(v.state) ? null : v.state === "needs_input" ? `${v.gen}:${v.state}:${v.turn}` : `${v.gen}:${v.state}`);
-const fresh = (v, seen) => v.turns.filter((t) => t.turn > seen.turn && t.outcome !== "running");
-const isNews = (v, seen) => fresh(v, seen).length > 0 || (noticeOf(v) != null && noticeOf(v) !== seen.notice);
+const noticeOf = (v: Waiting) => (!NOTICE.has(v.state) ? null : v.state === "needs_input" ? `${v.gen}:${v.state}:${v.turn}` : `${v.gen}:${v.state}`);
+const fresh = (v: Waiting, seen: ReturnType<typeof seenOf>) => v.turns.filter((t) => t.turn > seen.turn && t.outcome !== "running");
+const isNews = (v: Waiting, seen: ReturnType<typeof seenOf>) => fresh(v, seen).length > 0 || (noticeOf(v) != null && noticeOf(v) !== seen.notice);
 // Still to wait for: running, or its state could not be read just now (it may be running).
 // A terminal worker and a pane worker report on their screen, not in a file.
 const SCREEN = new Set(["terminal", "pane"]);
-const pending = (v) => RUNNING.has(v.state) || v.state === "unreadable";
+const pending = (v: Waiting) => RUNNING.has(v.state) || v.state === "unreadable";
 
 // A command's workers: the ones a test gives, or this home's.
-const workersFor = (opts) => opts.workers ?? workersOf({ env: opts.env ?? process.env, ...(opts.ready ? { ready: opts.ready } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}), ...(opts.hc ? { hc: opts.hc } : {}), ...(opts.herdr ? { herdr: opts.herdr } : {}) });
+const workersFor = (opts: Setup) => opts.workers ?? workersOf({ env: opts.env ?? process.env, ...(opts.ready ? { ready: opts.ready } : {}), ...(opts.spawn ? { spawn: opts.spawn } : {}), ...(opts.hc ? { hc: opts.hc } : {}), ...(opts.herdr ? { herdr: opts.herdr } : {}) });
 // A refusal carries what was said before it.
-const failed = (out, e, cmd) => { out.warnings.push(...(e?.warnings ?? [])); out.next.push(...(e?.next ?? [])); out.error = String(e?.message ?? e); out.headline = `routr: ${cmd} failed: ${out.error}`; };
+function failed<T extends Common>(out: T, e: unknown, cmd: string) {
+  if (e instanceof Refused) { out.warnings.push(...e.warnings); out.next.push(...e.next); }
+  const error = String(fields(e).message ?? e);
+  return answer({ ...out, ok: false as const, error, headline: `routr: ${cmd} failed: ${error}` });
+}
 
-async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], elsewhere: [], where: whereOf(env) };
+async function waitCommandBody(args: string[], { now = () => Date.now(), pause = sleep, env = process.env, ...opts }: Setup = {}) {
+  const out: Common & {state: string; workers: Waiting[]; elsewhere: string[]; where: ReturnType<typeof whereOf>} = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", workers: [], elsewhere: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "wait", ["name", "timeout"]);
     const timeout = o.timeout == null ? 90000 : milliseconds(o.timeout, { zero: true });
@@ -90,7 +107,7 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     // outside both. Anywhere else nothing names the place, and every worker is watched.
     const ws = workersFor({ env, ...opts }), here = leadPlace(env);
     const all = o.names.length ? [] : ws.all({ strangers: true });
-    const own = (w) => !here || !w.record || samePlace(w.record.lead, here) || (w.record.lead == null && w.record.backend !== "headless");
+    const own = (w: Pick<Handle, "record">) => !here || !w.record || samePlace(w.record.lead, here) || (w.record.lead == null && w.record.backend !== "headless");
     const watched = o.names.length ? o.names.map((n) => ws.one(n)) : all.filter((w) => own(w) && w.pending(seenOf(w).turn));
     out.elsewhere = all.filter((w) => !own(w)).map((w) => w.name);
     for (const w of watched) if (!w.record && !w.unreadable) throw new Error(`no worker named ${w.name}; routr workers lists them`);
@@ -109,20 +126,21 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     // name is asked again once the looks are back, for a launch that landed during one. What that leaves: a launch
     // that lands between a check and the write it guards (a pane worker's turn count, the mark below), a moment with
     // nothing awaited in it. Closing it would take a lock held by every launch and every look.
-    const scoped = Boolean(here) && !o.names.length, only = scoped ? (record) => own({ record }) : undefined;
-    const theirs = (w) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
+    const scoped = Boolean(here) && !o.names.length, only = scoped ? (record: NonNullable<Handle["record"]>) => own({ record }) : undefined;
+    const theirs = (w: Handle) => { try { const now = ws.one(w.name); return Boolean(now.record) && !own(now); } catch { return false; } };
     const deadline = now() + timeout;
-    let views = [], lastCheck = -Infinity, relooked = false;
+    let views: Reading[] = [], lastCheck = -Infinity, relooked = false;
     for (;;) {
       const check = now() - lastCheck >= 5000;
       if (check) lastCheck = now();
       // Each with the worker it is of: one cleaned up meanwhile has no look, and is left out.
-      const unlooked = [];
+      const unlooked: Handle[] = [];
       views = (await Promise.all(watched.map(async (w) => {
         const l = await w.look({ check, kept: true, wait: true, at: now(), only });
-        if (l?.left) unlooked.push(w);
-        return { w, v: l?.view, next: l?.next ?? [], still: l?.still, outsideTurns: l?.outsideTurns };
-      }))).filter((x) => x.v);
+        if (l && "left" in l && l.left) unlooked.push(w);
+        if (!l?.view || l.view.gen == null) return null;
+        return { w, v: l.view, next: l.next, still: "still" in l ? l.still : undefined, outsideTurns: "outsideTurns" in l ? l.outsideTurns : undefined };
+      }))).filter((x) => x !== null);
       if (scoped) for (const w of watched.filter(theirs)) { watched.splice(watched.indexOf(w), 1); if (!out.elsewhere.includes(w.name)) out.elsewhere.push(w.name); }
       views = views.filter(({ w }) => watched.includes(w));
       if (!watched.length) return none(); // every one it watched is another lead's now
@@ -134,7 +152,7 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
       if (views.some(({ w, v }) => isNews(v, seenOf(w))) || !views.some(({ v }) => pending(v)) || now() >= deadline) break;
       await pause(Math.min(500, Math.max(0, deadline - now())));
     }
-    const done = [];
+    const done: {v: Waiting; turns: Waiting["turns"]; noticed: boolean; next: Step[]}[] = [];
     for (const { w, v, next, still, outsideTurns } of views) {
       const seen = seenOf(w), turns = fresh(v, seen), notice = noticeOf(v);
       out.workers.push({ ...v, turns });
@@ -142,7 +160,7 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
       const noticed = notice != null && notice !== seen.notice;
       done.push({ v, turns, noticed, next });
       if (still?.() === "same") {
-        if (SCREEN.has(v.backend)) for (const t of turns) note(w.dir, "turn", { at: now(), by: "seen", turn: t.turn, outside: outsideTurns?.includes(t.turn) });
+        if (SCREEN.has(v.backend ?? "")) for (const t of turns) note(w.dir, "turn", { at: now(), by: "seen", turn: t.turn, outside: outsideTurns?.includes(t.turn) });
         if (noticed && v.state === "lost" && !observedIn(w.dir)?.ended) note(w.dir, "ended", { at: now(), end: "lost" });
       }
       // Only for the worker this wait looked at: one launched since under the same name has reported nothing yet.
@@ -150,44 +168,44 @@ async function waitCommandBody(args, { now = () => Date.now(), pause = sleep, en
     }
     // A question already reported is still said, with its steps, each time: the lead has to answer it.
     const asking = views.filter(({ v }) => v.state === "needs_input" && !done.some((d) => d.v === v));
-    views = views.map(({ v }) => v);
+    const current = views.map(({ v }) => v);
     out.ok = true;
-    const running = views.filter(pending);
+    const running = current.filter(pending);
     out.state = done.length ? "finished" : running.length ? "running" : "idle";
     // A question that came with turns says both: the turns before it would otherwise go unsaid.
     const said = [...done.map(({ v, turns, noticed }) =>
       v.state === "needs_input" && turns.length ? `${turnsSaid(v.name, turns)} and needs input` : noticed ? `${v.name} ${stateWords(v.state)}` : turnsSaid(v.name, turns)), ...asking.map(({ v }) => `${v.name} needs input`)];
     out.headline = said.length ? `routr: ${said.join("; ")}`
-      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && SCREEN.has(v.backend) ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: nothing running: ${views.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
+      : running.length ? `routr: still running: ${running.map((v) => `${v.name}${v.state === "unreadable" ? " (its state could not be read)" : v.state === "starting" && SCREEN.has(v.backend ?? "") ? " (it has not started its task yet)" : ""}`).join(", ")}` : `routr: nothing running: ${current.map((v) => `${v.name} ${stateWords(v.state)}`).join(", ")}`;
     for (const { next } of asking) out.next.push(...next);
     for (const { v, turns, next } of done) {
       let terminalNext = false;
       for (const t of turns) {
         if (t.report) out.next.push(doNext(`Read ${v.name}'s report for turn ${t.turn} (its final message; it may be cut at 1 MB), then take a first read of it against the task you gave.`, templateCommand(["routr", "check", "--brief", "<task-file>", "--report", t.report])));
         // A turn with no report file: where its backend says to look, or the worker's own folder.
-        else if (next.length && SCREEN.has(v.backend)) { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
+        else if (next.length && SCREEN.has(v.backend ?? "")) { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
         else if (next.length) out.next.push(...next);
         else out.next.push(doNext(`${v.name}'s turn ${t.turn} ended (${t.outcome}) without a report: look at the worker's folder and its changes yourself.`));
       }
-      if (SCREEN.has(v.backend) && !terminalNext && next.length) out.next.push(...next);
-      if (v.state === "lost" && !SCREEN.has(v.backend)) out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
-      else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
+      if (SCREEN.has(v.backend ?? "") && !terminalNext && next.length) out.next.push(...next);
+      if (v.state === "lost" && !SCREEN.has(v.backend ?? "")) out.next.push(doNext(`${v.name}'s process ended without settling${v.harness_group ? `, and its harness may still be running (process group ${v.harness_group})` : ""}: stop what runs of it, then clean it up.`));
+      else if (v.harness_group && !RUNNING.has(v.state)) out.next.push(doNext(`Something ${v.name}'s ${HARNESSES[v.kind ?? ""]?.label ?? "harness"} started is still running in process group ${v.harness_group}: look at it (${lookAt(v.harness_group)}), stop it if it is the worker's, then clean up.`));
       if (v.tasks) out.next.push(doNext(`${v.name} still has ${v.tasks} background command${v.tasks > 1 ? "s" : ""} running; it may start another turn by itself when ${v.tasks > 1 ? "they end" : "it ends"}.`));
     }
     if (running.length) out.next.push(runNext("Wait for the workers still running.", ["routr", "wait", ...running.flatMap((v) => ["--name", v.name])]));
-  } catch (e) { failed(out, e, "wait"); }
+  } catch (e) { return failed(out, e, "wait"); }
   return answer(out);
 }
 
 // ---- send ------------------------------------------------------------------------------------------------------------
 // A correction or follow-up for a worker launched with advice: into the running turn where the harness takes it, or as
 // the next turn of the same session (a new holder resumes it). New work is a new launch with its own advice.
-async function sendCommandBody(args, { env = process.env, settings = () => loadConfig(), ready = notReady, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: [], next: [], state: "failed", name: null, fixes: null };
+async function sendCommandBody(args: string[], { env = process.env, settings = () => loadConfig(), ready = notReady, ...opts }: Setup = {}) {
+  const out: Named = { ok: false, headline: "", unavailable: [], warnings: [], next: [], state: "failed", name: null, fixes: null };
   try {
     const o = parseNamed(args, "send", ["name", "kind", "task", "task-file", "call", "why"]);
     if (o.names.length !== 1) throw new Error("send takes one --name");
-    if (!SEND_KINDS.includes(o.kind)) throw new Error("--kind says what the message is, and send needs it: fix (work that came back short, to be put right) or other (an answer, a question, a check you ask for)");
+    if (!o.kind || !SEND_KINDS.includes(o.kind)) throw new Error("--kind says what the message is, and send needs it: fix (work that came back short, to be put right) or other (an answer, a question, a check you ask for)");
     if ((o.call != null || o.why != null) && o.kind !== "fix") throw new Error("--call and --why go with --kind fix");
     if ((o.call == null) !== (o.why == null)) throw new Error("--call and --why go together: what you take the fix to be, and why");
     if (o.call != null && !FIX_CALLS.includes(o.call)) throw new Error(`--call takes ${FIX_CALLS.join("|")}`);
@@ -195,19 +213,19 @@ async function sendCommandBody(args, { env = process.env, settings = () => loadC
     if ((o.task == null) === (o["task-file"] == null)) throw new Error("Use one of --task and --task-file");
     const name = out.name = o.names[0], w = workersFor({ env, ready, ...opts }).one(name), off = w.follows("send");
     if (off) { out.state = "refused"; out.headline = `routr: ${off.why}; nothing was sent`; out.next.push(...off.next); return answer(out); }
-    const r = await w.send(() => (o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task), { settings, as: o.kind, call: o.call, why: o.why });
+    const r = await w.send(() => (o["task-file"] != null ? readTask(resolve(o["task-file"])) : o.task!), { settings, as: o.kind, call: o.call, why: o.why });
     out.fixes = r.fixes ?? null;
     out.warnings.push(...r.warnings);
     out.message = r.message;
     out.ok = r.ok; out.state = r.state; out.headline = `routr: ${r.said}`;
     out.next.push(...r.next);
-  } catch (e) { failed(out, e, "send"); }
+  } catch (e) { return failed(out, e, "send"); }
   return answer(out);
 }
 
 // ---- workers ---------------------------------------------------------------------------------------------------------
-async function workersCommandBody(args, { env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
+async function workersCommandBody(args: string[], { env = process.env, ...opts }: Setup = {}) {
+  const out: Common & { workers: Pick<Waiting, "name" | "state">[]; where: ReturnType<typeof whereOf> } = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], workers: [], where: whereOf(env) };
   try {
     const o = parseNamed(args, "workers", ["name"]), ws = workersFor({ env, ...opts });
     const list = o.names.length ? o.names.map((n) => ws.find(n) ?? (() => { throw new Error(`no worker named ${n}`); })()) : ws.all();
@@ -215,20 +233,21 @@ async function workersCommandBody(args, { env = process.env, ...opts } = {}) {
     const looks = await Promise.all(list.map((w) => w.look({ ms: 3000 })));
     // A worker named here that was cleaned up, or replaced, before it was looked at is not there; unnamed, it is left out.
     if (o.names.length) looks.forEach((l, i) => { if (!l) throw new Error(`no worker named ${o.names[i]}`); });
-    for (const l of looks.filter(Boolean)) {
+    for (const l of looks.filter((l) => l?.view != null)) {
       // What a wait follows turns by is not shown here.
-      const row = { ...l.view }; delete row.turns; delete row.gen;
+      if (!l?.view) continue;
+      const { turns: _turns, gen: _gen, ...row } = l.view;
       out.workers.push(row); out.next.push(...l.next);
     }
     out.ok = true;
     out.headline = out.workers.length ? `routr: ${out.workers.map((v) => `${v.name} ${v.state}`).join(", ")}` : "routr: no workers";
-  } catch (e) { failed(out, e, "workers"); }
+  } catch (e) { return failed(out, e, "workers"); }
   return answer(out);
 }
 
 // ---- stop ------------------------------------------------------------------------------------------------------------
-async function stopCommandBody(args, { env = process.env, ...opts } = {}) {
-  const out = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", name: null };
+async function stopCommandBody(args: string[], { env = process.env, ...opts }: Setup = {}) {
+  const out: Named = { ok: false, headline: "", unavailable: [], warnings: sandboxNote(env), next: [], state: "failed", name: null };
   try {
     const o = parseNamed(args, "stop", ["name"]);
     if (o.names.length !== 1) throw new Error("stop takes one --name");
@@ -238,12 +257,12 @@ async function stopCommandBody(args, { env = process.env, ...opts } = {}) {
     out.ok = r.ok; out.state = r.state; out.headline = `routr: ${r.said}`;
     out.warnings.push(...r.warnings); out.next.push(...r.next);
     out.next.push(runNext("Remove its run folder and reports once you have what you need from them.", ["routr", "cleanup", "--worker", name]));
-  } catch (e) { failed(out, e, "stop"); }
+  } catch (e) { return failed(out, e, "stop"); }
   return answer(out);
 }
 
 // The trace and the body read the config once between them (oneReading).
-const traced = (name, body) => (args, opts = {}) => {
+const traced = <T>(name: string, body: (args: string[], opts: Setup) => Promise<T>) => (args: string[], opts: Setup = {}) => {
   const settings = oneReading(opts.settings);
   return commandTrace(name, () => ({ config: configOf(settings()), ...opts }), () => body(args, { ...opts, settings }));
 };

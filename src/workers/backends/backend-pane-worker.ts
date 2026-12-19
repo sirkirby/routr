@@ -286,7 +286,7 @@ export const pane = {
     // one, and someone may have used it since), with its last look right before the close.
     // The last look at whose conversation it is comes before the close: after it there is no agent to report one.
     const proved = !dryRun && seen.state === "in_pane" ? await provedSession(w, seen.pane, ctx) : null;
-    const { cleanup } = await import("../cleanup.mjs");
+    const { cleanup } = await import("../cleanup.ts");
     const r = await cleanup(["--pane", seen.pane, ...(dryRun ? ["--dry-run"] : [])], { ...(ctx.herdr ? { run: ctx.herdr } : {}), env: herdrEnv(ctx.env), assertOwned, ownWorker: w.id, ownTerminal: w.pane_terminal });
     out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
     if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x: {step: string}) => x.step === "refused")?.detail ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };

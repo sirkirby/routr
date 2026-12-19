@@ -22,8 +22,12 @@ export const leadPlace = (env: NodeJS.ProcessEnv) => {
   const socket = placeId(execution === "pane" ? env.HERDR_SOCKET_PATH : env.HC_TERMINAL_SOCKET);
   return { in: execution, id, ...(socket ? { session: createHash("sha256").update(socket).digest("hex").slice(0, 12) } : {}) };
 };
+import { fields } from "../platform/fields.ts";
 type Place = ReturnType<typeof leadPlace> | undefined;
-export const samePlace = (a: Place, b: Place) => !!a && !!b && a.in === b.in && a.id === b.id && (a.session ?? null) === (b.session ?? null);
+export const samePlace = (saved: unknown, b: Place) => {
+  const a = fields(saved);
+  return !!b && a.in === b.in && a.id === b.id && (a.session ?? null) === (b.session ?? null);
+};
 
 // Where the lead is, said the same way in every answer a lead reads first (dispatch, launch, wait, workers, doctor),
 // from the one rule above: a lead does not test its own environment. What follows a worker is the same two commands

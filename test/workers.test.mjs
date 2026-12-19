@@ -9,12 +9,12 @@ import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SO
 import { prepareOtel } from "../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.ts";
-import { workers } from "../src/workers/worker.mjs";
+import { workers } from "../src/workers/worker.ts";
 import { newRecord, recordStore } from "../src/workers/worker-record.ts";
 import { unmakeWorktree } from "../src/platform/worktree.ts";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
-import { worktreesFromGit } from "../src/workers/cleanup.mjs";
+import { worktreesFromGit } from "../src/workers/cleanup.ts";
 import { callGit } from "../src/platform/process-boundary.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { launch } from "../src/launch/launch.ts";
@@ -307,7 +307,7 @@ function world(over = {}) {
       const spawn = (args) => { const c = start(process.execPath, [fileURLToPath(import.meta.url), ...args], { detached: true, stdio: "ignore", env: harnessEnv() }); c.on("error", () => {}); c.unref(); return true; };
       const result = process.argv[2] === "launch"
         ? await (await import(${JSON.stringify(new URL("../src/launch/launch.ts", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
-        : await (await import(${JSON.stringify(new URL("../src/workers/workers.mjs", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
+        : await (await import(${JSON.stringify(new URL("../src/workers/workers.ts", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
       console.log(JSON.stringify(result));
     } else await import(${JSON.stringify(new URL("../src/routr.mjs", import.meta.url).href)});
   `);

@@ -10,7 +10,7 @@ mock.module("../../src/workers/channel.ts", () => ({ ...channel, probe: async ()
   writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "replacement" }));
   return { state: "released" };
 } }));
-const { workers } = await import("../../src/workers/worker.mjs");
+const { workers } = await import("../../src/workers/worker.ts");
 let error = "";
 try { await workers().finish("w1", {}, { steps: [], next: [], warnings: [], ran: [], unavailable: [] }); } catch (e) { error = e.message; }
 console.log(JSON.stringify({ stopped: error.includes("lock"), kept: existsSync(dir), owner: JSON.parse(readFileSync(lock)).token }));

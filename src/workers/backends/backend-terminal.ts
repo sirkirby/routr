@@ -139,6 +139,7 @@ async function learnSession(out: LaunchResult, { sleep = pausing, now = () => Da
 // id: a lookup that ends after its worker was replaced is never taken for the new one's), else its harness's record of
 // its first message. Found once, kept: a look does not read the harness's files again. `wait`: as workerSession takes it.
 export async function sessionNow(w: Pick<Here, 'name' | 'kind' | 'id'>, dir: string, { wait = 0, sleep, now }: Clock & {wait?: number} = {}) {
+  if (!w.id) return { missing: "not_found" };
   const kept = fields(readJsonFile(join(dir, SESSION_FILE)).value);
   if (kept?.id === w.id && sessionId(kept.session)) return { session: sessionId(kept.session)! };
   const read = fields(runRecord(w.name, dir).value), ran = read?.id === w.id ? read : null;
