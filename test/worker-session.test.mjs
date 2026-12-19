@@ -46,10 +46,13 @@ test("Codex: a subagent's session and a fork, which hold a copy of the worker's 
     const root = join(home, ".codex"), since = Date.now() - 5000, message = firstMessage("/runs/b-one/prompt.md"), w = { kind: "codex", name: "b-one" };
     const copy = (name, id, from) => { const [head, ...rest] = rollout(id, since + 2000, [message]).split("\n"), v = JSON.parse(head); writeRollout(root, name, [JSON.stringify({ ...v, payload: { ...v.payload, ...from } }), ...rest].join("\n"), since + 2000); };
     const THIRD = "01a1f952-1111-7fe0-89e1-f7887d45923e";
-    // Found before the worker's own is written: still not named.
-    copy("rollout-sub.jsonl", OTHER, { session_id: V7, parent_thread_id: V7, forked_from_id: V7, thread_source: "subagent" });
-    copy("rollout-fork.jsonl", THIRD, { session_id: THIRD, forked_from_id: V7, source: "cli" });
+    // Each field is enough, and each copy is left out while it is the only session there (two would name neither anyway).
+    copy("rollout-copy.jsonl", OTHER, { session_id: V7, parent_thread_id: V7, thread_source: "subagent" });
     expect(findSession(w, { message, since })).toBeNull();
+    copy("rollout-copy.jsonl", THIRD, { session_id: THIRD, forked_from_id: V7, source: "cli" });
+    expect(findSession(w, { message, since })).toBeNull();
+    // As Codex writes a subagent started with its parent's history: both.
+    copy("rollout-sub.jsonl", OTHER, { session_id: V7, parent_thread_id: V7, forked_from_id: V7, thread_source: "subagent" });
     writeRollout(root, "rollout-own.jsonl", rollout(V7, since + 1000, [message]), since + 1000);
     expect(findSession(w, { message, since })).toBe(V7);
     // Two that each started on their own are still not told apart by a guess.

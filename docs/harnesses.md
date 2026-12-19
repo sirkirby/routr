@@ -727,7 +727,8 @@ session came from in its `session_meta` (`parent_thread_id`, `forked_from_id`), 
 2026-12-19 over the sessions of 275 terminal workers on one machine (codex-cli 0.169.0 to 0.179.0, macOS): 3 workers had
 copies, 5 in all, every one a subagent's that named the worker's session as its parent; leaving them out named one
 session for each of the 275. No fork was among them: that Codex writes `forked_from_id` for one is read from its source
-(0.179.0). Any other two matches name neither.
+(0.179.0). So is one gap: a thread resumed through Codex's experimental app-server with history the caller supplies can
+hold the message and name no source; routr starts none. Any other two matches name neither.
 Codex wrote its rollout's user message about 3 seconds after launch ended; a traced launch waits up to 20 seconds.
 In a pane the first message is the whole wrapped task, so Codex and Antigravity panes use herdr's
 `agent_session` (above).
