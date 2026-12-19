@@ -28,7 +28,7 @@ export const envGet = (env: Env, name: string) => { const k = Object.keys(env).f
 // (measured 2026-10-21: a child otherwise inherited the lead identity). Herdr 0.9.5 binary strings list the eight pane
 // names: config (HERDR_CONFIG_PATH, HERDR_HOME, HERDR_LOG) must stay so server and clients use the same settings.
 // herdr-core's three terminal names go the same way (seen in an app terminal, hc 0.1.17, 2026-11-03); HC_SESSION, which
-// chooses a core, stays. routr's own hc calls keep them (hc.mjs).
+// chooses a core, stays. routr's own hc calls keep them (hc.ts).
 // The other harness session names were checked in vendor source and installed binaries
 // 2026-10-24 (versions and sources in docs/harnesses.md). Exact names, not harness prefixes: sign-in, provider
 // and config settings (CLAUDE_CODE_OAUTH_TOKEN, CLAUDE_CODE_USE_BEDROCK, CODEX_HOME, …) stay.

@@ -7,7 +7,7 @@ import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES } from "../../harnesses/harnesses.mjs";
 import { doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
-import { actHc, client, statusWord, turnOf } from "../../platform/hc.mjs";
+import { actHc, isAddress, client, statusWord, turnOf } from "../../platform/hc.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";
 import { RUN_FILE, SILENT_MS, unreported, silentWhy, addressOf, readStep, followSteps, observeTerminal,
@@ -20,9 +20,10 @@ const nextMessage = (file: string) => `Your message is in ${file}. Read that who
 const TERMINAL_FOLLOWED = (w: RecordHere) => `${w.name} runs in ${w.terminal ? `terminal ${w.terminal}` : "a herdr-core terminal"}: follow it with hc`;
 // An action follows the terminal that `observeTerminal` checked, never its reusable name. The record is checked too:
 // replacing a worker between that look and the action does not let the old action reach the new worker.
-const checkedTarget = (me: Worker, t: { address: string }): { why: string } | { target: string } => {
+const checkedTarget = (me: Worker, t: unknown): { why: string } | { target: string } => {
   const same = me.still();
   if (same !== "same") return { why: typeof same === "object" && same.unreadable ? `${me.name}'s worker record could not be read just now` : `${me.name} was cleaned up and launched again meanwhile` };
+  if (!t || typeof t !== "object" || !("address" in t) || !isAddress(t.address)) return { why: `${me.name} has no checked terminal address` };
   return { target: t.address };
 };
 const lookAgain = (name: string) => [runNext("Look again in a moment.", ["routr", "workers", "--name", name])];

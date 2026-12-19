@@ -6,7 +6,7 @@ import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, scratch, SCRIPT, shell
 import { DASH_PAGE } from "../src/views/dash.ts";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
-import { callGit, callHerdr } from "../src/platform/process-boundary.mjs";
+import { callGit, callHerdr } from "../src/platform/process-boundary.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";

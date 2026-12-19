@@ -7,7 +7,7 @@ import { templateCommand } from "../src/cli/next.ts";
 import { dropCopy, sameFile } from "../src/platform/worktree-copy.ts";
 import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "./contract.mjs";
 import { herdrError, herdrOK, scratch } from "./helpers.mjs";
-import { herdrWorktreeFolder } from "../src/platform/herdr.mjs";
+import { herdrWorktreeFolder } from "../src/platform/herdr.ts";
 import { worktreeFolder } from "../src/platform/state-files.ts";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {

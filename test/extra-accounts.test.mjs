@@ -11,7 +11,7 @@ import { enabledSubscriptions, loadConfig } from "../src/setup/config.ts";
 import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.mjs";
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
 import { keptSignIn } from "../src/harnesses/signin.mjs";
-import { FISH_PATH, SHELLS } from "../src/platform/herdr.mjs";
+import { FISH_PATH, SHELLS } from "../src/platform/herdr.ts";
 import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.mjs";
 import { assess } from "../src/ledger/assessment.mjs";
 import { rankSubscriptions } from "../src/advice/pick.mjs";

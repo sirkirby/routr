@@ -1,6 +1,7 @@
 // The herdr process transport and the pane and shell helpers used by the worker commands.
 import { stripVTControlCharacters } from "node:util";
-import { callHerdr } from "./process-boundary.mjs";
+import { fields } from "./fields.ts";
+import { callHerdr, processInfo } from "./process-boundary.ts";
 import { CARRIERS, FORWARDED, OWN_FOLDERS } from "./worker-env.ts";
 import { realPath } from "./state-files.ts";
 import { start } from "./processes.ts";
@@ -9,12 +10,12 @@ import { start } from "./processes.ts";
 export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._\/-]{0,80}$/;
 // The folder name herdr gives a branch's worktree (herdr 0.9.5, branch_to_path_slug): lowercase letters and digits,
 // each run of anything else one "-", trimmed of "-"; "worktree" when nothing is left.
-export const herdrWorktreeFolder = (branch) => branch.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "worktree";
+export const herdrWorktreeFolder = (branch: string) => branch.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "worktree";
 
 // A POSIX shell word: plain when it is safe, single-quoted otherwise.
-export const quote = (s) => /^[a-zA-Z0-9_./:=@+-]+$/.test(s) ? s : `'${String(s).replaceAll("'", "'\\''")}'`;
+export const quote = (s: string) => /^[a-zA-Z0-9_./:=@+-]+$/.test(s) ? s : `'${String(s).replaceAll("'", "'\\''")}'`;
 
-export const clean = (text) => stripVTControlCharacters(text).replaceAll("\r\n", "\n").split("\n")
+export const clean = (text: string) => stripVTControlCharacters(text).replaceAll("\r\n", "\n").split("\n")
   .map((line) => {
     const chars = []; let cursor = 0;
     for (const char of line) {
@@ -26,9 +27,10 @@ export const clean = (text) => stripVTControlCharacters(text).replaceAll("\r\n",
   }).join("\n").trimEnd();
 
 // Reads are JSON in the API; some CLI releases print the text directly.
-export function paneText(value) {
-  if (typeof value === "string") return value;
-  if (!value || typeof value !== "object") throw new Error("Herdr returned no pane text");
+export function paneText(input: unknown): string {
+  if (typeof input === "string") return input;
+  if (!input || typeof input !== "object") throw new Error("Herdr returned no pane text");
+  const value = fields(input);
   if (value.error || value.ok === false) throw new Error("Herdr pane read failed");
   if (Array.isArray(value) && value.every((v) => typeof v === "string")) return value.join("\n");
   if (Object.hasOwn(value, "result")) return paneText(value.result);
@@ -41,7 +43,7 @@ export function paneText(value) {
 }
 
 // The shell at the pane's prompt, from the process name herdr reports: what gets typed into it depends on this.
-export function shellFamily(name) {
+export function shellFamily(name: unknown) {
   const n = String(name ?? "").toLowerCase();
   if (/^(pwsh|powershell)(\.exe)?$/.test(n)) return "powershell";
   if (/^cmd(\.exe)?$/.test(n)) return "cmd";
@@ -53,24 +55,24 @@ export function shellFamily(name) {
 // PowerShell ends a single-quoted string at ' and also at the smart quotes U+2018 to U+201B, and reads any two in a row
 // as one: each is doubled (its tokenizer; a folder named "Chris’s" broke the line before). Checked by PowerShell's own
 // parser in the tests where pwsh is installed.
-const psEscape = (s) => String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&");
-const psq = (s) => `'${psEscape(s)}'`;
+const psEscape = (s: string) => String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&");
+const psq = (s: string) => `'${psEscape(s)}'`;
 // cmd expands %NAME% inside quotes, and !NAME! too when delayed expansion is on, and its prompt has no way to quote
 // either literally: a path holding one is refused before anything is typed, never typed changed.
 export const CMD_PATH = "A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use a folder whose path has neither, or a pane running PowerShell.";
-export const cmdTypable = (...paths) => !paths.some((p) => /[%!]/.test(String(p)));
+export const cmdTypable = (...paths: string[]) => !paths.some((p) => /[%!]/.test(String(p)));
 // herdr itself types `agent start`'s arguments into a PowerShell or cmd pane (cmd through PowerShell), escaping only the
 // ASCII ' (herdr 0.9.5, src/platform/mod.rs): a typographic quote ends its quoted argument. An argument holding one, a
 // folder path in a harness's command, is refused before anything is typed (review of #153; PowerShell's parser refused
 // both forms). routr's own lines (psq) double them.
 export const HERDR_PS_QUOTE = "herdr types this worker's command into a PowerShell or cmd pane in a way that breaks at a typographic quote (‘ ’ ‚ ‛), and it would hold one in a folder path. Use a folder whose path has none, or a pane running a POSIX shell.";
-export const herdrTypable = (shell, argv) => !["powershell", "cmd"].includes(shell) || !argv.some((a) => /[\u2018-\u201B]/.test(String(a)));
+export const herdrTypable = (shell: string, argv: string[]) => !["powershell", "cmd"].includes(shell) || !argv.some((a) => /[\u2018-\u201B]/.test(String(a)));
 // fish reads \\ and \' as escapes even inside single quotes (its docs; fish 4.9.3, run in review of #153), and routr's
 // quote and herdr's own both single-quote: a word with a backslash before another or before a quote, or ending in one,
 // reaches fish changed or does not parse. Refused before anything is typed.
 export const FISH_PATH = "fish reads a backslash before another backslash or a quote as an escape even inside quotes, so a folder path holding one, or ending in a backslash, would reach it changed. Use a folder whose path has none, or a pane running another shell.";
-export const fishTypable = (...words) => !words.some((w) => /\\\\|\\'|\\$/.test(String(w)));
-const cmdq = (s) => { if (!cmdTypable(s)) throw new Error(CMD_PATH); return `"${String(s).replaceAll('"', '""')}"`; };
+export const fishTypable = (...words: string[]) => !words.some((w) => /\\\\|\\'|\\$/.test(String(w)));
+const cmdq = (s: string) => { if (!cmdTypable(s)) throw new Error(CMD_PATH); return `"${String(s).replaceAll('"', '""')}"`; };
 // `unset(name)`: the shell drops a variable the worker must not have (an extra account's). The name is a registry's,
 // typed as it is. Set empty is not removed: Claude Code 2.1.322 on macOS, measured 2026-11-11, then keeps its files
 // under the working folder (`claude auth status` said "configDirectory": "" and "projectsDirectory": "projects").
@@ -80,8 +82,9 @@ const cmdq = (s) => { if (!cmdTypable(s)) throw new Error(CMD_PATH); return `"${
 // anything is typed. So is one whose variable is removed in fish: removing the global the pane inherited leaves an
 // exported universal of that name, which reaches the harness (fish 4.9.3, measured).
 export const ACCOUNT_SHELL = "routr gives an extra account its folder only in a pane running sh, bash, zsh, PowerShell or cmd, or fish for an account whose folder is set. Use a pane running one of those, or launch it headless or in the Herdr app, which work from any shell.";
-export const accountTypable = (name) => /^(?:bash|zsh|fish|sh|pwsh|powershell|cmd)(?:\.exe)?$/i.test(String(name ?? ""));
-export const SHELLS = {
+export const accountTypable = (name: unknown) => /^(?:bash|zsh|fish|sh|pwsh|powershell|cmd)(?:\.exe)?$/i.test(String(name ?? ""));
+type Shell = { cd(dir: string): string; unset(name: string): string; set(name: string, dir: string, fish?: boolean): string };
+export const SHELLS: Record<ReturnType<typeof shellFamily>, Shell> = {
   posix: {
     cd: (dir) => `cd -- ${quote(dir)}`,
     unset: (name) => `unset ${name}`,
@@ -99,7 +102,7 @@ export const SHELLS = {
   },
 };
 
-export function shellPrompt(text) {
+export function shellPrompt(text: string) {
   const lines = clean(text).split("\n");
   const last = lines.at(-1)?.trim() ?? "";
   // Only the current line counts: answered questions remain in scrollback.
@@ -115,7 +118,7 @@ export function shellPrompt(text) {
 }
 
 // Settling is additional evidence, not permission to type into arbitrary stable output.
-export const promptSettled = (text, previous) => {
+export const promptSettled = (text: string, previous: string | null) => {
   const screen = clean(text).trim();
   return !!screen && typeof previous === "string" && screen === clean(previous).trim();
 };
@@ -126,39 +129,46 @@ export const promptSettled = (text, previous) => {
 // killed, never its tree: a herdr client may have started the herdr server, the user's whole session. Our ends
 // of the pipes are closed and the child unref'd, so a client that lingers holds neither this call nor routr's
 // exit. `via` is a test seam (the processes module's start).
-function transport(args, timeout, { via = start } = {}) {
+type Reply = { ok: boolean; data: unknown };
+type ProcessInfo = NonNullable<ReturnType<typeof processInfo>>;
+type Call = (args: string[], shown?: string[], soft?: boolean) => Promise<Reply>;
+type Split = { shown?: boolean; pane?: string | null; env?: NodeJS.ProcessEnv };
+function transport(args: string[], timeout: number, { via = start } = {}): Promise<Reply> {
   return new Promise((done, reject) => {
     const child = via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", settled = false;
-    const settle = (f, v) => { if (settled) return; settled = true; clearTimeout(timer); f(v); };
-    child.stdout.on("data", (s) => { stdout += s; });
-    child.stderr.on("data", (s) => { stderr += s; });
+    const settle = <T>(f: (value: T) => void, v: T) => { if (settled) return; settled = true; clearTimeout(timer); f(v); };
+    child.stdout!.on("data", (s) => { stdout += s; });
+    child.stderr!.on("data", (s) => { stderr += s; });
     const timer = setTimeout(() => {
       settle(done, { ok: false, data: { error: { code: "timeout", message: "Herdr command timed out" } } });
       try { child.kill("SIGKILL"); } catch {}
-      try { child.stdout.destroy(); child.stderr.destroy(); child.unref?.(); } catch {}
+      try { child.stdout!.destroy(); child.stderr!.destroy(); child.unref?.(); } catch {}
     }, Math.max(1, Math.min(timeout, 2147483647)));
     child.on("error", (e) => settle(reject, e));
     child.on("close", (code) => {
       if (settled) return;
-      let data;
+      let data: unknown;
       try { data = JSON.parse(code === 0 ? stdout : stderr || stdout); }
       catch { data = code === 0 ? stdout : { error: { code: "herdr_failed", message: (stderr || stdout || "Herdr timed out").trim() } }; }
-      settle(done, { ok: code === 0 && !data?.error, data });
+      settle(done, { ok: code === 0 && !fields(data).error, data });
     });
   });
 }
 
 // A pane's recent lines with the terminal's wrapping undone (herdr's recent-unwrapped): a line wider than the pane is
 // one line again. The shell wait reads them only to finish a prompt the visible screen shows wrapped (shellLine).
-export const promptReadArgs = (pane) => ["pane", "read", pane, "--source", "recent-unwrapped", "--lines", "40"];
+export const promptReadArgs = (pane: string) => ["pane", "read", pane, "--source", "recent-unwrapped", "--lines", "40"];
 
 // A pane as routr reads and types into it, through `call` (one herdr command, which throws on failure): its screen,
 // its recent lines unwrapped (promptReadArgs), and its processes. Launch drives the user's panes with it.
-export const paneView = (call, pane) => ({
+export const paneView = (call: Call, pane: string) => ({
   read: async () => paneText((await call(["pane", "read", pane, "--source", "visible"])).data),
   unwrapped: async () => paneText((await call(promptReadArgs(pane))).data),
-  info: async () => (await call(["pane", "process-info", "--pane", pane])).data.result.process_info,
+  info: async () => {
+    const data = (await call(["pane", "process-info", "--pane", pane])).data;
+    return processInfo(fields(fields(data).result).process_info);
+  },
 });
 
 // A new pane, in `cwd`: beside the caller's (`--current`), or beside `pane` (a worktree's root pane, which launch then
@@ -173,23 +183,23 @@ export const paneView = (call, pane) => ({
 // (an empty one has nothing to hide). smoke:carriers splits with this too.
 // Other launch environment (subagent fallbacks) uses the same split boundary, with its values shown normally, but for
 // the lead's ROUTR_HOME, a path, shown as FORWARDED like a config location.
-export const splitArgs = (direction, cwd, carriers = {}, { shown = false, pane = null, env = {} } = {}) => ["pane", "split", ...(pane ? [pane] : ["--current"]),
+export const splitArgs = (direction: string, cwd: string, carriers: NodeJS.ProcessEnv = {}, { shown = false, pane = null, env = {} }: Split = {}) => ["pane", "split", ...(pane ? [pane] : ["--current"]),
   "--direction", direction, "--cwd", cwd, "--no-focus",
   ...CARRIERS.flatMap((name) => ["--env", `${name}=${!Object.hasOwn(carriers, name) ? "" : shown ? FORWARDED : carriers[name]}`]),
   ...Object.entries(env).flatMap(([name, value]) => ["--env", `${name}=${shown && name === OWN_FOLDERS ? FORWARDED : value}`])];
 
 // One split through `call(args, shown, tolerate)` (one herdr command, which throws on failure unless `tolerate`; `shown`
 // is the command as output may carry it): the new pane's id.
-export async function splitPane(call, direction, cwd, carriers, { pane = null, env = {} } = {}) {
+export async function splitPane(call: Call, direction: string, cwd: string, carriers: NodeJS.ProcessEnv, { pane = null, env = {} }: Split = {}) {
   const r = await call(splitArgs(direction, cwd, carriers, { pane, env }), splitArgs(direction, cwd, carriers, { pane, env, shown: true }));
-  const id = r.data?.result?.pane?.pane_id;
+  const id = fields(fields(fields(r.data).result).pane).pane_id;
   if (typeof id !== "string" || !id) throw new Error("Herdr split returned no pane id");
   return id;
 }
 
 // `herdr worktree create`, as launch gives it: a new worktree on `branch` (from `base`, as herdr takes it), opened as a
 // workspace with one shell pane, its root pane.
-export const worktreeArgs = (cwd, branch, base = null) => ["worktree", "create", "--cwd", cwd, "--branch", branch, ...(base ? ["--base", base] : []), "--no-focus"];
+export const worktreeArgs = (cwd: string, branch: string, base: string | null = null) => ["worktree", "create", "--cwd", cwd, "--branch", branch, ...(base ? ["--base", base] : []), "--no-focus"];
 // The worker's pane in a worktree herdr just opened. herdr opens the root pane from its server's environment (worktree
 // create takes none), which can hold a trace context the server inherited from another trace; so the worker's pane is
 // a split of the root pane, in the worktree, with routr's carriers (splitArgs), and the root pane is closed after it:
@@ -198,7 +208,7 @@ export const worktreeArgs = (cwd, branch, base = null) => ["worktree", "create",
 // fails; a close that fails leaves an extra shell pane and is returned, not thrown, for the caller to decide (launch
 // ends there; smoke:carriers fails its check): { pane, closed }.
 // `call` as splitPane's. smoke:carriers runs this too.
-export async function worktreePane(call, root, cwd, carriers, { env = {} } = {}) {
+export async function worktreePane(call: Call, root: string, cwd: string, carriers: NodeJS.ProcessEnv, { env = {} }: Split = {}) {
   const pane = await splitPane(call, "right", cwd, carriers, { pane: root, env });
   const close = ["pane", "close", root];
   let closed = null; try { closed = await call(close, close, true); } catch {}
@@ -208,9 +218,9 @@ export async function worktreePane(call, root, cwd, carriers, { env = {} } = {})
 // Measured 2026-10-24, herdr 0.9.5 on macOS: 3 of 4 worktree launches got an unreadable process-info answer
 // during zsh startup; the same pane answered later. An unreadable look proves neither readiness
 // nor exit. Only waits use this; cleanup must still refuse when it cannot tell what runs in a pane.
-async function processesWhileWaiting(pane) {
+async function processesWhileWaiting(pane: ReturnType<typeof paneView>) {
   try { return await pane.info(); }
-  catch (e) { if (e?.code !== "herdr_invalid_response") throw e; return null; }
+  catch (e) { if (fields(e).code !== "herdr_invalid_response") throw e; return null; }
 }
 
 // The state of the shell's current line (shellPrompt), from the visible screen; when its last row is not a state routr
@@ -223,15 +233,15 @@ async function processesWhileWaiting(pane) {
 // question. The visible screen stays the authority: herdr's recent range reaches into scrollback under a blank screen
 // and can miss the top of an alternate screen taller than the rows read (its 0.9.5 source), and a line that only ends
 // like the last row may be another one. `unwrapped()` is read only when needed.
-export async function shellLine(text, unwrapped) {
+export async function shellLine(text: string, unwrapped: () => Promise<string>) {
   const state = shellPrompt(text);
   if (state !== "unrecognized" && state !== "question") return state;
-  const rows = clean(text).split("\n"), line = clean(await unwrapped()).split("\n").at(-1).trim();
+  const rows = clean(text).split("\n"), line = clean(await unwrapped()).split("\n").at(-1)!.trim();
   if (!wrappedOnScreen(rows, line)) return state;
   const joined = shellPrompt(line);
   return state === "unrecognized" || joined === "ready" ? joined : state;
 }
-const wrappedOnScreen = (rows, line) => {
+const wrappedOnScreen = (rows: string[], line: string) => {
   for (let k = 2; line && k <= rows.length; k++) {
     let at = 0, same = true;
     for (const row of rows.slice(-k).map((r) => r.trim())) {
@@ -246,7 +256,7 @@ const wrappedOnScreen = (rows, line) => {
 
 // A time budget for a sequence of herdr calls: `remaining(minimum)` is what is left, and throws `message` when less
 // than minimum (default 1 ms) remains. A wait can stop before giving herdr a timeout too short to answer.
-export function deadline(timeout, now, message) {
+export function deadline(timeout: number, now: () => number, message: string) {
   const began = now();
   return (minimum = 1) => {
     const ms = Math.floor(timeout - (now() - began));
@@ -263,7 +273,8 @@ export function deadline(timeout, now, message) {
 // Something else running in the pane is
 // waited out (new shells and directory hooks run short commands), unless `refuseBusy` (a pane adopted from the caller).
 // `cwd`, when given, must be where the shell is. Returns { ok: true, name, cwd } or { ok: false, why, text }.
-export async function waitForShell(pane, { sleep, now, remaining, cwd, refuseBusy = false, onShell } = {}) {
+export async function waitForShell(pane: ReturnType<typeof paneView>, { sleep, remaining, cwd, refuseBusy = false, onShell }: {
+  sleep(ms: number): Promise<unknown>; now?: () => number; remaining: ReturnType<typeof deadline>; cwd?: string; refuseBusy?: boolean; onShell?: (name: string) => void }) {
   let previous = null, unreadable = false;
   const left = (minimum = 1) => {
     try { return remaining(minimum); }
@@ -271,18 +282,18 @@ export async function waitForShell(pane, { sleep, now, remaining, cwd, refuseBus
   };
   // Near the deadline, a poll's pause can leave herdr only a few ms to answer. Do not start a
   // read with less than 50 ms; if a read spends the deadline, report that deadline, not an unreachable herdr.
-  const look = async (read) => {
+  const look = async <T>(read: () => Promise<T>) => {
     left(50);
     try { return await read(); }
-    catch (e) { if (e?.timedOut) left(); throw e; }
+    catch (e) { if (fields(e).timedOut) left(); throw e; }
   };
   const pause = () => sleep(Math.min(250, left()));
   for (;;) {
     const text = await look(() => pane.read());
     const read = await look(() => processesWhileWaiting(pane));
     unreadable = read == null;
-    const info = read ?? {}; // no process information: the shell is waited for, like a busy one
-    const fail = (why) => ({ ok: false, why, text });
+    const info: Partial<ProcessInfo> = read ?? {}; // no process information: the shell is waited for, like a busy one
+    const fail = (why: string) => ({ ok: false as const, why, text });
     const processes = info.foreground_processes ?? [];
     const shell = processes.find((p) => p.pid === info.shell_pid);
     if (shell) onShell?.(shell.name);
@@ -298,14 +309,14 @@ export async function waitForShell(pane, { sleep, now, remaining, cwd, refuseBus
       // A folder that is gone (removed while the launch waited) is a person's call, not a crash.
       let here, there;
       if (cwd && typeof shell.cwd !== "string") return fail("The pane's shell did not say which folder it is in");
-      try { here = cwd && realPath(shell.cwd); there = cwd && realPath(cwd); }
-      catch (e) { return fail(e?.code === "ENOENT" ? `The pane's folder is gone (${shell.cwd}), or the one asked for (${cwd})` : `The pane's folder cannot be read (${e?.code ?? e})`); }
+      try { here = cwd && realPath(shell.cwd!); there = cwd && realPath(cwd); }
+      catch (e) { return fail(fields(e).code === "ENOENT" ? `The pane's folder is gone (${shell.cwd}), or the one asked for (${cwd})` : `The pane's folder cannot be read (${fields(e).code ?? e})`); }
       if (cwd && here !== there) return fail("Shell is at a prompt in the wrong directory");
-      return { ok: true, name: shell.name, cwd: shell.cwd };
+      return { ok: true as const, name: shell.name, cwd: shell.cwd };
     }
     previous = text;
     await pause();
   }
 }
 
-export const runHerdr = (args, timeout, options) => callHerdr((a, ms) => transport(a, ms, options), args, timeout);
+export const runHerdr = (args: string[], timeout: number, options?: { via?: typeof start }) => callHerdr((a) => transport(a, timeout, options), args, timeout);

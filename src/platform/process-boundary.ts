@@ -4,90 +4,108 @@ import { isAbsolute, win32 } from "node:path";
 import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
 import { sessionId } from "../observability/trace-context.mjs";
-const kindOf = (name) => typeof name === "string"
-  ? KINDS.find((kind) => name === kind || HARNESSES[kind].herdrAlso?.includes(name)) ?? "another agent"
+import type { Step } from "../cli/next.ts";
+import { fields } from "./fields.ts";
+const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
+const kindOf = (name: unknown) => typeof name === "string"
+  ? KINDS.find((kind) => name === kind || registry[kind].herdrAlso?.includes(name)) ?? "another agent"
   : "another agent";
 const states = new Set(["idle", "working", "blocked", "done"]);
-export const agentState = (s) => states.has(s) ? s : "unknown";
-export const stateWords = (s) => s === "unknown" ? "in a state routr does not know" : s;
-const absolutePath = (s) => typeof s === "string" && s.length > 0 && !/[\x00-\x1f\x7f]/.test(s) && (isAbsolute(s) || win32.isAbsolute(s));
-const folder = (s) => absolutePath(s) && s.length <= 512;
-export const herdrId = (s) => typeof s === "string" && s.length > 0;
+export const agentState = (s: unknown) => typeof s === "string" && states.has(s) ? s : "unknown";
+export const stateWords = (s: string) => s === "unknown" ? "in a state routr does not know" : s;
+const absolutePath = (s: unknown): s is string => typeof s === "string" && s.length > 0 && !/[\x00-\x1f\x7f]/.test(s) && (isAbsolute(s) || win32.isAbsolute(s));
+const folder = (s: unknown): s is string => absolutePath(s) && s.length <= 512;
+export const herdrId = (s: unknown): s is string => typeof s === "string" && s.length > 0;
 const id = herdrId;
 // herdr's id for the terminal in a pane (0.9.5: `term_` and hexadecimal digits), which stays with it when its pane's id changes.
-const terminalId = (s) => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
+const terminalId = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
 const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
-export function processFailure(tool, args, code, missing = false) {
+export function processFailure(tool: "git" | "herdr", args: string[], code: string, missing = false) {
   const command = args.slice(0, 2).join(" ");
   const call = `${tool} ${command}`;
   const why = missing ? "herdr is not installed or not on PATH (herdr_unreachable)." : code.endsWith("unreachable") ? `${call} did not answer (${code}).`
     : code.endsWith("invalid_response") ? `${call} returned an answer routr cannot read (${code}).`
     : `${tool} refused ${command} (${code}).`;
-  return { ok: false, code, why, ...(missing ? { missing: true, next: [doNext("Install herdr or put its executable on PATH, then retry this command")] } : {}) };
+  return { ok: false as const, code, why, ...(missing ? { missing: true, next: [doNext("Install herdr or put its executable on PATH, then retry this command")] } : {}) };
 }
-export const processError = (r) => Object.assign(new Error(r.why), { code: r.code, timedOut: r.data?.error?.code === "timeout" });
-export function herdrResult(args, r) {
+export const processError = (r: { why: string; code: string; data?: unknown }) => Object.assign(new Error(r.why), { code: r.code, timedOut: fields(fields(r.data).error).code === "timeout" });
+// A pane's raw process list is also read through injected clients. Check both at this boundary.
+export function processInfo(value: unknown) {
+  const { shell_pid, foreground_processes: rows } = fields(value);
+  if (typeof shell_pid !== "number" || !Number.isInteger(shell_pid) || !Array.isArray(rows)) return null;
+  const foreground_processes = [];
+  for (const row of rows) {
+    const { pid, name, cwd } = fields(row);
+    if (typeof pid !== "number" || !Number.isInteger(pid)) return null;
+    // Only a known shell name is needed; arbitrary process names never leave the boundary.
+    const shell = typeof name === "string" && /^(?:bash|zsh|fish|sh|nu|pwsh|powershell|cmd)(?:\.exe)?$/i.test(name);
+    foreground_processes.push({ pid, name: shell ? name : "shell", ...(folder(cwd) ? { cwd } : {}) });
+  }
+  return { shell_pid, foreground_processes };
+}
+
+type HerdrResponse = { ok?: boolean; data?: unknown; code?: string; missing?: boolean };
+type HerdrResult = { ok: true; data: unknown } | (ReturnType<typeof processFailure> & { data: { error?: { code?: string } } });
+export function herdrResult(args: string[], r: HerdrResponse | null): HerdrResult {
   if (r?.ok !== true) {
-    const raw = r?.data?.error?.code;
-    if (["herdr_unreachable", "herdr_refused", "herdr_invalid_response"].includes(r?.code)) return { ...processFailure("herdr", args, r.code, r.missing === true), data: { error: { ...(knownErrors.has(raw) ? { code: raw } : {}) } } };
+    const value = fields(fields(r?.data).error).code, raw = typeof value === "string" ? value : "";
+    if (r?.code && ["herdr_unreachable", "herdr_refused", "herdr_invalid_response"].includes(r?.code)) return { ...processFailure("herdr", args, r.code, r.missing === true), data: { error: { ...(knownErrors.has(raw) ? { code: raw } : {}) } } };
     const code = !r || ["timeout", "connect_failed", "server_not_running"].includes(raw) ? "herdr_unreachable" : "herdr_refused";
     return { ...processFailure("herdr", args, code), data: { error: { ...(knownErrors.has(raw) ? { code: raw } : {}) } } };
   }
   const invalid = () => ({ ...processFailure("herdr", args, "herdr_invalid_response"), data: {} });
   let data = r.data;
-  if (data?.error || data?.ok === false) return herdrResult(args, { ok: false, data });
-  const key = args.slice(0, 2).join(" "), v = data?.result;
+  if (fields(data).error || fields(data).ok === false) return herdrResult(args, { ok: false, data });
+  const key = args.slice(0, 2).join(" "), result = fields(data).result, v = fields(result);
   // `pane run` answers with empty stdout on success in herdr 0.9.5. Older herdr printed a JSON result.
   if ((data == null || data === "") && key === "pane run") return { ok: true, data: { result: {} } };
   if ((data == null || data === "") && key !== "pane read") return { ...processFailure("herdr", args, "herdr_unreachable"), data: {} };
   if ((!data || typeof data !== "object" || Array.isArray(data)) && key !== "pane read") return invalid();
   if (key === "pane get") {
-    const p = v?.pane;
+    const p = fields(v.pane);
     if (!id(p?.pane_id)) return invalid();
-    const sid = p.agent_session?.kind === "id" ? sessionId(p.agent_session.value) : null;
+    const session = fields(p.agent_session), sid = session.kind === "id" ? sessionId(session.value) : null;
     data = { result: { pane: { pane_id: p.pane_id,
       ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}),
       ...(sid ? { agent_session: { kind: "id", value: sid } } : {}) } } };
   } else if (key === "agent get") {
-    if (!v || typeof v !== "object") return invalid();
-    const g = v.agent;
-    if (g != null && (typeof g !== "object" || Array.isArray(g))) return invalid();
+    if (!result || typeof result !== "object") return invalid();
+    const g = v.agent == null ? null : fields(v.agent);
+    if (g != null && (typeof v.agent !== "object" || Array.isArray(g))) return invalid();
     data = { result: { agent: g == null ? null : { agent: kindOf(g.agent),
       agent_status: agentState(g.agent_status), ...(typeof g.interactive_ready === "boolean" ? { interactive_ready: g.interactive_ready } : {}),
       // What a pane worker is followed by: the terminal in that pane, and herdr's count of its state changes.
-      ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
+      ...(terminalId(g.terminal_id) ? { terminal_id: g.terminal_id } : {}), ...(typeof g.state_change_seq === "number" && Number.isSafeInteger(g.state_change_seq) && g.state_change_seq >= 0 ? { state_change_seq: g.state_change_seq } : {}),
       ...(folder(g.foreground_cwd ?? g.cwd) ? { cwd: g.foreground_cwd ?? g.cwd, foreground_cwd: g.foreground_cwd ?? g.cwd } : {}) } } };
   } else if (key === "agent explain") {
-    const x = v ?? data;
+    const x = result ?? data;
     if (!x || typeof x !== "object") return invalid();
     if (!Object.hasOwn(x, "state")) return { ok: true, data: {} };
-    const rule = x.matched_rule?.id, rules = x.manifest_version;
-    data = { state: agentState(x.state), ...(typeof rule === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(rule) ? { matched_rule: { id: rule } } : {}),
+    const rule = fields(fields(x).matched_rule).id, rules = fields(x).manifest_version;
+    data = { state: agentState(fields(x).state), ...(typeof rule === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(rule) ? { matched_rule: { id: rule } } : {}),
       ...(typeof rules === "string" && /^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(rules) ? { manifest_version: rules } : {}) };
   } else if (key === "pane process-info") {
-    const p = v?.process_info;
-    if (!p || !Array.isArray(p.foreground_processes) || p.foreground_processes.some((f) => !f || !Number.isInteger(f.pid)) || !Number.isInteger(p.shell_pid)) return invalid();
-    data = { result: { process_info: { shell_pid: p.shell_pid, foreground_processes: p.foreground_processes.map((f) => ({ pid: f.pid,
-      // Only a known shell name is needed; arbitrary process names never leave the boundary.
-      name: /^(?:bash|zsh|fish|sh|nu|pwsh|powershell|cmd)(?:\.exe)?$/i.test(f.name ?? "") ? f.name : "shell",
-      ...(folder(f.cwd) ? { cwd: f.cwd } : {}) })) } } };
+    const process_info = processInfo(v.process_info);
+    if (!process_info) return invalid();
+    data = { result: { process_info } };
   } else if (key === "pane list") {
     // A pane's id from the list is used as an identifier (a worker is followed to the pane its terminal is in): only
     // one of an identifier's shape is taken.
     if (!Array.isArray(v?.panes) || v.panes.some((p) => !id(p?.pane_id) || !terminalId(p.pane_id))) return invalid();
     data = { result: { panes: v.panes.map((p) => ({ pane_id: p.pane_id, ...(id(p.workspace_id) ? { workspace_id: p.workspace_id } : {}), ...(terminalId(p.terminal_id) ? { terminal_id: p.terminal_id } : {}), agent_status: agentState(p.agent_status) })) } };
   } else if (key === "pane split" || key === "pane current") {
-    if (!id(v?.pane?.pane_id)) return invalid();
-    data = { result: { pane: { pane_id: v.pane.pane_id } } };
+    if (!id(fields(v.pane).pane_id)) return invalid();
+    data = { result: { pane: { pane_id: fields(v.pane).pane_id } } };
   } else if (key === "pane layout") {
-    if (!Array.isArray(v?.layout?.panes) || v.layout.panes.some((p) => !id(p?.pane_id) || !Number.isFinite(p.rect?.width) || !Number.isFinite(p.rect?.height))) return invalid();
-    data = { result: { layout: { panes: v.layout.panes.map((p) => ({ pane_id: p.pane_id, rect: { width: p.rect.width, height: p.rect.height } })) } } };
+    const panes = fields(v.layout).panes;
+    if (!Array.isArray(panes) || panes.some((p) => !id(p?.pane_id) || !Number.isFinite(p.rect?.width) || !Number.isFinite(p.rect?.height))) return invalid();
+    data = { result: { layout: { panes: panes.map((p) => ({ pane_id: p.pane_id, rect: { width: p.rect.width, height: p.rect.height } })) } } };
   } else if (key === "worktree create") {
-    if (!id(v?.root_pane?.pane_id) || !absolutePath(v?.worktree?.path)) return invalid();
-    data = { result: { root_pane: { pane_id: v.root_pane.pane_id }, worktree: { path: v.worktree.path },
-      ...(id(v.workspace?.workspace_id) ? { workspace: { workspace_id: v.workspace.workspace_id } } : {}) } };
+    if (!id(fields(v.root_pane).pane_id) || !absolutePath(fields(v.worktree).path)) return invalid();
+    data = { result: { root_pane: { pane_id: fields(v.root_pane).pane_id }, worktree: { path: fields(v.worktree).path },
+      ...(id(fields(v.workspace).workspace_id) ? { workspace: { workspace_id: fields(v.workspace).workspace_id } } : {}) } };
   } else if (key === "worktree list") {
-    const source = v?.source?.source_checkout_path ?? v?.source?.repo_root;
+    const source = fields(v.source).source_checkout_path ?? fields(v.source).repo_root;
     if (!absolutePath(source) || !Array.isArray(v?.worktrees) || v.worktrees.some((w) => !absolutePath(w?.path) || (w.branch != null && !id(w.branch)))) return invalid();
     data = { result: { source: { source_checkout_path: source }, worktrees: v.worktrees.map((w) => ({ path: w.path, branch: w.branch ?? null,
       is_linked_worktree: w.is_linked_worktree === true, is_prunable: w.is_prunable === true, is_detached: w.is_detached === true,
@@ -104,11 +122,11 @@ export function herdrResult(args, r) {
   } else if (key !== "pane read") data = { result: {} }; // successful actions carry no free text
   return { ok: true, data };
 }
-export async function callHerdr(run, args, timeout) {
+export async function callHerdr(run: (args: string[], ms?: number) => Promise<HerdrResponse | null>, args: string[], timeout?: number) {
   try { return herdrResult(args, await run(args, timeout)); }
-  catch (e) { return { ...processFailure("herdr", args, "herdr_unreachable", e?.code === "ENOENT"), data: {} }; }
+  catch (e) { return { ...processFailure("herdr", args, "herdr_unreachable", fields(e).code === "ENOENT"), data: {} }; }
 }
-export async function callGit(run, dir, args) {
+export async function callGit(run: (dir: string, args: string[]) => Promise<{ code: number | null; out: string } | null>, dir: string, args: string[]) {
   let r;
   try { r = await run(dir, args); } catch {}
   if (!r) return processFailure("git", args, "git_unreachable");
@@ -116,9 +134,9 @@ export async function callGit(run, dir, args) {
   const reads = ["rev-parse", "status", "ls-files", "for-each-ref"].includes(args[0]) || args[0] === "worktree" && args[1] === "list";
   const invalid = () => processFailure("git", args, "git_invalid_response");
   if (reads && typeof r.out !== "string") return invalid();
-  if (!reads) return { ok: true, code: 0, out: "" };
+  if (!reads) return { ok: true as const, code: 0, out: "" };
   const out = r.out;
-  const relative = (p) => p.length > 0 && !isAbsolute(p) && !win32.isAbsolute(p) && !p.split(/[\\/]/).some((s) => s === ".." || s === ".");
+  const relative = (p: string) => p.length > 0 && !isAbsolute(p) && !win32.isAbsolute(p) && !p.split(/[\\/]/).some((s) => s === ".." || s === ".");
   const records = out.split("\0").filter(Boolean);
   const status = () => {
     for (let i = 0; i < records.length; i++) {
@@ -136,11 +154,11 @@ export async function callGit(run, dir, args) {
     : args[0] === "for-each-ref" ? !out.trim() || out.trim().split("\n").every((s) => /^refs\/(?:heads|remotes|tags)\/\S+$/.test(s))
     : out.trim().split(/\r?\n\r?\n/).every((block) => /^worktree .+\r?\n(?:HEAD [0-9a-f]{40,64}|bare)(?:\r?\n|$)/.test(block)); // a bare repository's own record has no HEAD
   if (!valid) return invalid();
-  return { ok: true, code: 0, out };
+  return { ok: true as const, code: 0, out };
 }
 
 // Recovery from a missing executable is the same in every command, even when the failed read was tolerated.
-export function processSteps(out, result) {
+export function processSteps<T extends { ok: boolean; next?: Step[] }>(out: { next: Step[] }, result: T) {
   for (const step of result.next ?? []) if (!out.next.some((s) => s.why === step.why)) out.next.push(step);
   return result;
 }

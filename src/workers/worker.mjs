@@ -11,7 +11,7 @@ import { linkWorker } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
 import { ADAPTERS, workerFor } from "./adapters.ts";
-import { git } from "../platform/worktree.mjs";
+import { git } from "../platform/worktree.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.mjs";
 import { configOf } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";

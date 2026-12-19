@@ -17,7 +17,7 @@ import { harnessEnv } from "../src/platform/worker-env.ts";
 import { briefSha } from "../src/ledger/ledger.mjs";
 import { launch } from "../src/launch/launch.mjs";
 import { cleanup } from "../src/workers/cleanup.mjs";
-import { runHerdr } from "../src/platform/herdr.mjs";
+import { runHerdr } from "../src/platform/herdr.ts";
 import { fixtureCommand, removeWhenFree } from "./smoke-carriers.mjs";
 
 export const smokeParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";

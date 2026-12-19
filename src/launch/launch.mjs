@@ -11,7 +11,7 @@ import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError,
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.mjs";
 import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { CLOSING } from "../cli/wording.ts";
-import { BRANCH, runHerdr } from "../platform/herdr.mjs";
+import { BRANCH, runHerdr } from "../platform/herdr.ts";
 import { answer } from "../cli/output.ts";
 import { openRun, takenOver } from "../ledger/observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
@@ -20,7 +20,7 @@ import { accountFor, rankSubscriptions } from "../advice/pick.mjs";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";
 import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.mjs";
-import { client } from "../platform/hc.mjs";
+import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.mjs";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.mjs";

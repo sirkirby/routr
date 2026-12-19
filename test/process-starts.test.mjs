@@ -143,8 +143,8 @@ const calls = (source, file) => {
 const ALLOWED = [
   ["platform/processes.ts", "platform adapters", "via(...prepare(cmd, args, opts, platform))", 2],
   ["platform/processes.ts", "Windows taskkill", '(via ?? spawn)(exe, ["/PID", String(child.pid), "/T", "/F"], startOptions({ stdio: "ignore" }))', 1],
-  ["platform/herdr.mjs", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
-  ["platform/hc.mjs", "hc and herdr-app clients", 'start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
+  ["platform/herdr.ts", "herdr clients", 'via("herdr", args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
+  ["platform/hc.ts", "hc and herdr-app clients", 'start(cmd, args, { stdio: ["ignore", "pipe", "pipe"] })', 1],
   ["setup/update.mjs", "updater version inspection and confirmation", 'spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })', 2],
   ["setup/update.mjs", "updater skill install", 'spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" })', 1],
   ["setup/update.mjs", "detached updater", 'spawn(["update", "--background"])', 1],
