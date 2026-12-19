@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
 - `routr top` now shows board warnings that were previously missing from the terminal. (#298)
 - Recording rejects broken subscription rankings, and damaged run history no longer implies a first-pass success or blocks sharing and assessment. (#297)

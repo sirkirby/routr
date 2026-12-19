@@ -30,10 +30,7 @@ type Data = Record<string, unknown>;
 type Clock = ReturnType<typeof spanClock>;
 type Active = Omit<Span, "endTimeUnixNano"> & { attributes: Data; endTimeUnixNano?: bigint };
 type Point = NonNullable<ReturnType<typeof headroomObservation>>;
-type Output = { ok?: boolean; state?: string; warnings?: string[]; level?: unknown; question_set?: string; claimed?: string;
-  checks?: Record<string, { p: number; reading: string }>; facts?: Record<string, { p: number }>; unavailable?: { code: string }[];
-  answers?: { level?: { score?: number }; high_blast_radius?: unknown; work_type?: { choice?: string } };
-  subscriptions?: { candidates?: { normal?: string[]; fallback?: string[] } } | null };
+const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 type Queue = NonNullable<Parameters<typeof otelSession>[2]>;
 type Setup = { config?: unknown; env?: NodeJS.ProcessEnv; otel?: Queue; lead?: string | null; explicitLevel?: boolean; cwd?: string; launchId?: string };
 type Worker = { name: string; kind: string; backend?: string; model?: string | null; effort?: string | null; cwd?: string; launch?: unknown; carriers?: unknown };
@@ -42,7 +39,7 @@ type Run = Parameters<typeof callHerdr>[0];
 type Session = { session?: string | null; missing?: string };
 type Wait = { assigned?: string | null; sleep?: (ms: number) => Promise<void>; now?: () => number; facts?: Data | null };
 type Trace = ReturnType<typeof parseTraceparent>;
-type Batch = { observations: Point[]; observed: Set<unknown>; env: NodeJS.ProcessEnv; command: string; output?: Output;
+type Batch = { observations: Point[]; observed: Set<unknown>; env: NodeJS.ProcessEnv; command: string; output?: Data;
   span?: Active; spans: Active[]; logs: Log[]; inherited?: Trace; explicitLevel?: boolean; identity?: ReturnType<typeof traceIdentity>;
   index?: LaunchIndex; matched: Set<string>; launchId?: string | null; inputCode?: string; adviceId?: string; handover?: Clock | null;
   replaces?: string; entry?: Data };
@@ -267,22 +264,24 @@ export async function usageSpans<T extends Parameters<typeof servedRow>[0]>(run:
   for (const row of rows) if (!c.observed.has(row)) usageRow(row, clock.start, end);
   return rows;
 }
-function resultAttributes(command: string, span: Active, r?: Output) {
+function resultAttributes(command: string, span: Active, r?: Data) {
   if (!r) return;
+  const unavailable = Array.isArray(r.unavailable) ? r.unavailable.map(fields) : undefined;
   if (["assessment", "check"].includes(readingOf(command) ?? "")) {
-    put(span, { "routr.question_set.version": questionSet(r.question_set), "routr.unavailable": r.unavailable?.map((u) => pick(u.code, ERROR_CODES)) });
+    put(span, { "routr.question_set.version": questionSet(r.question_set), "routr.unavailable": unavailable?.map((u) => pick(u.code, ERROR_CODES)) });
     if (readingOf(command) === "check") {
-      for (const key of Object.keys(CHECKS)) put(span, { [`routr.check.${key}`]: probability(r.checks?.[key]?.p) });
-      put(span, { "routr.check.flags": [...Object.entries(CHECKS).filter(([k, v]) => r.checks?.[k]?.reading === v.flag).map(([k]) => k), ...(["partial", "blocked", "unstated"].includes(r.claimed ?? "") ? [`verdict_${r.claimed}`] : [])] });
+      for (const key of Object.keys(CHECKS)) put(span, { [`routr.check.${key}`]: probability(fields(fields(r.checks)[key]).p) });
+      put(span, { "routr.check.flags": [...Object.entries(CHECKS).filter(([k, v]) => fields(fields(r.checks)[k]).reading === v.flag).map(([k]) => k), ...(typeof r.claimed === "string" && ["partial", "blocked", "unstated"].includes(r.claimed) ? [`verdict_${r.claimed}`] : [])] });
     } else {
-      for (const key of Object.keys(FACTS)) put(span, { [`routr.assessment.${key}`]: probability(r.facts?.[key]?.p) });
-      put(span, { "routr.assessment.level": r.answers?.level?.score, "routr.assessment.high_blast_radius": probability(r.answers?.high_blast_radius),
-        "routr.assessment.work_type": pick(r.answers?.work_type?.choice, Object.keys(questions.work_type.criteria)), "routr.candidates": [...(r.subscriptions?.candidates?.normal ?? []), ...(r.subscriptions?.candidates?.fallback ?? [])].map((v) => pick(v, subscriptions)) });
+      for (const key of Object.keys(FACTS)) put(span, { [`routr.assessment.${key}`]: probability(fields(fields(r.facts)[key]).p) });
+      const answers = fields(r.answers), score = fields(answers.level).score, candidates = fields(fields(r.subscriptions).candidates);
+      put(span, { "routr.assessment.level": typeof score === "number" ? score : null, "routr.assessment.high_blast_radius": probability(answers.high_blast_radius),
+        "routr.assessment.work_type": pick(fields(answers.work_type).choice, Object.keys(questions.work_type.criteria)), "routr.candidates": [...list(candidates.normal), ...list(candidates.fallback)].map((v) => pick(v, subscriptions)) });
     }
   }
   if (command === "usage" && context.getStore()?.explicitLevel) put(span, { "routr.level": pick(r.level, LEVELS) });
   if (traceOf(command).state) put(span, { [`routr.${command}.state`]: pick(r.state ?? (r.ok ? "done" : "failed"), ["planned", "ready", "prompted", "needs_input", "failed", "refused", "none", "finished", "running", "idle", "resumed", "queued", "delivered", "unknown", "stopped", "absent", "listed", "closed", "removed", "done"]) });
-  if (r.ok === false) error(span, ["refused", "failed"].includes(r.state ?? "") ? r.state : r.unavailable?.at(-1)?.code);
+  if (r.ok === false) error(span, r.state === "refused" || r.state === "failed" ? r.state : unavailable?.at(-1)?.code);
 }
 const spanCarriers = (saved: Record<string, string>, span: Active, inherited?: Trace) => {
   const carriers: Record<string, string> = { ...saved, TRACEPARENT: `00-${span.traceId}-${span.spanId}-01` };
@@ -352,9 +351,13 @@ export function workerTurn(worker: Worker, number: number, { env = process.env, 
     },
   };
 }
+function thenable(value: unknown): value is PromiseLike<unknown> {
+  return value != null && (typeof value === "object" || typeof value === "function") && "then" in value && typeof value.then === "function";
+}
+
 export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = {}, run: () => T): T {
   if (context.getStore()) return run(); // Internal cleanup of an unstarted launch belongs to that launch.
-  let session: ReturnType<typeof otelSession>, span: Active | undefined, pending: Batch | undefined;
+  let session: ReturnType<typeof otelSession> | undefined, span: Active | undefined, pending: Batch | undefined;
   try {
     const { config, env = process.env, otel = {}, lead, explicitLevel, cwd, launchId } = typeof setup === "function" ? setup() : setup;
     session = otelSession(config, env, otel);
@@ -371,32 +374,33 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
       pending = { ...pending, span, spans: [span], logs: [], inherited, env, explicitLevel, identity, command, index: new LaunchIndex({ home: otel.home }), launchId: launchId ?? (command === "launch" ? newLaunchId() : null), matched: new Set(), observed: new Set() };
     }
   } catch {} // Setup is optional too: a bad config or identity lookup cannot refuse a command.
-  if (!pending) return run();
-  const batch = pending;
+  if (!pending || !session) return run();
+  const batch = pending, exporter = session;
   const finish = <R>(result?: R) => {
     try {
-      const output: Output = batch.output ?? fields(result);
+      const output = batch.output ?? fields(result);
       if (span) {
         resultAttributes(command, span, output); span.endTimeUnixNano = spanNow(span);
         if (batch.inputCode) batch.logs.push(logRecord(span, "routr.needs_input", { "routr.needs_input.why": batch.inputCode }));
-        for (const text of output?.warnings ?? []) {
+        for (const text of list(output.warnings)) {
+          if (typeof text !== "string") continue;
           const code = warningCode(text); if (code) batch.logs.push(logRecord(span, "routr.warning", { "routr.warning.code": code }));
         }
-        const queued = session.queue("traces", encodeTraces(batch.spans.filter(finished), { schemaUrl: SCHEMA_URL, attributeTypes: TRACE_ATTRIBUTES }));
-        if (batch.logs.length) session.queue("logs", encodeLogs(batch.logs, { schemaUrl: SCHEMA_URL, attributeTypes: OTEL_ATTRIBUTES }));
+        const queued = exporter.queue("traces", encodeTraces(batch.spans.filter(finished), { schemaUrl: SCHEMA_URL, attributeTypes: TRACE_ATTRIBUTES }));
+        if (batch.logs.length) exporter.queue("logs", encodeLogs(batch.logs, { schemaUrl: SCHEMA_URL, attributeTypes: OTEL_ATTRIBUTES }));
         // A recovery rerun takes over its pane from the launch it finishes: that entry ends, and the rerun's own is the
         // one cleanup and its record find.
         if (queued && batch.entry) { batch.index!.sweep(); if (batch.replaces) batch.index!.finish(batch.replaces); batch.index!.add(batch.entry); }
-        if (queued && command === "cleanup" && ["removed", "closed", "absent"].includes(output.state ?? "")) for (const id of batch.matched) batch.index!.finish(id);
+        if (queued && command === "cleanup" && typeof output.state === "string" && ["removed", "closed", "absent"].includes(output.state)) for (const id of batch.matched) batch.index!.finish(id);
       }
     } catch {} // A malformed record, full disk or revoked consent never changes a command result.
-    for (const observation of batch.observations) session.queue("metrics", observation);
+    for (const observation of batch.observations) exporter.queue("metrics", observation);
     return result;
   };
   return context.run(batch, () => {
     try {
       const result = run();
-      if (result instanceof Promise) return result.then(finish, (e: unknown) => { finish(); throw e; }) as T;
+      if (thenable(result)) return result.then(finish, (e: unknown) => { finish(); throw e; }) as T;
       finish(result);
       return result;
     } catch (e) { finish(); throw e; }

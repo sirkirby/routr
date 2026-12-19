@@ -2,7 +2,8 @@
 // written yet, and then its run folder and worktree, taken back whole if the start stops before anything ran. Each backend
 // adds what it runs and how; `where` says, in its refusals, where this lead is.
 import { fields } from "../platform/fields.ts";
-import type { LaunchArgs, LaunchResult } from "../launch/launch.ts";
+import type { LaunchArgs } from "../launch/launch.ts";
+import type { LaunchResult } from "../launch/launch-answer.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
 import type { Config, loadConfig } from "../setup/config.ts";
 import { warning } from "../cli/warnings.ts";

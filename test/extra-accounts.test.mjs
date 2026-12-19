@@ -472,15 +472,27 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect(alias.error).toContain("testy is the same login as testy-b here, which is a fallback account, and testy-n comes first");
   // Advice whose ranking failed lists no account, so each one's room is unknown: the normal one is still first. Advice from
   // before any was set up is asked for again. With none in the settings either, launch says one can be named.
-  const unranked = async (more, { c = c2, print = accountsPrint("testy", c2, {}) } = {}) => {
+  const unranked = async (more, { c = c2, print = accountsPrint("testy", c2, {}), saved = {} } = {}) => {
     const t3 = taskFiles(), f3 = fakeHerdr(t3.dir, "testy"), path = t3.flags.at(-1);
-    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), ...(print ? { account_prints: { testy: print } } : {}), subscriptions: emptyRanking("routr could not rank") }));
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), ...(print ? { account_prints: { testy: print } } : {}), subscriptions: emptyRanking("routr could not rank"), ...saved }));
     return launch(["--name", "p1", ...t3.flags, "--direction", "right", ...more], { env: { HERDR_ENV: "1" }, settings: () => ({ config: c, notes: [] }), run: f3.run, now: f3.now, sleep: f3.sleep });
   };
   expect((await unranked(["--subscription", "testy-b"])).error).toContain("testy-b is a fallback account, and testy");
   expect(await unranked(["--harness", "testy"])).toMatchObject({ state: "prompted", kind: "testy" });
   expect((await unranked(["--harness", "testy"], { print: null })).error).toContain("changed after this advice was given");
   expect((await unranked(["--harness", "testy"], { c: { ...c2, subscriptions: {} }, print: null })).error).toContain("the advice lists no accounts");
+  const limited = { ...c2, fallback_level: "strong", subscriptions: Object.fromEntries(Object.entries(c2.subscriptions).map(([name, sub]) =>
+    [name, { ...sub, hardest_work: sub.use === "fallback" ? "strong" : "basic" }])) };
+  const missing = await unranked(["--harness", "testy"], { c: limited, print: accountsPrint("testy", limited, {}), saved: { level: undefined } });
+  expect(missing.subscription).not.toBe("testy-b");
+  expect(missing.state).toBe("prompted");
+  for (const usable of ["0", -1, 1.1, false]) {
+    const bad = await unranked(["--harness", "testy"], { saved: { subscriptions: { ranked: [
+      { subscription: "testy-n", usable }, { subscription: "testy-b", usable: 1, use: "fallback" }] } } });
+    expect(bad.state).toBe("failed");
+    expect(bad.error).toContain("Dispatch the exact task again");
+    expect(bad.ran).toEqual([]);
+  }
   // A shut 5-hour window is not an empty account: advice from before it reset is asked for again, not followed to the
   // fallback. Until then the fallback is right, and a week that is empty too keeps the account shut.
   const shutFor = async (hoursAgo, week, more = ["--harness", "testy"]) => {
