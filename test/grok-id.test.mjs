@@ -154,7 +154,9 @@ test("the board, launch shares, review and telemetry read mixed ledger generatio
   unchanged();
   writeFileSync(join(home, "telemetry.json"), JSON.stringify({ opted_in_at: new Date(now).toISOString() }));
   const sent = [];
-  expect(await sendRows({ ledger, all: true, fetchFn: async (_url, opts) => {
+  const configPath = join(home, "config.json");
+  writeFileSync(configPath, JSON.stringify({ telemetry: true }));
+  expect(await sendRows({ ledger, configPath, all: true, fetchFn: async (_url, opts) => {
     sent.push(...JSON.parse(opts.body).rows);
     return new Response("{}", { status: 200 });
   } })).toMatchObject({ ok: true, sent: 2 });

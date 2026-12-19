@@ -16,7 +16,7 @@ import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
-import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
+import { ensureParent, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
@@ -26,7 +26,7 @@ const OS = `${process.platform}-${process.arch}`;
 import type { Row } from "../ledger/ledger.ts";
 import { fields } from "../platform/fields.ts";
 type Settings = { telemetry?: boolean } | null | undefined;
-type State = { install_id?: string; opted_in_at?: string | null; sent_through?: string; started?: string };
+type State = { consent_id?: string; install_id?: string; opted_in_at?: string | null; sent_through?: string; started?: string };
 type Data = Record<string, unknown>;
 type Shareable = Row & { chose: Data; advised: Data; outcome: Data };
 const off = (v: unknown) => /^(0|false|off|no)$/i.test(String(v ?? "").trim());
@@ -107,8 +107,10 @@ export function pendingCount(ledger = LEDGER_PATH()) {
 // a later hand edit back to true cannot send the rows recorded in between.
 export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
   if (config?.telemetry === true) return;
-  const s = state(ledger);
-  if (s.opted_in_at) saveState({ ...s, opted_in_at: null }, ledger);
+  if (!state(ledger).opted_in_at) return;
+  withStateLock(ledger, (s) => {
+    if (s.opted_in_at) saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
+  });
 }
 
 export const telemetryState = (ledger?: string) => state(ledger); // read-only view, for callers that pass their own ledger
@@ -122,7 +124,7 @@ function state(ledger?: string): State {
     const parsed = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
     // Consent always includes milliseconds. Padding a truncated value could move it earlier.
     const consent = parsed?.length === 24 && parsed === raw.opted_in_at ? parsed : undefined;
-    return { ...raw, install_id: text("install_id"), started: timestamp(raw.started),
+    return { ...raw, consent_id: text("consent_id"), install_id: text("install_id"), started: timestamp(raw.started),
       sent_through: consent && (!mark || later(consent, mark)) ? consent : mark,
       opted_in_at: raw.opted_in_at === null ? null : consent };
   } catch { return {}; }
@@ -130,7 +132,29 @@ function state(ledger?: string): State {
 // Written whole: a reader (the daily send, telemetry status) never sees it half written.
 function saveState(s: State, ledger?: string) { writeJsonAtomic(STATE(ledger), s, { preserveOnError: true }); } // never missing for a moment: consent and install id live here
 // A random id made on this machine, so rows from one install can be grouped. It is not derived from anything about you.
-export function installId(ledger?: string, { create = true } = {}) { const s = state(ledger); if (s.install_id || !create) return s.install_id ?? null; s.install_id = randomUUID(); saveState(s, ledger); return s.install_id; }
+export function installId(ledger?: string, { create = true } = {}) {
+  const existing = state(ledger).install_id;
+  if (existing || !create) return existing ?? null;
+  return withStateLock(ledger, (s) => {
+    if (s.install_id) return s.install_id;
+    const id = randomUUID();
+    saveState({ ...s, install_id: id }, ledger);
+    return id;
+  });
+}
+
+// Hold this only for synchronous reads and writes. An in-flight request never blocks opting out.
+function withStateLock<T>(ledger: string | undefined, act: (current: State) => T): T {
+  const file = STATE(ledger) + ".lock";
+  ensureParent(file);
+  if (!takeLock(file, lockIsStale)) throw new Error("telemetry state is busy, try again");
+  try { return act(state(ledger)); } finally { releaseFileLock(file); }
+}
+
+function enabled(path: string) {
+  try { return fields(JSON.parse(readFileSync(path, "utf8"))).telemetry === true; }
+  catch { return false; }
+}
 
 // Every string a lead can type into the ledger (`record --model/--effort/...`, a report's SUBAGENTS line) is cut down
 // here, before it can leave the machine, to an exact list or a narrow shape; anything else becomes "other". No shape
@@ -189,10 +213,12 @@ function telemetryRow(e: Shareable, install: string) {
 // the mark to that moment, so only rows recorded after the person's yes go; `--all` (a person's explicit choice) adds
 // the rows before it. A missing mark starts at consent. Batches are cut by size, far below the endpoint's limit, and the mark moves only on success.
 const BATCH_BYTES = 200 * 1024;
-export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
+export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
   const s = state(ledger), consent = s.opted_in_at;
   const stopped = (sent: number) => ({ ok: false, sent, error: "telemetry consent changed or is missing" });
-  if (!consent) return stopped(0);
+  // Older opt-ins have only a timestamp. Every new opt-in also has a local id, even at the same time.
+  const current = (cur: State) => cur.opted_in_at === consent && cur.consent_id === s.consent_id && enabled(configPath);
+  if (!consent || !current(s)) return stopped(0);
   const install = installId(ledger)!;
   const from = all ? "" : s.sent_through ?? now;
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
@@ -204,19 +230,21 @@ export async function sendRows({ ledger = LEDGER_PATH(), fetchFn = fetch, timeou
     const batch = [];
     for (let size = 0; i < rows.length && batch.length < 500 && size + JSON.stringify(rows[i].r).length < BATCH_BYTES; i++) { batch.push(rows[i]); size += JSON.stringify(rows[i].r).length + 1; }
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
-    if (state(ledger).opted_in_at !== consent) return stopped(sent);
+    if (!current(state(ledger))) return stopped(sent);
     const res = await fetchFn(`${ENDPOINT}/v1/rows`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) }), signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
     try { refused += (await res.json()).refused ?? 0; } catch {}
     sent += batch.length;
-    const cur = state(ledger);
-    if (cur.opted_in_at !== consent) return stopped(sent);
     // A timestamp split across batches stays pending until its final batch succeeds.
     // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
     const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
-    if (!through) continue;
-    if (!all || later(through, cur.sent_through ?? "")) saveState({ ...cur, install_id: install, sent_through: later(through, cur.sent_through ?? "") ? through : cur.sent_through }, ledger);
+    const accepted = withStateLock(ledger, (cur) => {
+      if (!current(cur)) return false;
+      if (through && later(through, cur.sent_through ?? "")) saveState({ ...cur, sent_through: through }, ledger);
+      return true;
+    });
+    if (!accepted) return stopped(sent);
   }
   return { ok: true, sent, ...(refused ? { refused } : {}) };
 }
@@ -237,19 +265,22 @@ export async function sendFeedback(text: string, { fetchFn = fetch, ledger }: { 
 // person's yes in the state file. Turning it on starts the send mark NOW: nothing recorded while it was off, or before,
 // is ever sent by the daily job.
 export function setTelemetry(on: boolean, path = CONFIG_PATH(), { ledger, now = new Date().toISOString() }: { ledger?: string; now?: string } = {}) {
-  let config: unknown = {};
-  if (existsSync(path)) { try { config = JSON.parse(readFileSync(path, "utf8")); } catch { return { ok: false, error: `${path} is not valid JSON; fix it first` }; } }
-  // As setup refuses one: a list took the key and kept nothing, with the switch said to be on.
-  if (!isSettings(config)) return { ok: false, error: `${path} holds no settings object; fix it first` };
   try {
-    // The state first: if a write fails half way, what is left reads as off.
-    const s = state(ledger);
-    saveState(on ? { ...s, opted_in_at: now, started: now, sent_through: now } : { ...s, opted_in_at: null }, ledger);
-    config.telemetry = on;
-    // As setup writes it: whole, so another command never reads it half written, and never missing for a moment.
-    writeJsonAtomic(path, config, { indent: 2, preserveOnError: true, userFile: true });
+    return withStateLock(ledger, (s) => {
+      let config: unknown = {};
+      if (existsSync(path)) { try { config = JSON.parse(readFileSync(path, "utf8")); } catch { return { ok: false, error: `${path} is not valid JSON; fix it first` }; } }
+      // As setup refuses one: a list took the key and kept nothing, with the switch said to be on.
+      if (!isSettings(config)) return { ok: false, error: `${path} holds no settings object; fix it first` };
+      // Retire any old opt-in before enabling the setting. If either later write fails,
+      // a previous date cannot authorize a send on the newly enabled config.
+      if (!on || s.opted_in_at) saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
+      config.telemetry = on;
+      // As setup writes it: whole, so another command never reads it half written, and never missing for a moment.
+      writeJsonAtomic(path, config, { indent: 2, preserveOnError: true, userFile: true });
+      if (on) saveState({ ...s, consent_id: randomUUID(), opted_in_at: now, started: now, sent_through: now }, ledger);
+      return { ok: true, telemetry: on ? "on" : "off", config: path };
+    });
   } catch (e) { return { ok: false, error: String(fields(e).message ?? e).slice(0, 160) }; }
-  return { ok: true, telemetry: on ? "on" : "off", config: path };
 }
 
 export const NOTICE = "routr can share anonymous outcomes with its maintainers once a day to help tune its questions: what it read from each brief, what was chosen, how it went. Never your briefs or any text. It is off unless you turn it on. Details: https://github.com/sirkirby/routr/blob/main/docs/telemetry.md";
