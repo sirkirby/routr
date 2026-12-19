@@ -3,7 +3,7 @@ import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.mjs";
 import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
-import type { recordStore } from "./worker-record.mjs";
+import type { recordStore } from "./worker-record.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
 
 type Backend = ReturnType<typeof executionFor>;

@@ -5,12 +5,12 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/workers/channel.mjs";
+import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SOCKET_DIR, writeSecret } from "../src/workers/channel.ts";
 import { prepareOtel } from "../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../src/workers/backends/headless.mjs";
 import { workers } from "../src/workers/worker.mjs";
-import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { newRecord, recordStore } from "../src/workers/worker-record.ts";
 import { unmakeWorktree } from "../src/platform/worktree.ts";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
@@ -279,7 +279,7 @@ function world(over = {}) {
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.mjs", import.meta.url).href)});
-      const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.mjs", import.meta.url).href)});
+      const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.ts", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
         ADAPTERS.agy.connect = (c, o) => {

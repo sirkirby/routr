@@ -1,6 +1,6 @@
 // The headless backend: a worker run by its harness's own headless mode, under routr's holder (headless.mjs). Starting
 // one, and its adapter for the worker module: what looking at one, sending to one, stopping one and finishing one do.
-// Each talks to a worker's holder only through its channel (channel.mjs) and reads what the holder wrote; none stops a
+// Each talks to a worker's holder only through its channel (channel.ts) and reads what the holder wrote; none stops a
 // process by a saved id. Shared worker replies classify send results and channel codes.
 // Answers carry report paths, never worker text.
 import { note } from "../../ledger/observed.ts";
@@ -8,11 +8,11 @@ import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.mjs";
+import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
 import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.mjs";
-import { newRecord, recordStore, unreadableWhy } from "../worker-record.mjs";
+import { newRecord, recordStore, unreadableWhy } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
-import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
+import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
@@ -40,7 +40,7 @@ const NOT_STARTED = (p) => p.state === "unreadable" ? p.why : p.released?.why ==
   : `the worker's process did not start (${p.state})`;
 const PATH_TOO_LONG = NOT_STARTED({ released: { why: "path_too_long" } });
 
-// The same, for a probe that could not read one of its holder's markers (channel.mjs's `unreadable`).
+// The same, for a probe that could not read one of its holder's markers (channel.ts's `unreadable`).
 const markerWhy = (name, p) => unreadableWhy(name, p.unreadable.file, p.unreadable.code);
 // Start the next holder of a worker (launch, or send to an idle one) and wait until its channel answers. Under the lock.
 async function becomeHolder(store, name, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} } = {}) {

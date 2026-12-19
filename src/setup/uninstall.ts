@@ -12,7 +12,7 @@ import { fields } from '../platform/fields.ts';
 import { type Folder, type Skill, notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.ts";
 import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
 import { standalone, start } from "../platform/processes.ts";
-import { recordStore } from "../workers/worker-record.mjs";
+import { recordStore } from "../workers/worker-record.ts";
 import { isOurStatusline } from "../views/statusline.ts";
 import { accountSkillFolders } from "../harnesses/harnesses.ts";
 import { CONFIG_PATH, loadConfig } from "./config.ts";
@@ -122,7 +122,7 @@ export async function uninstall(args: string[], { home = userHome(), env = proce
   }
 
   // Again now, under the uninstall lock: the person may have been asked for minutes, and a launch that reserves a run
-  // folder from here on sees the lock and backs out (worker-start.mjs reserve). The lock goes with the state folder.
+  // folder from here on sees the lock and backs out (worker-start.ts reserve). The lock goes with the state folder.
   const lock = UNINSTALL_LOCK(home);
   try { mkdirSync(STATE_DIR(home), { recursive: true, mode: 0o700 }); } catch {}
   // Never taken over, even from a process that is gone: two uninstalls could both decide it is stale.

@@ -27,7 +27,7 @@ import { callHerdr, callGit, processError, processSteps } from "../platform/proc
 import { probe } from "../platform/processes.ts";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
-import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
+import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.ts";
 import { inCore } from "../launch/backends.ts";
 import { removeRunFolder } from "../ledger/observed.ts";
 import { usedBy } from "../ledger/used.ts";

@@ -42,7 +42,7 @@ export const ownRoot = (h = home(), env = process.env) => {
   return set?.dir ?? h;
 };
 export const CACHE_DIR = (h = home()) => join(ownRoot(h), ".cache/routr");
-// Headless workers: each one's run folder, and the sockets of their channels (channel.mjs, headless.mjs).
+// Headless workers: each one's run folder, and the sockets of their channels (channel.ts, headless.mjs).
 export const STATE_DIR = (h = home()) => join(ownRoot(h), ".local/state/routr");
 // The user's settings and keys, and routr's ledger and headless worktrees.
 export const CONFIG_DIR = (h = home()) => join(ownRoot(h), ".config/routr");
@@ -56,7 +56,7 @@ export const worktreeFolder = (branch: string) => branch.replace(/[\\/]/g, "-");
 // reads the path itself, not what a link there points at.
 export const folderId = (path: string, { link = false } = {}) => { try { const st = (link ? lstatSync : statSync)(path, { bigint: true }); return st.isSymbolicLink() ? null : `${st.dev}:${st.ino}:${st.birthtimeNs}`; } catch { return null; } };
 // Held by `routr uninstall` from its last check through its removal (its pid inside); a headless launch that reserves
-// a run folder while it is held backs out (worker-start.mjs reserve), so neither misses the other.
+// a run folder while it is held backs out (worker-start.ts reserve), so neither misses the other.
 export const UNINSTALL_LOCK = (h = home()) => join(STATE_DIR(h), "uninstalling");
 export const UPDATE_STAMP = () => join(CACHE_DIR(), "update-check");
 export const TELEMETRY_LOG = () => join(CACHE_DIR(), "telemetry.log");

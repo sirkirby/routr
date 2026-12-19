@@ -1,5 +1,5 @@
 // Headless workers: a worker that runs its harness's own headless mode on the user's sign-in, outside herdr, with one
-// routr process (the holder) owning it. The holder starts as a numbered generation of its worker (channel.mjs), binds
+// routr process (the holder) owning it. The holder starts as a numbered generation of its worker (channel.ts), binds
 // the channel before it starts the harness and closes it only after the harness has exited, and is the only writer of
 // the worker's state. It lives while a turn runs or one is waiting, and exits once the harness has. All five harnesses:
 // Claude Code, Codex, Antigravity, Kiro and Grok Build; each harness's part is an adapter below. Claude, measured as prototypes p34 (2026-10-21) and p36 (2026-10-22,
@@ -43,8 +43,8 @@ import { workerTracing } from "../../observability/traces.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.mjs";
-import { FORMAT, readWorker, runDir } from "../worker-record.mjs";
+import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
+import { FORMAT, readWorker, runDir } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";

@@ -12,7 +12,7 @@ import { workers } from "../src/workers/worker.mjs";
 import { closeRun, fixesSent, note, openRun, takenOver } from "../src/ledger/observed.ts";
 import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/ledger/ledger.ts";
 import { warningCode } from "../src/cli/warnings.ts";
-import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { amend, newRecord, recordStore } from "../src/workers/worker-record.ts";
 import { leadPlace, samePlace } from "../src/launch/backends.ts";
 import { CLOSING } from "../src/cli/wording.ts";
 import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.ts";

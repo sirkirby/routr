@@ -4,10 +4,10 @@ import { mock } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const channel = await import("../../src/workers/channel.mjs");
+const channel = await import("../../src/workers/channel.ts");
 let now = null;
 const failing = (code) => Object.assign(new Error("PRIVATE-CHANNEL-TEXT"), code ? { code } : {});
-mock.module("../../src/workers/channel.mjs", () => ({ ...channel,
+mock.module("../../src/workers/channel.ts", () => ({ ...channel,
   probe: async () => now.probe,
   connect: async () => {
     if (now.connectError !== undefined) throw failing(now.connectError);
@@ -15,7 +15,7 @@ mock.module("../../src/workers/channel.mjs", () => ({ ...channel,
   },
 }));
 const { headless } = await import("../../src/workers/backends/backend-headless.mjs");
-const { newRecord, recordStore } = await import("../../src/workers/worker-record.mjs");
+const { newRecord, recordStore } = await import("../../src/workers/worker-record.ts");
 const root = mkdtempSync(join(tmpdir(), "classify-")), store = recordStore(root), dir = store.runDir("w1");
 mkdirSync(dir, { recursive: true });
 const record = newRecord({ name: "w1", kind: "claude", model: "m", cwd: dir }, { backend: "headless" });

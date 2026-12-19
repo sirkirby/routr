@@ -13,7 +13,7 @@ import { ask } from "../src/advice/systemone.ts";
 import { replyFetch } from "./fixtures/provider-fetch.mjs";
 import { cleanup } from "../src/workers/cleanup.mjs";
 import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/workers/workers.mjs";
-import * as channel from "../src/workers/channel.mjs";
+import * as channel from "../src/workers/channel.ts";
 import { LaunchIndex } from "../src/launch/launch-index.ts";
 import { traceIdentity } from "../src/observability/trace-identity.ts";
 import { briefSha } from "../src/ledger/ledger.ts";

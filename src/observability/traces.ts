@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { encodeTraces, encodeLogs, headroomObservation, otelSession, otelSwitch } from "./otel.ts";
 import { loadConfig } from "../setup/config.ts";
 import { CARRIERS, carriersFrom, launchFound, savedCarriers } from "../platform/worker-env.ts";
-import { WORKER_NAME } from "../workers/worker-record.mjs";
+import { WORKER_NAME } from "../workers/worker-record.ts";
 import { parseTraceparent, leadSession, sessionId } from "./trace-context.ts";
 import { pick, modelName, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { HARNESSES, SOURCES } from "../harnesses/harnesses.ts";
@@ -21,7 +21,7 @@ import { LaunchIndex, launchContext } from "../launch/launch-index.ts";
 import { findableByRerun, newLaunchId, takesOver } from "../launch/launch-identity.ts";
 import { callHerdr, herdrId } from "../platform/process-boundary.ts";
 import { COMMANDS } from "../cli/command-table.ts";
-import { MISSING, sessionSource } from "../workers/worker-session.mjs";
+import { MISSING, sessionSource } from "../workers/worker-session.ts";
 
 import type { Span, Log } from "./otel.ts";
 import type { Served } from "../usage/usage.ts";
@@ -37,7 +37,7 @@ type Output = { ok?: boolean; state?: string; warnings?: string[]; level?: unkno
 type Queue = NonNullable<Parameters<typeof otelSession>[2]>;
 type Setup = { config?: unknown; env?: NodeJS.ProcessEnv; otel?: Queue; lead?: string | null; explicitLevel?: boolean; cwd?: string; launchId?: string };
 type Worker = { name: string; kind: string; backend?: string; model?: string | null; effort?: string | null; cwd?: string; launch?: unknown; carriers?: unknown };
-type Launch = Omit<Worker, "name" | "kind"> & { name: string | null; kind: string | null; pane?: string | null; state: string; worker?: { session?: string | null; session_missing?: string }; advice?: { matches?: boolean }; start?: { env?: Data } };
+type Launch = Omit<Worker, "name" | "kind"> & { name: string | null; kind: string | null; pane?: string | null; state: string; worker?: null | { session?: string | null; session_missing?: string }; advice?: { matches?: boolean }; start?: { env?: Data } };
 type Run = Parameters<typeof callHerdr>[0];
 type Session = { session?: string | null; missing?: string };
 type Wait = { assigned?: string | null; sleep?: (ms: number) => Promise<void>; now?: () => number; facts?: Data | null };
@@ -141,7 +141,7 @@ const invocable = (w: Worker) => Object.hasOwn(HARNESSES, w?.kind) && WORKER_NAM
 // An instruction routr hands a pane or terminal worker (its task at launch, a message at send) is the command's child
 // `invoke_agent {name}`, CLIENT as a headless turn is: it starts when routr hands the instruction over (handingOver) and
 // ends with the command's own work, recorded only when the worker took it. A headless worker's holder records its own
-// turns instead. The command span carries the lead's conversation; this child carries the worker's (worker-session.mjs),
+// turns instead. The command span carries the lead's conversation; this child carries the worker's (worker-session.ts),
 // or `routr.conversation.missing` saying why it cannot, and always the worker's repository and branch.
 // Timed on the command's own clock (spanNow), so a wall-clock change mid-command cannot put the child outside it.
 export function handingOver() { try { const c = context.getStore(); if (c?.span) c.handover ??= { start: spanNow(c.span), now: () => spanNow(c.span!) }; } catch {} }

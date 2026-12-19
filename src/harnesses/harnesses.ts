@@ -58,7 +58,7 @@
 //     without it its commands run outside hc (core's manual). Kiro's V3 start: above its entry.
 //   promptFlag: the flag before a first message given as an argument, where it is not a plain
 //     positional (Antigravity's `-i`; measured 2026-11-03 for all five).
-//   session: how routr knows a pane or terminal worker's own conversation (worker-session.mjs). `assign`: routr gives it
+//   session: how routr knows a pane or terminal worker's own conversation (worker-session.ts). `assign`: routr gives it
 //     its session id before it starts, and `flag` names that id to it: a fresh UUID, for Claude Code (`--session-id`) and
 //     Grok Build (`-s`). `find`: the harness's own record of the worker's first message,
 //     which names that worker's run folder and no other, holds its id (Codex's rollout, Antigravity's conversation transcript). None:

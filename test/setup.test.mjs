@@ -999,8 +999,8 @@ test("routr uninstall stops while a headless worker is here, and --purge while a
 }, 30000);
 
 test("a headless launch that reserves its run folder while uninstall holds its lock backs out, so neither misses the other", async () => {
-  const { OWNER, ownedBy, reserve } = await import("../src/workers/worker-start.mjs");
-  const { runDir } = await import("../src/workers/worker-record.mjs");
+  const { OWNER, ownedBy, reserve } = await import("../src/workers/worker-start.ts");
+  const { runDir } = await import("../src/workers/worker-record.ts");
   const { UNINSTALL_LOCK } = await import("../src/platform/state-files.ts");
   const { removeState } = await import("../src/setup/uninstall.ts");
   const home = scratch("un-lock"), saved = [process.env.HOME, process.env.USERPROFILE];

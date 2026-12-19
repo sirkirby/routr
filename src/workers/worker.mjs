@@ -9,7 +9,7 @@
 import { warning } from "../cli/warnings.ts";
 import { linkWorker } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
-import { recordStore, unreadableWhy } from "./worker-record.mjs";
+import { recordStore, unreadableWhy } from "./worker-record.ts";
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";

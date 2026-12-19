@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "./helpers.mjs";
-import { assignSession, findSession, workerSession } from "../src/workers/worker-session.mjs";
+import { assignSession, findSession, workerSession } from "../src/workers/worker-session.ts";
 import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { firstMessage } from "../src/workers/backends/backend-terminal.mjs";
 

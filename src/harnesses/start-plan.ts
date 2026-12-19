@@ -27,7 +27,7 @@ export const startEnv = ({ kind, effort, subagentModel, subagentEffort }: Start)
   return { ...subagentDefaults({ kind, subagentModel, subagentEffort }).env, ...(effort && effort !== h.autoEffort && h.effortEnv ? h.effortEnv(effort) : {}) }; };
 // `interactive: false`: the flags for a headless start, which has words of its own in place of `interactive`. `core`: as it
 // starts in a herdr-core terminal.
-// `session`: the id an `assign` harness starts its conversation under (worker-session.mjs); ignored by any other.
+// `session`: the id an `assign` harness starts its conversation under (worker-session.ts); ignored by any other.
 export function plan({ kind, model, effort, cwd, dryRun = false, subagentModel, subagentEffort, interactive = true, core = false, session }: Start) {
   const h = Object.hasOwn(registry, kind) && registry[kind];
   if (!h) throw kindError();

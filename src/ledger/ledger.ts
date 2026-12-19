@@ -15,7 +15,7 @@ import { isProvider } from "../advice/providers.ts";
 import { DATA_DIR, ensureParent } from "../platform/state-files.ts";
 import { CHECK_RESULTS, VERDICTS } from "../observability/shaped.ts";
 import { isLaunchId } from "../launch/launch-identity.ts";
-import { WORKER_NAME } from "../workers/worker-record.mjs";
+import { WORKER_NAME } from "../workers/worker-record.ts";
 import { parseSubagent } from "./subagents.ts";
 
 // The ledger is one file per user, shared by every project on the machine. Each row is labelled with its project so

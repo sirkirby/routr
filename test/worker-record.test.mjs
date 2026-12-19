@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, checkRecord, FORMAT, newRecord, NAME_RULE, recordStore } from "../src/workers/worker-record.mjs";
+import { amend, checkRecord, FORMAT, newRecord, NAME_RULE, recordStore } from "../src/workers/worker-record.ts";
 import { leftovers } from "../src/setup/uninstall.ts";
 import { STATE_DIR } from "../src/platform/state-files.ts";
 import { scratch } from "./helpers.mjs";
@@ -106,7 +106,7 @@ test("the command table alone gives the name rule a value, and the record module
   expect(p.exitCode).toBe(0);
   expect(JSON.parse(p.stdout.toString())).toBe(`worker agent name (${NAME_RULE})`);
   const imports = (file) => [...readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
-  expect(imports("workers/worker-record.mjs").filter((m) => !m.startsWith("node:"))).toEqual(["../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
+  expect(imports("workers/worker-record.ts").filter((m) => !m.startsWith("node:"))).toEqual(["../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
   expect(imports("harnesses/harness-ids.ts")).toEqual([]);
   expect(imports("platform/state-files.ts").filter((m) => !m.startsWith("node:"))).toEqual([]);
 });
