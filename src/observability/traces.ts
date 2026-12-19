@@ -399,7 +399,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   return context.run(batch, () => {
     try {
       const result = run();
-      if (thenable(result)) return result.then(finish, (e: unknown) => { finish(); throw e; }) as T;
+      if (thenable(result)) return Promise.resolve(result).then(finish, (e: unknown) => { finish(); throw e; }) as T;
       finish(result);
       return result;
     } catch (e) { finish(); throw e; }
