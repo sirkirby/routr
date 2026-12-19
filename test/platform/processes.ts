@@ -16,3 +16,8 @@ async function contracts(raw: unknown) {
   text?.toFixed();
 }
 export type ProcessContract = typeof contracts;
+
+type Action = Awaited<ReturnType<typeof import("../../src/platform/hc.ts").actHc>>;
+export function failureCode(result: Action): string | null {
+  return result.ok ? null : result.code;
+}
