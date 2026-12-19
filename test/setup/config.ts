@@ -35,3 +35,13 @@ function contracts(raw: unknown) {
   else result.consent.slice(0, 8);
 }
 export type SettingsContract = typeof contracts;
+
+function optionalLoader(settings?: () => ReturnType<typeof loadConfig>["config"]) {
+  const loaded = oneReading(settings)();
+  const config = "config" in loaded ? loaded.config : loaded;
+  config.prefer.debug?.toUpperCase();
+  // @ts-expect-error The default loader returns a wrapper, so direct access is unsafe.
+  loaded.prefer.debug;
+  oneReading(undefined)().notes.slice();
+}
+export type OptionalLoader = typeof optionalLoader;

@@ -122,7 +122,8 @@ export function toEntry(advice: Data, { subscription, model, effort, level, verd
     if (!causes?.length || causes.includes("none")) throw new Error("--cause-detail describes extra work: give it with a --cause other than none");
   }
   const ranked = fields(advice.subscriptions).ranked ?? [];
-  if (!Array.isArray(ranked)) throw new Error("--advice: expected ranked subscriptions");
+  if (!Array.isArray(ranked) || ranked.some((r) => !isObject(r) || !shaped(r.subscription, SUBSCRIPTION)))
+    throw new Error("--advice: invalid subscriptions.ranked; dispatch the exact task again");
   return {
     ts: new Date().toISOString(), run_id: run_id ?? randomUUID(), launch_id: launch_id ?? null, project: project ?? projectName(), id: advice.id, asked_at: advice.ts, mode: advice.mode, question_set: advice.question_set,
     // The decision model that answered and its provider: a new model is compared on real work. A row written before
@@ -131,7 +132,7 @@ export function toEntry(advice: Data, { subscription, model, effort, level, verd
     brief_sha: advice.brief_sha, brief_chars: advice.brief_chars, // never the brief itself: briefs can be private
     // A value that is not its field's shape is null, never the object an advice file put there.
     advised: advisedFrom(advice),
-    headroom: Object.fromEntries(ranked.map(fields).map((r) => [r.subscription, { usable: r.usable, usage: r.usage }])),
+    headroom: rankedHeadroom(ranked),
     // The choice is stored as record validated it. The display cap is projectChose, on the way out only.
     chose: { subscription: subscription ?? null, model: model ?? null, ...resolveEffort({ subscription, model, effort }, config), level: member(LEVELS, level) ? level : asLevel(advice.level) },
     outcome: { verdict: verdict ?? "unknown", check: check ?? "none", seconds: seconds == null ? null : +seconds, attempts: attempts == null ? null : +attempts, causes: causes?.length ? [...new Set(causes)].filter((c) => c !== "none") : null,
@@ -172,6 +173,7 @@ export function read(path = LEDGER_PATH()) {
 // Launch and judgement rows name the subscription in the choice and key their headroom by subscription.
 // Closing lines carry neither. Keep a current key's reading if an older key is present too.
 function readRow(row: Row) {
+  if (row.subagents != null) row.subagents = Array.isArray(row.subagents) ? row.subagents.filter(isObject) : [];
   if (isObject(row.chose) && Object.hasOwn(row.chose, "subscription")) row.chose.subscription = currentHarnessId(row.chose.subscription);
   if (isObject(row.headroom)) row.headroom = Object.fromEntries(Object.entries(row.headroom).flatMap(([name, value]) => {
     const id = currentHarnessId(name);
@@ -275,6 +277,7 @@ export const knownWorkType = (v: unknown) => (typeof v === "string" && Object.ha
 const EFFORT_FROM = ["given", "model id"];
 const effortOf = (r: ReturnType<typeof resolveEffort>) => (r.effort == null || r.effort_from === "config default" ? { effort: null, effort_from: null } : { effort: r.effort, effort_from: r.effort_from });
 // The room each account showed, as a row keeps it: an account's name, a number or null, and how it was read.
+const rankedHeadroom = (ranked: unknown[]) => headroomOf(ranked.map((r) => [fields(r).subscription, r]));
 const headroomOf = (pairs: [unknown, unknown][]) => Object.fromEntries(pairs.flatMap(([n, r]) => {
   const name = shaped(n, SUBSCRIPTION);
   return name && isObject(r) ? [[name, { usable: Number.isFinite(r.usable) ? r.usable : null, usage: member(USAGE, r.usage) ? r.usage : null }]] : [];
@@ -375,6 +378,7 @@ export function usedOf(u: unknown) {
 }
 // The board orders runs before projecting the full observation for the ones it displays.
 export const launchTime = (o: unknown) => isObject(o) ? isoTime(o.launched_at) : null;
+const unreadSends = (o: Data) => o.sends != null && !Array.isArray(o.sends);
 export function observedOf(o: unknown) {
   if (!isObject(o)) return null;
   const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
@@ -383,18 +387,18 @@ export function observedOf(o: unknown) {
   return { backend: member(RUN_BACKENDS, o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: launchTime(o),
     sends: sends.slice(0, OBSERVED_MAX), ...(fixes ? { fixes: fixes.slice(0, OBSERVED_MAX) } : {}), ...(over ? { takes_over: over } : {}), ...(account ? { account } : {}), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
-    ...(o.unread === true ? { unread: true } : {}), ...(o.unsaid === true ? { unsaid: true } : {}), ...(o.followed === true ? { followed: true } : {}),
+    ...(o.unread === true || unreadSends(o) ? { unread: true } : {}), ...(o.unsaid === true ? { unsaid: true } : {}), ...(o.followed === true ? { followed: true } : {}),
     ...(usedOf(o.used) ? { used: usedOf(o.used) } : {}) };
 }
 // Read from a run's row: how many rounds routr saw (the task, then each message it delivered). Null when the row holds
 // no observation, or when its lists were cut at their bound or its notes could not be read: the count is then not known.
-export const roundsOf = (e: Row) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true ? taskRounds(e) + (Array.isArray(e.observed.sends) ? e.observed.sends.length : 0) : null);
+export const roundsOf = (e: Row) => (isObject(e?.observed) && e.observed.launched_at && e.observed.truncated !== true && e.observed.unread !== true && !unreadSends(e.observed) ? taskRounds(e) + (Array.isArray(e.observed.sends) ? e.observed.sends.length : 0) : null);
 // The fixes a run's work was sent, with those of the work it took over (countFixes), from its row. Not `all` when the row
 // cannot say: before the run is closed (observed.ts reads its folder then), a send that does not say what it was,
 // notes that could not be read, or a list cut at its bound.
 export function fixesOf(e: Row) {
   const o = isObject(e?.observed) ? e.observed : {}, fixes = o.fixes, listed = Array.isArray(fixes), sends = Array.isArray(o.sends) ? o.sends.length : null;
-  const all = Boolean(o.launched_at) && (Boolean(o.ended_at) || o.followed !== true) && o.unread !== true && o.unsaid !== true && (listed ? o.truncated !== true || fixes.length < OBSERVED_MAX : sends === 0);
+  const all = Boolean(o.launched_at) && (Boolean(o.ended_at) || o.followed !== true) && o.unread !== true && !unreadSends(o) && o.unsaid !== true && (listed ? o.truncated !== true || fixes.length < OBSERVED_MAX : sends === 0);
   return countFixes(listed ? fixes : [], o.takes_over, all);
 }
 // The task is the first round, for a launch that had one: its row holds the advice's reading (`advised`), which a
@@ -409,7 +413,7 @@ export function launchEntry(advice: unknown, { launch_id, project, subscription,
   const a = isObject(advice) ? advice : null, sub = shaped(subscription, SUBSCRIPTION), m = word(model), e = word(effort);
   const { provider, decision_model } = decisionOf(a ?? {});
   const ranked = fields(a?.subscriptions).ranked;
-  const headroom = headroomOf(Array.isArray(ranked) ? ranked.map((r) => [fields(r).subscription, r]) : []);
+  const headroom = rankedHeadroom(Array.isArray(ranked) ? ranked : []);
   return {
     ts: new Date().toISOString(), run_id: randomUUID(), launch_id, project: shaped(project, PROJECT),
     id: shaped(a?.id, ADVICE_ID), asked_at: isoTime(typeof a?.ts === "string" ? a.ts : null),
