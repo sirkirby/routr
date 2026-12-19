@@ -6,8 +6,8 @@ import { launch } from "./contract.mjs";
 import { savedDecisionUnavailable } from "../src/advice/advice-file.mjs";
 import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src/advice/providers.mjs";
 import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
-import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.mjs";
-import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.mjs";
+import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.ts";
+import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
 import { briefSha, toEntry } from "../src/ledger/ledger.mjs";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
@@ -99,8 +99,37 @@ test("launch rebuilds every saved recovery action and HTTP status without trusti
   }
 });
 
+test("Antigravity accepts a single reported limit without inventing another window", async () => {
+  for (const window of ["weekly", "5h"]) {
+    let attempts = 0;
+    const groups = [{ name: "Gemini", buckets: [{ window, remaining_fraction: 0.25 }] }];
+    const row = await readAgy({ exec: async () => { attempts++; return JSON.stringify({ command: { data: { groups } } }); } });
+    expect(attempts).toBe(1);
+    expect(row.windows.map((w) => w.name)).toEqual([window]);
+    expect(row.headroom).toBe(0.25);
+  }
+});
+
+test("Antigravity retries a malformed reported limit instead of ranking only the readable buckets", async () => {
+  const reply = (weekly) => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: [{ window: "5h", remaining_fraction: 0.5 }, weekly] }] } } });
+  let attempts = 0;
+  const recovered = await readAgy({ exec: async () => reply(++attempts === 1 ? null : { window: "weekly", remaining_fraction: 0.25 }) });
+  expect(attempts).toBe(2);
+  expect(recovered.headroom).toBe(0.25);
+  expect(recovered.failure).toBeUndefined();
+  for (const bad of [null, {}, ...[null, "0.6", -0.1, 1.1].map((remaining_fraction) => ({ window: "weekly", remaining_fraction }))]) {
+    attempts = 0;
+    const row = await readAgy({ exec: async () => { attempts++; return reply(bad); } });
+    expect(attempts).toBe(2);
+    expect(row.headroom).toBeNull();
+    expect(row.failure).toEqual(usageFailure("invalid_response"));
+  }
+});
+
 test("Antigravity window names come from known keys instead of outside ids", async () => {
-  const row = await readAgy({ exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: ["weekly", "5h", marker].map((window) => ({ id: marker, window, remaining_fraction: 0.5 })) }] } } }) });
+  const row = await readAgy({ nowSec: 1900000000, exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: ["weekly", "5h", marker].map((window) => ({ id: marker, window, remaining_fraction: 0.5 })) }] } } }) });
+  expect(row.takenAt).toBe(1900000000);
+  expect(row.ageSec).toBe(0);
   expect(row.windows.map((w) => w.name)).toEqual(["weekly", "5h", "unknown"]); clean(row);
 });
 

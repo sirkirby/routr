@@ -47,7 +47,7 @@ export function rankSubscriptions(level, usage, c, launches = null) {
     if (LEVELS.indexOf(s.hardest_work) < LEVELS.indexOf(level)) { excluded.push({ subscription: name, why: levelExcludedWhy(level) }); continue; }
     const u = usage.find((p) => p.pool === name);
     const live = u?.headroom != null;
-    // The class is the shape the harness reported (usage.mjs), or the user's `billing` when the harness cannot show it.
+    // The class is the shape the harness reported (usage.ts), or the user's `billing` when the harness cannot show it.
     // A number the caller read itself (`--headroom`) is a window and outranks both. With no windows, the user's
     // `billing` wins over what the harness's sign-in status said (an API-key Claude reads `metered`: usage-readings.mjs).
     const cls = live ? (u.given ? "included" : u.class ?? "included") : s.billing ?? u?.class ?? "unknown";

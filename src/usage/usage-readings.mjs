@@ -7,7 +7,7 @@
 //
 // What it hides: where readings are kept (one file and one lock per source key, under routr's cache folder), when a
 // refresh is due (CLOCKS), how a refresh is claimed so that callers at the same moment start one between them, and how
-// billing settles a reading from the sign-in answer it came with. What reaches a command is `Served` (usage.mjs,
+// billing settles a reading from the sign-in answer it came with. What reaches a command is `Served` (usage.ts,
 // servedRow): `{ key, row, takenAt, windowSince }`, `row` exactly the usage row every command ranks.
 //
 // Ports, each with a production adapter here and a fake in tests: `store` (fileStore, memoryStore), `clock` (`now()`
@@ -25,7 +25,7 @@ import { spawnSelf } from "../platform/processes.ts";
 import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "../harnesses/harnesses.ts";
 import { currentHarnessId, formerHarnessIds } from "../harnesses/harness-ids.ts";
 import { keptSignIn } from "../harnesses/signin.ts";
-import { failedUsage, servedRow, summarize } from "./usage.mjs";
+import { failedUsage, servedRow, summarize } from "./usage.ts";
 import { usageFailure } from "./usage-failure.ts";
 import { isVersion, newer, ROUTR_VERSION } from "../platform/version.ts";
 

@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/harnesses/harnesses.ts";
-import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/usage.mjs";
+import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/usage.ts";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.mjs";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
 import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";

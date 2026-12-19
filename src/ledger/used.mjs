@@ -36,7 +36,7 @@ import { join } from "node:path";
 import { probe, run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
 import { sessionId } from "../observability/trace-context.mjs";
-import { askClaude } from "../usage/usage.mjs";
+import { askClaude } from "../usage/usage.ts";
 import { savedConfigLocations } from "../platform/worker-env.ts";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

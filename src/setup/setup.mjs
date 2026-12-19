@@ -1,6 +1,6 @@
 // `routr setup`: does what `routr doctor` says is missing. It writes the config for the harnesses found and (only for
 // a person at a terminal) asks which decision model to use and for its key. It leaves Claude Code's settings alone: Claude's usage is read
-// through its own `/usage` (usage.mjs), so routr no longer needs Claude's statusline slot. `--no-statusline` is
+// through its own `/usage` (usage.ts), so routr no longer needs Claude's statusline slot. `--no-statusline` is
 // still accepted, and does nothing, for scripts written for an older routr.
 // A person gets questions; an agent passes `--yes` and the choices it settled with the user as flags. Same code, same file.
 import { PAIR, subscriptionDefaults } from "./draft-changes.ts";

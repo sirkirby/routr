@@ -45,7 +45,7 @@
 //     own: it reads the answer routr already asks for (when that is asked again: usage-readings.mjs), kept with the sign-in answer (signin.ts), and it settles a reading that
 //     brought no windows, never one a live read brought, nor the user's own `billing` (withBilling below, pick.mjs).
 //     Claude and Codex have one (Codex's for a key sign-in, measured 2026-11-29; its metered seat still shows in its
-//     usage shape, usage.mjs); the other status answers say nothing about billing (measured 2026-09-26).
+//     usage shape, usage.ts); the other status answers say nothing about billing (measured 2026-09-26).
 //   quiet: the harness's own arguments that keep the user's lifecycle hooks (and MCP servers) out of routr's own read
 //     of it. Only Claude Code has them. None found for agy or kiro; Codex's `-c features.hooks=false` is unverified, so
 //     it is left out. Where there is none the user's hooks run as configured, which is intended: a tool that records
@@ -76,7 +76,7 @@
 //     `{ account }` for an extra account, and passes its `env` to what it starts. So is
 //     `models`, for a harness signed out on its own (doctor).
 //   suggested: the settings setup offers for it. usage: `source` names its reader. `read` runs on every call and must be
-//     fast (it returns a row, usage.mjs). A source too slow for that has `check` instead: it takes a fresh reading now
+//     fast (it returns a row, usage.ts). A source too slow for that has `check` instead: it takes a fresh reading now
 //     and answers it raw (`routr usage <name>`, and the background refresh), and `reading(raw, at)` turns that raw
 //     answer into the reading routr keeps (usage-readings.mjs keeps it and refreshes it in the background). `byHand(name)`: how a person reads its
 //     usage when routr cannot (said with a failed read, and as a next step). `windows`: the names of the windows its
@@ -92,7 +92,7 @@ import { GROK } from "./grok-command.ts";
 import { configDirOf } from "../platform/state-files.ts";
 import { probe, run } from "../platform/processes.ts";
 import { signInHint, signInState } from "./signin.ts";
-import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.mjs";
+import { GROK_USAGE_SOURCE, NO_WINDOWS_AFTER_ANSWER, readAgy, readClaude, readCodexLive, readGrok, summarize } from "../usage/usage.ts";
 // JSON's string escapes are TOML basic-string escapes too, except JSON permits a literal DEL and TOML does not.
 import type { Account } from "./accounts.ts";
 import type { Harness } from "./start-plan.ts";
@@ -192,7 +192,7 @@ export const HARNESSES: Record<string, Entry> = {
     // took the read from 7.1-8.8 s to 4.4-5.2 s wall. `--bare` is no use: it skips the keychain and shows no numbers.
     quiet: ["--settings", '{"disableAllHooks":true}', "--strict-mcp-config"],
     usage: { source: "claude /usage", read: (o) => readClaude({ ...o, quiet: HARNESSES.claude.quiet }),
-      // Its /usage lines and its statusline's rate_limits (usage.mjs); `spend_limit` behind a Claude apps gateway.
+      // Its /usage lines and its statusline's rate_limits (usage.ts); `spend_limit` behind a Claude apps gateway.
       windows: ["five_hour", "seven_day", "spend_limit"], byHand: (n = "claude") => `open Claude Code and read /usage, then pass --headroom ${n}=<share left>`,
       readHelp: "Claude Code's is read from its own /usage (hooks and MCP servers off), or from `routr statusline`'s snapshot when one is under 5 minutes old.",
       // Its /usage, or its statusline after a prompt, showed no windows: routr does not guess which plan that is.
@@ -311,7 +311,7 @@ export const HARNESSES: Record<string, Entry> = {
     // `auto` passes no --effort, which Kiro would otherwise remember as the user's default for that model.
     suggested: { hardest_work: "standard", reserve: 0.1, default_model: "auto", default_effort: "auto" },
     // A read that leaves its usage session behind says so in `note`: `left` is the warning and the step for it.
-    usage: { source: "kiro /usage", check: gated("kiro", async (o) => (await import("../usage/kiro-usage.mjs")).kiroUsage(o)), reading: async (raw, at) => (await import("../usage/kiro-usage.mjs")).kiroReading(raw, at),
+    usage: { source: "kiro /usage", check: gated("kiro", async (o) => (await import("../usage/kiro-usage.ts")).kiroUsage(o)), reading: async (raw, at) => (await import("../usage/kiro-usage.ts")).kiroReading(raw, at),
       fields: ["plan", "credits_used", "credits_limit", "used_pct", "resets_at", "unrecognized_lines", "headroom"], used: (r) => `${r.used_pct}% used`, windows: ["monthly_credits"],
       byHand: (n = "kiro") => `run \`kiro-cli chat --no-interactive /usage\`, read "Credits (X of Y covered in plan)", and pass --headroom ${n}=<1 - X/Y>`,
       checkHelp: "runs Kiro's /usage now and deletes the empty session it leaves",

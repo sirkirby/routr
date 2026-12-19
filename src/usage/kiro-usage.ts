@@ -2,21 +2,22 @@
 // is what routr keeps.
 import { tmpdir } from "node:os";
 import { run } from "../platform/processes.ts";
-import { monthMinutes } from "./usage.mjs";
+import { monthMinutes } from "./usage.ts";
 import { usageFailure } from "./usage-failure.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
-const kiroPlan = (p) => ["KIRO FREE", "KIRO PRO", "KIRO PRO+", "KIRO POWER"].includes(p) ? p : null;
+import { fields } from "../platform/fields.ts";
+const kiroPlan = (p: unknown) => typeof p === "string" && ["KIRO FREE", "KIRO PRO", "KIRO PRO+", "KIRO POWER"].includes(p) ? p : null;
 
 // Kiro: `kiro-cli chat --no-interactive /usage` answers without an agent turn (0 credits) with the plan's monthly
 // credits: "Estimated Usage | resets on 2026-10-01 | KIRO FREE" / "Credits (0.00 of 50 covered in plan), 0.0%"
 // (measured on a Free plan, 2026-09-26). Every model draws on those credits, so there is one pool. Other lines are
 // counted, never copied: their text can contain account details or prompts.
 export const KIRO_BY_HAND = HARNESSES.kiro.usage.byHand();
-export function parseKiroUsage(text) {
+export function parseKiroUsage(text: unknown) {
   const t = String(text ?? "");
   const m = t.match(/Credits\s*\(\s*([\d.,]+)\s+of\s+([\d.,]+)\s+covered in plan\s*\)/i);
   if (!m) return null;
-  const n = (s) => Number(s.replaceAll(",", "")), used = n(m[1]), limit = n(m[2]);
+  const n = (s: string) => Number(s.replaceAll(",", "")), used = n(m[1]), limit = n(m[2]);
   if (!Number.isFinite(used) || !(limit > 0)) return null;
   const head = t.match(/^[^\n]*Estimated Usage[^\n]*$/im)?.[0] ?? "";
   const reset = head.match(/resets on (\d{4}-\d{2}-\d{2})/i)?.[1];
@@ -30,9 +31,9 @@ export async function kiroUsage({ exec = run, cwd = tmpdir() } = {}) {
   try {
     const out = await exec("kiro-cli", ["chat", "--output-format", "stream-json", "/usage"], { cwd, timeoutMs: 45000 });
     if (out == null) return { ok: false, ...usageFailure("no_response"), read_yourself: KIRO_BY_HAND };
-    let session = null, text = null;
+    let session: string | null = null, text: unknown = null;
     for (const line of out.split("\n")) {
-      try { const o = JSON.parse(line); session ??= o.data?.sessionId ?? null; if (o.type === "runFinished") text = o.data?.finalText ?? null; } catch {}
+      try { const o = fields(JSON.parse(line)), data = fields(o.data); if (typeof data.sessionId === "string") session ??= data.sessionId; if (o.type === "runFinished") text = data.finalText ?? null; } catch {}
     }
     // Kiro prints "Deleted" and exits 0 even for an id it never had (measured), so exit 0 is the best sign there is.
     const deleted = !session || (await exec("kiro-cli", ["chat", "--delete-session", session], { cwd, timeoutMs: 30000, status: true })) === 0;
@@ -44,9 +45,10 @@ export async function kiroUsage({ exec = run, cwd = tmpdir() } = {}) {
 }
 // A reset on a UTC month boundary makes the window that month, so the reserve tapers toward it as for Codex's cap.
 // `at` is when it was read (seconds).
-const number = (x) => Number.isFinite(x) ? x : null;
-export const kiroReading = (raw, at) => {
-  const plan = kiroPlan(raw.plan), extra = Number.isSafeInteger(raw.unrecognized_lines) && raw.unrecognized_lines > 0 ? raw.unrecognized_lines : 0;
+const number = (x: unknown) => typeof x === "number" && Number.isFinite(x) ? x : null;
+export const kiroReading = (input: unknown, at: number) => {
+  const raw = fields(input);
+  const plan = kiroPlan(raw.plan), extra = typeof raw.unrecognized_lines === "number" && Number.isSafeInteger(raw.unrecognized_lines) && raw.unrecognized_lines > 0 ? raw.unrecognized_lines : 0;
   return { source: "kiro /usage", takenAt: at,
     windows: [{ name: "monthly_credits", usedPct: number(raw.used_pct), windowMin: monthMinutes(number(raw.resets_at)), resetsAt: number(raw.resets_at) }],
     note: `${plan ? `${plan}: ` : ""}${number(raw.credits_used)} of ${number(raw.credits_limit)} credits used${extra ? ` (${extra} additional lines not read)` : ""}` };

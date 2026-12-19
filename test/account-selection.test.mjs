@@ -1,7 +1,7 @@
 // The maintainer's setups: reader replies flow through the command's real ranking and launch history.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/usage/usage.mjs";
+import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../src/usage/usage.ts";
 import { claudeBilling } from "../src/harnesses/auth-status.ts";
 import { withBilling } from "../src/harnesses/harnesses.ts";
 import { randomUUID } from "node:crypto";
