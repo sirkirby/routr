@@ -13,7 +13,7 @@ import { readFlags } from "../cli/command-line.mjs";
 import { loadConfig } from "../setup/config.ts";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { projectName } from "../ledger/ledger.mjs";
-import { spawnSelf } from "../platform/processes.mjs";
+import { spawnSelf } from "../platform/processes.ts";
 import { accessibleOk, colourOk, glyphsFor, styler, wrap } from "../cli/tui.mjs";
 
 export const REFRESH_MS = 5000; // board answers in ~30 ms from kept readings: a redraw this often costs nothing

@@ -5,7 +5,7 @@ import { mock } from "bun:test";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const path = fileURLToPath(new URL("../../src/platform/processes.mjs", import.meta.url));
+const path = fileURLToPath(new URL("../../src/platform/processes.ts", import.meta.url));
 const real = await import(path);
 mock.module(path, () => ({ ...real, spawnSelf: (args) => { appendFileSync(process.env.ROUTR_TEST_SPAWNS, `${JSON.stringify(args)}\n`); return true; } }));
 if (process.env.ROUTR_TEST_KIRO_PCT) {

@@ -14,7 +14,7 @@ import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS
 import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.mjs";
 import { staleReaders } from "../usage/usage-failure.ts";
 import { home } from "../platform/state-files.ts";
-import { resolveCommand, standalone } from "../platform/processes.mjs";
+import { resolveCommand, standalone } from "../platform/processes.ts";
 import { autoUpdateStatus } from "./update.mjs";
 import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.mjs";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";

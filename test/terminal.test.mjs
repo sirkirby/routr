@@ -23,7 +23,7 @@ import { LaunchIndex } from "../src/launch/launch-index.mjs";
 import { commandTrace } from "../src/observability/traces.mjs";
 import { prepareOtel } from "../src/observability/otel.mjs";
 import { runDir } from "../src/workers/worker-record.mjs";
-import { start as processStart, startOptions } from "../src/platform/processes.mjs";
+import { start as processStart, startOptions } from "../src/platform/processes.ts";
 import { CLOSING } from "../src/cli/wording.ts";
 import { cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 

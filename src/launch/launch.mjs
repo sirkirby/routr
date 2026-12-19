@@ -24,8 +24,8 @@ import { client } from "../platform/hc.mjs";
 import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.mjs";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.mjs";
-import { selfCommand, spawnSelf } from "../platform/processes.mjs";
-import { accountShownEnv } from "../platform/worker-env.mjs";
+import { selfCommand, spawnSelf } from "../platform/processes.ts";
+import { accountShownEnv } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files

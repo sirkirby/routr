@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.mjs";
 import { home } from "../platform/state-files.ts";
 import { sessionId } from "../observability/trace-context.mjs";
-import { savedConfigLocations } from "../platform/worker-env.mjs";
+import { savedConfigLocations } from "../platform/worker-env.ts";
 
 // Why a worker's id is not known, as a fixed code: what `routr workers` and an `invoke_agent` span say.
 //   no_source: its harness keeps no id routr can prove is this worker's (Kiro; an agent a `--pane` rerun adopted).

@@ -1,7 +1,7 @@
 // Kiro's usage: its own /usage command, kept and refreshed in the background (usage-readings.mjs); kiroReading, below,
 // is what routr keeps.
 import { tmpdir } from "node:os";
-import { run } from "../platform/processes.mjs";
+import { run } from "../platform/processes.ts";
 import { monthMinutes } from "./usage.mjs";
 import { usageFailure } from "./usage-failure.ts";
 import { HARNESSES } from "../harnesses/harnesses.mjs";

@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { startSync } from "../src/platform/processes.mjs";
+import { startSync } from "../src/platform/processes.ts";
 import { loadConfig } from "../src/setup/config.ts";
 import { SCRATCH, scratch } from "./helpers.mjs";
 

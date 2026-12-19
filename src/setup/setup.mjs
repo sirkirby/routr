@@ -14,7 +14,7 @@ import { envOff, setTelemetry } from "../observability/telemetry.mjs";
 import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.mjs";
 import { setKey } from "./key.mjs";
-import { attended, standalone } from "../platform/processes.mjs";
+import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.mjs";
 import { installSkill } from "./skill-install.mjs";

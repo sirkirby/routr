@@ -11,7 +11,7 @@ import { doNext } from "../cli/next.ts";
 import { answer, refusal } from "../cli/output.ts";
 import { readFlags } from "../cli/command-line.mjs";
 import { CACHE_DIR, home, writeTextAtomic } from "../platform/state-files.ts";
-import { openInBrowser } from "../platform/processes.mjs";
+import { openInBrowser } from "../platform/processes.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.mjs";
 
 const LEDGER_WHY = "The ledger could not be read: runs are not shown, and their counts are unknown";

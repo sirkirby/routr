@@ -21,8 +21,8 @@ import { launch } from "../src/launch/launch.mjs";
 import { isLaunchId } from "../src/launch/launch-identity.mjs";
 import { read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
 import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
-import { CARRIERS } from "../src/platform/worker-env.mjs";
-import { installedAt, start, stop } from "../src/platform/processes.mjs";
+import { CARRIERS } from "../src/platform/worker-env.ts";
+import { installedAt, start, stop } from "../src/platform/processes.ts";
 import { cfg, cliEnv, CONFIG_ENV, fakeExecutable, LEAD_ENV, scratch, SCRIPT } from "./helpers.mjs";
 
 // A worker's socket lives under its home, and macOS caps a socket path at 103 bytes: the test scratch folder under
@@ -273,8 +273,8 @@ function world(over = {}) {
     import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
     import { join } from "node:path";
     import { writeJsonAtomic } from ${JSON.stringify(new URL("../src/platform/state-files.ts", import.meta.url).href)};
-    import { start } from ${JSON.stringify(new URL("../src/platform/processes.mjs", import.meta.url).href)};
-    import { harnessEnv } from ${JSON.stringify(new URL("../src/platform/worker-env.mjs", import.meta.url).href)};
+    import { start } from ${JSON.stringify(new URL("../src/platform/processes.ts", import.meta.url).href)};
+    import { harnessEnv } from ${JSON.stringify(new URL("../src/platform/worker-env.ts", import.meta.url).href)};
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";

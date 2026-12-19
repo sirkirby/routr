@@ -17,8 +17,8 @@ import { assess } from "../src/ledger/assessment.mjs";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.ts";
 import { capacityView, emptyRanking } from "../src/advice/capacity.ts";
-import { run, start } from "../src/platform/processes.mjs";
-import { terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";
+import { run, start } from "../src/platform/processes.ts";
+import { terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeRun } from "../src/ledger/observed.mjs";
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
@@ -1535,7 +1535,7 @@ test("routr setup --account over an account written as a list replaces it with t
 });
 
 test("a harness command run in the person's terminal gets the account's folder, and routr waits for it and takes its exit code", async () => {
-  const { attended } = await import("../src/platform/processes.mjs");
+  const { attended } = await import("../src/platform/processes.ts");
   const dir = scratch("accounts-attended"), out = join(dir, "seen");
   // The child writes what it was given to a file: its output is the terminal's, so nothing of it is captured here.
   const code = await attended(process.execPath, ["-e", `require("node:fs").writeFileSync(${JSON.stringify(out)}, String(process.env.TESTY_HOME)); process.exit(3);`], { account: { TESTY_HOME: WORK } });

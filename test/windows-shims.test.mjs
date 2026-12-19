@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { probe, resolveCommand, run, startSync } from "../src/platform/processes.mjs";
+import { probe, resolveCommand, run, startSync } from "../src/platform/processes.ts";
 import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
 
 const ECHO = "process.stdout.write(JSON.stringify(process.argv.slice(2)))\n";
@@ -41,7 +41,7 @@ test.skipIf(process.platform !== "win32")("Windows only: run and probe start a .
     }
     // The compiled binary starts them the same way.
     const entry = join(dir, "entry.mjs"), exe = join(dir, "entry.exe");
-    writeFileSync(entry, `import { run } from ${JSON.stringify(join(import.meta.dir, "../src/platform/processes.mjs"))};\n`
+    writeFileSync(entry, `import { run } from ${JSON.stringify(join(import.meta.dir, "../src/platform/processes.ts"))};\n`
       + `console.log(JSON.stringify(await Promise.all(["fake", "fake2"].map((c) => run(c, ${JSON.stringify(ARGS)}, { timeoutMs: 20000 })))));\n`);
     expect(spawnSync(process.execPath, ["build", "--compile", entry, "--outfile", exe], { encoding: "utf8" }).status).toBe(0);
     const out = spawnSync(exe, [], { encoding: "utf8", env: process.env });

@@ -17,7 +17,7 @@ export const home = () => (process.platform === "win32" ? process.env.USERPROFIL
 // anything but a full path: no folder at all, since falling back to the home folder would put a test's rows in the
 // ledger the setting was there to keep them out of. The entry refuses every command then (routrHomeProblem), and a
 // folder asked for anyway throws. A full path, never `~/…`: a worker reads the same value, and a terminal worker's home
-// folder may be another (worker-env.mjs). So on Windows it names its drive or its whole share: `\\routr` is a folder
+// folder may be another (worker-env.ts). So on Windows it names its drive or its whole share: `\\routr` is a folder
 // on whichever drive the process is on, another for a worker started elsewhere. And no `..` in it: path joins drop
 // `x/..` as text, while the file system follows a link at `x` first, so the two can name different folders.
 export const ROUTR_HOME_PROBLEM = "ROUTR_HOME is set and is not a full path to a folder, so routr did nothing: set it to a full path with no `..` in it (on Windows, one that starts at a drive or a share), or unset it";

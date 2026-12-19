@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.mjs";
 import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
-import { standalone, start } from "../platform/processes.mjs";
+import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.mjs";
 import { isOurStatusline } from "../views/statusline.mjs";
 import { accountSkillFolders } from "../harnesses/harnesses.mjs";

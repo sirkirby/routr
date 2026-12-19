@@ -17,7 +17,7 @@ import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/led
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";
 import { FACTS, questions } from "../advice/questions.mjs";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
-import { standalone } from "../platform/processes.mjs";
+import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
 export const ENDPOINT = process.env.ROUTR_TELEMETRY_URL || "https://telemetry.routr.build";

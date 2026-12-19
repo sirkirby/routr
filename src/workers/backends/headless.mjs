@@ -47,8 +47,8 @@ import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, ser
 import { FORMAT, readWorker, runDir } from "../worker-record.mjs";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.mjs";
-import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.mjs";
-import { start, stop } from "../../platform/processes.mjs";
+import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
+import { start, stop } from "../../platform/processes.ts";
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { agyCount } from "../../ledger/used.mjs";
 
