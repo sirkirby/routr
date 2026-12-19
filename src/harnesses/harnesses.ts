@@ -360,7 +360,7 @@ export const accountSkillFolder = (name: string, harness: string, folder: unknow
   const h = HARNESSES[harness], dir = h?.skills && h.folder && configDirOf(folder);
   return dir && h.folder && h.skills && !atDefault(harness, dir) ? [{ label: name, path: join(dir, relative(h.folder.default, h.skills)) }] : [];
 };
-export const accountSkillFolders = (config: { subscriptions?: Record<string, { harness?: string; config_dir?: string }> }) => Object.entries(config?.subscriptions ?? {}).flatMap(([name, s]) => (s?.harness ? accountSkillFolder(name, s.harness, s.config_dir) : []));
+export const accountSkillFolders = (config: { subscriptions?: Partial<Record<string, { harness?: string; config_dir?: string }>> }) => Object.entries(config?.subscriptions ?? {}).flatMap(([name, s]) => (s?.harness ? accountSkillFolder(name, s.harness, s.config_dir) : []));
 // The skills routr installs, each a folder under skills/ in this repository: the routr skill, and routr-orchestrate,
 // which only the user starts (`/routr-orchestrate <plan>`).
 export const SKILLS = ["routr", "routr-orchestrate"];
