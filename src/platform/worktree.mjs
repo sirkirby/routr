@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { displayCommand } from "../cli/next.mjs";
 import { callGit } from "./process-boundary.mjs";
-import { dropCopy } from "../workers/cleanup.mjs";
+import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";
 import { probe as runProbe } from "./processes.mjs";
 

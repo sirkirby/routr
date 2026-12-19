@@ -12,7 +12,7 @@ import { isJudged, judgedRuns, LEDGER_PATH, observedOf, projectAdvised, projectC
 import { firstTime, launchesWithin } from "../ledger/assessment.mjs";
 import { usageReadings } from "../usage/usage-readings.mjs";
 import { recentLaunches, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
-import { capacityFailure, capacityView } from "../advice/capacity.mjs";
+import { capacityFailure, capacityView } from "../advice/capacity.ts";
 
 export const DECISIONS_MAX = 50;
 const WINDOW_MS = SHARE_WINDOW_DAYS * 86400000;
