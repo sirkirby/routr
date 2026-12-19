@@ -10,9 +10,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
       - run: bun run test
       - run: bun install --frozen-lockfile && bun run lint && bun run typecheck
         if: runner.os == 'Linux'
+      - run: bun run adoption "$BASE"
+        if: runner.os == 'Linux' && github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
       - run: bun src/routr.mjs --version

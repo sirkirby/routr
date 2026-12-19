@@ -187,8 +187,14 @@ Use direct imports with explicit extensions. Keep static imports acyclic and loa
 on demand. A re-export can load a whole implementation before a command runs. Check the fast paths when
 moving shared code. The [structure skill](.agents/skills/routr-structure/SKILL.md) covers path-sensitive checks.
 
-Use strict TypeScript for new shared contracts where it helps the caller. Existing JavaScript can migrate
-one module at a time. Type the actual implementation or check it against the contract. A type annotation alone
+Use strict TypeScript for new production modules. When JavaScript is necessary, put `// @ts-check` and
+`// JavaScript because <specific reason>` above the first statement. Keep existing checks and TypeScript
+through moves. Explain a necessary type suppression on its own directive line. Never disable checking for a file.
+Run `bun run adoption` after committing to compare HEAD with origin/main and see coverage by directory.
+CI compares the proposed merge with its base. Git recognizes similar renames, so commit mechanical moves
+in their own PR when a rewrite would obscure the original file.
+
+Migrate existing JavaScript when changing a shared interface, including its producers and callers. Type the actual implementation or check it against the contract. A type annotation alone
 cannot validate a provider reply, a saved record or a harness response. Keep those checks and their fixtures.
 The checker follows imports from JavaScript for inference. It checks TypeScript and opted-in JavaScript,
 so a passing check makes no claim about every JavaScript caller.
