@@ -66,7 +66,7 @@ export function openInBrowser(file: string, { platform = process.platform, start
 
 // Windows: a command resolved as the shell would. A CLI installed with npm is a `.cmd` shim (`%APPDATA%\npm\codex.cmd`),
 // and child_process without a shell neither finds it by its bare name nor starts it. Measured on windows-latest,
-// 2026-10-05, Bun 1.4.2 (test/windows-shims.test.mjs): `codex`-style bare names failed with ERR_INVALID_ARG_VALUE, a
+// 2026-10-05, Bun 1.4.2 (test/platform/windows-shims.test.mjs): `codex`-style bare names failed with ERR_INVALID_ARG_VALUE, a
 // `.cmd` by name or full path with EINVAL, so run() and probe() answered null and every such harness read as not
 // installed; `cmd.exe /d /s /c` with windowsVerbatimArguments started the same file. So, before every start:
 //   - a bare name is looked up in PATH with PATHEXT (case-insensitive), a name with an extension or a folder as given;
