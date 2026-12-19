@@ -12,7 +12,7 @@ import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/wo
 import { watchCommand } from "../src/workers/watch.mjs";
 import { hold } from "../src/workers/backends/headless.mjs";
 import { workers as workerSet } from "../src/workers/worker.mjs";
-import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/workers/backends/backend-terminal.mjs";
+import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src/workers/backends/backend-terminal.ts";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
 import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.ts";
@@ -443,7 +443,7 @@ test("a worker's id is only ever its own launch's: another record's runner or ke
   rmSync(join(dir, "session.json"));
   const replaced = join(dir, "worker.json"), mine = readFileSync(replaced, "utf8");
   writeFileSync(replaced, JSON.stringify({ ...me, id: "b".repeat(32) }));
-  const { sessionNow } = await import("../src/workers/backends/backend-terminal.mjs");
+  const { sessionNow } = await import("../src/workers/backends/backend-terminal.ts");
   expect(await sessionNow(me, dir)).toEqual({ session: V7 });
   expect(existsSync(join(dir, "session.json"))).toBe(false);
   writeFileSync(replaced, mine);

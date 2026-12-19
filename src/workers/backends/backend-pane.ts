@@ -1,6 +1,18 @@
 // The pane backend: a worker run interactively by its harness in a herdr pane, which the lead then follows through herdr.
 // The whole lifecycle of one launch into a pane: its shell, its split or worktree, adopting an agent already there, the
 // start and the prompt; what a launch that stopped part way leaves, and what to do about it.
+import type { LaunchArgs, Options } from "../../launch/launch.ts";
+import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
+import type { plan } from "../../harnesses/start-plan.ts";
+import { fields } from "../../platform/fields.ts";
+type Plan = ReturnType<typeof plan>;
+type Shell = keyof typeof SHELLS;
+type Preview = { env: NodeJS.ProcessEnv; p: Plan; prompt: string | null; shell?: Shell };
+type Launch = Preview & Required<Pick<Options, "run" | "now" | "sleep" | "ready" | "settings">> & {
+  planFor(cwd: string): Plan; checkListed(): Promise<void>; claim(): Promise<void>;
+  paned(pane: string, terminal: string | null, adopted: boolean): Promise<void>;
+};
+type Explanation = { reads?: string; rule?: string; rules?: string };
 import { paneReadiness } from "./pane-readiness.ts";
 import { warning } from "../../cli/warnings.ts";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.ts";
@@ -11,18 +23,18 @@ import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
 import { OFF } from "../../cli/wording.ts";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.ts";
-import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.ts";
+import { agentOf, resultOf, textOf, callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.ts";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { carrierValues, FORWARDED, launchMemberValues, paneEnv, redactCarriers } from "../../platform/worker-env.ts";
 import { realPath } from "../../platform/state-files.ts";
 
-export const command = (args) => displayCommand(["herdr", ...args]);
+export const command = (args: string[]) => displayCommand(["herdr", ...args]);
 // The command log is printed and may be stored by whoever called launch: it carries the prompt's length, never its
 // text (the brief must not be printed, logged, or stored).
 const PANE_WITHHELD = "withheld: the prompt was already submitted, so the pane shows the task. Read the pane yourself.";
-export const promptForLog = (args) => command(args.map((a, i) => (args[0] === "agent" && args[1] === "prompt" && i === 3 ? `<prompt: ${String(a).length} chars>` : a)));
+export const promptForLog = (args: string[]) => command(args.map((a, i) => (args[0] === "agent" && args[1] === "prompt" && i === 3 ? `<prompt: ${String(a).length} chars>` : a)));
 // Polling repeats the same read; record it once with a count so the result stays readable.
-function logCommand(log, text) {
+function logCommand(log: string[], text: string) {
   const last = log.at(-1);
   if (last === text) { log[log.length - 1] = `${text}  (x2)`; return log; }
   const m = typeof last === "string" && last.match(/^(.*)  \(x(\d+)\)$/);
@@ -33,19 +45,19 @@ function logCommand(log, text) {
 // Known once the pane's shell has been seen; until then, this platform's usual shell.
 export const usualShell = () => (process.platform === "win32" ? "powershell" : "posix");
 // The line that gives an extra account's variable (`dir`, or null to remove it) to a pane's shell.
-const accountLine = (shell, fish, name, dir) => (dir === null ? SHELLS[shell].unset(name) : SHELLS[shell].set(name, dir, fish));
+const accountLine = (shell: Shell, fish: boolean, name: string, dir: string | null) => (dir === null ? SHELLS[shell].unset(name) : SHELLS[shell].set(name, dir, fish));
 // A new pane gets the checked carriers, BAGGAGE naming the worker and its lead among them, and the plan's environment:
 // subagent fallbacks, and an effort the harness takes there (launch gives no such effort to a pane that already exists,
 // and plans none). An existing pane gets no carrier, so launch names only those it inherited when it says so.
-export const paneEnvOf = (o, out, env, p) => paneEnv({ pane: o.pane, found: launchCarriers(env, o.pane ? null : o), plan: p.env, env }, out);
-export const paneStartArgs = (o, p, pane, timeout) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
-export const panePromptArgs = (prompt, pane, timeout) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
+export const paneEnvOf = (o: LaunchArgs, out: LaunchResult, env: NodeJS.ProcessEnv, p: Plan) => paneEnv({ pane: o.pane, found: launchCarriers(env, o.pane ? undefined : o), plan: p.env, env }, out);
+export const paneStartArgs = (o: LaunchArgs, p: Plan, pane: string, timeout: number) => ["agent", "start", o.name, "--kind", o.kind, "--pane", pane, "--timeout", String(timeout), "--", ...p.argv];
+export const panePromptArgs = (prompt: string, pane: string, timeout: number) => ["agent", "prompt", pane, prompt, "--wait", "--until", "working",
   "--until", "idle", "--until", "done", "--until", "blocked", "--timeout", String(timeout)];
 
 // The pane commands a dry run reports, built at the pane boundary beside the commands a real launch executes.
-export function paneDryRunPlan(o, out, { env, p, prompt, shell = usualShell() }) {
-  const startArgs = (pane, timeout) => paneStartArgs(o, p, pane, timeout);
-  const promptArgs = (pane, timeout) => panePromptArgs(prompt, pane, timeout);
+export function paneDryRunPlan(o: LaunchArgs, out: LaunchResult, { env, p, prompt, shell = usualShell() }: Preview) {
+  const startArgs = (pane: string, timeout: number) => paneStartArgs(o, p, pane, timeout);
+  const promptArgs = (pane: string, timeout: number) => panePromptArgs(prompt!, pane, timeout);
   const pane = o.pane ?? "<new-pane>", { carried, extraEnv } = paneEnvOf(o, out, env, p);
   return [
     ...(o.worktree ? [command(worktreeArgs(out.cwd, o.worktree, o.base)), command(splitArgs("right", "<worktree-path>", carried, { pane: "<root-pane>", shown: true, env: extraEnv })), command(["pane", "close", "<root-pane>"])] : []),
@@ -67,23 +79,27 @@ export function paneDryRunPlan(o, out, { env, p, prompt, shell = usualShell() })
 // Fills `out`, launch's answer, in place; its failures end here. Answers what launch needs to say next: `attempted` (a start
 // or a prompt was tried), `started` (the start command was typed), `submitted` (the prompt was), `adopted` (an agent already in the pane took it) and `cleanup` (how
 // this worker is finished, when anything of it is left).
-export async function launchPane(args, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }) {
-  const safeRun = async (args, ms) => processSteps(out, await callHerdr(run, args, ms));
-  const step = (step, ok, detail) => out.steps.push({ step, ok, detail });
+export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResult, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed, claim, paned }: Launch): Promise<Outcome> {
+  const safeRun = async (args: string[], ms: number) => processSteps(out, await callHerdr(run, args, ms));
+  const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
   // Every screen launch returns goes through here: a shell's startup line can print the trace-context carriers
   // routr holds (found, generated, passed or withheld). The generated launch parent belongs to the same
   // redaction set.
-  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env, o).carriers), ...launchMemberValues(env, { lead: o["lead-session"], name: o.name })], shown = (text) => redactCarriers(text, hidden);
+  const hidden = [...carrierValues(env), ...Object.values(launchCarriers(env, o).carriers), ...launchMemberValues(env, { lead: o["lead-session"], name: o.name })], shown = (text: string | null) => text == null ? null : redactCarriers(text, hidden);
   let createdPane = false, startAttempted = false, touchedPane = false, promptAttempted = false, unconfirmed = false;
-  let cleanupArgs = null, adopted = false;
+  let cleanupArgs: string[] | null = null, adopted = false;
   // herdr refused the prompt outright (an agent already at a question): nothing was typed, so no task was submitted.
-  let promptRefused = false, adoptedTerminal = null;
+  let promptRefused = false, adoptedTerminal: string | null = null;
   // Whether the worker's pane is one this launch opened (a split, or a worktree's own) and left there: what its record says.
   let openedPane = false;
   // The same launch, into the pane it stopped in: it carries on from the shell, or adopts the agent already
   // running there. A runnable command only when the task comes from a file: an inline --task is never printed
   // (it is the brief), so then the orchestrator is told to give it again (a placeholder in its place would
   // have been sent as the task).
+  const paneId = () => {
+    if (!out.pane) throw new Error("Launch has no pane");
+    return out.pane;
+  };
   const rerun = () => {
     const keep = [];
     for (let i = 0; i < args.length; i++) {
@@ -95,16 +111,16 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // harness was started in the pane, a rerun there would hand the task to that agent, which launch refuses: a fresh
     // launch instead, in a pane of its own.
     const fresh = o.account && startAttempted;
-    const again = ["routr", "launch", ...keep, ...(fresh ? [] : ["--pane", out.pane]), "--cwd", out.cwd, ...(o.account && !fresh ? ["--continue"] : [])];
+    const again = ["routr", "launch", ...keep, ...(fresh ? [] : ["--pane", paneId()]), "--cwd", out.cwd, ...(o.account && !fresh ? ["--continue"] : [])];
     return o.task != null ? doNext("Repeat the same launch with your --task given again.", templateCommand([...again, "--task", "<your-task>"]))
       : runNext(fresh ? "Launch again once the pane's question is answered: a fresh worker, in a pane of its own (a folder trust answered there is kept)." : "Continue this launch after resolving the pane's input.", again);
   };
-  const resumeSteps = () => out.pane ? [doNext(STARTUP_INPUT, templateCommand(["herdr", "pane", "send-keys", out.pane, "<keys>"])), rerun()] : [];
+  const resumeSteps = () => out.pane ? [doNext(STARTUP_INPUT, templateCommand(["herdr", "pane", "send-keys", paneId(), "<keys>"])), rerun()] : [];
   // Something in the pane needs an answer that routr does not give: a shell's own question, a harness's startup
   // question, an agent that has not started. The orchestrator gets what the pane shows (withheld once the task has been
   // sent: it shows the brief), herdr's reading when there is one, and `next`: how to carry on once it has answered.
   // It decides, and asks the user only for what is not its to answer (a password, a sign-in, a folder it did not make).
-  const needsInput = (code, why, text, more = {}) => {
+  const needsInput = (code: string, why: string, text: string | null, more: { next?: string | LaunchResult['next']; herdr?: NonNullable<LaunchResult["needs_input"]>["herdr"]; note?: string } = {}) => {
     inputNeeded(code);
     out.ok = false; out.state = "needs_input";
     const { next: instruction, ...detail } = more;
@@ -114,37 +130,37 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     step("needs_input", false, why); return out;
   };
   const lifecycle = async () => {
-    let shell = usualShell(), fish = false, shellName = null;
-    const startArgs = (pane, timeout) => paneStartArgs(o, p, pane, timeout);
-    const promptArgs = (pane, timeout) => panePromptArgs(prompt, pane, timeout);
+    let shell: Shell = usualShell(), fish = false, shellName: string | null = null;
+    const startArgs = (pane: string, timeout: number) => paneStartArgs(o, p, pane, timeout);
+    const promptArgs = (pane: string, timeout: number) => panePromptArgs(prompt!, pane, timeout);
     const { carried, extraEnv, fallbacks: fallbackEnv } = paneEnvOf(o, out, env, p);
     // The user turned this subscription off: it gets no work, launched by hand or not.
     const loaded = settings(), config = configOf(loaded);
-    out.warnings.push(...(loaded.notes ?? []));
+    out.warnings.push(...("notes" in loaded ? loaded.notes : []));
     if (config.subscriptions[o.subscription ?? o.kind]?.enabled === false) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
     // A harness that is not signed in would wait at its own sign-in in a pane nobody watches: refuse before any pane.
     const signedOut = await ready(o.account ?? o.kind);
     if (signedOut) throw new Error(`${HARNESSES[o.kind].label} cannot take work: ${signedOut}`);
     const remaining = deadline(o.timeout, now, "Launch readiness timeout");
     // `shown`: the command as the log may carry it, when it differs from what runs (a split's carriers).
-    const call = async (a, tolerate = false, shown = a) => {
+    const call = async (a: string[], tolerate = false, shown = a) => {
       const ms = remaining();
       logCommand(out.ran, command(shown));
       const r = await safeRun(a, ms);
       if (!r.ok && !tolerate) throw processError(r);
       return r;
     };
-    const pane = () => paneView(call, out.pane); // the pane id is known only once it is split or adopted
-    const herdrCall = (a, shown, tolerate = false) => call(a, tolerate, shown); // as herdr.ts's splitPane takes it
+    const pane = () => paneView(herdrCall, paneId()); // the pane id is known only once it is split or adopted
+    const herdrCall = (a: string[], shown?: string[], tolerate = false) => call(a, tolerate, shown); // as herdr.ts's splitPane takes it
     const readPane = async () => { touchedPane = true; return pane().read(); };
     const readLines = async () => { touchedPane = true; return pane().unwrapped(); };
     const pause = async () => sleep(Math.min(250, remaining()));
-    let shellCwd = null;
-    const shellReady = async (expectedCwd) => {
+    let shellCwd: string | null = null;
+    const shellReady = async (expectedCwd?: string) => {
       const r = await waitForShell({ ...pane(), read: readPane, unwrapped: readLines }, { sleep, now, remaining, cwd: expectedCwd, refuseBusy: Boolean(o.pane && !expectedCwd),
         onShell: (name) => { shell = shellFamily(name); fish = /^fish(\.exe)?$/i.test(String(name ?? "")); shellName = name; } });
       if (!r.ok) return needsInput("shell_not_ready", r.why, r.text);
-      shellCwd = r.cwd;
+      shellCwd = r.cwd ?? null;
       step("shell_ready", true, `Interactive ${shell} shell in ${r.cwd}`); return null;
     };
     // --pane may name a pane where the agent asked for is already running (recovery from an earlier startup
@@ -158,12 +174,12 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // (osc_title_idle), and launch reported a ready agent as "waiting at a question", naming the idle rule as
     // the question. So a block counts only when explain reads it blocked too (or cannot be read).
     const explain = async () => {
-      const a = ["agent", "explain", out.pane, "--json"];
+      const a = ["agent", "explain", paneId(), "--json"];
       logCommand(out.ran, command(a));
-      let x = null; try { x = (await safeRun(a, 2000)).data; } catch {}
-      return { reads: x?.state ?? x?.result?.state, rule: x?.matched_rule?.id ?? x?.result?.matched_rule?.id, rules: x?.manifest_version ?? x?.result?.manifest_version };
+      let x = fields(null); try { x = fields((await safeRun(a, 2000)).data); } catch {}
+      return { reads: textOf(x.state), rule: textOf(fields(x.matched_rule).id), rules: textOf(x.manifest_version) };
     };
-    const blockedAtStart = (h, text, { reads, rule, rules } = {}) => {
+    const blockedAtStart = (h: typeof HARNESSES[string], text: string | null, { reads, rule, rules }: Explanation = {}) => {
       const disagreed = typeof reads === "string" && reads !== "blocked";
       // A rule matched for another state is not the question's reason, so it is not given as one.
       const reading = disagreed ? ` (herdr's state says blocked, but its rules read the screen as ${stateWords(reads)}${rule ? ` by ${rule}` : ""}${rules ? `, rules ${rules}` : ""})`
@@ -180,14 +196,14 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // leaves it out rather than turning the refusal into failed.
     let stop = null;
     if (o.pane) {
-      const occupant = (await call(["agent", "get", out.pane], true)).data?.result?.agent;
+      const occupant = agentOf((await call(["agent", "get", paneId()], true)).data);
       if (occupant?.agent) {
         const screen = async () => { try { return await readPane(); } catch { return null; } };
         const other = { next: "Choose another pane, or leave --pane off" };
-        const notWaiting = async (state) => needsInput("worker_busy", `The ${o.kind} in the pane is ${stateWords(state)}, not waiting for a task`, await screen(), { next: [runNext("Wait until this worker is idle before repeating the launch.", ["herdr", "agent", "wait", out.pane, "--until", "idle"]), rerun()] });
+        const notWaiting = async (state: string) => needsInput("worker_busy", `The ${o.kind} in the pane is ${stateWords(state)}, not waiting for a task`, await screen(), { next: [runNext("Wait until this worker is idle before repeating the launch.", ["herdr", "agent", "wait", paneId(), "--until", "idle"]), rerun()] });
         if (occupant.agent !== o.kind) return needsInput("wrong_harness", `The pane runs ${occupant.agent}, not ${o.kind}`, await screen(), other);
-        const where = occupant.foreground_cwd ?? occupant.cwd;
-        const same = (() => { try { return realPath(where) === realPath(out.cwd); } catch { return false; } })();
+        const where = occupant.cwd;
+        const same = (() => { try { return !!where && realPath(where) === realPath(out.cwd); } catch { return false; } })();
         if (!same) return needsInput("wrong_folder", `The ${o.kind} in the pane works in ${where ?? "a folder herdr does not report"}, not ${out.cwd}`, await screen(), other);
         // It runs on the account it started with, which launch cannot tell is this one. routr's own rerun (--continue) is
         // of an account held to its folder, also once the settings no longer list another.
@@ -221,13 +237,13 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       // in the sidebar, so the lead's tab stays clean and even a read-only worker cannot touch the main checkout.
       // --base starts its branch at another commit (stacked work, a reviewer of one commit); herdr takes it as is.
       const r = await call(worktreeArgs(out.cwd, o.worktree, o.base));
-      const w = r.data?.result;
-      if (!r.ok || typeof w?.root_pane?.pane_id !== "string" || typeof w?.worktree?.path !== "string") {
+      const w = resultOf(r.data), root = fields(w.root_pane).pane_id, path = fields(w.worktree).path;
+      if (!r.ok || typeof root !== "string" || typeof path !== "string") {
         throw new Error("herdr worktree create returned an answer routr cannot read (herdr_invalid_response)");
       }
-      const root = w.root_pane.pane_id; out.cwd = w.worktree.path;
+      out.cwd = path;
       p = planFor(out.cwd); out.start = { ...out.start, argv: p.argv };
-      out.worktree = { branch: o.worktree, ...(o.base ? { base: o.base } : {}), path: w.worktree.path, workspace: w.workspace?.workspace_id ?? null };
+      out.worktree = { branch: o.worktree, ...(o.base ? { base: o.base } : {}), path, workspace: textOf(fields(w.workspace).workspace_id) ?? null };
       // How this worker is finished: never by closing its pane, which closes the workspace and leaves the worktree.
       cleanupArgs = ["routr", "cleanup", "--cwd", repoCwd, "--worktree", o.worktree];
       step("worktree", true, `Created ${out.cwd} on branch ${o.worktree}${o.base ? ` from ${o.base}` : ""}, workspace ${out.worktree.workspace}, root pane ${root}`);
@@ -238,15 +254,15 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       for (const rel of o.copy ?? []) {
         const from = join(repoCwd, rel);
         if (!existsSync(from)) { out.warnings.push(warning("copy_missing", `--copy ${rel}: not found in ${repoCwd}; skipped`)); continue; }
-        try { copyInto(from, out.cwd, rel); }
-        catch (e) { throw new Error(`launch created the worktree ${out.cwd} but did not copy into it (${e?.message ?? e}); no agent was started. Remove the worktree with ${displayCommand(cleanupArgs)}`); }
+        try { copyInto!(from, out.cwd, rel); }
+        catch (e) { throw new Error(`launch created the worktree ${out.cwd} but did not copy into it (${fields(e).message ?? e}); no agent was started. Remove the worktree with ${displayCommand(cleanupArgs)}`); }
         step("copy", true, `Copied ${rel} into the worktree`);
       }
       // The worker gets a pane of launch's own, with its carriers, never the root pane herdr opened (worktreePane);
       // cleanup --worktree finds the workspace whichever pane is left in it.
       let opened;
       try { opened = await worktreePane(herdrCall, root, out.cwd, carried, { env: extraEnv }); }
-      catch (e) { throw new Error(`launch created the worktree ${out.cwd} but could not open the worker's pane in it (${e?.message ?? e}); remove the worktree with ${displayCommand(cleanupArgs)}`); }
+      catch (e) { throw new Error(`launch created the worktree ${out.cwd} but could not open the worker's pane in it (${fields(e).message ?? e}); remove the worktree with ${displayCommand(cleanupArgs)}`); }
       out.pane = opened.pane;
       step("split", true, `Created ${out.pane}, right of ${root}, in the worktree`);
       // A root pane left open makes the worker's pane one of two in its workspace, and cleanup --pane (which a later
@@ -258,10 +274,10 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     } else if (!out.pane) {
       let direction = o.direction;
       if (!direction) {
-        const current = (await call(["pane", "current", "--current"])).data.result.pane;
-        const layout = (await call(["pane", "layout", "--current"])).data.result.layout;
-        const rect = layout.panes.find((p) => p.pane_id === current.pane_id)?.rect;
-        if (!rect) throw new Error("Caller pane geometry is unavailable");
+        const current = fields(resultOf((await call(["pane", "current", "--current"])).data).pane);
+        const panes = fields(resultOf((await call(["pane", "layout", "--current"])).data).layout).panes;
+        const rect = fields(Array.isArray(panes) && fields(panes.find((p) => fields(p).pane_id === current.pane_id)).rect);
+        if (typeof rect.width !== "number" || typeof rect.height !== "number") throw new Error("Caller pane geometry is unavailable");
         direction = rect.width > rect.height ? "right" : "down";
       }
       out.pane = await splitPane(herdrCall, direction, out.cwd, carried, { env: extraEnv });
@@ -269,7 +285,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       step("split", true, `Created ${out.pane}, ${direction}`);
     }
     // A pane given with --pane may be a worktree's own: cleanup then says to clean up the worktree instead.
-    cleanupArgs ??= ["routr", "cleanup", "--pane", out.pane];
+    cleanupArgs ??= ["routr", "cleanup", "--pane", paneId()];
     // The pane is known and nothing has been started or sent there yet. For an agent adopted there, the terminal
     // herdr named when launch judged it is the one the task must go to.
     await paned?.(out.pane, adoptedTerminal, adopted);
@@ -277,7 +293,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // before anything is typed, not between a `cd` and the variable.
     // A shell routr cannot type the variable into, or fish where it must be removed, is refused, but for a harness's own
     // entry on its default folder: no variable names one for the lead, and the pane's shell is taken to be the same.
-    const untypable = () => !accountTypable(shellName) || (fish && Object.values(o.account.env).includes(null));
+    const untypable = () => !accountTypable(shellName) || (fish && Object.values(o.account?.env ?? {}).includes(null));
     const accountVars = () => (o.account && !untypable() ? Object.entries(o.account.env) : []);
     const accountDirs = Object.values(o.account?.env ?? {}).filter((dir) => dir !== null);
     const typable = () => {
@@ -293,13 +309,13 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       typable();
       // Only when the shell is elsewhere: a `cd` runs the shell's directory hooks again, and a hook that asks (a dotenv
       // plugin) would ask again every time launch was retried (seen 2026-09-28).
-      const same = (() => { try { return realPath(shellCwd) === realPath(out.cwd); } catch { return false; } })();
+      const same = (() => { try { return !!shellCwd && realPath(shellCwd) === realPath(out.cwd); } catch { return false; } })();
       if (!same) { await call(["pane", "run", out.pane, SHELLS[shell].cd(out.cwd)]); await pause(); }
     }
     if (!adopted) { stop = await shellReady(out.cwd); if (stop) return stop; typable(); }
     // An extra account's variable, typed once the shell's startup files have run, so none of them replaces it.
     for (const [name, dir] of accountVars()) {
-      const typed = (shown) => ["pane", "run", out.pane, accountLine(shell, fish, name, shown)];
+      const typed = (shown: string | null) => ["pane", "run", paneId(), accountLine(shell, fish, name, shown)];
       await call(typed(dir), false, typed(dir && FORWARDED));
       await pause();
       stop = await shellReady(out.cwd); if (stop) return stop;
@@ -317,15 +333,15 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // running can read ready once and drop a task pasted into it (seen 2026-10-11: Claude in a new worktree never
     // received a 3,783-character task that herdr's prompt reported stalled). Give herdr a short grace period if it reports
     // agent_not_running during startup.
-    const awaitReady = async (text) => {
+    const awaitReady = async (text: string) => {
       const h = HARNESSES[o.kind];
       const left = () => { try { return remaining(); } catch { return 0; } };
       let disagreed = null; // { text, reading } while herdr's state says blocked and its explain reads another state
       const readiness = paneReadiness(now);
       for (;;) {
         try {
-          const waited = await call(["agent", "wait", out.pane, "--timeout", String(Math.min(1000, remaining()))], true);
-          const code = waited.data?.error?.code;
+          const waited = await call(["agent", "wait", paneId(), "--timeout", String(Math.min(1000, remaining()))], true);
+          const code = waited.ok ? "" : waited.data.error?.code ?? "";
           if (!waited.ok && code === "agent_not_running") {
             // A question read before it went is no longer what the pane shows: the exit is (an old blocked reading was
             // reported at the deadline instead of the harness's own message).
@@ -335,9 +351,9 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           }
           if (!waited.ok && !["timeout", "agent_not_found", "agent_not_ready"].includes(code)) throw processError(waited);
           text = await readPane();
-          const got = await call(["agent", "get", out.pane], true);
+          const got = await call(["agent", "get", paneId()], true);
           if (!got.ok && got.data?.error?.code !== "agent_not_found") throw processError(got);
-          const agent = got.data?.result?.agent;
+          const agent = agentOf(got.data);
           // Close only a pane this launch made: one passed in with --pane may hold someone else's work.
           if (agent && agent.agent !== o.kind) return needsInput("wrong_harness", `The pane runs ${agent.agent}, not ${o.kind}`, text, { next: createdPane ? `Close the pane this launch made (herdr pane close ${out.pane}) and launch again` : "Leave that pane; choose another, or leave --pane off" });
           if (agent?.agent_status === "blocked") {
@@ -348,7 +364,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
           // kept the old one, and the deadline reported a block it no longer saw instead of failing.
           } else disagreed = null;
           // herdr may leave readiness unset. Only explicit false vetoes idle or done.
-          if (readiness.ready(got.ok && waited.ok && ["idle", "done"].includes(agent?.agent_status) && agent.interactive_ready !== false)) break;
+          if (readiness.ready(got.ok && waited.ok && ["idle", "done"].includes(agent?.agent_status ?? "") && agent?.interactive_ready !== false)) break;
           await pause();
         } catch (e) {
           if (disagreed && left() <= 0) return blockedAtStart(h, disagreed.text, disagreed.reading);
@@ -365,11 +381,11 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
     // rest of the launch timeout. Reading the screen for traces of the task, and resending or pressing Enter on what it
     // showed, sent a task twice into Codex's box the same day: that is no longer done.
     const submitPrompt = async () => {
-      // Reserve time to inspect the result.
+      if (!prompt) throw new Error("Missing prompt");
       const budget = remaining();
       if (budget < 2) throw new Error("No time left to submit and verify the prompt");
       const submitMs = Math.min(30000, Math.floor(budget / 2));
-      const a = promptArgs(out.pane, submitMs);
+      const a = promptArgs(paneId(), submitMs);
       logCommand(out.ran, promptForLog(a));
       promptAttempted = true; handingOver();
       let r = await safeRun(a, Math.min(remaining(), submitMs + Math.min(1000, Math.floor((budget - submitMs) / 2))));
@@ -378,27 +394,27 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       // before the task, answered and carried on like any other, never "the task was sent".
       promptRefused = !r.ok && r.data?.error?.code === "agent_blocked";
       if (promptRefused) { promptAttempted = false; return needsInput("startup_question", `${HARNESSES[o.kind].label} was waiting at a question, so herdr typed nothing: the task was not sent.`, null, { herdr: { state: "blocked" } }); }
-      const quiet = !r.ok && ["agent_prompt_stalled", "timeout"].includes(r.data?.error?.code);
+      const quiet = !r.ok && ["agent_prompt_stalled", "timeout"].includes(r.data.error?.code ?? "");
       if (quiet) {
         step("prompt_wait", true, "Sent once; herdr has not seen the agent start yet, so launch waits on its state and sends nothing again");
-        const w = ["agent", "wait", out.pane, "--until", "working", "--until", "blocked", "--timeout", String(Math.max(1, remaining() - 500))];
+        const w = ["agent", "wait", paneId(), "--until", "working", "--until", "blocked", "--timeout", String(Math.max(1, remaining() - 500))];
         logCommand(out.ran, command(w));
         r = await safeRun(w, Math.max(1, remaining()));
       }
       // The outcome is decided by this one read. It gets its own short allowance, not what is left of the launch
       // timeout, so a wait that used that up cannot turn needs_input into failed (from the verification of #46). No
       // pane read follows: once the task is sent the pane may show the brief, and launch never prints it.
-      logCommand(out.ran, command(["agent", "get", out.pane]));
-      const got = await safeRun(["agent", "get", out.pane], 2000);
+      logCommand(out.ran, command(["agent", "get", paneId()]));
+      const got = await safeRun(["agent", "get", paneId()], 2000);
       if (!got.ok) throw processError(got);
-      const agent = got.data?.result?.agent;
+      const agent = agentOf(got.data);
       const status = agent?.agent_status ?? "unknown";
       // The task is wrapped (opening, rules, closing) by launch, so a task that never arrived is sent again by launch
       // too, adopting the agent already in the pane: the orchestrator has no copy of the wrapped text to prompt with.
       const again = rerun();
       const sent = { next: [
-        doNext("The task was sent: read the pane before answering a question or deciding whether it arrived.", templateCommand(["herdr", "agent", "read", out.pane])),
-        doNext("Press Enter only if the task sits unsent in the input box; inspect the pane first.", templateCommand(["herdr", "agent", "send-keys", out.pane, "enter"])),
+        doNext("The task was sent: read the pane before answering a question or deciding whether it arrived.", templateCommand(["herdr", "agent", "read", paneId()])),
+        doNext("Press Enter only if the task sits unsent in the input box; inspect the pane first.", templateCommand(["herdr", "agent", "send-keys", paneId(), "enter"])),
         doNext("Do not launch it again while the task may be there. If the input box is empty and the agent never started, it never arrived: send it with the same launch template.", again.kind === "run" ? templateCommand(again.argv) : again.template)] };
       if (agent?.agent !== o.kind) { unconfirmed = true; return needsInput("identity_unknown", "Cannot confirm the prompted agent's identity", null, sent); }
       if (status === "blocked") {
@@ -422,7 +438,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       const started = await call(startCommand, true);
       step("start", started.ok, started.ok ? "Herdr accepted the launch" : started.why);
       text = await readPane();
-      const startError = started.data?.error?.code;
+      const startError = started.ok ? "" : started.data.error?.code ?? "";
       if (!started.ok && !["agent_not_ready", "timeout"].includes(startError)) {
         throw processError(started);
       }
@@ -455,7 +471,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
       try {
         const a = promptReadArgs(out.pane);
         logCommand(out.ran, command(a));
-        const tail = shown(clean(paneText((await safeRun(a, 1000)).data)))
+        const tail = shown(clean(paneText((await safeRun(a, 1000)).data)))!
           .split("\n").filter((l) => l.trim()).slice(-8).map((l) => (l.length > 200 ? `${l.slice(0, 200)}…` : l)).join("\n");
         if (tail) out.screen = tail;
       } catch {}
@@ -463,7 +479,7 @@ export async function launchPane(args, o, out, { run, sleep, now, env, ready, se
   } finally {
     // No launch was attempted, so a failed new pane cannot belong to a worker.
     if (createdPane && !startAttempted && out.state === "failed") {
-      const a = ["pane", "close", out.pane];
+      const a = ["pane", "close", paneId()];
       logCommand(out.ran, command(a));
       try {
         const closed = await safeRun(a, 1000);

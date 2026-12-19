@@ -1,6 +1,6 @@
 import { headless } from "./backends/backend-headless.mjs";
 import { terminal } from "./backends/terminal-adapter.ts";
-import { pane } from "./backends/backend-pane-worker.mjs";
+import { pane } from "./backends/backend-pane-worker.ts";
 import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
 import type { recordStore } from "./worker-record.ts";
@@ -21,7 +21,7 @@ export function workerFor(name: string, dir: string, record: Worker["record"], u
   return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
 }
 
-export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: unknown };
+export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: unknown; hc?: typeof client; herdr: typeof import("../platform/herdr.ts").runHerdr | undefined };
 export type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 // Only a wait view has a generation. Every such view supplies the turns that wait filters.
 type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };

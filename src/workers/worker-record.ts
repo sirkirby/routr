@@ -104,7 +104,7 @@ export function recordStore(root = STATE_DIR()) {
     // As readJsonFile reads it: { worker } for one routr's launch wrote, { absent: true }, { foreign: true } (another
     // shape: not routr's), or { unreadable } (there, and not read: what it is is not known, so nothing acts on it).
     // Never throws, and changes nothing.
-    read: (name: string) => {
+    read: (name: string): { absent?: boolean; foreign?: boolean; unreadable?: string; worker?: Stored } => {
       const r = readJsonFile(join(runDir(name), "worker.json"));
       if (r.absent || r.unreadable) return r;
       const worker = checkRecord(r.value, name);

@@ -9,7 +9,7 @@ import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { setTelemetry } from "../src/observability/telemetry.ts";
 import { enabledSubscriptions, loadConfig } from "../src/setup/config.ts";
 import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.ts";
-import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
+import { runWorker } from "../src/workers/backends/backend-terminal.ts";
 import { keptSignIn } from "../src/harnesses/signin.ts";
 import { FISH_PATH, SHELLS } from "../src/platform/herdr.ts";
 import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledger.ts";
@@ -31,7 +31,7 @@ import { cliEnv, fakeExecutable, row, scratch, SCRIPT } from "./helpers.mjs";
 const T = 1_800_000_000;
 // The accounts' folders, as the config reads them: full paths, which on Windows carry a drive.
 const B = resolve("/acct/b"), OUT = resolve("/acct/out"), WORK = resolve("/acct/claude-work"), CODEX_B = resolve("/acct/codex-b");
-// The shell a pane is taken to have until herdr names one (backend-pane.mjs usualShell).
+// The shell a pane is taken to have until herdr names one (backend-pane.ts usualShell).
 const SHELL = process.platform === "win32" ? "powershell" : "posix";
 const SHELL_NAME = process.platform === "win32" ? "powershell.exe" : "zsh", SHELL_PROMPT = process.platform === "win32" ? "PS C:\\repo>" : "chris % ";
 // A harness of the test's own: one registry entry, as CONTRIBUTING.md asks of a new one, with a `folder`. Its program

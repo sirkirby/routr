@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { scratch } from "./helpers.mjs";
 import { assignSession, findSession, workerSession } from "../src/workers/worker-session.ts";
 import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
-import { firstMessage } from "../src/workers/backends/backend-terminal.mjs";
+import { firstMessage } from "../src/workers/backends/backend-terminal.ts";
 
 const withHome = async (fn) => {
   const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = scratch("session-home");

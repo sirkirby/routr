@@ -23,11 +23,11 @@ import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { accountFor, rankSubscriptions } from "../advice/pick.ts";
 import { executionFor, whereOf } from "./backends.ts";
 import { launchFailed } from "./launch-answer.ts";
-import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.mjs";
+import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.ts";
 import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
-import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.mjs";
+import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.ts";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
 import { accountShownEnv } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
@@ -50,7 +50,7 @@ export function composePrompt(task: string, guide = WORKER_GUIDE(), rules: strin
 // harness it runs on, and `o.account` what an extra account's processes carry. `--harness` names the harness alone, and
 // `pick(o)` answers the account: the one the task's advice gives for it.
 const values = ["subscription", "harness", "account-why", "name", "cwd", "model", "effort", "subagent-model", "subagent-effort", "pane", "worktree", "base", "direction", "task", "task-file", "rules-file", "timeout", "advice", "ledger", "takes-over"] as const;
-type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean };
+type Account = NonNullable<ReturnType<typeof launchAccount>> & { own?: boolean; named?: boolean };
 type Flags = Partial<Record<typeof values[number], string>> & { timeout: string; dryRun: boolean; copy?: string[]; continue?: boolean;
   "lead-session"?: string; leadWarnings?: string[] };
 export type LaunchArgs = Omit<Flags, "timeout"> & { timeout: number; subscription: string; kind: string; name: string; account?: Account };
@@ -122,7 +122,7 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
 type Advice = ReturnType<typeof readAdvice>;
 type Given = { task?: string; advice: Advice | null; problem: string | null };
 type Ranked = { subscription: string; usable: number | null; use: string; room_at?: string; due?: boolean };
-type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+export type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 export type Outcome = { attempted: boolean; submitted: boolean; adopted: boolean; cleanup: string[] | null; created?: boolean; started?: boolean; refused?: boolean };
@@ -316,7 +316,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     // before anything is written.
     if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.mjs")).launchHeadless(o, out, { prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
-    else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.mjs")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
+    else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
     else {
       // What launch starts in a pane is a worker by its name, as a headless or terminal one is, so wait, send, workers,
       // stop and cleanup --worker find it: the name is taken before anything is opened or sent, the terminal in its pane
@@ -325,7 +325,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
       // name back.
       let claimed: Awaited<ReturnType<typeof claimPaneName>> | null = null, terminal: string | null = null;
       try {
-        const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger : arg)) : args;
+        const retryArgs = ledger ? args.map((arg, i) => (args[i - 1] === "--ledger" ? ledger! : arg)) : args;
         outcome = await launchPane(retryArgs, o, out, { run, sleep, now, env, ready, settings, prompt, p, planFor, checkListed,
           claim: async () => { claimed = await claimPaneName(o, { run, env, ran: out.ran, cwd: out.cwd }); },
           paned: async (pane: string, adoptedTerminal: string | null, adopted: boolean) => {
