@@ -7,6 +7,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
 - `routr top` now shows board warnings that were previously missing from the terminal. (#298)
+- Recording rejects broken subscription rankings, and damaged run history no longer implies a first-pass success or blocks sharing and assessment. (#297)
 - Antigravity usage retries an incomplete Gemini reading and reports it unavailable if a limit is still unreadable. (#293)
 - OpenTelemetry stays off if the saved consent value is a list instead of a string. (#289)
 - When a terminal worker’s record is unreadable, `routr stop` reports an unknown state and how to check again. (#286)

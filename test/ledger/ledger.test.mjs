@@ -518,3 +518,36 @@ test("record keeps the effort a run actually had: from the model id on Antigravi
   const e = toEntry({ id: "a", level: "basic", facts: {} }, { subscription: "grok", model: "grok-4.7-high", effort: "default", verdict: "done", check: "pass" }, config);
   expect(e.chose).toMatchObject({ effort: "high", effort_from: "model id" });
 });
+
+test("a malformed subagent does not prevent assessment or sharing of the other entries", async () => {
+  const { shareRows } = await import("../../src/ledger/ledger.ts");
+  const { assess } = await import("../../src/ledger/assessment.ts");
+  const file = join(scratch("partial-subagents"), "ledger.jsonl");
+  writeFileSync(file, JSON.stringify(row({ subagents: [null, { advised: "basic", model: "m" }] })));
+  const entries = read(file);
+  expect(shareRows(entries)[0].subagents).toEqual([{ advised: "basic" }]);
+  expect(assess(entries)).toContain("subagents: 1 recorded");
+});
+
+test("record refuses a broken ranking without appending a phantom subscription", async () => {
+  const { recordCommand } = await import("../../src/cli/commands.mjs");
+  const dir = scratch("ranking"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
+  for (const ranked of ["bad", [null], [{ subscription: {} }]]) {
+    writeFileSync(path, JSON.stringify({ id: "ab123456", brief_sha: "abc", mode: "dispatch", level: "standard", subscriptions: { ranked } }));
+    const result = recordCommand({ advice: path, ledger, subscription: "codex", model: "m", effort: "low", verdict: "done", check: "pass" });
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/subscriptions\.ranked.*dispatch/);
+    expect(read(ledger)).toEqual([]);
+  }
+});
+
+test("unknown sends stay unknown on revision while older observations without sends count the task", () => {
+  const start = launchEntry({ id: "aa112233", level: "standard" }, { launch_id: randomUUID(), subscription: "codex", at: Date.now() });
+  for (const sends of ["bad", {}, null, undefined, []]) {
+    const prior = { ...start, observed: { ...start.observed, sends } };
+    const first = judgeEntry(prior, { verdict: "done", check: "pass" });
+    const count = sends == null || Array.isArray(sends) ? 1 : null;
+    expect(first.outcome.attempts).toBe(count);
+    expect(judgeEntry(first, { verdict: "done" }).outcome.attempts).toBe(count);
+  }
+});
