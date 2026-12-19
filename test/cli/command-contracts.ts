@@ -1,5 +1,5 @@
 // Check every real table entry, keeping each literal name and reach mode from the JavaScript definition.
-import type { COMMANDS } from "../src/cli/command-table.mjs";
+import type { COMMANDS } from "../../src/cli/command-table.mjs";
 
 type Command<Name> = {
   name: Name;

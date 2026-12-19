@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { appendRow, briefSha, closeEntry, judgeEntry, launchEntry, read, runOfLaunch, toEntry } from "../src/ledger/ledger.mjs";
-import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
+import { appendRow, briefSha, closeEntry, judgeEntry, launchEntry, read, runOfLaunch, toEntry } from "../../src/ledger/ledger.mjs";
+import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
 
 test("record --launch judges and revises the selected run, checking optional inputs against the launch", () => {
   const home = scratch("record-launch"), ledger = join(home, "chosen.jsonl"), task = join(home, "task.txt"), adviceFile = join(home, "advice.json"), report = join(home, "report.txt");
@@ -85,7 +85,7 @@ test("assess counts joined judgements, including a no-advice judgement, separate
   expect(report).toContain("1 runs with multiple attempts; 0 unknown");
 });
 test("parsing of →, ->, none, and malformed lines for subagents", async () => {
-  const { parseSubagent, parseReportSubagents } = await import("../src/ledger/subagents.mjs");
+  const { parseSubagent, parseReportSubagents } = await import("../../src/ledger/subagents.mjs");
 
   // unicode arrow →
   expect(parseSubagent("Count Python files → basic → haiku")).toEqual({
@@ -176,8 +176,8 @@ test("parsing of →, ->, none, and malformed lines for subagents", async () => 
 });
 
 test("record stores only scalar advice fields from a hostile advice file", async () => {
-  const { read } = await import("../src/ledger/ledger.mjs");
-  const { recordCommand } = await import("../src/cli/commands.mjs");
+  const { read } = await import("../../src/ledger/ledger.mjs");
+  const { recordCommand } = await import("../../src/cli/commands.mjs");
   const dir = scratch("hostile-advice"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
   const mark = "HOSTILE-ADVICE-MARKER-9f3a", bad = { note: mark };
   writeFileSync(path, JSON.stringify({
@@ -194,8 +194,8 @@ test("record stores only scalar advice fields from a hostile advice file", async
 });
 
 test("record stores a long model whole, and a revision with the same choice succeeds", async () => {
-  const { read } = await import("../src/ledger/ledger.mjs");
-  const { recordCommand } = await import("../src/cli/commands.mjs");
+  const { read } = await import("../../src/ledger/ledger.mjs");
+  const { recordCommand } = await import("../../src/cli/commands.mjs");
   const dir = scratch("long-model"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
   const model = `fixture-${"x".repeat(130)}`;
   expect(model).toHaveLength(138);
@@ -210,7 +210,7 @@ test("record stores a long model whole, and a revision with the same choice succ
 });
 
 test("toEntry stores subagents correctly and never stores brief or report text", async () => {
-  const { toEntry } = await import("../src/ledger/ledger.mjs");
+  const { toEntry } = await import("../../src/ledger/ledger.mjs");
   const advice = {
     id: "a1b2c3d4",
     ts: "2026-09-21T12:00:00.000Z",
@@ -275,7 +275,7 @@ test("toEntry stores subagents correctly and never stores brief or report text",
 });
 
 test("assess includes subagent section with counts and models by advised level", async () => {
-  const { toEntry } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
+  const { toEntry } = await import("../../src/ledger/ledger.mjs"); const { assess } = await import("../../src/ledger/assessment.mjs");
   const advice = {
     id: "a1",
     ts: "2026-09-21T12:00:00.000Z",
@@ -314,7 +314,7 @@ test("assess includes subagent section with counts and models by advised level",
 });
 
 test("old ledger rows without a subagents field assess without error", async () => {
-  const { assess } = await import("../src/ledger/assessment.mjs");
+  const { assess } = await import("../../src/ledger/assessment.mjs");
   const oldRow = {
     ts: "2026-09-20T10:00:00.000Z",
     id: "old12345",
@@ -413,7 +413,7 @@ test("CLI round trip for record with repeatable --subagent and --report flags", 
 }, 20000); // several CLI spawns: over 5 s when the machine is busy (seen with four test runs at once)
 
 test("assess reports outcomes without treating different tasks and attempts as a model comparison", async () => {
-  const { assess } = await import("../src/ledger/assessment.mjs");
+  const { assess } = await import("../../src/ledger/assessment.mjs");
   const c = { prefer: { research: "strong" }, subscriptions: { codex: { hardest_work: "standard", reserve: 0.2 } } };
   expect(assess([row(), row()], c)).toContain("Nothing here argues for changing your settings yet");
   const six = Array.from({ length: 6 }, () => row());                       // six research pieces run BELOW the preference, all delivered
@@ -428,7 +428,7 @@ test("assess reports outcomes without treating different tasks and attempts as a
 });
 
 test("ledger rows are labelled with their project, a worktree counts as its repository, and the label is never shared", async () => {
-  const { projectName, toEntry, shareRows } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
+  const { projectName, toEntry, shareRows } = await import("../../src/ledger/ledger.mjs"); const { assess } = await import("../../src/ledger/assessment.mjs");
   const root = scratch("proj");
   mkdirSync(join(root, "acme-api", ".git"), { recursive: true }); mkdirSync(join(root, "acme-api", "src", "deep"), { recursive: true });
   expect(projectName(join(root, "acme-api", "src", "deep"))).toBe("acme-api");
@@ -444,7 +444,7 @@ test("ledger rows are labelled with their project, a worktree counts as its repo
 });
 
 test("assess says how long ago each row's latest run started, so an old count is not read as today's habit", async () => {
-  const { toEntry } = await import("../src/ledger/ledger.mjs"); const { assess } = await import("../src/ledger/assessment.mjs");
+  const { toEntry } = await import("../../src/ledger/ledger.mjs"); const { assess } = await import("../../src/ledger/assessment.mjs");
   const now = Date.parse("2026-12-12T12:00:00Z"), day = (days) => new Date(now - days * 86400000).toISOString();
   const run = (model, days, project = "site", over = {}) => ({ ...toEntry({ id: "x", level: "basic", sure: true, facts: {} }, { subscription: "codex", model, project, verdict: "done", check: "pass" }), ts: day(days), ...over });
   const report = assess([run("m-new", 0.5, "api"), run("m-old", 40), run("m-old", 20.2), run("m-mid", 1.5, "api"), { ...run("m-undated", 3, "api"), ts: "never" },
@@ -496,7 +496,7 @@ test("record --project labels the row, assess answers on an unreadable ledger, a
 }, 20000); // several CLI spawns: over 5 s when the machine is busy (seen with four test runs at once)
 
 test("record keeps the effort a run actually had: from the model id on Antigravity and a Grok Build id that ends in one, from the config for \"default\"", async () => {
-  const { resolveEffort, toEntry } = await import("../src/ledger/ledger.mjs");
+  const { resolveEffort, toEntry } = await import("../../src/ledger/ledger.mjs");
   const config = { subscriptions: { codex: { default_effort: "medium" }, claude: { default_effort: "high" } } }, withGrok = { subscriptions: { grok: { default_effort: "medium" } } };
   // As the ledger held them (2026-09-26): the lead wrote none or "default" on the harnesses whose ids carry the effort.
   expect(resolveEffort({ subscription: "grok", model: "grok-4.7-high", effort: "default" }, config)).toEqual({ effort: "high", effort_from: "model id" });

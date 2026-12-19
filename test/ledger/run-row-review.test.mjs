@@ -4,17 +4,17 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, ownLines, read, roundsOf, runOfLaunch, toEntry, unjudgedRuns } from "../src/ledger/ledger.mjs";
-import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../src/ledger/observed.mjs";
-import { headless } from "../src/workers/backends/backend-headless.mjs";
-import { recordStore } from "../src/workers/worker-record.mjs";
-import { recordNext } from "../src/cli/next.mjs";
-import { danglingFlag } from "../src/cli/command-table.mjs";
-import { shareView } from "../src/advice/shares.mjs";
-import { telemetryRows } from "../src/observability/telemetry.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
-import { recordCommand } from "./contract.mjs";
-import { cfg, scratch } from "./helpers.mjs";
+import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, ownLines, read, roundsOf, runOfLaunch, toEntry, unjudgedRuns } from "../../src/ledger/ledger.mjs";
+import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../../src/ledger/observed.mjs";
+import { headless } from "../../src/workers/backends/backend-headless.mjs";
+import { recordStore } from "../../src/workers/worker-record.mjs";
+import { recordNext } from "../../src/cli/next.mjs";
+import { danglingFlag } from "../../src/cli/command-table.mjs";
+import { shareView } from "../../src/advice/shares.mjs";
+import { telemetryRows } from "../../src/observability/telemetry.mjs";
+import { warningCode } from "../../src/cli/warnings.mjs";
+import { recordCommand } from "../contract.mjs";
+import { cfg, scratch } from "../helpers.mjs";
 
 const advice = { id: "ab12cd34", ts: "2026-12-04T10:00:00.000Z", mode: "dispatch", question_set: "r5", provider: "typesafe", decision_model: "jev-1.14.0", brief_sha: "0123456789ab", brief_chars: 900,
   level: "standard", sure: true, between: null, work_type: "implement", high_risk: false, facts: {} };
