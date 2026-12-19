@@ -8,10 +8,10 @@ import { resolve } from "node:path";
 import { readFlags } from "../cli/command-line.mjs";
 import { answer, refusal } from "../cli/output.mjs";
 import { fixesSoFar } from "../ledger/observed.mjs";
-import { isJudged, judgedRuns, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read, unjudgedRuns, ownLines } from "../ledger/ledger.mjs";
-import { firstTime, launchesWithin } from "../ledger/assessment.mjs";
+import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.mjs";
+import { firstTime, launchesInRuns } from "../ledger/assessment.mjs";
 import { usageReadings } from "../usage/usage-readings.mjs";
-import { recentLaunches, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
+import { launchCounts, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
 import { capacityFailure, capacityView } from "../advice/capacity.mjs";
 
 export const DECISIONS_MAX = 50;
@@ -27,7 +27,7 @@ const parse = (words) => readFlags("board", words, { "--cwd": "folder" }, { igno
 
 function decision(r) {
   const observed = observedOf(r.observed), launched = ms(observed?.launched_at), recorded = isJudged(r) ? ms(r.ts) : null;
-  return { at: Math.max(launched ?? 0, recorded ?? 0) || null, launch_id: r.launch_id ?? null, run_id: r.run_id ?? null, id: r.id ?? null,
+  return { launch_id: r.launch_id ?? null, run_id: r.run_id ?? null, id: r.id ?? null,
     name: observed?.name ?? null, backend: observed?.backend ?? null, project: r.project ?? null,
     launched_at: iso(launched), recorded_at: iso(recorded),
     advised: projectAdvised(r.advised), chose: projectChose(r.chose), fixes: fixesSoFar(r), outcome: isJudged(r) ? outcomeOf(r.outcome) : null };
@@ -36,11 +36,11 @@ function decision(r) {
 // The 7-day counts, before the display limit: launches by launch time, and judged runs by first judgement time.
 function outcomesOf(launches, rows, judged, now) {
   const first = new Map();
-  for (const r of ownLines(rows ?? [])) if (isJudged(r) && r.run_id && !first.has(r.run_id)) first.set(r.run_id, ms(r.ts));
+  for (const r of rows ?? []) if (isJudged(r) && r.run_id && !first.has(r.run_id)) first.set(r.run_id, ms(r.ts));
   const runs = rows ? judged.filter((r) => { const t = first.get(r.run_id) ?? ms(r.ts); return t != null && now - t < WINDOW_MS; }) : null;
   return {
     launches: launches?.length ?? null,
-    unjudged: launches ? unjudgedRuns(launches).length : null,
+    unjudged: launches ? launches.filter(awaitsJudgement).length : null,
     recorded: runs?.length ?? null,
     done_first_time: runs?.filter(firstTime).length ?? null,
     level_changed: runs?.filter((r) => r.chose?.level && r.advised?.level && r.chose.level !== r.advised.level).length ?? null,
@@ -64,13 +64,16 @@ export async function boardCommand(words, config, { usage = keptUsage, ledger = 
   const out = { ok: true, headline: "", unavailable: [], warnings: [...warnings], next: [], project, level: "basic" };
   let entries = null;
   try { entries = read(ledger); } catch { out.unavailable.push({ part: "ledger", code: "unreadable", why: "The ledger could not be read: launches and recorded outcomes are unknown" }); }
+  // One snapshot per read. Launch shares cover all projects even for a project-scoped board.
+  const snapshot = entries && joined(entries);
+  const window = snapshot && launchesInRuns(snapshot.runs, { now, days: SHARE_WINDOW_DAYS });
   // Room: every configured account that is on, as `usage` ranks it for plain work, from kept readings.
   // Kept readings keep no failed read (usage-readings), so no reader reads as stopped here: `stale` is usage's to say.
   // When ranking fails, board says so in `unavailable` and leaves `next` alone.
   try {
     const names = Object.keys(config.subscriptions ?? {}).filter((n) => config.subscriptions[n]?.enabled !== false);
     const { rows } = usage(names, { config, configPath: configPath ? resolve(configPath) : null });
-    const capacity = capacityView(out.level, rows, config, recentLaunches({ rows: entries, now }));
+    const capacity = capacityView(out.level, rows, config, launchCounts(window));
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     out.next.push(...capacity.next);
@@ -78,12 +81,14 @@ export async function boardCommand(words, config, { usage = keptUsage, ledger = 
     out.subscriptions = null;
     out.unavailable.push(capacityFailure("routr could not rank its kept usage readings").failure);
   }
-  const launches = entries ? launchesWithin(entries, { now, days: SHARE_WINDOW_DAYS }).filter(inScope) : null;
-  const judged = judgedRuns(entries ?? []).filter(inScope);
+  const launches = window && window.filter(inScope);
+  const judged = (snapshot?.runs ?? []).filter((r) => isJudged(r) && inScope(r));
   // Every launch of the window that has no judgement yet is shown, also one with no task, which awaits none.
-  const decisions = [...(launches ?? []).filter((e) => !isJudged(e)), ...judged].map(decision).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-  out.decisions = decisions.slice(0, DECISIONS_MAX).map(({ at, ...d }) => d);
-  out.outcomes = outcomesOf(launches, entries, judged, now);
+  const decisions = [...(launches ?? []).filter((e) => !isJudged(e)), ...judged];
+  // Keep the existing order at equal timestamps. Project observations and fixes only for displayed runs.
+  out.decisions = decisions.map((r) => ({ r, at: Math.max(ms(launchTime(r.observed)) ?? 0, isJudged(r) ? ms(r.ts) ?? 0 : 0) }))
+    .sort((a, b) => b.at - a.at).slice(0, DECISIONS_MAX).map(({ r }) => decision(r));
+  out.outcomes = outcomesOf(launches, snapshot?.lines, judged, now);
   const room = out.subscriptions?.most_room;
   out.headline = `routr: ${decisions.length} decision${decisions.length === 1 ? "" : "s"} in ${project ?? "all projects"}${room ? `; ${room} has the most room` : ""}`;
   return answer(out);

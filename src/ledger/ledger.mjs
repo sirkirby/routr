@@ -181,7 +181,7 @@ export function latestRuns(entries) { return joined(entries).runs; }
 // The lines of `entries` the join used, in file order: what a reader that takes a run's lines one by one (what was sent
 // under each judgement's key, when a run was first judged) reads, so it never takes a line the join left out.
 export function ownLines(entries) { return joined(entries).lines; }
-function joined(entries) {
+export function joined(entries) {
   const runs = [], lines = [], positions = new Map();
   for (const e of entries) {
     if (!isObject(e)) continue; // not a row (the ledger's reader drops such a line; a caller's own list may hold one)
@@ -353,12 +353,14 @@ export function usedOf(u) {
   }
   return { covers: u.covers, counts };
 }
+// The board orders runs before projecting the full observation for the ones it displays.
+export const launchTime = (o) => isObject(o) ? isoTime(o.launched_at) : null;
 export function observedOf(o) {
   if (!isObject(o)) return null;
   const sends = (Array.isArray(o.sends) ? o.sends : []).map(isoTime).filter(Boolean);
   const turns = (Array.isArray(o.turns) ? o.turns : []).flatMap((t) => { const at = isoTime(t?.at); return at ? [{ at, by: t.by === "holder" ? "holder" : "seen", ...(t.outside === true ? { outside: true } : {}) }] : []; });
   const end = RUN_ENDS.includes(o.end) ? o.end : null, fixes = Array.isArray(o.fixes) ? o.fixes.flatMap(fixOf) : null, over = takesOver(o.takes_over), account = accountChange(o.account);
-  return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: isoTime(o.launched_at),
+  return { backend: RUN_BACKENDS.includes(o.backend) ? o.backend : null, name: shaped(o.name, WORKER_NAME), launched_at: launchTime(o),
     sends: sends.slice(0, OBSERVED_MAX), ...(fixes ? { fixes: fixes.slice(0, OBSERVED_MAX) } : {}), ...(over ? { takes_over: over } : {}), ...(account ? { account } : {}), turns: turns.slice(0, OBSERVED_MAX), ended_at: end ? isoTime(o.ended_at) : null, end,
     ...(sends.length > OBSERVED_MAX || turns.length > OBSERVED_MAX || o.truncated === true ? { truncated: true } : {}),
     ...(o.unread === true ? { unread: true } : {}), ...(o.unsaid === true ? { unsaid: true } : {}), ...(o.followed === true ? { followed: true } : {}),

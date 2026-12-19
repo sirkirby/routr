@@ -14,9 +14,13 @@ export const SHARE_WINDOW_DAYS = 7;
 // shows no share then, since a count it cannot see is not a count of zero.
 export function recentLaunches({ home, ledger = join(DATA_DIR(home), "ledger.jsonl"), now, days = SHARE_WINDOW_DAYS, rows } = {}) {
   try { if (rows === undefined) rows = read(ledger); } catch { rows = null; }
-  if (!rows) return { counts: {}, unreadable: true };
+  return launchCounts(rows ? launchesWithin(rows, { now, days }) : null);
+}
+
+export function launchCounts(launches) {
+  if (!launches) return { counts: {}, unreadable: true };
   const counts = {};
-  for (const r of launchesWithin(rows, { now, days })) {
+  for (const r of launches) {
     const name = r.chose?.subscription;
     if (typeof name === "string" && SUBSCRIPTION.test(name)) counts[name] = Object.hasOwn(counts, name) ? counts[name] + 1 : 1;
   }

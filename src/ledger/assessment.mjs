@@ -55,9 +55,10 @@ export function firstReports(entries, { now = Date.now(), days = FIRST_REPORT_DA
 
 // The launches of the last `days`, each once, oldest first: what the launch share counts and the board lists. A run
 // counts by the time its launch wrote, never by a later line's.
-export function launchesWithin(entries, { now = Date.now(), days = 7 } = {}) {
+export function launchesWithin(entries, options) { return launchesInRuns(latestRuns(entries), options); }
+export function launchesInRuns(runs, { now = Date.now(), days = 7 } = {}) {
   const ms = days * 86400000;
-  return latestRuns(entries).filter((e) => isLaunchId(e.launch_id) && isObject(e.observed)).map((e) => ({ e, at: Date.parse(e.observed.launched_at) }))
+  return runs.filter((e) => isLaunchId(e.launch_id) && isObject(e.observed)).map((e) => ({ e, at: Date.parse(e.observed.launched_at) }))
     .filter(({ at }) => Number.isFinite(at) && at <= now + 60000 && at >= now - ms).sort((x, y) => x.at - y.at).map(({ e }) => e);
 }
 
