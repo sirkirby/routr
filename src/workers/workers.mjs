@@ -7,7 +7,7 @@ import { milliseconds } from "../cli/command-line.mjs";
 import { commandTrace } from "../observability/traces.mjs";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { lookAt, RUNNING } from "./backends/backend-headless.mjs";
+import { lookAt, RUNNING } from "./replies.mjs";
 import { leadPlace, samePlace, whereOf } from "../launch/backends.mjs";
 import { workers as workersOf } from "./worker.mjs";
 import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.mjs";

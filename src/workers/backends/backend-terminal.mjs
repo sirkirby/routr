@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sentAs } from "./backend-headless.mjs";
+import { sentAs } from "../replies.mjs";
 import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.mjs";
 import { planWorktree } from "../../platform/worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";

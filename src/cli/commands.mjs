@@ -25,29 +25,13 @@ import { recentLaunches } from "../advice/shares.mjs";
 import { isLaunchId } from "../launch/launch-identity.mjs";
 import { enabledSubscriptions } from "../setup/config.mjs";
 import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.mjs";
-import { formerHarnessIds } from "../harnesses/harness-ids.mjs";
+import { formerName } from "../harnesses/harness-ids.mjs";
 import { failedUsage, servedRow } from "../usage/usage.mjs";
 import { usageReaders, usageReadings } from "../usage/usage-readings.mjs";
 import { usageFailure } from "../usage/usage-failure.mjs";
 import { capacityFailure, capacityView, emptyRanking } from "../advice/capacity.mjs";
 
 const short = (e, n = 160) => e instanceof DecisionError ? e.message : String(e?.message ?? e).slice(0, n);
-// A name a harness had before is stored data's, read as the current one, and never a name routr takes where it is
-// typed: a row recorded under it would be read back as the harness's.
-const formerName = (name) => formerHarnessIds().includes(name);
-
-// `--headroom claude=0.4` or `=40%`: usage the caller read itself. A value that cannot be read (empty, "%" alone, out
-// of 0..1, no name) is a note in the answer, never dropped without a word, and never read as 0.
-export function parseHeadroom(values) {
-  const given = {}, notes = [];
-  for (const h of values) {
-    const [k0 = "", v = ""] = String(h ?? "").split("="), k = k0.trim(), t = v.trim(), num = t.endsWith("%") ? t.slice(0, -1).trim() : t;
-    const x = num && /^[0-9.]+$/.test(num) ? Number(num) / (t.endsWith("%") ? 100 : 1) : NaN;
-    if (k && !formerName(k) && Number.isFinite(x) && x >= 0 && x <= 1) given[k] = x;
-    else notes.push(warning("headroom_ignored", `--headroom ${h ?? ""} is not <subscription>=<a share from 0 to 1, or a percent>: ignored`));
-  }
-  return { given, notes };
-}
 
 // `routr subagent|dispatch "<brief>"`: the decision model's reading of the brief with the user's preferences, and for
 // dispatch the subscriptions ranked by usage, read while it answers. An unreachable model still gets an answer: the

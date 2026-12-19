@@ -61,7 +61,7 @@ async function main() {
   // Reached after the global flags. --headroom grok=0.97 : usage the caller read itself (repeatable); it overrides any
   // reading. A share (0.97) or a percent (97%) is read; anything else is said in the answer, never dropped without a word.
   const { words, configPath, headroom } = way.line;
-  const { given, notes } = (await import("./cli/commands.mjs")).parseHeadroom(headroom);
+  const { given, notes } = (await import("./cli/headroom.mjs")).parseHeadroom(headroom);
   let line = words, lead = null;
   if (entry.reach === "brief") {
     const taken = (await import("./observability/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });

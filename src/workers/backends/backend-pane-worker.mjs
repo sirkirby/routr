@@ -18,7 +18,7 @@ import { realOr } from "../../platform/state-files.mjs";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.mjs";
 import { callHerdr } from "../../platform/process-boundary.mjs";
-import { sentAs } from "./backend-headless.mjs";
+import { sentAs } from "../replies.mjs";
 import { HARNESSES, savedAccount } from "../../harnesses/harnesses.mjs";
 import { sessionId } from "../../observability/trace-context.mjs";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.mjs";

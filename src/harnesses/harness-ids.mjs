@@ -7,3 +7,6 @@
 const FORMER = { cursor: "grok" };
 export const currentHarnessId = (name) => (typeof name === "string" && Object.hasOwn(FORMER, name) ? FORMER[name] : name);
 export const formerHarnessIds = () => Object.keys(FORMER);
+// A name a harness had before is stored data's, read as the current one, and never a name routr takes where it is
+// typed: a row recorded under it would be read back as the harness's.
+export const formerName = (name) => formerHarnessIds().includes(name);
