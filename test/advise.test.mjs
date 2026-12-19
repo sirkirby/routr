@@ -1,6 +1,6 @@
 // advise.ts and pick.ts: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
-import { DecisionError, decisionTarget } from "../src/advice/providers.mjs";
+import { DecisionError, decisionTarget } from "../src/advice/providers.ts";
 import { advise, forSubagent } from "../src/advice/advise.ts";
 import { rankSubscriptions } from "../src/advice/pick.ts";
 import { NOW, ans, cfg, fact, live, none, scratch, win } from "./helpers.mjs";

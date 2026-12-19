@@ -12,7 +12,7 @@ import { parseTraceparent, leadSession, sessionId } from "./trace-context.mjs";
 import { pick, modelName, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { HARNESSES, SOURCES } from "../harnesses/harnesses.ts";
 import { CHECKS, FACTS, LEVELS, questions } from "../advice/questions.ts";
-import { DECISION_CODES, decisionTarget, PROVIDER_NAMES, KNOWN_MODELS } from "../advice/providers.mjs";
+import { DECISION_CODES, decisionTarget, PROVIDER_NAMES, KNOWN_MODELS } from "../advice/providers.ts";
 import { OUTCOME_CAUSES } from "../ledger/ledger.mjs";
 import { servedRow } from "../usage/usage.ts";
 import { usageFailure, USAGE_FAILURES } from "../usage/usage-failure.ts";

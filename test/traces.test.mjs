@@ -9,7 +9,7 @@ import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel
 import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
 import { parseHeadroom } from "../src/cli/headroom.ts";
 import { launch } from "../src/launch/launch.mjs";
-import { ask } from "../src/advice/systemone.mjs";
+import { ask } from "../src/advice/systemone.ts";
 import { replyFetch } from "./fixtures/provider-fetch.mjs";
 import { cleanup } from "../src/workers/cleanup.mjs";
 import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/workers/workers.mjs";

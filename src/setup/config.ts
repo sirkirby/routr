@@ -8,7 +8,7 @@ import { CONFIG_DIR, configDirOf, realOr } from "../platform/state-files.ts";
 import { accountName, effortInModel, HARNESSES } from "../harnesses/harnesses.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { SUBSCRIPTION } from "../ledger/ledger.mjs";
-import { DEFAULT_PROVIDER, decisionSettings } from "../advice/providers.mjs";
+import { DEFAULT_PROVIDER, decisionSettings } from "../advice/providers.ts";
 import { otelSwitch } from "../observability/otel-settings.ts";
 
 type Fields = Record<string, unknown>;
@@ -25,8 +25,8 @@ const registry: Record<string, { label: string; folder?: unknown; effort?: unkno
 export const CONFIG_PATH = (h?: string) => join(CONFIG_DIR(h), "config.json");
 export const DEFAULTS: Config = {
   fallback_level: "standard",  // advised when the decision model cannot be reached
-  sure_at: null,               // confidence from which a level is presented as settled; null: the decision model's own (providers.mjs; Jev 1.14's is 0.7)
-  decision: [{ provider: DEFAULT_PROVIDER, model: null }], // which System One model reads the brief (providers.mjs); model null: the provider's default
+  sure_at: null,               // confidence from which a level is presented as settled; null: the decision model's own (providers.ts; Jev 1.14's is 0.7)
+  decision: [{ provider: DEFAULT_PROVIDER, model: null }], // which System One model reads the brief (providers.ts); model null: the provider's default
   risk_above: 0.75,            // high_blast_radius probability that gets called out as high risk
   prefer: { research: "strong", review: "strong" }, // your preference per kind of work; shown to the agent as advice, never forced
   auto_update: true,           // check for a new release at most once a day, in the background; applied on the next run

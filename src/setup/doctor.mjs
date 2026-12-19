@@ -9,8 +9,8 @@ import { CONFIG_PATH, DEFAULTS, enabledSubscriptions, loadConfig } from "./confi
 import { absent, accountName, accountOf, accountSkillFolders, effortInModel, HARNESSES, KINDS, modelOffList, reportWhy, signIn, signInWhy, SKILL_FOLDERS, SKILLS, TAKES_EFFORT } from "../harnesses/harnesses.ts";
 import { signInHint } from "../harnesses/signin.ts";
 import { usageReadings } from "../usage/usage-readings.ts";
-import { failureMessage, ping, secretsFor } from "../advice/systemone.mjs";
-import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
+import { failureMessage, ping, secretsFor } from "../advice/systemone.ts";
+import { DecisionError, decisionTargets, DEFAULT_PROVIDER, ollamaHost, PROVIDERS, SECRETS_FILE } from "../advice/providers.ts";
 import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.ts";
 import { staleReaders } from "../usage/usage-failure.ts";
 import { home } from "../platform/state-files.ts";
@@ -57,7 +57,7 @@ const MODELS_SHOWN = 12;
 
 // The config `routr setup` writes: the user's defaults for the harnesses found. A model is set only when the user chose one.
 export function starterConfig(found, models = {}) {
-  // No sure_at: it follows the decision model (providers.mjs) unless the person sets one.
+  // No sure_at: it follows the decision model (providers.ts) unless the person sets one.
   return { fallback_level: DEFAULTS.fallback_level, risk_above: DEFAULTS.risk_above, prefer: { ...DEFAULTS.prefer },
     subscriptions: Object.fromEntries(found.map((n) => [n, { ...(TAKES_EFFORT.includes(n) && !effortInModel(n, models[n]) ? { default_effort: "medium" } : {}), ...HARNESSES[n].suggested, ...(models[n] ? { default_model: models[n] } : {}) }])) };
 }

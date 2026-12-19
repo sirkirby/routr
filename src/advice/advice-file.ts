@@ -2,7 +2,7 @@
 import { fallbackAdvice } from "../cli/output.ts";
 import { readFileSync } from "node:fs";
 import { briefSha } from "../ledger/ledger.mjs";
-import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.mjs";
+import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.ts";
 import { folderSha } from "../platform/state-files.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 

@@ -30,9 +30,9 @@ design or debug a question. Users of routr do not need it: routr calls the API i
 
 ## Decision models and their pins
 
-routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/advice/providers.mjs` (TypeSafe, Cloudflare
+routr asks the decision models in the user's ordered list, one at a time until one answers, from the providers in `src/advice/providers.ts` (TypeSafe, Cloudflare
 Workers AI, OpenAI, Ollama). Everything that differs between providers lives there: the endpoint, the key, the envelope around
-the answer, and what "ready" means. `src/advice/systemone.mjs` is the one client, and it puts every provider's
+the answer, and what "ready" means. `src/advice/systemone.ts` is the one client, and it puts every provider's
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
 
 A model is offered only with a profile measured on the saved items behind the evidence: its `sure_at` (the lowest bar
@@ -61,7 +61,7 @@ newest one that does at least as well.
    understood. A new model on another provider is offered beside Jev, not instead of it, with its own column in
    `docs/evidence.md` and its profile measured from the same run.
 3. A model that is taken lands in a pull request that names the gate's result, adds or moves its profile in
-   `src/advice/providers.mjs`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
+   `src/advice/providers.ts`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
    pinned until it becomes the official release.
 
 `ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without

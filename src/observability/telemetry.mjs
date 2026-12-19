@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { CONFIG_PATH, isSettings } from "../setup/config.ts";
 import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
-import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.mjs";
+import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
@@ -100,7 +100,7 @@ const LEVELS3 = ["basic", "standard", "strong"];
 const WORK_TYPES = Object.keys(questions.work_type.criteria);
 const SUBSCRIPTIONS = Object.keys(HARNESSES);                            // a harness's name; an extra account is sent as its harness's
 const jevVersion = shaped(/^jev-\d+(\.\d+){0,3}$/);
-// A decision model is one routr offers (providers.mjs), or a Jev version the maintainers tried; anything else is "other".
+// A decision model is one routr offers (providers.ts), or a Jev version the maintainers tried; anything else is "other".
 const decisionModel = (v) => (v == null || v === "" ? null : KNOWN_MODELS.includes(v) ? v : jevVersion(v));
 export { EFFORTS } from "./shaped.ts";
 // A model name is the one field no list can check (routr holds no model knowledge, and reading the harnesses' lists

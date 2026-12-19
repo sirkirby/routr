@@ -477,7 +477,7 @@ test("guided setup --force says a key under Grok Build's former name is renamed 
 
 test("guided setup --force reviews and reports a decision list it repairs", async () => {
   const said = [], config = { telemetry: false, decision: [{ provider: "openai", model: "not-measured" }], subscriptions: { grok: GROK } };
-  const { modelsHere, PROVIDER_NAMES } = await import("../src/advice/providers.mjs");
+  const { modelsHere, PROVIDER_NAMES } = await import("../src/advice/providers.ts");
   const openai = String(PROVIDER_NAMES.flatMap((n) => modelsHere(n).map(() => n)).indexOf("openai") + 1);
   // OpenAI chosen, no backup; which subscriptions; Grok Build's five, reserve 30%; Save. The move says the entry it takes out.
   const x = await runSetup({ config, found: ["grok"], keyWorks: false, args: ["--force"], answers: [openai, "", "", "", "", "", "5", "", ""], print: (t) => said.push(t) });
@@ -492,7 +492,7 @@ test("guided setup --force reviews and reports a decision list it repairs", asyn
 });
 
 test("guided setup: the decision question before the screen starts from the saved order, so Enter changes nothing", async () => {
-  const { modelsHere } = await import("../src/advice/providers.mjs");
+  const { modelsHere } = await import("../src/advice/providers.ts");
   if (!modelsHere("ollama").length) return; // a local model saved first needs a machine that offers one
   const said = [], config = { telemetry: false, decision: [{ provider: "ollama", model: null }, { provider: "openai", model: null }], subscriptions: { grok: GROK } };
   // Both decision questions kept with Enter; which subscriptions; Grok Build's five, reserve 30%; Save.
@@ -516,7 +516,7 @@ test("guided setup reviews and makes the repair of a decision list whose effecti
 });
 
 test("guided setup: a decision model chosen first and changed back in the menu is not written", async () => {
-  const { modelsHere, PROVIDER_NAMES } = await import("../src/advice/providers.mjs");
+  const { modelsHere, PROVIDER_NAMES } = await import("../src/advice/providers.ts");
   const at = (p) => String(PROVIDER_NAMES.flatMap((n) => modelsHere(n).map(() => n)).indexOf(p) + 1);
   const config = { telemetry: false, decision: [{ provider: "openai" }], subscriptions: { grok: GROK } };
   // TypeSafe first, no backup; then Decision model (4th) back to OpenAI, no backup; Subscriptions → Grok Build →
@@ -814,7 +814,7 @@ test("the decision model: --decision writes it, a key is the person's to set, an
 });
 
 // The decision models setup offers on this machine, in its order: "<provider>:<model>".
-const { PROVIDER_NAMES: PN, modelsHere: MH } = await import("../src/advice/providers.mjs");
+const { PROVIDER_NAMES: PN, modelsHere: MH } = await import("../src/advice/providers.ts");
 const PROVIDER_ORDER = PN.flatMap((p) => MH(p).map((m) => `${p}:${m}`));
 
 test("each decision-model finding stays fixed", async () => {
@@ -843,7 +843,7 @@ test("each decision-model finding stays fixed", async () => {
   try {
     const local = await runSetup({ config: cf, found: ["agy"], args: ["--yes", "--decision", "ollama:clef-flash:9b-q8_0"], env: { OLLAMA_HOST: `127.0.0.1:${server.port}` } });
     // Off Apple Silicon this build is Ollama's default, written as null (follow the default); on a Mac it is named.
-    const { decisionTarget } = await import("../src/advice/providers.mjs");
+    const { decisionTarget } = await import("../src/advice/providers.ts");
     expect(decisionTarget(local.saved, {})).toMatchObject({ provider: "ollama", model: "clef-flash:9b-q8_0" });
     expect(local.r.skipped.join(" ")).toContain("clef-flash:9b-q8_0 is not pulled yet: run ollama pull clef-flash:9b-q8_0 (a download of more than 10 GB: ask the user first)");
   } finally { server.stop(true); }

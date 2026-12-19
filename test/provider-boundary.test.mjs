@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ask, failureMessage, secretsFor } from "../src/advice/systemone.mjs";
-import { DecisionError, decisionTarget, ollamaTooOld, PROVIDERS } from "../src/advice/providers.mjs";
+import { ask, failureMessage, secretsFor } from "../src/advice/systemone.ts";
+import { DecisionError, decisionTarget, ollamaTooOld, PROVIDERS } from "../src/advice/providers.ts";
 import { adviseCommand, checkCommand } from "./contract.mjs";
 import { checkQuestions, questions } from "../src/advice/questions.ts";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
