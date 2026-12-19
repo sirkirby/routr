@@ -33,7 +33,7 @@ export { summarize };
 // OpenTelemetry reads. A value already served passes through, so a command can take either.
 const numeric = (value: unknown) => typeof value === "number" ? value : null;
 const ms = (sec: unknown) => (typeof sec === "number" && Number.isFinite(sec) && sec > 0 && Number.isSafeInteger(Math.round(sec * 1000)) ? Math.round(sec * 1000) : null);
-type Row = Reading | (Extract<RankingRow, { given: true }> & Pick<Reading, typeof PROVENANCE[number]>);
+type Row = RankingRow & Pick<Reading, typeof PROVENANCE[number]>;
 export type Served = { key: string; row: Row; takenAt: number | null; windowSince: Record<string, number> };
 export function servedRow(x: Served | (Row & { key?: string }), key = x.key ?? ("pool" in x ? x.pool : "")): Served {
   if ("row" in x) return x;
@@ -400,7 +400,8 @@ export async function readAgy({ exec = run }: { exec?: typeof run; nowSec?: numb
       // presented as live headroom would steer work on a guess.
       const own = groups.map(fields).find((g) => typeof g.name === "string" && /gemini/i.test(g.name));
       if (!own) return failedUsage("agy", "agy /usage", "invalid_response");
-      if (!Array.isArray(own.buckets)) continue;
+      // A missing bucket may be the binding limit. Retry the whole read before reporting it unavailable.
+      if (!Array.isArray(own.buckets) || own.buckets.some((b) => !b || typeof b !== "object" || Array.isArray(b))) continue;
       const mins: Record<string, number> = { weekly: 10080, "5h": 300 };
       const ws = own.buckets.map(fields).map((b) => {
         const name = typeof b.window === "string" && Object.hasOwn(mins, b.window) ? b.window : "unknown";

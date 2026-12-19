@@ -18,3 +18,4 @@ export type Saved = Input<Parameters<typeof summarize>[0], { pool: string; sourc
 export type Configured = Input<Capacity[2], { subscriptions: { example: { reserve: number; hardest_work: string } } }>;
 // @ts-expect-error Ranking needs both the reserve and the hardest work accepted.
 export type NoLevel = Input<Capacity[2], { subscriptions: { example: { reserve: number } } }>;
+export type ServedExclusion = Input<Parameters<typeof import("../../src/usage/usage.ts").servedRow>[0], Exclusion>;
