@@ -113,7 +113,7 @@ test("holder transitions are INFO events on the finished turn, with fresh consen
 
 import { existsSync, rmSync } from "node:fs";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 test("logs and gauge claims recover a killed sender before POST and after acknowledgement", async () => {
   await receiver(async (endpoint, requests) => {
     for (const signal of ["logs", "metrics"]) {

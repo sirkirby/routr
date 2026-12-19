@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
 import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.mjs";

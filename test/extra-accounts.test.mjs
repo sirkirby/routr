@@ -16,10 +16,10 @@ import { briefSha, read as ledgerRows, resolveEffort } from "../src/ledger/ledge
 import { assess } from "../src/ledger/assessment.mjs";
 import { rankSubscriptions } from "../src/advice/pick.mjs";
 import { CLAUDE_SNAPSHOT, configDirOf, folderSha, home } from "../src/platform/state-files.mjs";
-import { capacityView, emptyRanking } from "../src/advice/capacity.mjs";
+import { capacityView, emptyRanking } from "../src/advice/capacity.ts";
 import { run, start } from "../src/platform/processes.mjs";
 import { terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeRun } from "../src/ledger/observed.mjs";
 import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
 import { fileStore, memoryStore, usageReaders, usageReadings } from "../src/usage/usage-readings.mjs";

@@ -192,7 +192,7 @@ const extrasIn = (path, skill) => { try { return lstatSync(path).isDirectory() ?
 // Each skill the same way: written to ~/.agents/skills/<name>, then linked (copied on Windows) into each harness's folder
 // that is set up. Only what is absent or routr's (and holds nothing else) is written; the rest is reported in `kept`,
 // a failure in `failed`.
-export function installSkill({ home = userHome(), dryRun = false, accounts = [] } = {}) {
+export function installSkill({ home = userHome(), dryRun = false, accounts = /** @type {{ label: string, path: string }[]} */ ([]) } = {}) {
   const done = [], kept = [], failed = [];
   for (const skill of SKILLS) {
     const places = skillPlaces(home, accounts).filter((p) => p.skill === skill), shared = places.at(-1);

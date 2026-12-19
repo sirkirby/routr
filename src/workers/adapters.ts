@@ -26,7 +26,8 @@ type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 // Only a wait view has a generation. Every such view supplies the turns that wait filters.
 type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
 type ScreenView = { state: string; gen?: never; turns?: never };
-type Action = { ok: boolean; state: string; said: string; next: unknown[] };
+type Action = { ok: boolean; said: string; next: readonly unknown[] };
+type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
 type Session = { session: string } | { missing: string } | null;
 type Step = { why: string };
 type Adapter<View> = {
@@ -39,8 +40,8 @@ type Adapter<View> = {
   follows(worker: Worker, operation: string): { why: string; next: unknown[] } | null;
   look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: unknown[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
-  send(worker: Worker, text: string, context: Context): Promise<Action>;
-  stop(worker: Worker, context: Context): Promise<Action>;
+  send(worker: Worker, text: string, context: Context): Promise<import("./replies.ts").Sent>;
+  stop(worker: Worker, context: Context): Promise<Stop>;
   end(worker: Worker, options: { dryRun: boolean; out: unknown; assertOwned(): void }, context: Context): Promise<{ why: string; next: Step | Step[] } | null>;
   release(worker: Worker, assertOwned: () => void): void;
 };

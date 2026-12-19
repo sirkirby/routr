@@ -11,8 +11,8 @@ import { fixesSoFar } from "../ledger/observed.mjs";
 import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.mjs";
 import { firstTime, launchesInRuns } from "../ledger/assessment.mjs";
 import { usageReadings } from "../usage/usage-readings.mjs";
+import { capacityFailure, capacityView } from "../advice/capacity.ts";
 import { launchCounts, SHARE_WINDOW_DAYS } from "../advice/shares.mjs";
-import { capacityFailure, capacityView } from "../advice/capacity.mjs";
 
 export const DECISIONS_MAX = 50;
 const WINDOW_MS = SHARE_WINDOW_DAYS * 86400000;
@@ -56,7 +56,7 @@ const keptUsage = (names, { config, configPath }) => {
   return { rows: served.map((s) => s.row), refreshing };
 };
 // `usage` is keptUsage's seam; `ledger` and `now` are tests'.
-export async function boardCommand(words, config, { usage = keptUsage, ledger = LEDGER_PATH(), now = Date.now(), warnings = [], configPath } = {}) {
+export async function boardCommand(words, config, { usage = keptUsage, ledger = LEDGER_PATH(), now = Date.now(), warnings = /** @type {string[]} */ ([]), configPath = /** @type {string | undefined} */ (undefined) } = {}) {
   let o;
   try { o = parse(words); } catch (e) { return refusal("no board", e.message, warnings); }
   const project = o.cwd ? projectName(o.cwd) : null, inScope = (x) => project == null || x.project === project;

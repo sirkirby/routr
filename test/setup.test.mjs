@@ -5,7 +5,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writ
 import { loadConfig } from "../src/setup/config.mjs";
 import { claudeSnapshot } from "../src/usage/usage.mjs";
 import { HARDEST, LEVEL_MEANING, RESERVE } from "../src/cli/wording.mjs";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { cliEnv, NOW, row, scratch, SCRIPT } from "./helpers.mjs";
 
@@ -1586,3 +1586,10 @@ test("a missing harness is said in one sentence, and Grok Build's says what to d
   expect(shown).not.toContain("Claude Code: `claude` was not found");
   expect(shown).toContain("No harness is installed and signed in yet");
 }, 30000);
+
+test("guided setup compares a touched account with the current harness and keeps untouched overrides out of the write", async () => {
+  const { draftChanges } = await import("../src/setup/draft-changes.ts");
+  const draft = { account: true, added: false, takesEffort: true, before: { reserve: 0.25, share: 2 }, now: { enabled: true, reserve: 0.25, use: "normal", share: null },
+    touched: new Set(["use", "share"]), unheldWas: () => undefined };
+  expect(draftChanges(draft, "->")).toEqual({ lines: ["launch share 2 -> none"], writes: { shares: "off" } });
+});

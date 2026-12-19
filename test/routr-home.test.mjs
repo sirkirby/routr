@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { COMMANDS } from "../src/cli/command-table.mjs";
+import { COMMANDS } from "../src/cli/command-table.ts";
 import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, BINARY_LOCK, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../src/platform/state-files.mjs";
 import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.mjs";

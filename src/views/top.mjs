@@ -241,7 +241,7 @@ const parse = (words) => readFlags("top", words, { "--cwd": "folder" });
 
 // Runs until the person quits; answers the exit code. `warnings` are the command line's own (an unused --headroom).
 // The rest are seams for tests.
-export async function topCommand(words, { configPath, warnings = [], input = process.stdin, output = process.stdout, errors = process.stderr, env = process.env,
+export async function topCommand(words, { configPath = /** @type {string | undefined} */ (undefined), warnings = /** @type {string[]} */ ([]), input = process.stdin, output = process.stdout, errors = process.stderr, env = process.env,
   platform = process.platform, cwd = process.cwd(), board = boardCommand, load = loadConfig, spawn = spawnSelf, every = REFRESH_MS, now = () => Date.now() } = {}) {
   let o;
   try { o = parse(words); } catch (e) { errors.write(`routr: ${e.message}\n`); return 2; }
