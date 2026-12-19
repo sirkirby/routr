@@ -47,6 +47,7 @@ export const levelExcludedWhy = (level: string) => `the user does not give it ${
 export function rankSubscriptions(level: string, usage: RankingRow[], c: Config, launches: Launches = null) {
   const ranked: Ranked[] = [], excluded = [];
   for (const [name, s] of Object.entries(c.subscriptions)) {
+    if (!s) continue;
     if (s.enabled === false) { excluded.push({ subscription: name, why: OFF.reason(name) }); continue; }
     // A harness that is not signed in cannot take the work; the reading says what to run.
     // So does a harness's own entry that is, here, the login of one of its extra accounts: ranked once, as the account.

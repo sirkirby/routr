@@ -8,11 +8,11 @@ import { decisionTarget } from "./providers.mjs";
 
 import type { Answer, Finding } from "./questions.ts";
 export type Answers = Record<string, Answer> & {
-  level: { score: number; confidence: number; probabilities?: number[] };
+  level: { score: number; confidence?: number; probabilities?: Record<number, number> | number[] };
   work_type: { choice: string; probabilities?: Record<string, number> };
   high_blast_radius: { noul: number };
 };
-type Settings = { sure_at?: number | null; risk_above: number; prefer: Record<string, string> };
+type Settings = { sure_at?: number | null; risk_above: number; prefer: Partial<Record<string, string>> };
 type Profile = { sure_at: number; torn: { low: number; high: number; of: number; right: number } };
 const pct = (p: number | undefined) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer
@@ -31,7 +31,7 @@ export const forSubagent = (advice: ReturnType<typeof advise>) => (advice?.worke
 // quotes. Jev's when not given.
 export function advise(a: Answers, c: Settings, profile: Profile = decisionTarget(null, {}).profile) {
   const s = a.level;
-  const sure = s.confidence >= (c.sure_at ?? profile.sure_at);
+  const sure = s.confidence != null && s.confidence >= (c.sure_at ?? profile.sure_at);
   // Sure: round to the nearest level. Torn: the MOST LIKELY level (r5). Measured on 36 real tasks from the
   // maintainer's worker runs (P32, 2026-09-26: each labelled by two blind judges, the 16 they split by the maintainer):
   // Jev was torn on 31; on the same gate answers (2026-09-27) the most likely level was right on 29 of 36 (7 one level

@@ -18,7 +18,7 @@ function decode(bytes: Buffer) {
 export type Saved = Record<string, unknown>;
 type Advice = Saved & { id: string; brief_sha: string };
 import { fields } from "../platform/fields.ts";
-export function readAdvice(file: string) {
+export function readAdvice(file: string | number) {
   let bytes;
   try { bytes = readFileSync(file); } catch { throw new Error("--advice: could not read it; supply a readable advice file"); }
   let raw: unknown;
