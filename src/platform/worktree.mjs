@@ -1,9 +1,9 @@
 // A worker's own git worktree, made by routr with git (herdr makes a pane's), and --copy, which a pane's worktree uses too.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { displayCommand } from "../cli/next.mjs";
+import { displayCommand } from "../cli/next.ts";
 import { callGit } from "./process-boundary.mjs";
 import { dropCopy } from "./worktree-copy.ts";
 import { ensureParent, folderId, realPath, WORKTREES_DIR, worktreeFolder } from "./state-files.mjs";

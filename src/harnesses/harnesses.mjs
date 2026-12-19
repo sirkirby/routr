@@ -85,10 +85,10 @@
 //     `unexplainedNoWindows`: its reader can answer with no windows for a reason routr cannot tell (a seat with no quota,
 //     or a plan routr has not seen send them), so doctor asks the person to say how it bills. Kiro's slow reader loads on its first read.
 import { claudeBilling, codexBilling, grokSignedIn } from "./auth-status.ts";
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { accountsFor } from "./accounts.ts";
 import { join, relative } from "node:path";
-import { GROK } from "./grok-command.mjs";
+import { GROK } from "./grok-command.ts";
 import { configDirOf } from "../platform/state-files.mjs";
 import { probe, run } from "../platform/processes.mjs";
 import { signInHint, signInState } from "./signin.mjs";

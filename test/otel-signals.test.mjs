@@ -19,7 +19,7 @@ test("commands queue only fresh numeric windows with the original reading time a
   expect(JSON.parse(readFileSync(join(f.root, "metrics", files[0])))).toEqual({ subscription: "claude", window: "five_hour", value: 0.75, time: 1700000000000 });
 });
 
-import * as warnings from "../src/cli/warnings.mjs";
+import * as warnings from "../src/cli/warnings.ts";
 test("every emitted warning keeps its text for the caller but has a fixed origin code for export", async () => {
   const f = install("http://127.0.0.1:4318");
   await commandTrace("launch", { config: f.config, env: {}, otel: f.opts }, () => ({ ok: true, warnings: [warnings.warning("prompt_uncertain", "PRIVATE_WARNING_MARKER"), "PRIVATE_UNKNOWN_MARKER"] }));

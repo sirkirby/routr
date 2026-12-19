@@ -4,10 +4,10 @@
 // depend on the codebase: the asking agent knows that, Jev cannot. So Jev reads the brief; the agent decides.
 // All questions go in ONE request; the decision model answers them in parallel and none can see another's answer. Code combines them.
 export const VERSION = "r5"; // r5 asks the same questions as r3 and r4; a torn level now reads as the most likely one (advise.mjs, P32)
-import { LEVEL_MEANING } from "../cli/wording.mjs";
+import { LEVEL_MEANING } from "../cli/wording.ts";
 
 export const LEVELS = ["basic", "standard", "strong"];
-// What each level means for the agent that asked: the work (wording.mjs, shared with setup and the docs), then the kind
+// What each level means for the agent that asked: the work (wording.ts, shared with setup and the docs), then the kind
 // of model that fits it. Never a model's name.
 export const MEANING = {
   basic: LEVEL_MEANING.basic,

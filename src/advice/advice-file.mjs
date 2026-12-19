@@ -1,10 +1,10 @@
 // One comparison for launch and record: advice on a summary or another worker is not advice on this task.
-import { fallbackAdvice } from "../cli/output.mjs";
+import { fallbackAdvice } from "../cli/output.ts";
 import { readFileSync } from "node:fs";
 import { briefSha } from "../ledger/ledger.mjs";
 import { DECISION_CODES, DecisionError, decisionUnavailable, isProvider } from "./providers.mjs";
 import { folderSha } from "../platform/state-files.mjs";
-import { currentHarnessId } from "../harnesses/harness-ids.mjs";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 
 // Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;
 // Set-Content -Encoding utf8 writes a UTF-8 BOM. A BOM-less UTF-16 file of text starts with an ASCII character

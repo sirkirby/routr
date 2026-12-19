@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { USAGE_FAILURES } from "../src/usage/usage-failure.ts";
 import { LOG_EVENTS, NEEDS_INPUT_CODES, IDENTITY_ATTRIBUTES, OTEL_ATTRIBUTES, SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";
-import { WARNING_CODES } from "../src/cli/warnings.mjs";
+import { WARNING_CODES } from "../src/cli/warnings.ts";
 import { TRACE_ATTRIBUTES, ERROR_CODES, WORKER_STATES } from "../src/observability/traces.mjs";
 import { OTEL_RESOURCE_ATTRIBUTES, otelEndpoint, prepareOtel, newOtelConsent } from "../src/observability/otel.mjs";
 import { generations, genFile } from "../src/workers/channel.mjs";

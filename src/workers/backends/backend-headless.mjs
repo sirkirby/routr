@@ -4,7 +4,7 @@
 // process by a saved id. Shared worker replies classify send results and channel codes.
 // Answers carry report paths, never worker text.
 import { note } from "../../ledger/observed.mjs";
-import { warning } from "../../cli/warnings.mjs";
+import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,11 +15,11 @@ import { planWorktree } from "../../platform/worktree.mjs";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
 import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.mjs";
-import { displayCommand, doNext, runNext } from "../../cli/next.mjs";
+import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.mjs";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.mjs";
 import { readJsonFile } from "../../platform/state-files.mjs";
-import { count } from "../../cli/wording.mjs";
+import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.mjs";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

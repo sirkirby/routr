@@ -6,7 +6,7 @@
 // A metered account may carry a budget window; without a reading, remaining capacity is unknown.
 // The orchestrator chooses; it may know things this cannot (what is already running, what comes next).
 import { LEVELS } from "./questions.mjs";
-import { modelWithEffort, OFF } from "../cli/wording.mjs";
+import { modelWithEffort, OFF } from "../cli/wording.ts";
 import { SHARE_WINDOW_DAYS, shareView } from "./shares.mjs";
 
 // The account the user's settings send a piece of work to, of one harness's `rows` from a dispatch's ranking: the first

@@ -1,12 +1,12 @@
 // User config: plain preferences only. Nothing here describes a model, so nothing goes stale when models change.
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEVELS } from "../advice/questions.mjs";
-import { HARDEST, NO_CONFIG, RESERVE } from "../cli/wording.mjs";
+import { HARDEST, NO_CONFIG, RESERVE } from "../cli/wording.ts";
 import { CONFIG_DIR, configDirOf, realOr } from "../platform/state-files.mjs";
 import { accountName, effortInModel, HARNESSES } from "../harnesses/harnesses.mjs";
-import { currentHarnessId } from "../harnesses/harness-ids.mjs";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { SUBSCRIPTION } from "../ledger/ledger.mjs";
 import { DEFAULT_PROVIDER, decisionSettings } from "../advice/providers.mjs";
 import { otelSwitch } from "../observability/otel-settings.mjs";

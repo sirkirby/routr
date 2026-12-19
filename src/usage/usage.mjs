@@ -8,7 +8,7 @@ import { probe, run } from "../platform/processes.mjs";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GROK } from "../harnesses/grok-command.mjs";
+import { GROK } from "../harnesses/grok-command.ts";
 import { usageFailure } from "./usage-failure.ts";
 
 export { CLAUDE_SNAPSHOT };

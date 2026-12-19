@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { templateCommand } from "../src/cli/next.mjs";
+import { templateCommand } from "../src/cli/next.ts";
 import { dropCopy, sameFile } from "../src/platform/worktree-copy.ts";
 import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "./contract.mjs";
 import { herdrError, herdrOK, scratch } from "./helpers.mjs";

@@ -21,7 +21,7 @@ import { callHerdr } from "../../platform/process-boundary.mjs";
 import { nothingSent, sentAs } from "../replies.ts";
 import { HARNESSES, savedAccount } from "../../harnesses/harnesses.mjs";
 import { sessionId } from "../../observability/trace-context.mjs";
-import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.mjs";
+import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.mjs";
 import { amend, newRecord, recordStore } from "../worker-record.mjs";
 import { ownedBy, reserve } from "../worker-start.mjs";

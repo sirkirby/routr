@@ -1,5 +1,5 @@
 import { LEVELS } from "../advice/questions.mjs";
-import { EFFORTS } from "../observability/shaped.mjs";
+import { EFFORTS } from "../observability/shaped.ts";
 
 const SUBAGENT_EFFORT = new RegExp(`^(.*)\\s*(?:→|->)\\s*(${EFFORTS.join("|")})\\s*$`, "i");
 export function parseSubagent(s) {

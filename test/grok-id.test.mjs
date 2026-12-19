@@ -174,7 +174,7 @@ test("recording with pre-upgrade advice writes current headroom keys", () => {
 
 test("source keeps only the deliberate uses of the old Grok Build spelling", () => {
   const allowed = {
-    "src/harnesses/harness-ids.mjs": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
+    "src/harnesses/harness-ids.ts": ["//   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing", 'const FORMER = { cursor: "grok" }'],
     "src/harnesses/harnesses.mjs": ["calls Grok Build started by its `cursor-agent` link `cursor`", 'herdrAlso: ["cursor"]',
       "// The Cursor CLI, which Grok Build is replacing and routr does not run.", 'before: { executable: "cursor-agent"',
       "routr does not run the Cursor CLI, which Grok Build is replacing. \\`cursor-agent update --channel grok\\` switches it"],

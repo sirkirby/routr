@@ -38,7 +38,7 @@ import { basename, isAbsolute, join, posix, win32 } from "node:path";
 import { deadline, paneView, quote, runHerdr, SHELLS, splitArgs, waitForShell, worktreeArgs, worktreePane } from "../src/platform/herdr.mjs";
 import { HARNESSES } from "../src/harnesses/harnesses.mjs";
 import { worktreesFromGit } from "../src/workers/cleanup.mjs";
-import { displayCommand } from "../src/cli/next.mjs";
+import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.mjs";
 import { CARRIERS, carriersFrom } from "../src/platform/worker-env.mjs";
 import { installedAt, probe } from "../src/platform/processes.mjs";

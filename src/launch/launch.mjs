@@ -9,10 +9,10 @@ import { configOf, loadConfig, oneReading } from "../setup/config.mjs";
 import { plan, MODEL_REQUIRED } from "../harnesses/start-plan.ts";
 import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.mjs";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.mjs";
-import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli/next.mjs";
-import { CLOSING } from "../cli/wording.mjs";
+import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
+import { CLOSING } from "../cli/wording.ts";
 import { BRANCH, runHerdr } from "../platform/herdr.mjs";
-import { answer } from "../cli/output.mjs";
+import { answer } from "../cli/output.ts";
 import { openRun, takenOver } from "../ledger/observed.mjs";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
 import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.mjs";
@@ -26,7 +26,7 @@ import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.mjs";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "../platform/processes.mjs";
 import { accountShownEnv } from "../platform/worker-env.mjs";
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files
 // around it, so it points at the installed skill (written by the installer or `routr skill install`).
@@ -140,7 +140,7 @@ async function launchBody(args, { run = runHerdr, sleep = (ms) => Bun.sleep(ms),
   // Where this launch runs (backends.mjs): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
   let backend = executionFor(env), outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions = null, planned = false, advised = null, subscription = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
-  // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.mjs).
+  // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.ts).
   const finish = (launchId, row = false) => {
     out.next = launchNext(out.next, { record: recordOptions, cleanup: outcome.cleanup, adopted: outcome.adopted, launchId, row,
       attempted: outcome.attempted, planned, submitted: outcome.submitted, failed: out.state === "failed" });

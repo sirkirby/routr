@@ -1,7 +1,7 @@
 // Workers in a herdr-core terminal: what launch asks of hc, what it answers, the runner and its environment, and what
 // cleanup and the worker commands do with such a worker. Fakes only: no hc, no herdr-app and no harness runs here.
 import { createHash } from "node:crypto";
-import { templateCommand } from "../src/cli/next.mjs";
+import { templateCommand } from "../src/cli/next.ts";
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -18,13 +18,13 @@ import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.mjs";
 import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
 import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
+import { warningCode } from "../src/cli/warnings.ts";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
 import { commandTrace } from "../src/observability/traces.mjs";
 import { prepareOtel } from "../src/observability/otel.mjs";
 import { runDir } from "../src/workers/worker-record.mjs";
 import { start as processStart, startOptions } from "../src/platform/processes.mjs";
-import { CLOSING } from "../src/cli/wording.mjs";
+import { CLOSING } from "../src/cli/wording.ts";
 import { cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
 
 // bun test runs every file in one process, in an order that differs by platform, so a test here has a home of its own:

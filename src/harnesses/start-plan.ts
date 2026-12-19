@@ -1,5 +1,5 @@
 import { HARNESSES, effortInModel, kindError } from "./harnesses.mjs";
-import { warning } from "../cli/warnings.mjs";
+import { warning } from "../cli/warnings.ts";
 
 type Defaults = { kind: string; subagentModel?: string | null; subagentEffort?: string | null };
 type Start = Defaults & { model?: string | null; effort?: string | null; cwd?: string; dryRun?: boolean; interactive?: boolean; core?: boolean; session?: string };

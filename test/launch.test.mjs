@@ -12,10 +12,10 @@ import { launchesWithin } from "../src/ledger/assessment.mjs";
 import { closeRun, note, rowLink } from "../src/ledger/observed.mjs";
 import { recordStore } from "../src/workers/worker-record.mjs";
 import { isLaunchId } from "../src/launch/launch-identity.mjs";
-import { displayCommand, templateCommand } from "../src/cli/next.mjs";
+import { displayCommand, templateCommand } from "../src/cli/next.ts";
 import { EventEmitter } from "node:events";
 import { herdrError, herdrOK, SCRATCH, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
-import { warningCode } from "../src/cli/warnings.mjs";
+import { warningCode } from "../src/cli/warnings.ts";
 // Every task launch keeps testing its original behavior, with advice on exactly the task it sends.
 function matchingAdvice(args) {
   if (args.includes("--advice")) return args;

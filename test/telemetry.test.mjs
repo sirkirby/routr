@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.mjs";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
-import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.mjs";
+import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.ts";
 
 test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
   const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");

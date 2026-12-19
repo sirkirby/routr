@@ -1,6 +1,6 @@
 // One capacity view wherever a command shows ranked subscriptions (dispatch, usage, board): the ranking, the usage that
 // could not be read, the readers that stopped working, and what to do next. Callers add what is only theirs.
-import { doNext, runNext } from "../cli/next.mjs";
+import { doNext, runNext } from "../cli/next.ts";
 import { levelExcludedWhy, rankSubscriptions } from "./pick.mjs";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.mjs";

@@ -6,7 +6,7 @@
 // field by field: a ledger note (the recorder's text) never reaches its output.
 import { resolve } from "node:path";
 import { readFlags } from "../cli/command-line.mjs";
-import { answer, refusal } from "../cli/output.mjs";
+import { answer, refusal } from "../cli/output.ts";
 import { fixesSoFar } from "../ledger/observed.mjs";
 import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf, projectAdvised, projectChose, projectName, read } from "../ledger/ledger.mjs";
 import { firstTime, launchesInRuns } from "../ledger/assessment.mjs";

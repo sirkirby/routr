@@ -4,7 +4,7 @@
 // command but statusline loads this module, and board, top and dash read their flags with it.
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { list } from "./wording.mjs";
+import { list } from "./wording.ts";
 
 // A `--timeout` says its unit: a whole number followed by ms, s, m or h (250ms, 110s, 50m, 2h). A bare number is
 // refused, with each reading that fits spelled out, because nothing in it says which was meant. Seen 2026-11-30, in
@@ -97,7 +97,7 @@ export function readFlags(command, words, kinds, { ignored = [] } = {}) {
 // The brief a command that reads one (subagent, dispatch) advises on, and its answer: the advice, or a refusal that says
 // how to supply the exact task. `ctx` is the dispatcher's: the words after the command, the input notes so far.
 export async function adviseOnBrief({ mode, args: rest, loaded, notes: inputNotes, given, lead, configPath }) {
-  const { warning } = await import("./warnings.mjs"), { doNext } = await import("./next.mjs"), commands = await import("./commands.mjs"), { whereOf } = await import("../launch/backends.mjs");
+  const { warning } = await import("./warnings.ts"), { doNext } = await import("./next.ts"), commands = await import("./commands.mjs"), { whereOf } = await import("../launch/backends.mjs");
   // A dispatch says where the lead is whether or not it advises: a refused one is still the first answer a lead reads.
   const briefRefusal = (error) => ({ ok: false, headline: `routr: no advice: ${error}`, unavailable: [], warnings: [...loaded().notes, ...inputNotes],
     next: [doNext("Supply the exact task: quote an inline brief, pipe it on stdin, or use this file form.", `routr ${mode} --task-file <path>`)], error, ...(mode === "dispatch" ? { where: whereOf(process.env) } : {}) });

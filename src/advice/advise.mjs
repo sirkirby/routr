@@ -3,7 +3,7 @@
 // calibrated; the agent, who knows the codebase and the purpose of the work, decides how much intelligence and
 // reasoning to buy. Nothing here overrides either.
 import { FACTS, LEVELS } from "./questions.mjs";
-import { doNext } from "../cli/next.mjs";
+import { doNext } from "../cli/next.ts";
 import { decisionTarget } from "./providers.mjs";
 
 const pct = (p) => `${Math.round((p ?? 0) * 100)}%`;

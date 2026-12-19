@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadConfig } from "../src/setup/config.mjs";
 import { claudeSnapshot } from "../src/usage/usage.mjs";
-import { HARDEST, LEVEL_MEANING, RESERVE } from "../src/cli/wording.mjs";
+import { HARDEST, LEVEL_MEANING, RESERVE } from "../src/cli/wording.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
 import { cliEnv, NOW, row, scratch, SCRIPT } from "./helpers.mjs";

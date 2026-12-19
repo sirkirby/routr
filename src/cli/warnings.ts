@@ -26,10 +26,11 @@ export const WARNING_CODES = Object.freeze({
   rename_failed: "Adopted agent could not be renamed",
   pane_left: "Launch pane was left alive", prompt_uncertain: "Prompt may have been submitted",
 });
-const origins = new Map();
-export function warning(code, text) {
+export type WarningCode = keyof typeof WARNING_CODES;
+const origins = new Map<string, WarningCode>();
+export function warning(code: WarningCode, text: string) {
   if (!Object.hasOwn(WARNING_CODES, code) || typeof text !== "string") throw new Error("unregistered warning");
   origins.set(text, code);
   return text;
 }
-export const warningCode = (text) => origins.get(text);
+export const warningCode = (text: string) => origins.get(text);

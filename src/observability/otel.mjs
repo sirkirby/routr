@@ -9,7 +9,7 @@ import { request as httpsRequest } from "node:https";
 import { readSecretsFile } from "../advice/systemone.mjs";
 import { SECRETS_FILE } from "../advice/providers.mjs";
 import { CONFIG_PATH } from "../setup/config.mjs";
-import { currentHarnessId } from "../harnesses/harness-ids.mjs";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
