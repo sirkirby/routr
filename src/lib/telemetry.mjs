@@ -11,7 +11,7 @@ import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CONFIG_PATH } from "./config.mjs";
+import { CONFIG_PATH, isSettings } from "./config.mjs";
 import { accountName, HARNESSES } from "./harnesses.mjs";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "./ledger.mjs";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "./providers.mjs";
@@ -193,6 +193,8 @@ export async function sendFeedback(text, { fetchFn = fetch, ledger } = {}) {
 export function setTelemetry(on, path = CONFIG_PATH(), { ledger, now = new Date().toISOString() } = {}) {
   let config = {};
   if (existsSync(path)) { try { config = JSON.parse(readFileSync(path, "utf8")); } catch { return { ok: false, error: `${path} is not valid JSON; fix it first` }; } }
+  // As setup refuses one: a list took the key and kept nothing, with the switch said to be on.
+  if (!isSettings(config)) return { ok: false, error: `${path} holds no settings object; fix it first` };
   try {
     // The state first: if a write fails half way, what is left reads as off.
     const s = state(ledger);

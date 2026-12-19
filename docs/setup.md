@@ -156,7 +156,7 @@ stays as it was, but for `metered_rank` and `assumed_headroom`, which do nothing
 answered, its kept extra accounts included; when no subscription can be turned on, it goes on to the review. Its
 review then lists two things, in this order: what the rebuild itself changes in the file (an everyday model, effort,
 hardest work or reserve going back to the suggestion, a subscription added or no longer written, a key under Grok
-Build's former name renamed or removed, a file that was not JSON written anew, any other setting not kept), then what
+Build's former name renamed or removed, a file or a `subscriptions` that held no settings written anew, any other setting not kept), then what
 was answered, as changes from the rebuild. Saving writes exactly that, and with only the rebuild's own changes there
 is still something to save. A forced run with `--yes` or flags has no review: it says the same first list where it
 says what it did, each line starting `--force: `, then what its flags changed, as changes from the rebuild. Each thing is said once:
@@ -169,9 +169,9 @@ the command that fixes it.
 - `subscriptions`: one entry per subscription the orchestrator may launch on, named `claude`, `codex`, `grok`, `agy`, `kiro`.
   An entry under any other name is no subscription: routr leaves it out with a note, which doctor shows, reads no
   settings from it, and the advice does not rank it. The one exception is a harness's former name (`cursor`), read as
-  its current one (below). A harness's entry written as anything but an object (text, a number, a list,
+  its current one (below). A harness's entry, or `subscriptions` itself, written as anything but an object (text, a number, a list,
   `null`) holds no settings: routr leaves it out with a note too, and every `routr setup` run but `--show`, which only
-  reads, and `--force`, which writes each entry anew, is refused before anything is asked or written, until the entry
+  reads, and `--force`, which writes each entry anew, is refused before anything is asked or written, until it
   is corrected or deleted in the file.
   - `reserve`: the share of that subscription routr never hands to workers, so the orchestrator and anything you
     run outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).

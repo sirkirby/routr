@@ -50,7 +50,7 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
 - An entry under `subscriptions` whose name is no harness: a misspelt one, or an extra account written beside its
   harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is read as `grok`; beside
   a `grok` entry, the `grok` one is read.)
-- A harness's entry written as anything but an object (text, a number, a list, `null`). Until it is corrected or
+- A harness's entry, or `subscriptions` itself, written as anything but an object (text, a number, a list, `null`). Until it is corrected or
   deleted, every `routr setup` and `routr doctor --fix` that would change the settings is refused, and the refusal
   says so; `routr setup --force` still runs. `routr setup --account` is also refused while that harness's
   `accounts` is a list, text or a number, with `--force` too: that one is corrected in the file.
