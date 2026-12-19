@@ -350,6 +350,10 @@ export function workerTurn(worker: Worker, number: number, { env = process.env, 
     },
   };
 }
+function thenable(value: unknown): value is PromiseLike<unknown> {
+  return value != null && (typeof value === "object" || typeof value === "function") && "then" in value && typeof value.then === "function";
+}
+
 export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = {}, run: () => T): T {
   if (context.getStore()) return run(); // Internal cleanup of an unstarted launch belongs to that launch.
   let session: ReturnType<typeof otelSession> | undefined, span: Active | undefined, pending: Batch | undefined;
@@ -395,7 +399,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
   return context.run(batch, () => {
     try {
       const result = run();
-      if (result instanceof Promise) return result.then(finish, (e: unknown) => { finish(); throw e; }) as T;
+      if (thenable(result)) return result.then(finish, (e: unknown) => { finish(); throw e; }) as T;
       finish(result);
       return result;
     } catch (e) { finish(); throw e; }

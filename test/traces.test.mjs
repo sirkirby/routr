@@ -915,3 +915,13 @@ test("malformed command fields cannot suppress the span or pass through private 
   expect(x.spans()).toHaveLength(1);
   expect(JSON.stringify(x.spans())).not.toContain(marker);
 });
+
+test("command tracing waits for a thenable before closing the span", async () => {
+  const x = exporting(), result = { ok: true };
+  const pending = Promise.withResolvers();
+  const answer = commandTrace("usage", x, () => ({ then: pending.promise.then.bind(pending.promise) }));
+  expect(x.spans()).toHaveLength(0);
+  pending.resolve(result);
+  expect(await answer).toBe(result);
+  expect(x.spans()).toHaveLength(1);
+});
