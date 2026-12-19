@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import type { Config } from "../setup/config.ts";
-import type { Step } from "../cli/next.ts";
+import type { LaunchResult, Outcome } from "./launch-answer.ts";
 import { adviceForLaunch, commandTrace, completeLaunch, openLaunchId } from "../observability/traces.ts";
 import { takeLeadSession } from "../observability/trace-context.ts";
 import { milliseconds } from "../cli/command-line.ts";
@@ -121,22 +121,10 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
 // (its environment names that folder): it is judged as that account, as dispatch ranks it.
 type Advice = ReturnType<typeof readAdvice>;
 type Given = { task?: string; advice: Advice | null; problem: string | null };
-type Ranked = { subscription: string; usable: number | null; use: string; room_at?: string; due?: boolean };
+type Ranked = { subscription: string; usable: number | null; use: string; room_at?: string; due?: boolean; invalid?: boolean };
 export type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
-export type Outcome = { attempted: boolean; submitted: boolean; adopted: boolean; cleanup: string[] | null; created?: boolean; started?: boolean; refused?: boolean };
-export type LaunchResult = {
-  ok: boolean; state: "failed" | "planned" | "prompted" | "ready" | "needs_input"; kind: string | null; subscription: string | null;
-  name: string | null; pane: string | null; cwd: string; model: string | null; effort: string | null; prompt_chars: number | null;
-  ran: string[]; next: Step[]; start: { executable: string | null; argv: string[]; env: Record<string, string | null> };
-  steps: { step: string; ok: boolean; detail: string }[]; warnings: string[]; unavailable: { part: string; code: string; why: string; subscription?: string }[];
-  launch_id?: string | null; run_id?: string | null; advice?: { file: string; matches: boolean }; error?: string;
-  account?: { advised: string; chosen: string; why: string | null }; takes_over?: ReturnType<typeof takenOver>;
-  where?: ReturnType<typeof whereOf>; would_run?: string[]; needs_input?: { why: string; herdr?: { state?: string } };
-  headline?: string; worker?: null | { name: string; run: string; backend: "pane" | "headless" | "terminal"; pane?: string; terminal?: string | null; session?: string | null; session_missing?: string };
-  worktree?: { branch: string; path: string; workspace?: string | null; base?: string };
-};
 function checkAccount(o: LaunchArgs, rows: Ranked[], { config, env, out, stale, again }:
   { config: Config; env: NodeJS.ProcessEnv; out: LaunchResult; stale: string | null; again(): void }) {
   const first = accountFor(rows), why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
@@ -202,10 +190,13 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     const rankedIn = (advice: Advice): Ranked[] => {
       const ranked = fields(advice.subscriptions).ranked;
       const rows = Array.isArray(ranked) ? ranked.map(fields).flatMap((r): Ranked[] => typeof r.subscription === "string" ? [{
-        subscription: r.subscription, usable: typeof r.usable === "number" ? r.usable : null, use: r.use === "fallback" ? "fallback" : "normal",
+        subscription: r.subscription, invalid: r.usable != null &&
+          (typeof r.usable !== "number" || !Number.isFinite(r.usable) || r.usable < 0 || r.usable > 1),
+        usable: typeof r.usable === "number" ? r.usable : null, use: r.use === "fallback" ? "fallback" : "normal",
         room_at: typeof r.room_at === "string" ? r.room_at : undefined }] : []) : [];
+      // Without a saved level no account was excluded by level. Today's fallback says nothing about that task.
       return rows.length || fields(fields(advice.subscriptions).excluded).length ? rows
-        : rankSubscriptions(typeof advice.level === "string" ? advice.level : config().fallback_level, [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
+        : rankSubscriptions(typeof advice.level === "string" ? advice.level : "", [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
     };
     const accountsOf = (kind: string, advice: Advice) => rankedIn(advice)
       .filter((r) => (config()?.subscriptions?.[r.subscription]?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) === kind);
@@ -213,6 +204,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     // would come first had no room then and is due to have it by now (`room_at`).
     const staleFor = (kind: string, advice: Advice) => {
       if ((fields(advice.account_prints)[kind] ?? null) !== accountsPrint(kind, config(), env)) return `the ${HARNESSES[kind].label} accounts in your settings, or the account its name stands for here, changed after this advice was given, so which comes first now is not known. Dispatch the exact task again; nothing was started`;
+      if (accountsOf(kind, advice).some((r) => r.invalid)) return "The advice has an invalid account reading. Dispatch the exact task again; nothing was started";
       const due = (r: Ranked) => r.usable === 0 && typeof r.room_at === "string" && Date.now() >= Date.parse(r.room_at);
       const first = accountFor(accountsOf(kind, advice).map((r) => (due(r) ? { ...r, usable: null, due: true } : r)));
       return first?.due ? `${first.subscription} had no room when the advice was given, and was due to have some again before now. Dispatch the exact task again; nothing was started` : null;
