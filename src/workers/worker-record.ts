@@ -86,6 +86,7 @@ export const amend = (record: Data, patch: Partial<BuiltRecord>) => built({ ...r
 // Anything else is null: another shape, not routr's.
 export const checkRecord = (value: unknown, name: string): Stored | null => (plain(value) && value.format === FORMAT && typeof value.name === "string" && value.name === name && WORKER_NAME.test(name)
   ? { ...value, format: FORMAT, name, backend: value.backend ?? "headless",
+    ...(value.pane_opened === null ? { pane_opened: undefined } : {}),
     ...(Object.hasOwn(value, "kind") ? { kind: currentHarnessId(value.kind) } : {}),
     ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
 // Recognition keeps even a damaged record visible for identity and occupancy checks.
