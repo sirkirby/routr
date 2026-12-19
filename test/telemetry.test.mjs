@@ -245,7 +245,7 @@ test("feedback sends what the person wrote, and nothing when there is nothing to
 });
 
 test("each provider's decision model is pinned to an exact build, and ROUTR_DECISION_MODEL names another for the gate", async () => {
-  const { decisionTarget, PROVIDERS } = await import("../src/advice/providers.mjs");
+  const { decisionTarget, PROVIDERS } = await import("../src/advice/providers.ts");
   expect(decisionTarget(null, {})).toMatchObject({ provider: "typesafe", model: "jev-1.14.0", measured: true });
   expect(Object.keys(PROVIDERS.typesafe.models).every((m) => /^jev-\d+\.\d+\.\d+$/.test(m))).toBe(true); // an exact version, never an alias that moves under the evidence
   expect(Object.keys(PROVIDERS.ollama.models).every((m) => /:/.test(m) && !/:latest$/.test(m))).toBe(true);    // an explicit tag: latest is a different build per platform
@@ -259,7 +259,7 @@ test("each provider's decision model is pinned to an exact build, and ROUTR_DECI
 });
 
 test("one client asks every provider: its endpoint, its key, its envelope, and confidence on TypeSafe's scale", async () => {
-  const { ask, confidence } = await import("../src/advice/systemone.mjs");
+  const { ask, confidence } = await import("../src/advice/systemone.ts");
   const dir = scratch("providers"), file = join(dir, "env");
   writeFileSync(file, "# routr\nTYPESAFE_API_KEY=ts_test_1234567890\nCLOUDFLARE_API_TOKEN=cf_test_1234567890\nCLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
   const level = { type: "score", score: 0.92, probabilities: { 0: 0.08, 1: 0.92, 2: 0 }, confidence: 0.75 }; // entropy's reading of a 0.92/0.08 split
@@ -306,7 +306,7 @@ test("one client asks every provider: its endpoint, its key, its envelope, and c
 });
 
 test("OpenAI's Decisions API is asked in its own shape and its answers read as System One's", async () => {
-  const { ask } = await import("../src/advice/systemone.mjs");
+  const { ask } = await import("../src/advice/systemone.ts");
   const state = { task: { brief: "Fix a typo in README.md" } }, sent = [];
   const requested = {
     t: { type: "noul", instructions: "T" }, b: { type: "noul", instructions: "B", criteria: { true: "yes", false: "no" } },
@@ -471,8 +471,8 @@ test("the commands telemetry status names as starting the daily job are the ones
 });
 
 test("each provider finding stays fixed", async () => {
-  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.mjs");
-  const { decisionTarget, ollamaHost } = await import("../src/advice/providers.mjs");
+  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.ts");
+  const { decisionTarget, ollamaHost } = await import("../src/advice/providers.ts");
   const { loadConfig } = await import("../src/setup/config.ts");
   const { toEntry } = await import("../src/ledger/ledger.mjs");
   const { parsePiped } = await import("../src/setup/key.mjs");
@@ -496,7 +496,7 @@ test("each provider finding stays fixed", async () => {
   expect(ollamaHost({ OLLAMA_HOST: "0.0.0.0" })).toBe("http://0.0.0.0:11434");
   expect(ollamaHost({})).toBe("http://127.0.0.1:11434");
   // The oldest Ollama that runs Clef: a pre-release of a newer one counts as that one, and a source build (0.0.0) is not judged.
-  const { olderThan, ollamaTooOld } = await import("../src/advice/providers.mjs");
+  const { olderThan, ollamaTooOld } = await import("../src/advice/providers.ts");
   expect(["0.40.0", "0.35.1", "0.9.9", "0.40.1-rc1"].map((v) => olderThan(v, "0.40.1"))).toEqual([true, true, true, true]);
   expect(["0.40.1", "0.40.3", "0.41.0-rc1", "1.0.0", "0.40.10"].map((v) => olderThan(v, "0.40.1"))).toEqual([false, false, false, false, false]);
   for (const [version, said] of [["0.40.0", "Ollama 0.40.0 is running; Clef needs 0.40.1 or later: update Ollama (https://ollama.com) and restart it"], ["0.40.3", null], ["0.0.0", null]]) {

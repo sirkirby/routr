@@ -15,7 +15,7 @@ export const MEANING = {
   strong: `${LEVEL_MEANING.strong}; a strong model`,
 };
 // The decision models these questions are asked of, each pinned with the thresholds measured on it, are in
-// providers.mjs. Answers, and the thresholds tuned on them (0.2/0.8, sure_at, how a torn level is read), belong to a
+// providers.ts. Answers, and the thresholds tuned on them (0.2/0.8, sure_at, how a torn level is read), belong to a
 // model, so a model is offered only after the maintainers' gate has run the saved items on it beside Jev
 // (CONTRIBUTING.md, "Moving to a new model or version"). ROUTR_DECISION_MODEL overrides it for that gate and for trying a
 // preview on real work; it is not a user setting.
@@ -88,7 +88,7 @@ export const questions = {
       false: "A mistake would be contained to one feature, a test, a script, documentation, or would be caught immediately and cheaply.",
     },
   },
-};
+} satisfies import("./providers.ts").Questions;
 
 // The JUDGE step: narrow questions about a worker's REPORT, read against the brief it was given. They do not replace
 // the orchestrator's own check (run the tests, read the diff); they decide quickly whether the report itself gives a
@@ -112,4 +112,4 @@ export const checkQuestions = {
   work_type: questions.work_type,
   verdict: { type: "choice", instructions: "What outcome does `report.text` claim for the work?",
     criteria: { done: "All of the requested work is complete.", partial: "Some of the requested work is complete and some is not.", blocked: "The work could not proceed or could not be completed.", unstated: "The report does not say." } },
-};
+} satisfies import("./providers.ts").Questions;

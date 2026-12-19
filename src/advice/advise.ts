@@ -1,19 +1,19 @@
 // A decision model's answers + user preferences → a FACT SHEET and advice for the agent that asked. Pure: no I/O.
-// System One feeds System Two: the decision model (Jev, Clef, or GPT-6 Luna: providers.mjs) reads what the brief says, fast and
+// System One feeds System Two: the decision model (Jev, Clef, or GPT-6 Luna: providers.ts) reads what the brief says, fast and
 // calibrated; the agent, who knows the codebase and the purpose of the work, decides how much intelligence and
 // reasoning to buy. Nothing here overrides either.
 import { FACTS, LEVELS } from "./questions.ts";
 import { doNext } from "../cli/next.ts";
-import { decisionTarget } from "./providers.mjs";
+import { decisionTarget } from "./providers.ts";
 
 import type { Answer, Finding } from "./questions.ts";
 export type Answers = Record<string, Answer> & {
-  level: { score: number; confidence?: number; probabilities?: Record<number, number> | number[] };
+  level: { score: number; confidence?: number; probabilities?: Record<number, number> };
   work_type: { choice: string; probabilities?: Record<string, number> };
   high_blast_radius: { noul: number };
 };
 type Settings = { sure_at?: number | null; risk_above: number; prefer: Partial<Record<string, string>> };
-type Profile = { sure_at: number; torn: { low: number; high: number; of: number; right: number } };
+import type { Profile } from "./providers.ts";
 const pct = (p: number | undefined) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer
 
@@ -27,7 +27,7 @@ const SUBAGENT_WHY = {
 };
 export const forSubagent = (advice: ReturnType<typeof advise>) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
 
-// `profile` is the answering model's (providers.mjs): its sure_at, unless the user set one, and the numbers the torn note
+// `profile` is the answering model's (providers.ts): its sure_at, unless the user set one, and the numbers the torn note
 // quotes. Jev's when not given.
 export function advise(a: Answers, c: Settings, profile: Profile = decisionTarget(null, {}).profile) {
   const s = a.level;

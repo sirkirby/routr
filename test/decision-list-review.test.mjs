@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ask } from "../src/advice/systemone.mjs";
+import { ask } from "../src/advice/systemone.ts";
 import { questions } from "../src/advice/questions.ts";
 import { adviseCommand } from "../src/cli/commands.mjs";
 import { failedUsage } from "../src/usage/usage.ts";

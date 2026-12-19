@@ -20,8 +20,8 @@ import { updatesOff } from "./update.mjs";
 import { installSkill } from "./skill-install.mjs";
 import { askDecision, decisionLabel, guided } from "./setup-guided.mjs";
 import { rebuildChanges, takesSettings } from "./settings-review.ts";
-import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.mjs";
-import { secretsFor } from "../advice/systemone.mjs";
+import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
+import { secretsFor } from "../advice/systemone.ts";
 import { CANCEL, createUI } from "../cli/tui.mjs";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.mjs";
@@ -111,7 +111,7 @@ export function parseChannel(args) {
   return args[i + 1];
 }
 // `--decision typesafe,cloudflare:clef-flash`: the ordered models that may read each brief. A provider
-// alone takes its default model; a model must be one routr has measured there (providers.mjs).
+// alone takes its default model; a model must be one routr has measured there (providers.ts).
 export function parseDecision(args, warnings = []) {
   const i = args.indexOf("--decision");
   if (i < 0) return undefined;

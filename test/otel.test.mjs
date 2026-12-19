@@ -15,7 +15,7 @@ import { loadConfig } from "../src/setup/config.ts";
 import { setup, showSettings } from "../src/setup/setup.mjs";
 import { guided } from "../src/setup/setup-guided.mjs";
 import { createServer } from "node:http";
-import { writeSecrets } from "../src/advice/systemone.mjs";
+import { writeSecrets } from "../src/advice/systemone.ts";
 
 async function receiver(handle) {
   const requests = [], server = createServer(async (req, res) => {

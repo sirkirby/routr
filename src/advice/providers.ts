@@ -1,8 +1,8 @@
 // The System One providers routr can ask, and the decision models it has measured on each. One registry, the way
 // harnesses.ts holds the harnesses: everything that differs between providers is here (where to send, how to sign the
-// request, how the answer comes back, what "ready" means), and systemone.mjs is the one client that uses it. Three
+// request, how the answer comes back, what "ready" means), and systemone.ts is the one client that uses it. Three
 // speak TypeSafe's System One contract (state + typed questions → typed answers); what differs is the envelope around it
-// and how each computes `confidence`, which systemone.mjs normalizes, so advise.ts reads every provider the same way.
+// and how each computes `confidence`, which systemone.ts normalizes, so advise.ts reads every provider the same way.
 // OpenAI's Decisions API asks the same typed questions in its own shape, which its `wrap` and `unwrap` translate.
 //
 // A model is offered only with a PROFILE measured on routr's saved items (routr-lab's gate, CONTRIBUTING.md): its own
@@ -12,17 +12,39 @@
 // Profiles, from the gate of 2026-10-11, for jev-1.14.0 the gate of 2026-10-27 (three runs; docs/evidence.md,
 // "Moving the pin"), and for gpt-6-luna the gate of 2026-11-20 (three runs) (104 labelled briefs; 36 real runs from the maintainer's worker runs):
 // - sure_at: the lowest bar on 0.5..0.8 at which the model's level, when "sure", is right at least as often as Jev's at
-//   0.8 (39 of 44, 89%), with confidence normalized as systemone.mjs does.
+//   0.8 (39 of 44, 89%), with confidence normalized as systemone.ts does.
 // - torn: the level as routr presents it, on the 36 real runs: right, one level low, one level high.
 import { warning } from "../cli/warnings.ts";
 import { CONFIG_DIR } from "../platform/state-files.ts";
 import { join } from "node:path";
 
-export const SECRETS_FILE = (h) => join(CONFIG_DIR(h), "env");
+export const SECRETS_FILE = (h?: string) => join(CONFIG_DIR(h), "env");
 
-const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+import { fields } from "../platform/fields.ts";
+type Data = Record<string, unknown>;
+type Secret = { name: string; label: string; hidden: boolean; aliases?: string[]; shape?: RegExp; lower?: boolean };
+export type Profile = { sure_at: number; torn: { of: number; low: number; right: number; high: number }; hint: string; runs?: string; digest?: string };
+export type Questions = Record<string, { instructions: string } & (
+  { type: "noul"; criteria?: Record<string, string> } | { type: "score"; criteria: string[] } | { type: "choice"; criteria: Record<string, string> })>;
+export type Provider = "typesafe" | "cloudflare" | "openai" | "ollama";
+type Env = NodeJS.ProcessEnv;
+type Definition = {
+  label: string; secrets: Secret[]; keysUrl?: string; get: string | ((model: string) => string);
+  request(model: string, secrets: Record<string, string>, env: Env): { url: string; headers: Record<string, string>; body?: Data };
+  wrap(body: { state: unknown; model: string; questions: Questions }): unknown;
+  unwrap(data: Data): Data | null; identity(model: unknown): boolean;
+  deadlineMs: number; models: Record<string, Profile>; nativeConfidence?: boolean; local?: boolean; unversioned?: boolean; refusals?: boolean;
+  host?: typeof ollamaHost; errorCode?(j: Data): Code | null; failure?(status: number, text: string): Code | null;
+  ready?(model: string, env?: Env, fetchFn?: typeof fetch): Promise<string | null>;
+  check?(model: string, profile: Profile, env?: Env, fetchFn?: typeof fetch): Promise<string | null>;
+};
+const tagsFor = (value: unknown) => {
+  const { models } = fields(value);
+  return Array.isArray(models) ? models.map(fields) : [];
+};
+const isObject = (x: unknown): x is Data => x !== null && typeof x === "object" && !Array.isArray(x);
 // OpenAI's answers, when the reply's list is readable: every entry an object with a string name, no name twice.
-function openaiAnswers(j) {
+function openaiAnswers(j: unknown) {
   const answers = isObject(j) ? j.answers : null;
   if (!Array.isArray(answers) || !answers.every((a) => isObject(a) && typeof a.name === "string")) return null;
   return new Set(answers.map((a) => a.name)).size === answers.length ? answers : null;
@@ -44,7 +66,7 @@ export function ollamaHost(env = process.env) {
 // the GPU and on the CPU, and 0.40.3 answered (2026-10-11, RTX 5090 laptop); 0.40.1's notes name the fix (ollama#18777).
 export const OLLAMA_MIN = "0.40.1";
 // A pre-release comes before its release: 0.40.1-rc1 is older than 0.40.1, 0.41.0-rc1 is not.
-export const olderThan = (v, min) => {
+export const olderThan = (v: string, min: string) => {
   const [core, pre] = String(v).split(/-(.*)/s), a = core.split(".").map((x) => parseInt(x, 10)), b = min.split(".").map(Number);
   for (let i = 0; i < b.length; i++) { const x = Number.isNaN(a[i]) ? 0 : a[i] ?? 0; if (x !== b[i]) return x < b[i]; }
   return Boolean(pre);
@@ -52,17 +74,17 @@ export const olderThan = (v, min) => {
 // What to do when the running Ollama is older than OLLAMA_MIN; null when it is new enough or does not say (a build from
 // source reports 0.0.0).
 export async function ollamaTooOld(env = process.env, fetchFn = fetch) {
-  const v = await fetchFn(`${ollamaHost(env)}/api/version`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).then((j) => j?.version).catch(() => null);
+  const v = await fetchFn(`${ollamaHost(env)}/api/version`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).then((j) => fields(j).version).catch(() => null);
   return typeof v === "string" && /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(v) && !v.startsWith("0.0.0") && olderThan(v, OLLAMA_MIN) ? `Ollama ${v} is running; Clef needs ${OLLAMA_MIN} or later: update Ollama (https://ollama.com) and restart it` : null;
 }
 
-export const PROVIDERS = {
+export const PROVIDERS: Record<Provider, Definition> = {
   typesafe: {
     label: "TypeSafe",
     secrets: [{ name: "TYPESAFE_API_KEY", label: "TypeSafe API key", hidden: true, aliases: ["TYPESAFE_AI_KEY", "TYPESAFE-API-KEY", "TYPESAFE-AI-KEY"] }],
     keysUrl: "https://console.typesafe.ai/keys",
     get: "Create an API key at https://console.typesafe.ai/keys, then run: routr key set typesafe",
-    request: (model, s) => ({ url: "https://api.typesafe.ai/v1/systemone", headers: { Authorization: `Bearer ${s.TYPESAFE_API_KEY}` } }),
+    request: (_model, s) => ({ url: "https://api.typesafe.ai/v1/systemone", headers: { Authorization: `Bearer ${s.TYPESAFE_API_KEY}` } }),
     wrap: (b) => b,
     unwrap: (j) => j,
     identity: (model) => typeof model === "string" && /^jev-\d+\.\d+\.\d+$/.test(model),
@@ -92,8 +114,8 @@ export const PROVIDERS = {
     // The REST API wraps the System One answer: { success, errors: [{ code, message }], messages, result }.
     wrap: (b) => b,
     unwrap: (j) => {
-      if (j?.success === false || !j?.result?.answers) return null;
-      return j.result;
+      if (j?.success === false || !fields(j.result).answers) return null;
+      return fields(j.result);
     },
     identity: (model) => isModel("cloudflare", model),
     // Workers AI's numeric codes, checked 2026-10-18: https://developers.cloudflare.com/workers-ai/platform/errors/
@@ -117,7 +139,7 @@ export const PROVIDERS = {
     // OpenAI's own name, so a person who has it set needs nothing more.
     secrets: [{ name: "OPENAI_API_KEY", label: "OpenAI API key", hidden: true }],
     get: "Create an API key at https://platform.openai.com/api-keys, then run: routr key set openai",
-    request: (model, s) => ({ url: "https://api.openai.com/v1/decisions", headers: { Authorization: `Bearer ${s.OPENAI_API_KEY}` } }),
+    request: (_model, s) => ({ url: "https://api.openai.com/v1/decisions", headers: { Authorization: `Bearer ${s.OPENAI_API_KEY}` } }),
     // One input, named questions. The state is JSON text. Every yes/no question is a predicate, with criteria appended
     // to its instructions; score levels are labelled by number.
     wrap: ({ state, model, questions }) => ({ model, input: JSON.stringify(state), questions: Object.entries(questions).map(([name, { type, instructions, criteria }]) =>
@@ -135,7 +157,7 @@ export const PROVIDERS = {
         || new Set(p.map((x) => String(x.value))).size !== p.length)) return null;
       return { ...j, answers: Object.fromEntries(answers.map((a) => [a.name, a.type === "refusal" ? { type: "refusal" }
         : a.type === "predicate" ? { type: "noul", noul: a.probability }
-          : { ...a, probabilities: a.probabilities && Object.fromEntries(a.probabilities.map((x) => [x.value, x.probability])) }])) };
+          : { ...a, probabilities: a.probabilities && Object.fromEntries(a.probabilities.map((x: Data) => [x.value, x.probability])) }])) };
     },
     // A successful reply (HTTP 200) may refuse some questions and answer the rest.
     refusals: true,
@@ -160,7 +182,7 @@ export const PROVIDERS = {
     get: (model) => `Install Ollama ${OLLAMA_MIN} or later (https://ollama.com), then run: ollama pull ${model}`,
     // keep_alive is Ollama's own field: the model stays loaded between briefs, so only the first call of a session waits
     // for it to load (Clef Flash: 5 to 17 s on an M4 Max, measured).
-    request: (model, s, env) => ({ url: `${ollamaHost(env)}/v1/systemone`, headers: {}, body: { keep_alive: "15m" } }),
+    request: (_model, _s, env) => ({ url: `${ollamaHost(env)}/v1/systemone`, headers: {}, body: { keep_alive: "15m" } }),
     wrap: (b) => b,
     unwrap: (j) => j,
     identity: (model) => isModel("ollama", model),
@@ -190,12 +212,12 @@ export const PROVIDERS = {
       ]);
       if (!tags) return `Ollama is not running at ${ollamaHost(env)}: install Ollama ${OLLAMA_MIN} or later (https://ollama.com) and start it, then run: ollama pull ${model}`;
       if (old) return old;
-      return tags.models?.some((x) => x.name === model || x.model === model) ? null : `${model} is not pulled yet: run ollama pull ${model}`;
+      return tagsFor(tags).some((x) => x.name === model || x.model === model) ? null : `${model} is not pulled yet: run ollama pull ${model}`;
     },
     check: async (model, profile, env = process.env, fetchFn = fetch) => {
       if (!profile?.digest) return null;
       const res = await fetchFn(`${ollamaHost(env)}/api/tags`, { signal: AbortSignal.timeout(3000) });
-      const m = (await res.json()).models?.find((x) => x.name === model || x.model === model);
+      const m = tagsFor(await res.json()).find((x) => x.name === model || x.model === model);
       return typeof m?.digest === "string" && /^[0-9a-f]{12,}$/.test(m.digest) && !m.digest.startsWith(profile.digest) ? `${model} here is build ${m.digest.slice(0, 12)}, not ${profile.digest.slice(0, 12)}, the one routr measured: ollama pull ${model} gets that one` : null;
     },
     models: {
@@ -212,37 +234,38 @@ export const PROVIDERS = {
   },
 };
 
-export const PROVIDER_NAMES = Object.keys(PROVIDERS);
+export const PROVIDER_NAMES = Object.keys(PROVIDERS) as Provider[];
 // Names come from a config file, a flag, or the environment: only the registry's own entries count
 // ("constructor" and "__proto__" are properties of every object).
-export const isProvider = (p) => typeof p === "string" && Object.hasOwn(PROVIDERS, p);
-export const isModel = (p, m) => isProvider(p) && typeof m === "string" && Object.hasOwn(PROVIDERS[p].models, m);
+export const isProvider = (p: unknown): p is Provider => typeof p === "string" && Object.hasOwn(PROVIDERS, p);
+export const isModel = (p: unknown, m: unknown): m is string => isProvider(p) && typeof m === "string" && Object.hasOwn(PROVIDERS[p].models, m);
 export const DEFAULT_PROVIDER = "typesafe";
-const appleSilicon = (platform = process.platform, arch = process.arch) => platform === "darwin" && arch === "arm64";
+const appleSilicon = (platform = process.platform, arch: string = process.arch) => platform === "darwin" && arch === "arm64";
 // The models a provider offers on this machine, its default first: an MLX build only on Apple Silicon.
-export const modelsHere = (provider, { platform, arch } = {}) => Object.keys(PROVIDERS[provider].models)
+type Machine = { platform?: NodeJS.Platform; arch?: string };
+export const modelsHere = (provider: Provider, { platform, arch }: Machine = {}) => Object.keys(PROVIDERS[provider].models)
   .filter((m) => PROVIDERS[provider].models[m].runs !== "apple-silicon" || appleSilicon(platform, arch));
-export const defaultModel = (provider, here) => modelsHere(provider, here)[0] ?? Object.keys(PROVIDERS[provider].models)[0];
+export const defaultModel = (provider: Provider, here?: Machine) => modelsHere(provider, here)[0] ?? Object.keys(PROVIDERS[provider].models)[0];
 // Every model id routr offers, across providers: the only values telemetry sends as a decision model.
 export const KNOWN_MODELS = PROVIDER_NAMES.flatMap((p) => Object.keys(PROVIDERS[p].models));
 
 // One check for settings and setup: resolve default pins for equality, keep the first occurrence, and give every
 // dropped entry a concrete repair command that preserves all valid choices. The runtime override stays separate
 // because the model gate deliberately asks unmeasured versions.
-export const decisionCommand = (entries) => `routr setup --decision ${entries.map(({ provider, model }) => `${provider}:${model ?? defaultModel(provider)}`).join(",")}`;
-export function decisionSettings(setting) {
-  const entries = setting == null ? [] : Array.isArray(setting) ? setting : [setting], decision = [], problems = [], seen = new Set();
+export const decisionCommand = (entries: { provider: Provider; model?: string | null }[]) => `routr setup --decision ${entries.map(({ provider, model }) => `${provider}:${model ?? defaultModel(provider)}`).join(",")}`;
+export function decisionSettings(setting: unknown) {
+  const entries: unknown[] = setting == null ? [] : Array.isArray(setting) ? setting : [setting], decision: { provider: Provider; model: string | null }[] = [], problems = [], seen = new Set();
   for (const [index, entry] of entries.entries()) {
-    const { provider, model = null } = entry ?? {};
+    const { provider, model = null } = fields(entry);
     let why, code;
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) { code = "bad_entry"; why = 'an entry must be an object like {"provider":"typesafe","model":null}'; }
     else if (!isProvider(provider)) { code = "unknown_provider"; why = `provider ${JSON.stringify(provider)} is not one of ${PROVIDER_NAMES.join(", ")}`; }
     else if (model !== null && !isModel(provider, model)) { code = "unmeasured_model"; why = `${JSON.stringify(model)} is not one routr has measured on ${provider} (${Object.keys(PROVIDERS[provider].models).join(", ")})`; }
     else if (!modelsHere(provider).includes(model ?? defaultModel(provider))) { code = "wrong_platform"; why = `${model} does not run on this machine`; }
     const identity = `${provider}\u0000${model ?? (isProvider(provider) ? defaultModel(provider) : "")}`;
-    if (!why && seen.has(identity)) { code = "duplicate"; why = `duplicate ${provider}:${model ?? defaultModel(provider)}`; }
+    if (!why && isProvider(provider) && seen.has(identity)) { code = "duplicate"; why = `duplicate ${provider}:${typeof model === "string" ? model : defaultModel(provider)}`; }
     if (why) problems.push({ index, entry, code, why });
-    else { seen.add(identity); decision.push({ provider, model }); }
+    else if (isProvider(provider) && (model === null || typeof model === "string")) { seen.add(identity); decision.push({ provider, model }); }
   }
   if (!decision.length) decision.push({ provider: DEFAULT_PROVIDER, model: null });
   const fix = decisionCommand(decision);
@@ -252,15 +275,16 @@ export function decisionSettings(setting) {
 // What routr will ask: the provider and model from the config (`decision`), or ROUTR_DECISION_MODEL
 // ("<provider>:<model>", or a model id alone for the configured provider), which the maintainers' gate uses to try a
 // model that has no profile yet. An unmeasured model reads with its provider's default profile, and says so.
-export function decisionTarget(config, env = process.env) {
+export type Settings = { decision?: unknown } | null | undefined;
+export function decisionTarget(config: Settings, env = process.env) {
   const setting = config?.decision;
-  const d = (Array.isArray(setting) ? setting[0] : setting) ?? {};
-  let provider = isProvider(d.provider) ? d.provider : DEFAULT_PROVIDER;
+  const d = fields(Array.isArray(setting) ? setting[0] : setting);
+  let provider: Provider = isProvider(d.provider) ? d.provider : DEFAULT_PROVIDER;
   let model = isModel(provider, d.model) ? d.model : defaultModel(provider);
   const override = env.ROUTR_DECISION_MODEL?.trim();
   if (override) {
-    const at = override.indexOf(":"), named = at > 0 && isProvider(override.slice(0, at));
-    if (named) { provider = override.slice(0, at); model = override.slice(at + 1) || defaultModel(provider); }
+    const at = override.indexOf(":"), named = override.slice(0, at);
+    if (at > 0 && isProvider(named)) { provider = named; model = override.slice(at + 1) || defaultModel(provider); }
     else model = override;
   }
   const measured = isModel(provider, model) ? PROVIDERS[provider].models[model] : null;
@@ -268,7 +292,7 @@ export function decisionTarget(config, env = process.env) {
 }
 
 // Preserve the person's order among hosted models; local models run last because they may need to load.
-export function decisionTargets(config, env = process.env, { localLast = true } = {}) {
+export function decisionTargets(config: Settings, env = process.env, { localLast = true } = {}) {
   if (env.ROUTR_DECISION_MODEL?.trim()) return [decisionTarget(config, env)];
   const setting = config?.decision, entries = Array.isArray(setting) ? setting : setting ? [setting] : [];
   const targets = (entries.length ? entries : [{}]).map((decision) => decisionTarget({ decision }, {}));
@@ -276,10 +300,11 @@ export function decisionTargets(config, env = process.env, { localLast = true } 
 }
 
 // Headline identity uses the same provider labels as classified diagnostics.
-export const readingModel = (r) => `${r.model ?? r.decision_model} on ${PROVIDERS[r.provider]?.label ?? r.provider}`;
+export const readingModel = (r: { provider: Provider; model?: string; decision_model?: string }) => `${r.model ?? r.decision_model} on ${PROVIDERS[r.provider]?.label ?? r.provider}`;
 
 // Only these sentences cross the provider boundary. No response body, envelope message, URL or thrown exception
 // supplies text; the target is the one routr requested. Callers use the code/provider rather than reading prose.
+type Detail = { missing?: Secret; get?: string; file: string; host?: string; P?: Definition; http: number; action: string };
 const DECISION_MESSAGES = {
   no_key: ({ missing, get }) => `no ${missing?.label} saved. ${get}, or set ${missing?.name} in the environment.`,
   // Not the get-a-key text: `key set` writes this same file, so it would fail too.
@@ -288,7 +313,7 @@ const DECISION_MESSAGES = {
   model_missing: ({ get }) => `the local model is not pulled. ${get}`,
   model_unsupported: ({ get }) => `the local model is not a decision model, or Ollama is too old: update Ollama to ${OLLAMA_MIN} or later and restart it. ${get}`,
   timeout: () => "the request timed out. Try again; if it keeps timing out, check the decision provider.",
-  unreachable: ({ P, host, get }) => P?.local ? `the local server is not running or cannot be reached at ${host ?? P.host()}: start it (the Ollama app, or ollama serve). ${get}`
+  unreachable: ({ P, host, get }) => P?.local ? `the local server is not running or cannot be reached at ${host ?? P.host?.()}: start it (the Ollama app, or ollama serve). ${get}`
     : "the provider could not be reached. Check your connection and try again.",
   provider_error: ({ http, action }) => `the provider returned HTTP ${http}. ${action}`,
   invalid_response: () => "the provider returned a reply routr cannot read. Try again; if it persists, check the decision provider.",
@@ -296,48 +321,56 @@ const DECISION_MESSAGES = {
   declined: () => "the model declined to answer. If no backup decision model answered, add one with routr setup.",
   internal_error: () => "routr: an internal error stopped the decision check. Run routr doctor; if it persists, report it to routr.",
   attempt_unknown: () => "The saved fallback advice does not name the attempted decision model and its failure.",
-};
+} satisfies Record<string, (detail: Detail) => string>;
+type Code = keyof typeof DECISION_MESSAGES;
 export const DECISION_CODES = Object.keys(DECISION_MESSAGES);
+export const isDecisionCode = (code: unknown): code is Code => typeof code === "string" && Object.hasOwn(DECISION_MESSAGES, code);
 
+type Attempt = { provider: Provider | null; model?: string | null };
 export class DecisionError extends Error {
-  constructor(target, code, status, { secret, file = SECRETS_FILE(), host } = {}) {
-    const { provider, model } = target, P = PROVIDERS[provider];
-    const get = typeof P?.get === "function" ? P.get(model) : P?.get;
+  readonly code: Code;
+  readonly provider: Provider | null;
+  readonly model: string | null;
+  declare readonly status?: number;
+  constructor(target: Attempt, code: Code, status?: number, { secret, file = SECRETS_FILE(), host }: { secret?: string; file?: string; host?: string } = {}) {
+    const { provider, model } = target, P = provider ? PROVIDERS[provider] : undefined;
+    const get = typeof P?.get === "function" ? P.get(model ?? "") : P?.get;
     const missing = P?.secrets.find((s) => s.name === secret) ?? P?.secrets[0];
-    const http = Number.isInteger(status) ? status : 0;
+    const http = Number.isInteger(status) ? status! : 0;
     const action = http >= 500 ? "Try again later." : http === 429 ? "Check the provider's limits and try again after they reset."
       : http >= 400 ? "Check the decision model and provider settings before trying again." : "Check the decision provider.";
     const sentence = DECISION_MESSAGES[code]?.({ P, get, missing, file, host, http, action });
-    super(code === "internal_error" || code === "attempt_unknown" ? sentence : `${P.label}: ${sentence}`);
+    super(code === "internal_error" || code === "attempt_unknown" ? sentence : `${P!.label}: ${sentence}`);
     this.name = "DecisionError";
     this.code = code;
     this.provider = provider;
     this.model = model ?? null;
-    if (code === "provider_error") this.status = Number.isInteger(status) ? status : 0;
+    if (code === "provider_error") this.status = Number.isInteger(status) ? status! : 0;
   }
 }
 
 // Output-only diagnostic, including the same recovery action as every other caller of DecisionError.
-export function decisionUnavailable(e, target) {
+export function decisionUnavailable(e: unknown, target: Attempt) {
   const error = e instanceof DecisionError ? e : new DecisionError(target, "internal_error");
   return { part: "decision model", provider: error.provider, model: error.model ?? target.model, code: error.code, why: error.message,
     ...(error.code === "provider_error" ? { status: error.status } : {}) };
 }
-export const noReading = (u) => `routr: no reading (${u.model} on ${PROVIDERS[u.provider].label} unavailable: ${u.code})`;
+export const noReading = (u: ReturnType<typeof decisionUnavailable>) => `routr: no reading (${u.model} on ${PROVIDERS[u.provider!].label} unavailable: ${u.code})`;
 
 // Only classified failures can travel from list traversal to the command output.
 export class DecisionListError extends DecisionError {
-  constructor(errors) {
-    const last = errors.at(-1);
+  readonly unavailable: ReturnType<typeof decisionUnavailable>[];
+  constructor(errors: DecisionError[]) {
+    const last = errors.at(-1)!;
     super(last, last.code, last.status);
     this.message = last.message;
     this.unavailable = errors.map((e) => decisionUnavailable(e, e));
   }
 }
-export const decisionFailures = (e, target) => e instanceof DecisionListError ? e.unavailable : [decisionUnavailable(e, target)];
+export const decisionFailures = (e: unknown, target: Attempt) => e instanceof DecisionListError ? e.unavailable : [decisionUnavailable(e, target)];
 
 // No-reading output always identifies the last failed entry, beside the full ordered diagnostics.
-export function failedReading(error, target) {
-  const unavailable = decisionFailures(error, target), last = unavailable.at(-1);
+export function failedReading(error: unknown, target: Attempt) {
+  const unavailable = decisionFailures(error, target), last = unavailable.at(-1)!;
   return { provider: last.provider, unavailable, headline: noReading(last) };
 }

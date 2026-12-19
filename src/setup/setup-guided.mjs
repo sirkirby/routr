@@ -12,7 +12,7 @@ import { BACK, CANCEL } from "../cli/tui.mjs";
 import { NOTICE } from "../observability/telemetry.mjs";
 import { LEVEL_MEANING, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.ts";
-import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.mjs";
+import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { otelEndpoint } from "../observability/otel.mjs";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
@@ -32,7 +32,7 @@ async function walk(questions) {
 }
 
 // Which decision model reads each brief: every model routr has measured that runs on this machine, with what it needs
-// and how it did on routr's own items (providers.mjs, `hint`). Returns a list of { provider, model }, BACK or CANCEL.
+// and how it did on routr's own items (providers.ts, `hint`). Returns a list of { provider, model }, BACK or CANCEL.
 export const decisionLabel = (d) => Array.isArray(d) ? d.map(decisionLabel).join(" then ") : `${PROVIDERS[d.provider].label} · ${d.model}`;
 export async function askDecision(ui, now) {
   const current = Array.isArray(now) ? now : [now];

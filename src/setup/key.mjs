@@ -1,9 +1,9 @@
 // `routr key set [typesafe|cloudflare|openai]`: store what a decision provider needs without it passing through an agent's
 // transcript. The USER runs this in their own terminal; a secret is typed with no echo (or piped in) and merged into
 // ~/.config/routr/env, owner-only, beside any other provider's. Ollama needs nothing: it runs on this machine.
-import { decisionTarget, decisionTargets, decisionCommand, isProvider, PROVIDER_NAMES, PROVIDERS, SECRETS_FILE } from "../advice/providers.mjs";
+import { decisionTarget, decisionTargets, decisionCommand, isProvider, PROVIDER_NAMES, PROVIDERS, SECRETS_FILE } from "../advice/providers.ts";
 import { loadConfig } from "./config.ts";
-import { failureMessage, ping, writeSecrets } from "../advice/systemone.mjs";
+import { failureMessage, ping, writeSecrets } from "../advice/systemone.ts";
 import { parseOtelHeaders } from "../observability/otel.mjs";
 
 export const KEYS_URL = PROVIDERS.typesafe.keysUrl;
