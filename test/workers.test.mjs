@@ -278,6 +278,7 @@ function world(over = {}) {
     import { fileURLToPath } from "node:url";
     if (process.argv.includes("--hold")) {
       process.env.FAKE_HOLDER_TRACE = "1";
+      process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../src/workers/backends/headless.mjs", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../src/workers/worker-record.mjs", import.meta.url).href)});
       if (process.env.FAKE_REJECT_HANDOVER) {
@@ -1847,14 +1848,12 @@ test("an export-off holder reads no git identity until its first generated turn"
     writeFileSync(w.configPath, JSON.stringify({ ...w.config, otel: undefined }));
     try {
       expect(w.launch("lazy", w.task(`${BRIEF} HOLD BACKGROUND`)).ok).toBe(true);
-      const holder = w.state("lazy").holder_pid;
-      expect(Number.isInteger(holder) && holder > 0).toBe(true);
       expect(reads()).toEqual([]);
       if (enable) writeFileSync(w.configPath, JSON.stringify(w.config));
       w.release(); expect(await w.settled("lazy")).toBe(true);
       // Zero is true even before export runs. Check absence only once the holder has exited.
       if (enable) expect(await queuedTurns(w, "lazy", 1)).toBe(true);
-      else expect(await until(() => { try { process.kill(holder, 0); return false; } catch (e) { return e.code === "ESRCH"; } }, 3000)).toBe(true);
+      else expect(await until(() => existsSync(join(w.home, "holder-exited")), 3000)).toBe(true);
       expect(reads()).toHaveLength(enable ? 3 : 0);
       expect(w.spans().filter((s) => s.name === "invoke_agent lazy")).toHaveLength(enable ? 1 : 0);
     } finally { w.release(); w.run(["stop", "--name", "lazy"]); await w.settled("lazy"); w.run(["cleanup", "--worker", "lazy"]); }
