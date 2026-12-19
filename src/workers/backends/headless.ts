@@ -38,7 +38,7 @@
 // with its context.
 // Worker text reaches one place, the report file of each turn (owner-only, removed by cleanup); only its path leaves
 // routr. Nothing else of the harness's output is kept: its stderr is not read, and a tool is shown by a fixed name.
-import type { ChildProcess } from "node:child_process";
+type ChildProcess = ReturnType<typeof start>;
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
 import { afterExit } from "./held-messages.ts";
@@ -462,7 +462,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   if (raw?.backend !== "headless") return; // a terminal worker's own program runs it (backend-terminal.ts)
   if (typeof raw.id !== "string" || typeof raw.kind !== "string" || typeof raw.model !== "string" || typeof raw.cwd !== "string") return;
   const w = { ...raw, backend: raw.backend, id: raw.id, kind: raw.kind, model: raw.model, cwd: raw.cwd, effort: textOf(raw.effort),
-    launch: raw.launch, carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
+    ...("launch" in raw ? { launch: raw.launch } : {}), carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
     default_folder: raw.default_folder,
     subagent_model: textOf(raw.subagent_model), subagent_effort: textOf(raw.subagent_effort) };
   const p = await probe(dir);

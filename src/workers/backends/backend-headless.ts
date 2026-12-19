@@ -44,11 +44,14 @@ const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } =
   const r = readJsonFile(join(dir, "state.json"));
   if (r.unreadable || r.absent) return { unreadable: r.unreadable };
   const data = fields(r.value);
+  // A partial history can turn an earlier usage reading into a false final total.
+  const turns: unknown = data.turns;
+  if (turns != null && (!Array.isArray(turns) || !turns.every(savedTurn))) return { unreadable: "invalid" };
   const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
   return { value: { state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
     harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
     updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
-    turns: Array.isArray(data.turns) ? data.turns.filter(savedTurn) : undefined,
+    turns: turns ?? undefined,
     carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
 };
 // A refusal: its words, and what a person does next. The worker module carries both to the command's answer.

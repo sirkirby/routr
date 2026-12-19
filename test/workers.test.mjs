@@ -2059,3 +2059,14 @@ test("headless readers ignore malformed content and never coerce a list to a ses
   }
   expect(agyReader()(JSON.stringify({ event: "init", conversation_id: [id] }))).toEqual({ turn: true });
 });
+
+test("a damaged turn cannot turn an earlier partial usage count into the worker total", async () => {
+  const { headless } = await import("../src/workers/backends/backend-headless.ts");
+  const { streamUsed } = await import("../src/ledger/used.ts");
+  const dir = scratch("broken-turn");
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ turns: [
+    { turn: 1, outcome: "finished", used: { session: "one", count: { input: 5 } } },
+    { turn: 2, outcome: "failed", report: {} },
+  ] }));
+  expect(streamUsed(headless.keptTurns({ dir }), "one")).toEqual({ missing: "no_count" });
+});
