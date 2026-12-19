@@ -919,6 +919,13 @@ test("a stop rechecks ownership fields after looking at the live pane", async ()
   const stopped = await stopCommand(["--name", "w1"], opts(herdr));
   expect([stopped.ok, herdr.panes.length]).toEqual([false, 1]);
   expect(stopped.headline).toContain("malformed");
+  writeFileSync(join(dir, "worker.json"), JSON.stringify(record));
+  const changed = await stopCommand(["--name", "w1"], opts({ ...herdr, run: async (args) => {
+    const result = await run(args);
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, pane_opened: false }));
+    return result;
+  } }));
+  expect([changed.ok, herdr.panes.length]).toEqual([false, 1]);
   expect(stopped.next[0].why).toContain("Inspect");
   writeFileSync(join(dir, "worker.json"), JSON.stringify(record));
   const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", "test"], opts(herdr));
@@ -974,6 +981,10 @@ test("cleanup checks the worker record again after the final pane list", async (
     const result = await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV });
     expect([result.state, existsSync(dir), herdr.panes.length]).toEqual(["refused", true, 1]);
     expect(herdr.words()).not.toContain("pane close");
+    if (pane_opened === "false") {
+      expect(result.headline).toContain("malformed");
+      expect(result.next[0].why).toContain("Inspect");
+    }
     if (pane_opened === "false") expect((await cleanup(["--worker", "w1"], { run: herdr.run, env: ENV })).next[0].why).toContain("worktree");
   }
 });

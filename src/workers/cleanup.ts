@@ -619,6 +619,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
     }
     await removed(w.branch, tenants);
   } catch (e) {
+    if (e instanceof Error && e.name === "Refused" && e instanceof (await import("./worker.ts")).Refused) return refuse(e.message, e.next);
     out.ok = false; out.state = "failed"; out.error = String(fields(e).message ?? e); step("failed", false, out.error);
   } finally {
     out.headline ??= out.state === "failed" ? `routr: cleanup failed: ${out.error}`
