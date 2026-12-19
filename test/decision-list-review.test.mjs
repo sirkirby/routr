@@ -140,6 +140,6 @@ test("help, terminal progress, and import direction stay consistent", () => {
   expect(m.run(["key", "--help"]).stdout).toContain("first entry that needs a key");
   const progress = m.run(["doctor"], { env: { ROUTR_TEST_TTY: "1" } }).stderr;
   expect(progress).toContain("Checking the decision models…"); expect(progress).not.toContain("decision models and ");
-  const ledger = readFileSync(join(import.meta.dir, "../src/ledger/ledger.mjs"), "utf8");
+  const ledger = readFileSync(join(import.meta.dir, "../src/ledger/ledger.ts"), "utf8");
   expect(ledger).toStartWith("// The run ledger"); expect(ledger).not.toContain('from "../advice/advice-file.ts"');
 });

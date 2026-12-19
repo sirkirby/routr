@@ -16,8 +16,8 @@ import { firstMessage, promptFile, runRecord, runWorker as runner } from "../src
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
 import { plan, terminalPlan } from "../src/harnesses/start-plan.ts";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.ts";
-import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.mjs";
-import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.mjs";
+import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.ts";
+import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.ts";
 import { warningCode } from "../src/cli/warnings.ts";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
 import { commandTrace } from "../src/observability/traces.mjs";

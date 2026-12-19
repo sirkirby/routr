@@ -6,7 +6,7 @@ import { decisionTargets, PROVIDERS } from "../src/advice/providers.ts";
 import { ask } from "../src/advice/systemone.ts";
 import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
 import { fallbackAdvice } from "../src/cli/output.ts";
-import { toEntry } from "../src/ledger/ledger.mjs";
+import { toEntry } from "../src/ledger/ledger.ts";
 import { questions } from "../src/advice/questions.ts";
 import { askDecision } from "../src/setup/setup-guided.mjs";
 import { parseDecision } from "../src/setup/setup.mjs";

@@ -1,15 +1,15 @@
-// What a harness says a finished session used (used.mjs), and the row that keeps it. No harness is started: `exec`
+// What a harness says a finished session used (used.ts), and the row that keeps it. No harness is started: `exec`
 // stands in for the processes module's run, and `ask` for its probe, and each answers what its harness was measured
 // to answer (p72, 2026-12-04; Grok: p74, 2026-12-09).
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../../src/ledger/ledger.mjs";
-import { closeRun, openRun } from "../../src/ledger/observed.mjs";
+import { appendRow, judgeEntry, latestRuns, modelName, observedOf, read, USED_MISSING, usedOf } from "../../src/ledger/ledger.ts";
+import { closeRun, openRun } from "../../src/ledger/observed.ts";
 import { telemetryRows } from "../../src/observability/telemetry.mjs";
 import { claudeProjectFolders } from "../../src/usage/usage.ts";
-import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../../src/ledger/used.mjs";
+import { agyCount, codexQuiet, streamUsed, usedBy, usedStep } from "../../src/ledger/used.ts";
 import { cfg, scratch } from "../helpers.mjs";
 
 const SESSION = "e2c9a304-de4c-4384-983c-bde9067a68e2", THREAD = "01a24401-eea9-7772-8533-abdadf81b6b1";

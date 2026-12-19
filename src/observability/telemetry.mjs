@@ -13,7 +13,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONFIG_PATH, isSettings } from "../setup/config.ts";
 import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
-import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.mjs";
+import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
 import { lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";

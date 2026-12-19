@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { recentLaunches, shareView } from "../src/advice/shares.ts";
-import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/ledger/ledger.mjs";
+import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/ledger/ledger.ts";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
 import { rankSubscriptions } from "../src/advice/pick.ts";
 import { loadConfig } from "../src/setup/config.ts";

@@ -47,7 +47,7 @@ const FIELDS = {
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
   // How routr knows a pane or terminal worker's own session (worker-session.mjs): given it at start, by the harness's flag, or found.
   // `used`: the read that asks it what a finished session used, or `stream` where its own headless stream says it and
-  // nothing is asked (used.mjs).
+  // nothing is asked (used.ts).
   session: [false, (v) => (obj(v) && (v.assign ? v.assign === "uuid" && typeof v.flag === "string" && v.find === undefined : ["codex", "agy"].includes(v.find) && v.flag === undefined)
     && (v.used === undefined || ["claude", "codex", "grok", "stream"].includes(v.used)) && Object.keys(v).every((k) => ["assign", "flag", "find", "used"].includes(k)) ? [] : [""])],
   folder: [false, strict({ variable: plain((v) => typeof v === "string" && /^[A-Z_][A-Z0-9_]*$/.test(v)), default: plain(str), unnamed: plain(bool), firstRun: plain(bool) }, ["variable", "default"])],

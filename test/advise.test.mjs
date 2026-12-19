@@ -185,7 +185,7 @@ test("a subscription turned off keeps its settings, is left out of dispatch with
 
 test("dispatch states how long a worker's first report has taken here for the kind of work it read, beside the suggestion, and nothing when it cannot", async () => {
   const { adviseCommand } = await import("./contract.mjs");
-  const { closeEntry, judgeEntry, launchEntry } = await import("../src/ledger/ledger.mjs"); const { FIRST_REPORT_DAYS } = await import("../src/ledger/assessment.mjs");
+  const { closeEntry, judgeEntry, launchEntry } = await import("../src/ledger/ledger.ts"); const { FIRST_REPORT_DAYS } = await import("../src/ledger/assessment.ts");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { randomUUID } = await import("node:crypto");

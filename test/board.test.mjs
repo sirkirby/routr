@@ -8,7 +8,7 @@ import { summarize } from "../src/usage/usage.ts";
 import { CACHE_DIR } from "../src/platform/state-files.ts";
 import { cliEnv, SCRIPT } from "./helpers.mjs";
 import { boardCommand, DECISIONS_MAX } from "../src/views/board.mjs";
-import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.mjs";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.ts";
 import { cfg, scratch } from "./helpers.mjs";
 
 const NOW = 1_800_000_000; // seconds

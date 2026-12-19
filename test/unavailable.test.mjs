@@ -9,7 +9,7 @@ import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readin
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.ts";
 import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
-import { briefSha, toEntry } from "../src/ledger/ledger.mjs";
+import { briefSha, toEntry } from "../src/ledger/ledger.ts";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { BRIEF_MARKER, KEY_MARKER } from "./fixtures/provider-fetch.mjs";
 import { ans, cfg, cliEnv, fact, fakeExecutable, herdrOK, scratch, SCRIPT } from "./helpers.mjs";

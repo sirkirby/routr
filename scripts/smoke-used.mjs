@@ -1,8 +1,8 @@
-// Live check, on THIS machine, of the read that asks a harness what a finished session used (used.mjs): one small
+// Live check, on THIS machine, of the read that asks a harness what a finished session used (used.ts): one small
 // headless turn on each harness that has such a read and is signed in, then the read, set against the total the
 // harness's own stream gave for that turn. They must be equal by kind: that is what proves the read on the installed
 // version. Antigravity has no such read: its count is the running total its own stream gives at the end of a turn
-// (used.mjs: streamUsed), so its check is of that: two turns of one conversation, the second in a new process, read
+// (used.ts: streamUsed), so its check is of that: two turns of one conversation, the second in a new process, read
 // by the reader a worker's holder uses, where each total must be the one before it plus that turn's own model calls. Run after changing the read, and after
 // updating Claude Code, Codex, Grok Build or Antigravity (CONTRIBUTING.md):
 //   bun run smoke:used
@@ -17,9 +17,9 @@ import { join } from "node:path";
 import { HARNESSES, KINDS, notReady } from "../src/harnesses/harnesses.ts";
 import { start } from "../src/platform/processes.ts";
 import { harnessEnv } from "../src/platform/worker-env.ts";
-import { usedOf } from "../src/ledger/ledger.mjs";
+import { usedOf } from "../src/ledger/ledger.ts";
 import { agyReader } from "../src/workers/backends/headless.mjs";
-import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/ledger/used.mjs";
+import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/ledger/used.ts";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
 const TURN_MS = 120000;

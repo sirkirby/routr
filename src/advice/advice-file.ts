@@ -1,7 +1,7 @@
 // One comparison for launch and record: advice on a summary or another worker is not advice on this task.
 import { fallbackAdvice } from "../cli/output.ts";
 import { readFileSync } from "node:fs";
-import { briefSha } from "../ledger/ledger.mjs";
+import { briefSha } from "../ledger/ledger.ts";
 import { isDecisionCode, DecisionError, decisionUnavailable, isProvider } from "./providers.ts";
 import { folderSha } from "../platform/state-files.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";

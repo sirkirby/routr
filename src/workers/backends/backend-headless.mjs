@@ -3,7 +3,7 @@
 // Each talks to a worker's holder only through its channel (channel.mjs) and reads what the holder wrote; none stops a
 // process by a saved id. Shared worker replies classify send results and channel codes.
 // Answers carry report paths, never worker text.
-import { note } from "../../ledger/observed.mjs";
+import { note } from "../../ledger/observed.ts";
 import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.mjs";
 import { readFileSync } from "node:fs";
@@ -166,7 +166,7 @@ export const headless = {
     const id = stateAt(me.dir).value?.session_id;
     return typeof id === "string" && id ? { session: id } : { missing: "not_found" };
   },
-  // The turn rows the holder kept, for a harness whose stream gives its count (used.mjs: streamUsed). A state that
+  // The turn rows the holder kept, for a harness whose stream gives its count (used.ts: streamUsed). A state that
   // cannot be read has no rows: no count.
   keptTurns(me) { const turns = stateAt(me.dir).value?.turns; return Array.isArray(turns) ? turns : []; },
   // Only the holder knows when its turns ended. A missing time contributes no turn observation.

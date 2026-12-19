@@ -16,7 +16,7 @@ import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/wo
 import * as channel from "../src/workers/channel.mjs";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
 import { traceIdentity } from "../src/observability/trace-identity.mjs";
-import { briefSha } from "../src/ledger/ledger.mjs";
+import { briefSha } from "../src/ledger/ledger.ts";
 import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.mjs";
 import { summarize } from "../src/usage/usage.ts";
 import { warningCode } from "../src/cli/warnings.ts";

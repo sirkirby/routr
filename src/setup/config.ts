@@ -7,7 +7,7 @@ import { HARDEST, NO_CONFIG, RESERVE } from "../cli/wording.ts";
 import { CONFIG_DIR, configDirOf, realOr } from "../platform/state-files.ts";
 import { accountName, effortInModel, HARNESSES } from "../harnesses/harnesses.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
-import { SUBSCRIPTION } from "../ledger/ledger.mjs";
+import { SUBSCRIPTION } from "../ledger/ledger.ts";
 import { DEFAULT_PROVIDER, decisionSettings } from "../advice/providers.ts";
 import { otelSwitch } from "../observability/otel-settings.ts";
 

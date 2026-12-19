@@ -5,8 +5,8 @@
 import page from "./dash.html" with { type: "text" };
 import { chmodSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "../ledger/ledger.mjs";
-import { firstReportMinutes, firstTime, workTypeOf } from "../ledger/assessment.mjs";
+import { judgedRuns, LEDGER_PATH, projectAdvised, projectChose, projectName, read, unjudgedRuns, projectLabel } from "../ledger/ledger.ts";
+import { firstReportMinutes, firstTime, workTypeOf } from "../ledger/assessment.ts";
 import { doNext } from "../cli/next.ts";
 import { answer, refusal } from "../cli/output.ts";
 import { readFlags } from "../cli/command-line.mjs";

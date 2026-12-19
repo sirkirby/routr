@@ -5,7 +5,7 @@ import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from ".
 import { claudeBilling } from "../src/harnesses/auth-status.ts";
 import { withBilling } from "../src/harnesses/harnesses.ts";
 import { randomUUID } from "node:crypto";
-import { appendRow, launchEntry } from "../src/ledger/ledger.mjs";
+import { appendRow, launchEntry } from "../src/ledger/ledger.ts";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
 import { DEFAULTS } from "../src/setup/config.ts";
 import { adviseCommand, usageCommand } from "./contract.mjs";

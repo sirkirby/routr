@@ -8,8 +8,8 @@ import { cfg, scratch } from "./helpers.mjs";
 import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../src/launch/launch-identity.mjs";
 import { launch } from "../src/launch/launch.mjs";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
-import { briefSha, latestRuns, read } from "../src/ledger/ledger.mjs";
-import { rowLink } from "../src/ledger/observed.mjs";
+import { briefSha, latestRuns, read } from "../src/ledger/ledger.ts";
+import { rowLink } from "../src/ledger/observed.ts";
 import { prepareOtel } from "../src/observability/otel.mjs";
 
 test("a launch id is a lowercase random UUID, and a store's file is named for one", () => {

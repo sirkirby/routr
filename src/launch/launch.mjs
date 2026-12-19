@@ -13,9 +13,9 @@ import { doNext, launchNext, optionSaid, runNext, templateCommand } from "../cli
 import { CLOSING } from "../cli/wording.ts";
 import { BRANCH, runHerdr } from "../platform/herdr.ts";
 import { answer } from "../cli/output.ts";
-import { openRun, takenOver } from "../ledger/observed.mjs";
+import { openRun, takenOver } from "../ledger/observed.ts";
 import { countsTowardShare, newLaunchId } from "./launch-identity.mjs";
-import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.mjs";
+import { projectName, WHY_MAX, whyOf } from "../ledger/ledger.ts";
 import { accountFor, rankSubscriptions } from "../advice/pick.ts";
 import { executionFor, whereOf } from "./backends.mjs";
 import { launchFailed } from "./launch-answer.mjs";

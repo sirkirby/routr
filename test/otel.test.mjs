@@ -9,7 +9,7 @@ import { REPLACE_BUSY_MS, writeJsonAtomic } from "../src/platform/state-files.ts
 import { carryOut, uninstall } from "../src/setup/uninstall.mjs";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { formatCommandHelp } from "../src/cli/help.mjs";
-import { briefSha, read as readLedger } from "../src/ledger/ledger.mjs";
+import { briefSha, read as readLedger } from "../src/ledger/ledger.ts";
 import { telemetryRows } from "../src/observability/telemetry.mjs";
 import { loadConfig } from "../src/setup/config.ts";
 import { setup, showSettings } from "../src/setup/setup.mjs";

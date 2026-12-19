@@ -12,7 +12,7 @@ import { boardCommand } from "./board.mjs";
 import { readFlags } from "../cli/command-line.mjs";
 import { loadConfig } from "../setup/config.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
-import { projectName } from "../ledger/ledger.mjs";
+import { projectName } from "../ledger/ledger.ts";
 import { spawnSelf } from "../platform/processes.ts";
 import { accessibleOk, colourOk, glyphsFor, styler, wrap } from "../cli/tui.mjs";
 

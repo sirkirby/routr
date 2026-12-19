@@ -11,9 +11,9 @@ import { watchCommand } from "../src/workers/watch.mjs";
 import { workers as workersOf } from "../src/workers/worker.mjs";
 import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { folderId } from "../src/platform/state-files.ts";
-import { appendRow, judgeEntry, read, runOfLaunch } from "../src/ledger/ledger.mjs";
+import { appendRow, judgeEntry, read, runOfLaunch } from "../src/ledger/ledger.ts";
 import { newLaunchId } from "../src/launch/launch-identity.mjs";
-import { OBSERVED_FILE, openRun } from "../src/ledger/observed.mjs";
+import { OBSERVED_FILE, openRun } from "../src/ledger/observed.ts";
 import { cleanup } from "./contract.mjs";
 import { cfg, herdrError, herdrOK, scratch } from "./helpers.mjs";
 

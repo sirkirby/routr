@@ -18,9 +18,9 @@ import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext
 import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.mjs";
 import { folderId, realOr, STATE_DIR } from "../platform/state-files.ts";
-import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.mjs";
-import { usedBy, usedStep } from "../ledger/used.mjs";
-import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.mjs";
+import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.ts";
+import { usedBy, usedStep } from "../ledger/used.ts";
+import { awaitsJudgement, FIX_CALLS, FIX_CHECKPOINT } from "../ledger/ledger.ts";
 
 // The states of a send the worker took (every backend's words for it).
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
@@ -61,7 +61,7 @@ const unreadableView = (name) => ({ name, kind: null, model: null, effort: null,
 
 // `root`: the state folder the records are under. `env`, `ready`, `spawn` and `hc` are what an adapter starts or asks
 // with; a test passes fakes, and `adapters` to replace the table. `usedRead`: what the read of a session's count runs
-// with (used.mjs's seams), for a test.
+// with (used.ts's seams), for a test.
 export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process.env, ready = notReady, spawn, hc, herdr, usedRead = {} } = {}) {
   const store = recordStore(root), ctx = { env, ready, spawn, hc, herdr, store };
   // Every record a command reads is linked to its launch's span, where that command is traced.
