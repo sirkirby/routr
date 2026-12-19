@@ -267,7 +267,7 @@ function world(over = {}) {
   // The machine's own trace context never reaches a test's routr: only what a test gives.
   for (const k of Object.keys(env)) if (/^(TRACEPARENT|TRACESTATE|BAGGAGE)$/i.test(k) && !Object.hasOwn(over, k)) delete env[k];
   // Inject sandbox markers only in the holder: the public launch correctly refuses a genuinely sandboxed lead.
-  const entry = over.FAKE_HOLDER_ENV || over.FAKE_TRACE_WRITES ? join(home, "routr.mjs") : SCRIPT;
+  const entry = over.FAKE_HOLDER_ENV || over.FAKE_TRACE_WRITES ? join(home, "routr.ts") : SCRIPT;
   if (over.FAKE_HOLDER_ENV) writeFileSync(entry, `if (process.argv.includes("--hold")) Object.assign(process.env, JSON.parse(process.env.FAKE_HOLDER_ENV)); await import(${JSON.stringify(SCRIPT)});\n`);
   if (over.FAKE_TRACE_WRITES) writeFileSync(entry, `
     import { readFileSync, existsSync, appendFileSync, writeFileSync } from "node:fs";
@@ -310,7 +310,7 @@ function world(over = {}) {
         ? await (await import(${JSON.stringify(new URL("../src/launch/launch.ts", import.meta.url).href)})).launch(process.argv.slice(3), { spawn })
         : await (await import(${JSON.stringify(new URL("../src/workers/workers.ts", import.meta.url).href)})).sendCommand(process.argv.slice(3), { spawn });
       console.log(JSON.stringify(result));
-    } else await import(${JSON.stringify(new URL("../src/routr.mjs", import.meta.url).href)});
+    } else await import(${JSON.stringify(new URL("../src/routr.ts", import.meta.url).href)});
   `);
   const outputs = [];
   const run = (args, extra = {}) => {

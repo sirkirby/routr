@@ -358,7 +358,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
 // One identity per launch (launch-identity.ts), made here, whether or not anything is exported: its ledger row, its
 // answer's `launch_id`, its record template's `--launch`, and its trace's `routr.launch.id` when launch starts its own
 // trace (a `--pane` recovery rerun links to the launch it finishes, with its own id). From the CLI the trace is opened
-// before launch runs (routr.mjs): launch takes that trace's id (openLaunchId), so its answer, ledger row, worker record,
+// before launch runs (routr.ts): launch takes that trace's id (openLaunchId), so its answer, ledger row, worker record,
 // span and launch index all carry one id.
 export function launch(args: string[], opts: Options = {}) {
   const lead = takeLeadSession(args); args = [...lead.args, ...(lead.lead ? ["--lead-session", lead.lead] : [])];

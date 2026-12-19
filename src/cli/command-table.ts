@@ -1,7 +1,7 @@
 // The command table: every routr command, one entry each, and the one place that knows a command. Help, unknown usage
 // and the contract tests read its help fields (name, description, args, flags) and `contract`, which marks a command
 // whose output docs/contracts.md covers: `fields`, its own top-level fields beside the five every answer starts with,
-// or `text` for a screen. The dispatcher (routr.mjs) and tracing read the rest. Every entry writes out each rule below,
+// or `text` for a screen. The dispatcher (routr.ts) and tracing read the rest. Every entry writes out each rule below,
 // false or null being a decision, so a new command cannot skip one by leaving it out (a test holds them all):
 //   reach: "first": only as the line's first word, given its words as typed (with `word`: only with that word right
 //          after it, given the words after the word). "globals": the first word left once --config and --headroom are
@@ -46,7 +46,7 @@ const SUBAGENT_DEFAULTS = list(labels(having((h) => h.subagents)), "or");
 const USAGE_HELP = [...having((h) => h.usage.readHelp).map((n) => registry[n].usage.readHelp),
   `${FRESH.map((n) => `\`routr usage ${n}\` ${registry[n].usage.checkHelp}`).join(", and ")} (routr otherwise does ${FRESH.length === 1 ? "it" : FRESH.length === 2 ? "both" : "each"} in the background about once per working session, and at once after an update when the last try got no reading)`].join(" ");
 const NOT_TRACED = false;
-const commands = () => import("./commands.mjs");
+const commands = () => import("./commands.ts");
 const okCode = (r: {ok: boolean}) => (r.ok ? 0 : 1);
 
 // The value flag that is the last word with no value after it, reading `args` in order with each of `valueFlags`
@@ -401,7 +401,7 @@ export const COMMANDS = {
     // record refuses it, never reads it as absent (its guard covers a global flag that took it).
     run: async ({ args, take, takeAll, loaded, notes, configPath }: Global) => {
       const launchFlags = args.filter((w) => w === "--launch").length, launch = launchFlags ? take("--launch") ?? "" : undefined;
-      const repeated = launchFlags && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
+      const repeated = launchFlags > 0 && ["--ledger", "--run-id", "--advice", "--task-file", "--subscription", "--model", "--effort", "--project", "--level", "--verdict", "--check", "--note", "--report", "--seconds", "--attempts"]
         .find((flag) => args.indexOf(flag) !== args.lastIndexOf(flag));
       // A value flag as the last word has no value: refused, never read as "left out" (`--subagent` would clear the list).
       // Read in order, each value flag taking the word after it, so a value that looks like a flag (`--note '--subagent'`)
@@ -410,11 +410,11 @@ export const COMMANDS = {
         "--run-id", "--launch", "--project", "--note", "--ledger", "--report", "--subagent"]);
       const supplied = new Set(args), revising = supplied.has("--run-id"), comparing = supplied.has("--task-file");
       const taskFile = take("--task-file");
-      const o: Record<string, unknown> = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
-      if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"]) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
+      const o: import("./commands.ts").RecordFlags = Object.fromEntries(["advice", "subscription", "model", "effort", "level", "verdict", "check", "seconds", "attempts", "note", "ledger", "report", "project"].map((f) => [f, take(`--${f}`)]));
+      if (launchFlags) for (const f of ["advice", "subscription", "model", "effort", "ledger", "project", "level", "seconds", "attempts", "report"] as const) if (supplied.has(`--${f}`) && o[f] == null) o[f] = "";
       o.task_file = taskFile ?? (comparing ? "" : undefined);
       o.run_id = take("--run-id") ?? (revising ? "" : undefined); o.causes = takeAll("--cause"); o.cause_details = takeAll("--cause-detail");
-      o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated; o.dangling_flag = dangling;
+      o.launch = launch; o.launch_repeated = launchFlags > 1; o.repeated_flag = repeated || undefined; o.dangling_flag = dangling;
       // Never blocks the agent; the config resolves a "default" effort.
       return (await commands()).recordCommand(o, takeAll("--subagent"), loaded().config, { warnings: [...loaded().notes, ...notes], otel: { configPath } });
     },

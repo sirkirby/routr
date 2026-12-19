@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.ts";
-import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
+import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.ts";
 import { parseHeadroom } from "../src/cli/headroom.ts";
 import { launch } from "../src/launch/launch.ts";
 import { ask } from "../src/advice/systemone.ts";

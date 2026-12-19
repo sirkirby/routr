@@ -15,7 +15,7 @@ import { accountEnv, envGet, harnessEnv } from "./worker-env.ts";
 // The importing script is not routr: smoke:otel's in-process launch exposed argv[1] re-entry, 2026-10-25.
 let COMPILED = false, ROUTR_ENTRY: string | null = null;
 try { COMPILED = /^(?:\/\$bunfs\/|[A-Za-z]:\/~BUN\/)/i.test(fileURLToPath(import.meta.url).replaceAll("\\", "/")); } catch {} // A URL probe failure falls back to source, never to the caller's argv.
-if (!COMPILED) try { ROUTR_ENTRY = fileURLToPath(new URL("../routr.mjs", import.meta.url)); } catch {}
+if (!COMPILED) try { ROUTR_ENTRY = fileURLToPath(new URL("../routr.ts", import.meta.url)); } catch {}
 export const standalone = () => COMPILED;
 
 // routr's defaults for every process it starts. windowsHide: on Windows a console program started by a process that has

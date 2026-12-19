@@ -954,7 +954,7 @@ test("Grok Build terminal workers use the usual prompt and wait follows their st
   expect(waited.workers).toMatchObject([{ name: "w1", kind: "grok", state: "idle", turn: 1 }]);
 });
 
-// The CLI opens its command's trace before launch() runs (routr.mjs), with no id of launch's: launch takes that trace's
+// The CLI opens its command's trace before launch() runs (routr.ts), with no id of launch's: launch takes that trace's
 // id, so one id is in its answer, its ledger row, its worker's record, its span and the launch index.
 test("a launch inside a trace the CLI opened has one id: its answer, ledger row, record, span and index agree", async () => {
   const home = process.env.HOME, configPath = join(home, "otel-config.json"), ledger = join(home, "trial.jsonl");

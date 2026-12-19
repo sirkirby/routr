@@ -16,8 +16,8 @@ export const doNext = (why: string, template?: string | null) => ({ kind: "do" a
 export const displayCommand = (argv: readonly string[]) => argv.map((w) => safeWord(w) ? word(w) : JSON.stringify(w)).join(" ");
 // Templates are instructions, not runnable strings. Never turn an unsafe path/model into an expanding double-quoted
 // value: name the argument the lead must fill instead. Only our narrow placeholder alphabet passes through verbatim.
-export const templateCommand = (argv: readonly (string | null | undefined)[]) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>$/.test(String(w)) ? w : safeWord(w) ? word(w)
-  : `<${/^--[a-z][\w-]*$/.test(argv[i - 1] ?? "") ? (argv[i - 1] ?? "").slice(2) : `argument-${i + 1}`}>`).join(" ");
+export const templateCommand = (argv: readonly (string | number | null | undefined)[]) => argv.map((w, i) => /^<[A-Za-z0-9_| -]+>$/.test(String(w)) ? w : safeWord(w) ? word(w)
+  : `<${/^--[a-z][\w-]*$/.test(String(argv[i - 1] ?? "")) ? String(argv[i - 1] ?? "").slice(2) : `argument-${i + 1}`}>`).join(" ");
 
 // `routr send` as a step hands it back: `as` is what the message is, then what a fix at the checkpoint also needs.
 export const sendTemplate = (name: string, as = ["<fix|other>"]) => templateCommand(["routr", "send", "--name", name, "--kind", ...as, "--task-file", "<file>"]);
@@ -54,7 +54,7 @@ export function recordNext(o: RecordOptions, { adopted = false, undelivered = fa
 }
 
 export function recordRevisionNext(o: { launch?: string | null; advice?: string | null; task_file?: string | null },
-  entry: { launch_id?: string | null; outcome: Outcome; chose: { subscription: string | null; model: string | null; effort: string | null; level: string | null }; project: string; run_id: string }, ledger: string) {
+  entry: { launch_id?: string | null; outcome: Outcome; chose: { subscription: string | number | null; model: string | number | null; effort: string | number | null; level: string | null }; project?: string | number | null; run_id?: string }, ledger: string) {
   if (o.launch) {
     const argv = ["routr", "record", "--launch", entry.launch_id, "--verdict", "<done|partial|blocked>", "--check", "<pass|fail|none>", "--note", "<note>",
       "--ledger", resolve(ledger), ...(entry.outcome.causes == null ? [] : causeWords(entry.outcome))];

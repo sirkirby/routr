@@ -424,7 +424,7 @@ test("end to end: nothing leaves before a yes, then only rows after it, with no 
   try {
     const env = cliEnv(home, { ROUTR_TELEMETRY_URL: `http://127.0.0.1:${server.port}` });
     for (const k of ["CI", "DO_NOT_TRACK", "ROUTR_TELEMETRY", "GITHUB_ACTIONS"]) delete env[k];
-    const cli = (...args) => Bun.spawn(["bun", join(import.meta.dir, "../src/routr.mjs"), ...args], { env, stdout: "pipe", stderr: "pipe" });
+    const cli = (...args) => Bun.spawn(["bun", join(import.meta.dir, "../src/routr.ts"), ...args], { env, stdout: "pipe", stderr: "pipe" });
     const run = async (...args) => { const p = cli(...args); const [o] = await Promise.all([new Response(p.stdout).text(), p.exited]); return o; };
     const advice = join(home, "advice.json");
     const record = async () => {

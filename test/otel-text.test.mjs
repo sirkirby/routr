@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { guided } from "../src/setup/setup-guided.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { formatCommandHelp } from "../src/cli/help.mjs";
+import { formatCommandHelp } from "../src/cli/help.ts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const schema = "https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md";

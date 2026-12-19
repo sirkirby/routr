@@ -206,7 +206,7 @@ test("an old queued Grok Build headroom observation exports under the current id
   });
 });
 
-import { adviseCommand } from "../src/cli/commands.mjs";
+import { adviseCommand } from "../src/cli/commands.ts";
 import { parseHeadroom } from "../src/cli/headroom.ts";
 import { takeLeadSession } from "../src/observability/trace-context.ts";
 test("advice accepts input warnings before its batch ends, including a refused brief", async () => {

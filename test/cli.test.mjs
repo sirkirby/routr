@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 
 
 import { COMMANDS } from "../src/cli/command-table.ts";
-import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/cli/help.mjs";
+import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../src/cli/help.ts";
 import { guardRefusal, milliseconds, route } from "../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "./helpers.mjs";
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
@@ -44,9 +44,9 @@ test("the command table gives every command its help and writes out every dispat
     // An advice command changes nothing and fails open: it exits 0 whatever it says.
     if (cmd.advice) expect([name, ["zero", "natural"].includes(cmd.exit)]).toEqual([name, true]);
   }
-  // Only statusline is early, and it is what routr.mjs answers before the table loads.
+  // Only statusline is early, and it is what routr.ts answers before the table loads.
   expect(names.filter((n) => COMMANDS[n].reach === "early")).toEqual(["statusline"]);
-  expect(readFileSync(join(import.meta.dir, "../src/routr.mjs"), "utf8")).toContain('if (argv[0] === "statusline" && !asksHelp(argv))');
+  expect(readFileSync(join(import.meta.dir, "../src/routr.ts"), "utf8")).toContain('if (argv[0] === "statusline" && !asksHelp(argv))');
 
   // launch flags match parseLaunchArgs options
   const launchFlags = COMMANDS.launch.flags.map((f) => f.name.replace(/^--/, ""));
@@ -108,7 +108,7 @@ test("a command line reaches the entry its reach says, by own names only, and no
   const ran = (argv) => { const w = route(argv, COMMANDS); return w.to === "run" ? w.entry.name : w.to; };
   for (const [name, cmd] of Object.entries(COMMANDS)) {
     const own = cmd.word ? [name, cmd.word] : [name];
-    if (cmd.reach === "early") { expect(ran(own)).toBe("unknown"); continue; } // routr.mjs answers it before the table
+    if (cmd.reach === "early") { expect(ran(own)).toBe("unknown"); continue; } // routr.ts answers it before the table
     expect([own, ran(own)]).toEqual([own, name]);
     // After a global flag: only a command reached after the globals; one reached first is unknown usage there.
     expect([name, ran(["--config", "c.json", "--headroom", "claude=0.5", ...own])]).toEqual([name, cmd.reach === "first" ? "unknown" : name]);
@@ -626,12 +626,12 @@ test("help, --version, the command table and statusline load none of the harness
   // Static imports only: `await import()` is how the drivers are reached on demand, and is exactly what stays out.
   const root = join(import.meta.dir, "../src");
   const reach = (file) => staticReach(file).files;
-  const heavy = ["commands.mjs", "kiro-usage.ts", "herdr.ts", "launch.ts", "usage-readings.ts"];
-  for (const start of ["cli/headroom.ts", "cli/help.mjs", "cli/command-table.ts", "cli/command-line.ts", "views/statusline.ts", "harnesses/harnesses.ts"]) {
+  const heavy = ["commands.ts", "kiro-usage.ts", "herdr.ts", "launch.ts", "usage-readings.ts"];
+  for (const start of ["cli/headroom.ts", "cli/help.ts", "cli/command-table.ts", "cli/command-line.ts", "views/statusline.ts", "harnesses/harnesses.ts"]) {
     const loaded = [...reach(join(root, start))].map((f) => f.split(/[\\/]/).at(-1));
     expect(loaded.filter((f) => heavy.includes(f))).toEqual([]);
   }
-  expect(readFileSync(join(root, "routr.mjs"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
+  expect(readFileSync(join(root, "routr.ts"), "utf8")).not.toMatch(/^import /m); // the entry point imports nothing up front
   // statusline reaches only the state files, and the line reader only wording: neither loads the table.
   expect([...reach(join(root, "views/statusline.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["state-files.ts", "statusline.ts"]);
   expect([...reach(join(root, "cli/command-line.ts"))].map((f) => f.split(/[\\/]/).at(-1)).sort()).toEqual(["command-line.ts", "wording.ts"]);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { loadConfig } from "../src/setup/config.ts";
 import { decisionTargets, PROVIDERS } from "../src/advice/providers.ts";
 import { ask } from "../src/advice/systemone.ts";
-import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
+import { adviseCommand, checkCommand } from "../src/cli/commands.ts";
 import { fallbackAdvice } from "../src/cli/output.ts";
 import { toEntry } from "../src/ledger/ledger.ts";
 import { questions } from "../src/advice/questions.ts";

@@ -1,10 +1,10 @@
 // Every existing command scenario also checks the public envelope and absence of retired fields.
 import { expect } from "bun:test";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
-import * as commands from "../src/cli/commands.mjs";
+import * as commands from "../src/cli/commands.ts";
 import { launch as launchCommand } from "../src/launch/launch.ts";
 import { cleanup as cleanupCommand } from "../src/workers/cleanup.ts";
-export * from "../src/cli/commands.mjs";
+export * from "../src/cli/commands.ts";
 export * from "../src/launch/launch.ts";
 export * from "../src/workers/cleanup.ts";
 // The complete moved-sentence table, matched case-insensitively wherever explanatory prose can live.

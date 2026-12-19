@@ -20,4 +20,4 @@ jobs:
         if: runner.os == 'Linux' && github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-      - run: bun src/routr.mjs --version
+      - run: bun src/routr.ts --version

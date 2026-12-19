@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 
 Then run `routr doctor`; if it reports no key or no config, read `references/setup.md`. Until then the advice
 commands still answer, with fallback advice (below) when no decision model can be reached. Someone working on routr itself can run it from their checkout
-with Bun instead: `bun src/routr.mjs doctor`.
+with Bun instead: `bun src/routr.ts doctor`.
 
 The advice commands change nothing of the user's and fail open: they exit 0 (only a `ROUTR_HOME` that is not a full path
 without `..` stops them first, with exit 2), and if no decision model answers they
