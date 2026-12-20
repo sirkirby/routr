@@ -103,17 +103,37 @@ export function pendingCount(ledger = LEDGER_PATH()) {
   return afterMark(ledger, mark).length;
 }
 
+// A hand edit and a missing setting mean off. A transient read failure blocks
+// this request without changing what the person chose.
+function settingAt(path: string) {
+  try { return fields(JSON.parse(readFileSync(path, "utf8"))).telemetry === true; }
+  catch (e) { return e instanceof SyntaxError || fields(e).code === "ENOENT" ? false : undefined; }
+}
+
+// A busy state writer can still save its snapshot. A withdrawal for precisely the
+// observed opt-in survives that write and cannot revoke a later opt-in.
+const withdrawal = (ledger: string | undefined, consent: string) =>
+  STATE(ledger) + ".off-" + createHash("sha256").update(consent).digest("hex").slice(0, 32);
+
+function withdrawn(ledger: string | undefined, consent: string) {
+  try { statSync(withdrawal(ledger, consent)); return true; }
+  catch (e) { return fields(e).code !== "ENOENT"; }
+}
+
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
 // a later hand edit back to true cannot send the rows recorded in between.
 export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
   if (config?.telemetry === true) return;
   const seen = state(ledger);
-  if (!seen.opted_in_at) return;
+  if (!seen.opted_in_at || (ledger === undefined && settingAt(CONFIG_PATH()) !== false)) return;
   try {
     withStateLock(ledger, (s) => {
       if (seen.opted_in_at === s.opted_in_at && seen.consent_id === s.consent_id) withdraw(s, ledger);
     });
-  } catch {} // The setting still prevents sending. Retry on the next daily job without blocking updates.
+  } catch {
+    try { writeJsonAtomic(withdrawal(ledger, seen.consent_id ?? seen.opted_in_at), true, { preserveOnError: true }); }
+    catch {} // Unwritable state must not also suppress the detached update check.
+  }
 }
 
 export const telemetryState = (ledger?: string) => state(ledger); // read-only view, for callers that pass their own ledger
@@ -129,7 +149,7 @@ function state(ledger?: string): State {
     const consent = parsed?.length === 24 && parsed === raw.opted_in_at ? parsed : undefined;
     return { ...raw, consent_id: text("consent_id"), install_id: text("install_id"), started: timestamp(raw.started),
       sent_through: consent && (!mark || later(consent, mark)) ? consent : mark,
-      opted_in_at: raw.opted_in_at === null ? null : consent };
+      opted_in_at: raw.opted_in_at === null || (consent && withdrawn(ledger, text("consent_id") ?? consent)) ? null : consent };
   } catch { return {}; }
 }
 // Written whole: a reader (the daily send, telemetry status) never sees it half written.
@@ -223,10 +243,8 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
   // if a later settings edit changes the switch back without a new opt-in.
   const current = (cur: State) => {
     if (cur.opted_in_at !== consent || cur.consent_id !== s.consent_id) return false;
-    let setting;
-    try { setting = fields(JSON.parse(readFileSync(configPath, "utf8"))).telemetry; }
-    catch { setting = undefined; }
-    if (setting !== true) withdraw(cur, ledger);
+    const setting = settingAt(configPath);
+    if (setting === false) withdraw(cur, ledger);
     return setting === true;
   };
   if (!consent || !withStateLock(ledger, current)) return stopped(0);
