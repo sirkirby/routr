@@ -11,7 +11,7 @@ import { recordStore } from "../../src/workers/worker-record.mjs";
 import { recordNext } from "../../src/cli/next.ts";
 import { danglingFlag } from "../../src/cli/command-table.ts";
 import { shareView } from "../../src/advice/shares.ts";
-import { telemetryRows } from "../../src/observability/telemetry.mjs";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { recordCommand } from "../contract.mjs";
 import { cfg, scratch } from "../helpers.mjs";

@@ -22,6 +22,11 @@ you. Nothing is sent, not even by `routr telemetry send`, while it is off, while
 `DO_NOT_TRACK=1` is set, or in CI. A setting left by routr 0.1.21 (which shared by default) does not count: it stays off
 until you run `routr telemetry on`.
 
+Routr checks the setting and recorded consent before each batch. Each new opt-in applies to the settings file
+used to turn sharing on. Routr keeps its identifier and a hash of the settings path locally. With a custom
+settings file, use the same `--config` for manual sends. The daily job uses the default settings file. Turning sharing off stops later batches, even if you turn it
+back on while a request is in flight. A request already sent cannot be recalled.
+
 Each time you turn it on, only rows recorded from that moment are shared. Rows recorded before, or while it was off,
 stay on your machine unless you choose to send them with `routr telemetry send --all`.
 
@@ -98,7 +103,7 @@ keeps it), so note it first if you may want your rows deleted later.
 
 ## For contributors
 
-The client is [`src/observability/telemetry.mjs`](../src/observability/telemetry.mjs). A new field in a sent row changes this page in the
+The client is [`src/observability/telemetry.ts`](../src/observability/telemetry.ts). A new field in a sent row changes this page in the
 same pull request.
 
 Account class, usage reading state, source and window names stay out of anonymous telemetry. OpenTelemetry

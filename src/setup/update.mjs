@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.ts";
-import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.mjs";
+import { forgetConsentUnlessOn, telemetryState, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
 import { newer, ROUTR_VERSION } from "../platform/version.ts";
 
 const REPO = "sirkirby/routr";
@@ -335,9 +335,14 @@ export async function backgroundUpdate({ run = update } = {}) {
   if (job.busy) return; // one daily job at a time in a setup
   try {
     writeFileSync(UPDATE_STAMP(), new Date().toISOString() + "\n"); // first, so a failing check is not retried on every command
-    const { config } = loadConfig();
+    const seen = telemetryState();
+    let pending = false;
+    const { config } = loadConfig(undefined, () => { pending = forgetConsentUnlessOn({ telemetry: false }, undefined, seen) === "pending"; });
+    if (pending) {
+      try { writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ok: false, sent: 0, error: "Telemetry withdrawal pending. Check routr telemetry status." }, { preserveOnError: true }); }
+      catch {} // The updater must still run if the log folder is unwritable.
+    }
     // Telemetry first: it is quick, and an update that swaps the binary should not take it with it.
-    forgetConsentUnlessOn(config);
     if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
     if (!updatesOn(config)) return;
     // The binary is every setup's: while another setup's updater has it, this one swaps nothing, and records that it

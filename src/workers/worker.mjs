@@ -7,7 +7,7 @@
 // the warnings and next steps gathered before it. Finishing a worker (cleanup --worker) is here too: under its lock, only
 // while it is still the worker that was looked at, its backend's part, then its worktree and run folder.
 import { warning } from "../cli/warnings.ts";
-import { linkWorker } from "../observability/traces.mjs";
+import { linkWorker } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { recordStore, unreadableWhy } from "./worker-record.mjs";
 import { ADAPTERS, workerFor } from "./adapters.ts";

@@ -9,11 +9,11 @@ import { LEVELS } from "../advice/questions.ts";
 import { draftChanges, KEYS } from "./draft-changes.ts";
 import { asRead, describe, levelModelLabel, levelModelSummary, pct, rebuildChanges, signInText, takesSettings } from "./settings-review.ts";
 import { BACK, CANCEL } from "../cli/tui.mjs";
-import { NOTICE } from "../observability/telemetry.mjs";
+import { NOTICE } from "../observability/telemetry.ts";
 import { LEVEL_MEANING, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.ts";
 import { decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
-import { otelEndpoint } from "../observability/otel.mjs";
+import { otelEndpoint } from "../observability/otel.ts";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply

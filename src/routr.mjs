@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 // core's, not its lead's, and what its harness gets is what the lead's launch saved.
 const homeProblem = (await import("./platform/state-files.ts")).routrHomeProblem();
 if (argv[0] === "--otel-sender") {
-  if (!homeProblem) await (await import("./observability/otel.mjs")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
+  if (!homeProblem) await (await import("./observability/otel.ts")).sendOtel({ configPath: argv[1] === "--config" ? argv[2] : undefined });
   process.exit(0);
 }
 /** @param {string[]} args */
@@ -86,7 +86,7 @@ async function main() {
   const { given, notes } = (await import("./cli/headroom.ts")).parseHeadroom(headroom);
   let line = words, lead = null;
   if (entry.reach === "brief") {
-    const taken = (await import("./observability/trace-context.mjs")).takeLeadSession(words, { inline: !words.includes("--task-file") });
+    const taken = (await import("./observability/trace-context.ts")).takeLeadSession(words, { inline: !words.includes("--task-file") });
     ({ args: line, lead } = taken); notes.push(...taken.warnings);
   }
   const args = line.slice(1), loaded = () => configAt(configPath);
@@ -122,7 +122,7 @@ const traced = way.to === "run" && way.entry.trace && !way.entry.trace.untraced?
 let invoke = main;
 if (traced && way.to === "run") {
   try {
-    const tracing = await import("./observability/traces.mjs"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.mjs"); traceOutput = tracing.traceOutput;
+    const tracing = await import("./observability/traces.ts"), configPath = value("--config"), { takeLeadSession } = await import("./observability/trace-context.ts"); traceOutput = tracing.traceOutput;
     invoke = () => tracing.commandTrace(traced, () => ({ config: configAt(configPath).config, otel: { configPath },
       lead: way.entry.flags?.some(/** @param {{name:string}} f */ (f) => f.name === "--lead-session") ? takeLeadSession(argv).lead : null, cwd: value("--cwd"), explicitLevel: argv.includes("--level") }), main);
   } catch {} // Optional tracing must not prevent a command from starting.

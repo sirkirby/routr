@@ -6,7 +6,7 @@ import { HARNESSES, KINDS, SOURCES, modelsInGrokList } from "../src/harnesses/ha
 import { claudeSnapshot, codexSnapshot, readAgy, readGrok } from "../src/usage/usage.ts";
 import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { ADAPTERS } from "../src/workers/backends/headless.mjs";
-import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.mjs";
+import { SUBSCRIPTIONS, USAGE_WINDOWS } from "../src/observability/otel-schema.ts";
 import { OWN_SKILL_FOLDERS } from "../src/cli/command-table.ts";
 
 const str = (v) => typeof v === "string" && v.length > 0;

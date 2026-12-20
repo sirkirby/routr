@@ -1,26 +1,26 @@
 import { expect, spyOn, test } from "bun:test";
-import { parseTraceparent, leadSession, takeLeadSession } from "../src/observability/trace-context.mjs";
+import { parseTraceparent, leadSession, takeLeadSession } from "../../src/observability/trace-context.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../src/observability/otel.mjs";
-import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../src/cli/commands.mjs";
-import { parseHeadroom } from "../src/cli/headroom.ts";
-import { launch } from "../src/launch/launch.mjs";
-import { ask } from "../src/advice/systemone.ts";
-import { replyFetch } from "./fixtures/provider-fetch.mjs";
-import { cleanup } from "../src/workers/cleanup.mjs";
-import { sendCommand, waitCommand, workersCommand, stopCommand } from "../src/workers/workers.mjs";
-import * as channel from "../src/workers/channel.mjs";
-import { LaunchIndex } from "../src/launch/launch-index.mjs";
-import { traceIdentity } from "../src/observability/trace-identity.mjs";
-import { briefSha } from "../src/ledger/ledger.ts";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../src/observability/traces.mjs";
-import { summarize } from "../src/usage/usage.ts";
-import { warningCode } from "../src/cli/warnings.ts";
-import { memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
+import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "../helpers.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../../src/observability/otel.ts";
+import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../../src/cli/commands.mjs";
+import { parseHeadroom } from "../../src/cli/headroom.ts";
+import { launch } from "../../src/launch/launch.mjs";
+import { ask } from "../../src/advice/systemone.ts";
+import { replyFetch } from "../fixtures/provider-fetch.mjs";
+import { cleanup } from "../../src/workers/cleanup.mjs";
+import { sendCommand, waitCommand, workersCommand, stopCommand } from "../../src/workers/workers.mjs";
+import * as channel from "../../src/workers/channel.mjs";
+import { LaunchIndex } from "../../src/launch/launch-index.mjs";
+import { traceIdentity } from "../../src/observability/trace-identity.ts";
+import { briefSha } from "../../src/ledger/ledger.ts";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
+import { summarize } from "../../src/usage/usage.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
+import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
 
 function exporting(env = {}) {
   const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
@@ -690,7 +690,7 @@ test("every command's queue, launch index and worker metadata exclude content an
 });
 
 test("the published attribute names and types and error codes equal the shipped allow-lists in both directions", () => {
-  const doc = readFileSync(new URL("../docs/opentelemetry.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
   const fields = Object.fromEntries([...doc.matchAll(/^\| `([^`]+)` \| `(string\[\]|string|boolean|int|double)` \|/gm)].map((m) => [m[1], m[2]]));
   expect(fields).toEqual({ ...OTEL_RESOURCE_ATTRIBUTES, ...OTEL_ATTRIBUTES });
   const errors = doc.match(/<!-- span-errors -->\s*([^]*?)\s*<!-- \/span-errors -->/)?.[1].match(/`[^`]+`/g)?.map((s) => s.slice(1, -1));
@@ -766,12 +766,12 @@ test("lead ids use the measured harness formats before a strict explicit fallbac
 });
 
 test("the shipped trace contract defines values and ignores malformed optional lead ids", () => {
-  const doc = readFileSync(new URL("../docs/opentelemetry.md", import.meta.url), "utf8");
+  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
   expect(doc).not.toContain("As defined above"); expect(doc).toContain("no `traceState`"); expect(doc).not.toContain("or worker id");
-  const contract = readFileSync(new URL("../docs/contracts.md", import.meta.url), "utf8");
+  const contract = readFileSync(new URL("../../docs/contracts.md", import.meta.url), "utf8");
   expect(contract).not.toContain("refuses malformed explicit values");
   expect(contract).toContain("--lead-session was ignored: no valid session id was supplied");
-  const guide = readFileSync(new URL("../skills/routr/references/handoff.md", import.meta.url), "utf8");
+  const guide = readFileSync(new URL("../../skills/routr/references/handoff.md", import.meta.url), "utf8");
   expect(guide).toContain("https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md");
   expect(guide).not.toContain("planned span and index");
 });
@@ -875,7 +875,7 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
 test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
   const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
   const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../src/cli/warnings.ts");
+  const { warning } = await import("../../src/cli/warnings.ts");
   try {
     for (const jump of [hour, -hour]) {
       let shift = 0; clock.mockImplementation(() => realNow() + shift);
@@ -905,4 +905,66 @@ test("span durations and their log times follow a monotonic clock when the wall 
       for (const log of logs) { const t = ns(log.timeUnixNano); expect([jump, log.eventName, t >= began - 5 && t <= ended + 5]).toEqual([jump, log.eventName, true]); }
     }
   } finally { clock.mockRestore(); }
+});
+
+test("malformed command fields cannot suppress the span or pass through private text", () => {
+  const x = exporting(), marker = "PRIVATE_INVALID_FIELD";
+  const result = { ok: true, warnings: { marker }, unavailable: [null], answers: { level: { score: marker } },
+    subscriptions: { candidates: { normal: { marker } } } };
+  expect(commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => result)).toBe(result);
+  expect(x.spans()).toHaveLength(1);
+  expect(JSON.stringify(x.spans())).not.toContain(marker);
+});
+
+test("command tracing waits for a thenable before closing the span", async () => {
+  const x = exporting(), result = { ok: true };
+  const pending = Promise.withResolvers();
+  const answer = commandTrace("usage", x, () => ({ then(resolve, reject) { pending.promise.then(resolve, reject); } }));
+  expect(x.spans()).toHaveLength(0);
+  pending.resolve(result);
+  expect(await answer).toBe(result);
+  expect(x.spans()).toHaveLength(1);
+});
+
+test("an absent command result never invents a state or assessment", async () => {
+  const failure = new Error("fixture");
+  for (const run of [() => { throw failure; }, async () => { throw failure; }, () => undefined, () => 0]) {
+    for (const command of ["cleanup", "dispatch"]) {
+      const x = exporting();
+      try { await commandTrace(command, x, run); } catch (error) { expect(error).toBe(failure); }
+      expect(x.spans()).toHaveLength(1);
+      const values = attrs(x.spans()[0]);
+      expect(values["routr.cleanup.state"]).toBeUndefined();
+      expect(values["routr.candidates"]).toBeUndefined();
+    }
+  }
+});
+
+test("a saved output only describes a command that returned successfully", async () => {
+  const failure = new Error("failed after output");
+  for (const mode of ["return", "throw", "reject"]) {
+    const x = exporting();
+    try {
+      await commandTrace("cleanup", x, () => {
+        traceOutput({ ok: true, state: "removed" });
+        if (mode === "throw") throw failure;
+        if (mode === "reject") return Promise.reject(failure);
+      });
+      expect(mode).toBe("return");
+    } catch (e) { expect(e).toBe(failure); }
+    expect(attrs(x.spans()[0])["routr.cleanup.state"]).toBe(mode === "return" ? "removed" : undefined);
+    if (mode !== "return") {
+      expect(x.spans()[0].status.code).toBe(2);
+      expect(attrs(x.spans()[0])["error.type"]).toBe("failed");
+      expect(JSON.stringify(x.spans())).not.toContain(failure.message);
+    }
+  }
+});
+
+test("only assessment scores within the documented range are exported", () => {
+  for (const score of [-1, 0, 1.5, 2, 99]) {
+    const x = exporting();
+    commandTrace("dispatch", x, () => ({ answers: { level: { score } } }));
+    expect(attrs(x.spans()[0])["routr.assessment.level"]).toBe(score < 0 || score > 2 ? undefined : score);
+  }
 });

@@ -8,7 +8,7 @@ import { rankSubscriptions } from "../src/advice/pick.ts";
 import { append, closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../src/ledger/ledger.ts";
 import { assess, levelReview } from "../src/ledger/assessment.ts";
 import { recordCommand, usageCommand } from "./contract.mjs";
-import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { telemetryRows } from "../src/observability/telemetry.ts";
 import { cfg, cliEnv, live, metered, none, row, scratch, SCRIPT } from "./helpers.mjs";
 
 test("normal enterprise accounts compete on task fit, without invented capacity or weakened exclusions", async () => {

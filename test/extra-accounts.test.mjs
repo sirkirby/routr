@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { setTelemetry } from "../src/observability/telemetry.mjs";
+import { setTelemetry } from "../src/observability/telemetry.ts";
 import { enabledSubscriptions, loadConfig } from "../src/setup/config.ts";
 import { accountAt, accountOf, accountsPrint, HARNESSES, sameLogin, sourceKey, KINDS, launchAccount, notReady, savedAccount, signIn, SOURCES, workerAccount } from "../src/harnesses/harnesses.ts";
 import { runWorker } from "../src/workers/backends/backend-terminal.mjs";
@@ -21,7 +21,7 @@ import { run, start } from "../src/platform/processes.ts";
 import { terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { closeRun } from "../src/ledger/observed.ts";
-import { commandTrace, usageSpans } from "../src/observability/traces.mjs";
+import { commandTrace, usageSpans } from "../src/observability/traces.ts";
 import { fileStore, memoryStore, usageReaders, usageReadings } from "../src/usage/usage-readings.ts";
 import { claudeProjectFolders, failedUsage, readClaude, summarize } from "../src/usage/usage.ts";
 import { launch } from "./contract.mjs";
@@ -667,7 +667,7 @@ test("launch refuses an account's name that its advice ranked from another folde
 }, 60000);
 
 test("a subscription name of the user's own never leaves the machine: telemetry sends an extra account as its harness, OpenTelemetry a harness's name or other, and no reading of it; its effort is read from its harness's settings", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../src/observability/telemetry.ts");
   const [sent] = telemetryRows([row({ chose: { subscription: "claude-team", model: "m", effort: "high", level: "standard" }, headroom: { "claude-team": { usable: 0.3, usage: "live" } } })], "install-a");
   expect(sent.chose.subscription).toBe("claude");
   expect(JSON.stringify(sent)).not.toContain("claude-team");

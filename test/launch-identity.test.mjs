@@ -10,7 +10,7 @@ import { launch } from "../src/launch/launch.mjs";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
 import { briefSha, latestRuns, read } from "../src/ledger/ledger.ts";
 import { rowLink } from "../src/ledger/observed.ts";
-import { prepareOtel } from "../src/observability/otel.mjs";
+import { prepareOtel } from "../src/observability/otel.ts";
 
 test("a launch id is a lowercase random UUID, and a store's file is named for one", () => {
   const id = newLaunchId();

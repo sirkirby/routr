@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import * as otel from "../src/observability/otel.mjs";
+import * as otel from "../../src/observability/otel.ts";
 import { readdirSync, writeFileSync } from "node:fs";
-import { writeJsonAtomic } from "../src/platform/state-files.ts";
+import { writeJsonAtomic } from "../../src/platform/state-files.ts";
 import { join } from "node:path";
-import { ids, install, points, receiver } from "./fixtures/otel-signals.mjs";
+import { ids, install, points, receiver } from "../fixtures/otel-signals.mjs";
 
 test("logs encode eventName, empty body, severity and correlation using shared resource/scope/AnyValue", () => {
   const body = otel.encodeLogs([{ ...ids, eventName: "routr.warning", timeUnixNano: 1544712660000000000n, severityNumber: 13, severityText: "WARN", attributes: { "routr.warning.code": "prompt_uncertain" } }]);

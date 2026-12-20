@@ -1,20 +1,27 @@
-// telemetry.mjs: what is shared, when, and that nothing leaks
-import { expect, test } from "bun:test";
+// telemetry.ts: what is shared, when, and that nothing leaks
+import * as settings from "../../src/setup/config.ts";
+import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { closeEntry, judgeEntry, launchEntry } from "../src/ledger/ledger.ts";
-import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
-import { questionSet, VERDICTS, CHECK_RESULTS } from "../src/observability/shaped.ts";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { closeEntry, judgeEntry, launchEntry } from "../../src/ledger/ledger.ts";
+import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
+import { questionSet, VERDICTS, CHECK_RESULTS } from "../../src/observability/shaped.ts";
+
+function enabledConfig(ledger) {
+  const path = join(dirname(ledger), "sender.json");
+  writeFileSync(path, JSON.stringify({ telemetry: true }));
+  return path;
+}
 
 test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
   const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
   const run_id = randomUUID(), old = row({ run_id, jev_model: "jev-1.13.0" });
   const revised = { ...old, ts: "2026-09-22T12:00:00.000Z", outcome: { verdict: "partial", check: "fail", attempts: 3, seconds: 75 } };
   writeFileSync(ledger, [old, revised].map((e) => JSON.stringify(e)).join("\n") + "\n");
-  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture", opted_in_at: "2026-09-01T00:00:00.000Z" }));
   const known = '{"v":3,"day":"2026-09-21","mode":"dispatch","question_set":"r4","provider":"typesafe","decision_model":"jev-1.13.0","brief_chars":300,"advised":{"level":"standard","sure":true,"between":null,"work_type":"research","high_risk":false,"fallback":false,"facts":{"approach_open":0.9}},"chose":{"subscription":"codex","model":"big-model","effort":"medium","level":"standard"},"outcome":{"verdict":"done","check":"pass","attempts":1,"seconds":60},"subagents":[{"advised":"basic","model":"small-model"}]}';
   const first = '{"row_key":"698b45eadac7149080c7e434866fd146",' + known.slice(1);
   const second = '{"row_key":"bc7eaed5baf6f5a097af7b9bd830a502",' + known.slice(1).replace("2026-09-21", "2026-09-22")
@@ -22,9 +29,9 @@ test("legacy share and sender bytes match v3 exactly, including both versions of
   const cli = Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
   expect(cli.exitCode).toBe(0);
   expect(readFileSync(file, "utf8")).toBe(`${first}\n${second}\n`);
-  const { sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
+  const { sendRows } = await import("../../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(body); return new Response("{}"); };
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0]).toEndWith(`"rows":[${first},${second}]}`);
 });
 
@@ -38,27 +45,27 @@ test("share and the sender omit unjudged launches and keep the latest judgement'
   const revised = judge({ verdict: "done", check: "pass", attempts: 2, seconds: 75 }, "2026-09-24T10:00:00.000Z");
   const close = (r) => ({ ...closeEntry(r, { end: "stopped", ended_at: at + 10000 }), ts: "2026-09-25T10:00:00.000Z" });
   const write = (rows) => writeFileSync(ledger, rows.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture" }));
+  writeFileSync(join(home, "telemetry.json"), JSON.stringify({ install_id: "fixture", opted_in_at: "2026-09-01T00:00:00.000Z" }));
   const share = () => Bun.spawnSync([process.execPath, SCRIPT, "share", "--ledger", ledger, "--out", file], { env: cliEnv(home) });
-  const { pendingCount, sendRows } = await import("../src/observability/telemetry.mjs"), bodies = [];
+  const { pendingCount, sendRows } = await import("../../src/observability/telemetry.ts"), bodies = [];
   const fetchFn = async (_url, { body }) => { bodies.push(JSON.parse(body)); return new Response("{}"); };
   write([open, closed, close(closed)]);
   expect(share().stdout.toString()).toContain("nothing to share yet");
   expect(existsSync(file)).toBe(false);
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 0 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 0 });
   expect(bodies).toEqual([]);
   write([open, closed, close(closed), done, first, revised, close(revised), row()]);
   expect(share().exitCode).toBe(0);
   const rows = readFileSync(file, "utf8").trim().split("\n").map(JSON.parse);
   expect(rows).toHaveLength(2);
   expect(rows[0]).toMatchObject({ day: "2026-09-24", outcome: { verdict: "done", check: "pass", attempts: 2, seconds: 75 } });
-  expect(await sendRows({ ledger, all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), all: true, fetchFn })).toEqual({ ok: true, sent: 2 });
   expect(bodies[0].rows).toEqual(rows.toReversed());
   expect(pendingCount(ledger)).toBe(0);
 });
 
 test("shared question-set and outcome projections retain their published values", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
   expect(questionSet("r5")).toBe("r5"); expect(questionSet("c1")).toBe("c1"); expect(questionSet("PRIVATE_MARKER")).toBe("other");
   for (const verdict of VERDICTS) for (const check of CHECK_RESULTS) {
     const out = telemetryRows([row({ outcome: { verdict, check } })], "fixture")[0];
@@ -91,7 +98,7 @@ test("telemetry status reads the last daily send and explains scheduling without
     // The daily job's own view, as a release binary sees it (standalone), with a clock the test sets.
     const yes = { telemetry: true, auto_update: false };
     const daily = (config, switches = {}, now = Date.parse("2026-09-25T20:00:00.000Z")) => JSON.parse(Bun.spawnSync([process.execPath, "-e",
-      `import { dailyTelemetrySend } from './src/observability/telemetry.mjs'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
+      `import { dailyTelemetrySend } from './src/observability/telemetry.ts'; console.log(JSON.stringify(dailyTelemetrySend(${JSON.stringify(config)}, process.env, true, ${now})))`],
     { env: { ...env, ...switches } }).stdout.toString());
     writeFileSync(state, JSON.stringify({ opted_in_at: "2026-09-24T00:00:00.000Z" }));
     // Opted in, auto-update off: the job still runs for the send. ROUTR_NO_UPDATE stops updates, never a send.
@@ -113,7 +120,7 @@ test("telemetry status reads the last daily send and explains scheduling without
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 test("shared rows carry what tuning needs and nothing that identifies the user or the work", async () => {
-  const { shareRows } = await import("../src/ledger/ledger.ts");
+  const { shareRows } = await import("../../src/ledger/ledger.ts");
   const text = JSON.stringify(shareRows([row()]));
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "big-model", "small-model", "usable"]) expect(text).not.toContain(secret);
   const [r] = shareRows([row()]);
@@ -122,7 +129,7 @@ test("shared rows carry what tuning needs and nothing that identifies the user o
 });
 
 test("the decision model that answered, and its provider, travel from the advice into the ledger and the shared rows", async () => {
-  const { toEntry, shareRows } = await import("../src/ledger/ledger.ts");
+  const { toEntry, shareRows } = await import("../../src/ledger/ledger.ts");
   const e = toEntry({ id: "x", level: "basic", sure: true, facts: {}, question_set: "r5", provider: "cloudflare", decision_model: "clef" }, { verdict: "done", check: "pass" });
   expect(e).toMatchObject({ provider: "cloudflare", decision_model: "clef" });
   expect(shareRows([e])[0]).toMatchObject({ provider: "cloudflare", decision_model: "clef" }); // routr's instrument, not the user's: it identifies nothing
@@ -133,7 +140,7 @@ test("the decision model that answered, and its provider, travel from the advice
 });
 
 test("telemetry rows carry what tuning needs, never text or anything that points back at the user's work", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
   const [r] = telemetryRows([row({ jev_model: "jev-1.13.0" })], "install-a");
   const text = JSON.stringify(r);
   for (const secret of ["abc12345", "deadbeefcafe", "billing", "acme", "10:11", "usable", "count files"]) expect(text).not.toContain(secret);
@@ -169,7 +176,7 @@ test("telemetry rows carry what tuning needs, never text or anything that points
 });
 
 test("telemetry is off unless the person turns it on, and the usual switches keep it off", async () => {
-  const { telemetryStatus, setTelemetry } = await import("../src/observability/telemetry.mjs");
+  const { telemetryStatus, setTelemetry } = await import("../../src/observability/telemetry.ts");
   const yes = { opted_in_at: "2026-09-24T00:00:00.000Z" };
   expect(telemetryStatus({}, {}, {}).on).toBe(false);                               // the default: nothing is shared
   expect(telemetryStatus({ telemetry: "yes" }, {}, yes).on).toBe(false);            // only a real true turns it on
@@ -179,7 +186,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
   expect(telemetryStatus({ telemetry: true }, { DO_NOT_TRACK: "0" }, yes).on).toBe(true);
   expect(telemetryStatus({ telemetry: true }, { ROUTR_TELEMETRY: "off" }, yes).on).toBe(false);
   expect(telemetryStatus({ telemetry: true }, { CI: "true" }, yes).why_off).toBe("running in CI");
-  const { loadConfig } = await import("../src/setup/config.ts");
+  const { loadConfig } = await import("../../src/setup/config.ts");
   const dir = scratch("tel"), ledger = join(dir, "ledger.jsonl");
   try {
     writeFileSync(join(dir, "c.json"), JSON.stringify({ prefer: { review: "standard" } }));
@@ -190,12 +197,12 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
     writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "i", started: "2026-01-01T00:00:00.000Z", sent_through: "2026-01-02T00:00:00.000Z" }));
     expect(setTelemetry(true, join(dir, "c.json"), { ledger, now: "2026-07-01T00:00:00.000Z" }).ok).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, "c.json"), "utf8"))).toEqual({ prefer: { review: "standard" }, telemetry: true }); // the rest is kept
-    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
+    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", settings_id: expect.any(String), consent_id: expect.any(String), opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
     expect(loadConfig(join(dir, "c.json")).config.telemetry).toBe(true);
     setTelemetry(false, join(dir, "c.json"), { ledger });
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
     // A hand edit to false, seen by the daily job, withdraws the yes too.
-    const { forgetConsentUnlessOn } = await import("../src/observability/telemetry.mjs");
+    const { forgetConsentUnlessOn } = await import("../../src/observability/telemetry.ts");
     setTelemetry(true, join(dir, "c.json"), { ledger });
     forgetConsentUnlessOn({ telemetry: false }, ledger);
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
@@ -207,25 +214,27 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
   try {
     const ledger = join(dir, "ledger.jsonl");
     writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
-    const { sendRows } = await import("../src/observability/telemetry.mjs");
+    const { sendRows } = await import("../../src/observability/telemetry.ts");
     const bodies = [];
     let status = 500;
     const fetchFn = async (_u, init) => { bodies.push(JSON.parse(init.body)); return new Response("{}", { status }); };
-    // The first send on an install starts from now: history recorded before telemetry arrived stays local.
-    expect(await sendRows({ ledger, fetchFn, now: "2026-09-23T00:00:00.000Z" })).toEqual({ ok: true, sent: 0 });
+    // A direct call without recorded consent cannot send even with --all.
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).ok).toBe(false);
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-23T00:00:00.000Z" }));
+    expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now: "2026-09-23T00:00:00.000Z" })).toEqual({ ok: true, sent: 0 });
     expect(bodies).toHaveLength(0);
-    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ started: "2026-09-01T00:00:00.000Z", sent_through: "2026-09-01T00:00:00.000Z" }));
-    const failed = await sendRows({ ledger, fetchFn });
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: "2026-09-01T00:00:00.000Z", started: "2026-09-01T00:00:00.000Z", sent_through: "2026-09-01T00:00:00.000Z" }));
+    const failed = await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn });
     expect(failed.ok).toBe(false);
     status = 200;
-    expect((await sendRows({ ledger, fetchFn })).sent).toBe(2);   // the failed batch is sent again
-    expect((await sendRows({ ledger, fetchFn })).sent).toBe(0);   // and not a third time
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(2);   // the failed batch is sent again
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(0);   // and not a third time
     expect(bodies[1].rows.length).toBe(2);
-    expect((await sendRows({ ledger, fetchFn, all: true })).sent).toBe(2);                     // --all: everything, on request
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).sent).toBe(2);                     // --all: everything, on request
     expect(bodies[1]).toMatchObject({ version: expect.any(String), os: `${process.platform}-${process.arch}` });
     expect(JSON.stringify(bodies)).not.toContain("private note");
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe("2026-09-22T10:00:00.000Z"); // beside the ledger it read
-    const { pendingCount } = await import("../src/observability/telemetry.mjs");
+    const { pendingCount } = await import("../../src/observability/telemetry.ts");
     expect(pendingCount(ledger)).toBe(0);
     writeFileSync(ledger, readFileSync(ledger, "utf8") + JSON.stringify(row({ ts: "2026-09-23T10:00:00.000Z" })) + "\n");
     expect(pendingCount(ledger)).toBe(1);                                                        // what share reports as waiting
@@ -233,7 +242,7 @@ test("telemetry sends only rows it has not sent, and moves on only after the end
 });
 
 test("feedback sends what the person wrote, and nothing when there is nothing to send", async () => {
-  const { sendFeedback } = await import("../src/observability/telemetry.mjs");
+  const { sendFeedback } = await import("../../src/observability/telemetry.ts");
   const dir = scratch("fb"), ledger = join(dir, "ledger.jsonl");
   const sent = [];
   const fetchFn = async (_u, init) => { sent.push(JSON.parse(init.body)); return new Response("{}", { status: 200 }); };
@@ -245,7 +254,7 @@ test("feedback sends what the person wrote, and nothing when there is nothing to
 });
 
 test("each provider's decision model is pinned to an exact build, and ROUTR_DECISION_MODEL names another for the gate", async () => {
-  const { decisionTarget, PROVIDERS } = await import("../src/advice/providers.ts");
+  const { decisionTarget, PROVIDERS } = await import("../../src/advice/providers.ts");
   expect(decisionTarget(null, {})).toMatchObject({ provider: "typesafe", model: "jev-1.14.0", measured: true });
   expect(Object.keys(PROVIDERS.typesafe.models).every((m) => /^jev-\d+\.\d+\.\d+$/.test(m))).toBe(true); // an exact version, never an alias that moves under the evidence
   expect(Object.keys(PROVIDERS.ollama.models).every((m) => /:/.test(m) && !/:latest$/.test(m))).toBe(true);    // an explicit tag: latest is a different build per platform
@@ -259,7 +268,7 @@ test("each provider's decision model is pinned to an exact build, and ROUTR_DECI
 });
 
 test("one client asks every provider: its endpoint, its key, its envelope, and confidence on TypeSafe's scale", async () => {
-  const { ask, confidence } = await import("../src/advice/systemone.ts");
+  const { ask, confidence } = await import("../../src/advice/systemone.ts");
   const dir = scratch("providers"), file = join(dir, "env");
   writeFileSync(file, "# routr\nTYPESAFE_API_KEY=ts_test_1234567890\nCLOUDFLARE_API_TOKEN=cf_test_1234567890\nCLOUDFLARE_ACCOUNT_ID=0123456789abcdef0123456789abcdef\n");
   const level = { type: "score", score: 0.92, probabilities: { 0: 0.08, 1: 0.92, 2: 0 }, confidence: 0.75 }; // entropy's reading of a 0.92/0.08 split
@@ -306,7 +315,7 @@ test("one client asks every provider: its endpoint, its key, its envelope, and c
 });
 
 test("OpenAI's Decisions API is asked in its own shape and its answers read as System One's", async () => {
-  const { ask } = await import("../src/advice/systemone.ts");
+  const { ask } = await import("../../src/advice/systemone.ts");
   const state = { task: { brief: "Fix a typo in README.md" } }, sent = [];
   const requested = {
     t: { type: "noul", instructions: "T" }, b: { type: "noul", instructions: "B", criteria: { true: "yes", false: "no" } },
@@ -363,15 +372,15 @@ test("OpenAI's Decisions API is asked in its own shape and its answers read as S
 // ---- Telemetry: data must not be LOST either. Leak tests above check that text cannot get out; these check that real
 // values survive, that what routr says about sending matches what it does, and that the disclosure page lists every field.
 test("every value seen in real rows survives telemetry, with former subscription ids exported as their current ids", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
-  const seen = JSON.parse(readFileSync(join(import.meta.dir, "fixtures/seen-values.json"), "utf8"));
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const seen = JSON.parse(readFileSync(join(import.meta.dir, "../fixtures/seen-values.json"), "utf8"));
   // What `routr record` documents (help table) belongs in the seen lists too.
   const doc = Object.fromEntries(COMMANDS.record.flags.filter((f) => /^<.*\|.*>$/.test(f.arg ?? "")).map((f) => [f.name.slice(2), f.arg.slice(1, -1).split("|")]));
   for (const k of ["verdict", "check"]) for (const v of doc[k]) expect(seen[k]).toContain(v);
-  const { HARNESSES } = await import("../src/harnesses/harnesses.ts");
+  const { HARNESSES } = await import("../../src/harnesses/harnesses.ts");
   expect(seen.subscription.sort()).toEqual([...Object.keys(HARNESSES), "cursor"].sort());
   const ledger = join(scratch("seen-telemetry"), "ledger.jsonl");
-  const { read } = await import("../src/ledger/ledger.ts");
+  const { read } = await import("../../src/ledger/ledger.ts");
   const lost = [];
   const at = (field, v) => row({ chose: { subscription: field === "subscription" ? v : "codex", model: field === "model" ? v : "m-1", effort: field === "effort" ? v : "low", level: "basic" },
     outcome: { verdict: field === "verdict" ? v : "done", check: field === "check" ? v : "pass", attempts: 1 } });
@@ -385,7 +394,7 @@ test("every value seen in real rows survives telemetry, with former subscription
 });
 
 test("routr share says what will really happen to the rows, in each state", async () => {
-  const { shareCommand } = await import("./contract.mjs");
+  const { shareCommand } = await import("../contract.mjs");
   const dir = scratch("sharemsg"), ledger = join(dir, "ledger.jsonl"), out = join(dir, "out.jsonl");
   try {
     writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-23T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
@@ -405,8 +414,8 @@ test("routr share says what will really happen to the rows, in each state", asyn
 });
 
 test("docs/telemetry.md lists every field a sent row carries", async () => {
-  const { telemetryRows } = await import("../src/observability/telemetry.mjs");
-  const page = readFileSync(join(import.meta.dir, "../docs/telemetry.md"), "utf8").toLowerCase();
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const page = readFileSync(join(import.meta.dir, "../../docs/telemetry.md"), "utf8").toLowerCase();
   const [r] = telemetryRows([row({ provider: "cloudflare", decision_model: "clef" })], "i");
   const missing = [];
   for (const [k, v] of Object.entries(r)) {
@@ -424,7 +433,7 @@ test("end to end: nothing leaves before a yes, then only rows after it, with no 
   try {
     const env = cliEnv(home, { ROUTR_TELEMETRY_URL: `http://127.0.0.1:${server.port}` });
     for (const k of ["CI", "DO_NOT_TRACK", "ROUTR_TELEMETRY", "GITHUB_ACTIONS"]) delete env[k];
-    const cli = (...args) => Bun.spawn(["bun", join(import.meta.dir, "../src/routr.mjs"), ...args], { env, stdout: "pipe", stderr: "pipe" });
+    const cli = (...args) => Bun.spawn(["bun", join(import.meta.dir, "../../src/routr.mjs"), ...args], { env, stdout: "pipe", stderr: "pipe" });
     const run = async (...args) => { const p = cli(...args); const [o] = await Promise.all([new Response(p.stdout).text(), p.exited]); return o; };
     const advice = join(home, "advice.json");
     const record = async () => {
@@ -466,16 +475,16 @@ test("ROUTR_NO_UPDATE stops updates, never a daily send the person turned on (fr
 });
 
 test("the commands telemetry status names as starting the daily job are the ones that start it", async () => {
-  const { DAILY_STARTERS } = await import("../src/observability/telemetry.mjs");
+  const { DAILY_STARTERS } = await import("../../src/observability/telemetry.ts");
   expect([...DAILY_STARTERS].sort()).toEqual(Object.values(COMMANDS).filter((c) => c.autoUpdate).map((c) => c.name).sort());
 });
 
 test("each provider finding stays fixed", async () => {
-  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../src/advice/systemone.ts");
-  const { decisionTarget, ollamaHost } = await import("../src/advice/providers.ts");
-  const { loadConfig } = await import("../src/setup/config.ts");
-  const { toEntry } = await import("../src/ledger/ledger.ts");
-  const { parsePiped } = await import("../src/setup/key.mjs");
+  const { ask, readSecretsFile, secretsFor, writeSecrets } = await import("../../src/advice/systemone.ts");
+  const { decisionTarget, ollamaHost } = await import("../../src/advice/providers.ts");
+  const { loadConfig } = await import("../../src/setup/config.ts");
+  const { toEntry } = await import("../../src/ledger/ledger.ts");
+  const { parsePiped } = await import("../../src/setup/key.mjs");
   const dir = scratch("core-review");
   // 1. A provider or model named after an object property is not a provider: the default, a note, and advice still answers.
   for (const name of ["constructor", "__proto__", "toString"]) {
@@ -496,7 +505,7 @@ test("each provider finding stays fixed", async () => {
   expect(ollamaHost({ OLLAMA_HOST: "0.0.0.0" })).toBe("http://0.0.0.0:11434");
   expect(ollamaHost({})).toBe("http://127.0.0.1:11434");
   // The oldest Ollama that runs Clef: a pre-release of a newer one counts as that one, and a source build (0.0.0) is not judged.
-  const { olderThan, ollamaTooOld } = await import("../src/advice/providers.ts");
+  const { olderThan, ollamaTooOld } = await import("../../src/advice/providers.ts");
   expect(["0.40.0", "0.35.1", "0.9.9", "0.40.1-rc1"].map((v) => olderThan(v, "0.40.1"))).toEqual([true, true, true, true]);
   expect(["0.40.1", "0.40.3", "0.41.0-rc1", "1.0.0", "0.40.10"].map((v) => olderThan(v, "0.40.1"))).toEqual([false, false, false, false, false]);
   for (const [version, said] of [["0.40.0", "Ollama 0.40.0 is running; Clef needs 0.40.1 or later: update Ollama (https://ollama.com) and restart it"], ["0.40.3", null], ["0.0.0", null]]) {
@@ -514,3 +523,321 @@ test("each provider finding stays fixed", async () => {
   // 6. Advice saved by an older routr (jev_model) keeps the model that answered when it is recorded now.
   expect(toEntry({ id: "z", level: "basic", sure: true, facts: {}, jev_model: "jev-1.13.0" }, {})).toMatchObject({ provider: "typesafe", decision_model: "jev-1.13.0" });
 });
+
+test("a damaged send watermark cannot include history from before consent", async () => {
+  const dir = scratch("damaged-watermark"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { pendingCount, sendRows } = await import("../../src/observability/telemetry.ts");
+  const consent = "2026-09-22T00:00:00.000Z", now = "2026-09-23T00:00:00.000Z";
+  const bodies = [], fetchFn = async (_url, init) => { bodies.push(init.body); return new Response("{}"); };
+  writeFileSync(ledger, JSON.stringify(row({ ts: "2026-09-21T10:00:00.000Z" })) + "\n");
+  for (const sent_through of [123, undefined, "", "0", "2026-09-01T00:00:00.000Z"]) {
+    writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent, sent_through }));
+    expect(pendingCount(ledger)).toBe(0);
+    expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now })).toEqual({ ok: true, sent: 0 });
+    expect(bodies).toHaveLength(0);
+    expect(pendingCount(ledger)).toBe(0);
+  }
+  writeFileSync(state, JSON.stringify({ started: consent, opted_in_at: consent }));
+  writeFileSync(ledger, [row({ ts: "2026-09-21T10:00:00.000Z" }), row({ ts: "2026-09-22T10:00:00.000Z" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
+  expect(pendingCount(ledger)).toBe(1);
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, now: "2026-09-20T00:00:00.000Z" })).toEqual({ ok: true, sent: 1 });
+  expect(JSON.parse(bodies[0]).rows[0].day).toBe("2026-09-22");
+  expect(await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true })).toEqual({ ok: true, sent: 2 });
+});
+
+test("whole-second ledger timestamps respect consent and never send twice", async () => {
+  const dir = scratch("seconds"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { pendingCount, sendRows, telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const consent = "2026-09-22T00:00:00.500Z", ts = "2026-09-23T10:00:00Z", sent = row({ ts });
+  const entries = [row({ ts: "2026-09-22T00:00:00Z" }), sent];
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  const mark = (sent_through) => writeFileSync(state, JSON.stringify({ install_id: "demo", opted_in_at: consent, started: consent, sent_through }));
+  const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
+  mark(consent);
+  expect(pendingCount(ledger)).toBe(1);
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(1);
+  expect(rows).toEqual(telemetryRows([sent], "demo"));
+  expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe("2026-09-23T10:00:00.000Z");
+  for (const cursor of ["2026-09-23T10:00:00.000Z", ts]) {
+    mark(cursor);
+    expect(pendingCount(ledger)).toBe(0);
+    expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(0);
+  }
+});
+
+test("a failed batch can retry rows sharing its timestamp with the previous batch", async () => {
+  const dir = scratch("retry"), ledger = join(dir, "ledger.jsonl"), consent = "2026-09-01T00:00:00.000Z";
+  const { pendingCount, sendRows } = await import("../../src/observability/telemetry.ts");
+  writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "demo", opted_in_at: consent, started: consent, sent_through: consent }));
+  const entries = Array.from({ length: 501 }, (_, i) => row({ ts: "2026-09-22T00:00:00.000Z", run_id: String(i) }));
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  let calls = 0;
+  const fetchFn = async () => new Response("{}", { status: ++calls === 2 ? 503 : 200 });
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).ok).toBe(false);
+  expect(pendingCount(ledger)).toBe(entries.length);
+  expect((await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn })).sent).toBe(entries.length);
+  expect(pendingCount(ledger)).toBe(0);
+});
+
+test("a truncated consent time cannot authorize sharing earlier rows in the same second", async () => {
+  const dir = scratch("consent"), ledger = join(dir, "ledger.jsonl");
+  const { telemetryState, telemetryStatus } = await import("../../src/observability/telemetry.ts");
+  for (const opted_in_at of ["2026-09-22T00:00:00Z", "2026-09-22T00:00:00.5Z"]) {
+    writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at }));
+    expect(telemetryStatus({ telemetry: true }, {}, telemetryState(ledger)).on).toBe(false);
+  }
+});
+
+test("equivalent UTC forms retain row keys and order beyond milliseconds", async () => {
+  const dir = scratch("utc"), ledger = join(dir, "ledger.jsonl"), consent = "2026-09-22T10:00:00.123Z";
+  const { pendingCount, sendRows, telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const entries = ["00.123000+00:00", "00.123456Z", "01+00:00"].map((s) => row({ ts: "2026-09-22T10:00:" + s }));
+  writeFileSync(ledger, entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "demo", started: consent, opted_in_at: consent }));
+  const rows = [], fetchFn = async (_, init) => { rows.push(...JSON.parse(init.body).rows); return new Response("{}"); };
+  expect(pendingCount(ledger)).toBe(2);
+  await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn });
+  expect(rows).toEqual(telemetryRows(entries.slice(1), "demo"));
+  expect(pendingCount(ledger)).toBe(0);
+  rows.length = 0;
+  await sendRows({ ledger, configPath: enabledConfig(ledger), fetchFn, all: true });
+  expect(rows).toEqual(telemetryRows(entries, "demo"));
+});
+
+test("a change of consent during a send stops later batches and preserves the new marker", async () => {
+  const dir = scratch("renew"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const config = join(dir, "config.json"), consent = "2026-09-01T00:00:00.000Z", later = "2026-10-01T00:00:00.000Z";
+  writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
+  for (const all of [false, true]) {
+    setTelemetry(true, config, { ledger, now: consent });
+    let calls = 0;
+    const result = await sendRows({ ledger, configPath: config, all, fetchFn: async () => {
+      calls++;
+      expect(existsSync(state + ".lock")).toBe(true);
+      await Promise.resolve();
+      expect(existsSync(state + ".lock")).toBe(false);
+      setTelemetry(false, config, { ledger });
+      setTelemetry(true, config, { ledger, now: later });
+      return new Response("{}");
+    } });
+    expect([result.ok, calls]).toEqual([false, 1]);
+    expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(later);
+  }
+});
+
+test("a sender honors settings edits and a new opt-in even at the same clock time", async () => {
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("same-time"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
+  for (const edit of ["renew", "off", "unset", "missing", "damaged"]) {
+    writeFileSync(configPath, "{}");
+    expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+    let calls = 0;
+    const result = await sendRows({ ledger, configPath, fetchFn: async () => {
+      calls++;
+      await Promise.resolve();
+      if (edit === "renew") {
+        setTelemetry(false, configPath, { ledger });
+        setTelemetry(true, configPath, { ledger, now });
+      } else if (edit === "unset") writeFileSync(configPath, "{}");
+      else if (edit === "missing") rmSync(configPath);
+      else writeFileSync(configPath, edit === "off" ? '{"telemetry":false}' : "{");
+      return new Response("{}");
+    } });
+    expect([result.ok, calls]).toEqual([false, 1]);
+    if (edit !== "renew") {
+      writeFileSync(configPath, '{"telemetry":true}');
+      const retry = await sendRows({ ledger, configPath, fetchFn: async () => { calls++; return new Response("{}"); } });
+      expect([retry.ok, calls]).toEqual([false, 1]);
+    }
+    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe(now);
+  }
+});
+
+test("a competing state writer cannot have its consent overwritten by a sender", async () => {
+  const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("send-lock"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const state = join(dir, "telemetry.json"), lock = state + ".lock", now = "2026-09-01T00:00:00.000Z";
+  setTelemetry(true, configPath, { ledger, now });
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const blocked = sendRows({ ledger, configPath, fetchFn: async () => {
+    await Promise.resolve();
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "another" }));
+    return new Response("{}");
+  } });
+  await expect(blocked).rejects.toThrow("busy");
+  const { forgetConsentUnlessOn } = await import("../../src/observability/telemetry.ts");
+  expect(() => forgetConsentUnlessOn({ telemetry: false }, ledger)).not.toThrow();
+  const off = setTelemetry(false, configPath, { ledger });
+  expect(off.ok).toBe(false);
+  expect(off.error).toContain(lock);
+  expect(off.error).toContain("unwritable");
+  expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(now);
+  expect(JSON.parse(readFileSync(lock, "utf8")).token).toBe("another");
+  rmSync(lock);
+  const { telemetryState } = await import("../../src/observability/telemetry.ts");
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+  const retry = await sendRows({ ledger, configPath, fetchFn: async () => { throw new Error("unexpected POST"); } });
+  expect(retry.ok).toBe(false);
+  expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+  expect(telemetryState(ledger).opted_in_at).toBe(now);
+});
+
+test("a temporary settings read error blocks the send without retiring consent", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("settings-io"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  setTelemetry(true, configPath, { ledger, now });
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const fetchFn = async () => new Response("{}");
+  // Opening a directory as a file fails independently of the user's permissions.
+  rmSync(configPath);
+  mkdirSync(configPath);
+  expect((await sendRows({ ledger, configPath, fetchFn })).ok).toBe(false);
+  rmSync(configPath, { recursive: true });
+  writeFileSync(configPath, '{"telemetry":true}');
+  expect(telemetryState(ledger).opted_in_at).toBe(now);
+  expect((await sendRows({ ledger, configPath, fetchFn })).sent).toBe(1);
+});
+
+test("failed requests still retire an observed opt-out without advancing the cursor", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("failed-send"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  for (const mode of ["reject", "http", "throw"]) {
+    setTelemetry(true, configPath, { ledger, now });
+    const request = sendRows({ ledger, configPath, fetchFn: () => {
+      writeFileSync(configPath, '{"telemetry":false}');
+      if (mode === "throw") throw new Error("failed");
+      return mode === "reject" ? Promise.reject(new Error("failed")) : Promise.resolve(new Response("", { status: 503 }));
+    } });
+    if (mode === "http") expect((await request).ok).toBe(false);
+    else await expect(request).rejects.toThrow("failed");
+    expect(telemetryState(ledger)).toMatchObject({ opted_in_at: null, sent_through: now });
+  }
+});
+
+test("an old request observes a later opt-out even after consent was renewed or the cursor lock is busy", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const now = "2026-09-01T00:00:00.000Z";
+  for (const mode of ["ok", "failed", "busy"]) {
+    const dir = scratch("late-off"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+    setTelemetry(true, configPath, { ledger, now });
+    writeFileSync(ledger, JSON.stringify(row()) + "\n");
+    const sent = sendRows({ ledger, configPath, fetchFn: async () => {
+      await Promise.resolve();
+      expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+      writeFileSync(configPath, "{}");
+      if (mode === "busy") writeFileSync(join(dir, "telemetry.json.lock"), JSON.stringify({ pid: process.pid, token: "busy" }));
+      return new Response("{}", { status: mode === "failed" ? 503 : 200 });
+    } });
+    if (mode === "busy") await expect(sent).rejects.toThrow("busy");
+    else expect((await sent).ok).toBe(false);
+    expect(telemetryState(ledger).opted_in_at).toBeNull();
+  }
+});
+
+test("a withdrawal survives contention on both the state and send locks", async () => {
+  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("held-send"), ledger = join(dir, "ledger.jsonl"), config = join(dir, "settings.json");
+  expect(setTelemetry(true, config, { ledger }).ok).toBe(true);
+  for (const ext of ["lock", "send.takeover"]) writeFileSync(join(dir, "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
+  expect(forgetConsentUnlessOn({ telemetry: false }, ledger)).toBe("pending");
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+});
+
+test("a confirmed settings read retires only the opt-in that preceded it", async () => {
+  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { loadConfig } = await import("../../src/setup/config.ts");
+  const dir = scratch("observed-off"), ledger = join(dir, "ledger.jsonl"), path = join(dir, "settings.json");
+  for (const renew of [false, true]) {
+    setTelemetry(true, path, { ledger });
+    const seen = telemetryState(ledger);
+    writeFileSync(path, "{}");
+    loadConfig(path, () => {
+      if (renew) setTelemetry(true, path, { ledger });
+      else writeFileSync(path, '{"telemetry":true}');
+      forgetConsentUnlessOn({ telemetry: false }, ledger, seen);
+    });
+    expect(Boolean(telemetryState(ledger).opted_in_at)).toBe(renew);
+  }
+  loadConfig(dir, () => { throw new Error("a failed read did not confirm an opt-out"); });
+});
+
+test("a request from another settings file cannot retire the new opt-in", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("other-config"), ledger = join(dir, "ledger.jsonl"), a = join(dir, "a.json"), b = join(dir, "b.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  for (const status of [200, 503]) {
+    setTelemetry(true, a, { ledger, now });
+    const result = await sendRows({ ledger, configPath: a, fetchFn: async () => {
+      await Promise.resolve();
+      expect(setTelemetry(true, b, { ledger, now }).ok).toBe(true);
+      writeFileSync(a, "{}");
+      return new Response("{}", { status });
+    } });
+    expect(result.ok).toBe(false);
+    expect(telemetryState(ledger).opted_in_at).toBe(now);
+    expect((await sendRows({ ledger, configPath: b, fetchFn: async () => new Response("{}") })).sent).toBe(1);
+  }
+});
+
+test("share and an explicit send honor the selected settings file", async () => {
+  const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { DATA_DIR } = await import("../../src/platform/state-files.ts");
+  const home = scratch("custom-share"), ledger = join(DATA_DIR(home), "ledger.jsonl"), path = join(home, "custom.json");
+  const cli = (...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args, "--config", path], { env: cliEnv(home, { ROUTR_TELEMETRY_URL: "http://127.0.0.1:1" }) });
+  const enable = () => setTelemetry(true, path, { ledger, now: "2026-09-01T00:00:00.000Z" });
+  expect(enable().ok).toBe(true);
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const shared = cli("share").stdout.toString();
+  expect(shared).toContain("1 of these is waiting");
+  expect(shared).toContain("manual");
+  expect(shared).toContain("--config");
+  writeFileSync(path, "{}");
+  expect(cli("telemetry", "send").exitCode).not.toBe(0);
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+});
+
+test("the daily update survives a pending withdrawal and an unwritable telemetry log", async () => {
+  const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { backgroundUpdate } = await import("../../src/setup/update.mjs");
+  const { TELEMETRY_LOG, DATA_DIR } = await import("../../src/platform/state-files.ts");
+  const { CONFIG_PATH } = await import("../../src/setup/config.ts");
+  const prior = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, ROUTR_NO_UPDATE: process.env.ROUTR_NO_UPDATE };
+  try {
+    delete process.env.ROUTR_NO_UPDATE;
+    for (const mode of ["off", "busy", "unwritable", "renew"]) {
+      process.env.HOME = process.env.USERPROFILE = scratch("retire-job");
+      expect(setTelemetry(true).ok).toBe(true);
+      writeFileSync(CONFIG_PATH(), '{"telemetry":false}');
+      if (mode === "busy" || mode === "unwritable") {
+        for (const ext of ["lock", "send.takeover"]) writeFileSync(join(DATA_DIR(), "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
+        if (mode === "unwritable") mkdirSync(TELEMETRY_LOG(), { recursive: true });
+      }
+      const before = telemetryState().consent_id, load = settings.loadConfig;
+      let ran = false, renewed = false;
+      const lookup = spyOn(settings, "loadConfig").mockImplementation((path, off) => load(path, () => {
+        if (mode === "renew" && !renewed) {
+          renewed = true;
+          expect(setTelemetry(true).ok).toBe(true);
+        }
+        off?.();
+      }));
+      try { await backgroundUpdate({ run: async () => { ran = true; return { ok: true, updated: false }; } }); }
+      finally { lookup.mockRestore(); }
+      expect(ran).toBe(true);
+      if (mode === "renew") {
+        expect(renewed).toBe(true);
+        expect(telemetryState().consent_id).toBeDefined();
+        expect(telemetryState().consent_id).not.toBe(before);
+      } else expect(telemetryState().opted_in_at).toBeNull();
+      if (mode === "busy") expect(JSON.parse(readFileSync(TELEMETRY_LOG(), "utf8")).error).toContain("pending");
+      if (mode === "unwritable") expect(readdirSync(TELEMETRY_LOG())).toEqual([]);
+    }
+  } finally { Object.assign(process.env, prior); }
+}, 15000);

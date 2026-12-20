@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { encodeTraces } from "../src/observability/otel.mjs";
-import { checkPaneTrace, checkHeadlessTrace, paneFixtureDeps, checkSmokeTraces, fixtureHarness, fixturePaneRun, smokeOtel, smokeParent, guardSmoke, SMOKE_ACTIVE, smokeProcessRows, smokeProcessesIn, teardownSmoke } from "../scripts/smoke-otel.mjs";
+import { encodeTraces } from "../../src/observability/otel.ts";
+import { checkPaneTrace, checkHeadlessTrace, paneFixtureDeps, checkSmokeTraces, fixtureHarness, fixturePaneRun, smokeOtel, smokeParent, guardSmoke, SMOKE_ACTIVE, smokeProcessRows, smokeProcessesIn, teardownSmoke } from "../../scripts/smoke-otel.mjs";
 
 const span = { traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "1234567890abcdef", parentSpanId: "00f067aa0ba902b7", flags: 1, name: "routr usage", kind: 1, startTimeUnixNano: "1", endTimeUnixNano: "2", attributes: {} };
 const batch = (s = span) => encodeTraces([s], { schemaUrl: "https://opentelemetry.io/schemas/1.44.0" });
@@ -41,7 +41,7 @@ test("smoke's decoder verifies wire types, parentage, links, counts, duplicates 
 });
 test("the smoke entrypoint and its fixture parse without running herdr, a sender or any harness", () => {
   const syntax = new Bun.Transpiler({ loader: "js" });
-  expect(() => syntax.transformSync(readFileSync(new URL("../scripts/smoke-otel.mjs", import.meta.url), "utf8"))).not.toThrow();
+  expect(() => syntax.transformSync(readFileSync(new URL("../../scripts/smoke-otel.mjs", import.meta.url), "utf8"))).not.toThrow();
   expect(() => syntax.transformSync(fixtureHarness)).not.toThrow();
 });
 
@@ -132,8 +132,8 @@ test("the smoke checks both invoke_agent turns under the launch and the carrier 
   expect(() => checkSmokeTraces([body], { counts: { "invoke_agent fixture": 1 } })).not.toThrow();
 });
 
-import * as smoke from "../scripts/smoke-otel.mjs";
-import { encodeLogs, encodeHeadroom } from "../src/observability/otel.mjs";
+import * as smoke from "../../scripts/smoke-otel.mjs";
+import { encodeLogs, encodeHeadroom } from "../../src/observability/otel.ts";
 test("smoke decodes correlated empty-body log events and the install headroom Gauge, rejecting wrong mappings and content", () => {
   const log = encodeLogs([{ ...span, timeUnixNano: "2", eventName: "routr.warning", severityNumber: 13, severityText: "WARN", attributes: { "routr.warning.code": "prompt_uncertain" } }], { schemaUrl: "https://opentelemetry.io/schemas/1.44.0" });
   const metric = encodeHeadroom([{ subscription: "claude", window: "five_hour", value: 0.75, time: 1700000000000 }], { resource: { "service.name": "routr", "service.instance.id": "7d27dd02-0951-5268-b356-413ed1cf4b75" }, schemaUrl: "https://opentelemetry.io/schemas/1.44.0" });

@@ -4,7 +4,7 @@
 // worker text.
 import { warning } from "../cli/warnings.ts";
 import { milliseconds } from "../cli/command-line.ts";
-import { commandTrace } from "../observability/traces.mjs";
+import { commandTrace } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { lookAt, RUNNING } from "./replies.ts";

@@ -3,7 +3,7 @@
 // exact answers, latency and tokens.
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { ensureParent } from "../platform/state-files.ts";
-import { TOKEN_USAGE } from "../observability/otel-schema.mjs";
+import { TOKEN_USAGE } from "../observability/otel-schema.ts";
 import { DecisionError, DecisionListError, decisionTarget, decisionTargets, decisionUnavailable, isModel, PROVIDERS, SECRETS_FILE } from "./providers.ts";
 
 // ---------------------------------------------------------------- secrets

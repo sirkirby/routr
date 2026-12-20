@@ -8,7 +8,7 @@ import { loadConfig } from "../../src/setup/config.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { appendRow, closeEntry, launchEntry, latestRuns, read, toEntry } from "../../src/ledger/ledger.ts";
 import { assess, causeRepeats } from "../../src/ledger/assessment.ts";
-import { telemetryRows } from "../../src/observability/telemetry.mjs";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { shareRows } from "../../src/ledger/ledger.ts";
 import { takeOverNext } from "../../src/cli/next.ts";
 import { takenOver } from "../../src/ledger/observed.ts";

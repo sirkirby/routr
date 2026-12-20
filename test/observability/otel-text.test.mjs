@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { guided } from "../src/setup/setup-guided.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { formatCommandHelp } from "../src/cli/help.mjs";
+import { guided } from "../../src/setup/setup-guided.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { formatCommandHelp } from "../../src/cli/help.mjs";
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const schema = "https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md";
 
 for (const existing of [false, true]) test(`guided export consent describes current signals before asking (${existing ? "enabled exporter" : "first setup"})`, async () => {

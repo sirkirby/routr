@@ -5,7 +5,7 @@
 // sent row (the endpoint refuses over 80), how many rows are waiting, and whether telemetry is really on here.
 import { LEDGER_PATH, read } from "../src/ledger/ledger.ts";
 import { loadConfig } from "../src/setup/config.ts";
-import { pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../src/observability/telemetry.mjs";
+import { pendingCount, telemetryRows, telemetryState, telemetryStatus } from "../src/observability/telemetry.ts";
 
 const entries = read(LEDGER_PATH()), rows = telemetryRows(entries, "smoke");
 const lost = {};

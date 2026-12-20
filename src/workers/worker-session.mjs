@@ -9,7 +9,7 @@ import { closeSync, fstatSync, openSync, readSync, readdirSync, statSync } from 
 import { join } from "node:path";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { home } from "../platform/state-files.ts";
-import { sessionId } from "../observability/trace-context.mjs";
+import { sessionId } from "../observability/trace-context.ts";
 import { savedConfigLocations } from "../platform/worker-env.ts";
 
 // Why a worker's id is not known, as a fixed code: what `routr workers` and an `invoke_agent` span say.

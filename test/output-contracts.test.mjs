@@ -5,7 +5,7 @@ import { adviseCommand, checkCommand, cleanup, contract, launch, recordCommand, 
 import { ans, cfg, cliEnv, fakeExecutable, herdrOK, live, scratch, SCRIPT, shellInfo } from "./helpers.mjs";
 import { DASH_PAGE } from "../src/views/dash.ts";
 import { briefSha, read, shareRows } from "../src/ledger/ledger.ts";
-import { telemetryRows } from "../src/observability/telemetry.mjs";
+import { telemetryRows } from "../src/observability/telemetry.ts";
 import { callGit, callHerdr } from "../src/platform/process-boundary.ts";
 import { usageFailure } from "../src/usage/usage-failure.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";

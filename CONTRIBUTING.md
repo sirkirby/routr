@@ -72,7 +72,7 @@ models.
 
 ## Changing what telemetry sends
 
-Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/observability/telemetry.mjs`
+Telemetry is opt-in and its promise is in [docs/telemetry.md](docs/telemetry.md). A change to `src/observability/telemetry.ts`
 must keep two failure modes out, and the tests check both: text getting OUT (every field is an exact list or a narrow
 shape), and real values getting LOST (a value seen in real rows arriving as "other").
 

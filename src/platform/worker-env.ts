@@ -4,7 +4,7 @@
 // a pane routr splits. The pane, headless and terminal backends all build their workers' environments here.
 import { warning } from "../cli/warnings.ts";
 import { routrHomeDir } from "./state-files.ts";
-import { leadSession } from "../observability/trace-context.mjs";
+import { leadSession } from "../observability/trace-context.ts";
 
 // A variable by name, case-insensitively, as Windows' environment is.
 type Env = NodeJS.ProcessEnv;

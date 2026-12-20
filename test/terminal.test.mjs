@@ -20,8 +20,8 @@ import { briefSha, read as ledgerRows, runOfLaunch } from "../src/ledger/ledger.
 import { OBSERVED_FILE, rowLink } from "../src/ledger/observed.ts";
 import { warningCode } from "../src/cli/warnings.ts";
 import { LaunchIndex } from "../src/launch/launch-index.mjs";
-import { commandTrace } from "../src/observability/traces.mjs";
-import { prepareOtel } from "../src/observability/otel.mjs";
+import { commandTrace } from "../src/observability/traces.ts";
+import { prepareOtel } from "../src/observability/otel.ts";
 import { runDir } from "../src/workers/worker-record.mjs";
 import { start as processStart, startOptions } from "../src/platform/processes.ts";
 import { CLOSING } from "../src/cli/wording.ts";
