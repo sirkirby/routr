@@ -6,14 +6,14 @@ import { dirname, join } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../../src/platform/state-files.ts";
-import { carryOut, uninstall } from "../../src/setup/uninstall.mjs";
+import { carryOut, uninstall } from "../../src/setup/uninstall.ts";
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { formatCommandHelp } from "../../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { loadConfig } from "../../src/setup/config.ts";
-import { setup, showSettings } from "../../src/setup/setup.mjs";
-import { guided } from "../../src/setup/setup-guided.mjs";
+import { setup, showSettings } from "../../src/setup/setup.ts";
+import { guided } from "../../src/setup/setup-guided.ts";
 import { createServer } from "node:http";
 import { writeSecrets } from "../../src/advice/systemone.ts";
 

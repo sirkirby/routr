@@ -39,7 +39,7 @@ test("watch says each change once, and only fixed words and paths", () => {
 });
 
 test("doctor sends an app user to neither the older herdr nor its skill, and says what the app gives", async () => {
-  const { nextSteps, render } = await import("../src/setup/doctor.mjs");
+  const { nextSteps, render } = await import("../src/setup/doctor.ts");
   const r = (core, herdr) => ({ runtime: "routr 0.0.0-dev (from source)", from_source: true, core, herdr, skill: [], harnesses: {}, decision: [],
     config: { path: "/c.json", exists: true, subscriptions: [], off: [], problems: [], notes: [] }, auto_update: { on: false, why_off: "running from source" }, next_steps: [] });
   const none = { path: null, inside_terminal: false }, app = { path: "/bin/hc", inside_terminal: true }, installed = { path: "/bin/hc", inside_terminal: false };

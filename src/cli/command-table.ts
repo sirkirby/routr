@@ -262,7 +262,7 @@ export const COMMANDS = {
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, print }: First) => {
-      const u = await import("../setup/update.mjs");
+      const u = await import("../setup/update.ts");
       if (args.includes("--background")) { await u.backgroundUpdate(); return 0; } // the daily job routr starts itself
       // By hand under the daily job's lock too (lockedUpdate): never two swaps at once.
       const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force") }); print(r); return okCode(r);
@@ -280,7 +280,7 @@ export const COMMANDS = {
     args: [{ name: "install", description: "install or update the skills", required: true }],
     flags: [{ name: "--dry-run", description: "show where it would be written", required: false }],
     reach: "first", word: "install", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, loadConfig }: First) => (await import("../setup/skill-install.mjs")).installSkill({ dryRun: args.includes("--dry-run"), accounts: accountSkillFolders(loadConfig().config) }),
+    run: async ({ args, loadConfig }: First) => (await import("../setup/skill-install.ts")).installSkill({ dryRun: args.includes("--dry-run"), accounts: accountSkillFolders(loadConfig().config) }),
   },
   key: {
     name: "key",
@@ -292,7 +292,7 @@ export const COMMANDS = {
     run: async ({ args, loadConfig }: First) => {
       const ci = args.indexOf("--config"), named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config" && a !== "set")[0];
       const config = loadConfig(ci >= 0 ? args[ci + 1] : undefined).config;
-      return (await import("../setup/key.mjs")).setKey({ provider: named, config, verify: !args.includes("--no-verify") });
+      return (await import("../setup/key.ts")).setKey({ provider: named, config, verify: !args.includes("--no-verify") });
     },
   },
   setup: {
@@ -325,7 +325,7 @@ export const COMMANDS = {
     // A person who stops the guided setup (Ctrl+C) has already been told nothing was written; 130 is the usual exit for it.
     // `--show` is JSON whatever else is passed: it is what an agent reads before it changes a setting.
     run: async ({ args, print }: First) => {
-      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.mjs")).setup(args);
+      const r: { ok: boolean; cancelled?: boolean; error?: string } | null = await (await import("../setup/setup.ts")).setup(args);
       if (!r) throw new Error("setup returned no result");
       if (args.includes("--json") || args.includes("--show")) print(r, 1); else if (!r.ok && !r.cancelled) console.error(r.error);
       return r.ok ? 0 : r.cancelled ? 130 : 1;
@@ -342,7 +342,7 @@ export const COMMANDS = {
     ],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, print }: First) => {
-      const r: { ok: boolean; error?: string; dry_run?: boolean; note?: string; otel_sender_running?: boolean } = await (await import("../setup/uninstall.mjs")).uninstall(args);
+      const r: { ok: boolean; error?: string; dry_run?: boolean; note?: string; otel_sender_running?: boolean } = await (await import("../setup/uninstall.ts")).uninstall(args);
       if (args.includes("--json")) print(r, 1); else if (r.error) console.error(r.error); else if (r.dry_run) print(r, 1); else if (r.note && !r.otel_sender_running) console.log(r.note);
       return okCode(r);
     },
@@ -357,7 +357,7 @@ export const COMMANDS = {
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: "probe", advice: true,
     // It prints itself, text or JSON. `doctor --fix` is setup (command-line.ts).
-    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.mjs")).doctor({ json: args.includes("--json"), configPath }); },
+    run: async ({ args, configPath }: Global) => { await (await import("../setup/doctor.ts")).doctor({ json: args.includes("--json"), configPath }); },
   },
   check: {
     name: "check",

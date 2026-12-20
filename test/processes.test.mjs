@@ -141,7 +141,7 @@ test("a relative PATH entry or command is looked up in the child's folder, and t
 });
 
 test("doctor finds a harness by the rule start() uses on Windows, so what it calls found is what routr can start", async () => {
-  const { offPath, which } = await import("../src/setup/doctor.mjs");
+  const { offPath, which } = await import("../src/setup/doctor.ts");
   const { exists } = winFs({ [`${NPM}\\codex`]: "#!/bin/sh", [`${NPM}\\codex.cmd`]: "", [`${NPM}\\only.js`]: "", [`${NPM}\\vb.vbs`]: "", "C:\\work\\kiro-cli.exe": "",
     "C:\\first\\agy.exe": "", [`${NPM}\\agy.cmd`]: "", "C:\\Users\\u\\.local\\bin\\claude.exe": "", "C:\\Users\\u\\.local\\bin\\gem.js": "" });
   const w = (cmd, env = WIN_ENV) => which(cmd, { platform: "win32", env, cwd: "C:\\work", exists });
@@ -158,7 +158,7 @@ test("doctor finds a harness by the rule start() uses on Windows, so what it cal
 });
 
 test.skipIf(process.platform === "win32")("off Windows, doctor's which is a plain PATH search, unchanged", async () => {
-  const { offPath, which } = await import("../src/setup/doctor.mjs");
+  const { offPath, which } = await import("../src/setup/doctor.ts");
   const files = new Set(["/a/codex", "/b/codex", "/b/kiro-cli", "/h/.local/bin/agy", "/opt/homebrew/bin/herdr"]);
   const exists = (p) => files.has(p);
   const w = (cmd) => which(cmd, { platform: "darwin", env: { PATH: "/a::/b" }, exists });

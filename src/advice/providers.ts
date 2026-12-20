@@ -22,7 +22,7 @@ export const SECRETS_FILE = (h?: string) => join(CONFIG_DIR(h), "env");
 
 import { fields } from "../platform/fields.ts";
 type Data = Record<string, unknown>;
-type Secret = { name: string; label: string; hidden: boolean; aliases?: string[]; shape?: RegExp; lower?: boolean };
+export type Secret = { name: string; label: string; hidden: boolean; aliases?: string[]; shape?: RegExp; lower?: boolean };
 export type Profile = { sure_at: number; torn: { of: number; low: number; right: number; high: number }; hint: string; runs?: string; digest?: string };
 export type Questions = Record<string, { instructions: string } & (
   { type: "noul"; criteria?: Record<string, string> } | { type: "score"; criteria: string[] } | { type: "choice"; criteria: Record<string, string> })>;

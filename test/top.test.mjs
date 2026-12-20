@@ -6,7 +6,7 @@ import { basename, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../src/views/top.ts";
 import { repositoryName, projectName } from "../src/ledger/ledger.ts";
-import { glyphsFor, styler } from "../src/cli/tui.mjs";
+import { glyphsFor, styler } from "../src/cli/tui.ts";
 import { cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");

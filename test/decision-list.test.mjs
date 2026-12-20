@@ -8,8 +8,8 @@ import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
 import { fallbackAdvice } from "../src/cli/output.ts";
 import { toEntry } from "../src/ledger/ledger.ts";
 import { questions } from "../src/advice/questions.ts";
-import { askDecision } from "../src/setup/setup-guided.mjs";
-import { parseDecision } from "../src/setup/setup.mjs";
+import { askDecision } from "../src/setup/setup-guided.ts";
+import { parseDecision } from "../src/setup/setup.ts";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 

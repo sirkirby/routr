@@ -8,7 +8,7 @@ import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
 import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
 import { splitArgs } from "../src/platform/herdr.ts";
 import { warningCode } from "../src/cli/warnings.ts";
-import { uninstall } from "../src/setup/uninstall.mjs";
+import { uninstall } from "../src/setup/uninstall.ts";
 import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
 
 const run = (args, env, cwd) => { const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
@@ -188,7 +188,7 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
 });
 
 test("an update under ROUTR_HOME: the daily job's stamp, lock and result are that folder's and need nothing made first, and the swap waits on the home folder's lock, which every setup shares", async () => {
-  const { backgroundUpdate, lockedUpdate, UPDATE_LOG } = await import("../src/setup/update.mjs");
+  const { backgroundUpdate, lockedUpdate, UPDATE_LOG } = await import("../src/setup/update.ts");
   const own = resolve(scratch("own-update")), was = { home: process.env.ROUTR_HOME, off: process.env.ROUTR_NO_UPDATE };
   process.env.ROUTR_HOME = own; delete process.env.ROUTR_NO_UPDATE;
   try {

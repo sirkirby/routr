@@ -1,7 +1,7 @@
 // `routr top`: `routr board` for a person, kept current in a terminal: a pane beside the lead, a split in the Herdr app,
 // a terminal over SSH. It draws board's answer (boardCommand, in this process) and nothing else, so it shows no more
 // than board does: never a ledger note or a brief. It changes nothing of the user's: board only reads, and starts at
-// most one background usage read per 10 minutes; `u` starts one now, because the person asked. Drawn with tui.mjs's
+// most one background usage read per 10 minutes; `u` starts one now, because the person asked. Drawn with tui.ts's
 // rules: node built-ins only, glyphs and colour as this terminal takes them, the terminal always restored. A pipe gets
 // one plain snapshot; ACCESSIBLE (or TERM=dumb) gets a plain snapshot per Enter, never a redrawn screen.
 // The renderer and the key handler are pure (tests draw them at any width); the loop below them is the only impure part.
@@ -14,7 +14,7 @@ import { loadConfig } from "../setup/config.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
 import { projectName } from "../ledger/ledger.ts";
 import { spawnSelf } from "../platform/processes.ts";
-import { accessibleOk, colourOk, glyphsFor, styler, wrap } from "../cli/tui.mjs";
+import { accessibleOk, colourOk, glyphsFor, styler, wrap } from "../cli/tui.ts";
 
 import type { Board } from "./board.ts";
 import type { Key } from "node:readline";
