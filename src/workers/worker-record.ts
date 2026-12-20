@@ -5,8 +5,9 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { terminalId } from "../platform/fields.ts";
-import { completeAccount, currentHarnessId } from "../harnesses/harness-ids.ts";
+import { terminalId } from "../platform/herdr-ids.ts";
+import { readAccountFields } from "../harnesses/account-fields.ts";
+import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
@@ -104,7 +105,7 @@ export function usableRecord(w: Stored, registry: object): w is ManagedRecord {
     && (w.backend !== "terminal" || present(w.id) && present(w.terminal ?? w.terminal_name))
     && (w.backend !== "pane" || present(w.id) && terminalId(w.pane) && terminalId(w.pane_terminal))
     && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
-    && completeAccount(w) && optional(w.terminal_name) && optional(w.pane_terminal)
+    && !readAccountFields(w).issue && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
     && (w.worktree == null || [tree.source, tree.path, tree.branch].every(present) && (tree.folder == null || optional(tree.folder)));
 }

@@ -36,7 +36,8 @@ import { retirePane } from "./backends/backend-pane-worker.ts";
 import type { Stored } from "./worker-record.ts";
 import type { Step } from "../cli/next.ts";
 import type { Options } from "../launch/launch.ts";
-import { fields, terminalId } from "../platform/fields.ts";
+import { terminalId } from "../platform/herdr-ids.ts";
+import { fields } from "../platform/fields.ts";
 import { resultOf } from "../platform/process-boundary.ts";
 
 type Pane = { pane_id: string; terminal_id?: string; workspace_id?: string; agent_status: string };
@@ -266,11 +267,17 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   // the folder's removal, with its record gone: the worker `--worker` names, and each worker in `tenants`.
   const strayFrom = async (path: string, workspace: string | null | undefined, tenants: Stored[], panes?: Pane[]) => {
     if (viaGit || !(ownTerminal || tenants.length)) return null;
-    const damaged = tenants.filter((t) => !terminalId(t.pane_terminal) || paneSession(t, env) !== "local");
+    const damaged = tenants.filter((t) => !terminalId(t.pane_terminal) || !validSocket(t.herdr_socket));
     if (damaged.length) {
       missing("worktree", path);
       return { why: `missing or invalid terminal or session identity for ${few(damaged.map((w) => w.name))} in ${path}, so whether work is still running is unknown`,
         next: damaged.map((w) => runNext("Inspect the worker record.", ["routr", "workers", "--name", w.name])) };
+    }
+    const unseen = tenants.filter((t) => paneSession(t, env) === "unknown");
+    if (unseen.length) {
+      missing("worktree", path);
+      return { why: `the current herdr session is unknown, so whether ${few(unseen.map((w) => w.name))} still uses ${path} is unknown`,
+        next: [doNext("Run cleanup again from the worker's herdr session so routr can check its terminal.")] };
     }
     const panesNow = panes ?? await paneList([]);
     for (const terminal of new Set([...(ownTerminal ? [ownTerminal] : []), ...tenants.map((x) => x.pane_terminal)])) {
