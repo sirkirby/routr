@@ -1088,17 +1088,20 @@ Inputs:
   template; when that worker has a worktree, it refuses instead (the pane is outside its worktree's workspace and
   routr did not open it, so removing the worktree would leave it running). A worktree is then removed as above. A terminal already in no pane
   is a `pane` step saying it is gone. Then it removes the run folder. A `--dry-run` closes and removes nothing.
-- `--worktree` and `--path` inside herdr refuse while a pane worker of this herdr session, whose record gives it that
-  worktree or that folder to work in, has its terminal in a pane outside the worktree's workspace ("a worker's pane,
-  <pane>, is not in the workspace of <path>, so removing the worktree would leave it running"; `next`: the `herdr pane
-  close` template, then cleanup again), looked for before a dry run plans or a copy is removed, and again at the last
-  look.
+- Inside herdr, `--worktree` and `--path` check pane workers whose records name the worktree or its folder as their
+  working directory. Only a known different herdr session excludes a worker. A worker whose session is uncertain
+  still counts as using the folder. Cleanup refuses if it cannot verify the session or terminal, or if the set of
+  matching records or their contents change during the check. When the current session cannot be identified,
+  retry from the worker's herdr session.
+- Cleanup also refuses if a worker's terminal is in a pane outside the worktree's workspace. Removing the worktree
+  would leave that worker running. `next` gives the `herdr pane close` template, then cleanup again. Routr checks
+  before planning a dry run or removing a copy, and again before removing the worktree.
 - `--pane` refuses if the pane cannot be matched to a listed workspace. The `pane` entry in `unavailable`
   marks the missing check. Cleanup keeps the only pane of a linked worktree and refuses a pane that moved to another workspace during the check.
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
-  or folder was the worktree removed: its name is
-  free again, and no wait reports it lost. Not the worker `--worker` itself is finishing, whose folder that command
+  or folder was the worktree removed. Cleanup keeps a record that changed before it could be removed. Once the
+  run folder is removed, the name is free again, and no wait reports it lost. Not the worker `--worker` itself is finishing, whose folder that command
   removes.
 - Before removing a run folder, cleanup attempts to close its linked run in the launch's ledger: the row's one
   closing line. It uses `end: "cleaned_up"` and the current time, unless the folder's notes hold an earlier stop or
