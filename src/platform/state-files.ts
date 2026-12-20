@@ -254,7 +254,7 @@ function holdGuard(file: string, { alive = processAlive, rename = renameSync } =
 // leaves its lock, which the stale rule frees once its owner is gone). `wait`, for background work only, tries for a
 // second.
 const pause = new Int32Array(new SharedArrayBuffer(4));
-function underGuard(file: string, fn: () => boolean, { wait = false, ...opts }: GuardOptions & { wait?: boolean } = {}) {
+export function underGuard(file: string, fn: () => boolean, { wait = false, ...opts }: GuardOptions & { wait?: boolean } = {}) {
   for (let i = 0; i < (wait ? 200 : 1); i++) {
     if (i) Atomics.wait(pause, 0, 0, 5);
     const guard = holdGuard(file, opts);
