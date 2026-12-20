@@ -125,9 +125,9 @@ function withdrawn(ledger: string | undefined, consent: string) {
 
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
 // a later hand edit back to true cannot send the rows recorded in between.
-export function forgetConsentUnlessOn(config: Settings, ledger?: string, seen = state(ledger)) {
+export function forgetConsentUnlessOn(config: Settings, ledger?: string, seen = state(ledger), path = CONFIG_PATH()) {
   if (config?.telemetry === true) return;
-  if (ledger === undefined && !applies(seen, CONFIG_PATH())) return;
+  if (ledger === undefined && !applies(seen, path)) return;
   return retire(seen, ledger);
 }
 
