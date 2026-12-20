@@ -745,6 +745,8 @@ test("legacy identities stay readable and are compared without coercion", async 
 test("invalid worker fields keep the run unreadable and untouched", async () => {
   const tree = { source: "/source", path: "/path", branch: "branch" };
   for (const patch of [
+    { backend: undefined, pane: "w1:p2", pane_terminal: "term_a" }, { backend: "headless", terminal_name: "w1" },
+    { backend: "terminal", terminal_name: "w1", pane: "w1:p2" }, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", terminal: "t1" },
     { backend: "terminal", terminal_name: "w1", config: { CLAUDE_CONFIG_DIR: [] } },
     { backend: "terminal", terminal_name: "bad id" }, { backend: "terminal", terminal_name: "ok", terminal: "bad id" },
     { backend: "terminal" }, { backend: "terminal", terminal_name: " " }, { backend: "terminal", terminal_name: "w1", terminal: " " },
