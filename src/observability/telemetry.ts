@@ -218,6 +218,26 @@ export { EFFORTS } from "./shaped.ts";
 // A model name is the one field no list can check (routr holds no model knowledge, and reading the harnesses' lists
 // would mean running them in the background). It must LOOK like one; a slug an agent passes as a model is sent as
 // written, and docs/telemetry.md says so.
+// Older reports put effort, counts or display labels in the subagent model slot. Map only
+// reviewed labels to constants. Never take an arbitrary word from a sentence or path.
+const historicalLabels = new Map<string, string | null>([
+  ["gpt-6-sol high", "gpt-6-sol"], ["gpt-6-sol medium", "gpt-6-sol"],
+  ["gpt-6-sol/high", "gpt-6-sol"], ["gpt-6-sol, high", "gpt-6-sol"],
+  ["gpt-6.1-sol high", "gpt-6.1-sol"], ["gpt-6.1-sol, high reasoning", "gpt-6.1-sol"],
+  ["GPT-6.2 Astra", "gpt-6.2-astra"], ["Claude Haiku 4.5, low effort.", "claude-haiku-4-5"],
+  ["sonnet/high", "sonnet"], ["sonnet/low", "sonnet"], ["sonnet (6 subagents)", "sonnet"],
+  ["inherited Codex", null], // no model identified
+]);
+function subagentModel(value: unknown) {
+  if (value == null) return null;
+  if (typeof value !== "string") return "other";
+  if (historicalLabels.has(value)) return historicalLabels.get(value) ?? null;
+  // Two older formats ran the next subtask onto the same line. Only the first label belongs here.
+  if (/^(?:GPT-6 Sol\/high|gpt-6-sol → high); [^;→]+ → (?:basic|standard|strong) → (?:GPT-6 Sol\/high|gpt-6-sol)$/.test(value)) return "gpt-6-sol";
+  return model(value);
+}
+// A historical verdict, distinct from both the check result and a current "done" judgement.
+const telemetryVerdicts = [...VERDICTS, "pass"];
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 // Pure: ledger entries → the rows sent, field by field. A line that is not a ledger row is skipped, never sent.
@@ -252,9 +272,9 @@ function telemetryRow(e: Shareable, install: string) {
       work_type: pick(a.work_type, WORK_TYPES), high_risk: !!a.high_risk, fallback: !!a.fallback,
       facts: Object.fromEntries(Object.entries(a.facts ?? {}).filter(([k, p]) => k in FACTS && Number.isFinite(p))) },
     chose: { subscription: pick(accountName(e.chose.subscription)?.harness ?? e.chose.subscription, SUBSCRIPTIONS), model: model(e.chose.model), effort: pick(e.chose.effort, EFFORTS), level: pick(e.chose.level, LEVELS3) },
-    outcome: { verdict: pick(e.outcome.verdict, VERDICTS), check: pick(e.outcome.check, CHECK_RESULTS),
+    outcome: { verdict: pick(e.outcome.verdict, telemetryVerdicts), check: pick(e.outcome.check, CHECK_RESULTS),
       attempts: num(e.outcome.attempts) ?? 1, seconds: num(e.outcome.seconds) },
-    subagents: (e.subagents ?? []).slice(0, 20).map((x) => ({ advised: pick(x?.advised, LEVELS3), model: model(x?.model) })),
+    subagents: (e.subagents ?? []).slice(0, 20).map((x) => ({ advised: pick(x?.advised, LEVELS3), model: subagentModel(x?.model) })),
   };
 }
 

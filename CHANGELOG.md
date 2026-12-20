@@ -18,6 +18,7 @@ A short history of what changed in each routr release, one line per change. Each
 - Antigravity usage retries a malformed Gemini reading and reports it unavailable if a reported limit is still unreadable. (#293)
 - OpenTelemetry stays off if the saved consent value is a list instead of a string. (#289)
 - When a terminal worker’s record is unreadable, `routr stop` reports an unknown state and how to check again. (#286)
+- `routr share` and opt-in telemetry preserve older `pass` verdicts and recognize more subagent model labels without sharing annotations. (#312)
 
 ## v0.25.2 — 2026-12-19
 
