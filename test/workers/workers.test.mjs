@@ -2103,7 +2103,7 @@ for (const released of [true, false]) test(`a damaged holder record at startup l
 });
 
 for (const connection of [0, 1, 2]) for (const malformed of connection ? [true, false] : [false]) test(`a live holder receives no task if the record changes during handshake ${connection} (malformed: ${malformed})`, async () => {
-  const { createHash } = await import("node:crypto");
+  const { holderRecordHash } = await import("../../src/workers/backends/headless.ts");
   const { markReady } = await import("../../src/workers/channel.ts");
   const w = world(), file = w.task(BRIEF), advice = w.advise(file);
   const saved = [process.env.HOME, process.env.USERPROFILE], dir = w.runDir("changing"), ops = [];
@@ -2115,7 +2115,7 @@ for (const connection of [0, 1, 2]) for (const malformed of connection ? [true, 
         const record = join(dir, "worker.json"), before = JSON.parse(readFileSync(record, "utf8"));
         // With connection zero the original is back on disk before the first ping.
         const loaded = connection ? before : { ...before, cwd: dir };
-        const recordHash = createHash("sha256").update(JSON.stringify(loaded)).digest("hex");
+        const recordHash = holderRecordHash(loaded);
         const endpoint = endpointFor(before.id, 1);
         claim(dir, 1);
         serving = serve(dir, 1, endpoint, async (op) => {
@@ -2180,4 +2180,11 @@ test("resume refuses a changed working directory before spawning a holder", asyn
   expect(spawned).toBe(false);
   expect(result.error).toContain("changed before startup");
   expect(result.next.some((s) => s.why.includes("Inspect"))).toBe(true);
+});
+
+test("the holder record digest ignores key order and preserves array order", async () => {
+  const { holderRecordHash } = await import("../../src/workers/backends/headless.ts");
+  const before = holderRecordHash({ kind: "claude", nested: [{ b: 2, a: 1 }, "other"] });
+  expect(holderRecordHash({ nested: [{ a: 1, b: 2 }, "other"], kind: "claude" })).toBe(before);
+  expect(holderRecordHash({ nested: ["other", { a: 1, b: 2 }], kind: "claude" })).not.toBe(before);
 });
