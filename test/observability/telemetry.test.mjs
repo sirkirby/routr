@@ -805,7 +805,7 @@ test("share and an explicit send honor the selected settings file", async () => 
 
 test("the daily update survives a pending withdrawal and an unwritable telemetry log", async () => {
   const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
-  const { backgroundUpdate } = await import("../../src/setup/update.mjs");
+  const { backgroundUpdate } = await import("../../src/setup/update.ts");
   const { TELEMETRY_LOG, DATA_DIR } = await import("../../src/platform/state-files.ts");
   const { CONFIG_PATH } = await import("../../src/setup/config.ts");
   const prior = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, ROUTR_NO_UPDATE: process.env.ROUTR_NO_UPDATE };
