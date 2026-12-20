@@ -466,7 +466,7 @@ export function savedHistory(data: Record<string, unknown>): Turn[] | undefined 
 }
 
 export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
-  return w?.backend === "headless" && channelId(w.id) && usableRecord(w, ADAPTERS);
+  return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
 }
 
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {

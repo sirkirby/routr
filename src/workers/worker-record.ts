@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { terminalId } from "../platform/herdr-ids.ts";
-import { readAccountFields } from "../harnesses/account-fields.ts";
+import { readAccountFields, type AccountRegistry } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
 
@@ -99,14 +99,14 @@ const present = (v: unknown): v is string => typeof v === "string" && v.trim().l
 const directory = (v: unknown) => present(v) && isAbsolute(v);
 const optional = (v: unknown) => v === undefined || typeof v === "string";
 export const validSocket = (v: unknown) => v == null || present(v);
-export function usableRecord(w: Stored, registry: object): w is ManagedRecord {
+export function usableRecord(w: Stored, registry: AccountRegistry): w is ManagedRecord {
   const tree = plain(w.worktree) ? w.worktree : {};
   return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && directory(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
     && (w.backend !== "terminal" || present(w.id) && present(w.terminal ?? w.terminal_name))
     && (w.backend !== "pane" || present(w.id) && terminalId(w.pane) && terminalId(w.pane_terminal))
     && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
-    && !readAccountFields(w).issue && optional(w.terminal_name) && optional(w.pane_terminal)
+    && !readAccountFields(w, registry).issue && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
     && (w.worktree == null || directory(tree.source) && directory(tree.path) && present(tree.branch) && (tree.folder == null || optional(tree.folder)));
 }

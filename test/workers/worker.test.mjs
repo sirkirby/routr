@@ -751,6 +751,9 @@ test("invalid worker fields keep the run unreadable and untouched", async () => 
     { subscription: "claude-extra", config_dir: "relative" }, { subscription: "claude-extra", config_dir: process.cwd(), default_folder: "true" },
     { cwd: "src" }, { cwd: "/bad\0path" }, { herdr_socket: "/bad\0socket" },
     { worktree: { ...tree, path: "src" } }, { worktree: { ...tree, source: "repo" } },
+    { subscription: "codex-b", config_dir: process.cwd() }, { subscription: "claude- x", config_dir: process.cwd() },
+    { kind: "kiro", subscription: "kiro-b", config_dir: process.cwd() },
+    { kind: "codex", subscription: "codex-b", config_dir: process.cwd(), default_folder: true },
     { config_dir: "/folder" }, { default_folder: false }, { subscription: "claude-extra" },
     { subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
     const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
