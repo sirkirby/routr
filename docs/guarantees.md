@@ -715,10 +715,13 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   fails before the removal. A removal that then stops part-way can have closed the workspace and its pane; the
   record stays, so a later `cleanup --worker` can finish it, and that run keeps the branch. Otherwise it closes a pane routr opened, as `cleanup --pane` would (never while a command runs in its shell),
   and leaves one you named as it is, said; it refuses when leaving that pane would mean removing the worktree its
-  harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder. `cleanup --pane` and cleanup of a
-  worktree by branch or path, as before, also remove the record of a pane worker of this herdr session that was in
-  that pane or worktree; cleanup of a worktree refuses while such a worker's terminal sits in a pane outside the
-  worktree's workspace, where removing the worktree would leave it running.
+  harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder.
+- **Workers using the folder.** Inside herdr, cleanup of a worktree by branch or path counts a pane worker whose
+  record names that worktree or working directory unless it can identify a different herdr session. An uncertain
+  session still counts. Cleanup refuses if it cannot verify a worker's session or terminal, if the matching records
+  change during its checks, or if a terminal is outside the worktree's workspace and would be left running.
+  After closing a pane with `cleanup --pane` or removing a worktree, cleanup removes the matching worker records
+  of this session only while they still match the records it checked.
 - **At the same moment.** Two waits on one worker can both report the same turn, as for every worker; and two
   `--pane` launches finishing the same stopped launch can both send its task: run one.
 - **Names.** A pane launch takes its `--name` before any pane is opened, by making the run folder, and gives it back
