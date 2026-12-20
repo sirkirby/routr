@@ -12,7 +12,7 @@ import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next
 import { OFF } from "../../cli/wording.ts";
 import { ACCOUNT_SHELL, accountTypable, clean, CMD_PATH, cmdTypable, FISH_PATH, fishTypable, HERDR_PS_QUOTE, herdrTypable, deadline, paneText, paneView, promptReadArgs, SHELLS, shellFamily, splitArgs, splitPane, waitForShell, worktreeArgs, worktreePane } from "../../platform/herdr.ts";
 import { callHerdr, processError, processSteps, stateWords } from "../../platform/process-boundary.ts";
-import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
+import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { carrierValues, FORWARDED, launchMemberValues, paneEnv, redactCarriers } from "../../platform/worker-env.ts";
 import { realPath } from "../../platform/state-files.ts";
 

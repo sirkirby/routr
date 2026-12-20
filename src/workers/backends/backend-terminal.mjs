@@ -5,7 +5,7 @@
 // hc runs routr's own runner in the terminal, never the harness: core gives a terminal its server's environment, not
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
 import { warning } from "../../cli/warnings.ts";
-import { leadPlace } from "../../launch/backends.mjs";
+import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
 import { assignSession, sessionSource, workerSession } from "../worker-session.mjs";
 import { sessionId } from "../../observability/trace-context.ts";
@@ -19,7 +19,7 @@ import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, work
 import { terminalPlan } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
-import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.mjs";
+import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.ts";
 import { leadTerminal, openTerminal } from "../../platform/core-tab.ts";
 import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";

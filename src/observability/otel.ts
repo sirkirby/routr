@@ -1,7 +1,7 @@
 // The OTLP boundary: consent, encoding, queue and detached delivery. Separate from anonymous outcome telemetry.
 import { SCHEMA_URL, SUBSCRIPTIONS, USAGE_WINDOWS, signalAttributes } from "./otel-schema.ts";
 export { USAGE_WINDOWS } from "./otel-schema.ts";
-import { LaunchIndex } from "../launch/launch-index.mjs";
+import { LaunchIndex } from "../launch/launch-index.ts";
 import { otelSwitch } from "./otel-settings.ts";
 export { otelEndpoint, otelSwitch } from "./otel-settings.ts";
 import { request as httpRequest, validateHeaderName } from "node:http";

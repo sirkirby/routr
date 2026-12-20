@@ -1,6 +1,6 @@
 // Historical comparisons use joined runs, so a revision never counts as another attempt.
 import { LEVELS } from "../advice/questions.ts";
-import { isLaunchId } from "../launch/launch-identity.mjs";
+import { isLaunchId } from "../launch/launch-identity.ts";
 import { CAUSE_DETAIL, CAUSE_DETAIL_MAX, FIX_CALLS, FIX_CHECKPOINT, fixesOf, hadTask, isJudged, isObject, judgedRuns, knownWorkType, latestRuns, OUTCOME_CAUSES, takesOver, unjudgedRuns } from "./ledger.ts";
 
 import type { Row } from "./ledger.ts";

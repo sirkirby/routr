@@ -28,7 +28,7 @@ import { probe } from "../platform/processes.ts";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
 import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.mjs";
-import { inCore } from "../launch/backends.mjs";
+import { inCore } from "../launch/backends.ts";
 import { removeRunFolder } from "../ledger/observed.ts";
 import { usedBy } from "../ledger/used.ts";
 // A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and

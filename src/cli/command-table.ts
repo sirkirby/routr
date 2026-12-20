@@ -140,7 +140,7 @@ export const COMMANDS = {
       { name: "--dry-run", arg: null, description: "plan worker actions without executing them; advice checks can refuse with ok:false; enabled OpenTelemetry export may queue the plan span (no launch index entry)", required: false, default: false },
     ],
     reach: "first", exit: "ok", trace: { state: true, lead: true, links: false }, autoUpdate: false, decisionModel: null, advice: false,
-    run: async ({ args, settings }: First) => (await import("../launch/launch.mjs")).launch(args, settings),
+    run: async ({ args, settings }: First) => (await import("../launch/launch.ts")).launch(args, settings),
   },
   cleanup: {
     name: "cleanup",

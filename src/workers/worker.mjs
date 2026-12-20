@@ -16,7 +16,7 @@ import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
 import { CLOSING, OFF } from "../cli/wording.ts";
-import { inCore } from "../launch/backends.mjs";
+import { inCore } from "../launch/backends.ts";
 import { folderId, realOr, STATE_DIR } from "../platform/state-files.ts";
 import { fixesSent, note, removeRunFolder, rowLink, runIn } from "../ledger/observed.ts";
 import { usedBy, usedStep } from "../ledger/used.ts";

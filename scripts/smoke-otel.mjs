@@ -15,7 +15,7 @@ import { start, stop, probe } from "../src/platform/processes.ts";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { harnessEnv } from "../src/platform/worker-env.ts";
 import { briefSha } from "../src/ledger/ledger.ts";
-import { launch } from "../src/launch/launch.mjs";
+import { launch } from "../src/launch/launch.ts";
 import { cleanup } from "../src/workers/cleanup.mjs";
 import { runHerdr } from "../src/platform/herdr.ts";
 import { fixtureCommand, removeWhenFree } from "./smoke-carriers.mjs";

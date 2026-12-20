@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
 - A damaged telemetry send timestamp no longer lets a normal send include history from before consent. Failed sends can retry rows that share a timestamp across batches. (#299)
 - Telemetry status warns when a withdrawal is pending and an earlier request may still start. (#309)

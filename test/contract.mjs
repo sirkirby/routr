@@ -2,10 +2,10 @@
 import { expect } from "bun:test";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import * as commands from "../src/cli/commands.mjs";
-import { launch as launchCommand } from "../src/launch/launch.mjs";
+import { launch as launchCommand } from "../src/launch/launch.ts";
 import { cleanup as cleanupCommand } from "../src/workers/cleanup.mjs";
 export * from "../src/cli/commands.mjs";
-export * from "../src/launch/launch.mjs";
+export * from "../src/launch/launch.ts";
 export * from "../src/workers/cleanup.mjs";
 // The complete moved-sentence table, matched case-insensitively wherever explanatory prose can live.
 // Recovery actions belonging to an unavailable entry and harness startup notes remain explanations.

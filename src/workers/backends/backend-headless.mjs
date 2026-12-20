@@ -16,7 +16,7 @@ import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, work
 import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
-import { launchFailed } from "../../launch/launch-answer.mjs";
+import { launchFailed } from "../../launch/launch-answer.ts";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
 import { readJsonFile } from "../../platform/state-files.ts";
 import { count } from "../../cli/wording.ts";

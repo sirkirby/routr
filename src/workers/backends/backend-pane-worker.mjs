@@ -13,7 +13,7 @@
 // One look, then one herdr command: herdr's commands take a pane and not a terminal, so every action here looks for
 // the terminal right before the single command it sends, and the moment between the two is the limit that is left.
 import { existsSync, rmSync } from "node:fs";
-import { leadPlace } from "../../launch/backends.mjs";
+import { leadPlace } from "../../launch/backends.ts";
 import { realOr } from "../../platform/state-files.ts";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.ts";
@@ -25,7 +25,7 @@ import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { amend, newRecord, recordStore } from "../worker-record.mjs";
 import { ownedBy, reserve } from "../worker-start.mjs";
-import { STARTUP_INPUT } from "../../launch/launch-answer.mjs";
+import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { removeRunFolder } from "../../ledger/observed.ts";
 import { usedBy } from "../../ledger/used.ts";
 
@@ -288,7 +288,7 @@ export const pane = {
 // then it is removed here, under its lock; or this launch is for the very pane it runs in (`--pane`, finishing a
 // launch that stopped at a question), and then it stays until this launch's record replaces it. Answers
 // `{ prior, dir, token }`: the record that gave way, and the folder taken when one was.
-export async function claimPaneName(o, { run, env = process.env, ran, cwd } = {}) {
+export async function claimPaneName(o, { run, env = process.env, ran, cwd }) {
   const store = recordStore(), found = store.read(o.name), taken = (why) => new Error(`a worker named ${o.name} ${why}, or choose another --name`);
   const exists = taken(`exists; finish it with routr cleanup --worker ${o.name}`);
   const take = (prior) => { try { return { prior, ...reserve(o.name) }; } catch (e) { if (e?.code === "EEXIST") throw exists; throw e; } };
@@ -344,7 +344,7 @@ export async function paneTerminal(pane, { run, ran } = {}) {
 // never adds to one: with no terminal named (herdr gave none), every pane worker's record loses its id; a record of
 // another herdr session that happens to name the same terminal loses its own; records rewritten before a later one
 // stopped the launch stay rewritten.
-export async function sharePaneSession(terminal, { keep = null } = {}) {
+export async function sharePaneSession(terminal, { keep = /** @type {string | null} */ (null) } = {}) {
   const store = recordStore();
   const unread = (n) => new Error(`the record of worker ${n} could not be read, so launch cannot tell whether the agent in this pane is that worker's; nothing was sent. Look at it with routr workers --name ${n}`);
   for (const n of store.names()) {
@@ -369,7 +369,7 @@ export async function sharePaneSession(terminal, { keep = null } = {}) {
 // adopted). A launch that adopts the agent its own earlier launch started, where that one handed over no task
 // (`claimed.unstarted`), keeps the id that one started it under: one run, one session. No other launch keeps an
 // earlier id: a session that held an earlier run's turns is not this run's alone.
-export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = null, repo = null, session = null } = {}) {
+export async function recordPaneWorker(o, out, outcome, { run, env = process.env, claimed = null, terminal = /** @type {string | null} */ (null), repo = /** @type {string | null} */ (null), session = /** @type {string | null} */ (null) }) {
   const byPane = (why) => { releasePaneName(claimed); out.next.push(doNext(`${why}, so routr's wait and send do not reach ${o.name}: follow it by its pane, ${out.pane}, with herdr.`)); };
   try {
     const now = await paneTerminal(out.pane, { run, ran: out.ran });

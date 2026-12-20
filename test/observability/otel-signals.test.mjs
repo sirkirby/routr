@@ -34,7 +34,7 @@ test("every emitted warning keeps its text for the caller but has a fixed origin
 });
 
 import { failedUsage } from "../../src/usage/usage.ts";
-import { launch } from "../../src/launch/launch.mjs";
+import { launch } from "../../src/launch/launch.ts";
 const logsIn = (f) => readdirSync(join(f.root, "logs")).sort().flatMap((n) => JSON.parse(readFileSync(join(f.root, "logs", n))).resourceLogs[0].scopeLogs[0].logRecords);
 const spansIn = (f) => readdirSync(join(f.root, "traces")).flatMap((n) => JSON.parse(readFileSync(join(f.root, "traces", n))).resourceSpans[0].scopeSpans[0].spans);
 const attrs = (r) => Object.fromEntries(r.attributes.map(({ key, value }) => [key, value.stringValue ?? Number(value.intValue)]));

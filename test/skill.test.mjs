@@ -159,9 +159,9 @@ test("a pull request that changes what routr does and not the skill says why, or
   const { skillGate } = await import("../scripts/skill-gate.mjs");
   const reason = "Skill: no change because the refusal's text is not in any guide";
   expect(skillGate(["test/launch.test.mjs", "docs/releases/v1.0.0.md", "CHANGELOG.md"], "").ok).toBe(true); // nothing an agent acts on
-  expect(skillGate(["src/launch/launch.mjs", "skills/routr/references/launch.md"], "").ok).toBe(true);
-  expect(skillGate(["src/launch/launch.mjs", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
-  for (const changed of [["src/launch/launch.mjs"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
+  expect(skillGate(["src/launch/launch.ts", "skills/routr/references/launch.md"], "").ok).toBe(true);
+  expect(skillGate(["src/launch/launch.ts", "skills/routr-orchestrate/agents/openai.yaml"], "").ok).toBe(false); // not a guide
+  for (const changed of [["src/launch/launch.ts"], ["docs/contracts.md"], ["docs/guarantees.md", "test/x.test.mjs"]]) {
     const r = skillGate(changed, "Fixes the launch answer.");
     expect([changed, r.ok]).toEqual([changed, false]);
     expect(r.why).toContain("Skill: no change because <the reason, two words or more>");
