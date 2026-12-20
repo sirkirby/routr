@@ -28,7 +28,7 @@ import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
-import { savedTurn, type State } from "./headless.ts";
+import { savedHistory, type State } from "./headless.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { prompt: string | null; checkListed(): Promise<void> };
@@ -45,13 +45,13 @@ const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } =
   if (r.unreadable || r.absent) return { unreadable: r.unreadable };
   const data = fields(r.value);
   // A partial history can turn an earlier usage reading into a false final total.
-  const turns: unknown = data.turns;
-  if (turns != null && (!Array.isArray(turns) || !turns.every(savedTurn))) return { unreadable: "invalid" };
+  const turns = savedHistory(data);
+  if (!turns) return { unreadable: "invalid" };
   const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
   return { value: { state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
     harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
     updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
-    turns: turns ?? undefined,
+    turns: data.turns == null ? undefined : turns,
     carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
 };
 // A refusal: its words, and what a person does next. The worker module carries both to the command's answer.
