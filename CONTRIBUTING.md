@@ -77,8 +77,9 @@ must keep two failure modes out, and the tests check both: text getting OUT (eve
 shape), and real values getting LOST (a value seen in real rows arriving as "other").
 
 1. A new field changes the table in `docs/telemetry.md` in the same pull request (a test checks every field is listed).
-2. A value seen in real use goes into `test/fixtures/seen-values.json`. Tests check that each value survives export,
-   including a former subscription id read as its current id.
+2. The smoke check reports field names and counts. Review rejected values in the local ledger and add only
+   safe examples to `test/fixtures/seen-values.json`. Never copy private text. Tests check the exported values,
+   including the current id for a former subscription and the expected model id or null for historical subagent labels.
 3. Re-read every message that describes sending (`share`, `telemetry status`, setup, doctor, installers) against
    what the code now does; a test covers `share` in each state.
 4. The end-to-end test against a mock endpoint keeps passing: it is what proves a row arrives as sent.
