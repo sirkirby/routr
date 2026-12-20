@@ -5,11 +5,13 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Routr recognizes its skill links when two paths name the same home folder, including `/tmp` and `/private/tmp` on macOS. (#311)
+## v0.25.3 — 2026-12-20
 
+[Full notes](docs/releases/v0.25.3.md)
+
+- Routr recognizes its skill links when two paths name the same home folder, including `/tmp` and `/private/tmp` on macOS. (#311)
 - `routr stop` now says when an unreadable worker file prevented it from trying to stop the worker. (#310)
 - Worker commands explain when a malformed record needs inspection and keep the worker folder intact. Cleanup rechecks folder ownership and refuses malformed pane ownership flags. (#306)
-
 - Headless workers ignore malformed message content and reject invalid session IDs. (#305)
 - Launch asks for fresh advice when choosing an account would rely on an invalid reading. (#302)
 - After a binary swap, `routr update` reports malformed skill paths and tells you how to retry installation. (#300)
