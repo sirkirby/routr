@@ -744,10 +744,13 @@ test("legacy identities stay readable and are compared without coercion", async 
 
 test("invalid worker fields keep the run unreadable and untouched", async () => {
   const tree = { source: "/source", path: "/path", branch: "branch" };
-  for (const patch of [{ subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
+  for (const patch of [
+    ...[undefined, "", "  ", []].map((id) => ({ backend: "terminal", id, terminal_name: "w1" })),
+    { backend: "pane", pane: "w1:p2", pane_terminal: "bad id" },
+    { subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
     const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
     writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, ...patch }));
-    const ws = workers({ root, adapters: { headless: f.adapter } });
+    const ws = workers({ root, adapters: { headless: f.adapter, terminal: f.adapter, pane: f.adapter } });
     expect((await workersCommand([], opts(ws))).workers[0].state).toBe("unreadable");
     expect((await waitCommand(["--timeout", "0"], opts(ws))).headline).toContain("its state could not be read");
     const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));

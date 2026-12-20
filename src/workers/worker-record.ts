@@ -1,10 +1,11 @@
 // A worker's record: its name rule, the one constructor both launches build it with, the one check every reader reads
 // it through, and where records are kept under a state root (recordStore). Nothing here knows how a worker runs; a
-// backend's own state stays with that backend. Imports only node:, the state files and the former harness ids (which
+// backend's own state stays with that backend. Imports only node:, the state files, field checks and the former harness ids (which
 // import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { terminalId } from "../platform/fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
 
@@ -95,12 +96,14 @@ export type ManagedRecord = Stored & { launch?: unknown; id?: unknown; subscript
   cwd: string; terminal?: string | null; terminal_name?: string; pane_terminal?: string; pane_opened?: boolean };
 const present = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const optional = (v: unknown) => v === undefined || typeof v === "string";
+export const validSocket = (v: unknown) => v == null || present(v);
 export function usableRecord(w: Stored, registry: object): w is ManagedRecord {
   const tree = plain(w.worktree) ? w.worktree : {};
   return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && present(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
-    && (w.backend !== "pane" || present(w.pane) && present(w.pane_terminal))
-    && (w.herdr_socket == null || present(w.herdr_socket)) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
+    && (w.backend === "headless" || present(w.id))
+    && (w.backend !== "pane" || terminalId(w.pane) && terminalId(w.pane_terminal))
+    && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
     && (w.subscription === undefined || present(w.subscription)) && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
     && (w.worktree == null || [tree.source, tree.path, tree.branch].every(present) && (tree.folder == null || optional(tree.folder)));
