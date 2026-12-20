@@ -71,11 +71,16 @@ const markerWhy = (name: string, p: Probe) => unreadableWhy(name, p.unreadable!.
 async function becomeHolder(store: Context['store'], name: string, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
   const dir = store.runDir(name), before = generations(dir).at(-1) ?? 0;
   assertOwned();
-  if (!spawn(["workers", "--hold", name])) return { state: "not_started" };
+  const spawned = spawn(["workers", "--hold", name]);
   const until = Date.now() + timeoutMs;
   let p;
   // Alive, or a new generation that has already ended (it could not open its channel): either is the answer.
-  while (Date.now() < until) { p = await probe(dir); if (p.gen > before && ["alive", "released"].includes(p.state)) return p; await sleep(150); }
+  while (spawned && Date.now() < until) {
+    p = await probe(dir);
+    if (p.gen > before && p.state === "alive") return p;
+    if (p.gen > before && p.state === "released") break; // check the files before a failed launch rolls back
+    await sleep(150);
+  }
   // A holder never starts over a worker file it cannot read: say that, not the last generation's state.
   const rec = store.read(name), st = stateAt(dir);
   const issue = rec.unreadable ?? (holderRecord(rec.worker) ? undefined : "invalid");
