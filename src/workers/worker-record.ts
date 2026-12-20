@@ -4,7 +4,7 @@
 // import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { terminalId } from "../platform/herdr-ids.ts";
 import { readAccountFields } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
@@ -95,19 +95,20 @@ export const checkRecord = (value: unknown, name: string): Stored | null => (pla
 // Validate the shared fields before managing a worker or starting its detached runner.
 export type ManagedRecord = Stored & { launch?: unknown; id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null;
   cwd: string; terminal?: string | null; terminal_name?: string; pane_terminal?: string; pane_opened?: boolean };
-const present = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+const present = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0 && !v.includes("\0");
+const directory = (v: unknown) => present(v) && isAbsolute(v);
 const optional = (v: unknown) => v === undefined || typeof v === "string";
 export const validSocket = (v: unknown) => v == null || present(v);
 export function usableRecord(w: Stored, registry: object): w is ManagedRecord {
   const tree = plain(w.worktree) ? w.worktree : {};
-  return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && present(w.cwd)
+  return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && directory(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
     && (w.backend !== "terminal" || present(w.id) && present(w.terminal ?? w.terminal_name))
     && (w.backend !== "pane" || present(w.id) && terminalId(w.pane) && terminalId(w.pane_terminal))
     && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
     && !readAccountFields(w).issue && optional(w.terminal_name) && optional(w.pane_terminal)
     && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
-    && (w.worktree == null || [tree.source, tree.path, tree.branch].every(present) && (tree.folder == null || optional(tree.folder)));
+    && (w.worktree == null || directory(tree.source) && directory(tree.path) && present(tree.branch) && (tree.folder == null || optional(tree.folder)));
 }
 
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
