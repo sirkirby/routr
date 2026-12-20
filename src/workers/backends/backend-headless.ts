@@ -67,6 +67,7 @@ const NOT_STARTED = (p: Probe) => p.state === "unreadable" ? p.why : fields(p.re
 const PATH_TOO_LONG = NOT_STARTED({ state: "released", released: { why: "path_too_long" } });
 
 // The same, for a probe that could not read one of its holder's markers (channel.ts's `unreadable`).
+const changedDuringStartup = (name: string) => `${name}'s worker record changed during startup; nothing was sent`;
 const markerWhy = (name: string, p: Probe) => unreadableWhy(name, p.unreadable!.file, p.unreadable!.code);
 // Start the next holder of a worker (launch, or send to an idle one) and wait until its channel answers. Under the lock.
 async function becomeHolder(store: Context['store'], name: string, expectedId: unknown, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
@@ -159,7 +160,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     if (p.state === "replaced") {
       out.worker = null;
       out.next.push(runNext("Inspect the current worker before retrying.", ["routr", "workers", "--name", o.name]));
-      throw new Error(`${o.name}'s worker record changed during startup; nothing was sent`);
+      throw new Error(changedDuringStartup(o.name));
     }
     if (p.state === "unreadable") out.next.push(doNext(`Inspect ${dir} and the worker before cleanup or another launch.`));
     else if (!["starting", "unreachable"].includes(p.state)) await unreserve();
@@ -302,7 +303,7 @@ export const headless = {
         if (r !== "same") return { state: "replaced" };
         return becomeHolder(store, name, w.id, { spawn, assertOwned });
       });
-      if (p.state === "replaced") throw refusal(`${name} was cleaned up and launched again meanwhile; nothing was sent`);
+      if (p.state === "replaced") throw refusal(changedDuringStartup(name));
       if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged(p.unreadable?.code));
       if (p.state !== "alive") throw refusal(`${name}: ${NOT_STARTED(p)}`);
       r = await hand("send", 45000);
