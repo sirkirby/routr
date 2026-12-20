@@ -100,7 +100,7 @@ async function main() {
   };
   if (refused && entry.refusal !== "screen" && entry.refusal?.beforeUpdate) return await refuse(refused);
   // At most once a day this starts a detached background updater; it never delays or changes the command itself.
-  if (entry.autoUpdate) (await import("./setup/update.mjs")).maybeAutoUpdate(loaded().config);
+  if (entry.autoUpdate) (await import("./setup/update.ts")).maybeAutoUpdate(loaded().config);
   if (refused) return await refuse(refused);
   // `take` removes the first `name <value>` from args and returns the value; `takeAll` every one.
   /** @param {string} name */

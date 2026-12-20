@@ -975,8 +975,8 @@ test("an account launch is refused before anything is typed in a shell routr doe
 // Skills: a harness that reads skills from its own folder reads them from an account's folder too, so routr's skills
 // are linked there as they are for the harness, reported missing by the same check, and removed by uninstall.
 test("routr's skills are linked into an extra account's skills folder, and removed from it", async () => {
-  const { installSkill, skillPlaces } = await import("../src/setup/skill-install.mjs");
-  const { uninstallPlan } = await import("../src/setup/uninstall.mjs");
+  const { installSkill, skillPlaces } = await import("../src/setup/skill-install.ts");
+  const { uninstallPlan } = await import("../src/setup/uninstall.ts");
   const { accountSkillFolders } = await import("../src/harnesses/harnesses.ts");
   const h = realpathSync(mkdtempSync(join(tmpdir(), "routr-acct-skills-"))), was = process.env.HOME, wasProfile = process.env.USERPROFILE;
   process.env.HOME = h; process.env.USERPROFILE = h; // the home routr reads, on every platform

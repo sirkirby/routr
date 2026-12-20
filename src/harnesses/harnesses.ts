@@ -366,7 +366,7 @@ export const accountSkillFolder = (name: string, harness: string, folder: unknow
 export const accountSkillFolders = (config: { subscriptions?: Partial<Record<string, { harness?: string; config_dir?: string }>> }) => Object.entries(config?.subscriptions ?? {}).flatMap(([name, s]) => (s?.harness ? accountSkillFolder(name, s.harness, s.config_dir) : []));
 // The skills routr installs, each a folder under skills/ in this repository: the routr skill, and routr-orchestrate,
 // which only the user starts (`/routr-orchestrate <plan>`).
-export const SKILLS = ["routr", "routr-orchestrate"];
+export const SKILLS = ["routr", "routr-orchestrate"] as const;
 
 // Each harness's usage reader, by name, so doctor, dispatch, and `routr usage` read the same way.
 export const SOURCES = Object.fromEntries(KINDS.map((n) => [n, HARNESSES[n].usage]));

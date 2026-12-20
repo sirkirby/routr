@@ -15,11 +15,11 @@ import { NO_WINDOWS_AFTER_ANSWER } from "../usage/usage.ts";
 import { staleReaders } from "../usage/usage-failure.ts";
 import { home } from "../platform/state-files.ts";
 import { resolveCommand, standalone } from "../platform/processes.ts";
-import { autoUpdateStatus } from "./update.mjs";
+import { autoUpdateStatus } from "./update.ts";
 import { dailyTelemetrySend, hoursAgo, lastTelemetrySend, pendingCount, telemetryState, telemetryStatus } from "../observability/telemetry.ts";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { otelStatus } from "../observability/otel.ts";
-import { extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.mjs";
+import { extraFiles, hasExtras, missingFiles, NOT_OURS, notOursWhy, owner, skillPlaces } from "./skill-install.ts";
 
 // Search PATH directly (no shell), so this works the same on macOS, Linux, and Windows. On Windows it is the process
 // module's resolveCommand, the rule start() follows: a harness doctor calls found is one routr can start (PATH in order,
@@ -211,7 +211,7 @@ export async function inspect({ configPath, quiet } = {}) {
   // The installer writes the skill and the binary together, but a skill copied by hand or left behind by an older
   // install can drift: it may name commands this binary lacks, or miss ones it has.
   // Each of routr's skills (the routr skill, and routr-orchestrate) in each folder it is installed to: whether that copy
-  // is routr's (skill-install.mjs, `owner`), its version, and any file routr ships that it lacks.
+  // is routr's (skill-install.ts, `owner`), its version, and any file routr ships that it lacks.
   r.skill = SKILLS.flatMap((name) => SKILL_FOLDERS.map((f) => [name, `${f}/${name}`])).map(([name, d]) => {
     const path = join(home(), d), state = owner(home(), name, path);
     if (state === "absent") return null;

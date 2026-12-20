@@ -8,7 +8,8 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.mjs";
+import { fields } from '../platform/fields.ts';
+import { type Folder, type Skill, notOursWhy, owner, removeOwned, skillPlaces } from "./skill-install.ts";
 import { CACHE_DIR, CONFIG_DIR, DATA_DIR, folderId, lockIsStale, home as userHome, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic, WORKTREES_DIR } from "../platform/state-files.ts";
 import { standalone, start } from "../platform/processes.ts";
 import { recordStore } from "../workers/worker-record.mjs";
@@ -19,9 +20,12 @@ import { otelSenderRunning } from "../observability/otel.ts";
 
 
 // A folder's entries; none when it is not there. Anything else unreadable is thrown: it is not known to be empty.
-const entries = (p) => { try { return readdirSync(p).sort(); } catch (e) { if (e?.code === "ENOENT") return []; throw Object.assign(new Error(p), { path: p }); } };
-const isDir = (p) => { try { return statSync(p).isDirectory(); } catch (e) { if (e?.code === "ENOENT") return false; throw Object.assign(new Error(p), { path: p }); } };
-const emptyTree = (p) => isDir(p) && entries(p).every((n) => emptyTree(join(p, n)));
+type Item = { path: string; what: string; skill?: Skill; state?: boolean; binary?: boolean };
+type Locations = { home?: string; binary?: string | null; accounts?: Folder[] };
+const failedPath = (e: unknown, fallback: string) => { const path = fields(e).path; return typeof path === "string" ? path : fallback; };
+const entries = (p: string) => { try { return readdirSync(p).sort(); } catch (e) { if (fields(e).code === "ENOENT") return []; throw Object.assign(new Error(p), { path: p }); } };
+const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch (e) { if (fields(e).code === "ENOENT") return false; throw Object.assign(new Error(p), { path: p }); } };
+const emptyTree = (p: string): boolean => isDir(p) && entries(p).every((n) => emptyTree(join(p, n)));
 // What would stop uninstall: workers, wherever they run (a run folder launch finished writing, running or not), run folders it did
 // not finish, and anything under worktrees/ but empty folders (a worktree is <repo folder>/<branch> today; any other
 // layout is reported, never trusted), plus paths it could not read.
@@ -31,9 +35,9 @@ export function leftovers(home = userHome()) {
   try {
     for (const n of entries(dir)) {
       if (!isDir(join(dir, n))) continue; // a worker's lock file
-      if (store.read(n).worker) workers.push(n); else unknown.push(join(dir, n));
+      if (fields(store.read(n)).worker) workers.push(n); else unknown.push(join(dir, n));
     }
-  } catch (e) { unreadable.push(e.path ?? dir); }
+  } catch (e) { unreadable.push(failedPath(e, dir)); }
   const root = WORKTREES_DIR(home);
   try {
     for (const repo of entries(root)) {
@@ -41,12 +45,12 @@ export function leftovers(home = userHome()) {
       if (!isDir(r) || existsSync(join(r, ".git"))) { worktrees.push(r); continue; }
       for (const b of entries(r)) if (!emptyTree(join(r, b))) worktrees.push(join(r, b));
     }
-  } catch (e) { unreadable.push(e.path ?? root); }
+  } catch (e) { unreadable.push(failedPath(e, root)); }
   return { workers, unknown, worktrees, unreadable };
 }
 
 // Why uninstall stops, and what to run first; null when nothing stops it.
-export function blockedBy({ workers, unknown = [], worktrees, unreadable = [] }, purge) {
+export function blockedBy({ workers, unknown = [], worktrees, unreadable = [] }: ReturnType<typeof leftovers>, purge: boolean) {
   const steps = [];
   if (workers.length) steps.push(`workers are still here (${workers.join(", ")}): finish each with \`routr cleanup --worker <name>\` (it keeps a worktree with uncommitted work; stop a running one first with \`routr stop --name <name>\`)`);
   if (unknown.length) steps.push(`run folders a launch did not finish writing are here (${unknown.join(", ")}): look at each, and remove it yourself once nothing of it runs`);
@@ -56,14 +60,14 @@ export function blockedBy({ workers, unknown = [], worktrees, unreadable = [] },
 }
 
 // What would be removed, as data: a test can check the plan without touching a disk.
-export function uninstallPlan({ home = userHome(), purge = false, binary = null, accounts = [] } = {}) {
-  const remove = [], keep = [], notOurs = [];
+export function uninstallPlan({ home = userHome(), purge = false, binary = null, accounts = [] }: Locations & { purge?: boolean } = {}) {
+  const remove: Item[] = [], keep: Item[] = [], notOurs: Item[] = [];
   if (binary) remove.push({ path: binary, what: "the routr binary", binary: true });
   // Each of routr's skills: each harness's link first, then the folder the links point at. Only routr's own: a link to
-  // anything but routr's copy, or a folder of the same name routr did not write, stays (skill-install.mjs, `owner`).
+  // anything but routr's copy, or a folder of the same name routr did not write, stays (skill-install.ts, `owner`).
   for (const p of skillPlaces(home, accounts)) {
     if (p.state === "ours") remove.push({ path: p.path, what: `the ${p.skill} skill`, skill: p.skill });
-    else if (p.state === "theirs") notOurs.push({ path: p.path, what: p.why });
+    else if (p.state === "theirs") notOurs.push({ path: p.path, what: p.why! });
   }
   remove.push({ path: CACHE_DIR(home), what: "cache: usage snapshots, the dash page, update log, OpenTelemetry queue and sender state" });
   const left = leftovers(home);
@@ -73,24 +77,24 @@ export function uninstallPlan({ home = userHome(), purge = false, binary = null,
   // Last: it holds the uninstall lock, which keeps a launch from starting until everything else is gone. With no worker
   // left (blockedBy), what remains here is routr's own bookkeeping: sockets and locks.
   remove.push({ path: STATE_DIR(home), what: "state: headless workers' sockets and locks", state: true });
-  const present = (l) => l.filter((x) => { try { lstatSync(x.path); return true; } catch { return false; } });
+  const present = (l: Item[]) => l.filter((x) => { try { lstatSync(x.path); return true; } catch { return false; } });
   let statusline = false;
   try { statusline = isOurStatusline(JSON.parse(readFileSync(join(home, ".claude/settings.json"), "utf8")).statusLine?.command); } catch {}
   return { remove: present(remove), keep: present(keep), not_ours: notOurs, statusline, blocked: blockedBy(left, purge) };
 }
 
 // A link is unlinked, never followed.
-const removePath = (p) => { if (lstatSync(p).isSymbolicLink()) unlinkSync(p); else rmSync(p, { recursive: true, force: true }); };
+const removePath = (p: string) => { if (lstatSync(p).isSymbolicLink()) unlinkSync(p); else rmSync(p, { recursive: true, force: true }); };
 
-const keepBinary = (entry, platform, senderRunning) => platform === "win32" && senderRunning && (entry.binary || entry.path === process.execPath);
-export async function uninstall(args, { home = userHome(), env = process.env, platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
+const keepBinary = (entry: Item, platform: NodeJS.Platform, senderRunning: boolean) => platform === "win32" && senderRunning && (entry.binary || entry.path === process.execPath);
+export async function uninstall(args: string[], { home = userHome(), env = process.env, platform = process.platform, senderStatus = otelSenderRunning, binary = standalone() ? process.execPath : null, print = console.log,
   // Each extra account's skills folder, from the config as it is before anything is removed: routr's links there go too.
-  accounts = (() => { try { return accountSkillFolders(loadConfig(CONFIG_PATH(home)).config); } catch { return []; } })() } = {}) {
+  accounts = (() => { try { return accountSkillFolders(loadConfig(CONFIG_PATH(home)).config); } catch { return []; } })() }: Locations & { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; senderStatus?: typeof otelSenderRunning; print?: (line: string) => void } = {}) {
   const json = args.includes("--json"), dry = args.includes("--dry-run");
   // Uninstall removes the one routr on this machine, binary and skills, and its checks for workers read one set of
   // folders: under ROUTR_HOME those are not the home folder's, where workers it would break may be.
   if (routrHomeSet(env)) return { ok: false, error: "routr uninstall removed nothing: ROUTR_HOME is set, and uninstall checks and removes routr's folders under your home folder. Run it without ROUTR_HOME, once no worker launched under ROUTR_HOME is left: uninstall does not look there. What routr made under that folder (.config/routr, .cache/routr, .local/share/routr, .local/state/routr) is yours to remove" };
-  const say = (s) => { if (!json) print(s); };
+  const say = (s: string) => { if (!json) print(s); };
   const interactive = Boolean(process.stdin.isTTY) && !args.includes("--yes");
   let purge = args.includes("--purge");
   if (!interactive && !args.includes("--yes") && !dry) return { ok: false, error: "routr uninstall needs a terminal to ask, or --yes. Add --purge to remove your config, key, and ledger as well; --dry-run shows the plan" };
@@ -100,7 +104,7 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
   if (plan.blocked) return { ok: false, error: plan.blocked };
   if (interactive) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const show = (p) => { say("\nThis removes:"); for (const x of p.remove) say(`  ${x.path}   (${x.what})`); if (p.statusline) say("  the `routr statusline` entry in ~/.claude/settings.json (a backup is kept)"); if (p.keep.length || p.not_ours.length) { say("and keeps:"); for (const x of [...p.keep, ...p.not_ours]) say(`  ${x.path}   (${x.what})`); } };
+    const show = (p: ReturnType<typeof uninstallPlan>) => { say("\nThis removes:"); for (const x of p.remove) say(`  ${x.path}   (${x.what})`); if (p.statusline) say("  the `routr statusline` entry in ~/.claude/settings.json (a backup is kept)"); if (p.keep.length || p.not_ours.length) { say("and keeps:"); for (const x of [...p.keep, ...p.not_ours]) say(`  ${x.path}   (${x.what})`); } };
     if (!purge && plan.keep.length && /^y/i.test((await rl.question("Also remove your config, decision provider keys, and ledger? [y/N] ")).trim())) {
       purge = true; plan = uninstallPlan({ home, purge, binary, accounts });
       if (plan.blocked) { rl.close(); return { ok: false, error: plan.blocked }; }
@@ -111,7 +115,7 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
     if (!go) return { ok: true, removed: [], note: "nothing was removed" };
   }
   let senderRunning = senderStatus(home);
-  const senderNote = (kept) => senderRunning ? { otel_sender_running: true, note: `An OpenTelemetry sender is running. An in-flight request can finish within its 10 s timeout.${kept ? ` The binary at ${kept} can be removed once that sender exits (about a minute).` : ""}` } : {};
+  const senderNote = (kept?: string | null) => senderRunning ? { otel_sender_running: true, note: `An OpenTelemetry sender is running. An in-flight request can finish within its 10 s timeout.${kept ? ` The binary at ${kept} can be removed once that sender exits (about a minute).` : ""}` } : {};
   if (dry) {
     const kept = plan.remove.filter((x) => keepBinary(x, platform, senderRunning));
     return { ok: true, dry_run: true, would_remove: plan.remove.filter((x) => !keepBinary(x, platform, senderRunning)).map((x) => x.path), would_keep: [...plan.keep, ...kept].map((x) => x.path), not_ours: plan.not_ours.map((x) => x.path), statusline: plan.statusline, ...senderNote(kept[0]?.path) };
@@ -130,7 +134,7 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
   try { late = blockedBy(leftovers(home), purge); } catch (e) { releaseLock(lock); throw e; }
   if (late) { releaseLock(lock); return { ok: false, error: late }; }
   senderRunning = senderStatus(home); // A detached start can have arrived since the pre-lock snapshot
-  const removed = [], failed = [], userFiles = [];
+  const removed: string[] = [], failed: string[] = [], userFiles = [];
   if (plan.statusline) try {
     // Read again now: the plan may be minutes old (a person was asked), and the entry may have been replaced since.
     const file = join(home, ".claude/settings.json"), settings = JSON.parse(readFileSync(file, "utf8"));
@@ -140,7 +144,7 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
       writeJsonAtomic(file, settings, { indent: 2, preserveOnError: true, userFile: true }); // Claude's file: whole, through its link
       removed.push("the statusline entry in ~/.claude/settings.json");
     }
-  } catch (e) { failed.push(`~/.claude/settings.json: ${String(e?.message ?? e).slice(0, 100)}`); }
+  } catch (e) { failed.push(`~/.claude/settings.json: ${String(fields(e).message ?? e).slice(0, 100)}`); }
   let done, state;
   try { done = carryOut(plan, { home, platform, senderRunning }); state = removeState(home, lock); }
   finally { releaseLock(lock); }
@@ -164,8 +168,8 @@ export async function uninstall(args, { home = userHome(), env = process.env, pl
 // the uninstall lock, then the lock, then the folder itself, never recursively. While the lock is there a launch that
 // reserves a run folder backs out; one that comes after finds no lock and keeps its folder, which then keeps this one
 // (said, not removed). `between` is for a test to act at the moment the lock is the only thing left.
-export function removeState(home, lock, { between = () => {} } = {}) {
-  const root = STATE_DIR(home), removed = [], failed = [], notOurs = [];
+export function removeState(home: string, lock: string, { between = () => {} } = {}) {
+  const root = STATE_DIR(home), removed: string[] = [], failed: string[] = [], notOurs: Item[] = [];
   // A linked state folder is unlinked, never walked: what it points at is not known to be routr's. The link goes
   // first, while the lock behind it still holds; the lock is then removed where it really is.
   try {
@@ -174,21 +178,21 @@ export function removeState(home, lock, { between = () => {} } = {}) {
       unlinkSync(root); removed.push(root); releaseLock(join(real, basename(lock)));
       return { removed, failed, notOurs };
     }
-  } catch (e) { if (e?.code === "ENOENT") return { removed, failed, notOurs }; failed.push(`${root}: ${String(e?.message ?? e).slice(0, 100)}`); return { removed, failed, notOurs }; }
+  } catch (e) { if (fields(e).code === "ENOENT") return { removed, failed, notOurs }; failed.push(`${root}: ${String(fields(e).message ?? e).slice(0, 100)}`); return { removed, failed, notOurs }; }
   // Which folder it is, checked again before each removal: one swapped for another (or a link) meanwhile is left.
   const id = folderId(root, { link: true });
   let names = [];
-  try { names = readdirSync(root); } catch (e) { if (e?.code !== "ENOENT") failed.push(`${root}: could not read it`); return { removed, failed, notOurs }; }
+  try { names = readdirSync(root); } catch (e) { if (fields(e).code !== "ENOENT") failed.push(`${root}: could not read it`); return { removed, failed, notOurs }; }
   for (const n of names) {
     if (join(root, n) === lock) continue;
     if (!id || folderId(root, { link: true }) !== id) { failed.push(`${root}: it changed while routr was removing it`); break; }
-    try { removePath(join(root, n)); } catch (e) { failed.push(`${join(root, n)}: ${String(e?.message ?? e).slice(0, 100)}`); }
+    try { removePath(join(root, n)); } catch (e) { failed.push(`${join(root, n)}: ${String(fields(e).message ?? e).slice(0, 100)}`); }
   }
   between();
   if (failed.length) return { removed, failed, notOurs }; // the lock goes in uninstall's finally; the folder stays
   releaseLock(lock);
   try { rmdirSync(root); removed.push(root); }
-  catch (e) { if (e?.code === "ENOTEMPTY" || e?.code === "EEXIST") notOurs.push({ path: root, what: "written there while routr was uninstalling (a worker launched since?)" }); else failed.push(`${root}: ${String(e?.message ?? e).slice(0, 100)}`); }
+  catch (e) { if (fields(e).code === "ENOTEMPTY" || fields(e).code === "EEXIST") notOurs.push({ path: root, what: "written there while routr was uninstalling (a worker launched since?)" }); else failed.push(`${root}: ${String(fields(e).message ?? e).slice(0, 100)}`); }
   return { removed, failed, notOurs };
 }
 // Only a lock that still holds this process's pid is ours to remove.
@@ -199,8 +203,8 @@ export const releaseLock = releaseFileLock;
 // (a user's own skill, no manifest) lost its SKILL.md and agents/openai.yaml. A place that is no longer routr's
 // (owner(), the linked-folder rule for pre-manifest folders included) is kept and reported in `notOurs`; one
 // already gone is nothing to do.
-export function carryOut(plan, { home = userHome(), platform = process.platform, senderRunning = false } = {}) {
-  const removed = [], failed = [], userFiles = [], notOurs = [];
+export function carryOut(plan: Pick<ReturnType<typeof uninstallPlan>, 'remove'>, { home = userHome(), platform = process.platform, senderRunning = false } = {}) {
+  const removed: string[] = [], failed: string[] = [], userFiles = [], notOurs: Item[] = [];
   let keptBinary = null;
   for (const x of plan.remove) {
     if (x.state) continue; // removeState, last, around the uninstall lock
@@ -227,7 +231,7 @@ export function carryOut(plan, { home = userHome(), platform = process.platform,
         if (out.failed.length || out.left.length) { if (!out.failed.length) removed.push(`${x.path} (routr's files)`); continue; }
       } else removePath(x.path);
       removed.push(x.path);
-    } catch (e) { failed.push(`${x.path}: ${String(e?.message ?? e).slice(0, 100)}`); }
+    } catch (e) { failed.push(`${x.path}: ${String(fields(e).message ?? e).slice(0, 100)}`); }
   }
   return { removed, failed, userFiles, notOurs, keptBinary };
 }

@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { amend, checkRecord, FORMAT, newRecord, NAME_RULE, recordStore } from "../src/workers/worker-record.mjs";
-import { leftovers } from "../src/setup/uninstall.mjs";
+import { leftovers } from "../src/setup/uninstall.ts";
 import { STATE_DIR } from "../src/platform/state-files.ts";
 import { scratch } from "./helpers.mjs";
 

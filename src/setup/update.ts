@@ -5,17 +5,25 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { loadConfig } from "./config.ts";
+import { fields } from "../platform/fields.ts";
+import { type Config, loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.ts";
 import { forgetConsentUnlessOn, telemetryState, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
 import { newer, ROUTR_VERSION } from "../platform/version.ts";
 
+type Download = { fetchFn?: typeof fetch; stallMs?: number; maxMs?: number };
+type Output = Download & { write?: (fd: number, bytes: Uint8Array, offset: number, length: number) => number };
+type UpdateOptions = Output & { checkOnly?: boolean; force?: boolean; base?: string; self?: string; spawn?: typeof startSync;
+  isStandalone?: typeof standalone; current?: string; channel?: string };
+type UpdateResult = { ok: boolean; current?: string; latest?: string | null; now?: string | null; updated: boolean;
+  channel?: string; installed?: string; available?: boolean; note?: string; error?: string } & Partial<SkillResult>;
+
 const REPO = "sirkirby/routr";
 // A compiled release binary has no script path of its own; a source checkout runs under Bun.
 
 export function assetName(platform = process.platform, arch = process.arch) {
-  const os = { darwin: "darwin", linux: "linux", win32: "windows" }[platform];
+  const os = platform === "win32" ? "windows" : platform === "darwin" || platform === "linux" ? platform : null;
   if (!os) return null;
   if (os === "windows") return "routr-windows-x64.exe"; // Windows on ARM runs the x64 build under emulation
   return `routr-${os}-${arch === "arm64" ? "arm64" : "x64"}`;
@@ -30,10 +38,11 @@ const N = String.raw`(?:0|[1-9]\d*)`;
 export const CHANNEL_TAGS = { stable: new RegExp(`^v?${N}\\.${N}\\.${N}$`), beta: new RegExp(`^v?${N}\\.${N}\\.${N}(?:-(?:beta|rc)\\.${N})?$`) };
 // The newest release on a channel from GitHub's release list, or null. Drafts never count, and the stable channel
 // also skips anything GitHub marks as a pre-release whatever its tag says.
-export function pickRelease(releases, channel = "stable") {
-  const tags = CHANNEL_TAGS[channel] ?? CHANNEL_TAGS.stable;
+export function pickRelease(releases: unknown, channel = "stable") {
+  const tags = channel === "beta" ? CHANNEL_TAGS.beta : CHANNEL_TAGS.stable;
   let best = null;
-  for (const r of Array.isArray(releases) ? releases : []) {
+  for (const row of Array.isArray(releases) ? releases : []) {
+    const r = fields(row);
     const tag = String(r?.tag_name ?? "");
     if (r?.draft || !tags.test(tag) || (channel !== "beta" && r?.prerelease)) continue;
     const v = tag.replace(/^v/, "");
@@ -47,13 +56,13 @@ export function pickRelease(releases, channel = "stable") {
 // GitHub's largest page, and picks from what is on it: a beta, rc or release older than the newest 100 releases is not
 // seen. That is many release cycles here.
 export async function latestVersion(timeoutMs = 4000, channel = "stable", fetchFn = fetch) {
-  const get = async (path) => {
+  const get = async (path: string): Promise<unknown> => {
     const r = await fetchFn(`https://api.github.com/repos/${REPO}/${path}`, { headers: { accept: "application/vnd.github+json", "user-agent": "routr" }, signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
     return r.json();
   };
   if (channel !== "beta") {
-    const tag = String((await get("releases/latest")).tag_name ?? "");
+    const tag = String(fields(await get("releases/latest")).tag_name ?? "");
     if (!CHANNEL_TAGS.stable.test(tag)) throw new Error(`GitHub's latest release ${tag || "(none)"} is not a stable version`);
     return tag.replace(/^v/, "");
   }
@@ -64,8 +73,8 @@ export async function latestVersion(timeoutMs = 4000, channel = "stable", fetchF
 
 // Every channel downloads by the exact tag it checked, never `latest/download`: the binary and SHA256SUMS fetched are
 // those of the version compared, even when a release is published between the check and the download.
-export const downloadBase = (version) => `https://github.com/${REPO}/releases/download/v${String(version).replace(/^v/, "")}`;
-const isPre = (v) => String(v).includes("-");
+export const downloadBase = (version: string) => `https://github.com/${REPO}/releases/download/v${String(version).replace(/^v/, "")}`;
+const isPre = (v: string) => String(v).includes("-");
 
 // How long a release download may take. Both are judgments, from a measurement on 2026-10-07: release binaries are 59 to
 // 82 MB (darwin-arm64 59, darwin-x64 66, linux 77, windows-x64 82), and the old limit of 120 s for the whole download
@@ -81,7 +90,7 @@ export const DOWNLOAD_MAX_MS = 30 * 60_000;
 // outlived a 15 s limit by as long as it liked (measured 16.5 s for one that exited itself then).
 export const ASK_BINARY_MS = 15_000;
 export const SKILL_INSTALL_MS = 60_000;
-const span = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
+const span = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
 
 // Fetch `url` and hand each chunk of its body to `onChunk` as it arrives: nothing holds the whole binary in
 // memory (the old download buffered it with arrayBuffer()). The stall timer restarts with every chunk and also
@@ -91,10 +100,10 @@ const span = (ms) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : ms >= 10
 // read raced against one shared abort promise stayed attached to it, so an 80 x 1 MiB transfer kept all 80
 // chunks (RSS +72 MB between chunk 10 and 80). `fetchFn` is the seam a test drives with a fake stream; like
 // fetch, it must honour the signal.
-export async function streamDownload(url, name, onChunk, { fetchFn = fetch, stallMs = DOWNLOAD_STALL_MS, maxMs = DOWNLOAD_MAX_MS } = {}) {
+export async function streamDownload(url: string, name: string, onChunk: (chunk: Uint8Array) => void, { fetchFn = fetch, stallMs = DOWNLOAD_STALL_MS, maxMs = DOWNLOAD_MAX_MS }: Download = {}) {
   const ac = new AbortController();
-  let failure = null, stall = null, reader = null;
-  const stop = (msg) => {
+  let failure: Error | null = null, stall: ReturnType<typeof setTimeout> | undefined, reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const stop = (msg: string) => {
     if (failure) return;
     failure = new Error(msg); ac.abort(failure);
     try { reader?.cancel(failure).catch(() => {}); } catch {}
@@ -128,9 +137,9 @@ export async function streamDownload(url, name, onChunk, { fetchFn = fetch, stal
 // write under a 4-byte file size limit installed a truncated binary that passed, because the whole chunk was
 // hashed), and only the bytes written are hashed. `write` (writeSync) is the seam a test drives with partial
 // writes.
-export async function downloadTo(url, name, file, { write = writeSync, ...opts } = {}) {
+export async function downloadTo(url: string, name: string, file: string, { write = writeSync, ...opts }: Output = {}) {
   const hash = createHash("sha256"), fd = openSync(file, "wx"); // from here on `file` is this call's own
-  const put = (chunk) => {
+  const put = (chunk: Uint8Array) => {
     for (let off = 0; off < chunk.length;) {
       const n = write(fd, chunk, off, chunk.length - off);
       if (!(n > 0)) throw new Error(`writing the download of ${name} made no progress (is the disk full?)`);
@@ -147,8 +156,8 @@ export async function downloadTo(url, name, file, { write = writeSync, ...opts }
 // `sweepStaging` removes those, and only those: exactly this pattern beside `self`, and only regular files (lstat: a
 // link is never followed or removed). It runs under the update lock (lockedUpdate, backgroundUpdate), so no other
 // update is writing one.
-const stagingName = (self) => `${self}.download-${process.pid}-${randomBytes(4).toString("hex")}`;
-export function sweepStaging(self) {
+const stagingName = (self: string) => `${self}.download-${process.pid}-${randomBytes(4).toString("hex")}`;
+export function sweepStaging(self: string) {
   const base = basename(self).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), mine = new RegExp(`^${base}\\.download-\\d+-[0-9a-f]{8}$`);
   let names = []; try { names = readdirSync(dirname(self)); } catch { return; }
   for (const n of names) {
@@ -161,7 +170,7 @@ export function sweepStaging(self) {
 // The version of the binary now at `self`, asked of it (`--version`), or null when it gives none. Comparing an update
 // against the running process's version could let an older detached update overwrite a newer one a person
 // had installed by hand meanwhile; the swap now compares against what is actually there.
-export function installedVersion(self, spawn = startSync) {
+export function installedVersion(self: string, spawn = startSync) {
   try { const v = String(spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" })?.stdout ?? "").trim(); return /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(v) ? v.replace(/^v/, "") : null; }
   catch { return null; }
 }
@@ -169,12 +178,28 @@ export function installedVersion(self, spawn = startSync) {
 // What `routr skill install` (the new binary's, which prints its result as JSON) did, from that JSON rather
 // than its exit status alone. Skills it kept (not routr's, or holding files routr did not write) were reported
 // as reinstalled. Installed, kept and failed are each said, with what to do about a kept one.
-export function skillOutcome(res) {
-  let j = null; try { j = JSON.parse(String(res?.stdout ?? "")); } catch {}
-  if (!j || typeof j !== "object") return { skill_reinstalled: res?.status === 0 };
-  const kept = (j.kept ?? []).map((k) => ({ where: k.where, why: k.why })), failed = (j.failed ?? []).map((f) => ({ where: f.where, error: f.error }));
+type SkillResult = { skill_reinstalled: boolean; skill_repair?: string; skill?: {
+  installed: string[]; kept: { where: string; why: string }[]; failed: { where: string; error: string }[];
+} };
+export function skillOutcome(res: { status: number | null; stdout?: unknown }): SkillResult {
+  const stdout = String(res?.stdout ?? "").trim();
+  // Preserve the exit-status fallback for an installer that prints nothing.
+  if (!stdout) return { skill_reinstalled: res?.status === 0 };
+  let j: unknown;
+  try { j = JSON.parse(stdout); } catch { throw new Error("invalid skill install result"); }
+  if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error("invalid skill install result");
+  const rows = (value: unknown) => {
+    if (!Array.isArray(value)) throw new Error("invalid skill install result");
+    return value.map(fields);
+  };
+  const text = (value: unknown) => {
+    if (typeof value !== "string") throw new Error("invalid skill install result");
+    return value;
+  };
+  const data = fields(j);
+  const kept = rows(data.kept === undefined ? [] : data.kept).map((k) => ({ where: text(k.where), why: text(k.why) })), failed = rows(data.failed === undefined ? [] : data.failed).map((f) => ({ where: text(f.where), error: text(f.error) }));
   return { skill_reinstalled: res.status === 0 && !kept.length && !failed.length,
-    skill: { installed: (j.installed ?? []).map((x) => x.where), kept, failed },
+    skill: { installed: rows(data.installed).map((x) => text(x.where)), kept, failed },
     ...(kept.length ? { skill_repair: `routr's skills were not reinstalled at ${kept.map((k) => `${k.where} (${k.why})`).join("; ")}. Move or clear each, then run \`routr skill install\`` } : {}) };
 }
 
@@ -182,9 +207,9 @@ export function skillOutcome(res) {
 // `unusable` says no live update holds that one: it is not there, or its owner is gone and it still could not be
 // taken, so it could not be written. A release that fails leaves a lock whose owner is gone once this process
 // exits, which the next run takes over.
-const unheld = (file) => { if (!existsSync(file)) return true; try { return lockIsStale(file); } catch { return false; } };
-const hold = (files) => {
-  const held = [], release = () => { for (const h of held.reverse()) releaseFileLock(h.file, h.token); };
+const unheld = (file: string) => { if (!existsSync(file)) return true; try { return lockIsStale(file); } catch { return false; } };
+const hold = (files: string[]) => {
+  const held: { file: string; token: ReturnType<typeof lockToken> }[] = [], release = () => { for (const h of held.reverse()) releaseFileLock(h.file, h.token); };
   for (const file of files) {
     try { ensureParent(file); } catch {}
     if (!takeLock(file, (f) => lockIsStale(f))) { release(); return { busy: file, unusable: unheld(file) }; }
@@ -193,15 +218,15 @@ const hold = (files) => {
   return { owned: () => held.every((h) => lockOwned(h.file, h.token)), release };
 };
 const DEFERRED = "another routr setup was updating the binary, so this one looked for no release";
-const unusableLock = (file) => `routr could not write its update lock (${file}): nothing was changed`;
+const unusableLock = (file: string) => `routr could not write its update lock (${file}): nothing was changed`;
 
 // Manual `routr update` takes the daily job's lock (backgroundUpdate) and the binary's, so no two ever swap at once:
 // not this setup's two, and not two setups' (ROUTR_HOME), which share the binary. A look (--check) swaps nothing and
 // takes none. `locks` is a seam.
-export async function lockedUpdate(opts = {}, { locks = [LOCK(), BINARY_LOCK()], run = update } = {}) {
+export async function lockedUpdate(opts: UpdateOptions = {}, { locks = [LOCK(), BINARY_LOCK()], run = update } = {}) {
   if (opts.checkOnly) return run(opts);
   const got = hold(locks);
-  if (got.busy) return { ok: false, updated: false, error: got.unusable ? unusableLock(got.busy) : `another routr update is running (${got.busy}): nothing was changed. Try again once it finishes` };
+  if (!got.release) return { ok: false, updated: false, error: got.unusable ? unusableLock(got.busy) : `another routr update is running (${got.busy}): nothing was changed. Try again once it finishes` };
   try { return await run(opts, { owned: got.owned }); } finally { got.release(); }
 }
 
@@ -211,8 +236,8 @@ export async function lockedUpdate(opts = {}, { locks = [LOCK(), BINARY_LOCK()],
 // download fast and a short write without a full disk.
 export async function update({ checkOnly = false, force = false, base = process.env.ROUTR_DOWNLOAD_BASE,
   self = process.execPath, fetchFn = fetch, spawn = startSync, isStandalone = standalone, current = ROUTR_VERSION,
-  channel = loadConfig().config.update_channel, stallMs = DOWNLOAD_STALL_MS, maxMs = DOWNLOAD_MAX_MS, write = writeSync } = {}, { owned = () => true } = {}) {
-  const out = { ok: false, current, latest: null, updated: false, ...(channel === "beta" ? { channel } : {}) };
+  channel = loadConfig().config.update_channel, stallMs = DOWNLOAD_STALL_MS, maxMs = DOWNLOAD_MAX_MS, write = writeSync }: UpdateOptions = {}, { owned = () => true }: { owned?: () => boolean } = {}): Promise<UpdateResult> {
+  const out: UpdateResult = { ok: false, current, latest: null, updated: false, ...(channel === "beta" ? { channel } : {}) };
   const on = channel === "beta" ? " on the beta channel" : "";
   // A look (--check) takes no lock, so it touches nothing; every other run holds the update lock (lockedUpdate,
   // backgroundUpdate) and first clears what a killed run left, whatever it then finds to do.
@@ -240,7 +265,7 @@ export async function update({ checkOnly = false, force = false, base = process.
     try {
       const got = await downloadTo(`${from}/${asset}`, asset, tmp, { ...dl, write });
       staged = true;
-      const parts = []; await streamDownload(`${from}/SHA256SUMS`, "SHA256SUMS", (c) => parts.push(Buffer.from(c)), dl);
+      const parts: Buffer[] = []; await streamDownload(`${from}/SHA256SUMS`, "SHA256SUMS", (c) => parts.push(Buffer.from(c)), dl);
       const want = Buffer.concat(parts).toString("utf8").split("\n").map((l) => l.trim().split(/\s+/)).find((p) => p[1] === asset)?.[0];
       if (!want || want !== got) throw new Error(`checksum mismatch for ${asset}; nothing was changed`);
       // Last thing before the swap: never replace a binary that is already this release or newer (installedVersion).
@@ -258,14 +283,14 @@ export async function update({ checkOnly = false, force = false, base = process.
     // on an undeclared name here and reported "Nothing was changed" after every successful update).
     out.updated = true;
     const v = spawn(self, ["--version"], { encoding: "utf8", timeout: ASK_BINARY_MS, killSignal: "SIGKILL" });
-    out.now = (v.stdout ?? "").trim() || null;
+    out.now = String(v.stdout ?? "").trim() || null;
     const skill = skillOutcome(spawn(self, ["skill", "install"], { encoding: "utf8", timeout: SKILL_INSTALL_MS, killSignal: "SIGKILL" }));
     const s = skill.skill, said = s && (s.kept.length || s.failed.length) ? ` · skills: ${s.installed.length} installed, ${s.kept.length} kept, ${s.failed.length} failed${s.kept.length ? " (skill_repair says what to do)" : ""}` : "";
     return { ...out, ok: true, updated: true, ...skill, note: `updated ${current} → ${out.now ?? out.latest}${on}${said}` };
   } catch (e) {
     // Say what is true: after a failed swap the old binary was put back, unless that failed too; after a successful
     // swap the update happened even if a later step failed.
-    const error = String(e?.message ?? e).slice(0, 200);
+    const error = String(fields(e).message ?? e).slice(0, 200);
     if (out.updated) return { ...out, ok: false, error, note: `updated to ${out.latest}, but a step after the swap failed (${error}). Run \`routr skill install\` yourself` };
     const intact = existsSync(self);
     return { ...out, ok: false, error, note: intact ? "Nothing was changed. You can also re-run the install command from the README." : `routr is no longer at ${self}: the previous binary is beside it as routr.old. Re-run the install command from the README.` };
@@ -282,7 +307,7 @@ export { lockIsStale }; // lives with the state files now, beside takeLock, so t
 // A running binary can be renamed on every system, but on Windows it cannot be overwritten, so it is moved aside first.
 // If the new file cannot be moved in, the old one goes back: never leave no binary. Known limit: a process killed
 // between the two renames leaves the old binary at `${self}.old` and nothing at `self`; the install command puts one back.
-export function swapBinary(self, bin, { rename = renameSync } = {}) {
+export function swapBinary(self: string, bin: string | Uint8Array, { rename = renameSync } = {}) {
   const fresh = `${self}.new`, old = `${self}.old`;
   if (typeof bin === "string") renameSync(bin, fresh); else writeFileSync(fresh, bin);
   chmodSync(fresh, 0o755);
@@ -299,18 +324,18 @@ export const UPDATE_LOG = () => join(CACHE(), "update.log");
 export { TELEMETRY_LOG };
 const DAY = 24 * 60 * 60 * 1000;
 
-export const dueForCheck = (lastCheckMs, nowMs = Date.now()) => !Number.isFinite(lastCheckMs) || nowMs - lastCheckMs > DAY;
+export const dueForCheck = (lastCheckMs: number, nowMs = Date.now()) => !Number.isFinite(lastCheckMs) || nowMs - lastCheckMs > DAY;
 
 // Why automatic updates are off, or null when they are on: the one answer doctor, setup's channel note and the daily job
 // all use. A source checkout is updated with git, never by the job (it starts only from a release binary).
-export const updatesOff = (config, { isStandalone = standalone, env = process.env } = {}) =>
+export const updatesOff = (config: Pick<Config, "auto_update">, { isStandalone = standalone, env = process.env } = {}) =>
   !isStandalone() ? "running from source" : env.ROUTR_NO_UPDATE ? "ROUTR_NO_UPDATE is set" : config?.auto_update === false ? "auto_update is false in your config" : null;
 // The job runs only from a release binary (maybeAutoUpdate checks that first), so it asks the rest.
-const updatesOn = (config) => !updatesOff(config, { isStandalone: () => true });
+const updatesOn = (config: Config) => !updatesOff(config, { isStandalone: () => true });
 
 // The daily job: the update check and the telemetry send share one detached process and one stamp.
 // `isStandalone` and `spawn` are seams, so a test can check which runs start without a release binary.
-export function maybeAutoUpdate(config, { isStandalone = standalone, spawn = spawnSelf } = {}) {
+export function maybeAutoUpdate(config: Config, { isStandalone = standalone, spawn = spawnSelf } = {}) {
   try {
     if (!isStandalone()) return false;
     try { rmSync(`${process.execPath}.old`, { force: true }); } catch {} // Windows: the binary a previous update moved aside
@@ -325,14 +350,14 @@ export function maybeAutoUpdate(config, { isStandalone = standalone, spawn = spa
 // doctor can say an update is waiting without asking GitHub itself (a command never makes the updater's network call).
 // `latest` is kept only when it is a release version (not ROUTR_DOWNLOAD_BASE's placeholder).
 // After a swap it also keeps what the skill reinstall did (skillOutcome), the repair for a kept skill included.
-export const updateRecord = (r, channel, at = new Date().toISOString()) =>
+export const updateRecord = (r: UpdateResult, channel: string, at = new Date().toISOString()) =>
   ({ at, ok: r.ok, updated: r.updated, note: r.note, error: r.error ?? null, latest: CHANNEL_TAGS.beta.test(String(r.latest ?? "")) ? r.latest : null, channel: channel ?? "stable",
     ...(r.skill_reinstalled !== undefined ? { skill_reinstalled: r.skill_reinstalled } : {}), ...(r.skill ? { skill: r.skill } : {}), ...(r.skill_repair ? { skill_repair: r.skill_repair } : {}) });
 
 // `run` is a seam: a test drives the job with a fake update, and no network.
 export async function backgroundUpdate({ run = update } = {}) {
   const job = hold([LOCK()]);
-  if (job.busy) return; // one daily job at a time in a setup
+  if (!job.release) return; // one daily job at a time in a setup
   try {
     writeFileSync(UPDATE_STAMP(), new Date().toISOString() + "\n"); // first, so a failing check is not retried on every command
     const seen = telemetryState();
@@ -343,13 +368,13 @@ export async function backgroundUpdate({ run = update } = {}) {
       catch {} // The updater must still run if the log folder is unwritable.
     }
     // Telemetry first: it is quick, and an update that swaps the binary should not take it with it.
-    if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(e?.message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
+    if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(fields(e).message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
     if (!updatesOn(config)) return;
     // The binary is every setup's: while another setup's updater has it, this one swaps nothing, and records that it
     // looked for no release, so the stamp written above is not read as a check of one.
     const binary = hold([BINARY_LOCK()]);
-    const record = (r) => { if (job.owned()) writeJsonAtomic(UPDATE_LOG(), updateRecord(r, config.update_channel), { preserveOnError: true }); }; // whole and never missing: status reads it
-    if (binary.busy) { record(binary.unusable ? { ok: false, updated: false, error: unusableLock(binary.busy) } : { ok: true, updated: false, note: DEFERRED }); return; }
+    const record = (r: UpdateResult) => { if (job.owned()) writeJsonAtomic(UPDATE_LOG(), updateRecord(r, config.update_channel), { preserveOnError: true }); }; // whole and never missing: status reads it
+    if (!binary.release) { record(binary.unusable ? { ok: false, updated: false, error: unusableLock(binary.busy) } : { ok: true, updated: false, note: DEFERRED }); return; }
     try { record(await run({ channel: config.update_channel }, { owned: () => job.owned() && binary.owned() })); } finally { binary.release(); }
   } finally { job.release(); }
 }
@@ -359,13 +384,14 @@ export async function backgroundUpdate({ run = update } = {}) {
 // is offered only when the job saw it on the channel the user is on now (after a switch the old record says nothing)
 // and it is newer than this binary. With updates off the record is no longer refreshed, so nothing is offered and the
 // person is told how to look by hand. `isStandalone`, `env`, `now`, `current`, `log` and `stamp` are test seams.
-export function autoUpdateStatus(config, { isStandalone = standalone, env = process.env, now = Date.now(), current = ROUTR_VERSION, log = UPDATE_LOG(), stamp = UPDATE_STAMP() } = {}) {
+export function autoUpdateStatus(config: Pick<Config, "auto_update" | "update_channel">, { isStandalone = standalone, env = process.env, now = Date.now(), current = ROUTR_VERSION, log = UPDATE_LOG(), stamp = UPDATE_STAMP() } = {}) {
   const why_off = updatesOff(config, { isStandalone, env }), on = !why_off, channel = config?.update_channel ?? "stable";
-  let checked = null, last = null;
+  let checked = null, last: unknown = null;
   try { checked = Math.round((now - statSync(stamp).mtimeMs) / 3600000); } catch {}
   try { last = JSON.parse(readFileSync(log, "utf8")); } catch {}
-  const waiting = on && CHANNEL_TAGS.beta.test(String(last?.latest ?? "")) && last.channel === channel && newer(last.latest, current);
+  const { latest, channel: logged, at } = fields(last);
+  const waiting = on && typeof latest === "string" && CHANNEL_TAGS.beta.test(latest) && logged === channel && newer(latest, current);
   return { on, channel, why_off, checked_hours_ago: checked, last,
-    available: waiting ? { version: last.latest, seen_hours_ago: hoursAgo(last.at, now) } : null,
+    available: waiting ? { version: latest, seen_hours_ago: hoursAgo(typeof at === "string" ? at : null, now) } : null,
     ...(on ? {} : { check_by_hand: "routr update --check" }) };
 }
