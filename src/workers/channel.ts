@@ -1,4 +1,4 @@
-// The control channel to a headless worker's holder: the one process that owns the harness (headless.mjs). Measured as
+// The control channel to a headless worker's holder: the one process that owns the harness (headless.ts). Measured as
 // prototype p35 on macOS, Linux, Windows x64 and ARM64, compiled (routr-lab results/p35-channel-2026-10-21):
 //   - Holdership is a numbered generation, claimed by exclusive create (`gen-N.claim`); five holders started at once,
 //     exactly one won. Each generation binds its own endpoint and nothing deletes another live generation's.

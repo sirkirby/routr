@@ -1,6 +1,6 @@
 // Where a worker runs, chosen in one place.
 import { expect, test } from "bun:test";
-import { executionFor, inCore } from "../src/launch/backends.ts";
+import { executionFor, inCore } from "../../src/launch/backends.ts";
 
 test("a worker runs in a pane inside herdr, in a terminal inside herdr-core, and headless anywhere else", () => {
   expect(executionFor({ HERDR_ENV: "1" })).toBe("pane");

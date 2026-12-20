@@ -12,7 +12,7 @@ export const lookAt = (pg: number) => (process.platform === "darwin" ? `pgrep -l
 const OTHER = "unrecognised";
 const SEND_CODES = new Set(["handed_to_harness", "accepted", "queued", "prompted", "refused", "unknown", "failed"]);
 const SEND_WHYS = new Set([
-  // the holder's own (headless.mjs)
+  // the holder's own (headless.ts)
   "empty", "ended", "harness_ended", "harness_not_started", "harness_refused", "next_turn", "no_reply", "no_session", "not_started",
   "not_started_in_time", "not_written", "queue_full", "state_not_written", "stopping", "task_not_written", "unknown_op",
   // no answer at all, and the channel's (channel.ts) and the system's socket codes

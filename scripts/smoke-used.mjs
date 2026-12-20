@@ -18,7 +18,7 @@ import { HARNESSES, KINDS, notReady } from "../src/harnesses/harnesses.ts";
 import { start } from "../src/platform/processes.ts";
 import { harnessEnv } from "../src/platform/worker-env.ts";
 import { usedOf } from "../src/ledger/ledger.ts";
-import { agyReader } from "../src/workers/backends/headless.mjs";
+import { agyReader } from "../src/workers/backends/headless.ts";
 import { claudeCounts, codexCount, grokCounts, usedBy } from "../src/ledger/used.ts";
 
 const TASK = "Reply with the single word ONE. Run no command and change no file.";
