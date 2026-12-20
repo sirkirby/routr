@@ -122,10 +122,8 @@ function withdrawn(ledger: string | undefined, consent: string) {
 
 // The daily job calls this when the config does not say true: a yes given before a hand edit to false is withdrawn, so
 // a later hand edit back to true cannot send the rows recorded in between.
-export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
+export function forgetConsentUnlessOn(config: Settings, ledger?: string, seen = state(ledger)) {
   if (config?.telemetry === true) return;
-  const seen = state(ledger);
-  if (ledger === undefined && settingAt(CONFIG_PATH()) !== false) return;
   retire(seen, ledger);
 }
 
@@ -140,10 +138,13 @@ function retire(seen: State, ledger?: string) {
     try {
       // A sender can hold the state lock here. Serialize this independent marker
       // with its last consent read and POST initiation, never with network I/O.
-      underGuard(STATE(ledger) + ".send", () => {
+      const publish = () => {
         writeJsonAtomic(withdrawal(ledger, id), true, { preserveOnError: true });
         return true;
-      }, { wait: true });
+      };
+      // If a paused request outlasts the guard wait, leave the withdrawal for
+      // the sender's final check and every subsequent request of this opt-in.
+      if (!underGuard(STATE(ledger) + ".send", publish, { wait: true })) publish();
     }
     catch {} // Unwritable state must not also suppress the detached update check.
   }
@@ -250,15 +251,14 @@ function telemetryRow(e: Shareable, install: string) {
 const BATCH_BYTES = 200 * 1024;
 export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PATH(), fetchFn = fetch, timeoutMs = 15000, all = false, now = new Date().toISOString() } = {}) {
   const s = state(ledger), consent = s.opted_in_at;
-  const stopped = (sent: number) => ({ ok: false, sent, error: "telemetry consent changed or is missing" });
+  const stopped = (sent: number) => ({ ok: false, sent, error: "could not confirm telemetry consent. Check routr telemetry status and retry if sharing is on." });
   // Older opt-ins have only a timestamp. Every new opt-in also has a local id, even at the same time.
   // Called under the state lock. Only an explicit true keeps this opt-in, even
   // if a later settings edit changes the switch back without a new opt-in.
   const current = (cur: State) => {
-    if (cur.opted_in_at !== consent || cur.consent_id !== s.consent_id) return false;
     const setting = settingAt(configPath);
     if (setting === false) withdraw(cur, ledger);
-    return setting === true;
+    return setting === true && cur.opted_in_at === consent && cur.consent_id === s.consent_id;
   };
   if (!consent || !withStateLock(ledger, current)) return stopped(0);
   const install = installId(ledger)!;
@@ -274,12 +274,12 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
     // Start the POST before an opt-out can complete, but release the lock before waiting.
     const body = JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) });
-    let succeeded = false;
+    let checkedExit = false;
     try {
       const request = withStateLock(ledger, () => {
         let started: Promise<Response> | undefined;
         const checked = underGuard(STATE(ledger) + ".send", () => {
-          if (!current(state(ledger))) return false;
+          if (!current(state(ledger)) || withdrawn(ledger, s.consent_id ?? consent)) return false;
           started = fetchFn(`${ENDPOINT}/v1/rows`, {
             method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(timeoutMs),
           });
@@ -291,20 +291,23 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
       const res = await request;
       if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
       try { refused += (await res.json()).refused ?? 0; } catch {}
-      succeeded = true;
+      sent += batch.length;
+      // A timestamp split across batches stays pending until its final batch succeeds.
+      // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
+      const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
+      const accepted = withStateLock(ledger, (cur) => {
+        if (!current(cur)) return false;
+        if (through && later(through, cur.sent_through ?? "")) saveState({ ...cur, sent_through: through }, ledger);
+        return true;
+      });
+      checkedExit = true;
+      if (!accepted) return stopped(sent);
     } finally {
-      if (!succeeded && settingAt(configPath) === false) retire(s, ledger);
+      if (!checkedExit) {
+        const observed = state(ledger);
+        if (settingAt(configPath) === false) retire(observed, ledger);
+      }
     }
-    sent += batch.length;
-    // A timestamp split across batches stays pending until its final batch succeeds.
-    // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
-    const through = batch.findLast((b) => b.ts !== rows[i]?.ts)?.ts;
-    const accepted = withStateLock(ledger, (cur) => {
-      if (!current(cur)) return false;
-      if (through && later(through, cur.sent_through ?? "")) saveState({ ...cur, sent_through: through }, ledger);
-      return true;
-    });
-    if (!accepted) return stopped(sent);
   }
   return { ok: true, sent, ...(refused ? { refused } : {}) };
 }
