@@ -10,6 +10,7 @@ import { prepareOtel } from "../../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
 import { workers } from "../../src/workers/worker.ts";
+import { sendCommand } from "../../src/workers/workers.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
 import { unmakeWorktree } from "../../src/platform/worktree.ts";
 import { EventEmitter } from "node:events";
@@ -2146,4 +2147,33 @@ test("a holder and its channel accept only literal worker identifiers", async ()
     expect(() => endpointFor(id, 1)).toThrow("invalid_worker_id");
     expect(ownEndpoint(id, "other")).toBe(false);
   }
+});
+
+test("a live worker can receive messages despite unreadable saved state", async () => {
+  const w = world(), name = "live";
+  expect(w.launch(name, w.task(`${BRIEF} HOLD`)).ok).toBe(true);
+  try {
+    for (const state of ["{", JSON.stringify({ turns: [null] })]) {
+      writeFileSync(join(w.runDir(name), "state.json"), state);
+      const sent = w.run(["send", "--name", name, "--kind", "other", "--task", SENT]);
+      expect(sent.state).toBe("delivered");
+    }
+  } finally { w.release(); await w.settled(name); }
+});
+
+test("resume refuses a changed working directory before spawning a holder", async () => {
+  const w = world(), name = "changed";
+  expect(w.launch(name, w.task(BRIEF)).ok).toBe(true);
+  expect(await w.settled(name)).toBe(true);
+  const dir = w.runDir(name), file = join(dir, "worker.json");
+  expect(await until(() => existsSync(join(dir, "gen-1.released")))).toBe(true);
+  let spawned = false;
+  const ws = workers({ root: dirname(dirname(dir)), env: {}, ready: async () => {
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), cwd: dir }));
+    return null;
+  }, spawn: () => { spawned = true; return false; } });
+  const result = await sendCommand(["--name", name, "--kind", "other", "--task", SENT], { workers: ws, settings: () => cfg(), env: {} });
+  expect(spawned).toBe(false);
+  expect(result.error).toContain("changed before startup");
+  expect(result.next.some((s) => s.why.includes("Inspect"))).toBe(true);
 });
