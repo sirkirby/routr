@@ -714,3 +714,50 @@ test("failed requests still retire an observed opt-out without advancing the cur
     expect(telemetryState(ledger)).toMatchObject({ opted_in_at: null, sent_through: now });
   }
 });
+
+test("an old request observes a later opt-out even after consent was renewed or the cursor lock is busy", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const now = "2026-09-01T00:00:00.000Z";
+  for (const mode of ["ok", "failed", "busy"]) {
+    const dir = scratch("late-off"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+    setTelemetry(true, configPath, { ledger, now });
+    writeFileSync(ledger, JSON.stringify(row()) + "\n");
+    const sent = sendRows({ ledger, configPath, fetchFn: async () => {
+      await Promise.resolve();
+      expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+      writeFileSync(configPath, "{}");
+      if (mode === "busy") writeFileSync(join(dir, "telemetry.json.lock"), JSON.stringify({ pid: process.pid, token: "busy" }));
+      return new Response("{}", { status: mode === "failed" ? 503 : 200 });
+    } });
+    if (mode === "busy") await expect(sent).rejects.toThrow("busy");
+    else expect((await sent).ok).toBe(false);
+    expect(telemetryState(ledger).opted_in_at).toBeNull();
+  }
+});
+
+test("a withdrawal survives contention on both the state and send locks", async () => {
+  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("held-send"), ledger = join(dir, "ledger.jsonl"), config = join(dir, "settings.json");
+  expect(setTelemetry(true, config, { ledger }).ok).toBe(true);
+  for (const ext of ["lock", "send.takeover"]) writeFileSync(join(dir, "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
+  forgetConsentUnlessOn({ telemetry: false }, ledger);
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+});
+
+test("a confirmed settings read retires only the opt-in that preceded it", async () => {
+  const { forgetConsentUnlessOn, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { loadConfig } = await import("../../src/setup/config.ts");
+  const dir = scratch("observed-off"), ledger = join(dir, "ledger.jsonl"), path = join(dir, "settings.json");
+  for (const renew of [false, true]) {
+    setTelemetry(true, path, { ledger });
+    const seen = telemetryState(ledger);
+    writeFileSync(path, "{}");
+    loadConfig(path, () => {
+      if (renew) setTelemetry(true, path, { ledger });
+      else writeFileSync(path, '{"telemetry":true}');
+      forgetConsentUnlessOn({ telemetry: false }, ledger, seen);
+    });
+    expect(Boolean(telemetryState(ledger).opted_in_at)).toBe(renew);
+  }
+  loadConfig(dir, () => { throw new Error("a failed read did not confirm an opt-out"); });
+});
