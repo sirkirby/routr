@@ -2,7 +2,7 @@
 // rows, worker records, saved advice and kept readings written before a rename still hold the old id: each is read
 // through currentHarnessId at the one place it is read, and nothing is rewritten for it but the settings file, by
 // setup. A name a person or an agent types is never read through it: an old id typed is a name routr does not know.
-// Imports nothing, so a module that may import only node: and the state files (a worker's record) can read it.
+// Imports nothing, so reading a worker record for help never loads the harness registry.
 //   cursor: the id while the harness was the Cursor CLI, which Grok Build is replacing (2026-12).
 const FORMER = { cursor: "grok" };
 export function currentHarnessId(name: string): string;

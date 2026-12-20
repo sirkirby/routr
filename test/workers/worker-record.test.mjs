@@ -99,14 +99,15 @@ test("uninstall reads records through the store: a run folder of routr's is a wo
   expect(found.unknown).toEqual(["c3", "d4", "e5"].map((n) => store.runDir(n)));
 });
 
-test("the command table alone gives the name rule a value, and the record module imports only node:, the state files and the former harness ids, which import nothing", async () => {
+test("the command table alone gives the name rule a value, and the record module imports only node:, state files and import-free field and harness ID checks", async () => {
   // A process of its own: nothing else of routr loaded first.
   const p = Bun.spawnSync([process.execPath, "-e", `const { COMMANDS } = await import(${JSON.stringify(new URL("../../src/cli/command-table.ts", import.meta.url).href)});
     console.log(JSON.stringify(COMMANDS.launch.flags.find((f) => f.name === "--name").description));`]);
   expect(p.exitCode).toBe(0);
   expect(JSON.parse(p.stdout.toString())).toBe(`worker agent name (${NAME_RULE})`);
   const imports = (file) => [...readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8").matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
-  expect(imports("workers/worker-record.ts").filter((m) => !m.startsWith("node:"))).toEqual(["../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
+  expect(imports("workers/worker-record.ts").filter((m) => !m.startsWith("node:"))).toEqual(["../platform/fields.ts", "../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
   expect(imports("harnesses/harness-ids.ts")).toEqual([]);
+  expect(imports("platform/fields.ts")).toEqual([]);
   expect(imports("platform/state-files.ts").filter((m) => !m.startsWith("node:"))).toEqual([]);
 });

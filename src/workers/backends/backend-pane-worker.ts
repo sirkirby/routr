@@ -316,7 +316,7 @@ async function retirePane(store: ReturnType<typeof recordStore>, prior: Stored &
     delete shared.pane_session;
     const same = () => {
       const now = store.read(prior.name).worker;
-      return isDeepStrictEqual(now, prior) || isDeepStrictEqual(now, shared);
+      return now?.id === prior.id && (isDeepStrictEqual(now, prior) || isDeepStrictEqual(now, shared));
     };
     if (!same()) return;
     const used = await usedBy(prior, null);

@@ -5,7 +5,7 @@ import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
-import { fields } from "./fields.ts";
+import { fields, terminalId } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
 const kindOf = (name: unknown) => typeof name === "string"
   ? KINDS.find((kind) => name === kind || registry[kind].herdrAlso?.includes(name)) ?? "another agent"
@@ -17,8 +17,6 @@ const absolutePath = (s: unknown): s is string => typeof s === "string" && s.len
 const folder = (s: unknown): s is string => absolutePath(s) && s.length <= 512;
 export const herdrId = (s: unknown): s is string => typeof s === "string" && s.length > 0;
 const id = herdrId;
-// herdr's id for the terminal in a pane (0.9.5: `term_` and hexadecimal digits), which stays with it when its pane's id changes.
-const terminalId = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
 const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
 export function processFailure(tool: "git" | "herdr", args: string[], code: string, missing = false) {
   const command = args.slice(0, 2).join(" ");

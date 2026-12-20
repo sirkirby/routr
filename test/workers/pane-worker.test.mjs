@@ -803,8 +803,8 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   expect(commands(kept)).toContain("herdr pane close w1:p7");
   expect(read(ledger)).toEqual([row]);
   const recordFile = join(dir, "worker.json");
-  for (const pane_terminal of [undefined, [], " "]) {
-    writeFileSync(recordFile, JSON.stringify({ ...worker.record, pane_terminal }));
+  for (const patch of [{ herdr_socket: [] }, { herdr_socket: " " }, ...[undefined, [], " ", "bad id"].map((pane_terminal) => ({ pane_terminal }))]) {
+    writeFileSync(recordFile, JSON.stringify({ ...worker.record, ...patch }));
     const invalid = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
     expect([invalid.state, existsSync(dir), existsSync(path)]).toEqual(["refused", true, true]);
     expect(invalid.headline).toContain("terminal");
@@ -1033,4 +1033,13 @@ test("a nonboolean workspace linkage flag cannot rule out a worktree", () => {
     const worktree = { is_linked_worktree: flag, checkout_path: "relative" };
     expect(herdrResult(["workspace", "list"], herdrOK({ workspaces: [{ workspace_id: "w1", worktree }] })).ok).toBe(false);
   }
+});
+
+test("an object identity cannot authorize pane name reuse across reads", async () => {
+  const { claimPaneName } = await import("../../src/workers/backends/backend-pane-worker.ts");
+  const { dir, record } = paneWorker();
+  const file = join(dir, "worker.json"), saved = JSON.stringify({ ...record, id: {} });
+  writeFileSync(file, saved);
+  await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
+  expect(readFileSync(file, "utf8")).toBe(saved);
 });

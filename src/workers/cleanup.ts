@@ -27,7 +27,7 @@ import { callHerdr, callGit, processError, processSteps } from "../platform/proc
 import { probe } from "../platform/processes.ts";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
-import { recordStore, WORKER_LABEL, WORKER_NAME } from "./worker-record.ts";
+import { recordStore, validSocket, WORKER_LABEL, WORKER_NAME } from "./worker-record.ts";
 import { inCore } from "../launch/backends.ts";
 import { removeRunFolder } from "../ledger/observed.ts";
 import { usedBy } from "../ledger/used.ts";
@@ -37,7 +37,7 @@ import { usedBy } from "../ledger/used.ts";
 import type { Stored } from "./worker-record.ts";
 import type { Step } from "../cli/next.ts";
 import type { Options } from "../launch/launch.ts";
-import { fields } from "../platform/fields.ts";
+import { fields, terminalId } from "../platform/fields.ts";
 import { resultOf } from "../platform/process-boundary.ts";
 
 type Pane = { pane_id: string; terminal_id?: string; workspace_id?: string; agent_status: string };
@@ -65,7 +65,7 @@ function spacesOf(data: unknown): Space[] | null {
 }
 const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {env?: NodeJS.ProcessEnv; own?: unknown} = {}) => {
   try {
-    const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && (!w.herdr_socket || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
+    const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && validSocket(w.herdr_socket) && (w.herdr_socket == null || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
     for (const n of store.names()) {
       const w = store.read(n).worker;
       if (mine(w)) await store.lock(n, async (assertOwned) => {
@@ -83,8 +83,10 @@ const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {e
 const paneWorkersIn = (path: string, env: NodeJS.ProcessEnv) => {
   try {
     const store = recordStore();
-    return store.names().map((n) => store.read(n).worker).filter((x): x is Stored => x?.backend === "pane" && (!x.herdr_socket || x.herdr_socket === env?.HERDR_SOCKET_PATH)
-      && ((typeof fields(x.worktree).path === "string" && realOr(String(fields(x.worktree).path)) === realOr(path)) || typeof x.cwd === "string" && realOr(x.cwd) === realOr(path)));
+    return store.names().map((n) => store.read(n).worker).filter((x): x is Stored => x?.backend === "pane"
+      && ((typeof fields(x.worktree).path === "string" && realOr(String(fields(x.worktree).path)) === realOr(path)) || typeof x.cwd === "string" && realOr(x.cwd) === realOr(path))
+      // Only a known different session rules a tenant out. A damaged one must reach strayFrom.
+      && (!validSocket(x.herdr_socket) || x.herdr_socket == null || x.herdr_socket === env?.HERDR_SOCKET_PATH));
   } catch { return []; }
 };
 const herdrLine = (args: string[]) => displayCommand(["herdr", ...args]);
@@ -265,10 +267,10 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   // the folder's removal, with its record gone: the worker `--worker` names, and each worker in `tenants`.
   const strayFrom = async (path: string, workspace: string | null | undefined, tenants: Stored[], panes?: Pane[]) => {
     if (viaGit || !(ownTerminal || tenants.length)) return null;
-    const damaged = tenants.filter((t) => typeof t.pane_terminal !== "string" || !t.pane_terminal.trim());
+    const damaged = tenants.filter((t) => !terminalId(t.pane_terminal) || !validSocket(t.herdr_socket));
     if (damaged.length) {
       missing("worktree", path);
-      return { why: `missing terminal identity for ${few(damaged.map((w) => w.name))} in ${path}, so whether work is still running is unknown`,
+      return { why: `missing or invalid terminal or session identity for ${few(damaged.map((w) => w.name))} in ${path}, so whether work is still running is unknown`,
         next: damaged.map((w) => runNext("Inspect the worker record.", ["routr", "workers", "--name", w.name])) };
     }
     const panesNow = panes ?? await paneList([]);
