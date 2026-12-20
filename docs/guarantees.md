@@ -353,7 +353,8 @@ into each harness's own skills folder, and an extra account's where its harness 
 
 Install and uninstall touch only what is provably routr's, by structure: a folder holding routr's manifest
 `.routr-install.json` (written in the same staged write as the skill, naming it and every file routr wrote), or a
-link to such a folder in `~/.agents/skills`. Nothing is written or removed through a link inside a skill folder. One
+link to such a folder in `~/.agents/skills`. The home directory can have another name if both names resolve to
+the same folder. A link through an unrelated shortcut to the skill does not qualify. Nothing is written or removed through a link inside a skill folder. One
 exception, for folders an older routr wrote before manifests existed: a `routr` folder with no manifest is taken for
 routr's when it holds the files that routr wrote then and its `SKILL.md` frontmatter names the skill; never below a linked
 folder (a folder above one may be a link, as with dotfiles, but such a folder below a link is never adopted), and
