@@ -67,6 +67,8 @@ const NOT_STARTED = (p: Probe) => p.state === "unreadable" ? p.why : fields(p.re
 const PATH_TOO_LONG = NOT_STARTED({ state: "released", released: { why: "path_too_long" } });
 
 // The same, for a probe that could not read one of its holder's markers (channel.ts's `unreadable`).
+const inspectCurrent = (name: string) => runNext("Inspect the current worker before retrying.", ["routr", "workers", "--name", name]);
+const changedBeforeStartup = (name: string) => `${name}'s worker record changed before startup; nothing was sent`;
 const changedDuringStartup = (name: string) => `${name}'s worker record changed during startup; nothing was sent`;
 const markerWhy = (name: string, p: Probe) => unreadableWhy(name, p.unreadable!.file, p.unreadable!.code);
 // Start the next holder of a worker (launch, or send to an idle one) and wait until its channel answers. Under the lock.
@@ -78,7 +80,7 @@ async function becomeHolder(store: Context['store'], name: string, expectedId: u
     const code = beforeRecord.unreadable ?? "invalid";
     return { state: "unreadable", why: unreadableWhy(name, "worker.json", code), unreadable: { file: "worker.json", code } };
   }
-  if (beforeRecord.worker.id !== expectedId) return { state: "replaced" };
+  if (beforeRecord.worker.id !== expectedId) return { state: "replaced_before_start" };
   const spawned = spawn(["workers", "--hold", name]);
   const until = Date.now() + timeoutMs;
   let p;
@@ -157,10 +159,10 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   step("reserve", true, `Made ${dir} for ${o.name}`);
   const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, id, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
   if (p.state !== "alive") {
-    if (p.state === "replaced") {
+    if (p.state === "replaced" || p.state === "replaced_before_start") {
       out.worker = null;
-      out.next.push(runNext("Inspect the current worker before retrying.", ["routr", "workers", "--name", o.name]));
-      throw new Error(changedDuringStartup(o.name));
+      out.next.push(inspectCurrent(o.name));
+      throw new Error(p.state === "replaced" ? changedDuringStartup(o.name) : changedBeforeStartup(o.name));
     }
     if (p.state === "unreadable") out.next.push(doNext(`Inspect ${dir} and the worker before cleanup or another launch.`));
     else if (!["starting", "unreachable"].includes(p.state)) await unreserve();
@@ -300,10 +302,11 @@ export const headless = {
       p = await store.lock(name, async (assertOwned) => {
         const r = me.still();
         if (typeof r === "object" && r.unreadable) return { state: "unreadable", unreadable: { file: "worker.json", code: r.unreadable } };
-        if (r !== "same") return { state: "replaced" };
+        if (r !== "same") return { state: "replaced_before_start" };
         return becomeHolder(store, name, w.id, { spawn, assertOwned });
       });
-      if (p.state === "replaced") throw refusal(changedDuringStartup(name));
+      if (p.state === "replaced_before_start") throw refusal(changedBeforeStartup(name), [inspectCurrent(name)]);
+      if (p.state === "replaced") throw refusal(changedDuringStartup(name), [inspectCurrent(name)]);
       if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged(p.unreadable?.code));
       if (p.state !== "alive") throw refusal(`${name}: ${NOT_STARTED(p)}`);
       r = await hand("send", 45000);
