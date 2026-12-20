@@ -2078,7 +2078,8 @@ test("a damaged turn cannot turn an earlier partial usage count into the worker 
   expect(streamUsed(headless.keptTurns({ dir }), "one")).toEqual({ missing: "no_count" });
 });
 
-test("a damaged holder record at startup leaves the run for inspection", async () => {
+for (const released of [true, false]) test(`a damaged holder record at startup leaves the run for inspection (released: ${released})`, async () => {
+  const { claim, markReleased } = await import("../../src/workers/channel.ts");
   const w = world(), file = w.task(BRIEF), advice = w.advise(file);
   const saved = [process.env.HOME, process.env.USERPROFILE];
   process.env.HOME = process.env.USERPROFILE = w.home;
@@ -2087,6 +2088,10 @@ test("a damaged holder record at startup leaves the run for inspection", async (
     const result = await launch(["--subscription", "claude", "--name", "bad", "--model", "m", "--task-file", file, "--advice", advice, "--cwd", w.work, "--timeout", "1s"], {
       env: {}, settings: () => cfg(), ready: async () => null, spawn: () => {
         writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, "utf8")), kind: "constructor" }));
+        if (released) {
+          claim(w.runDir("bad"), 1);
+          markReleased(w.runDir("bad"), 1, { why: "channel_not_bound" });
+        }
         return true;
       },
     });
