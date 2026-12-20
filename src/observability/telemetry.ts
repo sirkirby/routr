@@ -39,13 +39,13 @@ export const envOff = (env = process.env) => (env.CI ? "running in CI" : env.DO_
 
 // On only when the config says true AND `routr telemetry on` recorded the person's yes (opted_in_at). A `true` left by
 // 0.1.21, whose setup prompt defaulted to yes, is not a yes.
-export function telemetryStatus(config: Settings, env = process.env, st = state(), path = CONFIG_PATH()) {
+export function telemetryStatus(config: Settings, env = process.env, st: State & { withdrawalPending?: boolean } = telemetryState(), path = CONFIG_PATH()) {
   const why = envOff(env) ?? (config?.telemetry !== true ? "not turned on (the default): routr telemetry on"
     : !applies(st, path) ? "sharing was enabled with another settings file"
     : !st.opted_in_at ? "turned on before sharing became opt-in: run routr telemetry on to confirm" : null);
   // A timed-out withdrawal blocks future batches, but the sender already
   // inside the guard may still start its request. The job log can be unwritable.
-  if (why && st.opted_in_at === null && st.sent_through && guardActive(STATE() + ".send")) {
+  if (why && st.withdrawalPending) {
     return { on: false, why_off: "Telemetry withdrawal pending. An earlier request may still start. Check routr telemetry status again." };
   }
   return { on: !why, why_off: why };
@@ -159,7 +159,11 @@ function retire(seen: State, ledger?: string) {
   }
 }
 
-export const telemetryState = (ledger?: string) => state(ledger); // read-only view, for callers that pass their own ledger
+// Derive the warning from this ledger at read time. Never write it to the state file.
+export function telemetryState(ledger?: string) {
+  const s = state(ledger);
+  return { ...s, withdrawalPending: s.opted_in_at === null && !!s.sent_through && guardActive(STATE(ledger) + ".send") };
+}
 
 function state(ledger?: string): State {
   try {
@@ -365,7 +369,7 @@ export function telemetryCommand(args: string[], config: Settings, configPath?: 
     const blocked = envOff();
     return r.ok && sub === "on" && blocked ? { ...r, telemetry: "off", why_off: blocked, note: `set to on, but it stays off while ${blocked}` } : r;
   }
-  const st = telemetryStatus(config, process.env, state(), configPath), s = state();
+  const s = telemetryState(), st = telemetryStatus(config, process.env, s, configPath);
   return { ok: true, telemetry: st.on ? "on" : "off", ...(st.why_off ? { why_off: st.why_off } : {}), endpoint: ENDPOINT, install_id: s.install_id ?? null, last_sent_through: s.sent_through ?? null,
     last_send: lastTelemetrySend(), daily_send: dailyTelemetrySend(config), what: NOTICE };
 }

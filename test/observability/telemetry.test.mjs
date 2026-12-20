@@ -848,3 +848,14 @@ test("the daily update survives a pending withdrawal and an unwritable telemetry
     }
   } finally { Object.assign(process.env, prior); }
 }, 15000);
+
+test("share checks for a pending request beside the selected ledger only", async () => {
+  const { shareCommand } = await import("../contract.mjs");
+  const dir = scratch("pending-share"), ledger = join(dir, "ledger.jsonl"), out = join(dir, "export.jsonl");
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ opted_in_at: null, sent_through: "2026-09-01T00:00:00.000Z" }));
+  const share = () => shareCommand({ ledger, out }, { telemetry: false }, { env: {} });
+  expect(share()).not.toContain("withdrawal pending");
+  writeFileSync(join(dir, "telemetry.json.send.takeover"), JSON.stringify({ pid: process.pid, token: "busy" }));
+  expect(share()).toContain("withdrawal pending");
+});
