@@ -16,6 +16,37 @@ function enabledConfig(ledger) {
   return path;
 }
 
+test("historical subagent labels yield only fixed model ids, never annotations or trailing tasks", async () => {
+  const { telemetryRows } = await import("../../src/observability/telemetry.ts");
+  const { subagentLabels } = JSON.parse(readFileSync(join(import.meta.dir, "../fixtures/seen-values.json"), "utf8"));
+  const project = (model) => telemetryRows([row({ subagents: [{ advised: "basic", model }] })], "fixture")[0];
+  for (const [label, expected] of Object.entries(subagentLabels)) {
+    expect(project(label).subagents).toEqual([{ advised: "basic", model: expected }]);
+    expect(project(label + " PRIVATE").subagents[0].model).toBe("other");
+  }
+  for (const prefix of ["GPT-6 Sol/high", "gpt-6-sol → high"]) {
+    const r = project(prefix + "; PRIVATE → standard → gpt-6-sol");
+    expect(r.subagents[0].model).toBe("gpt-6-sol");
+    expect(JSON.stringify(r)).not.toContain("PRIVATE");
+  }
+  for (const value of ["PRIVATE/high", "PRIVATE high", "sonnet/private", "sonnet/high; private", "sonnet/high; private → basic → haiku", "inherited Claude", "gpt-6-sol, high private", ["sonnet/high"]])
+    expect(project(value).subagents[0].model).toBe("other");
+  const [r] = telemetryRows([row({ chose: { model: "sonnet/high" }, outcome: { verdict: "pass", check: "none" } })], "fixture");
+  expect(r.chose.model).toBe("other");
+  expect(r.outcome).toMatchObject({ verdict: "pass", check: "none" });
+});
+
+test("the telemetry smoke check still fails for unknown labels without printing rejected text", () => {
+  const home = scratch("telemetry-smoke"), dir = join(home, ".local/share/routr");
+  mkdirSync(dir, { recursive: true });
+  const entry = row({ subagents: [{ model: "PRIVATE high", advised: "standard" }] });
+  writeFileSync(join(dir, "ledger.jsonl"), JSON.stringify(entry) + "\n");
+  const run = Bun.spawnSync([process.execPath, "--no-env-file", join(import.meta.dir, "../../scripts/smoke-telemetry.mjs")], { env: cliEnv(home, { ROUTR_HOME: home }) });
+  expect(run.exitCode).toBe(1);
+  expect(run.stdout.toString()).toContain("subagents.0.model: 1");
+  expect(run.stdout.toString() + run.stderr.toString()).not.toContain("PRIVATE");
+});
+
 test("legacy share and sender bytes match v3 exactly, including both versions of a revised legacy run", async () => {
   const home = scratch("legacy-share-bytes"), ledger = join(home, "ledger.jsonl"), file = join(home, "share.jsonl");
   const run_id = randomUUID(), old = row({ run_id, jev_model: "jev-1.13.0" });
