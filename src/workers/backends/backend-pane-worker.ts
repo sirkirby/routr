@@ -309,19 +309,20 @@ export const pane = {
 
 // ---- launch --------------------------------------------------------------------------------------------------------
 // A lookup or a usage read can take time. Only retire the exact record we observed.
-async function retirePane(store: ReturnType<typeof recordStore>, prior: Stored & Prior) {
+export async function retirePane(store: ReturnType<typeof recordStore>, prior: Stored, adopted = false) {
   await store.lock(prior.name, async (assertOwned) => {
-    // Adopting the same terminal deliberately clears its prior session before the prompt.
-    const shared = { ...prior };
-    delete shared.pane_session;
-    const same = () => {
-      const now = store.read(prior.name).worker;
-      return now?.id === prior.id && (isDeepStrictEqual(now, prior) || isDeepStrictEqual(now, shared));
-    };
-    if (!same()) return;
-    const used = await usedBy(prior, null);
+    const current = store.read(prior.name).worker;
+    if (!current || current.id !== prior.id) return;
+    if (!isDeepStrictEqual(current, prior)) {
+      // Adopting the same terminal deliberately clears its prior session before the prompt.
+      if (!adopted) return;
+      const shared = { ...prior };
+      delete shared.pane_session;
+      if (!isDeepStrictEqual(current, shared)) return;
+    }
+    const used = await usedBy({ ...current, kind: typeof current.kind === "string" ? current.kind : "" }, null);
     assertOwned();
-    if (same()) removeRunFolder(store.runDir(prior.name), { used });
+    if (isDeepStrictEqual(store.read(prior.name).worker, current)) removeRunFolder(store.runDir(prior.name), { used });
   });
 }
 
@@ -424,7 +425,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await retirePane(store, prior);
+      if (prior) await retirePane(store, prior, true);
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(fields(e).code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {

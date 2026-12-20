@@ -729,15 +729,15 @@ test("a refused argument is named by its option alone: a value given with it or 
 });
 
 test("legacy identities stay readable and are compared without coercion", async () => {
-  for (const id of [42, null]) {
+  for (const backend of ["headless", "legacy"]) for (const id of [42, null]) {
     const root = scratch("worker-legacy"), { dir, record } = worker(root), f = fake();
     const file = join(dir, "worker.json");
-    writeFileSync(file, JSON.stringify({ ...record, id }));
+    writeFileSync(file, JSON.stringify({ ...record, backend, id }));
     const ws = workers({ root, adapters: { headless: f.adapter } }), w = ws.one("w1");
     expect(w.record?.id).toBe(id);
     expect(w.still()).toBe("same");
     expect((await workersCommand([], opts(ws))).workers[0].state).toBe("working");
-    writeFileSync(file, JSON.stringify({ ...record, id: String(id) }));
+    writeFileSync(file, JSON.stringify({ ...record, backend, id: String(id) }));
     expect(w.still()).toBe("replaced");
   }
 });
@@ -745,6 +745,7 @@ test("legacy identities stay readable and are compared without coercion", async 
 test("invalid worker fields keep the run unreadable and untouched", async () => {
   const tree = { source: "/source", path: "/path", branch: "branch" };
   for (const patch of [
+    { backend: "terminal" }, { backend: "terminal", terminal_name: " " }, { backend: "terminal", terminal_name: "w1", terminal: " " },
     ...[undefined, "", "  ", []].map((id) => ({ backend: "terminal", id, terminal_name: "w1" })),
     { backend: "pane", pane: "w1:p2", pane_terminal: "bad id" },
     { subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {

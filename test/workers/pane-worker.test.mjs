@@ -1043,3 +1043,16 @@ test("an object identity cannot authorize pane name reuse across reads", async (
   await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
   expect(readFileSync(file, "utf8")).toBe(saved);
 });
+
+test("a pane record replaced during usage lookup keeps the run folder", async () => {
+  const usage = await import("../../src/ledger/used.ts");
+  const { dir, record } = paneWorker(), herdr = herdrSim(), file = join(dir, "worker.json");
+  herdr.set("idle");
+  const changed = JSON.stringify({ ...record, pane_terminal: "term_b" });
+  const read = spyOn(usage, "usedBy").mockImplementation(async () => { writeFileSync(file, changed); });
+  try {
+    expect((await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV })).state).toBe("closed");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(readFileSync(file, "utf8")).toBe(changed);
+  } finally { read.mockRestore(); }
+});

@@ -29,8 +29,7 @@ import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/sta
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
 import { recordStore, validSocket, WORKER_LABEL, WORKER_NAME } from "./worker-record.ts";
 import { inCore } from "../launch/backends.ts";
-import { removeRunFolder } from "../ledger/observed.ts";
-import { usedBy } from "../ledger/used.ts";
+import { retirePane } from "./backends/backend-pane-worker.ts";
 // A pane worker's record goes with its pane or its worktree when cleanup is named either: the name is free again, and
 // no wait reports the worker lost. Only records of the herdr session cleanup runs in, each removed under its lock while
 // it is still the record matched. `own`: the worker `cleanup --worker` is finishing, whose record that command removes.
@@ -68,13 +67,7 @@ const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {e
     const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && validSocket(w.herdr_socket) && (w.herdr_socket == null || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
     for (const n of store.names()) {
       const w = store.read(n).worker;
-      if (mine(w)) await store.lock(n, async (assertOwned) => {
-        const current = store.read(n).worker;
-        if (!mine(current) || current.id !== w.id) return;
-        const used = await usedBy({ ...current, kind: typeof current.kind === "string" ? current.kind : "" }, null);
-        assertOwned();
-        removeRunFolder(store.runDir(n), { used });
-      });
+      if (mine(w)) await retirePane(store, w);
     }
   } catch {}
 };
