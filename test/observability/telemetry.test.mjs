@@ -29,7 +29,7 @@ test("historical subagent labels yield only fixed model ids, never annotations o
     expect(r.subagents[0].model).toBe("gpt-6-sol");
     expect(JSON.stringify(r)).not.toContain("PRIVATE");
   }
-  for (const value of ["PRIVATE/high", "PRIVATE high", "sonnet/private", "sonnet/high; private", "gpt-6-sol, high private", ["sonnet/high"]])
+  for (const value of ["PRIVATE/high", "PRIVATE high", "sonnet/private", "sonnet/high; private", "sonnet/high; private → basic → haiku", "inherited Claude", "gpt-6-sol, high private", ["sonnet/high"]])
     expect(project(value).subagents[0].model).toBe("other");
   const [r] = telemetryRows([row({ chose: { model: "sonnet/high" }, outcome: { verdict: "pass", check: "none" } })], "fixture");
   expect(r.chose.model).toBe("other");

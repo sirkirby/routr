@@ -76,9 +76,11 @@ digits, `.`, `-`, `:`, brackets, at most 48 characters and no run of 17 or more 
 row carrying a string longer than 80 characters.
 
 Some older subagent reports included an effort, count or display name in the model field. For recognized
-labels routr shares only a fixed model ID. When a second task followed on the same line, only the first
-recognized model is counted. An inherited choice that names only the harness has no model ID and is sent as
-`null`. Unrecognized annotations stay `"other"`. The original ledger is unchanged.
+labels routr shares only a fixed model ID. Two historical combined-task formats also identify a single model.
+A label starting with `GPT-6 Sol/high` or `gpt-6-sol → high`, followed by a semicolon and a second
+subtask with a known level and the same model (`GPT-6 Sol/high` or `gpt-6-sol`), yields one `gpt-6-sol`.
+Only the exact label `inherited Codex` maps to `null` because it names no model. Other combined or
+inherited labels with unrecognized annotations stay `"other"`. The original ledger is unchanged.
 
 ## What is never sent
 
