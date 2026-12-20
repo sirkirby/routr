@@ -748,6 +748,7 @@ test("invalid worker fields keep the run unreadable and untouched", async () => 
     { backend: "terminal" }, { backend: "terminal", terminal_name: " " }, { backend: "terminal", terminal_name: "w1", terminal: " " },
     ...[undefined, "", "  ", []].map((id) => ({ backend: "terminal", id, terminal_name: "w1" })),
     { backend: "pane", pane: "w1:p2", pane_terminal: "bad id" },
+    { subscription: "claude-extra", config_dir: "relative" }, { subscription: "claude-extra", config_dir: process.cwd(), default_folder: "true" },
     { config_dir: "/folder" }, { default_folder: false }, { subscription: "claude-extra" },
     { subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
     const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();

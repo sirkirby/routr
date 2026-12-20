@@ -5,7 +5,8 @@ import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
-import { fields, terminalId } from "./fields.ts";
+import { terminalId } from "./herdr-ids.ts";
+import { fields } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
 const kindOf = (name: unknown) => typeof name === "string"
   ? KINDS.find((kind) => name === kind || registry[kind].herdrAlso?.includes(name)) ?? "another agent"

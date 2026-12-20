@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { configDirOf, folderSha, home, realOr } from "../platform/state-files.ts";
-import { completeAccount } from "./harness-ids.ts";
+import { readAccountFields } from "./account-fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;
@@ -41,10 +41,9 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // whoever sends it. A record without `subscription` is of a harness's own entry.
   const savedAccount = (a?: Account | null) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[registry[a.kind].folder!.variable] === null } : {});
   const workerAccount = (w: { subscription?: string; kind: string; config_dir?: string; default_folder?: unknown }) => {
-    if (!completeAccount(w)) throw new Error("Worker record has incomplete account settings");
-    if (w.subscription === undefined) return null;
-    if (w.default_folder !== undefined && typeof w.default_folder !== "boolean") throw new Error("Worker record has an invalid default_folder");
-    return accountAt(w.subscription, w.kind, w.config_dir, w.default_folder);
+    const { issue, account } = readAccountFields(w);
+    if (issue) throw new Error(issue);
+    return account ? accountAt(account.subscription, w.kind, account.config_dir, account.default_folder) : null;
   };
   // The source key of a login: what its sign-in answer and its usage reading are kept under. The harness's name for its
   // default folder, as before there were accounts, and the harness with a fingerprint of the folder for any other, so
