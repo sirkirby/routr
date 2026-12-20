@@ -224,7 +224,7 @@ export const COMMANDS = {
       { name: "--ledger", arg: "<path>", description: "ledger to read", required: false, default: "~/.local/share/routr/ledger.jsonl" },
     ],
     reach: "globals", exit: "zero", trace: NOT_TRACED, autoUpdate: true, decisionModel: null, advice: false,
-    run: async ({ take, loaded }: Global) => { console.log((await commands()).shareCommand({ ledger: take("--ledger"), out: take("--out") }, loaded().config)); },
+    run: async ({ take, loaded, configPath }: Global) => { console.log((await commands()).shareCommand({ configPath, ledger: take("--ledger"), out: take("--out") }, loaded().config)); },
   },
   telemetry: {
     name: "telemetry",
@@ -233,10 +233,11 @@ export const COMMANDS = {
     flags: [{ name: "--config", arg: "<path>", description: "config file that on/off writes", required: false, default: "~/.config/routr/config.json" }],
     reach: "first", exit: "ok", indent: 1, trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args, loadConfig, failed }: First) => {
-      const { sendRows, telemetryCommand, telemetryStatus } = await import("../observability/telemetry.ts");
+      const { sendRows, telemetryCommand, telemetryStatus, telemetryState, forgetConsentUnlessOn } = await import("../observability/telemetry.ts");
       const ci = args.indexOf("--config"), cfg = ci >= 0 ? args[ci + 1] : undefined;
       const words = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config"); // flags in any order
-      const { config } = loadConfig(cfg);
+      const seen = telemetryState();
+      const { config } = loadConfig(cfg, words[0] === "send" ? () => forgetConsentUnlessOn({ telemetry: false }, undefined, seen, cfg) : undefined);
       const st = telemetryStatus(config, process.env, undefined, cfg);
       return words[0] !== "send" ? telemetryCommand(words, config, cfg)
         : !st.on ? { ok: false, error: `telemetry is off (${st.why_off}): nothing was sent` }
