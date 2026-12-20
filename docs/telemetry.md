@@ -79,8 +79,10 @@ Some older subagent reports included an effort, count or display name in the mod
 labels routr shares only a fixed model ID. Two historical combined-task formats also identify a single model.
 A label starting with `GPT-6 Sol/high` or `gpt-6-sol → high`, followed by a semicolon and a second
 subtask with a known level and the same model (`GPT-6 Sol/high` or `gpt-6-sol`), yields one `gpt-6-sol`.
-Only the exact label `inherited Codex` maps to `null` because it names no model. Other combined or
-inherited labels with unrecognized annotations stay `"other"`. The original ledger is unchanged.
+The exact label `inherited Codex` maps to `null` because it names no model. For other strings the
+ordinary model-name rule above still applies. For example, `inherited Claude` becomes `"other"` because
+of the space, while `inherited:example` fits the pattern and is shared as written. Keep private details
+out of model names. The original ledger is unchanged.
 
 ## What is never sent
 
