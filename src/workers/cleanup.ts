@@ -62,9 +62,15 @@ function spacesOf(data: unknown): Space[] | null {
   const rows = resultOf(data).workspaces;
   return Array.isArray(rows) && rows.every((w) => typeof w?.workspace_id === "string" && (w.worktree == null || typeof w.worktree.is_linked_worktree === "boolean" && typeof w.worktree.checkout_path === "string")) ? rows : null;
 }
+function paneSession(w: Stored, env?: NodeJS.ProcessEnv) {
+  if (w.herdr_socket == null) return "local"; // legacy, no saved socket
+  const here = env?.HERDR_SOCKET_PATH;
+  if (!validSocket(w.herdr_socket) || !here?.trim()) return "unknown";
+  return w.herdr_socket === here ? "local" : "other";
+}
 const forgetPaneWorkers = async (match: (w: Stored) => boolean, { env, own }: {env?: NodeJS.ProcessEnv; own?: unknown} = {}) => {
   try {
-    const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && validSocket(w.herdr_socket) && (w.herdr_socket == null || w.herdr_socket === env?.HERDR_SOCKET_PATH) && match(w);
+    const store = recordStore(), mine = (w: Stored | undefined): w is Stored => w?.backend === "pane" && w.id !== own && paneSession(w, env) === "local" && match(w);
     for (const n of store.names()) {
       const w = store.read(n).worker;
       if (mine(w)) await retirePane(store, w);
@@ -79,7 +85,7 @@ const paneWorkersIn = (path: string, env: NodeJS.ProcessEnv) => {
     return store.names().map((n) => store.read(n).worker).filter((x): x is Stored => x?.backend === "pane"
       && ((typeof fields(x.worktree).path === "string" && realOr(String(fields(x.worktree).path)) === realOr(path)) || typeof x.cwd === "string" && realOr(x.cwd) === realOr(path))
       // Only a known different session rules a tenant out. A damaged one must reach strayFrom.
-      && (!validSocket(x.herdr_socket) || x.herdr_socket == null || x.herdr_socket === env?.HERDR_SOCKET_PATH));
+      && paneSession(x, env) !== "other");
   } catch { return []; }
 };
 const herdrLine = (args: string[]) => displayCommand(["herdr", ...args]);
@@ -260,7 +266,7 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   // the folder's removal, with its record gone: the worker `--worker` names, and each worker in `tenants`.
   const strayFrom = async (path: string, workspace: string | null | undefined, tenants: Stored[], panes?: Pane[]) => {
     if (viaGit || !(ownTerminal || tenants.length)) return null;
-    const damaged = tenants.filter((t) => !terminalId(t.pane_terminal) || !validSocket(t.herdr_socket));
+    const damaged = tenants.filter((t) => !terminalId(t.pane_terminal) || paneSession(t, env) !== "local");
     if (damaged.length) {
       missing("worktree", path);
       return { why: `missing or invalid terminal or session identity for ${few(damaged.map((w) => w.name))} in ${path}, so whether work is still running is unknown`,

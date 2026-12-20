@@ -802,6 +802,9 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   expect(kept.headline).toContain("a worker's pane, w1:p7, is not in the workspace of");
   expect(commands(kept)).toContain("herdr pane close w1:p7");
   expect(read(ledger)).toEqual([row]);
+  const unknown = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: { HERDR_ENV: "1" } });
+  expect([unknown.state, existsSync(dir), existsSync(path)]).toEqual(["refused", true, true]);
+  expect(unknown.headline).toContain("session");
   const recordFile = join(dir, "worker.json");
   for (const patch of [{ herdr_socket: [] }, { herdr_socket: " " }, ...[undefined, [], " ", "bad id"].map((pane_terminal) => ({ pane_terminal }))]) {
     writeFileSync(recordFile, JSON.stringify({ ...worker.record, ...patch }));
