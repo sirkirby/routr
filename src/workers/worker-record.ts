@@ -100,7 +100,11 @@ const present = (v: unknown): v is string => typeof v === "string" && v.trim().l
 const directory = (v: unknown) => present(v) && isAbsolute(v);
 const optional = (v: unknown) => v === undefined || typeof v === "string";
 export const validSocket = (v: unknown) => v == null || present(v);
+// A missing backend is legacy headless only if the record does not describe a terminal or pane.
+const locationKeys = Object.keys(SHAPE).filter((key) => !ONLY.headless.has(key) && key !== "lead");
 export function usableRecord(w: Stored, registry: AccountRegistry): w is ManagedRecord {
+  const allowed = w.backend === "terminal" || w.backend === "pane" ? ONLY[w.backend] : ONLY.headless;
+  if (locationKeys.some((key) => Object.hasOwn(w, key) && !allowed.has(key))) return false;
   const tree = plain(w.worktree) ? w.worktree : {};
   return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && directory(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")

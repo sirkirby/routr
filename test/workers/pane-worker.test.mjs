@@ -815,6 +815,19 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
     expect(commands(invalid)).toContain("routr workers --name w1");
   }
   writeFileSync(recordFile, JSON.stringify(worker.record));
+  // A terminal can change while cleanup is awaiting the pane lookup, even under the same worker id.
+  herdr.panes = [];
+  let changed = false;
+  const moved = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { env: ENV, run: async (args) => {
+    const response = await herdr.run(args);
+    if (args[0] === "pane" && args[1] === "list" && !changed) {
+      changed = true;
+      writeFileSync(recordFile, JSON.stringify({ ...worker.record, pane_terminal: "term_b" }));
+    }
+    return response;
+  } });
+  expect([changed, moved.state, existsSync(dir), existsSync(path)]).toEqual([true, "refused", true, true]);
+  writeFileSync(recordFile, JSON.stringify(worker.record));
   // Its pane closed by the lead: the worktree goes, and the worker's record with it.
   herdr.panes = [];
   const done = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
