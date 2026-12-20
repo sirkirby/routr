@@ -43,6 +43,7 @@ import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
 import { afterExit } from "./held-messages.ts";
 import { workerTracing } from "../../observability/traces.ts";
+import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -465,6 +466,10 @@ export function savedHistory(data: Record<string, unknown>): Turn[] | undefined 
   if (Array.isArray(turns) && turns.every(savedTurn)) return turns;
 }
 
+// The launcher must know which record the holder loaded, even if the file changed and changed back.
+// Only a digest travels over the local worker channel.
+export const holderRecordHash = (record: object) => createHash("sha256").update(JSON.stringify(record)).digest("hex");
+
 export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
   return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
 }
@@ -472,6 +477,7 @@ export function holderRecord(w: Stored | null | undefined): w is ManagedRecord &
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
   const dir = runDir(name), raw = readWorker(name);
   if (!holderRecord(raw)) return;
+  const recordHash = holderRecordHash(raw);
   const w = { ...raw, backend: raw.backend, id: raw.id, kind: raw.kind, model: raw.model, cwd: raw.cwd, effort: textOf(raw.effort),
     ...("launch" in raw ? { launch: raw.launch } : {}), carriers: raw.carriers, subscription: textOf(raw.subscription), config_dir: textOf(raw.config_dir),
     default_folder: raw.default_folder,
@@ -712,7 +718,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
 
   const handle = async (op: string, m: Data): Promise<Data> => { answering++; try { return await answerOp(op, m); } finally { answering--; } };
   const answerOp = async (op: string, m: Data): Promise<Data> => {
-    if (op === "ping") return { code: "ok", gen: n, state: st.state ?? null, queued: queue.length };
+    if (op === "ping") return { code: "ok", recordHash, gen: n, state: st.state ?? null, queued: queue.length };
     if (op === "stop") return stopAll();
     if (op !== "start" && op !== "send") return { code: "refused", why: "unknown_op" };
     if (typeof m.text !== "string" || !m.text.trim()) return { code: "refused", why: "empty" };

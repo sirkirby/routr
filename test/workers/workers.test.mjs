@@ -2102,7 +2102,8 @@ for (const released of [true, false]) test(`a damaged holder record at startup l
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 
-for (const connection of [1, 2]) for (const malformed of [true, false]) test(`a live holder receives no task if the record changes during handshake ${connection} (malformed: ${malformed})`, async () => {
+for (const connection of [0, 1, 2]) for (const malformed of connection ? [true, false] : [false]) test(`a live holder receives no task if the record changes during handshake ${connection} (malformed: ${malformed})`, async () => {
+  const { createHash } = await import("node:crypto");
   const { markReady } = await import("../../src/workers/channel.ts");
   const w = world(), file = w.task(BRIEF), advice = w.advise(file);
   const saved = [process.env.HOME, process.env.USERPROFILE], dir = w.runDir("changing"), ops = [];
@@ -2112,11 +2113,14 @@ for (const connection of [1, 2]) for (const malformed of [true, false]) test(`a 
     const result = await launch(["--subscription", "claude", "--name", "changing", "--model", "m", "--task-file", file, "--advice", advice, "--cwd", w.work], {
       env: {}, settings: () => cfg(), ready: async () => null, spawn: () => {
         const record = join(dir, "worker.json"), before = JSON.parse(readFileSync(record, "utf8"));
+        // With connection zero the original is back on disk before the first ping.
+        const loaded = connection ? before : { ...before, cwd: dir };
+        const recordHash = createHash("sha256").update(JSON.stringify(loaded)).digest("hex");
         const endpoint = endpointFor(before.id, 1);
         claim(dir, 1);
         serving = serve(dir, 1, endpoint, async (op) => {
           ops.push(op);
-          return { code: "ok" };
+          return { code: "ok", recordHash };
         }).then((server) => {
           let seen = 0;
           server.on("connection", () => {
