@@ -1,3 +1,4 @@
+import { CONFIG_PATH } from "../setup/config.ts";
 // The advice commands (`subagent`, `dispatch`), the file-and-ledger commands, and `usage`: `check`, `record`, `assess`, `share`. Each takes its parsed flags and returns what to
 // print, so a test can drive it without a process. These commands handle I/O around the report check, ledger entries
 // and historical assessment. None of them may fail an agent: an error becomes output, and the caller exits 0.
@@ -254,7 +255,8 @@ function recordCommandBody(o, subagentFlags = [], config = null, { warnings = []
 }
 
 // `routr share`: write exactly what telemetry sends to a file the user can read. Sends nothing itself.
-export function shareCommand({ ledger = LEDGER_PATH(), out }, config = /** @type {ReturnType<typeof import("../setup/config.ts").loadConfig>["config"] | null} */ (null), { env = process.env, isStandalone = standalone } = {}) {
+/** @param {{ledger?: string, out?: string, configPath?: string}} options */
+export function shareCommand({ ledger = LEDGER_PATH(), out, configPath }, config = /** @type {ReturnType<typeof import("../setup/config.ts").loadConfig>["config"] | null} */ (null), { env = process.env, isStandalone = standalone } = {}) {
   const entries = read(ledger);
   if (!entries.length) return "The ledger is empty: there is nothing to share yet.";
   const rows = telemetryRows(entries, installId(ledger, { create: false }) ?? "not-yet-created"); // looking must not create an id
@@ -265,7 +267,7 @@ export function shareCommand({ ledger = LEDGER_PATH(), out }, config = /** @type
   const file = out ?? join(dirname(ledger), `routr-ledger-${new Date().toISOString().slice(0, 10)}.jsonl`);
   ensureParent(file);
   writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  const st = telemetryStatus(config, env, telemetryState(ledger)), pending = st.on ? pendingCount(ledger) : 0;
+  const st = telemetryStatus(config, env, telemetryState(ledger), configPath), pending = st.on ? pendingCount(ledger) : 0;
   return [
     `Wrote ${rows.length} rows to ${file}: ${hasLaunchedRuns ? "judged runs with advice" : "every row in your ledger"}, in exactly the form telemetry sends. Writing it sent nothing.`,
     "",
@@ -277,7 +279,8 @@ export function shareCommand({ ledger = LEDGER_PATH(), out }, config = /** @type
     "",
     !st.on ? `Telemetry is off (${st.why_off}), so none of these is shared. To share rows recorded from now on: routr telemetry on (docs/telemetry.md)`
       : `Telemetry is on. ${pending ? `${pending} of these ${pending === 1 ? "is" : "are"} waiting to be sent` : "None of these is waiting to be sent"}: only rows recorded after you turned it on are shared${rows.length > pending ? " (the rest stay on this machine)" : ""}.`,
-    ...(st.on ? [isStandalone() ? "They are sent once a day by routr's background job. To stop: routr telemetry off"
+    ...(st.on ? [configPath && resolve(configPath) !== resolve(CONFIG_PATH()) ? "With custom settings, send manually using routr telemetry send --config <path> with the same file. To stop, use routr telemetry off --config <path>."
+      : isStandalone() ? "They are sent once a day by routr's background job. To stop: routr telemetry off"
       : "This routr runs from a source checkout, where the daily job does not run: send with routr telemetry send. To stop: routr telemetry off"] : []),
   ].join("\n");
 }
