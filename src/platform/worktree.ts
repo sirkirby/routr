@@ -81,7 +81,7 @@ export async function unmakeWorktree(wt: Tree, out: { warnings: string[] }) {
   for (const rel of wt.files) dropCopy(wt.path, wt.copySource, rel);
   const inside = (d: string) => { const r = relative(wt.path, d); return r !== "" && !r.startsWith("..") && !isAbsolute(r); };
   for (const d of [...wt.dirs].reverse()) { if (inside(d) && realFolder(d)) { try { rmdirSync(d); } catch {} } }
-  const { cleanup } = await import("../workers/cleanup.mjs");
+  const { cleanup } = await import("../workers/cleanup.ts");
   const r = await cleanup(["--cwd", wt.source, "--path", wt.path], { env: {} });
   const removed = ["removed", "absent"].includes(r.state);
   const branchGone = removed && (await git(wt.source, ["update-ref", "-d", `refs/heads/${wt.branch}`, wt.start])).ok;

@@ -83,12 +83,14 @@ a failure.
   has ended and no process group it recorded still has members, under the lock a new holder is started under, and only
   while its record is still the one cleanup first read: a worker launched again under that name while cleanup waited
   for the lock is kept, and cleanup says its record changed. A state
-  or record it cannot read is not taken as one recording no group: cleanup keeps the worker and says to try again,
-  and what to do if the file stays unreadable. A
+  or record it cannot read is not taken as one recording no group: cleanup keeps the worker.
+  For a read failure, retry and follow the recovery steps if it persists. For malformed worker fields or turn history,
+  inspect the saved files. Before manual removal, verify nothing still runs, finish the worktree if present and
+  save any work you need from the run folder. A
   worker launched without a worktree worked in your folder: cleanup does not inspect or touch it. What it cannot see
   is under "Headless workers" below. A worker in a herdr-core terminal has its terminal ended first: "Workers in a
   herdr-core terminal", below. A worker in a herdr pane has its worktree removed through herdr, or its pane closed
-  when routr opened it: "Workers in a herdr pane", below. Before the run folder of a Claude Code, Codex or Grok Build
+  when routr opened it. Closing a pane requires a known workspace and another pane if it is a linked worktree. See "Workers in a herdr pane" below. Before the run folder of a Claude Code, Codex or Grok Build
   worker that ran in a tab or headless goes, or of a Claude Code worker in a pane this cleanup closed, cleanup asks that harness what the worker's session used, when the run's
   row is still open and the harness is signed in: "What a run used", below.
 - Outside herdr, `cleanup --cwd`, `--worktree` and `--path` list and remove worktrees through git (`git worktree
@@ -713,10 +715,13 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   fails before the removal. A removal that then stops part-way can have closed the workspace and its pane; the
   record stays, so a later `cleanup --worker` can finish it, and that run keeps the branch. Otherwise it closes a pane routr opened, as `cleanup --pane` would (never while a command runs in its shell),
   and leaves one you named as it is, said; it refuses when leaving that pane would mean removing the worktree its
-  harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder. `cleanup --pane` and cleanup of a
-  worktree by branch or path, as before, also remove the record of a pane worker of this herdr session that was in
-  that pane or worktree; cleanup of a worktree refuses while such a worker's terminal sits in a pane outside the
-  worktree's workspace, where removing the worktree would leave it running.
+  harness runs in, and when herdr does not say which workspace the pane is in. Then it removes the run folder.
+- **Workers using the folder.** Inside herdr, cleanup of a worktree by branch or path counts a pane worker whose
+  record names that worktree or working directory unless it can identify a different herdr session. An uncertain
+  session still counts. Cleanup refuses if it cannot verify a worker's session or terminal, if the matching records
+  change during its checks, or if a terminal is outside the worktree's workspace and would be left running.
+  After closing a pane with `cleanup --pane` or removing a worktree, cleanup removes the matching worker records
+  of this session only while they still match the records it checked.
 - **At the same moment.** Two waits on one worker can both report the same turn, as for every worker; and two
   `--pane` launches finishing the same stopped launch can both send its task: run one.
 - **Names.** A pane launch takes its `--name` before any pane is opened, by making the run folder, and gives it back
@@ -740,7 +745,7 @@ harnesses only Claude Code was run through all of these commands in a pane. What
   session's socket path in the worker's record, as the place it was run from. Every other worker is named and
   nothing is asked of it. A pane worker whose record names no place (a routr from before places were saved launched
   it, or its launch's environment named no pane), and one whose record cannot be read, is watched from every place,
-  as it was. Outside herdr and the Herdr app nothing names the place, and it watches
+  as it was. When a readable record names a lead but has other malformed fields, its saved place still scopes the wait. Outside herdr and the Herdr app nothing names the place, and it watches
   every worker. The place is the pane's id as your lead's environment had it at launch: a lead moved to another pane
   waits on its earlier workers by name, and a later lead in a pane given the same id in the same session would cover
   them (docs/harnesses.md has what was measured of that).

@@ -5,6 +5,7 @@ import { doNext } from "../cli/next.ts";
 import { HARNESSES, KINDS } from "../harnesses/harnesses.ts";
 import { sessionId } from "../observability/trace-context.ts";
 import type { Step } from "../cli/next.ts";
+import { terminalId } from "./herdr-ids.ts";
 import { fields } from "./fields.ts";
 const registry: Record<string, { label: string; herdrAlso?: string[] }> = HARNESSES;
 const kindOf = (name: unknown) => typeof name === "string"
@@ -17,8 +18,6 @@ const absolutePath = (s: unknown): s is string => typeof s === "string" && s.len
 const folder = (s: unknown): s is string => absolutePath(s) && s.length <= 512;
 export const herdrId = (s: unknown): s is string => typeof s === "string" && s.length > 0;
 const id = herdrId;
-// herdr's id for the terminal in a pane (0.9.5: `term_` and hexadecimal digits), which stays with it when its pane's id changes.
-const terminalId = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9:_-]{0,127}$/.test(s);
 const knownErrors = new Set(["timeout", "agent_not_running", "agent_not_found", "agent_not_ready", "agent_prompt_stalled", "server_not_running", "agent_blocked", "pane_not_found"]);
 export function processFailure(tool: "git" | "herdr", args: string[], code: string, missing = false) {
   const command = args.slice(0, 2).join(" ");
@@ -112,10 +111,12 @@ export function herdrResult(args: string[], r: HerdrResponse | null): HerdrResul
       ...(id(w.open_workspace_id) ? { open_workspace_id: w.open_workspace_id } : {}) })) } };
   } else if (key === "workspace list") {
     if (!Array.isArray(v?.workspaces)) return invalid();
-    if (v.workspaces.some((w) => !id(w?.workspace_id) || (w.worktree?.is_linked_worktree && !absolutePath(w.worktree.checkout_path)))) return invalid();
+    if (v.workspaces.some((w) => !id(w?.workspace_id)
+      || (w.worktree?.is_linked_worktree !== undefined && typeof w.worktree.is_linked_worktree !== "boolean")
+      || (w.worktree?.is_linked_worktree === true && !absolutePath(w.worktree.checkout_path)))) return invalid();
     // A checkout path is kept for every workspace that has one, a source checkout's too (smoke:carriers finds its own by it).
     data = { result: { workspaces: v.workspaces.map((w) => ({ workspace_id: w.workspace_id, ...(absolutePath(w.worktree?.checkout_path) ? { worktree: {
-      is_linked_worktree: w.worktree.is_linked_worktree === true, checkout_path: w.worktree.checkout_path, ...(absolutePath(w.worktree.repo_root) ? { repo_root: w.worktree.repo_root } : {}) } } : {}) })) } };
+      ...(typeof w.worktree.is_linked_worktree === "boolean" ? { is_linked_worktree: w.worktree.is_linked_worktree } : {}), checkout_path: w.worktree.checkout_path, ...(absolutePath(w.worktree.repo_root) ? { repo_root: w.worktree.repo_root } : {}) } } : w.worktree != null && w.worktree.is_linked_worktree !== false ? { worktree: {} } : {}) })) } };
   } else if (key === "agent prompt" || key === "agent wait") {
     // Only lifecycle values are permitted to escape a prompt/wait answer.
     data = { result: { ...(v?.state != null ? { state: agentState(v.state) } : {}) } };

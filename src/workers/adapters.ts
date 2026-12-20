@@ -3,33 +3,35 @@ import { terminal } from "./backends/terminal-adapter.ts";
 import { pane } from "./backends/backend-pane-worker.ts";
 import type { executionFor } from "../launch/backends.ts";
 import type { client } from "../platform/hc.ts";
-import type { recordStore } from "./worker-record.ts";
+import type { recordStore, ManagedRecord } from "./worker-record.ts";
 import type { notReady } from "../harnesses/harnesses.ts";
 
 type Backend = ReturnType<typeof executionFor>;
 export type Worker = {
   name: string;
   dir: string;
-  record: { id: string; name: string; kind: string; model: string; effort?: string | null; cwd: string; terminal?: string | null; terminal_name?: string } | null;
+  record: ManagedRecord | null;
   unreadable: string | null | undefined;
-  damaged(): import("../cli/next.ts").Step[];
+  damaged(code?: string): import("../cli/next.ts").Step[];
   still(): "same" | "gone" | "replaced" | { unreadable: string | null | undefined };
 };
 // Both a fresh action and a retained observation give the adapter this same view of one read.
 export function workerFor(name: string, dir: string, record: Worker["record"], unreadable: string | null | undefined,
-  damagedNext: (dir: string, name: string, record: Worker["record"]) => import("../cli/next.ts").Step[], still: Worker["still"]): Worker {
-  return { name, dir, record, unreadable, damaged: () => damagedNext(dir, name, record), still };
+  damagedNext: (dir: string, name: string, record: Worker["record"], code?: string | null) => import("../cli/next.ts").Step[], still: Worker["still"]): Worker {
+  return { name, dir, record, unreadable, damaged: (code) => damagedNext(dir, name, record, code ?? unreadable), still };
 }
 
 export type Context = { env: NodeJS.ProcessEnv; store: ReturnType<typeof recordStore>; ready: typeof notReady; spawn: typeof import("../platform/processes.ts").spawnSelf | undefined; hc?: typeof client; herdr: typeof import("../platform/herdr.ts").runHerdr | undefined };
 export type Look = { check: boolean; wait: boolean; ms?: number; at?: number };
 // Only a wait view has a generation. Every such view supplies the turns that wait filters.
-type WaitView = { state: string; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
-type ScreenView = { state: string; gen?: never; turns?: never };
-type Action = { ok: boolean; said: string; next: readonly unknown[] };
+type BaseView = { name: string; kind: string; model: string; effort?: string | null; cwd: string; state: string; backend?: string; why?: string;
+  session?: string | null; status?: string | null; pane?: string; terminal?: string | null; harness_group?: number | null; carriers_withheld?: string[] };
+export type WaitView = BaseView & { tasks: number; queued: number; last_tool: string | null; seconds_since_event: number | null; report: string | null; gen: number; turn: number; turns: { turn: number; outcome: string; report: string | null; delivered: number }[] };
+export type ScreenView = BaseView & { gen?: never; turns?: never };
+type Action = { ok: boolean; said: string; next: readonly Step[] };
 export type Stop = Action & { state: "stopped" | "absent" | "lost" | "unknown" | "unreachable" | "still_exiting"; warnings: readonly string[] };
 type Session = { session: string } | { missing: string } | null;
-type Step = { why: string };
+import type { Step } from "../cli/next.ts";
 type Adapter<View> = {
   owns(dir: string): boolean;
   session?(worker: Worker, done: { worktree?: string }): Session | Promise<Session>;
@@ -37,8 +39,8 @@ type Adapter<View> = {
   limit?(message: string): string | null;
   keptTurns?(worker: Worker): unknown[];
   observedTurns?(dir: string): { at: string; by: string }[] | undefined;
-  follows(worker: Worker, operation: string): { why: string; next: unknown[] } | null;
-  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: unknown[] }>;
+  follows(worker: Worker, operation: string): { why: string; shown?: string; next: Step[] } | null;
+  look(worker: Worker, options: Look, context: Context): Promise<{ view: View; next: Step[]; outsideTurns?: number[] }>;
   pending(worker: Worker, reported: number, context: Context): boolean;
   send(worker: Worker, text: string, context: Context): Promise<import("./replies.ts").Sent>;
   stop(worker: Worker, context: Context): Promise<Stop>;

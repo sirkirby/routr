@@ -125,8 +125,8 @@ else if(a[1]==='process-info') yes({process_info:{shell_pid:1,foreground_process
 else if(a[1]==='split') yes({pane:{pane_id:'w1:p2'}});
 else if(a[1]==='start'){writeFileSync(p+'/stage','start');if(m==='start-refused'){console.error(JSON.stringify({error:{code:'invalid_request',message:'private error'}}));process.exit(1)}yes({});}
 else if(a[0]==='worktree'&&a[1]==='list') yes({source:{source_checkout_path:join(p,'repo')},worktrees:[{path:join(p,'worker'),branch:'worker',is_linked_worktree:true}]});
-else if(a[0]==='pane'&&a[1]==='list') yes({panes:[{pane_id:'w1:p9',agent_status:'unknown'}]});
-else if(a[0]==='workspace') yes({workspaces:[]});
+else if(a[0]==='pane'&&a[1]==='list') yes({panes:[{pane_id:'w1:p9',workspace_id:'w1',agent_status:'unknown'}]});
+else if(a[0]==='workspace') yes({workspaces:[{workspace_id:'w1'}]});
 else yes({});`);
   setup();
   const invoke = (command, args = [], mode = "ordinary", path = bin) => {

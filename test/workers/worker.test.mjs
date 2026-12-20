@@ -5,18 +5,18 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { takeOverNext } from "../src/cli/next.ts";
-import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
-import { watchCommand } from "../src/workers/watch.mjs";
-import { workers } from "../src/workers/worker.mjs";
-import { closeRun, fixesSent, note, openRun, takenOver } from "../src/ledger/observed.ts";
-import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../src/ledger/ledger.ts";
-import { warningCode } from "../src/cli/warnings.ts";
-import { amend, newRecord, recordStore } from "../src/workers/worker-record.ts";
-import { leadPlace, samePlace } from "../src/launch/backends.ts";
-import { CLOSING } from "../src/cli/wording.ts";
-import { takeLock, releaseFileLock, lockIsStale } from "../src/platform/state-files.ts";
-import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { takeOverNext } from "../../src/cli/next.ts";
+import { sendCommand, stopCommand, waitCommand, workersCommand } from "../../src/workers/workers.ts";
+import { watchCommand } from "../../src/workers/watch.ts";
+import { workers } from "../../src/workers/worker.ts";
+import { closeRun, fixesSent, note, openRun, takenOver } from "../../src/ledger/observed.ts";
+import { appendRow, closeEntry, fixesOf, LEDGER_PATH, read, runOfLaunch } from "../../src/ledger/ledger.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
+import { amend, newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { leadPlace, samePlace } from "../../src/launch/backends.ts";
+import { CLOSING } from "../../src/cli/wording.ts";
+import { takeLock, releaseFileLock, lockIsStale } from "../../src/platform/state-files.ts";
+import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";
 // A run folder with a record built as launch builds it.
@@ -288,7 +288,8 @@ test("a record's backend picks only the table's own adapters: any other name, an
   const root = scratch("worker-dispatch"), store = recordStore(root), f = fake();
   for (const [name, backend] of [["a1", "constructor"], ["b2", "toString"], ["c3", "__proto__"], ["d4", "pane"]]) {
     mkdirSync(store.runDir(name), { recursive: true });
-    writeFileSync(join(store.runDir(name), "worker.json"), JSON.stringify({ format: 1, id: name.repeat(16), name, kind: "claude", model: "m", cwd: "/work", backend }));
+    writeFileSync(join(store.runDir(name), "worker.json"), JSON.stringify({ format: 1, id: name.repeat(16), name, kind: "claude", model: "m", cwd: "/work", backend,
+      ...(backend === "pane" ? { pane: "w1:p2", pane_terminal: "term_a" } : {}) }));
   }
   const r = await workersCommand([], opts(workers({ root, adapters: { headless: f.adapter, terminal: elsewhere } })));
   expect([r.ok, r.workers.map((w) => [w.name, w.state])]).toEqual([true, [["a1", "working"], ["b2", "working"], ["c3", "working"], ["d4", "working"]]]);
@@ -400,7 +401,7 @@ test("an action reads its worker again where it starts: one whose record could n
 
 // ---- the headless adapter's classification, against a stubbed channel ------------------------------------------------
 const classify = (cases) => {
-  const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "fixtures/headless-classify.mjs"), JSON.stringify(cases)], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawnSync([process.execPath, join(import.meta.dir, "../fixtures/headless-classify.mjs"), JSON.stringify(cases)], { stdout: "pipe", stderr: "pipe" });
   if (p.exitCode !== 0) throw new Error(p.stderr.toString());
   return JSON.parse(p.stdout.toString());
 };
@@ -725,4 +726,85 @@ test("a refused argument is named by its option alone: a value given with it or 
     const p = Bun.spawnSync([process.execPath, SCRIPT, ...argv], { env: cliEnv(root) });
     expect(p.stdout.toString() + p.stderr.toString()).not.toContain(SECRET);
   }
+});
+
+test("legacy identities stay readable and are compared without coercion", async () => {
+  for (const backend of ["headless", "legacy"]) for (const id of [42, null]) {
+    const root = scratch("worker-legacy"), { dir, record } = worker(root), f = fake();
+    const file = join(dir, "worker.json");
+    writeFileSync(file, JSON.stringify({ ...record, backend, id }));
+    const ws = workers({ root, adapters: { headless: f.adapter } }), w = ws.one("w1");
+    expect(w.record?.id).toBe(id);
+    expect(w.still()).toBe("same");
+    expect((await workersCommand([], opts(ws))).workers[0].state).toBe("working");
+    writeFileSync(file, JSON.stringify({ ...record, backend, id: String(id) }));
+    expect(w.still()).toBe("replaced");
+  }
+});
+
+test("invalid worker fields keep the run unreadable and untouched", async () => {
+  const tree = { source: "/source", path: "/path", branch: "branch" };
+  for (const patch of [
+    { backend: undefined, pane: "w1:p2", pane_terminal: "term_a" }, { backend: "headless", terminal_name: "w1" },
+    { backend: "terminal", terminal_name: "w1", pane: "w1:p2" }, { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", terminal: "t1" },
+    { backend: "terminal", terminal_name: "w1", config: { CLAUDE_CONFIG_DIR: [] } },
+    { backend: "terminal", terminal_name: "bad id" }, { backend: "terminal", terminal_name: "ok", terminal: "bad id" },
+    { backend: "terminal" }, { backend: "terminal", terminal_name: " " }, { backend: "terminal", terminal_name: "w1", terminal: " " },
+    ...[undefined, "", "  ", []].map((id) => ({ backend: "terminal", id, terminal_name: "w1" })),
+    { backend: "pane", pane: "w1:p2", pane_terminal: "bad id" },
+    { subscription: "claude-extra", config_dir: "relative" }, { subscription: "claude-extra", config_dir: process.cwd(), default_folder: "true" },
+    { cwd: "src" }, { cwd: "/bad\0path" }, { herdr_socket: "/bad\0socket" },
+    { worktree: { ...tree, path: "src" } }, { worktree: { ...tree, source: "repo" } },
+    { subscription: "codex-b", config_dir: process.cwd() }, { subscription: "claude- x", config_dir: process.cwd() },
+    { kind: "kiro", subscription: "kiro-b", config_dir: process.cwd() },
+    { kind: "codex", subscription: "codex-b", config_dir: process.cwd(), default_folder: true },
+    { config_dir: "/folder" }, { default_folder: false }, { subscription: "claude-extra" },
+    { subscription: "" }, { subscription: "   " }, { cwd: [] }, { model: 42 }, { kind: "" }, { kind: "unknown" }, { kind: "constructor" }, { cwd: "" }, { model: "" }, ...["source", "path", "branch", "folder"].map((key) => ({ worktree: { ...tree, [key]: [] } }))]) {
+    const root = scratch("worker-invalid"), { dir, record } = worker(root), f = fake();
+    writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, ...patch }));
+    const ws = workers({ root, adapters: { headless: f.adapter, terminal: f.adapter, pane: f.adapter } });
+    expect((await workersCommand([], opts(ws))).workers[0].state).toBe("unreadable");
+    expect((await waitCommand(["--timeout", "0"], opts(ws))).headline).toContain("its state could not be read");
+    const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
+    expect(sent.ok).toBe(false);
+    expect(sent.error).toContain("malformed");
+    expect(sent.next[0].why).toContain("Inspect");
+    expect((await workersCommand([], opts(ws))).next[0].why).toContain("Inspect");
+    const wait = await waitCommand(["--name", "w1"], opts(ws, { pause: async () => { throw new Error("unexpected retry"); } }));
+    expect(wait.next.map((step) => step.kind)).toEqual(["do"]);
+    await expect(watchCommand(["--name", "w1"], { workers: ws })).rejects.toThrow("malformed");
+    const kept = await ws.finish("w1", {}, cleanupOut());
+    expect(kept.state).toBe("refused");
+    expect(kept.headline).toContain("malformed");
+    expect(existsSync(dir)).toBe(true);
+    expect(f.calls).toEqual([]);
+  }
+});
+
+test("malformed turn state gives an inspection step without another wait", async () => {
+  const root = scratch("worker-state-invalid"), { dir } = worker(root), ws = workers({ root });
+  writeFileSync(join(dir, "state.json"), JSON.stringify({ turns: [null] }));
+  const r = await waitCommand(["--name", "w1"], opts(ws, { pause: async () => { throw new Error("unexpected retry"); } }));
+  expect(r.workers[0].state).toBe("unreadable");
+  expect(r.next.map((step) => step.kind)).toEqual(["do"]);
+  expect(r.next[0].why).toContain("Inspect");
+  await expect(watchCommand(["--name", "w1"], { workers: ws, write: () => {} })).rejects.toThrow("malformed");
+});
+
+test("malformed records retain the lead's place at discovery and during a wait", async () => {
+  const env = { HERDR_ENV: "1", HERDR_PANE_ID: "w1:p1", HERDR_SOCKET_PATH: "/tmp/a.sock" };
+  const other = leadPlace({ ...env, HERDR_SOCKET_PATH: "/tmp/b.sock" });
+  const root = scratch("worker-malformed-lead"), { dir, record } = worker(root, "w1", { backend: "pane", pane: "w1:p2", pane_terminal: "term_a", pane_opened: true });
+  const write = (lead, model) => writeFileSync(join(dir, "worker.json"), JSON.stringify({ ...record, lead, model }));
+  const f = fake(), ws = workers({ root, adapters: { pane: f.adapter, headless: f.adapter } });
+  write(other, 42);
+  const elsewhere = await waitCommand([], opts(ws, { env }));
+  expect([elsewhere.state, elsewhere.elsewhere, elsewhere.workers]).toEqual(["none", ["w1"], []]);
+  expect(JSON.stringify(elsewhere)).not.toContain(dir);
+  write(leadPlace(env), "m");
+  const moved = await waitCommand([], opts(ws, { env, pause: async () => write(other, 42) }));
+  expect([moved.state, moved.elsewhere, moved.workers]).toEqual(["none", ["w1"], []]);
+  expect(JSON.stringify(moved)).not.toContain(dir);
+  const named = await waitCommand(["--name", "w1"], opts(ws, { env }));
+  expect(named.workers[0].state).toBe("unreadable");
 });

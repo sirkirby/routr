@@ -17,6 +17,7 @@ import { leadPlace } from "../../launch/backends.ts";
 import { realOr } from "../../platform/state-files.ts";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.ts";
+import { isDeepStrictEqual } from "node:util";
 import type { Worker, Context, Stop } from "../adapters.ts";
 import type { BuiltRecord, Stored } from "../worker-record.ts";
 import type { LaunchArgs } from "../../launch/launch.ts";
@@ -28,7 +29,7 @@ import { HARNESSES, savedAccount } from "../../harnesses/harnesses.ts";
 import { sessionId } from "../../observability/trace-context.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { folderId, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
-import { amend, newRecord, recordStore } from "../worker-record.ts";
+import { amend, newRecord, recordStore, unreadableWhy, usableRecord } from "../worker-record.ts";
 import { ownedBy, reserve } from "../worker-start.ts";
 import { STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { removeRunFolder } from "../../ledger/observed.ts";
@@ -36,10 +37,8 @@ import { usedBy } from "../../ledger/used.ts";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 function priorPane(w: Stored): w is Stored & Prior {
-  return w.backend === "pane" && typeof w.kind === "string" && typeof w.cwd === "string" && typeof w.pane === "string"
-    && typeof w.pane_terminal === "string" && (w.worktree == null || ["branch", "path", "source"].every((k) => typeof fields(w.worktree)[k] === "string"))
-    && (w.pane_opened == null || typeof w.pane_opened === "boolean") && (w.pane_session == null || typeof w.pane_session === "string")
-    && (w.herdr_socket == null || typeof w.herdr_socket === "string");
+  return w.backend === "pane" && usableRecord(w, HARNESSES) && typeof w.pane === "string"
+    && typeof w.pane_terminal === "string";
 }
 type PaneRecord = Extract<BuiltRecord, { backend: "pane" }>;
 type Here = Worker & { record: PaneRecord; session?: string | null; withWorktree?: boolean };
@@ -127,7 +126,8 @@ async function observePane(w: Prior, { run, env = process.env, ms = 5000, ran }:
     // Not an agent in this worker's terminal at that id: the pane list says where the terminal is, or that it is nowhere.
     const panes = await call(run, ["pane", "list"], ms, ran);
     if (!panes.ok) return unanswered(panes);
-    const at = list(resultOf(panes.data).panes).find((p) => p.terminal_id === w.pane_terminal);
+    const all = list(resultOf(panes.data).panes), at = all.find((p) => p.terminal_id === w.pane_terminal);
+    if (!at && all.some((p) => !p.terminal_id)) return { state: "unknown", why: `herdr did not name every terminal, so whether ${w.name} is still running is unknown` };
     if (!at) return { state: "gone" };
     if (at.pane_id !== w.pane) { pane = textOf(at.pane_id) ?? pane; got = await call(run, ["agent", "get", pane], ms, ran); if (!got.ok && !absent(got)) return unanswered(got); }
   }
@@ -208,7 +208,9 @@ export const pane = {
     if (seen.state !== "in_pane") return (seen.state === "finished" || seen.state === "gone")
       ? nothingSent(`${w.name} is not running`, [cleanupStep(w, seen.state === "gone" ? "is gone" : "has no agent running")], { code: "refused", why: "ended" })
       : nothingSent(seen.why, unknownNext(w, seen));
-    if (me.still() !== "same") return nothingSent(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
+    const identity = me.still();
+    if (typeof identity === "object" && identity.unreadable) return nothingSent(unreadableWhy(w.name, "worker.json", identity.unreadable), me.damaged(identity.unreadable));
+    if (identity !== "same") return nothingSent(`${w.name} was cleaned up and launched again meanwhile`, lookAgain(w));
     // herdr refuses a prompt for an agent at a question (`agent_blocked`); said here first, with how to read and answer it.
     const asking = () => nothingSent(`${w.name} is at a question`, [readStep(seen.pane), answerStep(seen.pane)]);
     if (seen.status === "blocked") return asking();
@@ -246,7 +248,9 @@ export const pane = {
     const w = me.record, seen = await seeing(me, ctx), none = { warnings: [], next: [] };
     if ((seen.state === "finished" || seen.state === "gone")) return ({ state: "absent", ok: true, said: `${w.name} is not running`, ...none });
     if (seen.state === "unknown") return ({ state: "unknown", ok: false, said: `${seen.why}; nothing was stopped`, warnings: [], next: unknownNext(w, seen) });
-    if (me.still() !== "same") return ({ state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) });
+    const identity = me.still();
+    if (typeof identity === "object" && identity.unreadable) return { state: "unknown", ok: false, said: unreadableWhy(w.name, "worker.json", identity.unreadable), warnings: [], next: me.damaged(identity.unreadable) };
+    if (identity !== "same") return ({ state: "unknown", ok: false, said: `${w.name} was cleaned up and launched again meanwhile; nothing was stopped`, warnings: [], next: lookAgain(w) });
     if (!w.pane_opened) return ({ state: "unknown", ok: false, said: `${w.name} runs in pane ${seen.pane}, which routr did not open; nothing was stopped`, warnings: [],
       next: [readStep(seen.pane), doNext("Stop it there yourself: interrupt the harness, or close the pane if nothing else is in it.", templateCommand(["herdr", "pane", "close", seen.pane]))] });
     const closed = await call(ctx.herdr, ["pane", "close", seen.pane], 10000);
@@ -286,10 +290,10 @@ export const pane = {
     // one, and someone may have used it since), with its last look right before the close.
     // The last look at whose conversation it is comes before the close: after it there is no agent to report one.
     const proved = !dryRun && seen.state === "in_pane" ? await provedSession(w, seen.pane, ctx) : null;
-    const { cleanup } = await import("../cleanup.mjs");
+    const { cleanup } = await import("../cleanup.ts");
     const r = await cleanup(["--pane", seen.pane, ...(dryRun ? ["--dry-run"] : [])], { ...(ctx.herdr ? { run: ctx.herdr } : {}), env: herdrEnv(ctx.env), assertOwned, ownWorker: w.id, ownTerminal: w.pane_terminal });
     out.ran.push(...r.ran); out.unavailable.push(...r.unavailable);
-    if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x: {step: string}) => x.step === "refused")?.detail ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
+    if (!["closed", "absent", "planned"].includes(r.state)) return { why: r.steps.find((x: {step: string}) => x.step === "refused")?.detail ?? r.error ?? `herdr did not close pane ${seen.pane}, so ${w.name} may still be running`, next: r.next.length ? r.next : [readStep(seen.pane)] };
     step(r.state === "planned" ? "plan" : "pane", true, r.state === "planned" ? `Would close pane ${seen.pane}` : r.state === "absent" ? `${w.name}'s pane is gone` : `Closed pane ${seen.pane}`);
     // Only a pane this cleanup closed: one that went between the look and the close may have been moved, its harness
     // still running.
@@ -304,6 +308,24 @@ export const pane = {
 };
 
 // ---- launch --------------------------------------------------------------------------------------------------------
+// A lookup or a usage read can take time. Only retire the exact record we observed.
+export async function retirePane(store: ReturnType<typeof recordStore>, prior: Stored, adopted = false) {
+  await store.lock(prior.name, async (assertOwned) => {
+    const current = store.read(prior.name).worker;
+    if (!current || current.id !== prior.id) return;
+    if (!isDeepStrictEqual(current, prior)) {
+      // Adopting the same terminal deliberately clears its prior session before the prompt.
+      if (!adopted) return;
+      const shared = { ...prior };
+      delete shared.pane_session;
+      if (!isDeepStrictEqual(current, shared)) return;
+    }
+    const used = await usedBy({ ...current, kind: typeof current.kind === "string" ? current.kind : "" }, null);
+    assertOwned();
+    if (isDeepStrictEqual(store.read(prior.name).worker, current)) removeRunFolder(store.runDir(prior.name), { used });
+  });
+}
+
 // A name is one worker, wherever it runs. Before a pane launch opens or sends anything, the name is taken as every
 // launch takes one: its run folder made, exclusively (worker-start's reserve), so two launches cannot both hold it.
 // Refused while it is another worker's. A pane worker's own record gives way in two cases only, each seen now: its
@@ -345,7 +367,7 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
   // finished through its checks first, never dropped.
   if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
-  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { const used = await usedBy(w, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+  await retirePane(store, w);
   return take(w);
 }
 // A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
@@ -403,7 +425,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { const used = await usedBy(prior, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+      if (prior) await retirePane(store, prior, true);
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(fields(e).code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {

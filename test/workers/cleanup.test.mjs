@@ -1,14 +1,14 @@
-// cleanup.mjs: finishing a worker, its worktree or its pane, without losing anything in it
+// cleanup.ts: finishing a worker, its worktree or its pane, without losing anything in it
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { templateCommand } from "../src/cli/next.ts";
-import { dropCopy, sameFile } from "../src/platform/worktree-copy.ts";
-import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "./contract.mjs";
-import { herdrError, herdrOK, scratch } from "./helpers.mjs";
-import { herdrWorktreeFolder } from "../src/platform/herdr.ts";
-import { worktreeFolder } from "../src/platform/state-files.ts";
+import { templateCommand } from "../../src/cli/next.ts";
+import { dropCopy, sameFile } from "../../src/platform/worktree-copy.ts";
+import { cleanup, linkedWorktree, parseCleanupArgs, parseStatus, parseWorktreeHeads } from "../contract.mjs";
+import { herdrError, herdrOK, scratch } from "../helpers.mjs";
+import { herdrWorktreeFolder } from "../../src/platform/herdr.ts";
+import { worktreeFolder } from "../../src/platform/state-files.ts";
 
 test("cleanup names one worker, by branch, folder, or pane; --delete-branch only for a worktree", () => {
   expect(parseCleanupArgs(["--cwd", "/r", "--worktree", "feat/x", "--delete-branch"])).toMatchObject({ cwd: "/r", worktree: "feat/x", deleteBranch: true, dryRun: false });
@@ -58,7 +58,7 @@ function fake({ worktrees = [], panes = {}, processes = {}, status = {}, flags =
         const fg = processes[a[3]] === undefined ? [{ pid: 1 }] : processes[a[3]];
         return fg === null ? herdrError("timeout") : herdrOK({ process_info: { shell_pid: 1, foreground_processes: fg } });
       }
-      if (a[0] === "workspace" && a[1] === "list") return herdrOK({ workspaces: worktrees.filter((w) => w.open_workspace_id).map((w) => ({ workspace_id: w.open_workspace_id, worktree: { is_linked_worktree: true, checkout_path: w.path, repo_root: source } })) });
+      if (a[0] === "workspace" && a[1] === "list") return herdrOK({ workspaces: [{ workspace_id: "w1" }, ...worktrees.filter((w) => w.open_workspace_id).map((w) => ({ workspace_id: w.open_workspace_id, worktree: { is_linked_worktree: true, checkout_path: w.path, repo_root: source } }))] });
       if (a[0] === "worktree" && a[1] === "remove") return removeFails ? herdrError(removeFails) : herdrOK({ type: "worktree_removed" });
       if (a[0] === "pane" && a[1] === "close") return herdrOK({ type: "ok" });
       throw new Error(`Unexpected herdr ${a.join(" ")}`);

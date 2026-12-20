@@ -1,10 +1,13 @@
 // A worker's record: its name rule, the one constructor both launches build it with, the one check every reader reads
 // it through, and where records are kept under a state root (recordStore). Nothing here knows how a worker runs; a
-// backend's own state stays with that backend. Imports only node:, the state files and the former harness ids (which
+// backend's own state stays with that backend. Imports only node:, the state files, field checks and the former harness ids (which
 // import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
+import { validLocations } from "../platform/config-locations.ts";
+import { isAddress, terminalId } from "../platform/herdr-ids.ts";
+import { readAccountFields, type AccountRegistry } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
 
@@ -86,12 +89,39 @@ export const amend = (record: Data, patch: Partial<BuiltRecord>) => built({ ...r
 // Anything else is null: another shape, not routr's.
 export const checkRecord = (value: unknown, name: string): Stored | null => (plain(value) && value.format === FORMAT && typeof value.name === "string" && value.name === name && WORKER_NAME.test(name)
   ? { ...value, format: FORMAT, name, backend: value.backend ?? "headless",
+    ...(value.pane_opened === null ? { pane_opened: undefined } : {}),
     ...(Object.hasOwn(value, "kind") ? { kind: currentHarnessId(value.kind) } : {}),
     ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
+// Recognition keeps even a damaged record visible for identity and occupancy checks.
+// Validate the shared fields before managing a worker or starting its detached runner.
+export type ManagedRecord = Stored & { launch?: unknown; id?: unknown; subscription?: string; worktree?: {source: string; path: string; branch: string; folder?: string | null}; name: string; kind: string; model: string; effort?: string | null;
+  cwd: string; terminal?: string | null; terminal_name?: string; pane_terminal?: string; pane_opened?: boolean };
+const present = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0 && !v.includes("\0");
+const directory = (v: unknown) => present(v) && isAbsolute(v);
+const optional = (v: unknown) => v === undefined || typeof v === "string";
+export const validSocket = (v: unknown) => v == null || present(v);
+// A missing backend is legacy headless only if the record does not describe a terminal or pane.
+const locationKeys = Object.keys(SHAPE).filter((key) => !ONLY.headless.has(key) && key !== "lead");
+export function usableRecord(w: Stored, registry: AccountRegistry): w is ManagedRecord {
+  const allowed = w.backend === "terminal" || w.backend === "pane" ? ONLY[w.backend] : ONLY.headless;
+  if (locationKeys.some((key) => Object.hasOwn(w, key) && !allowed.has(key))) return false;
+  const tree = plain(w.worktree) ? w.worktree : {};
+  return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && directory(w.cwd)
+    && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
+    && (w.backend !== "terminal" || present(w.id) && isAddress(w.terminal ?? w.terminal_name) && validLocations(w.config))
+    && (w.backend !== "pane" || present(w.id) && terminalId(w.pane) && terminalId(w.pane_terminal))
+    && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
+    && !readAccountFields(w, registry).issue && optional(w.terminal_name) && optional(w.pane_terminal)
+    && (w.terminal == null || optional(w.terminal)) && (w.effort == null || optional(w.effort))
+    && (w.worktree == null || directory(tree.source) && directory(tree.path) && present(tree.branch) && (tree.folder == null || optional(tree.folder)));
+}
+
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
 export const readRecordAt = (dir: string) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
-// A worker file that is there and cannot be read, said to a person: the file, the code, and that it may pass.
-export const unreadableWhy = (name: string, file: string, code: string) => `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
+// A worker file that is there and cannot be read, said to a person: distinguish a malformed record from a read that may succeed later.
+export const unreadableWhy = (name: string, file: string, code: string) => code === "invalid"
+  ? `${name}'s ${file} is malformed, so what it is doing is not known: inspect the record and worker before cleanup`
+  : `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // Where records are kept: `<root>/workers/<name>/worker.json`, root defaulting to this home's state folder.

@@ -1045,8 +1045,8 @@ Inputs:
   `next` has one `run` step per such folder, `cleanup --path` for it, to use once it is checked to be the worker's;
   cleanup never removes one on that name alone.
 - `--worker` refuses (`refused`) while the worker runs or does not answer, while its `worker.json` or `state.json` is
-  there and cannot be read (then nothing says whether its harness runs: the headline names the file and says to try
-  again; `next` says what to do if it stays so), or while a process group it recorded still
+  there and cannot be read (the headline names the file. Retry a temporary failure. For malformed worker fields
+  or turn history, inspect the files and follow the manual recovery steps in `next`), or while a process group it recorded still
   has members; for a worker launch gave a worktree, it first removes the worktree as `--path` would (`--delete-branch`
   and `--dry-run` pass on), and keeps the worker whole, with that refusal's reason and `next`, when it would not;
   `worktree` and `branch` are then as for `--path`. It refuses too when the worktree at that path is on another
@@ -1088,15 +1088,20 @@ Inputs:
   template; when that worker has a worktree, it refuses instead (the pane is outside its worktree's workspace and
   routr did not open it, so removing the worktree would leave it running). A worktree is then removed as above. A terminal already in no pane
   is a `pane` step saying it is gone. Then it removes the run folder. A `--dry-run` closes and removes nothing.
-- `--worktree` and `--path` inside herdr refuse while a pane worker of this herdr session, whose record gives it that
-  worktree or that folder to work in, has its terminal in a pane outside the worktree's workspace ("a worker's pane,
-  <pane>, is not in the workspace of <path>, so removing the worktree would leave it running"; `next`: the `herdr pane
-  close` template, then cleanup again), looked for before a dry run plans or a copy is removed, and again at the last
-  look.
+- Inside herdr, `--worktree` and `--path` check pane workers whose records name the worktree or its folder as their
+  working directory. Only a known different herdr session excludes a worker. A worker whose session is uncertain
+  still counts as using the folder. Cleanup refuses if it cannot verify the session or terminal, or if the set of
+  matching records or their contents change during the check. When the current session cannot be identified,
+  retry from the worker's herdr session.
+- Cleanup also refuses if a worker's terminal is in a pane outside the worktree's workspace. Removing the worktree
+  would leave that worker running. `next` gives the `herdr pane close` template, then cleanup again. Routr checks
+  before planning a dry run or removing a copy, and again before removing the worktree.
+- `--pane` refuses if the pane cannot be matched to a listed workspace. The `pane` entry in `unavailable`
+  marks the missing check. Cleanup keeps the only pane of a linked worktree and refuses a pane that moved to another workspace during the check.
 - `--pane`, and `--worktree` or `--path` inside herdr, also remove the run folder of a pane worker of this herdr
   session whose terminal (by herdr's id for it, never by the pane's id alone) was in the pane closed, or whose worktree
-  or folder was the worktree removed: its name is
-  free again, and no wait reports it lost. Not the worker `--worker` itself is finishing, whose folder that command
+  or folder was the worktree removed. Cleanup keeps a record that changed before it could be removed. Once the
+  run folder is removed, the name is free again, and no wait reports it lost. Not the worker `--worker` itself is finishing, whose folder that command
   removes.
 - Before removing a run folder, cleanup attempts to close its linked run in the launch's ledger: the row's one
   closing line. It uses `end: "cleaned_up"` and the current time, unless the folder's notes hold an earlier stop or
@@ -1230,10 +1235,14 @@ names covers", below), `--timeout <duration>` (default `90s`: a whole number wit
 2 minutes by default in Claude Code). A name with no worker is refused (`error`).
 
 `state`: `finished` (a watched worker has a turn not reported before, or has newly `failed`, `stopped`, `lost`,
-`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (the timeout came first), `idle`
+`no_task` or become `unreachable`, or a terminal or pane worker newly `needs_input`: each said once per holder generation, a question once per turn), `running` (the timeout came first or malformed data required inspection), `idle`
 (nothing watched is running and nothing is new), `none` (no worker to wait on), `failed` (refused). A worker whose
 state is `unreadable` is waited for as one running: unnamed, it is watched; at the timeout, `running`, and the headline
-names it with `(its state could not be read)`.
+names it with `(its state could not be read)`. When the worker record has invalid fields or its saved turn
+history is malformed, `wait` returns immediately. With no other news or questions the result is still
+`running` with the same unreadable-state headline. The worker remains `unreadable` because it may still be running.
+A parsed record still scopes an unnamed wait to the saved launch place even when other fields are malformed. Both `workers` and `wait` give an inspection step. Any suggested repeat wait covers only other pending workers.
+`watch` reports the malformed data and stops.
 
 `ok`: true unless refused; the exit status is 0 either way, so a script reads `ok`. `headline`: `routr: <name> finished a turn` (or `finished N turns`, or `<name> <state>` for
 a notice, `<name> needs input` for `needs_input`). A turn that did not finish is said by its outcome, never as finished (a worker that has itself ended, such as one `failed`, by its state):
@@ -1348,8 +1357,8 @@ cannot tell them apart. Used when given, with a fix only, and only together: `--
 large message, the subscription turned off; and when a new holder must start: a worker whose process does not answer,
 a process group of its still running, a sandbox it can see, a worker with no session to resume, the harness not signed
 in, and a worker whose `worker.json` or `state.json` is there and cannot be read (whether it has a session, or a
-process group still running, is then not known: the `error` names the file and says to try again, never "no session",
-and `next` says what to do if it stays so). A holder never starts over a file it cannot read; send then says so.
+process group still running, is then not known. The `error` names the file. Retry temporary read failures.
+For malformed fields or turn history, `next` gives inspection and manual recovery steps). A holder never starts over a file it cannot read; send then says so.
 
 **The checkpoint.** routr counts the fixes the worker's work has been sent: those delivered to this worker, less any a
 stop dropped, plus those its launch took over (`launch --takes-over`). When the fix about to go would be the third or
@@ -1439,7 +1448,8 @@ and `cleanup --worker` name it and say what to do if it stays so, as for an unre
 `unreadable` (its `state.json` is there and cannot be read, never shown as `starting`, which is a worker whose holder
 has not written one yet; or its `worker.json` cannot be read, and then `kind`, `model`, `effort` and `cwd` are null:
 never left out as no worker). On Windows a file another process holds or is replacing is read again for up to 100 ms
-first. For one that stays unreadable (its permissions, or damage), the orchestrator guide says what to do. `last_tool` is one of the harness's own tool names (Claude's
+first. Invalid worker fields and malformed saved turns also count as unreadable. Inspect those files before
+manual recovery. For a persistent read failure, follow the orchestrator guide. `last_tool` is one of the harness's own tool names (Claude's
 tools; Codex's item types, such as `commandExecution` and `fileChange`; Antigravity's tools, such as `run_command`; Kiro's tool kinds, such as `execute` and `edit`; Grok Build's tools, such as `shell`, `read` and `search_replace`),
 `mcp`, `other`, or null. `report` is the path of the latest turn's report that has one, or null. `tasks` counts Claude's background commands;
 it is 0 for Codex, Grok Build, Antigravity and Kiro, which report none. `harness_group`: a process group it
@@ -1500,10 +1510,10 @@ Stops a worker. A headless worker is stopped through its own process. Inputs: re
 within six seconds, or any member of its group still there two seconds after it went, a stop
 between two of its processes included), `absent` (not running), `lost` (its process is gone, or a group it recorded still has members),
 `unreachable`, `unknown` (also when it is not running and its `worker.json` or `state.json` cannot be read, so whether
-its harness's group still runs is not known: the headline names the file and says to try again, and `next` says what
-to do if it stays so), `failed` (refused). `ok`: true for `stopped` and `absent`. For `lost` and `unreachable`,
+its harness's group still runs is not known. The headline names the file. Retry temporary failures.
+For malformed data, follow the inspection and manual recovery steps in `next`), `failed` (refused). `ok`: true for `stopped` and `absent`. For `lost` and `unreachable`,
 `warnings` says routr never stops a process by a saved id and `next` says what to look at; for `still_exiting` and
-`unknown`, `next` adds `routr workers --name <name>` to look again in a moment. Inside a sandbox it can see,
+`unknown` from a temporary failure, `next` adds `routr workers --name <name>` to look again in a moment. Inside a sandbox it can see,
 `warnings` says so, as for `wait`. Own fields: `state`, `name`. A stop drops messages the holder still keeps
 (`queued`, including Kiro's held messages). When the holder reports a positive count, `warnings` gives the count
 and the run folder gets a `dropped` note with `n` so those sends are taken back from the round count.

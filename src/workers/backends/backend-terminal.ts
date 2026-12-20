@@ -4,6 +4,7 @@
 // adapter for the worker module owns those operations; `follows(op)` keeps watch on the terminal.
 // hc runs routr's own runner in the terminal, never the harness: core gives a terminal its server's environment, not
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
+import { readAccountFields } from "../../harnesses/account-fields.ts";
 import { warning } from "../../cli/warnings.ts";
 import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
@@ -13,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
+import { amend, newRecord, readRecordAt, usableRecord, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { terminalPlan } from "../../harnesses/start-plan.ts";
@@ -139,6 +140,7 @@ async function learnSession(out: LaunchResult, { sleep = pausing, now = () => Da
 // id: a lookup that ends after its worker was replaced is never taken for the new one's), else its harness's record of
 // its first message. Found once, kept: a look does not read the harness's files again. `wait`: as workerSession takes it.
 export async function sessionNow(w: Pick<Here, 'name' | 'kind' | 'id'>, dir: string, { wait = 0, sleep, now }: Clock & {wait?: number} = {}) {
+  if (typeof w.id !== "string" || !w.id) return { missing: "not_found" };
   const kept = fields(readJsonFile(join(dir, SESSION_FILE)).value);
   if (kept?.id === w.id && sessionId(kept.session)) return { session: sessionId(kept.session)! };
   const read = fields(runRecord(w.name, dir).value), ran = read?.id === w.id ? read : null;
@@ -245,11 +247,17 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
-  if (w?.backend !== "terminal" || w.id !== id || typeof w.kind !== "string" || typeof w.model !== "string" || typeof w.cwd !== "string") { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
+  if (w?.backend !== "terminal" || w.id !== id) {
+    say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2;
+  }
+  if (savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
+  if (!usableRecord(w, HARNESSES)) {
+    const issue = readAccountFields(w, HARNESSES).issue ?? `${w.name}'s worker.json is malformed`;
+    say(`routr: ${issue}; nothing was started`); return 2;
+  }
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
     default_folder: w.default_folder })?.env; } catch (e) { say(`routr: ${fields(e).message}; nothing was started`); return 2; }
-  if (savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
   // `id`: the record it ran for, so what it records is never read as a later worker's of the same name.
   const name = w.name, file = join(dir, RUN_FILE), began: {pid: number; started_at: string; id: string; harness_pid?: number} = { pid: process.pid, started_at: now(), id };
   // One runner per worker: a second start of it would be a second harness on the same work.
