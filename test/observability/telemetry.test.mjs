@@ -696,3 +696,21 @@ test("a temporary settings read error blocks the send without retiring consent",
   expect(telemetryState(ledger).opted_in_at).toBe(now);
   expect((await sendRows({ ledger, configPath, fetchFn })).sent).toBe(1);
 });
+
+test("failed requests still retire an observed opt-out without advancing the cursor", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("failed-send"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  for (const mode of ["reject", "http", "throw"]) {
+    setTelemetry(true, configPath, { ledger, now });
+    const request = sendRows({ ledger, configPath, fetchFn: () => {
+      writeFileSync(configPath, '{"telemetry":false}');
+      if (mode === "throw") throw new Error("failed");
+      return mode === "reject" ? Promise.reject(new Error("failed")) : Promise.resolve(new Response("", { status: 503 }));
+    } });
+    if (mode === "http") expect((await request).ok).toBe(false);
+    else await expect(request).rejects.toThrow("failed");
+    expect(telemetryState(ledger)).toMatchObject({ opted_in_at: null, sent_through: now });
+  }
+});
