@@ -237,7 +237,7 @@ export const COMMANDS = {
       const ci = args.indexOf("--config"), cfg = ci >= 0 ? args[ci + 1] : undefined;
       const words = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--config"); // flags in any order
       const { config } = loadConfig(cfg);
-      const st = telemetryStatus(config);
+      const st = telemetryStatus(config, process.env, undefined, cfg);
       return words[0] !== "send" ? telemetryCommand(words, config, cfg)
         : !st.on ? { ok: false, error: `telemetry is off (${st.why_off}): nothing was sent` }
         : await sendRows({ configPath: cfg, all: args.includes("--all") }).catch(failed);
