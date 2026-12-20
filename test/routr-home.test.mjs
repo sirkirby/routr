@@ -234,6 +234,13 @@ test("a terminal worker whose record holds a ROUTR_HOME that is not a full path 
   const go = (at) => runWorker(...at, { env: { PATH: "/bin" }, say: (s) => said.push(s), on: () => {}, begin: (...a) => { started.push(a); throw Object.assign(new Error("no harness here"), { code: "ENOENT" }); } });
   for (const bad of ["relative", "~/x", "/a/../b"]) expect([bad, await go(record("wbad", { ROUTR_HOME: bad }))]).toEqual([bad, 2]);
   expect([started.length, [...new Set(said)]]).toEqual([0, ["routr: wbad's record names a ROUTR_HOME that is not a full path; nothing was started"]]);
+  const damaged = record("damaged", {}), file = join(damaged[0], "worker.json");
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  for (const config of [[], null, { CLAUDE_CONFIG_DIR: ["bad"] }, { CODEX_HOME: "bad\npath" }]) {
+    writeFileSync(file, JSON.stringify({ ...saved, config }));
+    expect(await go(damaged)).toBe(2);
+    expect(started).toHaveLength(0);
+  }
   // One that is, or none, goes on to start the harness (none is here to start).
   said.length = 0;
   const own = resolve(scratch("runner-own"));
