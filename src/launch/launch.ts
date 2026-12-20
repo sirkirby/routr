@@ -26,7 +26,7 @@ import { launchFailed } from "./launch-answer.ts";
 import { launchPane, paneDryRunPlan } from "../workers/backends/backend-pane.mjs";
 import { client } from "../platform/hc.ts";
 import { home } from "../platform/state-files.ts";
-import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.mjs";
+import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.mjs";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
 import { accountShownEnv } from "../platform/worker-env.ts";
@@ -241,7 +241,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     // placeholder until herdr has made it, then planned again for its path (issue #22: it was given the main checkout,
     // where a worker launched into its own worktree would have written).
     // A pane harness that takes its session id from routr (Claude Code's --session-id) starts under a fresh one, which its
-    // `invoke_agent` span names (worker-session.mjs). A terminal worker's runner gives it its own, as it starts.
+    // `invoke_agent` span names (worker-session.ts). A terminal worker's runner gives it its own, as it starts.
     // A dry run shows where it goes.
     if (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" && !o.dryRun) assigned = randomUUID();
     const shownSession = assigned ?? (backend === "pane" && HARNESSES[o.kind]?.session?.assign === "uuid" ? "<session id>" : undefined);

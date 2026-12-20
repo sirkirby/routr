@@ -7,15 +7,15 @@
 import { warning } from "../../cli/warnings.ts";
 import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
-import { assignSession, sessionSource, workerSession } from "../worker-session.mjs";
+import { assignSession, sessionSource, workerSession } from "../worker-session.ts";
 import { sessionId } from "../../observability/trace-context.ts";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.mjs";
+import { amend, newRecord, readRecordAt, recordStore, runDir, WORKER_LABEL } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
-import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.mjs";
+import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { terminalPlan } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
@@ -29,7 +29,7 @@ import { start } from "../../platform/processes.ts";
 export const RUN_FILE = "run.json", SESSION_FILE = "session.json";
 // The prompt file is named for the launch's record id, so the first message that points at it is this launch's alone,
 // even in a run folder a later worker of the same name reuses: a harness's record of that message is this worker's
-// session and no other's (worker-session.mjs).
+// session and no other's (worker-session.ts).
 export const promptFile = (dir, id) => join(dir, `prompt-${id}.md`);
 const pausing = (ms) => new Promise((r) => setTimeout(r, ms));
 const POLL_MS = 250;
@@ -111,7 +111,7 @@ export async function launchTerminal(o, out, ctx) {
   catch (e) { launchFailed(out, e, seen.opened); }
   return { attempted: seen.opened, submitted: seen.opened, adopted: false, cleanup: out.worker ? ["routr", "cleanup", "--worker", o.name] : null };
 }
-// The worker's own conversation (worker-session.mjs), as its runner assigned it or its harness's record holds it, on
+// The worker's own conversation (worker-session.ts), as its runner assigned it or its harness's record holds it, on
 // its answer's `worker`. A traced launch waits for one its harness has not written yet: its span is to carry it. Never
 // fails the launch.
 async function learnSession(out, { sleep = pausing, now = () => Date.now() }) {
@@ -160,7 +160,7 @@ async function startTerminal(o, out, { prompt, env, settings, ready, checkListed
   try {
     const launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
-    // An id its runner assigns as the harness starts (worker-session.mjs) shows as a placeholder.
+    // An id its runner assigns as the harness starts (worker-session.ts) shows as a placeholder.
     shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
     out.start = { executable: h.executable, argv: shown.argv, env: { ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
@@ -245,7 +245,7 @@ export async function runWorker(dir, id, { env = process.env, begin = start, say
   try {
     const planned = planOf(w), first = firstMessage(promptFile(dir, w.id));
     // The id it starts under, where routr gives it one: recorded before it starts, for launch, workers and send to
-    // name (worker-session.mjs).
+    // name (worker-session.ts).
     const given = await assignSession(w.kind);
     if (given) { Object.assign(began, given.session ? { session: given.session } : { missing: given.missing }); record({}); }
     const p = terminalPlan({ ...planned, session: given?.session }, first);

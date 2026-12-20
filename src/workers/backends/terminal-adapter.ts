@@ -75,14 +75,14 @@ export const terminal = {
         : asking ? [readStep(w), answerStep, runNext("Once it is answered, wait again.", ["routr", "wait", "--name", w.name])] : [readStep(w)];
       const known = await sessionNow(w, me.dir);
       return { view: { name: w.name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, backend: "terminal", terminal: w.terminal ?? null, state, gen: 0, turn,
-        seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: known.session ?? null, ...(known.missing ? { session_missing: known.missing } : {}), report: null,
+        seconds_since_event: null, last_tool: null, tasks: 0, queued: 0, session: known.session ?? null, ...("missing" in known && known.missing ? { session_missing: known.missing } : {}), report: null,
         ...(seen.state === "in_terminal" ? { status } : {}), ...(seen.why ? { why: seen.why } : asking ? { why: asking } : {}),
         turns: Array.from({ length: turn }, (_, i) => ({ turn: i + 1, outcome: "finished", report: null, delivered: 0 })) },
       next };
     }
     const known = await sessionNow(w, me.dir);
     const view = { name: w.name, kind: w.kind, model: w.model, effort: w.effort ?? null, cwd: w.cwd, backend: "terminal", terminal: w.terminal ?? null, state: seen.state,
-      ...(seen.state === "in_terminal" ? { status } : {}), ...(seen.why ? { why: seen.why } : {}), session: known.session ?? null, ...(known.missing ? { session_missing: known.missing } : {}) };
+      ...(seen.state === "in_terminal" ? { status } : {}), ...(seen.why ? { why: seen.why } : {}), session: known.session ?? null, ...("missing" in known && known.missing ? { session_missing: known.missing } : {}) };
     const next = seen.state === "in_terminal" ? followSteps(w)
       : seen.state === "unknown" ? [seen.next]
       : [cleanupStep(w, seen.state)];

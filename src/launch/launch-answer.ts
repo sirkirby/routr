@@ -19,7 +19,7 @@ export type LaunchResult = {
   where?: ReturnType<typeof whereOf>; would_run?: string[]; screen?: string | null;
   needs_input?: { why: string; note?: string; hc?: { state: string | null; kind?: string; reported?: boolean };
     herdr?: { state: string; rule?: string; rules?: string; explained?: string } };
-  headline?: string; worker?: { name: string; run: string; backend: "pane" | "headless" | "terminal"; pane?: string; terminal?: string | null; session?: string | null; session_missing?: string };
+  headline?: string; worker?: null | { name: string; run: string; backend: "pane" | "headless" | "terminal"; pane?: string; terminal?: string | null; session?: string | null; session_missing?: string };
   worktree?: { branch: string; path: string; workspace?: string | null; base?: string };
 };
 

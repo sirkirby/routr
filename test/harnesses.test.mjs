@@ -45,7 +45,7 @@ const FIELDS = {
   // What differs in a herdr-core terminal: the same fields, each as plan() reads it.
   core: [false, strict({ interactive: plain(strs), permissions: plain(strs), trust: plain(fn), startup: plain(str) })],
   // The same: an extra account's variable is typed into a pane's shell by its set or unset line.
-  // How routr knows a pane or terminal worker's own session (worker-session.mjs): given it at start, by the harness's flag, or found.
+  // How routr knows a pane or terminal worker's own session (worker-session.ts): given it at start, by the harness's flag, or found.
   // `used`: the read that asks it what a finished session used, or `stream` where its own headless stream says it and
   // nothing is asked (used.ts).
   session: [false, (v) => (obj(v) && (v.assign ? v.assign === "uuid" && typeof v.flag === "string" && v.find === undefined : ["codex", "agy"].includes(v.find) && v.flag === undefined)

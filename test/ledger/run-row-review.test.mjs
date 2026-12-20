@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { appendRow, closeEntry, judgeEntry, latestRuns, launchEntry, ownLines, read, roundsOf, runOfLaunch, toEntry, unjudgedRuns } from "../../src/ledger/ledger.ts";
 import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } from "../../src/ledger/observed.ts";
 import { headless } from "../../src/workers/backends/backend-headless.mjs";
-import { recordStore } from "../../src/workers/worker-record.mjs";
+import { recordStore } from "../../src/workers/worker-record.ts";
 import { recordNext } from "../../src/cli/next.ts";
 import { danglingFlag } from "../../src/cli/command-table.ts";
 import { shareView } from "../../src/advice/shares.ts";

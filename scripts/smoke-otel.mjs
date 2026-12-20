@@ -9,7 +9,7 @@ import { LOG_EVENTS, NEEDS_INPUT_CODES, IDENTITY_ATTRIBUTES, OTEL_ATTRIBUTES, SU
 import { WARNING_CODES } from "../src/cli/warnings.ts";
 import { TRACE_ATTRIBUTES, ERROR_CODES, WORKER_STATES } from "../src/observability/traces.ts";
 import { OTEL_RESOURCE_ATTRIBUTES, otelEndpoint, prepareOtel, newOtelConsent } from "../src/observability/otel.ts";
-import { generations, genFile } from "../src/workers/channel.mjs";
+import { generations, genFile } from "../src/workers/channel.ts";
 import { DEFAULTS } from "../src/setup/config.ts";
 import { start, stop, probe } from "../src/platform/processes.ts";
 import { HARNESSES } from "../src/harnesses/harnesses.ts";

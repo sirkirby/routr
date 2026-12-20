@@ -13,10 +13,14 @@
 // Requests are framed (one JSON line each, bounded), versioned, and answered by id with a fixed code.
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { fields } from "../platform/fields.ts";
 import net from "node:net";
 import { basename, dirname, join } from "node:path";
 import { readJsonFile, STATE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 
+type Frame = Record<string, unknown>;
+type Client = { request(op: string, extra?: Frame, ms?: number): Promise<Frame>; close(): void };
+type Pending = { resolve(value: Frame): void; reject(e: unknown): void };
 export const PROTO = 1;
 // One frame holds a whole task: launch and send refuse a message over MESSAGE_MAX before anything starts. Until a peer
 // has proved the secret, a frame is a handshake line and is held to 1 KB.
@@ -25,31 +29,31 @@ export const MESSAGE_MAX = 3 * 1024 * 1024;
 // A proof or challenge is an HMAC-SHA256 in hex; nonces are 32 hex characters. Anything else is refused as it is.
 const HEX64 = /^[0-9a-f]{64}$/, NONCE = /^[0-9a-f]{32}$/;
 const WIN = () => process.platform === "win32";
-const hmac = (key, s) => createHmac("sha256", key).update(s).digest("hex");
-const same = (a, b) => typeof a === "string" && typeof b === "string" && HEX64.test(a) && HEX64.test(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const alivePid = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === "EPERM"; } };
-const fail = (code, message = code) => Object.assign(new Error(message), { code });
+const hmac = (key: string, s: string) => createHmac("sha256", key).update(s).digest("hex");
+const same = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && HEX64.test(a) && HEX64.test(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const alivePid = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return fields(e).code === "EPERM"; } };
+const fail = (code: string, message = code) => Object.assign(new Error(message), { code });
 
 // A folder only this user can use: made 0700, and refused when it is a link, someone else's, or open to others
 // (Windows: the user's profile folder already keeps others out; modes do not apply).
-export function privateDir(dir) {
+export function privateDir(dir: string) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const st = lstatSync(dir);
   if (!st.isDirectory() || st.isSymbolicLink()) throw fail("not_private", `not a plain folder: ${dir}`);
-  if (!WIN() && ((st.mode & 0o077) !== 0 || st.uid !== process.getuid())) throw fail("not_private", `folder is open to others or not yours: ${dir}`);
+  if (!WIN() && ((st.mode & 0o077) !== 0 || st.uid !== process.getuid?.())) throw fail("not_private", `folder is open to others or not yours: ${dir}`);
   return dir;
 }
 export const SOCKET_DIR = () => join(STATE_DIR(), "s");
 // The run's secret, written once, owner-only. Never in a process's arguments, never printed.
-export const writeSecret = (dir) => writeFileSync(join(dir, "secret"), randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
-const secretOf = (dir) => readFileSync(join(dir, "secret"), "utf8");
+export const writeSecret = (dir: string) => writeFileSync(join(dir, "secret"), randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
+const secretOf = (dir: string) => readFileSync(join(dir, "secret"), "utf8");
 
 // sun_path holds 104 bytes on macOS and 108 on Linux, its NUL included. A longer path is refused, never moved or cut.
 const SUN_MAX = () => (process.platform === "darwin" ? 103 : 107);
 // Whether this home's socket paths fit, checked by launch before it starts anything (the longest name a generation
 // below a million can take).
 export const socketPathFits = () => WIN() || Buffer.byteLength(join(SOCKET_DIR(), "x".repeat(8) + ".999999." + "x".repeat(6))) <= SUN_MAX();
-export function endpointFor(id, gen) {
+export function endpointFor(id: string, gen: number) {
   const r = randomBytes(8).toString("hex");
   if (WIN()) return `\\\\.\\pipe\\routr-${id.slice(0, 8)}-${r}`;
   const p = join(privateDir(SOCKET_DIR()), `${id.slice(0, 8)}.${gen}.${r.slice(0, 6)}`);
@@ -58,24 +62,24 @@ export function endpointFor(id, gen) {
 }
 // An endpoint this channel made: a pipe of routr's, or a socket in routr's own folder for this run.
 // Its folder exactly, a name of this run's own shape, and (to remove it) a socket, never a file or a link.
-export const ownEndpoint = (id, endpoint) => typeof endpoint === "string" && (WIN() ? new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\routr-${id.slice(0, 8)}-[0-9a-f]{16}$`).test(endpoint)
+export const ownEndpoint = (id: string, endpoint: unknown): endpoint is string => typeof endpoint === "string" && (WIN() ? new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\routr-${id.slice(0, 8)}-[0-9a-f]{16}$`).test(endpoint)
   : dirname(endpoint) === SOCKET_DIR() && new RegExp(`^${id.slice(0, 8)}\\.\\d+\\.[0-9a-f]{6}$`).test(basename(endpoint)));
 
 // ---- generations --------------------------------------------------------------------------------------------------
-export const genFile = (dir, n, kind) => join(dir, `gen-${n}.${kind}`);
-export const generations = (dir) => { try { return readdirSync(dir).map((f) => Number(f.match(/^gen-(\d+)\.claim$/)?.[1])).filter((n) => n > 0).sort((a, b) => a - b); } catch { return []; } };
+export const genFile = (dir: string, n: number, kind: string) => join(dir, `gen-${n}.${kind}`);
+export const generations = (dir: string) => { try { return readdirSync(dir).map((f) => Number(f.match(/^gen-(\d+)\.claim$/)?.[1])).filter((n) => n > 0).sort((a, b) => a - b); } catch { return []; } };
 // Exclusive and whole: the claim is written to a file of its own, then linked to its name, which fails when the name
 // exists. Two claimants of one number cannot both win, the loser does not try the next, and no one reads a claim
 // half written.
-export function claim(dir, n) {
+export function claim(dir: string, n: number) {
   const tmp = join(dir, `.claim-${n}-${process.pid}-${randomBytes(4).toString("hex")}`);
   writeFileSync(tmp, JSON.stringify({ pid: process.pid, at: Date.now() }), { mode: 0o600 });
   try { linkSync(tmp, genFile(dir, n, "claim")); return true; }
-  catch (e) { if (e?.code === "EEXIST") return false; throw e; }
+  catch (e) { if (fields(e).code === "EEXIST") return false; throw e; }
   finally { rmSync(tmp, { force: true }); }
 }
-export const markReady = (dir, n, info) => writeJsonAtomic(genFile(dir, n, "ready"), info);
-export const markReleased = (dir, n, info) => writeJsonAtomic(genFile(dir, n, "released"), { at: Date.now(), ...info });
+export const markReady = (dir: string, n: number, info: Frame) => writeJsonAtomic(genFile(dir, n, "ready"), info);
+export const markReleased = (dir: string, n: number, info: Frame) => writeJsonAtomic(genFile(dir, n, "released"), { at: Date.now(), ...info });
 
 // What the highest generation is: none, released (it ended and said so), starting (claimed, not bound yet, its claimant
 // alive), abandoned (claimed, never bound, claimant gone: it never started a harness), alive (answered and proved the
@@ -86,11 +90,11 @@ export const markReleased = (dir, n, info) => writeJsonAtomic(genFile(dir, n, "r
 // ready marker (or, before it, a claim) that cannot be read when no release was recorded: a readable release is still
 // the holder's word. Such
 // an answer carries `unreadable: { file, code }`, so a command can name the file.
-export async function probe(dir, { timeout = HANDSHAKE_MS } = {}) {
+export async function probe(dir: string, { timeout = HANDSHAKE_MS } = {}) {
   const n = generations(dir).at(-1);
   if (!n) return { state: "none", gen: 0 };
   const releasedRead = readJsonFile(genFile(dir, n, "released")), readyRead = readJsonFile(genFile(dir, n, "ready"));
-  const unreadable = (kind, code) => ({ state: "unreachable", gen: n, unreadable: { file: `gen-${n}.${kind}`, code } });
+  const unreadable = (kind: string, code: string) => ({ state: "unreachable", gen: n, unreadable: { file: `gen-${n}.${kind}`, code } });
   if (releasedRead.unreadable) return unreadable("released", releasedRead.unreadable);
   const released = releasedRead.value ?? null, ready = readyRead.value ?? null;
   if (released) return { state: "released", gen: n, ready, released };
@@ -98,12 +102,14 @@ export async function probe(dir, { timeout = HANDSHAKE_MS } = {}) {
   if (!ready) {
     const claimRead = readJsonFile(genFile(dir, n, "claim"));
     if (claimRead.unreadable) return unreadable("claim", claimRead.unreadable);
-    const c = claimRead.value;
-    if (Number.isInteger(c?.pid)) return { state: alivePid(c.pid) ? "starting" : "abandoned", gen: n };
+    const c = fields(claimRead.value);
+    if (typeof c.pid === "number" && Number.isInteger(c.pid)) return { state: alivePid(c.pid) ? "starting" : "abandoned", gen: n };
     return { state: "unreachable", gen: n };
   }
   try {
-    const c = await connect(dir, n, ready.endpoint, { timeout });
+    const endpoint = fields(ready).endpoint;
+    if (typeof endpoint !== "string") return { state: "unreachable", gen: n, ready };
+    const c = await connect(dir, n, endpoint, { timeout });
     const r = await c.request("ping", {}, timeout); c.close();
     return { state: "alive", gen: n, ready, ping: r };
   } catch (e) {
@@ -111,12 +117,12 @@ export async function probe(dir, { timeout = HANDSHAKE_MS } = {}) {
     const late = readJsonFile(genFile(dir, n, "released"));
     if (late.unreadable) return { ...unreadable("released", late.unreadable), ready };
     if (late.value) return { state: "released", gen: n, ready, released: late.value };
-    return { state: ["ENOENT", "ECONNREFUSED"].includes(e?.code) ? "dead" : "unreachable", gen: n, ready };
+    return { state: (fields(e).code === "ENOENT" || fields(e).code === "ECONNREFUSED") ? "dead" : "unreachable", gen: n, ready };
   }
 }
 
 // ---- framing ------------------------------------------------------------------------------------------------------
-function lines(sock, onMsg, onBad, max = () => MAX_LINE) {
+function lines(sock: net.Socket, onMsg: (m: Frame) => unknown, onBad: (code: string) => void, max = () => MAX_LINE) {
   let buf = "";
   sock.setEncoding("utf8");
   sock.on("data", (d) => {
@@ -132,17 +138,17 @@ function lines(sock, onMsg, onBad, max = () => MAX_LINE) {
     }
   });
 }
-const send = (sock, m) => { try { sock.write(JSON.stringify(m) + "\n"); } catch {} };
+const send = (sock: net.Socket, m: Frame) => { try { sock.write(JSON.stringify(m) + "\n"); } catch {} };
 
 // ---- client: hello{v,nc} → challenge{ns, ps=H(k,"s|gen|nc|ns")} → proof{pc=H(k,"c|gen|ns|nc")} → ok, then requests --
-export function connect(dir, gen, endpoint, { timeout = HANDSHAKE_MS, secret } = {}) {
+export function connect(dir: string, gen: number, endpoint: string, { timeout = HANDSHAKE_MS, secret }: { timeout?: number; secret?: string } = {}): Promise<Client> {
   return new Promise((resolve, reject) => {
-    let key; try { key = secret ?? secretOf(dir); } catch (e) { return reject(fail("no_secret", e?.message)); }
+    let key: string; try { key = secret ?? secretOf(dir); } catch (e) { return reject(fail("no_secret", e instanceof Error ? e.message : undefined)); }
     const sock = net.createConnection(endpoint);
     const nc = randomBytes(16).toString("hex");
     let stage = "connect", settled = false, id = 0;
-    const waiting = new Map();
-    const stop = (e) => { if (settled) return; settled = true; clearTimeout(t); sock.destroy(); reject(e); };
+    const waiting = new Map<number, Pending>();
+    const stop = (e: unknown) => { if (settled) return; settled = true; clearTimeout(t); sock.destroy(); reject(e); };
     const t = setTimeout(() => stop(fail("ETIMEDOUT", "handshake timed out")), timeout);
     sock.on("error", (e) => { stop(e); for (const [, w] of waiting) w.reject(e); waiting.clear(); });
     sock.on("close", () => { stop(fail("ECLOSED", "closed during handshake")); for (const [, w] of waiting) w.reject(fail("ECLOSED", "closed")); waiting.clear(); });
@@ -150,7 +156,7 @@ export function connect(dir, gen, endpoint, { timeout = HANDSHAKE_MS, secret } =
     lines(sock, (m) => {
       if (m.t === "err") return stop(fail(typeof m.code === "string" && /^[a-z_]{1,32}$/.test(m.code) ? m.code : "refused", "the holder refused the connection"));
       if (stage === "hello") {
-        if (m.t !== "challenge" || !NONCE.test(m.ns ?? "")) return stop(fail("server_unproven", "the holder did not answer the handshake"));
+        if (m.t !== "challenge" || typeof m.ns !== "string" || !NONCE.test(m.ns)) return stop(fail("server_unproven", "the holder did not answer the handshake"));
         if (m.v !== PROTO) return stop(fail("proto_mismatch", "the holder speaks another protocol version"));
         if (!same(m.ps, hmac(key, `s|${gen}|${nc}|${m.ns}`))) return stop(fail("server_unproven", "the holder did not prove the run's secret"));
         stage = "proof"; send(sock, { t: "proof", pc: hmac(key, `c|${gen}|${m.ns}|${nc}`) }); return;
@@ -168,24 +174,24 @@ export function connect(dir, gen, endpoint, { timeout = HANDSHAKE_MS, secret } =
           close: () => sock.end(),
         });
       }
-      if (m.t === "res" && waiting.has(m.id)) { const w = waiting.get(m.id); waiting.delete(m.id); w.resolve(m); }
+      if (m.t === "res" && typeof m.id === "number") { const w = waiting.get(m.id); if (!w) return; waiting.delete(m.id); w.resolve(m); }
     }, (code) => stop(fail(code)));
   });
 }
 
 // ---- server: `handle(op, message)` answers each request with { code, ... } ------------------------------------------
-export function serve(dir, gen, endpoint, handle) {
+export function serve(dir: string, gen: number, endpoint: string, handle: (op: string, payload: Frame) => Promise<Frame>): Promise<net.Server> {
   const key = secretOf(dir);
   const server = net.createServer((sock) => {
-    let stage = "hello", nc = null;
+    let stage = "hello", nc: string | null = null;
     const ns = randomBytes(16).toString("hex");
-    const bye = (code) => { send(sock, { t: "err", code }); sock.destroy(); };
+    const bye = (code: string) => { send(sock, { t: "err", code }); sock.destroy(); };
     const t = setTimeout(() => bye("handshake_timeout"), HANDSHAKE_MS);
     sock.on("error", () => {});
     sock.on("close", () => clearTimeout(t));
     lines(sock, async (m) => {
       if (stage === "hello") {
-        if (m.t !== "hello" || !NONCE.test(m.nc ?? "")) return bye("bad_hello");
+        if (m.t !== "hello" || typeof m.nc !== "string" || !NONCE.test(m.nc)) return bye("bad_hello");
         if (m.v !== PROTO) return bye("proto_mismatch");
         nc = m.nc; stage = "proof"; send(sock, { t: "challenge", v: PROTO, ns, ps: hmac(key, `s|${gen}|${nc}|${ns}`) }); return;
       }
@@ -202,4 +208,4 @@ export function serve(dir, gen, endpoint, handle) {
 }
 
 // A dead generation's socket file, when it is this run's: nobody listens there and only that generation used the name.
-export const removeEndpoint = (id, endpoint) => { if (!WIN() && ownEndpoint(id, endpoint)) try { if (lstatSync(endpoint).isSocket()) unlinkSync(endpoint); } catch {} };
+export const removeEndpoint = (id: string, endpoint: unknown) => { if (!WIN() && ownEndpoint(id, endpoint)) try { if (lstatSync(endpoint).isSocket()) unlinkSync(endpoint); } catch {} };

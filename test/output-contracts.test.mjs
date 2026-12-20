@@ -11,7 +11,7 @@ import { usageFailure } from "../src/usage/usage-failure.ts";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
 import { workers as workersOf } from "../src/workers/worker.mjs";
-import { newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { newRecord, recordStore } from "../src/workers/worker-record.ts";
 
 const MARK = "OUTSIDE_TEXT_MARKER_9c61";
 const TAG_MARK = "lead-tag-marker-9c61"; // a cause detail is a slug, so it cannot carry MARK

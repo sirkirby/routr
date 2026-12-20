@@ -32,61 +32,71 @@ export const RECORD_BACKENDS = ["headless", "terminal", "pane"];
 // where the worker runs. An unnamed wait covers the workers of its own place.
 // One launched on an extra account, or on a harness's own entry beside one, also has `subscription`, its name, `config_dir`, its folder, and `default_folder`,
 // whether its variable was removed: the account is made again from them at every start (harnesses' workerAccount).
-const str = (v) => typeof v === "string" && v !== "";
-const plain = (v) => v != null && typeof v === "object" && !Array.isArray(v);
-const SHAPE = {
+type Data = Record<string, unknown>;
+type Base = { name: string; kind: string; model: string; cwd: string; id?: string; effort?: string | null; carriers?: Record<string, string>;
+  subscription?: string; config_dir?: string; default_folder?: boolean; subagent_model?: string; subagent_effort?: string;
+  launch?: Data | null; worktree?: { branch: string; path: string; source: string; start?: string; base?: string | null; folder?: string | null };
+  lead?: { in: string; id: string; session?: string } | null };
+type Location = { backend: "headless" } | { backend: "terminal"; terminal_name: string; config: Record<string, string>; terminal?: string }
+  | { backend: "pane"; pane: string; pane_terminal: string; pane_opened: boolean; herdr_socket?: string; pane_session?: string };
+export type BuiltRecord = Base & Location & { id: string; format: typeof FORMAT; created_at: string; effort: string | null; carriers: Record<string, string> };
+export type Stored = Data & { format: typeof FORMAT; name: string; backend: unknown };
+const str = (v: unknown): v is string => typeof v === "string" && v !== "";
+const plain = (v: unknown): v is Data => v != null && typeof v === "object" && !Array.isArray(v);
+const SHAPE: Record<string, (value: unknown) => boolean> = {
   format: (v) => v === FORMAT, id: (v) => typeof v === "string" && /^[0-9a-f]{32}$/.test(v), name: (v) => typeof v === "string" && WORKER_NAME.test(v),
-  backend: (v) => RECORD_BACKENDS.includes(v), kind: str, model: str, effort: (v) => v === null || str(v), cwd: str,
+  backend: (v) => str(v) && RECORD_BACKENDS.includes(v), kind: str, model: str, effort: (v) => v === null || str(v), cwd: str,
   created_at: (v) => typeof v === "string" && Number.isFinite(Date.parse(v)),
   carriers: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
   subagent_model: str, subagent_effort: str, launch: plain, subscription: str, config_dir: str, default_folder: (v) => typeof v === "boolean",
   worktree: (v) => plain(v) && ["branch", "path", "source"].every((k) => str(v[k])),
   pane: str, pane_terminal: str, pane_opened: (v) => typeof v === "boolean", herdr_socket: str, pane_session: str,
   terminal: str, terminal_name: str, config: (v) => plain(v) && Object.values(v).every((x) => typeof x === "string"),
-  lead: (v) => plain(v) && ["pane", "terminal"].includes(v.in) && str(v.id) && (!Object.hasOwn(v, "session") || /^[0-9a-f]{12}$/.test(v.session)) && Object.keys(v).every((k) => ["in", "id", "session"].includes(k)),
+  lead: (v) => plain(v) && (v.in === "pane" || v.in === "terminal") && str(v.id) && (!Object.hasOwn(v, "session") || str(v.session) && /^[0-9a-f]{12}$/.test(v.session)) && Object.keys(v).every((k) => ["in", "id", "session"].includes(k)),
 };
-const REQUIRED = { headless: ["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers"] };
+const REQUIRED: Record<string, string[]> = { headless: ["format", "id", "name", "backend", "kind", "model", "effort", "cwd", "created_at", "carriers"] };
 REQUIRED.terminal = [...REQUIRED.headless, "terminal_name", "config"];
-const ONLY = { headless: new Set([...REQUIRED.headless, "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
+const ONLY: Record<string, Set<string>> = { headless: new Set([...REQUIRED.headless, "subagent_model", "subagent_effort", "launch", "worktree", "subscription", "config_dir", "default_folder"]) };
 ONLY.terminal = new Set([...ONLY.headless, "terminal_name", "config", "terminal", "lead"]);
 REQUIRED.pane = [...REQUIRED.headless, "pane", "pane_terminal", "pane_opened"];
 ONLY.pane = new Set([...ONLY.headless, "pane", "pane_terminal", "pane_opened", "herdr_socket", "pane_session", "lead"]);
 // Strict: a field missing, of the wrong kind, or not of this backend is a mistake in routr, never the user's input.
-const built = (r) => {
-  const backend = RECORD_BACKENDS.includes(r.backend) ? r.backend : null;
+const built = (r: Data): BuiltRecord => {
+  const backend = typeof r.backend === "string" && RECORD_BACKENDS.includes(r.backend) ? r.backend : null;
   const bad = !backend ? ["backend"] : [...REQUIRED[backend].filter((k) => !Object.hasOwn(r, k)), ...Object.keys(r).filter((k) => !ONLY[backend].has(k) || !SHAPE[k](r[k]))];
   if (bad.length) throw new Error(`routr built a worker record it would not read back (${[...new Set(bad)].join(", ")})`);
-  return r;
+  // Every required and optional field passed its backend-specific check above.
+  return r as BuiltRecord;
 };
 // Optional fields are left out when not given, so a record says only what launch decided.
-const given = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+const given = (o: Data) => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
 // `common`: what every launch decides. `where`: { backend: "headless" }, { backend: "terminal", terminal_name, config }
 // or { backend: "pane", pane, pane_terminal, pane_opened, herdr_socket, pane_session }.
 // `id` is made here unless launch needed it first (a terminal's program carries it).
-export function newRecord({ id, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree, lead }, { backend, ...where }) {
+export function newRecord({ id, name, kind, model, effort = null, cwd, carriers = {}, subscription, config_dir, default_folder, subagent_model, subagent_effort, launch, worktree, lead }: Base, { backend, ...where }: Location) {
   return built({ format: FORMAT, id: id ?? randomUUID().replace(/-/g, ""), name, backend, kind, model, effort: effort ?? null, cwd, created_at: new Date().toISOString(), carriers,
     ...given({ subscription, config_dir, default_folder, subagent_model, subagent_effort }), ...given(where), ...given({ launch, worktree, lead }) });
 }
 // A record launch built, with what it learned since (a terminal's address and name), checked again as a whole.
-export const amend = (record, patch) => built({ ...record, ...patch });
+export const amend = (record: Data, patch: Partial<BuiltRecord>) => built({ ...record, ...patch });
 
 // ---- reading one --------------------------------------------------------------------------------------------------
 // What every reader takes for a record of routr's: this format, and the name of its own folder. Lenient on the rest, as
 // it has always been: a record that names no backend is headless, as every record written before terminal workers is.
 // Anything else is null: another shape, not routr's.
-export const checkRecord = (value, name) => (value?.format === FORMAT && typeof value.name === "string" && value.name === name && WORKER_NAME.test(name)
-  ? { ...value, backend: value.backend ?? "headless",
+export const checkRecord = (value: unknown, name: string): Stored | null => (plain(value) && value.format === FORMAT && typeof value.name === "string" && value.name === name && WORKER_NAME.test(name)
+  ? { ...value, format: FORMAT, name, backend: value.backend ?? "headless",
     ...(Object.hasOwn(value, "kind") ? { kind: currentHarnessId(value.kind) } : {}),
     ...(Object.hasOwn(value, "subscription") ? { subscription: currentHarnessId(value.subscription) } : {}) } : null);
 // The same, from a run folder named by its path, for a process whose HOME may not be the one launch ran under.
-export const readRecordAt = (dir) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
+export const readRecordAt = (dir: string) => checkRecord(readJsonFile(join(dir, "worker.json")).value, basename(dir));
 // A worker file that is there and cannot be read, said to a person: the file, the code, and that it may pass.
-export const unreadableWhy = (name, file, code) => `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
+export const unreadableWhy = (name: string, file: string, code: string) => `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // Where records are kept: `<root>/workers/<name>/worker.json`, root defaulting to this home's state folder.
 export function recordStore(root = STATE_DIR()) {
-  const dir = join(root, "workers"), runDir = (name) => join(dir, name);
+  const dir = join(root, "workers"), runDir = (name: string) => join(dir, name);
   return {
     root, dir, runDir,
     // Every name a worker can be given, the folders that exist: the holder writes state, launch the worker file.
@@ -94,7 +104,7 @@ export function recordStore(root = STATE_DIR()) {
     // As readJsonFile reads it: { worker } for one routr's launch wrote, { absent: true }, { foreign: true } (another
     // shape: not routr's), or { unreadable } (there, and not read: what it is is not known, so nothing acts on it).
     // Never throws, and changes nothing.
-    read: (name) => {
+    read: (name: string) => {
       const r = readJsonFile(join(runDir(name), "worker.json"));
       if (r.absent || r.unreadable) return r;
       const worker = checkRecord(r.value, name);
@@ -102,12 +112,12 @@ export function recordStore(root = STATE_DIR()) {
     },
     readAt: readRecordAt,
     // Whole, owner-only, into a folder that exists: a reader never sees it half written. Only what newRecord or amend built.
-    write: (folder, record) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
+    write: (folder: string, record: BuiltRecord) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
     // Starting a holder and removing a run folder go through one lock per worker, so cleanup can never delete a folder
     // a send is starting a new holder in. Taken over only when its taker has gone (the state files' lock). `fn` gets
     // `assertOwned`, which throws once the lock is no longer this call's: checks await channels and git, so a lock at
     // entry is not enough, and every action is fenced with its token.
-    lock: async (name, fn) => {
+    lock: async <T>(name: string, fn: (assertOwned: () => void) => T | Promise<T>) => {
       const file = join(dir, `${name}.lock`);
       let took = false;
       for (let i = 0; i < 50 && !(took = takeLock(file, lockIsStale)); i++) await sleep(100);
@@ -118,5 +128,5 @@ export function recordStore(root = STATE_DIR()) {
   };
 }
 // This home's, for the holder and launch, which find a worker by its name under HOME.
-export const runDir = (name) => recordStore().runDir(name);
-export const readWorker = (name) => recordStore().read(name).worker ?? null;
+export const runDir = (name: string) => recordStore().runDir(name);
+export const readWorker = (name: string) => { const r = recordStore().read(name); return "worker" in r ? r.worker ?? null : null; };

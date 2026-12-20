@@ -11,14 +11,14 @@ import { lookAt, RUNNING } from "./replies.ts";
 import { leadPlace, samePlace, whereOf } from "../launch/backends.ts";
 import { workers as workersOf } from "./worker.mjs";
 import { FIX_CALLS, SEND_KINDS, WHY_MAX, whyOf } from "../ledger/ledger.ts";
-import { sandboxOf } from "./worker-start.mjs";
+import { sandboxOf } from "./worker-start.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
 import { configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { readTask } from "../advice/advice-file.ts";
 import { doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { answer } from "../cli/output.ts";
 import { readJsonFile, writeJsonAtomic } from "../platform/state-files.ts";
-import { NAME_RULE, WORKER_NAME } from "./worker-record.mjs";
+import { NAME_RULE, WORKER_NAME } from "./worker-record.ts";
 import { note, observedIn } from "../ledger/observed.ts";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -10,7 +10,7 @@ import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../../src
 import { briefSha, read } from "../../src/ledger/ledger.ts";
 import { launchesWithin } from "../../src/ledger/assessment.ts";
 import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
-import { recordStore } from "../../src/workers/worker-record.mjs";
+import { recordStore } from "../../src/workers/worker-record.ts";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";

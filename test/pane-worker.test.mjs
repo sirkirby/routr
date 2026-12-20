@@ -9,7 +9,7 @@ import { herdrResult } from "../src/platform/process-boundary.ts";
 import { sendCommand, stopCommand, waitCommand, workersCommand } from "../src/workers/workers.mjs";
 import { watchCommand } from "../src/workers/watch.mjs";
 import { workers as workersOf } from "../src/workers/worker.mjs";
-import { amend, newRecord, recordStore } from "../src/workers/worker-record.mjs";
+import { amend, newRecord, recordStore } from "../src/workers/worker-record.ts";
 import { folderId } from "../src/platform/state-files.ts";
 import { appendRow, judgeEntry, read, runOfLaunch } from "../src/ledger/ledger.ts";
 import { newLaunchId } from "../src/launch/launch-identity.ts";
