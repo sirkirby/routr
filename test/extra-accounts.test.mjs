@@ -1035,7 +1035,7 @@ test("`routr skill install` reads the accounts from the config and links into th
   try {
     mkdirSync(join(h, ".claude-work")); mkdirSync(join(h, ".config/routr"), { recursive: true });
     writeFileSync(join(h, ".config/routr/config.json"), JSON.stringify({ subscriptions: { claude: { accounts: { work: "~/.claude-work" } } } }));
-    const r = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../src/routr.mjs"), "skill", "install"], { env: { ...process.env, HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: "" } });
+    const r = Bun.spawnSync([process.execPath, resolve(import.meta.dir, "../src/routr.ts"), "skill", "install"], { env: { ...process.env, HOME: h, USERPROFILE: h, XDG_CONFIG_HOME: "" } });
     const out = JSON.parse(r.stdout.toString());
     expect(out.ok).toBe(true);
     expect(out.installed.map((i) => i.where)).toContain(join(h, ".claude-work/skills/routr"));

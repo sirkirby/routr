@@ -98,7 +98,7 @@ function link(entry: unknown) {
   c.matched.add(v.launch_id);
 }
 // The id of the launch trace already open in this process, if any: the CLI opens its command's trace before launch()
-// runs (routr.mjs), so launch takes that id instead of making a second one. Null outside a launch trace.
+// runs (routr.ts), so launch takes that id instead of making a second one. Null outside a launch trace.
 export const openLaunchId = () => { const c = context.getStore(); return c?.command === "launch" ? c.launchId ?? null : null; };
 export function currentLaunch(config: unknown, env = process.env) {
   const c = context.getStore();
@@ -373,7 +373,7 @@ export function commandTrace<T>(command: string, setup: Setup | (() => Setup) = 
       // The command runs in the lead's conversation; a worker's is on the invocation it starts (invocation).
       const id = leadSession(env, lead); if (id && traceOf(command).lead) put(span, { "gen_ai.conversation.id": id });
       const identity = traceIdentity(cwd); put(span, identity.attributes);
-      // A launch's id (launch-identity.ts). The CLI opens a launch's trace before launch runs (routr.mjs), so the id is
+      // A launch's id (launch-identity.ts). The CLI opens a launch's trace before launch runs (routr.ts), so the id is
       // made here, and launch takes it (openLaunchId): one id in its answer, history, worker record, span and index.
       pending = { ...pending, span, spans: [span], logs: [], inherited, env, explicitLevel, identity, command, index: new LaunchIndex({ home: otel.home }), launchId: launchId ?? (command === "launch" ? newLaunchId() : null), matched: new Set(), observed: new Set() };
     }

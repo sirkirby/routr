@@ -204,10 +204,10 @@ so a passing check makes no claim about every JavaScript caller.
 Agents preparing or publishing a release follow the [repo release skill](.agents/skills/routr-release/SKILL.md).
 
 The source uses JavaScript and TypeScript ES modules under `src/`, run with Bun while developing
-(`bun src/routr.mjs doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
+(`bun src/routr.ts doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
 Bun version in `.bun-version`; develop with the same one to see what CI sees. A Bun upgrade changes that file in its
 own PR, so a change in Bun's behaviour shows in that PR's tests apart from any other change. Release builds add
-`--no-compile-autoload-dotenv --no-compile-autoload-bunfig`. Run from source (`bun src/routr.mjs`), or built without
+`--no-compile-autoload-dotenv --no-compile-autoload-bunfig`. Run from source (`bun src/routr.ts`), or built without
 those flags, Bun still loads a `.env` and `bunfig.toml` from the folder you run it in, so routr there does not see the
 environment the release binary sees.
 

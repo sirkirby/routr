@@ -291,7 +291,7 @@ async function runSmoke({ env: original, log }) {
       ROUTR_SMOKE_ENV_FILE: join(home, "fixture-env.json"), TYPESAFE_API_KEY: never[5], CLOUDFLARE_API_TOKEN: "", CLOUDFLARE_ACCOUNT_ID: "", ROUTR_OTEL: "1", OTEL_SDK_DISABLED: "false",
       TRACEPARENT: smokeParent, TRACESTATE: "vendor=fixture", BAGGAGE: never[6] };
     delete env.CODEX_SANDBOX; delete env.SANDBOX_RUNTIME;
-    const script = fileURLToPath(new URL("../src/routr.mjs", import.meta.url));
+    const script = fileURLToPath(new URL("../src/routr.ts", import.meta.url));
     cli = async (args) => {
       const child = start(process.execPath, [script, ...args], { env, cwd: home, detached: true, stdio: ["ignore", "pipe", "pipe"] }); children.add(child);
       let out = "", err = ""; child.stdout.on("data", (d) => { out += d; }); child.stderr.on("data", (d) => { err += d; });

@@ -6,7 +6,7 @@ import { loadConfig } from "../../src/setup/config.ts";
 import { claudeSnapshot } from "../../src/usage/usage.ts";
 import { HARDEST, LEVEL_MEANING, RESERVE } from "../../src/cli/wording.ts";
 import { COMMANDS } from "../../src/cli/command-table.ts";
-import { formatCommandHelp } from "../../src/cli/help.mjs";
+import { formatCommandHelp } from "../../src/cli/help.ts";
 import { cliEnv, NOW, row, scratch, SCRIPT } from "../helpers.mjs";
 
 test("doctor reports opted-in telemetry sends in text and JSON and flags failures or stale pending rows", () => {

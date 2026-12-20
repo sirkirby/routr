@@ -105,7 +105,7 @@ type Source = { source: string; windows: string[]; byHand(name?: string): string
   unexplainedNoWindows?: boolean } & (
     { read(o?: ReadContext): Promise<Reading>; check?: never } |
     { read?: never; check(o?: ReadContext & { cwd?: string }): Promise<unknown>; reading(raw: unknown, at: number): Promise<unknown>;
-      fields: string[]; used(r: { used_pct: number }): string; left: { warning(): string; next: string } });
+      fields: string[]; used(r: Record<string, unknown>): string; left: { warning(): string; next: string } });
 type Entry = Harness & Auth & {
   shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
   skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };

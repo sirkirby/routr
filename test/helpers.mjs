@@ -23,7 +23,7 @@ export const CONFIG_ENV = { CODEX_HOME: "/codex-config", CLAUDE_CODE_OAUTH_TOKEN
   SUDO_ASKPASS: "/user-askpass", CODEX_SESSION_ID_EXTRA: "kept", CURSOR_AGENT_EXTRA: "kept", KIRO_SESSION_ID_EXTRA: "kept", ANTIGRAVITY_CONVERSATION_ID_EXTRA: "kept" };
 // The CLI as a test spawns it, and the environment it gets: a scratch home, no decision provider key, and whatever `over` adds
 // (PATH: home, for a spawn that could otherwise start a harness).
-export const SCRIPT = join(import.meta.dir, "../src/routr.mjs");
+export const SCRIPT = join(import.meta.dir, "../src/routr.ts");
 // A CLI run in a test sees the same environment locally and in CI: the variables that turn telemetry off are dropped
 // (CI sets CI and GITHUB_ACTIONS), and a test that wants one passes it in `over`.
 const QUIET = ["CI", "GITHUB_ACTIONS", "DO_NOT_TRACK", "ROUTR_TELEMETRY"];

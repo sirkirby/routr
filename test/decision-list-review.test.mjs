@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ask } from "../src/advice/systemone.ts";
 import { questions } from "../src/advice/questions.ts";
-import { adviseCommand } from "../src/cli/commands.mjs";
+import { adviseCommand } from "../src/cli/commands.ts";
 import { failedUsage } from "../src/usage/usage.ts";
 import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
 import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
