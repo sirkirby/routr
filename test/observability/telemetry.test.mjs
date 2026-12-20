@@ -676,6 +676,23 @@ test("a competing state writer cannot have its consent overwritten by a sender",
   expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(now);
   expect(JSON.parse(readFileSync(lock, "utf8")).token).toBe("another");
   rmSync(lock);
-  forgetConsentUnlessOn({ telemetry: false }, ledger);
-  expect(JSON.parse(readFileSync(state, "utf8")).opted_in_at).toBeNull();
+  const { telemetryState } = await import("../../src/observability/telemetry.ts");
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+  const retry = await sendRows({ ledger, configPath, fetchFn: async () => { throw new Error("unexpected POST"); } });
+  expect(retry.ok).toBe(false);
+  expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
+  expect(telemetryState(ledger).opted_in_at).toBe(now);
+});
+
+test("a temporary settings read error blocks the send without retiring consent", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("settings-io"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  setTelemetry(true, configPath, { ledger, now });
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const fetchFn = async () => new Response("{}");
+  // Opening a directory as a file fails independently of the user's permissions.
+  expect((await sendRows({ ledger, configPath: dir, fetchFn })).ok).toBe(false);
+  expect(telemetryState(ledger).opted_in_at).toBe(now);
+  expect((await sendRows({ ledger, configPath, fetchFn })).sent).toBe(1);
 });
