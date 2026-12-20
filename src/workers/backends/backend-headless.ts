@@ -33,7 +33,7 @@ import { holderRecord, savedHistory, type State } from "./headless.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { prompt: string | null; checkListed(): Promise<void> };
-type Probe = { state: string; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
+type Probe = { state: string; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than a worker's channel takes; shorten it or point the worker at a file`;
@@ -92,20 +92,34 @@ async function becomeHolder(store: Context['store'], name: string, expectedId: u
   }
   // The handshake may outlast the record we started with. Check again before either sending or rolling back.
   assertOwned();
-  const rec = store.read(name), st = stateAt(dir);
+  return snapshotProblem(store, name, beforeRecord.worker) ?? { ...(p ?? { state: "not_started" }), snapshot: beforeRecord.worker };
+}
+
+function snapshotProblem(store: Context["store"], name: string, snapshot: object): Probe | undefined {
+  const rec = store.read(name), st = stateAt(store.runDir(name));
   const issue = rec.unreadable ?? (holderRecord(rec.worker) ? undefined : "invalid");
   if (issue || st.unreadable) {
     const file = issue ? "worker.json" : "state.json", code = issue ?? st.unreadable!;
     return { state: "unreadable", why: unreadableWhy(name, file, code), unreadable: { file, code } };
   }
-  if (!isDeepStrictEqual(beforeRecord.worker, rec.worker)) return { state: "replaced" };
-  return p ?? { state: "not_started" };
+  if (!isDeepStrictEqual(snapshot, rec.worker)) return { state: "replaced" };
 }
-const ask = async (dir: string, p: Probe, op: string, extra = {}, ms = 5000) => {
+
+class HandoffRefused extends Error {}
+type Request = { op: "stop" } | { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
+const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   const endpoint = fields(p.ready).endpoint;
   if (p.gen == null || typeof endpoint !== "string") throw new Error("Worker channel unavailable");
   const c = await connect(dir, p.gen, endpoint);
-  try { return await c.request(op, extra, ms); } finally { c.close(); }
+  try {
+    if (request.op === "stop") return await c.request("stop", {}, ms);
+    // The task uses a separate connection from the ping. No await between this check and writing the request.
+    const { name, store, text, op } = request;
+    const snapshot = request.snapshot ?? p.snapshot;
+    const problem = snapshot && snapshotProblem(store, name, snapshot);
+    if (!snapshot || problem) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
+    return await c.request(op, { text }, ms);
+  } finally { c.close(); }
 };
 
 const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
@@ -172,7 +186,15 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   step("holder", true, `The worker's process answers on its channel (generation ${p.gen})`);
   let r;
   // Never less than the holder's own 30 seconds for Claude to name its session, whatever --timeout leaves.
-  try { r = await ask(dir, p, "start", { text: prompt }, Math.max(35000, Math.min(45000, left()))); } catch (e) { r = { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" }; }
+  try { r = await ask(dir, p, { op: "start", text: prompt, name: o.name, store }, Math.max(35000, Math.min(45000, left()))); }
+  catch (e) {
+    if (e instanceof HandoffRefused) {
+      out.worker = null;
+      out.next.push(inspectCurrent(o.name));
+      throw e;
+    }
+    r = { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" };
+  }
   out.prompt_chars = prompt.length;
   if (r.code === "prompted") {
     out.worker.session = textOf(r.session) ?? null;
@@ -278,12 +300,16 @@ export const headless = {
     // Still the worker it was asked for: "replaced" only when its record says so; one it cannot read is said as that.
     const same = () => { const r = me.still(); if (typeof r === "object" && r.unreadable) throw refusal(unreadableWhy(name, "worker.json", r.unreadable), me.damaged(r.unreadable)); return r === "same"; };
     let p: Probe = await probe(dir), r: Reply | undefined;
-    const hand = async (op: string, ms: number) => {
+    const hand = async () => {
       if (!same()) throw refusal(`${name} was cleaned up and launched again meanwhile; nothing was sent`);
-      try { return await ask(dir, p, op, { text: message }, ms); } catch (e) { return { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" }; }
+      try { return await ask(dir, p, { op: "send", text: message, name, store, snapshot: w }, 45000); }
+      catch (e) {
+        if (e instanceof HandoffRefused) throw refusal(e.message, [inspectCurrent(name)]);
+        return { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" };
+      }
     };
     // A running worker answers at once, or within the 30 s its harness may take to start the task's turn (Codex).
-    if (p.state === "alive") r = await hand("send", 45000);
+    if (p.state === "alive") r = await hand();
     if (p.state !== "alive" || (r?.code === "refused" && r.why === "ended")) {
       // A new holder: everything a launch checks before it starts one.
       if (p.unreadable) throw refusal(markerWhy(name, p), me.damaged(p.unreadable?.code));
@@ -309,7 +335,7 @@ export const headless = {
       if (p.state === "replaced") throw refusal(changedDuringStartup(name), [inspectCurrent(name)]);
       if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged(p.unreadable?.code));
       if (p.state !== "alive") throw refusal(`${name}: ${NOT_STARTED(p)}`);
-      r = await hand("send", 45000);
+      r = await hand();
     }
     return sentAs(name, w.kind, r);
   },
@@ -323,7 +349,7 @@ export const headless = {
     const left = p.state === "alive" || read.unreadable ? false : groupAlive(pgid);
     let reply: Reply | undefined;
     const generation = stateAt(me.dir).value?.gen, asked = Date.now();
-    if (!read.unreadable && p.state === "alive") try { reply = await ask(me.dir, p, "stop", {}, 15000); } catch { reply = { code: "unknown" }; }
+    if (!read.unreadable && p.state === "alive") try { reply = await ask(me.dir, p, { op: "stop" }, 15000); } catch { reply = { code: "unknown" }; }
     // Messages the holder still held never reached the worker: taken back from the rounds routr noted, once for this
     // holder (its generation), however many commands asked it to stop and were given the same answer; at the time the
     // stop was asked for, so a message a later holder took while this answer was on its way is not taken back.
