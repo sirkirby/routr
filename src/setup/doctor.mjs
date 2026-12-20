@@ -258,7 +258,7 @@ export async function inspect({ configPath, quiet } = {}) {
   r.auto_update = autoUpdateStatus(config);
   // A newer release the daily job saw on this channel, and how long ago (none from a source checkout, or with updates off).
   if (r.auto_update.available) { r.update_available = r.auto_update.available.version; r.update_seen_hours_ago = r.auto_update.available.seen_hours_ago; }
-  r.telemetry = telemetryStatus(config);
+  r.telemetry = telemetryStatus(config, process.env, undefined, path);
   r.otel = otelStatus(config);
   if (r.telemetry.on) {
     // Only what happened since the current yes counts: a send before it (then off, then on again) says nothing now.

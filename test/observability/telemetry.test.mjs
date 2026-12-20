@@ -196,7 +196,7 @@ test("telemetry is off unless the person turns it on, and the usual switches kee
     writeFileSync(join(dir, "telemetry.json"), JSON.stringify({ install_id: "i", started: "2026-01-01T00:00:00.000Z", sent_through: "2026-01-02T00:00:00.000Z" }));
     expect(setTelemetry(true, join(dir, "c.json"), { ledger, now: "2026-07-01T00:00:00.000Z" }).ok).toBe(true);
     expect(JSON.parse(readFileSync(join(dir, "c.json"), "utf8"))).toEqual({ prefer: { review: "standard" }, telemetry: true }); // the rest is kept
-    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", consent_id: expect.any(String), opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
+    expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8"))).toEqual({ install_id: "i", settings_id: expect.any(String), consent_id: expect.any(String), opted_in_at: "2026-07-01T00:00:00.000Z", started: "2026-07-01T00:00:00.000Z", sent_through: "2026-07-01T00:00:00.000Z" });
     expect(loadConfig(join(dir, "c.json")).config.telemetry).toBe(true);
     setTelemetry(false, join(dir, "c.json"), { ledger });
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).opted_in_at).toBeNull();
@@ -740,7 +740,7 @@ test("a withdrawal survives contention on both the state and send locks", async 
   const dir = scratch("held-send"), ledger = join(dir, "ledger.jsonl"), config = join(dir, "settings.json");
   expect(setTelemetry(true, config, { ledger }).ok).toBe(true);
   for (const ext of ["lock", "send.takeover"]) writeFileSync(join(dir, "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
-  forgetConsentUnlessOn({ telemetry: false }, ledger);
+  expect(forgetConsentUnlessOn({ telemetry: false }, ledger)).toBe("pending");
   expect(telemetryState(ledger).opted_in_at).toBeNull();
 });
 
@@ -760,4 +760,23 @@ test("a confirmed settings read retires only the opt-in that preceded it", async
     expect(Boolean(telemetryState(ledger).opted_in_at)).toBe(renew);
   }
   loadConfig(dir, () => { throw new Error("a failed read did not confirm an opt-out"); });
+});
+
+test("a request from another settings file cannot retire the new opt-in", async () => {
+  const { sendRows, setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const dir = scratch("other-config"), ledger = join(dir, "ledger.jsonl"), a = join(dir, "a.json"), b = join(dir, "b.json");
+  const now = "2026-09-01T00:00:00.000Z";
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  for (const status of [200, 503]) {
+    setTelemetry(true, a, { ledger, now });
+    const result = await sendRows({ ledger, configPath: a, fetchFn: async () => {
+      await Promise.resolve();
+      expect(setTelemetry(true, b, { ledger, now }).ok).toBe(true);
+      writeFileSync(a, "{}");
+      return new Response("{}", { status });
+    } });
+    expect(result.ok).toBe(false);
+    expect(telemetryState(ledger).opted_in_at).toBe(now);
+    expect((await sendRows({ ledger, configPath: b, fetchFn: async () => new Response("{}") })).sent).toBe(1);
+  }
 });
