@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Routr recognizes its skill links when two paths name the same home folder, including `/tmp` and `/private/tmp` on macOS. (#311)
+
 - `routr stop` now says when an unreadable worker file prevented it from trying to stop the worker. (#310)
 - Worker commands explain when a malformed record needs inspection and keep the worker folder intact. Cleanup rechecks folder ownership and refuses malformed pane ownership flags. (#306)
 

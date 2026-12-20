@@ -495,6 +495,31 @@ test("below a linked folder a routr folder with no manifest is never adopted: a 
   expect(doc.skill.filter((k) => k.why).length).toBe(1);
 });
 
+test("skill links survive a different spelling of the same home, but not a redirect or a different home", async () => {
+  if (process.platform === "win32") return;
+  const { installSkill, owner } = await import("../../src/setup/skill-install.ts");
+  const { uninstallPlan, carryOut } = await import("../../src/setup/uninstall.ts");
+  const { existsSync, symlinkSync, unlinkSync } = await import("node:fs");
+  const home = scratch("alias-home"), alias = join(scratch("aliases"), "home"), other = scratch("other-home");
+  const link = join(home, ".kiro/skills/routr"), shared = join(home, ".agents/skills/routr");
+  mkdirSync(join(home, ".kiro")); symlinkSync(home, alias, "dir");
+  installSkill({ home: alias });
+  expect(owner(home, "routr", link)).toBe("ours");
+  expect(installSkill({ home }).kept).toBeUndefined();
+  expect(uninstallPlan({ home: alias }).not_ours).toEqual([]);
+
+  const redirect = join(home, "redirect");
+  symlinkSync(shared, redirect, "dir");
+  unlinkSync(link); symlinkSync(redirect, link, "dir");
+  expect(owner(home, "routr", link)).toBe("theirs");
+  installSkill({ home: other });
+  unlinkSync(link); symlinkSync(join(other, ".agents/skills/routr"), link, "dir");
+  expect(owner(home, "routr", link)).toBe("theirs");
+  const out = carryOut(uninstallPlan({ home: alias }), { home: alias });
+  expect(out.removed).toContain(join(alias, ".kiro/skills/routr-orchestrate"));
+  expect(existsSync(link)).toBe(true);
+});
+
 test("a dotfiles setup works: through a linked ~/.claude routr links both skills, and uninstall removes only its own links", async () => {
   if (process.platform === "win32") return;
   const { installSkill } = await import("../../src/setup/skill-install.ts");
