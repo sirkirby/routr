@@ -37,8 +37,7 @@ export const actHc = async (args: string[], run: Client, ms = 10000) => {
   return r == null ? { ok: false as const, code: "not_available" as const } : r.code === 0 ? { ok: true as const } : { ok: false as const, code: failure(r) };
 };
 
-// `t7`, or `machine/t7` (its schema): printed and passed on as an identifier, so only that shape counts as one.
-export const isAddress = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$/.test(v);
+export { isAddress } from "./herdr-ids.ts";
 // The status words a program reports, as schema lists them: an object in `get`, a word in `ls`. Anything else is none.
 const WORDS = new Set(["idle", "working", "done", "blocked", "error"]);
 export const statusWord = (t: unknown) => { const status = fields(t).status, s = typeof status === "string" ? status : fields(status).state; return typeof s === "string" && WORDS.has(s) ? s : null; };

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import { terminalId } from "../platform/herdr-ids.ts";
+import { isAddress, terminalId } from "../platform/herdr-ids.ts";
 import { readAccountFields, type AccountRegistry } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
@@ -103,7 +103,7 @@ export function usableRecord(w: Stored, registry: AccountRegistry): w is Managed
   const tree = plain(w.worktree) ? w.worktree : {};
   return present(w.kind) && Object.hasOwn(registry, w.kind) && present(w.model) && directory(w.cwd)
     && (w.pane_opened === undefined || typeof w.pane_opened === "boolean")
-    && (w.backend !== "terminal" || present(w.id) && present(w.terminal ?? w.terminal_name))
+    && (w.backend !== "terminal" || present(w.id) && isAddress(w.terminal ?? w.terminal_name))
     && (w.backend !== "pane" || present(w.id) && terminalId(w.pane) && terminalId(w.pane_terminal))
     && validSocket(w.herdr_socket) && (w.pane_session == null || optional(w.pane_session)) && optional(w.pane)
     && !readAccountFields(w, registry).issue && optional(w.terminal_name) && optional(w.pane_terminal)

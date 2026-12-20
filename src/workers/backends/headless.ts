@@ -468,7 +468,13 @@ export function savedHistory(data: Record<string, unknown>): Turn[] | undefined 
 
 // The launcher must know which record the holder loaded, even if the file changed and changed back.
 // Only a digest travels over the local worker channel.
-export const holderRecordHash = (record: object) => createHash("sha256").update(JSON.stringify(record)).digest("hex");
+export function holderRecordHash(record: object) {
+  const ordered = JSON.stringify(record, (_, value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, fields(value)[key]]));
+  });
+  return createHash("sha256").update(ordered).digest("hex");
+}
 
 export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
   return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
