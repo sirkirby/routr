@@ -2130,3 +2130,14 @@ for (const malformed of [true, false]) test(`a live holder receives no task if t
     [process.env.HOME, process.env.USERPROFILE] = saved;
   }
 });
+
+test("a holder and its channel accept only literal worker identifiers", async () => {
+  const { holderRecord } = await import("../../src/workers/backends/headless.ts");
+  const record = { backend: "headless", kind: "claude", model: "m", cwd: process.cwd() };
+  expect(holderRecord({ ...record, id: "legacy-id" })).toBe(true);
+  for (const id of ["", "a/b", "a\\b", "a\0b", "a.b"]) {
+    expect(holderRecord({ ...record, id })).toBe(false);
+    expect(() => endpointFor(id, 1)).toThrow("invalid_worker_id");
+    expect(ownEndpoint(id, "other")).toBe(false);
+  }
+});

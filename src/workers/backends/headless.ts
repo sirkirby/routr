@@ -46,7 +46,7 @@ import { workerTracing } from "../../observability/traces.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
+import { channelId, claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
 import type { ManagedRecord, Stored } from "../worker-record.ts";
 import { FORMAT, readWorker, runDir, usableRecord } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
@@ -466,7 +466,7 @@ export function savedHistory(data: Record<string, unknown>): Turn[] | undefined 
 }
 
 export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
-  return w?.backend === "headless" && typeof w.id === "string" && w.id.trim() !== "" && usableRecord(w, ADAPTERS);
+  return w?.backend === "headless" && channelId(w.id) && usableRecord(w, ADAPTERS);
 }
 
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
