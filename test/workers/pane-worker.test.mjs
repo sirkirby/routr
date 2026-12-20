@@ -807,7 +807,7 @@ test("cleanup of a worktree by its branch checks where its pane worker's termina
   expect(unknown.headline).toContain("session");
   expect(unknown.next[0].why).toContain("worker's herdr session");
   const recordFile = join(dir, "worker.json");
-  for (const patch of [{ herdr_socket: [] }, { herdr_socket: " " }, ...[undefined, [], " ", "bad id"].map((pane_terminal) => ({ pane_terminal }))]) {
+  for (const patch of [{ herdr_socket: "/invalid\0socket" }, { herdr_socket: [] }, { herdr_socket: " " }, ...[undefined, [], " ", "bad id"].map((pane_terminal) => ({ pane_terminal }))]) {
     writeFileSync(recordFile, JSON.stringify({ ...worker.record, ...patch }));
     const invalid = await cleanup(["--cwd", repo, "--worktree", "piece-e"], { run: herdr.run, env: ENV });
     expect([invalid.state, existsSync(dir), existsSync(path)]).toEqual(["refused", true, true]);
