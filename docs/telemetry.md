@@ -25,7 +25,9 @@ until you run `routr telemetry on`.
 Routr checks the setting and recorded consent before each batch. Each new opt-in applies to the settings file
 used to turn sharing on. Routr keeps its identifier and a hash of the settings path locally. With a custom
 settings file, use the same `--config` for manual sends. The daily job uses the default settings file. Turning sharing off stops later batches, even if you turn it
-back on while a request is in flight. A request already sent cannot be recalled.
+back on while a request is in flight. A request already sent cannot be recalled. If the daily job observes an opt-out
+while a sender is paused starting a request, `routr telemetry status` can report withdrawal pending in
+`why_off`. That one request may still start. Check status again once the sender has resumed or exited.
 
 Each time you turn it on, only rows recorded from that moment are shared. Rows recorded before, or while it was off,
 stay on your machine unless you choose to send them with `routr telemetry send --all`.
