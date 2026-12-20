@@ -59,9 +59,12 @@ function panesOf(data: unknown): Pane[] | null {
   const rows = resultOf(data).panes;
   return Array.isArray(rows) && rows.every((p) => typeof p?.pane_id === "string" && typeof p.agent_status === "string") ? rows : null;
 }
-function spacesOf(data: unknown): Space[] | null {
-  const rows = resultOf(data).workspaces;
-  return Array.isArray(rows) && rows.every((w) => typeof w?.workspace_id === "string" && (w.worktree == null || typeof w.worktree.is_linked_worktree === "boolean" && typeof w.worktree.checkout_path === "string")) ? rows : null;
+function spacesOf(data: unknown, target?: string): Space[] | null {
+  const all = resultOf(data).workspaces;
+  if (!Array.isArray(all)) return null;
+  // Worktree removal needs a complete inventory. A single pane needs only its own unambiguous workspace.
+  const rows = target === undefined ? all : all.filter((w) => w?.workspace_id === target);
+  return rows.every((w) => typeof w?.workspace_id === "string" && (w.worktree == null || typeof w.worktree.is_linked_worktree === "boolean" && typeof w.worktree.checkout_path === "string")) ? rows : null;
 }
 function paneSession(w: Stored, env?: NodeJS.ProcessEnv) {
   if (w.herdr_socket == null) return "local"; // legacy, no saved socket
@@ -446,8 +449,8 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       if (!p && ownTerminal && panes.some((x) => !x.terminal_id || x.terminal_id === ownTerminal)) return changedHands();
       if (!p) { out.ok = true; out.state = "absent"; step("pane", true, `No pane ${o.pane}: nothing to close`); return out; }
       if (ownTerminal && p.terminal_id !== ownTerminal) return changedHands();
-      const spaces = spacesOf((await herdr(["workspace", "list"], true)).data);
-      const ws = spaces?.find((x) => x.workspace_id === p.workspace_id);
+      const spaces = spacesOf((await herdr(["workspace", "list"], true)).data, p.workspace_id);
+      const ws = p.workspace_id && spaces?.length === 1 ? spaces[0] : null;
       if (!ws) {
         missing("pane", o.pane);
         return refuse("herdr did not identify the workspace of this pane, so the pane was kept", runNext("Inspect the workspaces.", ["herdr", "workspace", "list"]));
