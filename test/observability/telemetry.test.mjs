@@ -613,6 +613,9 @@ test("a change of consent during a send stops later batches and preserves the ne
     let calls = 0;
     const result = await sendRows({ ledger, configPath: config, all, fetchFn: async () => {
       calls++;
+      expect(existsSync(state + ".lock")).toBe(true);
+      await Promise.resolve();
+      expect(existsSync(state + ".lock")).toBe(false);
       setTelemetry(false, config, { ledger });
       setTelemetry(true, config, { ledger, now: later });
       return new Response("{}");
@@ -627,21 +630,23 @@ test("a sender honors settings edits and a new opt-in even at the same clock tim
   const dir = scratch("same-time"), ledger = join(dir, "ledger.jsonl"), configPath = join(dir, "settings.json");
   const now = "2026-09-01T00:00:00.000Z";
   writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
-  for (const edit of ["renew", "off", "missing", "damaged"]) {
+  for (const edit of ["renew", "off", "unset", "missing", "damaged"]) {
     writeFileSync(configPath, "{}");
     expect(setTelemetry(true, configPath, { ledger, now }).ok).toBe(true);
     let calls = 0;
     const result = await sendRows({ ledger, configPath, fetchFn: async () => {
       calls++;
+      await Promise.resolve();
       if (edit === "renew") {
         setTelemetry(false, configPath, { ledger });
         setTelemetry(true, configPath, { ledger, now });
-      } else if (edit === "missing") rmSync(configPath);
+      } else if (edit === "unset") writeFileSync(configPath, "{}");
+      else if (edit === "missing") rmSync(configPath);
       else writeFileSync(configPath, edit === "off" ? '{"telemetry":false}' : "{");
       return new Response("{}");
     } });
     expect([result.ok, calls]).toEqual([false, 1]);
-    if (edit === "off") {
+    if (edit !== "renew") {
       writeFileSync(configPath, '{"telemetry":true}');
       const retry = await sendRows({ ledger, configPath, fetchFn: async () => { calls++; return new Response("{}"); } });
       expect([retry.ok, calls]).toEqual([false, 1]);
@@ -657,6 +662,7 @@ test("a competing state writer cannot have its consent overwritten by a sender",
   setTelemetry(true, configPath, { ledger, now });
   writeFileSync(ledger, JSON.stringify(row()) + "\n");
   const blocked = sendRows({ ledger, configPath, fetchFn: async () => {
+    await Promise.resolve();
     writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "another" }));
     return new Response("{}");
   } });
