@@ -2101,7 +2101,7 @@ for (const released of [true, false]) test(`a damaged holder record at startup l
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
 
-for (const malformed of [true, false]) test(`a live holder receives no task if the record changes during its handshake (malformed: ${malformed})`, async () => {
+for (const connection of [1, 2]) for (const malformed of [true, false]) test(`a live holder receives no task if the record changes during handshake ${connection} (malformed: ${malformed})`, async () => {
   const { markReady } = await import("../../src/workers/channel.ts");
   const w = world(), file = w.task(BRIEF), advice = w.advise(file);
   const saved = [process.env.HOME, process.env.USERPROFILE], dir = w.runDir("changing"), ops = [];
@@ -2115,9 +2115,15 @@ for (const malformed of [true, false]) test(`a live holder receives no task if t
         claim(dir, 1);
         serving = serve(dir, 1, endpoint, async (op) => {
           ops.push(op);
-          if (op === "ping") writeFileSync(record, JSON.stringify({ ...before, cwd: malformed ? "relative" : dir }));
           return { code: "ok" };
-        }).then((server) => { markReady(dir, 1, { endpoint }); return server; });
+        }).then((server) => {
+          let seen = 0;
+          server.on("connection", () => {
+            if (++seen === connection) writeFileSync(record, JSON.stringify({ ...before, cwd: malformed ? "relative" : dir }));
+          });
+          markReady(dir, 1, { endpoint });
+          return server;
+        });
         return true;
       },
     });
