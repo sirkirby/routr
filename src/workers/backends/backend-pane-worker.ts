@@ -17,6 +17,7 @@ import { leadPlace } from "../../launch/backends.ts";
 import { realOr } from "../../platform/state-files.ts";
 import { join } from "node:path";
 import { runHerdr } from "../../platform/herdr.ts";
+import { isDeepStrictEqual } from "node:util";
 import type { Worker, Context, Stop } from "../adapters.ts";
 import type { BuiltRecord, Stored } from "../worker-record.ts";
 import type { LaunchArgs } from "../../launch/launch.ts";
@@ -36,7 +37,7 @@ import { usedBy } from "../../ledger/used.ts";
 
 // `ran`: launch's log of the herdr commands it ran, which every call of a launch goes into.
 function priorPane(w: Stored): w is Stored & Prior {
-  return w.backend === "pane" && usableRecord(w) && typeof w.pane === "string"
+  return w.backend === "pane" && usableRecord(w, HARNESSES) && typeof w.pane === "string"
     && typeof w.pane_terminal === "string";
 }
 type PaneRecord = Extract<BuiltRecord, { backend: "pane" }>;
@@ -307,6 +308,23 @@ export const pane = {
 };
 
 // ---- launch --------------------------------------------------------------------------------------------------------
+// A lookup or a usage read can take time. Only retire the exact record we observed.
+async function retirePane(store: ReturnType<typeof recordStore>, prior: Stored & Prior) {
+  await store.lock(prior.name, async (assertOwned) => {
+    // Adopting the same terminal deliberately clears its prior session before the prompt.
+    const shared = { ...prior };
+    delete shared.pane_session;
+    const same = () => {
+      const now = store.read(prior.name).worker;
+      return isDeepStrictEqual(now, prior) || isDeepStrictEqual(now, shared);
+    };
+    if (!same()) return;
+    const used = await usedBy(prior, null);
+    assertOwned();
+    if (same()) removeRunFolder(store.runDir(prior.name), { used });
+  });
+}
+
 // A name is one worker, wherever it runs. Before a pane launch opens or sends anything, the name is taken as every
 // launch takes one: its run folder made, exclusively (worker-start's reserve), so two launches cannot both hold it.
 // Refused while it is another worker's. A pane worker's own record gives way in two cases only, each seen now: its
@@ -348,7 +366,7 @@ export async function claimPaneName(o: LaunchArgs, { run, env = process.env, ran
   // Ended, with the worktree launch made for it still there: its record is what names that worktree, so it is
   // finished through its checks first, never dropped.
   if (w.worktree && existsSync(w.worktree.path)) throw taken(`has ended and its worktree is still there; finish it with routr cleanup --worker ${o.name}`);
-  await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === w.id) { const used = await usedBy(w, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+  await retirePane(store, w);
   return take(w);
 }
 // A name taken for a launch that wrote no record is given back: only the folder this launch made, by its token.
@@ -406,7 +424,7 @@ export async function recordPaneWorker(o: LaunchArgs, out: LaunchResult, outcome
     let dir = claimed?.dir ?? null;
     if (!dir) {
       // The launch finished an earlier one in its own pane: that record gives way now, while it is still that record.
-      if (prior) await store.lock(o.name, async (assertOwned) => { if (store.read(o.name).worker?.id === prior.id) { const used = await usedBy(prior, null); assertOwned(); removeRunFolder(store.runDir(o.name), { used }); } });
+      if (prior) await retirePane(store, prior);
       try { ({ dir } = reserve(o.name)); } catch (e) { return byPane(fields(e).code === "EEXIST" ? `another worker took the name ${o.name} meanwhile` : "routr could not make its run folder"); }
     }
     try {

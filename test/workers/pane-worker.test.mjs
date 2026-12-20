@@ -1018,3 +1018,19 @@ test("the last shell pane stays when its companion disappears during process ins
   expect([kept.state, herdr.panes.length]).toEqual(["refused", 1]);
   expect(herdr.words()).not.toContain("pane close");
 });
+
+test("an unknown pane harness cannot release a worker name when the pane is gone", async () => {
+  const { claimPaneName } = await import("../../src/workers/backends/backend-pane-worker.ts");
+  const { dir, record } = paneWorker();
+  const file = join(dir, "worker.json"), saved = JSON.stringify({ ...record, kind: "constructor" });
+  writeFileSync(file, saved);
+  await expect(claimPaneName({ name: "w1" }, { run: herdrSim([]).run, env: ENV, cwd: record.cwd, ran: [] })).rejects.toThrow("exists");
+  expect(readFileSync(file, "utf8")).toBe(saved);
+});
+
+test("a nonboolean workspace linkage flag cannot rule out a worktree", () => {
+  for (const flag of ["true", 0, null]) {
+    const worktree = { is_linked_worktree: flag, checkout_path: "relative" };
+    expect(herdrResult(["workspace", "list"], herdrOK({ workspaces: [{ workspace_id: "w1", worktree }] })).ok).toBe(false);
+  }
+});

@@ -246,7 +246,7 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
-  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w)) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
+  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
     default_folder: w.default_folder })?.env; } catch (e) { say(`routr: ${fields(e).message}; nothing was started`); return 2; }

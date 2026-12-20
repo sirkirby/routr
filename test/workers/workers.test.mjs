@@ -2077,3 +2077,21 @@ test("a damaged turn cannot turn an earlier partial usage count into the worker 
   ] }));
   expect(streamUsed(headless.keptTurns({ dir }), "one")).toEqual({ missing: "no_count" });
 });
+
+test("a damaged holder record at startup leaves the run for inspection", async () => {
+  const w = world(), file = w.task(BRIEF), advice = w.advise(file);
+  const saved = [process.env.HOME, process.env.USERPROFILE];
+  process.env.HOME = process.env.USERPROFILE = w.home;
+  try {
+    const record = join(w.runDir("bad"), "worker.json");
+    const result = await launch(["--subscription", "claude", "--name", "bad", "--model", "m", "--task-file", file, "--advice", advice, "--cwd", w.work, "--timeout", "1s"], {
+      env: {}, settings: () => cfg(), ready: async () => null, spawn: () => {
+        writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, "utf8")), kind: "constructor" }));
+        return true;
+      },
+    });
+    expect(existsSync(record)).toBe(true);
+    expect(result.error).toContain("malformed");
+    expect(result.next.some((s) => s.why.includes("Inspect"))).toBe(true);
+  } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
+});

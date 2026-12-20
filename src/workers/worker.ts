@@ -43,7 +43,7 @@ type Observe = Partial<Look> & { kept?: boolean; only?(scope: Scope): boolean };
 const TAKEN = new Set(["delivered", "queued", "resumed"]);
 // A worker's own session as its backend holds it, or why it holds none: a backend with no way to say has none.
 const sessionOf = async (adapter: Adapter, me: Worker, done: {worktree?: string}) => { try { return (await adapter.session?.(me, done)) ?? { missing: "no_source" }; } catch { return { missing: "not_found" }; } };
-const manageable = (record: Stored): record is ManagedRecord => usableRecord(record) && Object.hasOwn(HARNESSES, record.kind);
+const manageable = (record: Stored): record is ManagedRecord => usableRecord(record, HARNESSES);
 const adapterFor = (adapters: Registry, record: Stored) => (typeof record.backend === "string" && Object.hasOwn(adapters, record.backend) ? adapters[record.backend as keyof Registry] : adapters.headless);
 
 export class Refused extends Error {
