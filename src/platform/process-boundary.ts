@@ -162,3 +162,14 @@ export function processSteps<T extends { ok: boolean; next?: Step[] }>(out: { ne
   for (const step of result.next ?? []) if (!out.next.some((s) => s.why === step.why)) out.next.push(step);
   return result;
 }
+
+// Read the normalized fields of an agent get result.
+export const resultOf = (data: unknown) => fields(fields(data).result);
+export const textOf = (s: unknown) => typeof s === "string" ? s : undefined;
+export const agentOf = (data: unknown) => {
+  const value = resultOf(data).agent;
+  if (value == null) return null;
+  const a = fields(value);
+  return { agent: textOf(a.agent), agent_status: textOf(a.agent_status) ?? "unknown", interactive_ready: a.interactive_ready,
+    state_change_seq: typeof a.state_change_seq === "number" ? a.state_change_seq : null, cwd: textOf(a.foreground_cwd ?? a.cwd), terminal_id: textOf(a.terminal_id) };
+};

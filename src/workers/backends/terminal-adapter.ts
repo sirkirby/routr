@@ -11,7 +11,7 @@ import { actHc, isAddress, client, statusWord, turnOf } from "../../platform/hc.
 import { readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import type { Worker, Context, Look, Stop } from "../adapters.ts";
 import { RUN_FILE, SILENT_MS, unreported, silentWhy, addressOf, readStep, followSteps, observeTerminal,
-  sendToTerminal, endTerminal, runRecord, sessionNow } from "./backend-terminal.mjs";
+  sendToTerminal, endTerminal, runRecord, sessionNow } from "./backend-terminal.ts";
 
 const SEND_FILE = "send.json", MESSAGE_FILE = "message";
 type RecordHere = NonNullable<Worker["record"]>;
@@ -128,7 +128,7 @@ export const terminal = {
     if (killed.code === "not_found") return { state: "absent", ok: true, said: `${w.name} is not running`, ...base };
     return { state: "unknown", ok: false, said: killed.code === "refused" ? `hc refused to stop ${w.name}; nothing was stopped` : `whether hc received the request to stop ${w.name} is not known`, warnings: [], next: lookAgain(w.name) };
   },
-  end: (me: Recorded, opts: { dryRun: boolean; out: unknown; assertOwned(): void }, { hc }: Pick<Context, "hc"> = {}) => endTerminal(me.record, me.dir, { ...opts, ...(hc ? { hc } : {}) }),
+  end: (me: Recorded, opts: { dryRun: boolean; out: Pick<import("../../launch/launch-answer.ts").LaunchResult, "steps" | "warnings" | "ran">; assertOwned(): void }, { hc }: Pick<Context, "hc"> = {}) => endTerminal(me.record, me.dir, { ...opts, ...(hc ? { hc } : {}) }),
   // The worker's own session, as sessionNow has it: `{ session }`, or `{ missing }`.
   session: (me: Recorded) => sessionNow(me.record, me.dir),
   // Nothing of a terminal worker outlives its terminal but its run folder.

@@ -223,7 +223,7 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
 });
 
 test("a terminal worker whose record holds a ROUTR_HOME that is not a full path is not started", async () => {
-  const { runWorker } = await import("../src/workers/backends/backend-terminal.mjs");
+  const { runWorker } = await import("../src/workers/backends/backend-terminal.ts");
   const work = scratch("runner-work"), said = [], started = [];
   const record = (name, config) => {
     const store = recordStore(join(resolve(scratch("runner-state")), name)), dir = store.runDir(name);

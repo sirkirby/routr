@@ -423,7 +423,7 @@ export const groupGone = async (pgid, { ms = 2000, every = 100 } = {}) => {
 // `run` starts the harness (the processes module's start); a test passes a fake.
 export async function hold(name, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} } = {}) {
   const dir = runDir(name), w = readWorker(name);
-  if (w?.backend !== "headless") return; // a terminal worker's own program runs it (backend-terminal.mjs)
+  if (w?.backend !== "headless") return; // a terminal worker's own program runs it (backend-terminal.ts)
   const p = await probe(dir);
   if (["alive", "starting", "unreachable"].includes(p.state)) return; // another holder has it, or may
   // A state it cannot read is never started over: a new one would drop the session and turns it holds.
