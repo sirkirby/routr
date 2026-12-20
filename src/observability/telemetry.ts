@@ -107,10 +107,13 @@ export function pendingCount(ledger = LEDGER_PATH()) {
 // a later hand edit back to true cannot send the rows recorded in between.
 export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
   if (config?.telemetry === true) return;
-  if (!state(ledger).opted_in_at) return;
-  withStateLock(ledger, (s) => {
-    if (s.opted_in_at) saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
-  });
+  const seen = state(ledger);
+  if (!seen.opted_in_at) return;
+  try {
+    withStateLock(ledger, (s) => {
+      if (seen.opted_in_at === s.opted_in_at && seen.consent_id === s.consent_id) withdraw(s, ledger);
+    });
+  } catch {} // The setting still prevents sending. Retry on the next daily job without blocking updates.
 }
 
 export const telemetryState = (ledger?: string) => state(ledger); // read-only view, for callers that pass their own ledger
@@ -147,13 +150,12 @@ export function installId(ledger?: string, { create = true } = {}) {
 function withStateLock<T>(ledger: string | undefined, act: (current: State) => T): T {
   const file = STATE(ledger) + ".lock";
   ensureParent(file);
-  if (!takeLock(file, lockIsStale)) throw new Error("telemetry state is busy, try again");
+  if (!takeLock(file, lockIsStale)) throw new Error(`telemetry state is busy or unwritable at ${file}. Check folder permissions or retry after the other command finishes.`);
   try { return act(state(ledger)); } finally { releaseFileLock(file); }
 }
 
-function enabled(path: string) {
-  try { return fields(JSON.parse(readFileSync(path, "utf8"))).telemetry === true; }
-  catch { return false; }
+function withdraw(s: State, ledger?: string) {
+  saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
 }
 
 // Every string a lead can type into the ledger (`record --model/--effort/...`, a report's SUBAGENTS line) is cut down
@@ -217,8 +219,17 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
   const s = state(ledger), consent = s.opted_in_at;
   const stopped = (sent: number) => ({ ok: false, sent, error: "telemetry consent changed or is missing" });
   // Older opt-ins have only a timestamp. Every new opt-in also has a local id, even at the same time.
-  const current = (cur: State) => cur.opted_in_at === consent && cur.consent_id === s.consent_id && enabled(configPath);
-  if (!consent || !current(s)) return stopped(0);
+  // Called under the state lock. Seeing an explicit off retires this opt-in even
+  // if a later settings edit changes the switch back without a new opt-in.
+  const current = (cur: State) => {
+    if (cur.opted_in_at !== consent || cur.consent_id !== s.consent_id) return false;
+    let setting;
+    try { setting = fields(JSON.parse(readFileSync(configPath, "utf8"))).telemetry; }
+    catch { return false; }
+    if (setting === false) withdraw(cur, ledger);
+    return setting === true;
+  };
+  if (!consent || !withStateLock(ledger, current)) return stopped(0);
   const install = installId(ledger)!;
   const from = all ? "" : s.sent_through ?? now;
   // Oldest first, so a failed batch never holds a row older than the mark an earlier batch moved.
@@ -230,7 +241,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
     const batch = [];
     for (let size = 0; i < rows.length && batch.length < 500 && size + JSON.stringify(rows[i].r).length < BATCH_BYTES; i++) { batch.push(rows[i]); size += JSON.stringify(rows[i].r).length + 1; }
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
-    if (!current(state(ledger))) return stopped(sent);
+    if (!withStateLock(ledger, current)) return stopped(sent);
     const res = await fetchFn(`${ENDPOINT}/v1/rows`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) }), signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
@@ -273,7 +284,7 @@ export function setTelemetry(on: boolean, path = CONFIG_PATH(), { ledger, now = 
       if (!isSettings(config)) return { ok: false, error: `${path} holds no settings object; fix it first` };
       // Retire any old opt-in before enabling the setting. If either later write fails,
       // a previous date cannot authorize a send on the newly enabled config.
-      if (!on || s.opted_in_at) saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
+      if (!on || s.opted_in_at) withdraw(s, ledger);
       config.telemetry = on;
       // As setup writes it: whole, so another command never reads it half written, and never missing for a moment.
       writeJsonAtomic(path, config, { indent: 2, preserveOnError: true, userFile: true });

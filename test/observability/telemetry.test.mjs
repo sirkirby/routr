@@ -641,6 +641,11 @@ test("a sender honors settings edits and a new opt-in even at the same clock tim
       return new Response("{}");
     } });
     expect([result.ok, calls]).toEqual([false, 1]);
+    if (edit === "off") {
+      writeFileSync(configPath, '{"telemetry":true}');
+      const retry = await sendRows({ ledger, configPath, fetchFn: async () => { calls++; return new Response("{}"); } });
+      expect([retry.ok, calls]).toEqual([false, 1]);
+    }
     expect(JSON.parse(readFileSync(join(dir, "telemetry.json"), "utf8")).sent_through).toBe(now);
   }
 });
@@ -656,7 +661,15 @@ test("a competing state writer cannot have its consent overwritten by a sender",
     return new Response("{}");
   } });
   await expect(blocked).rejects.toThrow("busy");
-  expect(setTelemetry(false, configPath, { ledger }).ok).toBe(false);
+  const { forgetConsentUnlessOn } = await import("../../src/observability/telemetry.ts");
+  expect(() => forgetConsentUnlessOn({ telemetry: false }, ledger)).not.toThrow();
+  const off = setTelemetry(false, configPath, { ledger });
+  expect(off.ok).toBe(false);
+  expect(off.error).toContain(lock);
+  expect(off.error).toContain("unwritable");
   expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(now);
   expect(JSON.parse(readFileSync(lock, "utf8")).token).toBe("another");
+  rmSync(lock);
+  forgetConsentUnlessOn({ telemetry: false }, ledger);
+  expect(JSON.parse(readFileSync(state, "utf8")).opted_in_at).toBeNull();
 });
