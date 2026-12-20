@@ -804,7 +804,7 @@ test("share and an explicit send honor the selected settings file", async () => 
 });
 
 test("the daily update survives a pending withdrawal and an unwritable telemetry log", async () => {
-  const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { setTelemetry, telemetryState, telemetryCommand } = await import("../../src/observability/telemetry.ts");
   const { backgroundUpdate } = await import("../../src/setup/update.mjs");
   const { TELEMETRY_LOG, DATA_DIR } = await import("../../src/platform/state-files.ts");
   const { CONFIG_PATH } = await import("../../src/setup/config.ts");
@@ -837,6 +837,13 @@ test("the daily update survives a pending withdrawal and an unwritable telemetry
         expect(telemetryState().consent_id).not.toBe(before);
       } else expect(telemetryState().opted_in_at).toBeNull();
       if (mode === "busy") expect(JSON.parse(readFileSync(TELEMETRY_LOG(), "utf8")).error).toContain("pending");
+      if (mode === "busy" || mode === "unwritable") {
+        const status = () => telemetryCommand(["status"], { telemetry: false });
+        expect(status().telemetry).toBe("off");
+        expect(status().why_off).toContain("withdrawal pending");
+        rmSync(join(DATA_DIR(), "telemetry.json.send.takeover"));
+        expect(status().why_off).not.toContain("withdrawal pending");
+      }
       if (mode === "unwritable") expect(readdirSync(TELEMETRY_LOG())).toEqual([]);
     }
   } finally { Object.assign(process.env, prior); }

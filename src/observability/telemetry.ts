@@ -16,7 +16,7 @@ import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
-import { ensureParent, underGuard, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
+import { guardActive, ensureParent, underGuard, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
@@ -43,6 +43,11 @@ export function telemetryStatus(config: Settings, env = process.env, st = state(
   const why = envOff(env) ?? (config?.telemetry !== true ? "not turned on (the default): routr telemetry on"
     : !applies(st, path) ? "sharing was enabled with another settings file"
     : !st.opted_in_at ? "turned on before sharing became opt-in: run routr telemetry on to confirm" : null);
+  // A timed-out withdrawal blocks future batches, but the sender already
+  // inside the guard may still start its request. The job log can be unwritable.
+  if (why && st.opted_in_at === null && st.sent_through && guardActive(STATE() + ".send")) {
+    return { on: false, why_off: "Telemetry withdrawal pending. An earlier request may still start. Check routr telemetry status again." };
+  }
   return { on: !why, why_off: why };
 }
 
