@@ -2,12 +2,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ask } from "../src/advice/systemone.ts";
-import { questions } from "../src/advice/questions.ts";
-import { adviseCommand } from "../src/cli/commands.ts";
-import { failedUsage } from "../src/usage/usage.ts";
-import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
-import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
+import { ask } from "../../src/advice/systemone.ts";
+import { questions } from "../../src/advice/questions.ts";
+import { adviseCommand } from "../../src/cli/commands.ts";
+import { failedUsage } from "../../src/usage/usage.ts";
+import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
+import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "../fixtures/provider-fetch.mjs";
 
 const ts = { provider: "typesafe", model: "jev-1.14.0" }, cf = { provider: "cloudflare", model: "clef" }, local = { provider: "ollama", model: "clef-flash:9b-q8_0" };
 const credentials = { TYPESAFE_API_KEY: KEY_MARKER, CLOUDFLARE_API_TOKEN: KEY_MARKER, CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" };
@@ -17,7 +17,7 @@ function machine(decision) {
   writeFileSync(config, JSON.stringify(settings, null, 2) + "\n");
   const brief = join(home, "brief"), report = join(home, "report"); writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, "Verified work. ".repeat(30));
   const run = (args, { replies = {}, env = {}, input = "" } = {}) => {
-    const r = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/decision-list-fetch.mjs"), SCRIPT, ...args], {
+    const r = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/decision-list-fetch.mjs"), SCRIPT, ...args], {
       env: cliEnv(home, { PATH: home, NO_COLOR: "1", ...credentials, ROUTR_TEST_REPLIES: JSON.stringify(replies), ...env }), stdin: Buffer.from(input),
     });
     expect(r.exitCode).toBe(0);
@@ -140,6 +140,6 @@ test("help, terminal progress, and import direction stay consistent", () => {
   expect(m.run(["key", "--help"]).stdout).toContain("first entry that needs a key");
   const progress = m.run(["doctor"], { env: { ROUTR_TEST_TTY: "1" } }).stderr;
   expect(progress).toContain("Checking the decision models…"); expect(progress).not.toContain("decision models and ");
-  const ledger = readFileSync(join(import.meta.dir, "../src/ledger/ledger.ts"), "utf8");
+  const ledger = readFileSync(join(import.meta.dir, "../../src/ledger/ledger.ts"), "utf8");
   expect(ledger).toStartWith("// The run ledger"); expect(ledger).not.toContain('from "../advice/advice-file.ts"');
 });

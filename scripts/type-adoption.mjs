@@ -1,50 +1,46 @@
-// Run after installing development dependencies. Compare the tree under test with its base, including moves.
-import { execFileSync } from "node:child_process";
+// Scan the working tree independently of tsconfig so an excluded or untracked module cannot silently lose checking.
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import ts from "typescript";
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
-const source = (path) => /^src\/.*\.[cm]?[jt]sx?$/i.test(path);
-const reason = /\S+\s+\S+/;
-export function inspect(path, text) {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
-  const typed = path.endsWith(".ts"), checked = typed || file.checkJsDirective?.enabled === true;
+export function inspect(path, text, included) {
+  if (!/\.[cm]?[jt]sx?$/i.test(path)) return null;
+  if (!path.endsWith(".ts")) return { issues: ["use strict TypeScript (.ts) under src"] };
   const issues = [];
-  if (!typed && !path.endsWith(".mjs")) issues.push("use .ts or .mjs");
+  if (!included.has(resolve(path))) issues.push("include in the TypeScript project");
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
   if (file.checkJsDirective?.enabled === false) issues.push("remove @ts-nocheck");
   for (const directive of file.commentDirectives ?? []) {
     const comment = text.slice(directive.range.pos, directive.range.end);
-    const why = /@ts-(?:ignore|expect-error)\b[ :\t]+(.*)/i.exec(comment)?.[1];
-    if (!why || !reason.test(why)) issues.push("explain the type suppression on its line");
+    if (directive.type !== ts.CommentDirectiveType.ExpectError || !/@ts-expect-error\b[ :\t]+\S+\s+\S+/i.test(comment)) issues.push("use @ts-expect-error with a reason on the same line");
   }
-  return { typed, checked, issues, exception: /^\/\/ JavaScript because \S+[^\n]*[ \t]+\S+/m.test(text.slice(0, file.statements[0]?.getStart(file))) };
+  return { kind: file.isDeclarationFile ? "declarations" : "modules", issues };
 }
 
-export function problems(before, after) {
-  const issues = [...after.issues];
-  if (before?.typed && !after.typed) issues.push("keep TypeScript");
-  else if (before?.checked && !after.checked) issues.push("restore @ts-check or convert to TypeScript");
-  if (!before && !after.typed && !(after.checked && after.exception)) issues.push("new modules use TypeScript or explain checked JavaScript");
-  return issues;
+export function strictProject(options) {
+  const { strict, allowJs, noCheck, noEmit } = options;
+  // Individual strict flags override the umbrella option, including through an extended config.
+  return strict && !allowJs && !noCheck && noEmit &&
+    ts.optionDeclarations.every(({ strictFlag, name }) => !strictFlag || options[name] !== false);
 }
 
 if (import.meta.main) {
-  const base = process.argv[2] ?? "origin/main";
-  const parent = git("merge-base", base, "HEAD").trim();
-  const changes = git("diff", "-M", "--name-status", "-z", parent, "HEAD", "--", "src").split("\0");
-  const old = new Map();
-  for (let i = 0; changes[i];) {
-    const status = changes[i++], from = changes[i++], to = status.startsWith("R") ? changes[i++] : from;
-    if (status !== "D") old.set(to, status === "A" || !source(from) ? null : from);
-  }
+  const project = ts.getParsedCommandLineOfConfigFile(resolve("tsconfig.json"), {}, {
+    ...ts.sys, onUnRecoverableConfigFileDiagnostic(d) { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); },
+  });
+  if (project.errors.length) throw new Error(ts.flattenDiagnosticMessageText(project.errors[0].messageText, "\n"));
+  if (!strictProject(project.options)) throw new Error("Keep strict TypeScript checking without JavaScript or emitted files");
+  const included = new Set(project.fileNames.map((name) => resolve(name)));
   const counts = {};
-  for (const path of git("ls-tree", "-r", "--name-only", "-z", "HEAD", "src").split("\0").filter(source)) {
-    const after = inspect(path, git("show", "HEAD:" + path));
-    const row = counts[path.split("/").slice(0, -1).join("/")] ??= { TypeScript: 0, checkedJS: 0, uncheckedJS: 0 };
-    row[after.typed ? "TypeScript" : after.checked ? "checkedJS" : "uncheckedJS"]++;
-    if (!old.has(path)) continue;
-    const from = old.get(path);
-    const before = from && inspect(from, git("show", parent + ":" + from));
-    for (const issue of problems(before, after)) { console.error(path, issue); process.exitCode = 1; }
+  for (const name of readdirSync("src", { recursive: true, withFileTypes: true })) {
+    if (name.isDirectory()) continue;
+    if (!name.isFile()) throw new Error("Expected a regular source file: " + name.name);
+    const path = resolve(name.parentPath, name.name);
+    const result = inspect(path, readFileSync(path, "utf8"), included);
+    if (!result) continue;
+    const row = counts[name.parentPath] ??= { modules: 0, declarations: 0 };
+    if (result.kind) row[result.kind]++;
+    for (const issue of result.issues) { console.error(path, issue); process.exitCode = 1; }
   }
   console.table(counts);
 }

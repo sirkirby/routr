@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cliEnv, fakeExecutable, scratch, SCRIPT } from "./helpers.mjs";
+import { cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
 
 // A routr CLI with its detached starts recorded (fixtures/spawn-recorder.mjs), in a home of its own, with no harness on
 // PATH but the ones a test puts there, and Kiro signed in unless the test says otherwise.
@@ -16,7 +16,7 @@ const cliHome = (name, { signedIn = true, cache = true } = {}) => {
   return { home, spawns, config: resolve(realpathSync(home), "rel/c.json"), started: () => (existsSync(spawns) ? readFileSync(spawns, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []) };
 };
 const cli = (h, args, env = {}, preload = []) => {
-  const p = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/spawn-recorder.mjs"), ...preload.flatMap((f) => ["--preload", f]), SCRIPT, ...args],
+  const p = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/spawn-recorder.mjs"), ...preload.flatMap((f) => ["--preload", f]), SCRIPT, ...args],
     { cwd: h.home, env: cliEnv(h.home, { PATH: h.home, ROUTR_NO_REFRESH: "", ROUTR_TEST_SPAWNS: h.spawns, ...env }), stdin: "ignore" });
   expect(p.exitCode, p.stderr.toString()).toBe(0);
   return JSON.parse(p.stdout.toString());
@@ -28,7 +28,7 @@ test("routr usage and dispatch start Kiro's background refresh with the caller's
   expect(usage.started()).toEqual([["usage", "--background", "--claim", expect.any(String), "--config", usage.config]]);
   const dispatch = cliHome("cli-config-dispatch");
   cli(dispatch, ["dispatch", "--config", "rel/c.json", "fix the typo in the readme"], { TYPESAFE_API_KEY: "fixture-key", ROUTR_TEST_PROVIDER: "typesafe", ROUTR_TEST_REPLY: "valid" },
-    [join(import.meta.dir, "fixtures/provider-fetch.mjs")]);
+    [join(import.meta.dir, "../fixtures/provider-fetch.mjs")]);
   expect(dispatch.started()).toEqual([["usage", "--background", "--claim", expect.any(String), "--config", dispatch.config]]);
 });
 

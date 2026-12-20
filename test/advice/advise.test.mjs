@@ -1,9 +1,9 @@
 // advise.ts and pick.ts: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
-import { DecisionError, decisionTarget } from "../src/advice/providers.ts";
-import { advise, forSubagent } from "../src/advice/advise.ts";
-import { rankSubscriptions } from "../src/advice/pick.ts";
-import { NOW, ans, cfg, fact, live, none, scratch, win } from "./helpers.mjs";
+import { DecisionError, decisionTarget } from "../../src/advice/providers.ts";
+import { advise, forSubagent } from "../../src/advice/advise.ts";
+import { rankSubscriptions } from "../../src/advice/pick.ts";
+import { NOW, ans, cfg, fact, live, none, scratch, win } from "../helpers.mjs";
 
 test("rounds to the nearest level and never adjusts it", () => {
   expect(advise(ans(0.4, 0.9), cfg()).level).toBe("basic");
@@ -114,7 +114,7 @@ test("a torn level reads as the more likely of the two (r5)", () => {
 });
 
 test("dispatch and subagent answer from a function: the decision model's reading, the ranking, and the user's fallback when it is down", async () => {
-  const { adviseCommand } = await import("./contract.mjs");
+  const { adviseCommand } = await import("../contract.mjs");
   const jev = async () => ({ provider: "typesafe", model: "jev-test", latencyMs: 12.4, answers: fact(ans(1.1, 0.9), {}) });
   const read = async (names) => names.map((n) => live(n, n === "grok" ? 0.9 : 0.3));
   const d = await adviseCommand("dispatch", "Fix the parser", { config: cfg(), notes: [] }, {}, { askFn: jev, read });
@@ -157,7 +157,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
 });
 
 test("the headline gives the level, the kind of work, what the brief leaves open, and any warning in capitals", async () => {
-  const { headline } = await import("../src/advice/advise.ts");
+  const { headline } = await import("../../src/advice/advise.ts");
   const facts = { approach_open: { reading: "yes" }, standalone: { reading: "yes" }, cross_cutting: { reading: "no" } };
   expect(headline({ level: "standard", sure: true, work_type: "debug", facts })).toBe("routr: standard, debug work; approach_open");
   expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "split it across workers" }, notes: ["Fix the brief: it names no check"] }))
@@ -166,8 +166,8 @@ test("the headline gives the level, the kind of work, what the brief leaves open
 });
 
 test("a subscription turned off keeps its settings, is left out of dispatch with how to turn it on, and is not read", async () => {
-  const { loadConfig, enabledSubscriptions } = await import("../src/setup/config.ts");
-  const { adviseCommand } = await import("./contract.mjs");
+  const { loadConfig, enabledSubscriptions } = await import("../../src/setup/config.ts");
+  const { adviseCommand } = await import("../contract.mjs");
   const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const file = join(scratch("off"), "config.json");
@@ -184,8 +184,8 @@ test("a subscription turned off keeps its settings, is left out of dispatch with
 });
 
 test("dispatch states how long a worker's first report has taken here for the kind of work it read, beside the suggestion, and nothing when it cannot", async () => {
-  const { adviseCommand } = await import("./contract.mjs");
-  const { closeEntry, judgeEntry, launchEntry } = await import("../src/ledger/ledger.ts"); const { FIRST_REPORT_DAYS } = await import("../src/ledger/assessment.ts");
+  const { adviseCommand } = await import("../contract.mjs");
+  const { closeEntry, judgeEntry, launchEntry } = await import("../../src/ledger/ledger.ts"); const { FIRST_REPORT_DAYS } = await import("../../src/ledger/assessment.ts");
   const { mkdirSync, writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   const { randomUUID } = await import("node:crypto");

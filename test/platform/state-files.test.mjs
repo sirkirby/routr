@@ -3,9 +3,9 @@
 import { expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { ensureParent } from "../src/platform/state-files.ts";
-import * as files from "../src/platform/state-files.ts";
-import { cliEnv, scratch } from "./helpers.mjs";
+import { ensureParent } from "../../src/platform/state-files.ts";
+import * as files from "../../src/platform/state-files.ts";
+import { cliEnv, scratch } from "../helpers.mjs";
 
 test("two takers observing the same stale lock admit only one, with a token the loser cannot release", () => {
   const file = join(scratch("stale-lock-race"), "job.lock"); writeFileSync(file, "999999999");
@@ -39,7 +39,7 @@ test("three takers cannot move a newer owner's lock during a stale takeover", ()
 
 test("stale takeovers need no hard links and preserve the winning owner's file", async () => {
   const file = join(scratch("lock-without-links"), "job.lock");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/lock-no-links.mjs"), file], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-no-links.mjs"), file], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited).toBe(0);
   // Links are tried, refused, and the exclusive open used instead.
   const r = JSON.parse(await new Response(p.stdout).text());
@@ -142,7 +142,7 @@ test("two takers reclaiming the same crashed guard cannot both act: one moves it
 
 const paused = async (mode) => {
   const dir = scratch(`lock-pause-${mode}`);
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/lock-pauses.mjs"), mode, dir], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), mode, dir], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
   return JSON.parse(await new Response(p.stdout).text());
 };
@@ -196,14 +196,14 @@ test("a moved lock with an unexpected generation is kept, never deleted as stale
 
 test("a worker cleanup that loses its lock during checks keeps the worker and the replacement lock", async () => {
   const home = scratch("worker-lost-lock");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/worker-lost-lock.mjs")], { env: cliEnv(home), stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/worker-lost-lock.mjs")], { env: cliEnv(home), stdout: "pipe", stderr: "pipe" });
   expect(await p.exited).toBe(0);
   expect(JSON.parse(await new Response(p.stdout).text())).toEqual({ stopped: true, kept: true, owner: "replacement" });
 });
 
 test("real processes racing over the same observed stale lock elect one owner", async () => {
   const dir = scratch("stale-lock-processes"), file = join(dir, "job.lock"); writeFileSync(file, "999999999");
-  const children = Array.from({ length: 2 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/lock-taker.mjs"), file, dir], { env: cliEnv(dir), stdout: "pipe", stderr: "pipe" }));
+  const children = Array.from({ length: 2 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-taker.mjs"), file, dir], { env: cliEnv(dir), stdout: "pipe", stderr: "pipe" }));
   try {
     const until = Date.now() + 10_000;
     while (readdirSync(dir).filter((n) => n.startsWith("ready-")).length < 2) {
@@ -240,7 +240,7 @@ test("parent creation resolves relative files and accepts EEXIST only for an exi
 });
 
 test("the per-turn state files load only node built-ins", () => {
-  const text = readFileSync(new URL("../src/platform/state-files.ts", import.meta.url), "utf8");
+  const text = readFileSync(new URL("../../src/platform/state-files.ts", import.meta.url), "utf8");
   const imports = new Bun.Transpiler({ loader: "ts" }).scanImports(text);
   expect(imports.every((entry) => entry.path.startsWith("node:"))).toBe(true);
 });

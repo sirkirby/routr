@@ -4,12 +4,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
-import { codexSnapshot, summarize } from "../src/usage/usage.ts";
-import { kiroReading } from "../src/usage/kiro-usage.ts";
-import { staleReaders, usageFailure } from "../src/usage/usage-failure.ts";
-import { releaseFileLock, takeLock } from "../src/platform/state-files.ts";
-import { scratch } from "./helpers.mjs";
+import { CLOCKS, due, fileStore, memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
+import { codexSnapshot, summarize } from "../../src/usage/usage.ts";
+import { kiroReading } from "../../src/usage/kiro-usage.ts";
+import { staleReaders, usageFailure } from "../../src/usage/usage-failure.ts";
+import { releaseFileLock, takeLock } from "../../src/platform/state-files.ts";
+import { scratch } from "../helpers.mjs";
 
 const T = 1_800_000_000;
 const V = "0.9.0";
@@ -74,7 +74,7 @@ test("eight callers at once start one refresh between them, with the caller's --
 
 test("eight processes at once against one store claim each key once between them", async () => {
   const dir = scratch("claim-processes"), starts = join(dir, "starts.jsonl");
-  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/claim-race.mjs"), dir, starts, "/x/routr.json"], { stdout: "pipe", stderr: "pipe" }));
+  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/claim-race.mjs"), dir, starts, "/x/routr.json"], { stdout: "pipe", stderr: "pipe" }));
   writeFileSync(join(dir, "go"), "");
   const outs = await Promise.all(children.map(async (p) => { expect(await p.exited, await new Response(p.stderr).text()).toBe(0); return JSON.parse(await new Response(p.stdout).text()); }));
   // Each key is claimed by one caller: one refresh as a rule, and never two for one key (two callers can each win a
@@ -106,7 +106,7 @@ test("a caller that meets a key's lock held, or is overtaken between its check a
 
 test("a claimer whose lock was taken over before its mark leaves the newer entry and starts nothing", async () => {
   const dir = scratch("claim-mark");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/lock-pauses.mjs"), "mark", dir], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "mark", dir], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
   const out = JSON.parse(await new Response(p.stdout).text());
   expect(out).toMatchObject({ taken: true, started: 0, entry: { reading: { takenAt: T + 100 }, attempt: { at: T + 100, outcome: "ok" } } });
@@ -549,7 +549,7 @@ test("a refresh that lost its claim while it read publishes nothing: the refresh
 // ---- the start happens inside the claim's locks ---------------------------------------------------------------------
 test("a claimer paused after its mark and overtaken starts nothing and does not say a reading is being taken", async () => {
   const dir = scratch("claim-spawn");
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures/lock-pauses.mjs"), "spawn", dir], { stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "spawn", dir], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
   const out = JSON.parse(await new Response(p.stdout).text());
   expect(out).toMatchObject({ marked: true, taken: true, started: 0, refreshing: false });
