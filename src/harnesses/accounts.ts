@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { configDirOf, folderSha, home, realOr } from "../platform/state-files.ts";
-import { readAccountFields } from "./account-fields.ts";
+import { extraName, readAccountFields } from "./account-fields.ts";
 import { envOn } from "../platform/worker-env.ts";
 
 type Registry = Record<string, { label: string; folder?: { default: string; variable: string; unnamed?: boolean } }>;
@@ -29,7 +29,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // An extra account's name read as one (`claude-work`): its harness and its short name, or null. The shape alone, for
   // where no config says (a flag before the config is read, a ledger line sent later): launch takes only a harness or an
   // extra account, so a subscription named this way in the ledger is one.
-  const accountName = (name: unknown) => { const h = kinds.find((k) => registry[k].folder && String(name ?? "").startsWith(`${k}-`) && /^[a-z][a-z0-9_-]{0,31}$/.test(String(name))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
+  const accountName = (name: unknown) => { const h = kinds.find((k) => registry[k].folder && extraName(k, String(name ?? ""))); return h ? { harness: h, short: String(name).slice(h.length + 1) } : null; };
   // The same for an account being added: its own part starts with a letter or a digit. Narrower than what is read, so
   // an account an older routr wrote under an empty name (setup's flag took `claude-=<folder>`) is still read, used and
   // removed by that name; no new one is written.
@@ -41,7 +41,7 @@ export function accountsFor(registry: Registry, kinds: readonly string[]) {
   // whoever sends it. A record without `subscription` is of a harness's own entry.
   const savedAccount = (a?: Account | null) => (a ? { subscription: a.name, config_dir: a.dir, default_folder: a.env[registry[a.kind].folder!.variable] === null } : {});
   const workerAccount = (w: { subscription?: string; kind: string; config_dir?: string; default_folder?: unknown }) => {
-    const { issue, account } = readAccountFields(w);
+    const { issue, account } = readAccountFields(w, registry);
     if (issue) throw new Error(issue);
     return account ? accountAt(account.subscription, w.kind, account.config_dir, account.default_folder) : null;
   };

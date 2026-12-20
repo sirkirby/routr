@@ -248,7 +248,7 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
   if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) {
-    const issue = w?.backend === "terminal" && w.id === id ? readAccountFields(w).issue : null;
+    const issue = w?.backend === "terminal" && w.id === id ? readAccountFields(w, HARNESSES).issue : null;
     say(`routr: ${issue ?? `${dir} does not hold the terminal worker launch started`}; nothing was started`); return 2;
   }
   const kind = w.kind;
