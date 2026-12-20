@@ -16,7 +16,7 @@ import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
-import { ensureParent, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
+import { ensureParent, underGuard, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
@@ -125,13 +125,26 @@ function withdrawn(ledger: string | undefined, consent: string) {
 export function forgetConsentUnlessOn(config: Settings, ledger?: string) {
   if (config?.telemetry === true) return;
   const seen = state(ledger);
-  if (!seen.opted_in_at || (ledger === undefined && settingAt(CONFIG_PATH()) !== false)) return;
+  if (ledger === undefined && settingAt(CONFIG_PATH()) !== false) return;
+  retire(seen, ledger);
+}
+
+function retire(seen: State, ledger?: string) {
+  const id = seen.consent_id ?? seen.opted_in_at;
+  if (!id || !seen.opted_in_at) return;
   try {
     withStateLock(ledger, (s) => {
       if (seen.opted_in_at === s.opted_in_at && seen.consent_id === s.consent_id) withdraw(s, ledger);
     });
   } catch {
-    try { writeJsonAtomic(withdrawal(ledger, seen.consent_id ?? seen.opted_in_at), true, { preserveOnError: true }); }
+    try {
+      // A sender can hold the state lock here. Serialize this independent marker
+      // with its last consent read and POST initiation, never with network I/O.
+      underGuard(STATE(ledger) + ".send", () => {
+        writeJsonAtomic(withdrawal(ledger, id), true, { preserveOnError: true });
+        return true;
+      }, { wait: true });
+    }
     catch {} // Unwritable state must not also suppress the detached update check.
   }
 }
@@ -261,13 +274,27 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
     // Start the POST before an opt-out can complete, but release the lock before waiting.
     const body = JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) });
-    const request = withStateLock(ledger, (cur) => current(cur) ? fetchFn(`${ENDPOINT}/v1/rows`, {
-      method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(timeoutMs),
-    }) : null);
-    if (!request) return stopped(sent);
-    const res = await request;
-    if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
-    try { refused += (await res.json()).refused ?? 0; } catch {}
+    let succeeded = false;
+    try {
+      const request = withStateLock(ledger, () => {
+        let started: Promise<Response> | undefined;
+        const checked = underGuard(STATE(ledger) + ".send", () => {
+          if (!current(state(ledger))) return false;
+          started = fetchFn(`${ENDPOINT}/v1/rows`, {
+            method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(timeoutMs),
+          });
+          return true;
+        });
+        return checked ? started : undefined;
+      });
+      if (!request) return stopped(sent);
+      const res = await request;
+      if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
+      try { refused += (await res.json()).refused ?? 0; } catch {}
+      succeeded = true;
+    } finally {
+      if (!succeeded && settingAt(configPath) === false) retire(s, ledger);
+    }
     sent += batch.length;
     // A timestamp split across batches stays pending until its final batch succeeds.
     // Replaying the earlier part is harmless because the endpoint deduplicates by row_key.
