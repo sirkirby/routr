@@ -72,7 +72,7 @@ const changedBeforeStartup = (name: string) => `${name}'s worker record changed 
 const changedDuringStartup = (name: string) => `${name}'s worker record changed during startup; nothing was sent`;
 const markerWhy = (name: string, p: Probe) => unreadableWhy(name, p.unreadable!.file, p.unreadable!.code);
 // Start the next holder of a worker (launch, or send to an idle one) and wait until its channel answers. Under the lock.
-async function becomeHolder(store: Context['store'], name: string, expectedId: unknown, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
+async function becomeHolder(store: Context['store'], name: string, expected: object, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
   const dir = store.runDir(name), before = generations(dir).at(-1) ?? 0;
   assertOwned();
   const beforeRecord = store.read(name);
@@ -80,7 +80,7 @@ async function becomeHolder(store: Context['store'], name: string, expectedId: u
     const code = beforeRecord.unreadable ?? "invalid";
     return { state: "unreadable", why: unreadableWhy(name, "worker.json", code), unreadable: { file: "worker.json", code } };
   }
-  if (beforeRecord.worker.id !== expectedId) return { state: "replaced_before_start" };
+  if (!isDeepStrictEqual(beforeRecord.worker, expected)) return { state: "replaced_before_start" };
   const spawned = spawn(["workers", "--hold", name]);
   const until = Date.now() + timeoutMs;
   let p;
@@ -92,11 +92,12 @@ async function becomeHolder(store: Context['store'], name: string, expectedId: u
   }
   // The handshake may outlast the record we started with. Check again before either sending or rolling back.
   assertOwned();
-  return snapshotProblem(store, name, beforeRecord.worker) ?? { ...(p ?? { state: "not_started" }), snapshot: beforeRecord.worker };
+  return snapshotProblem(store, name, beforeRecord.worker, true) ?? { ...(p ?? { state: "not_started" }), snapshot: beforeRecord.worker };
 }
 
-function snapshotProblem(store: Context["store"], name: string, snapshot: object): Probe | undefined {
-  const rec = store.read(name), st = stateAt(store.runDir(name));
+function snapshotProblem(store: Context["store"], name: string, snapshot: object, starting: boolean): Probe | undefined {
+  // An already running holder owns its state in memory. It needs the file only to start or resume.
+  const rec = store.read(name), st = starting ? stateAt(store.runDir(name)) : {};
   const issue = rec.unreadable ?? (holderRecord(rec.worker) ? undefined : "invalid");
   if (issue || st.unreadable) {
     const file = issue ? "worker.json" : "state.json", code = issue ?? st.unreadable!;
@@ -116,7 +117,7 @@ const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
     // The task uses a separate connection from the ping. No await between this check and writing the request.
     const { name, store, text, op } = request;
     const snapshot = request.snapshot ?? p.snapshot;
-    const problem = snapshot && snapshotProblem(store, name, snapshot);
+    const problem = snapshot && snapshotProblem(store, name, snapshot, p.snapshot !== undefined);
     if (!snapshot || problem) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
     return await c.request(op, { text }, ms);
   } finally { c.close(); }
@@ -153,7 +154,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: plannedTree?.path ?? out.cwd });
   // What this launch wrote, and nothing started: removed again if launch stops before a holder answers.
   const { dir, wt, unreserve } = await takeRun(o, out, plannedTree);
-  let id: string;
+  let expected: object;
   try {
     const argv = headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: out.cwd });
     // The trace-context carriers in launch's environment, within routr's limits, are saved with the worker: every turn
@@ -165,13 +166,14 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
     const record = newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" });
-    id = record.id;
+    // Compare the persisted shape after waiting for the lock, including any nested fields JSON omits.
+    expected = JSON.parse(JSON.stringify(record));
     recordStore().write(dir, record);
     writeSecret(dir);
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
-  const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, id, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
+  const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
   if (p.state !== "alive") {
     if (p.state === "replaced" || p.state === "replaced_before_start") {
       out.worker = null;
@@ -329,7 +331,7 @@ export const headless = {
         const r = me.still();
         if (typeof r === "object" && r.unreadable) return { state: "unreadable", unreadable: { file: "worker.json", code: r.unreadable } };
         if (r !== "same") return { state: "replaced_before_start" };
-        return becomeHolder(store, name, w.id, { spawn, assertOwned });
+        return becomeHolder(store, name, w, { spawn, assertOwned });
       });
       if (p.state === "replaced_before_start") throw refusal(changedBeforeStartup(name), [inspectCurrent(name)]);
       if (p.state === "replaced") throw refusal(changedDuringStartup(name), [inspectCurrent(name)]);
