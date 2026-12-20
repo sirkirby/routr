@@ -2100,3 +2100,33 @@ for (const released of [true, false]) test(`a damaged holder record at startup l
     expect(result.next.some((s) => s.why.includes("Inspect"))).toBe(true);
   } finally { [process.env.HOME, process.env.USERPROFILE] = saved; }
 });
+
+for (const malformed of [true, false]) test(`a live holder receives no task if the record changes during its handshake (malformed: ${malformed})`, async () => {
+  const { markReady } = await import("../../src/workers/channel.ts");
+  const w = world(), file = w.task(BRIEF), advice = w.advise(file);
+  const saved = [process.env.HOME, process.env.USERPROFILE], dir = w.runDir("changing"), ops = [];
+  process.env.HOME = process.env.USERPROFILE = w.home;
+  let serving;
+  try {
+    const result = await launch(["--subscription", "claude", "--name", "changing", "--model", "m", "--task-file", file, "--advice", advice, "--cwd", w.work], {
+      env: {}, settings: () => cfg(), ready: async () => null, spawn: () => {
+        const record = join(dir, "worker.json"), before = JSON.parse(readFileSync(record, "utf8"));
+        const endpoint = endpointFor(before.id, 1);
+        claim(dir, 1);
+        serving = serve(dir, 1, endpoint, async (op) => {
+          ops.push(op);
+          if (op === "ping") writeFileSync(record, JSON.stringify({ ...before, cwd: malformed ? "relative" : dir }));
+          return { code: "ok" };
+        }).then((server) => { markReady(dir, 1, { endpoint }); return server; });
+        return true;
+      },
+    });
+    expect(ops).toEqual(["ping"]);
+    expect(result.error).toContain(malformed ? "malformed" : "changed during startup");
+    expect(existsSync(dir)).toBe(true);
+    expect(result.next.some((s) => s.why.includes("Inspect"))).toBe(true);
+  } finally {
+    (await serving)?.close();
+    [process.env.HOME, process.env.USERPROFILE] = saved;
+  }
+});
