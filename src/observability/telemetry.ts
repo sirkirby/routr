@@ -219,14 +219,14 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
   const s = state(ledger), consent = s.opted_in_at;
   const stopped = (sent: number) => ({ ok: false, sent, error: "telemetry consent changed or is missing" });
   // Older opt-ins have only a timestamp. Every new opt-in also has a local id, even at the same time.
-  // Called under the state lock. Seeing an explicit off retires this opt-in even
+  // Called under the state lock. Only an explicit true keeps this opt-in, even
   // if a later settings edit changes the switch back without a new opt-in.
   const current = (cur: State) => {
     if (cur.opted_in_at !== consent || cur.consent_id !== s.consent_id) return false;
     let setting;
     try { setting = fields(JSON.parse(readFileSync(configPath, "utf8"))).telemetry; }
-    catch { return false; }
-    if (setting === false) withdraw(cur, ledger);
+    catch { setting = undefined; }
+    if (setting !== true) withdraw(cur, ledger);
     return setting === true;
   };
   if (!consent || !withStateLock(ledger, current)) return stopped(0);
@@ -241,9 +241,13 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
     const batch = [];
     for (let size = 0; i < rows.length && batch.length < 500 && size + JSON.stringify(rows[i].r).length < BATCH_BYTES; i++) { batch.push(rows[i]); size += JSON.stringify(rows[i].r).length + 1; }
     if (!batch.length) { i++; refused++; continue; } // one row larger than a whole batch: cannot happen after telemetryRows, never blocks the rest
-    if (!withStateLock(ledger, current)) return stopped(sent);
-    const res = await fetchFn(`${ENDPOINT}/v1/rows`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) }), signal: AbortSignal.timeout(timeoutMs) });
+    // Start the POST before an opt-out can complete, but release the lock before waiting.
+    const body = JSON.stringify({ install_id: install, version: ROUTR_VERSION, os: OS, rows: batch.map((b) => b.r) });
+    const request = withStateLock(ledger, (cur) => current(cur) ? fetchFn(`${ENDPOINT}/v1/rows`, {
+      method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(timeoutMs),
+    }) : null);
+    if (!request) return stopped(sent);
+    const res = await request;
     if (!res.ok) return { ok: false, sent, refused, error: `endpoint answered ${res.status}` };
     try { refused += (await res.json()).refused ?? 0; } catch {}
     sent += batch.length;
