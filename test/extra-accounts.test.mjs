@@ -150,6 +150,10 @@ test("an account is its harness's folder entry and nothing else: the variable na
   expect(accountAt("claude-work", "claude", "~/.claude-work").env).toEqual({ CLAUDE_CONFIG_DIR: join(home(), ".claude-work") });
   expect(accountAt("codex-b", "codex", "~/.codex").env).toEqual({ CODEX_HOME: join(home(), ".codex") });
   expect(configDirOf("relative")).toBeNull(); expect(configDirOf("/a/../b/")).toBe(resolve("/b")); expect(configDirOf("bad\npath")).toBeNull();
+  expect(workerAccount({ kind: "codex" })).toBeNull();
+  for (const partial of [{ config_dir: B }, { default_folder: false }, { subscription: "codex-b" }]) {
+    expect(() => workerAccount({ kind: "codex", ...partial })).toThrow("incomplete account");
+  }
   expect(() => workerAccount({ kind: "codex", subscription: "codex-b", config_dir: "relative" })).toThrow("not a full path");
 });
 
