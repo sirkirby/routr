@@ -106,9 +106,10 @@ test("the command table alone gives the name rule a value, and the record module
   expect(p.exitCode).toBe(0);
   expect(JSON.parse(p.stdout.toString())).toBe(`worker agent name (${NAME_RULE})`);
   const imports = (file) => [...readFileSync(new URL(`../../src/${file}`, import.meta.url), "utf8").matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]);
-  expect(imports("workers/worker-record.ts").filter((m) => !m.startsWith("node:"))).toEqual(["../platform/herdr-ids.ts", "../harnesses/account-fields.ts", "../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
+  expect(imports("workers/worker-record.ts").filter((m) => !m.startsWith("node:"))).toEqual(["../platform/config-locations.ts", "../platform/herdr-ids.ts", "../harnesses/account-fields.ts", "../harnesses/harness-ids.ts", "../platform/state-files.ts"]);
   expect(imports("harnesses/harness-ids.ts")).toEqual([]);
   expect(imports("platform/herdr-ids.ts")).toEqual([]);
+  expect(imports("platform/config-locations.ts")).toEqual(["./state-files.ts"]);
   expect(imports("harnesses/account-fields.ts")).toEqual(["../platform/state-files.ts"]);
   expect(imports("platform/state-files.ts").filter((m) => !m.startsWith("node:"))).toEqual([]);
 });
