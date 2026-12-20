@@ -236,9 +236,10 @@ test("a terminal worker whose record holds a ROUTR_HOME that is not a full path 
   expect([started.length, [...new Set(said)]]).toEqual([0, ["routr: wbad's record names a ROUTR_HOME that is not a full path; nothing was started"]]);
   const damaged = record("damaged", {}), file = join(damaged[0], "worker.json");
   const saved = JSON.parse(readFileSync(file, "utf8"));
-  for (const config of [[], null, { CLAUDE_CONFIG_DIR: ["bad"] }, { CODEX_HOME: "bad\npath" }]) {
+  for (const config of [{ claude_config_dir: work }, { codex_home: work }, [], null, { CLAUDE_CONFIG_DIR: ["bad"] }, { CODEX_HOME: "bad\npath" }]) {
     writeFileSync(file, JSON.stringify({ ...saved, config }));
     expect(await go(damaged)).toBe(2);
+    expect(said.at(-1)).toContain("worker.json is malformed");
     expect(started).toHaveLength(0);
   }
   // One that is, or none, goes on to start the harness (none is here to start).
