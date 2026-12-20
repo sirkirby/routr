@@ -25,7 +25,7 @@ const st = telemetryStatus(loadConfig().config), state = telemetryState();
 console.log(`${entries.length} ledger lines · ${rows.length} rows in sent form · longest string ${longest} (endpoint limit 80)`);
 console.log(`telemetry ${st.on ? "on" : `off (${st.why_off})`} · opted in ${state.opted_in_at ?? "never"} · ${st.on ? pendingCount() : 0} waiting to be sent`);
 if (lost.size) {
-  console.log("\nfield counts that would arrive as \"other\" (data lost; add real ones to test/fixtures/seen-values.json and the allowlist):");
+  console.log('Fields sent as "other" (counts only). Values are hidden. Review them in your local ledger before adding safe labels to test/fixtures/seen-values.json and the allowlist.');
   for (const [field, count] of lost) console.log(`  ${field}: ${count}`);
   process.exitCode = 1;
 } else console.log("no value would arrive as \"other\"");
