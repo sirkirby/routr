@@ -12,8 +12,8 @@ import { formatCommandHelp } from "../../src/cli/help.mjs";
 import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { loadConfig } from "../../src/setup/config.ts";
-import { setup, showSettings } from "../../src/setup/setup.mjs";
-import { guided } from "../../src/setup/setup-guided.mjs";
+import { setup, showSettings } from "../../src/setup/setup.ts";
+import { guided } from "../../src/setup/setup-guided.ts";
 import { createServer } from "node:http";
 import { writeSecrets } from "../../src/advice/systemone.ts";
 

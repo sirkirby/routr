@@ -627,7 +627,7 @@ test("an API-key Claude with no windows ranks as metered, with no doctor step as
   const mine = rankSubscriptions("standard", [u], cfg({ subscriptions: { claude: { ...cfg().subscriptions.claude, billing: "included" } } })).ranked[0];
   expect(mine).toMatchObject({ class: "included", usage: "unknown", use: "normal" });
   // doctor: the usage line names the billing and where it was read, and no step asks for `billing`.
-  const { nextSteps } = await import("../src/setup/doctor.mjs");
+  const { nextSteps } = await import("../src/setup/doctor.ts");
   const { ROUTR_VERSION } = await import("../src/platform/version.ts");
   const v = ROUTR_VERSION.split("-")[0];
   const r = (h) => ({ decision: [{ works: true }], config: { exists: true, subscriptions: ["claude"], path: "config.json" }, herdr: { path: "/x", skill: true },

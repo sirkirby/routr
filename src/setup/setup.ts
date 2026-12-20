@@ -11,40 +11,56 @@ import { ACCOUNT_USE, CONFIG_PATH, isSettings, isShare, levelModels, loadConfig,
 import { LEVELS } from "../advice/questions.ts";
 import { settingSummary } from "../cli/wording.ts";
 import { envOff, setTelemetry } from "../observability/telemetry.ts";
-import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.mjs";
+import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig } from "./doctor.ts";
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
 import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
 import { installSkill } from "./skill-install.ts";
-import { askDecision, decisionLabel, guided } from "./setup-guided.mjs";
-import { rebuildChanges, takesSettings } from "./settings-review.ts";
+import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
+import { fields } from "../platform/fields.ts";
+import { asRead, rebuildChanges, takesSettings } from "./settings-review.ts";
 import { decisionTarget, decisionTargets, decisionSettings, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { secretsFor } from "../advice/systemone.ts";
-import { CANCEL, createUI } from "../cli/tui.mjs";
+import { CANCEL, createUI } from "../cli/tui.ts";
 import { baseVersion, ROUTR_VERSION } from "../platform/version.ts";
 import { newOtelConsent, otelEndpoint, otelStatus, otelSwitch, prepareOtel, startOtelSender } from "../observability/otel.ts";
 
-const named = (name) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
+type Row = Record<string, unknown>;
+type File = Row & { subscriptions: Record<string, Row> };
+type Read = ReturnType<typeof readSubscriptions>;
+type Addition = { harness: string; short: string; folder: string; dir: string };
+type Additions = Record<string, Addition>;
+type Account = NonNullable<ReturnType<typeof accountAt>>;
+type Options = {
+  inspect?: typeof inspect; question?: import("../cli/tui.ts").Ask; interactive?: boolean; env?: NodeJS.ProcessEnv;
+  install?: typeof installSkill; share?: typeof setTelemetry; key?: typeof setKey; hasKey?(provider: import("../advice/providers.ts").Provider): boolean;
+  print?(text: string): void; efforts?(name: string, model?: string): Promise<string[] | null> | undefined;
+  accountSignIn?(a: Account): ReturnType<typeof signIn>; accountLogin?(a: Account): ReturnType<typeof attended>;
+  accountOpen?(a: Account): ReturnType<typeof attended>; ui?(): ReturnType<typeof createUI>; isStandalone?: typeof standalone;
+  otelStart?: typeof startOtelSender; otelHome?: string; writeConfig?: typeof writeJsonAtomic;
+};
+const message = (e: unknown) => e instanceof Error ? e.message : String(e);
+const named = (name: string) => Object.hasOwn(HARNESSES, name) || Boolean(accountName(name));
 const NAMES = `one of: ${Object.keys(HARNESSES).join(", ")}, or an extra account's name (<harness>-<name>)`;
 const accountFlagTakes = () => `--account takes <harness>-<name>=<folder>, on ${Object.keys(HARNESSES).filter((k) => HARNESSES[k].folder).map((k) => HARNESSES[k].label).join(" or ")} (claude-work=~/.claude-work): a-z, 0-9, - and _, 32 characters at most, and <name> starts with a letter or a digit`;
 // `--account claude-work=~/.claude-work`: another account of a harness, signed in from that folder (repeatable).
-export function parseAccounts(args) {
-  const out = {};
+export function parseAccounts(args: string[]) {
+  const out: Additions = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--account") continue;
     const at = (args[i + 1] ?? "").indexOf("="), name = (args[i + 1] ?? "").slice(0, Math.max(at, 0)), folder = (args[i + 1] ?? "").slice(at + 1), dir = configDirOf(folder);
     if (at < 1 || !accountName(name)) throw new Error(accountFlagTakes());
     if (!dir) throw new Error(`--account ${name}=…: the folder must be a full path or one under ~/`);
-    out[name] = { ...accountName(name), folder, dir };
+    out[name] = { ...accountName(name)!, folder, dir };
   }
   return out;
 }
 
 // `--remove-account claude-work`: take an account out of routr (repeatable).
-export function parseRemovals(args) {
-  const out = [];
+export function parseRemovals(args: string[]) {
+  const out: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--remove-account") continue;
     if (!accountName(args[i + 1])) throw new Error("--remove-account takes an extra account's name, <harness>-<name> (claude-work)");
@@ -54,15 +70,15 @@ export function parseRemovals(args) {
 }
 
 // `--model claude=sonnet --model codex=<id>`: repeatable name=id pairs.
-export const parseModels = (args) => parsePairs(args, "--model", (v) => v || null, "<model id>");
+export const parseModels = (args: string[]) => parsePairs(args, "--model", (v) => v || null, "<model id>");
 
 // `--hardest grok=strong`: the most demanding work the user sends to a subscription.
 // `--reserve claude=0.25` (or 25%): the share routr holds back from workers (wording.ts has the words people see).
 // Both decide the ranking, so both are the user's to set: asked at a terminal, or passed as flags, at setup or any time.
-export const parseLevel = (a) => { const t = String(a ?? "").trim().toLowerCase(); return LEVELS.find((l, i) => t === l || t === String(i + 1)) ?? null; };
-export const parseShare = (a) => { const t = String(a ?? "").trim(), n = t.endsWith("%") ? Number(t.slice(0, -1)) / 100 : Number(t); return t && Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 100) / 100 : null; };
-function parsePairs(args, flag, parse, what, maxValues = 1) {
-  const out = {};
+export const parseLevel = (a: unknown) => { const t = String(a ?? "").trim().toLowerCase(); return LEVELS.find((l, i) => t === l || t === String(i + 1)) ?? null; };
+export const parseShare = (a: unknown) => { const t = String(a ?? "").trim(), n = t.endsWith("%") ? Number(t.slice(0, -1)) / 100 : Number(t); return t && Number.isFinite(n) && n >= 0 && n <= 1 ? Math.round(n * 100) / 100 : null; };
+function parsePairs<T>(args: string[], flag: string, parse: (model?: string, effort?: string) => T | null, what: string, maxValues = 1) {
+  const out: Record<string, T> = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== flag) continue;
     const [name, ...values] = (args[i + 1] ?? "").split("=");
@@ -72,14 +88,14 @@ function parsePairs(args, flag, parse, what, maxValues = 1) {
   }
   return out;
 }
-export const parseHardest = (args) => parsePairs(args, "--hardest", parseLevel, "basic|standard|strong");
-export const parseUse = (args) => parsePairs(args, "--use", (v) => ACCOUNT_USE.includes(v) ? v : null, "normal|fallback");
+export const parseHardest = (args: string[]) => parsePairs(args, "--hardest", parseLevel, "basic|standard|strong");
+export const parseUse = (args: string[]) => parsePairs(args, "--use", (v) => v && ACCOUNT_USE.includes(v) ? v : null, "normal|fallback");
 // `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.ts); `off` removes it.
-export const parseLaunchShare = (args) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
+export const parseLaunchShare = (args: string[]) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
 // `--effort codex=high`: the everyday effort there, checked against the harness's own levels once it is found.
-const effortWord = (v) => /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
-export const parseEffort = (args) => parsePairs(args, "--effort", effortWord, "<level>");
-function parseLevelModel(model, effort) {
+const effortWord = (v?: string) => v && /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
+export const parseEffort = (args: string[]) => parsePairs(args, "--effort", effortWord, "<level>");
+function parseLevelModel(model?: string, effort?: string): import("./config.ts").Model | "off" | null {
   if (!model) return null;
   const off = /^off$/i.test(model); // as --share reads it: the word, in any case, is never a model id
   if (effort === undefined) return off ? "off" : { model };
@@ -87,8 +103,8 @@ function parseLevelModel(model, effort) {
   return !off && word ? { model, effort: word } : null;
 }
 // `--enable agy` / `--disable agy`: which subscriptions routr may hand work to. Turning one off keeps its settings.
-export function parseSwitches(args) {
-  const out = {};
+export function parseSwitches(args: string[]) {
+  const out: Record<string, boolean> = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== "--enable" && args[i] !== "--disable") continue;
     const name = args[i + 1];
@@ -98,13 +114,13 @@ export function parseSwitches(args) {
   return out;
 }
 // `routr setup --show`: the settings as routr reads them, for an agent to see before it changes one. Asks no harness.
-export function showSettings(path, opts = {}) {
+export function showSettings(path: string, opts: { env?: NodeJS.ProcessEnv; home?: string; now?: () => number } = {}) {
   const { config, notes } = loadConfig(path);
   return { ok: true, config: path, exists: existsSync(path), ...config, otel: otelStatus(config, opts.env, opts), ...(notes.length ? { notes } : {}) };
 }
-export const parseReserve = (args) => parsePairs(args, "--reserve", parseShare, "<0..1, or a percent>");
+export const parseReserve = (args: string[]) => parsePairs(args, "--reserve", parseShare, "<0..1, or a percent>");
 // `--channel beta|stable`: which releases updates follow. A setting, not an update flag, so the daily update keeps it.
-export function parseChannel(args) {
+export function parseChannel(args: string[]) {
   const i = args.indexOf("--channel");
   if (i < 0) return undefined;
   if (!UPDATE_CHANNELS.includes(args[i + 1])) throw new Error(`--channel takes ${UPDATE_CHANNELS.join(" or ")}`);
@@ -112,7 +128,7 @@ export function parseChannel(args) {
 }
 // `--decision typesafe,cloudflare:clef-flash`: the ordered models that may read each brief. A provider
 // alone takes its default model; a model must be one routr has measured there (providers.ts).
-export function parseDecision(args, warnings = []) {
+export function parseDecision(args: string[], warnings: string[] = []) {
   const i = args.indexOf("--decision");
   if (i < 0) return undefined;
   const entries = (args[i + 1] ?? "").split(",").map((part) => {
@@ -129,7 +145,7 @@ export function parseDecision(args, warnings = []) {
 // With automatic updates off, only `routr update` moves it, and the note says why they are off: `off` is updatesOff's
 // answer (update.ts, the one doctor shows too), null when they are on. Reading only the config said "the daily update
 // does it" under ROUTR_NO_UPDATE and from a source checkout, where no daily update runs.
-export function channelNote(channel, running = ROUTR_VERSION, isStandalone = standalone(), off = null) {
+export function channelNote(channel: string, running = ROUTR_VERSION, isStandalone = standalone(), off: string | null = null) {
   const auto = !off, later = auto ? "; otherwise the daily update does it" : ` (automatic updates are off: ${off})`;
   if (channel === "beta") return `update channel: beta. \`routr update\` installs the newest beta, rc or stable release now${later}`;
   const pre = isStandalone && running.includes("-");
@@ -139,22 +155,22 @@ export function channelNote(channel, running = ROUTR_VERSION, isStandalone = sta
 // What setup answers over `subscriptions`, or a harness's entry in it, that is not an object (text, a number, a list,
 // null): one the settings reader leaves out (config.ts), and that setup's write, which sets keys on it, cannot take. `read`
 // is a reading of the file's subscriptions; null when all of it holds settings.
-const notSettingsRefusal = (read, path) => { const [key] = notSettings(read); return key ? { ok: false, error: `${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
+const notSettingsRefusal = (read: Read, path: string) => { const [key] = notSettings(read); return key ? { ok: false, error: `${key} in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force` } : null; };
 // A new account's own name starts with a letter or a digit. One the file already has under another keeps its flag, to
 // point it at another folder: asked of the file as written, since one the settings reader leaves out (a folder it
 // cannot take) is there to be repaired. Checked at both reads, as an entry that holds no settings is.
-const unnamedRefusal = (adds, { subscriptions }) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !(isSettings(subscriptions[a.harness]?.accounts) && Object.hasOwn(subscriptions[a.harness].accounts, a.short))) ? { ok: false, error: accountFlagTakes() } : null);
+const unnamedRefusal = (adds: Additions, { subscriptions }: Pick<Read, "subscriptions">) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !Object.hasOwn(fields(fields(subscriptions[a.harness]).accounts), a.short)) ? { ok: false, error: accountFlagTakes() } : null);
 // Why a settings file takes no settings as it is written, or null: one there is none of, or that holds an object, does.
-const unsettledAt = (path) => { if (!existsSync(path)) return null; try { return isSettings(JSON.parse(readFileSync(path, "utf8"))) ? null : "holds no settings object"; } catch { return "is not valid JSON"; } };
-const unsettledRefusal = (path, why) => (why ? { ok: false, error: `${path} ${why}. Fix it, or rewrite it with: routr setup --force` } : null);
-const subscriptionsAt = (path) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(); } };
+const unsettledAt = (path: string) => { if (!existsSync(path)) return null; try { return isSettings(JSON.parse(readFileSync(path, "utf8"))) ? null : "holds no settings object"; } catch { return "is not valid JSON"; } };
+const unsettledRefusal = (path: string, why: string | null) => (why ? { ok: false, error: `${path} ${why}. Fix it, or rewrite it with: routr setup --force` } : null);
+const subscriptionsAt = (path: string) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(undefined); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
 // do anything are taken out, and a key read under a harness's former id (config's readSubscriptions) is said as renamed,
 // or as removed where the current key is used or the rebuild writes no entry for it. Every write runs them once: a
 // rebuild while it builds its baseline, so its review shows them, any other run on the file as it stands. Returns what
 // is said of each.
-function tidy(config, renamed) {
+function tidy(config: File, renamed: Read["renamed"]) {
   const legacy = [], keys = [];
   for (const [n, sub] of Object.entries(config.subscriptions ?? {})) for (const key of ["metered_rank", "assumed_headroom"]) if (sub?.[key] !== undefined) {
     delete sub[key]; keys.push([n, key]); legacy.push(`${n}.${key} removed (no longer used)${key === "metered_rank" && Object.hasOwn(HARNESSES, n) ? `; this seat now takes everyday work unless --use ${n}=fallback is set` : ""}`);
@@ -173,18 +189,18 @@ function tidy(config, renamed) {
 // rewrites the file from it; a guided forced run is given it as the settings its questions and review start from, so
 // what the screen shows is what is written. The one place that says what a rebuild keeps. Returns the settings, and
 // what `tidy` said of them.
-function rebuildBaseline(old, current, renamed, found) {
-  const config = { ...starterConfig(found), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
-    ...(UPDATE_CHANNELS.includes(old?.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
+function rebuildBaseline(old: Row | null, current: Row, renamed: Read["renamed"], found: string[]) {
+  const config: File = { ...starterConfig(found), ...(typeof old?.telemetry === "boolean" ? { telemetry: old.telemetry } : {}), ...(typeof old?.auto_update === "boolean" ? { auto_update: old.auto_update } : {}),
+    ...(typeof old?.update_channel === "string" && UPDATE_CHANNELS.includes(old.update_channel) ? { update_channel: old.update_channel } : {}), ...(old?.decision ? { decision: old.decision } : {}), ...(old?.otel ? { otel: old.otel } : {}),
     // A sure_at the person set is theirs; 0.8 was Jev's, written by an older setup, and now follows the model.
     ...(typeof old?.sure_at === "number" && old.sure_at !== 0.8 ? { sure_at: old.sure_at } : {}) };
-  for (const [n, s] of Object.entries(current ?? {})) if (config.subscriptions[n]) {
+  for (const [n, s] of Object.entries(current ?? {})) if (config.subscriptions[n] && isSettings(s)) {
     if (s?.enabled === false) config.subscriptions[n].enabled = false;
     // A rebuild must not silently change where the person permits routine spending.
     for (const k of ["use", "billing", "share", "by_level", "accounts"]) if (s?.[k] !== undefined) config.subscriptions[n][k] = s[k];
   }
   // Nor drop the extra accounts written under a harness this rebuild did not find: its entry stays as it was.
-  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && s?.accounts != null) config.subscriptions[n] = s;
+  for (const [n, s] of Object.entries(current ?? {})) if (!config.subscriptions[n] && isSettings(s) && s.accounts != null) config.subscriptions[n] = s;
   const settings = structuredClone(config); // the write changes it in place: nothing of the old file's is shared with it
   return { config: settings, ...tidy(settings, renamed) };
 }
@@ -192,9 +208,9 @@ function rebuildBaseline(old, current, renamed, found) {
 // What the review's list is given to say in a forced run with flags, so each thing is said once: the file as it was
 // (`rebuild`), less what such a run says in a line it has in any run. Those are a sure_at of 0.8, a key `tidy` took
 // out of an entry the rebuild kept, and an entry under a former name that the rebuild writes no entry for.
-function saidInList(rebuild, baseline, renamed) {
+function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[] }, baseline: ReturnType<typeof rebuildBaseline>, renamed: Read["renamed"]) {
   const gone = renamed.filter((was) => !was.collision && !baseline.config.subscriptions?.[was.id]).map((was) => was.id);
-  const less = (n, entry) => (entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).filter(([k]) => !baseline.keys.some(([name, key]) => name === n && key === k))) : entry);
+  const less = (n: string, entry: unknown) => (entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).filter(([k]) => !baseline.keys.some(([name, key]) => name === n && key === k))) : entry);
   const subscriptions = Object.fromEntries(Object.entries(rebuild.file.subscriptions ?? {}).filter(([n]) => !gone.includes(n)).map(([n, entry]) => [n, less(n, entry)]));
   return { file: { ...Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), subscriptions }, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) };
 }
@@ -203,23 +219,23 @@ function saidInList(rebuild, baseline, renamed) {
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
 // writes outside the config (the skill, the telemetry state, the key), and whether a provider's key is saved (`hasKey`).
-export async function setup(args, { inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
+export async function setup(args: string[], { inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
   install = installSkill, share: shareOn = setTelemetry, key = setKey, hasKey = (provider) => { try { secretsFor(provider, { env }); return true; } catch { return false; } }, print = console.log, efforts: levelsOf = (n, model) => HARNESSES[n].efforts?.(model), accountSignIn = (a) => signIn(a, { fresh: true }),
   // The harness's own sign-in, and the harness itself, in the person's terminal: for an account they add in guided setup.
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
-  accountLogin = (a) => { try { mkdirSync(a.dir, { recursive: true }); } catch {} return attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].auth.login, { account: a.env }); }, accountOpen = (a) => attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].permissions, { account: a.env }), ui: makeUI, isStandalone = standalone, otelStart = startOtelSender, otelHome, writeConfig = writeJsonAtomic } = {}) {
+  accountLogin = (a) => { try { mkdirSync(a.dir, { recursive: true }); } catch {} return attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].auth.login!, { account: a.env }); }, accountOpen = (a) => attended(HARNESSES[a.kind].executable, HARNESSES[a.kind].permissions, { account: a.env }), ui: makeUI, isStandalone = standalone, otelStart = startOtelSender, otelHome, writeConfig = writeJsonAtomic }: Options = {}) {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--fix") continue; // doctor --fix forwards its arguments here
     const option = COMMANDS.setup.flags.find((f) => f.name === args[i]);
     if (!option) return { ok: false, error: `Unknown setup flag or argument: ${optionSaid(args[i])}. See routr setup --help; account use is --use <name>=fallback or --use <name>=normal` };
-    if (option.arg) i++;
+    if ("arg" in option && option.arg) i++;
   }
-  const flag = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const flag = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const path = flag("--config") ?? CONFIG_PATH();
   const interactive = tty && !args.includes("--yes");
-  const say = (s) => { if (!args.includes("--json")) print(s); };
-  const did = [], skipped = [];
-  const repairQueue = (config) => {
+  const say = (s: string) => { if (!args.includes("--json")) print(s); };
+  const did: string[] = [], skipped: string[] = [];
+  const repairQueue = (config: unknown) => {
     if (!otelSwitch(config, {}).on) return;
     const problem = otelStatus(config, {}, { home: otelHome }).queue_error;
     if (prepareOtel({ home: otelHome })) { if (problem) did.push("repaired OpenTelemetry queue folders"); }
@@ -228,15 +244,15 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   let otelEndpointValue;
   const otelOff = args.includes("--otel-off"), otelSet = args.includes("--otel-endpoint");
   if (otelOff && otelSet) return { ok: false, error: "choose --otel-endpoint or --otel-off, not both" };
-  if (otelSet) try { otelEndpointValue = otelEndpoint(flag("--otel-endpoint")); } catch (e) { return { ok: false, error: e.message }; }
+  if (otelSet) try { otelEndpointValue = otelEndpoint(flag("--otel-endpoint")); } catch (e) { return { ok: false, error: message(e) }; }
   let models, byLevel, hardest, reserves, efforts, switches, uses, launchShares, channel, decision, adds, removes;
   try {
     adds = parseAccounts(args); removes = parseRemovals(args); models = parseModels(args);
     byLevel = Object.fromEntries(LEVELS.map((level) => [level, parsePairs(args, `--${level}`, parseLevelModel, "<model>[=<effort>]|off", 2)]));
     hardest = parseHardest(args); reserves = parseReserve(args); efforts = parseEffort(args); switches = parseSwitches(args); uses = parseUse(args); launchShares = parseLaunchShare(args); channel = parseChannel(args); decision = parseDecision(args, skipped);
-  } catch (e) { return { ok: false, error: e.message }; }
-  const perLevelFlags = LEVELS.map((level) => [`--${level}`, byLevel[level]]);
-  const accountFlags = [["--model", models], ["--effort", efforts], ...perLevelFlags, ["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ["--enable/--disable", switches]];
+  } catch (e) { return { ok: false, error: message(e) }; }
+  const perLevelFlags = LEVELS.map((level) => [`--${level}`, byLevel[level]] as const);
+  const accountFlags: (readonly [string, Row])[] = [["--model", models], ["--effort", efforts], ...perLevelFlags, ["--hardest", hardest], ["--reserve", reserves], ["--use", uses], ["--share", launchShares], ["--enable/--disable", switches]];
   // Whether any setting flag was given, read once here, before a guided run adds its choices to the same maps.
   const flagged = removes.length > 0 || Object.keys(adds).length > 0 || accountFlags.some(([, set]) => Object.keys(set).length) || channel !== undefined || decision !== undefined || otelSet || otelOff;
   // --show only reads: with a change flag beside it, an agent could take the settings printed for the change made.
@@ -252,13 +268,13 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   const guidedRun = interactive && !flagged;
   // Scripted answers (a test, or a caller with its own line reader) drive the tui's accessible mode: numbered questions.
   const ui = !guidedRun ? null : makeUI ? makeUI() : question ? createUI({ ask: question, accessible: true, output: { write: (t) => print(t.replace(/\n$/, "")) } }) : createUI();
-  let r;
+  let r: Awaited<ReturnType<typeof inspect>>;
   if (ui) {
     ui.intro("routr setup");
     const spin = ui.spinner("Checking your harnesses, their sign-in, and your decision model");
     r = await look({ configPath: path, quiet: true });
     const ready = Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && r.harnesses[n].signed_in);
-    ready.push(...Object.keys(r.accounts ?? {}).filter((n) => r.accounts[n].signed_in));
+    ready.push(...Object.keys(r.accounts ?? {}).filter((n) => r.accounts?.[n]?.signed_in));
     spin.stop(`${ready.length} signed in (${ready.join(", ") || "none"}) · decision model ${r.decision.some((k) => k.works) ? "answers" : "not answering yet"}`);
   } else {
     say("Looking at what is installed…");
@@ -270,17 +286,17 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // An extra account: one this run adds must be on an installed harness and signed in from its folder, as a harness
   // must be; routr says what to run and never signs in. A setting named for one is for an account the config has, or
   // one added now. From here on a flag's name is checked as its harness (`of`).
-  const isAccount = (n) => !Object.hasOwn(HARNESSES, n), of = (n) => (isAccount(n) ? accountName(n).harness : n);
+  const isAccount = (n: string) => !Object.hasOwn(HARNESSES, n), of = (n: string) => (isAccount(n) ? accountName(n)!.harness : n);
   // Why an account cannot be added, or null: the same check for a flag and for the guided flow (`again`: what to do
   // once the folder is signed in).
   // `pending`: accounts the guided flow has accepted in this run, not yet written: a later one may not take their folder.
   const ranFor = new Set(); // the folders a harness's sign-in was run for in this run, each said once however it is spelled
-  const pending = {}, released = new Set(); // `released`: accounts being removed in this run, whose folder is free again
+  const pending: Additions = {}, released = new Set(); // `released`: accounts being removed in this run, whose folder is free again
   // `{ why }`, with `signedOut: true` when the only thing wrong is that the folder is not signed in.
-  const cannotAdd = async (n, a, again) => {
+  const cannotAdd = async (n: string, a: Addition, again: string) => {
     if (!r.harnesses[a.harness]?.installed) return { why: reportWhy(r, a.harness) };
     // One folder is one account: the config loader would leave a second name on it out, so it is refused here.
-    const same = [...Object.entries(loadConfig(path).config.subscriptions).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.config_dir]), ...Object.entries({ ...adds, ...pending }).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.dir])]
+    const same = [...Object.entries(loadConfig(path).config.subscriptions).flatMap(([x, v]) => v?.harness === a.harness && v.config_dir ? [[x, v.config_dir] as const] : []), ...Object.entries({ ...adds, ...pending }).filter(([, x]) => x.harness === a.harness).map(([x, v]) => [x, v.dir])]
       .find(([x, dir]) => x !== n && !released.has(x) && !removes.includes(x) && realOr(dir) === realOr(a.dir));
     if (same) return { why: `its folder is ${same[0]}'s too, and one folder is one account` };
     const account = accountAt(n, a.harness, a.dir), { state } = await accountSignIn(account);
@@ -293,18 +309,18 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const flag = accountFlags.find(([, set]) => Object.hasOwn(set, n));
     if (flag) return { ok: false, error: `--remove-account ${n}: ${flag[0]} ${n} is given in the same run, and a removed account has no settings` };
   }
-  const known = (n) => !isAccount(n) || Object.hasOwn(adds, n) || r.accounts?.[n] !== undefined;
+  const known = (n: string) => !isAccount(n) || Object.hasOwn(adds, n) || r.accounts?.[n] !== undefined;
   for (const [flagName, set] of accountFlags)
     for (const n of Object.keys(set)) if (!known(n)) return { ok: false, error: `${flagName} ${n}: ${n} is not an account in your config; add it first: routr setup --account ${n}=<folder>` };
   // One check for a model and an effort, whichever flag names them: the everyday pair or a level's.
-  const choiceProblem = async (n, flag, { model, effort }, checkModel = true) => {
+  const choiceProblem = async (n: string, flag: string, { model, effort }: { model?: string; effort?: string }, checkModel = true) => {
     const h = of(n), harness = HARNESSES[h], extra = isAccount(n), available = found.includes(h);
     const perLevel = flag !== "--model" && flag !== "--effort";
     const prefix = `${flag} ${n}=`;
     const list = r.harnesses[h]?.models;
     if (checkModel && model !== undefined) {
       if (!extra && !available) return `${prefix}…: ${reportWhy(r, h)}`;
-      if (modelOffList(h, list, model)) return `${prefix}${model}: not in the harness's current list (${list.join(", ")})`;
+      if (modelOffList(h, list ?? null, model)) return `${prefix}${model}: not in the harness's current list (${list!.join(", ")})`;
     }
     if (effort === undefined) return null;
     if (!harness.effort) return `${prefix}…: ${harness.noEffort}`;
@@ -341,16 +357,16 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // A file written since the inspection said there was none (another setup, the person) is not this run's to replace:
   // a first run writes over it with no backup, whatever it holds.
   if (!r.config.exists && existsSync(path)) return { ok: false, error: `${path} was written while routr setup was looking at this machine, so it changes nothing: run it again` };
-  let old = null, unreadable = false;
-  try { old = JSON.parse(readFileSync(path, "utf8")); } catch { unreadable = true; }
+  let old: Row | null = null, unreadable = false;
+  try { const raw: unknown = JSON.parse(readFileSync(path, "utf8")); old = isSettings(raw) ? raw : null; } catch { unreadable = true; }
   const read = readSubscriptions(old?.subscriptions), { subscriptions: current, renamed } = read;
   { const refused = (!args.includes("--force") && notSettingsRefusal(read, path)) || unnamedRefusal(adds, { subscriptions: current }); if (refused) return refused; }
-  for (const [n, a] of Object.entries(adds)) { const list = current[a.harness]?.accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
+  for (const [n, a] of Object.entries(adds)) { const list = fields(current[a.harness]).accounts; if (list != null && (typeof list !== "object" || Array.isArray(list))) return { ok: false, error: `--account ${n}=…: subscriptions.${a.harness}.accounts in ${path} is not written as <name>: <folder> entries, so no account can be added under it: correct or delete it in the file first` }; }
   for (const [n, level] of Object.entries(efforts)) {
-    const own = isAccount(n) ? current[of(n)]?.accounts?.[accountName(n).short] : current[n];
+    const base = fields(current[of(n)]), own = isAccount(n) ? fields(fields(base.accounts)[accountName(n)!.short]) : base;
     // An extra account's null is an explicit choice. Only an absent model takes the harness's.
-    const model = models[n] ?? (own?.default_model === undefined ? models[of(n)] ?? current[of(n)]?.default_model : own.default_model);
-    const error = await choiceProblem(n, "--effort", { model, effort: level }, false);
+    const model = models[n] ?? (own?.default_model === undefined ? models[of(n)] ?? base.default_model : own.default_model);
+    const error = await choiceProblem(n, "--effort", { model: typeof model === "string" ? model : undefined, effort: level }, false);
     if (error) return { ok: false, error };
   }
   // The skills agents read (routr, and routr-orchestrate): one missing or incomplete, or left behind by an older routr.
@@ -377,50 +393,52 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     for (const k of out?.kept ?? []) skipped.push(`${k.where}: ${k.why}`);
     return true;
   };
-  const skillFailures = [];
+  const skillFailures: string[] = [];
   const failure = () => (skillFailures.length ? { ok: false, error: `routr's skills were not fully installed (${skillFailures.join("; ")}): fix that, then run routr skill install`, failed: skillFailures } : {});
   // A person at a terminal gets the guided flow; flags and --yes (an agent) never ask anything.
   // A file that holds no settings object takes none: a save over a list said it wrote settings the file did not keep.
   const unsettled = unreadable ? "is not valid JSON" : isSettings(old) ? null : "holds no settings object";
-  let config = null;
+  let config: File | null = null;
   if (r.config.exists && !args.includes("--force")) {
     if (unsettled) return unsettledRefusal(path, unsettled);
-    config = renamed.length ? { ...old, subscriptions: current } : old;
+    // Only objects can be edited. The write below retains other entries under unrecognised names.
+    const subscriptions = Object.fromEntries(Object.entries(current).flatMap(([name, row]) => isSettings(row) ? [[name, row] as const] : []));
+    config = { ...old, subscriptions };
   }
   // With no file kept as it is (a first run, or --force), the write starts from the rebuild baseline. A guided
   // `--force` over an existing file is a rebuild: its screen starts from that baseline, and is given the file as it was
   // (its subscriptions under their current names), to say what the rebuild itself changes.
   const baseline = config ? null : rebuildBaseline(old, current, renamed, found);
   const rebuild = args.includes("--force") && r.config.exists ? { file: { ...(unsettled ? {} : old), subscriptions: current },
-    said: [...(unsettled ? [`${path} ${unsettled}: the rebuild writes it anew`] : []), ...(read.held ? [] : ["subscriptions was not written as settings ({ … }): the rebuild writes it anew"]), ...baseline.renamed] } : null;
+    said: [...(unsettled ? [`${path} ${unsettled}: the rebuild writes it anew`] : []), ...(read.held ? [] : ["subscriptions was not written as settings ({ … }): the rebuild writes it anew"]), ...baseline!.renamed] } : null;
   // Installed but not signed in, and not in the file this run writes (--force keeps only what the rebuild keeps): said
   // in every kind of run (--json too), so an agent can tell the person.
-  const leftOut = (kept) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
+  const leftOut = (kept: string[]) => Object.keys(r.harnesses).filter((n) => r.harnesses[n].installed && !found.includes(n) && !kept.includes(n))
     .map((n) => `${HARNESSES[n]?.label ?? n} left out: ${r.harnesses[n].sign_in}, then routr setup again`);
   const telemetryAsked = old != null && Object.hasOwn(old, "telemetry");
   // A forced run with flags has no review, so it says what the rebuild itself changes where it says what it did, in
   // the review's words, then what its flags changed. It said the keys renamed or removed and which harnesses it wrote:
   // nothing of an entry dropped, of a setting put back to the suggestion, or of what a flag given with --force changed.
   const forcedRun = Boolean(rebuild) && !guidedRun;
-  const forced = forcedRun ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline.config, r) : [];
+  const forced = forcedRun && rebuild && baseline ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline!.config, r) : [];
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
   const handled = new Set();
   // Stopping before the review writes no settings; a key typed on the way was saved when it was typed, and is said.
   const stopped = () => { const kept = did.filter((d) => d.startsWith("saved the") || d.startsWith("ran ")); const said = `setup stopped: your settings were not changed${kept.length ? ` (${kept.join("; ")})` : ", and nothing was written"}`;
-    ui.cancel(said[0].toUpperCase() + said.slice(1) + "."); ui.close(); return { ok: false, cancelled: true, error: said, did, skipped }; };
-  const keyFor = async ({ provider, model }) => {
+    ui!.cancel(said[0].toUpperCase() + said.slice(1) + "."); ui!.close(); return { ok: false, cancelled: true, error: said, did, skipped }; };
+  const keyFor = async ({ provider, model }: NonNullable<ReturnType<typeof parseDecision>>[number]) => {
     const P = PROVIDERS[provider];
     const once = P.local ? `${provider}:${model}` : provider; // a key per provider; a local model's readiness per model
     if (handled.has(once)) return;
     handled.add(once);
-    if (P.local) { const not = await P.ready(model, env); ui.note(P.label, [not ? `Runs on this machine: no key. ${not}` : `${model} is pulled and Ollama is running: nothing more to do.`]); return; }
+    if (P.local) { const not = await P.ready!(model, env); ui!.note(P.label, [not ? `Runs on this machine: no key. ${not}` : `${model} is pulled and Ollama is running: nothing more to do.`]); return; }
     // The provider doctor just tried and found failing is asked again even with a key saved (one revoked, or mistyped).
     if (!r.decision.some((k) => k.provider === provider && !k.works) && hasKey(provider)) return;
-    ui.note(`${P.label} key`, [`routr asks the decision model about each piece of work: it needs your ${P.label} key.`, P.get]);
+    ui!.note(`${P.label} key`, [`routr asks the decision model about each piece of work: it needs your ${P.label} key.`, typeof P.get === "function" ? P.get(model) : P.get]);
     const k = await key({ provider });
-    (k.ok ? did : skipped).push(k.ok ? `saved the ${P.label} key to ${k.file}${k.works ? " and it works" : `: ${k.error}`}` : `${P.label} key not saved: ${k.error}. Run \`routr key set ${provider}\` when you have it`);
+    (k.ok ? did : skipped).push(k.ok ? `saved the ${P.label} key to ${k.file}${"works" in k && k.works ? " and it works" : `: ${k.error}`}` : `${P.label} key not saved: ${k.error}. Run \`routr key set ${provider}\` when you have it`);
   };
   if (ui && !flagged) {
     // The decision model first, and its key: nothing routr advises works without one.
@@ -429,23 +447,23 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       // It starts from the saved list in its saved order, through the shared settings check, as the menu's question
       // does and as the review compares it: an entry routr cannot use is never offered as the saved choice, nor read
       // as another provider's, and Enter on both questions changes nothing.
-      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline.config : null)?.decision).decision }, {}, { localLast: false }));
+      const d = await askDecision(ui, decisionTargets({ decision: decisionSettings((config ? loadConfig(path).config : rebuild ? baseline!.config : null)?.decision).decision }, {}, { localLast: false }));
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, config: rebuild ? baseline.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
+    choices = await guided({ ui, r, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
-        check: async (n, folder) => cannotAdd(n, { ...accountName(n), folder, dir: configDirOf(folder) }, "add it again"),
-        keep: (n, folder) => { pending[n] = { ...accountName(n), folder, dir: configDirOf(folder) }; released.delete(n); },
+        check: async (n, folder) => cannotAdd(n, { ...accountName(n)!, folder, dir: configDirOf(folder)! }, "add it again"),
+        keep: (n, folder) => { pending[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! }; released.delete(n); },
         drop: (n) => { delete pending[n]; released.add(n); },
         // What the harness did is done whatever becomes of the settings: said, however the run ends.
         // Once for a folder, and only when the harness did start.
         signIn: async (n, folder) => {
-          const h = accountName(n).harness, dir = configDirOf(folder), code = await accountLogin(accountAt(n, h, dir)), key = `${h} ${realOr(dir)}`;
+          const h = accountName(n)!.harness, dir = configDirOf(folder)!, code = await accountLogin(accountAt(n, h, dir)), key = `${h} ${realOr(dir)}`;
           if (code !== null && !ranFor.has(key)) { ranFor.add(key); did.push(`ran ${HARNESSES[h].label}'s sign-in for ${folder}: that folder and what it signed in stay`); }
           return code;
         },
-        open: async (n, folder) => accountOpen(accountAt(n, accountName(n).harness, configDirOf(folder))),
+        open: async (n, folder) => accountOpen(accountAt(n, accountName(n)!.harness, configDirOf(folder)!)),
       } });
     if (choices === CANCEL) { return stopped(); }
     if (!choices.write) {
@@ -454,9 +472,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       if (did.length) ui.note("Done", did); // a sign-in run from the screen is said here too, with no setting changed
       if (skillFailures.length) ui.note("Failed", skillFailures);
       ui.outro("Your settings did not change."); ui.close();
-      return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
+      return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline!.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };
     }
-    for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n), folder, dir: configDirOf(folder) };
+    for (const [n, folder] of Object.entries(choices.accounts ?? {})) adds[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! };
     for (const n of choices.removeAccounts ?? []) if (!removes.includes(n)) removes.push(n);
     Object.assign(models, choices.models); Object.assign(efforts, choices.efforts); Object.assign(hardest, choices.hardest);
     for (const level of LEVELS) Object.assign(byLevel[level], choices.byLevel[level]);
@@ -475,9 +493,9 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   // them unticked), and each choice or flag is applied; nothing else is touched.
   const { fresh, settings } = subscriptionDefaults(found, config?.subscriptions ?? {}, HARNESSES, hardest, reserves);
   // A first run and --force write the rebuild baseline, with every choice and flag applied on top of it below.
-  const changed = [];
+  const changed: string[] = [];
   if (!config) {
-    config = baseline.config;
+    config = baseline!.config;
     if (old?.sure_at === 0.8) did.push(`dropped sure_at 0.8, an older setup's default: it now follows the decision model (if you chose 0.8 yourself, put "sure_at": 0.8 back in ${path})`);
   }
   else for (const n of fresh) config.subscriptions = { ...config.subscriptions, [n]: starterConfig([n], models).subscriptions[n] };
@@ -494,32 +512,34 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, a] of Object.entries(adds)) {
     // Said in a forced run with flags, which has just said the rebuild writes no entry for that harness.
     if (!config.subscriptions[a.harness]) { config.subscriptions[a.harness] = starterConfig([a.harness], models).subscriptions[a.harness]; if (forcedRun) changed.push(`${a.harness} written with the suggested settings, for ${n}`); }
-    const list = (config.subscriptions[a.harness].accounts ??= {}), was = list[a.short];
-    if (was && typeof was === "object" && !Array.isArray(was)) { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
+    const list = fields(config.subscriptions[a.harness].accounts ??= {}), was = list[a.short];
+    if (isSettings(was)) { if (was.folder !== a.folder) { changed.push(`${n}'s folder ${JSON.stringify(was.folder)} → ${JSON.stringify(a.folder)}`); was.folder = a.folder; } }
     else if (was !== a.folder) { changed.push(was === undefined ? `added ${n}, signed in from ${a.folder}, with ${HARNESSES[a.harness].label}'s settings` : `${n}'s folder ${JSON.stringify(was)} → ${JSON.stringify(a.folder)}`); list[a.short] = a.folder; }
   }
   // An account taken out: its entry goes, and nothing else of its is touched (its folder, its sign-in, routr's skills
   // linked there).
   for (const n of removes) {
-    const a = accountName(n), list = config.subscriptions[a.harness]?.accounts;
+    const a = accountName(n)!, list = fields(config.subscriptions[a.harness]?.accounts);
     if (!list || list[a.short] === undefined) continue;
-    const folder = typeof list[a.short] === "object" ? list[a.short].folder : list[a.short];
+    const value = list[a.short], folder = isSettings(value) ? value.folder : value;
     delete list[a.short]; if (!Object.keys(list).length) delete config.subscriptions[a.harness].accounts;
     changed.push(`removed ${n} (its folder ${folder} is left as it is)`);
   }
   // Where a subscription's settings are written: its own entry, or for an extra account its entry under its harness's
   // `accounts`, written as its folder alone until it has a setting of its own.
-  const entryOf = (n, write) => {
+  const entryOf = (n: string, write = false): Row | null => {
     if (!isAccount(n)) return config.subscriptions[n];
-    const a = accountName(n), list = config.subscriptions[a.harness]?.accounts;
+    const a = accountName(n)!, list = fields(config.subscriptions[a.harness]?.accounts);
     if (!list || list[a.short] === undefined) return null;
     if (typeof list[a.short] === "string") { if (!write) return {}; list[a.short] = { folder: list[a.short] }; }
-    return list[a.short];
+    const entry = list[a.short];
+    return isSettings(entry) ? entry : null;
   };
-  const put = (n, k, v) => {
-    if (!entryOf(n) || v === undefined || entryOf(n)[k] === v) return;
-    if (v === null && entryOf(n)[k] === undefined && isAccount(n) && config.subscriptions[of(n)]?.[k] == null) return; // none already, as its harness
-    const sub = entryOf(n, true);
+  const put = (n: string, k: string, v: unknown) => {
+    const saved = entryOf(n);
+    if (!saved || v === undefined || saved[k] === v) return;
+    if (v === null && saved[k] === undefined && isAccount(n) && config.subscriptions[of(n)]?.[k] == null) return; // none already, as its harness
+    const sub = entryOf(n, true)!;
     // A forced run with flags says each as a change from the rebuild, as the guided review says each answer.
     if (forcedRun || (!fresh.includes(n) && r.config.exists && !args.includes("--force"))) changed.push(`${n}.${k} ${sub[k] === undefined ? "set to" : `${JSON.stringify(sub[k])} →`} ${JSON.stringify(v)}`);
     // Nothing of its own: the key goes. For an account whose harness has that setting, null is written, which is how
@@ -550,7 +570,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
     const sub = entryOf(n);
     if (!id || efforts[n] || !sub?.default_effort || !HARNESSES[of(n)].effort) continue;
     const levels = await levelsOf(of(n), id);
-    if (!levels?.length || levels.includes(sub.default_effort)) continue;
+    if (!levels?.length || (typeof sub.default_effort === "string" && levels.includes(sub.default_effort))) continue;
     const to = levels.includes("medium") ? "medium" : levels[0];
     changed.push(`${n}.default_effort ${JSON.stringify(sub.default_effort)} → ${JSON.stringify(to)} (${id} does not take ${sub.default_effort})`);
     sub.default_effort = to;
@@ -560,7 +580,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   for (const [n, w] of Object.entries(launchShares)) if (w !== "off" || entryOf(n)?.share !== undefined || (isAccount(n) && config.subscriptions[of(n)]?.share != null)) put(n, "share", w === "off" ? null : w);
   // The update channel is one setting for the whole file. An invalid value reads as stable, so it is replaced either way.
   // Asking for the channel already in effect writes nothing, unless the file holds a value routr cannot read.
-  const channelWas = UPDATE_CHANNELS.includes(config.update_channel) ? config.update_channel : "stable";
+  const channelWas = typeof config.update_channel === "string" && UPDATE_CHANNELS.includes(config.update_channel) ? config.update_channel : "stable";
   const channelMoved = channel !== undefined && channel !== channelWas;
   if (channelMoved || (channel !== undefined && config.update_channel !== undefined && config.update_channel !== channel)) {
     if (forcedRun || (r.config.exists && !args.includes("--force"))) changed.push(`update_channel ${config.update_channel === undefined ? "set to" : `${JSON.stringify(config.update_channel)} →`} ${JSON.stringify(channel)}`);
@@ -581,7 +601,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
       for (const { provider, model } of decision) {
         const P = PROVIDERS[provider];
         if (!ui && !P.local && !hasKey(provider)) skipped.push(`${P.label} needs its key: the user runs routr key set ${provider} in their own terminal`);
-        if (!ui && P.local) { const not = await P.ready(model, env); if (not) skipped.push(`${P.label}: ${not} (a download of more than 10 GB: ask the user first)`); }
+        if (!ui && P.local) { const not = await P.ready!(model, env); if (not) skipped.push(`${P.label}: ${not} (a download of more than 10 GB: ask the user first)`); }
       }
     }
   }
@@ -591,7 +611,8 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   if (!r.config.exists || args.includes("--force") || fresh.length || changed.length) {
     // Whatever is there now is kept, not only what the inspection saw: questions take minutes, and a file can appear meanwhile.
     if (existsSync(path)) { copyFileSync(path, `${path}.bak`); if (!r.config.exists) did.push(`kept the ${path} that was written while setup ran, as ${path}.bak`); }
-    writeConfig(path, config, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
+    const saved = baseline ? config : { ...config, subscriptions: { ...current, ...config.subscriptions } };
+    writeConfig(path, saved, { indent: 2, preserveOnError: true, userFile: true }); // Never expose a missing-config window to the sender.
     did.push(...forced.map((line) => `--force: ${line}`));
     if (changed.length) did.push(`changed ${changed.join(", ")}`);
     did.push(`wrote ${path}${fresh.length ? ` with ${fresh.join(", ")}` : changed.length ? "" : " (no harness found yet: run `routr setup` again after installing one)"}`);
@@ -600,7 +621,7 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   if (otelChanged) {
     otelStart({ home: otelHome, configPath: path }); // Only the sender removes old-consent files, including on off
   }
-  if (channelMoved) did.push(channelNote(channel, ROUTR_VERSION, isStandalone(), updatesOff(config, { isStandalone, env }))); // what happens next; setup itself updates nothing
+  if (channelMoved) did.push(channelNote(channel!, ROUTR_VERSION, isStandalone(), updatesOff({ auto_update: config.auto_update !== false }, { isStandalone, env }))); // what happens next; setup itself updates nothing
   skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
   // 2. Telemetry: off unless a person says yes. Asked once, default no; an agent's run never turns it on.
@@ -627,6 +648,6 @@ export async function setup(args, { inspect: look = inspect, question, interacti
   if (args.includes("--json")) return result;
   say(`\n${did.map((d) => `${paint(32, "done")} ${d}`).concat(skipped.map((x) => `${paint(33, "note")} ${x}`)).join("\n")}\n\n${render(after)}`);
   if (!interactive && !args.includes("--yes") && !flagged) say("\nNot a terminal, so nothing was asked: suggestions were used. An agent changes a setting with a flag: routr setup --help lists them.");
-  if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, x)).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
+  if (found.length && did.some((d) => d.startsWith("wrote"))) say(`\nYour settings are plain JSON at ${path}: ${Object.entries(config.subscriptions).filter(([n]) => Object.hasOwn(HARNESSES, n)).map(([n, x]) => settingSummary(n, asRead(x))).join("; ")}. Change one any time: routr setup --yes --model <name>=<id> (or --effort, --hardest, --reserve, --use, --share, --disable, --channel, --decision), or ask your agent.`);
   return result;
 }

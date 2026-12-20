@@ -41,7 +41,7 @@ export const signInText = (r: Report, n: string) => (!Object.hasOwn(HARNESSES, n
 // What a rebuild itself changes from the file as it was, before any answer or flag: each everyday model, effort,
 // hardest work and reserve that goes back to the suggestion, each subscription it adds or no longer writes, and any
 // other setting it does not keep. A setting is compared as it reads: one left out reads as routr's default, so
-// `enabled: true` going is no change. `rebuild` is the file as it was and what was already said of it (setup.mjs),
+// `enabled: true` going is no change. `rebuild` is the file as it was and what was already said of it (setup.ts),
 // `config` the rebuild baseline. The guided review shows it, and a forced run with flags says it: one list.
 const REBUILT = [["default_model", "everyday model"], ["default_effort", "everyday effort"], ["hardest_work", "hardest work"], ["reserve", "reserve"]];
 export function rebuildChanges(rebuild: { said?: string[]; file: { subscriptions?: Record<string, unknown> } & Record<string, unknown> }, config: FileSettings, r: Report, arrow = "→") {

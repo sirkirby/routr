@@ -13,6 +13,7 @@ export type Reading = {
   pool: string;
   source: string;
   signedIn?: boolean;
+  billing?: { billing: string; why: string; source: string };
   ageSec: number | null;
   headroom: number | null;
   class: "included" | "capped" | "metered" | "unknown";
