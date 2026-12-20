@@ -361,7 +361,12 @@ export async function backgroundUpdate({ run = update } = {}) {
   try {
     writeFileSync(UPDATE_STAMP(), new Date().toISOString() + "\n"); // first, so a failing check is not retried on every command
     const seen = telemetryState();
-    const { config } = loadConfig(undefined, () => forgetConsentUnlessOn({ telemetry: false }, undefined, seen));
+    let pending = false;
+    const { config } = loadConfig(undefined, () => { pending = forgetConsentUnlessOn({ telemetry: false }, undefined, seen) === "pending"; });
+    if (pending) {
+      try { writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ok: false, sent: 0, error: "Telemetry withdrawal pending. Check routr telemetry status." }, { preserveOnError: true }); }
+      catch {} // The updater must still run if the log folder is unwritable.
+    }
     // Telemetry first: it is quick, and an update that swaps the binary should not take it with it.
     if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(fields(e).message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
     if (!updatesOn(config)) return;

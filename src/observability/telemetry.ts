@@ -10,7 +10,7 @@
 import { pick, shaped, modelName as model, EFFORTS, questionSet, VERDICTS, CHECK_RESULTS } from "./shaped.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { CONFIG_PATH, isSettings } from "../setup/config.ts";
 import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
@@ -26,9 +26,11 @@ const OS = `${process.platform}-${process.arch}`;
 import type { Row } from "../ledger/ledger.ts";
 import { fields } from "../platform/fields.ts";
 type Settings = { telemetry?: boolean } | null | undefined;
-type State = { consent_id?: string; install_id?: string; opted_in_at?: string | null; sent_through?: string; started?: string };
+type State = { settings_id?: string; consent_id?: string; install_id?: string; opted_in_at?: string | null; sent_through?: string; started?: string };
 type Data = Record<string, unknown>;
 type Shareable = Row & { chose: Data; advised: Data; outcome: Data };
+const settingsId = (path: string) => createHash("sha256").update(resolve(path)).digest("hex");
+const applies = (s: State, path: string) => s.settings_id === undefined || s.settings_id === settingsId(path);
 const off = (v: unknown) => /^(0|false|off|no)$/i.test(String(v ?? "").trim());
 
 // What keeps telemetry off whatever the config says.
@@ -37,8 +39,9 @@ export const envOff = (env = process.env) => (env.CI ? "running in CI" : env.DO_
 
 // On only when the config says true AND `routr telemetry on` recorded the person's yes (opted_in_at). A `true` left by
 // 0.1.21, whose setup prompt defaulted to yes, is not a yes.
-export function telemetryStatus(config: Settings, env = process.env, st = state()) {
+export function telemetryStatus(config: Settings, env = process.env, st = state(), path = CONFIG_PATH()) {
   const why = envOff(env) ?? (config?.telemetry !== true ? "not turned on (the default): routr telemetry on"
+    : !applies(st, path) ? "sharing was enabled with another settings file"
     : !st.opted_in_at ? "turned on before sharing became opt-in: run routr telemetry on to confirm" : null);
   return { on: !why, why_off: why };
 }
@@ -124,7 +127,8 @@ function withdrawn(ledger: string | undefined, consent: string) {
 // a later hand edit back to true cannot send the rows recorded in between.
 export function forgetConsentUnlessOn(config: Settings, ledger?: string, seen = state(ledger)) {
   if (config?.telemetry === true) return;
-  retire(seen, ledger);
+  if (ledger === undefined && !applies(seen, CONFIG_PATH())) return;
+  return retire(seen, ledger);
 }
 
 function retire(seen: State, ledger?: string) {
@@ -144,9 +148,9 @@ function retire(seen: State, ledger?: string) {
       };
       // If a paused request outlasts the guard wait, leave the withdrawal for
       // the sender's final check and every subsequent request of this opt-in.
-      if (!underGuard(STATE(ledger) + ".send", publish, { wait: true })) publish();
+      if (!underGuard(STATE(ledger) + ".send", publish, { wait: true })) { publish(); return "pending"; }
     }
-    catch {} // Unwritable state must not also suppress the detached update check.
+    catch { return "pending"; } // Unwritable state must not also suppress the detached update check.
   }
 }
 
@@ -161,7 +165,7 @@ function state(ledger?: string): State {
     const parsed = timestamp(raw.opted_in_at), mark = timestamp(raw.sent_through);
     // Consent always includes milliseconds. Padding a truncated value could move it earlier.
     const consent = parsed?.length === 24 && parsed === raw.opted_in_at ? parsed : undefined;
-    return { ...raw, consent_id: text("consent_id"), install_id: text("install_id"), started: timestamp(raw.started),
+    return { ...raw, settings_id: text("settings_id"), consent_id: text("consent_id"), install_id: text("install_id"), started: timestamp(raw.started),
       sent_through: consent && (!mark || later(consent, mark)) ? consent : mark,
       opted_in_at: raw.opted_in_at === null || (consent && withdrawn(ledger, text("consent_id") ?? consent)) ? null : consent };
   } catch { return {}; }
@@ -189,7 +193,7 @@ function withStateLock<T>(ledger: string | undefined, act: (current: State) => T
 }
 
 function withdraw(s: State, ledger?: string) {
-  saveState({ ...s, opted_in_at: null, consent_id: undefined }, ledger);
+  saveState({ ...s, opted_in_at: null, consent_id: undefined, settings_id: undefined }, ledger);
 }
 
 // Every string a lead can type into the ledger (`record --model/--effort/...`, a report's SUBAGENTS line) is cut down
@@ -256,6 +260,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
   // Called under the state lock. Only an explicit true keeps this opt-in, even
   // if a later settings edit changes the switch back without a new opt-in.
   const current = (cur: State) => {
+    if (!applies(cur, configPath)) return false;
     const setting = settingAt(configPath);
     if (setting === false) withdraw(cur, ledger);
     return setting === true && cur.opted_in_at === consent && cur.consent_id === s.consent_id;
@@ -305,7 +310,7 @@ export async function sendRows({ ledger = LEDGER_PATH(), configPath = CONFIG_PAT
     } finally {
       if (!checkedExit) {
         const observed = state(ledger);
-        if (settingAt(configPath) === false) retire(observed, ledger);
+        if (applies(observed, configPath) && settingAt(configPath) === false) retire(observed, ledger);
       }
     }
   }
@@ -340,7 +345,7 @@ export function setTelemetry(on: boolean, path = CONFIG_PATH(), { ledger, now = 
       config.telemetry = on;
       // As setup writes it: whole, so another command never reads it half written, and never missing for a moment.
       writeJsonAtomic(path, config, { indent: 2, preserveOnError: true, userFile: true });
-      if (on) saveState({ ...s, consent_id: randomUUID(), opted_in_at: now, started: now, sent_through: now }, ledger);
+      if (on) saveState({ ...s, settings_id: settingsId(path), consent_id: randomUUID(), opted_in_at: now, started: now, sent_through: now }, ledger);
       return { ok: true, telemetry: on ? "on" : "off", config: path };
     });
   } catch (e) { return { ok: false, error: String(fields(e).message ?? e).slice(0, 160) }; }
@@ -355,7 +360,7 @@ export function telemetryCommand(args: string[], config: Settings, configPath?: 
     const blocked = envOff();
     return r.ok && sub === "on" && blocked ? { ...r, telemetry: "off", why_off: blocked, note: `set to on, but it stays off while ${blocked}` } : r;
   }
-  const st = telemetryStatus(config), s = state();
+  const st = telemetryStatus(config, process.env, state(), configPath), s = state();
   return { ok: true, telemetry: st.on ? "on" : "off", ...(st.why_off ? { why_off: st.why_off } : {}), endpoint: ENDPOINT, install_id: s.install_id ?? null, last_sent_through: s.sent_through ?? null,
     last_send: lastTelemetrySend(), daily_send: dailyTelemetrySend(config), what: NOTICE };
 }
