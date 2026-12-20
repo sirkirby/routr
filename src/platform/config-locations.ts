@@ -16,5 +16,9 @@ export const locations = (get: (name: string) => unknown, platform: NodeJS.Platf
 export function validLocations(saved: unknown) {
   if (saved === undefined) return true;
   if (!saved || typeof saved !== "object" || Array.isArray(saved)) return false;
-  return Object.entries(saved).every(([name, value]) => !CONFIG_LOCATIONS.includes(name) || valid(name, value, process.platform));
+  // Snapshot keys are canonical even on Windows. The reader ignores older, retired variables.
+  return Object.entries(saved).every(([name, value]) => {
+    const canonical = name.toUpperCase();
+    return !CONFIG_LOCATIONS.includes(canonical) || (name === canonical && valid(name, value, process.platform));
+  });
 }

@@ -247,10 +247,13 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
-  if (w?.backend === "terminal" && w.id === id && savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
-  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) {
-    const issue = w?.backend === "terminal" && w.id === id ? readAccountFields(w, HARNESSES).issue : null;
-    say(`routr: ${issue ?? `${dir} does not hold the terminal worker launch started`}; nothing was started`); return 2;
+  if (w?.backend !== "terminal" || w.id !== id) {
+    say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2;
+  }
+  if (savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
+  if (!usableRecord(w, HARNESSES)) {
+    const issue = readAccountFields(w, HARNESSES).issue ?? `${w.name}'s worker.json is malformed`;
+    say(`routr: ${issue}; nothing was started`); return 2;
   }
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
