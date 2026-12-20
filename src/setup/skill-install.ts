@@ -4,7 +4,7 @@
 // routr touches only what is provably its own (`owner` below): anything else of the same name is kept and reported.
 import { fields } from "../platform/fields.ts";
 import { doNext } from "../cli/next.ts";
-import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { HARNESSES, KINDS, SKILLS } from "../harnesses/harnesses.ts";
 import skillMd from "../../skills/routr/SKILL.md" with { type: "text" };
@@ -93,7 +93,16 @@ export function owner(home: string, skill: Skill, path: string): "theirs" | "our
   const shared = sharedPath(home, skill);
   if (st.isSymbolicLink()) {
     if (path === shared) return "theirs"; // routr never makes its shared copy a link
-    try { return resolve(dirname(path), readlinkSync(path)) === shared && owner(home, skill, shared) === "ours" ? "ours" : "theirs"; } catch { return "theirs"; }
+    try {
+      const target = readlinkSync(path);
+      if (resolve(dirname(path), target) !== shared) {
+        // An absolute link written with another spelling of HOME (/tmp and /private/tmp on macOS).
+        // Compare only the home prefix. A redirect elsewhere to the same skill is not ours.
+        const root = dirname(dirname(dirname(target)));
+        if (!isAbsolute(target) || target !== sharedPath(root, skill) || realpathSync(root) !== realpathSync(home)) return "theirs";
+      }
+      return owner(home, skill, shared) === "ours" && realpathSync(path) === realpathSync(shared) ? "ours" : "theirs";
+    } catch { return "theirs"; }
   }
   if (!st.isDirectory()) return "theirs";
   // The legacy rule fails closed: only where there is no manifest at all, and never below a linked folder
