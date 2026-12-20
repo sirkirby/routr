@@ -283,7 +283,7 @@ async function examine({ configPath, quiet }: InspectOptions) {
 
   // A newer release the daily job saw on this channel, and how long ago (none from a source checkout, or with updates off).
   const a = result.auto_update.available, updates = a ? { update_available: a.version, update_seen_hours_ago: a.seen_hours_ago } : {};
-  let telemetry: Telemetry = telemetryStatus(config);
+  let telemetry: Telemetry = telemetryStatus(config, process.env, undefined, path);
   const otel = otelStatus(config);
   if (telemetry.on) {
     // Only what happened since the current yes counts: a send before it (then off, then on again) says nothing now.
