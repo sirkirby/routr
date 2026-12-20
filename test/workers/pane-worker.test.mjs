@@ -1060,3 +1060,13 @@ test("a pane record replaced during usage lookup keeps the run folder", async ()
     expect(readFileSync(file, "utf8")).toBe(changed);
   } finally { read.mockRestore(); }
 });
+
+test("pane cleanup needs one identified target workspace even if another lacks worktree details", async () => {
+  for (const other of ["w2", "w1"]) {
+    const herdr = herdrSim();
+    herdr.set("idle");
+    herdr.workspaces = [{ workspace_id: "w1" }, { workspace_id: other, worktree: { checkout_path: process.cwd() } }];
+    const result = await cleanup(["--pane", "w1:p2"], { run: herdr.run, env: ENV });
+    expect([result.state, herdr.panes.length]).toEqual(other === "w2" ? ["closed", 0] : ["refused", 1]);
+  }
+});
