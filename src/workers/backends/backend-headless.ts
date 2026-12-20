@@ -6,6 +6,7 @@
 import { note } from "../../ledger/observed.ts";
 import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.ts";
+import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
@@ -68,26 +69,33 @@ const PATH_TOO_LONG = NOT_STARTED({ state: "released", released: { why: "path_to
 // The same, for a probe that could not read one of its holder's markers (channel.ts's `unreadable`).
 const markerWhy = (name: string, p: Probe) => unreadableWhy(name, p.unreadable!.file, p.unreadable!.code);
 // Start the next holder of a worker (launch, or send to an idle one) and wait until its channel answers. Under the lock.
-async function becomeHolder(store: Context['store'], name: string, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
+async function becomeHolder(store: Context['store'], name: string, expectedId: unknown, { spawn = spawnSelf, timeoutMs = 15000, assertOwned = () => {} }: { spawn?: typeof spawnSelf; timeoutMs?: number; assertOwned?(): void } = {}): Promise<Probe> {
   const dir = store.runDir(name), before = generations(dir).at(-1) ?? 0;
   assertOwned();
+  const beforeRecord = store.read(name);
+  if (beforeRecord.unreadable || !holderRecord(beforeRecord.worker)) {
+    const code = beforeRecord.unreadable ?? "invalid";
+    return { state: "unreadable", why: unreadableWhy(name, "worker.json", code), unreadable: { file: "worker.json", code } };
+  }
+  if (beforeRecord.worker.id !== expectedId) return { state: "replaced" };
   const spawned = spawn(["workers", "--hold", name]);
   const until = Date.now() + timeoutMs;
   let p;
   // Alive, or a new generation that has already ended (it could not open its channel): either is the answer.
   while (spawned && Date.now() < until) {
     p = await probe(dir);
-    if (p.gen > before && p.state === "alive") return p;
-    if (p.gen > before && p.state === "released") break; // check the files before a failed launch rolls back
+    if (p.gen > before && ["alive", "released"].includes(p.state)) break;
     await sleep(150);
   }
-  // A holder never starts over a worker file it cannot read: say that, not the last generation's state.
+  // The handshake may outlast the record we started with. Check again before either sending or rolling back.
+  assertOwned();
   const rec = store.read(name), st = stateAt(dir);
   const issue = rec.unreadable ?? (holderRecord(rec.worker) ? undefined : "invalid");
   if (issue || st.unreadable) {
     const file = issue ? "worker.json" : "state.json", code = issue ?? st.unreadable!;
     return { state: "unreadable", why: unreadableWhy(name, file, code), unreadable: { file, code } };
   }
+  if (!isDeepStrictEqual(beforeRecord.worker, rec.worker)) return { state: "replaced" };
   return p ?? { state: "not_started" };
 }
 const ask = async (dir: string, p: Probe, op: string, extra = {}, ms = 5000) => {
@@ -128,6 +136,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: plannedTree?.path ?? out.cwd });
   // What this launch wrote, and nothing started: removed again if launch stops before a holder answers.
   const { dir, wt, unreserve } = await takeRun(o, out, plannedTree);
+  let id: string;
   try {
     const argv = headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: out.cwd });
     // The trace-context carriers in launch's environment, within routr's limits, are saved with the worker: every turn
@@ -137,14 +146,21 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     out.warnings.push(...launchCarrierWarnings(found));
     out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
-    recordStore().write(dir, newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
-      subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" }));
+    const record = newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
+      subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" });
+    id = record.id;
+    recordStore().write(dir, record);
     writeSecret(dir);
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
-  const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
+  const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, id, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
   if (p.state !== "alive") {
+    if (p.state === "replaced") {
+      out.worker = null;
+      out.next.push(runNext("Inspect the current worker before retrying.", ["routr", "workers", "--name", o.name]));
+      throw new Error(`${o.name}'s worker record changed during startup; nothing was sent`);
+    }
     if (p.state === "unreadable") out.next.push(doNext(`Inspect ${dir} and the worker before cleanup or another launch.`));
     else if (!["starting", "unreachable"].includes(p.state)) await unreserve();
     else out.next.push(runNext("Look at the worker before launching it again.", ["routr", "workers", "--name", o.name]));
@@ -284,7 +300,7 @@ export const headless = {
         const r = me.still();
         if (typeof r === "object" && r.unreadable) return { state: "unreadable", unreadable: { file: "worker.json", code: r.unreadable } };
         if (r !== "same") return { state: "replaced" };
-        return becomeHolder(store, name, { spawn, assertOwned });
+        return becomeHolder(store, name, w.id, { spawn, assertOwned });
       });
       if (p.state === "replaced") throw refusal(`${name} was cleaned up and launched again meanwhile; nothing was sent`);
       if (p.state === "unreadable" || p.unreadable) throw refusal(p.unreadable ? markerWhy(name, p) : p.why ?? "Worker record unreadable", me.damaged(p.unreadable?.code));
