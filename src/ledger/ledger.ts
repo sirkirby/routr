@@ -24,7 +24,7 @@ import { parseSubagent } from "./subagents.ts";
 import { fields } from "../platform/fields.ts";
 type Data = Record<string, unknown>;
 type Choice = { subscription?: string | null; model?: string | null; effort?: string | null };
-type Settings = { subscriptions?: Record<string, { harness?: string; default_effort?: string | null }> } | null;
+type Settings = { subscriptions?: Partial<Record<string, { harness?: string; default_effort?: string | null }>> } | null;
 type Judgement = { level?: string | null; verdict?: string; check?: string; seconds?: string | number; attempts?: string | number;
   causes?: string[]; cause_details?: string[]; note?: string | null; subagents?: unknown[]; rounds?: number | null };
 type RecordInput = Choice & Judgement & { run_id?: string; launch_id?: string | null; project?: string | number | null };
@@ -142,7 +142,7 @@ export function toEntry(advice: Data, { subscription, model, effort, level, verd
   };
 }
 
-export function append(entry: Row & { outcome: Data }, path = LEDGER_PATH(), { revision = false } = {}) {
+export function append(entry: Row & { outcome: Data; chose: ReturnType<typeof toEntry>["chose"] | ReturnType<typeof judgeEntry>["chose"] }, path = LEDGER_PATH(), { revision = false } = {}) {
   if (revision) {
     const prior = latestRuns(read(path)).find((e) => e.run_id === entry.run_id);
     if (!prior) throw new RunIdError("--run-id was not found in this ledger; use the run_id field from record's earlier output, not id; omit it for a new worker run");

@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { boardCommand } from "../src/views/board.ts";
-import { judgeEntry, launchEntry, read } from "../src/ledger/ledger.ts";
-import { assess } from "../src/ledger/assessment.ts";
-import { recentLaunches } from "../src/advice/shares.ts";
-import { sendRows } from "../src/observability/telemetry.ts";
-import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "./helpers.mjs";
+import { boardCommand } from "../../src/views/board.ts";
+import { judgeEntry, launchEntry, read } from "../../src/ledger/ledger.ts";
+import { assess } from "../../src/ledger/assessment.ts";
+import { recentLaunches } from "../../src/advice/shares.ts";
+import { sendRows } from "../../src/observability/telemetry.ts";
+import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "../helpers.mjs";
 
 const cli = (home, ...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], { env: cliEnv(home, { PATH: home }), stdin: "ignore" });
 const answer = (home, ...args) => JSON.parse(cli(home, ...args).stdout.toString());
@@ -195,7 +195,7 @@ test("source keeps only the deliberate uses of the old Grok Build spelling", () 
     "src/platform/worker-env.ts": ["CURSOR_CONVERSATION_ID", "CURSOR_REQUEST_ID", "CURSOR_ASKPASS_SOCKET", "CURSOR_ASKPASS_SECRET",
       "CURSOR_AGENT_STORE_FILES_DIR", "CURSOR_AGENT_STORE_SHARED_PATHS", "CURSOR_AGENT", "CURSOR_SANDBOX"],
   };
-  const found = [], repo = join(import.meta.dir, "..");
+  const found = [], repo = join(import.meta.dir, "../..");
   for (const dir of ["src", "scripts"]) for (const name of readdirSync(join(repo, dir), { recursive: true })) {
     const file = `${dir}/${name.replaceAll("\\", "/")}`, path = join(repo, file);
     if (!statSync(path).isFile()) continue;

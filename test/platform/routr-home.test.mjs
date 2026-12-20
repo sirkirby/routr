@@ -2,14 +2,14 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { COMMANDS } from "../src/cli/command-table.ts";
-import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, BINARY_LOCK, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../src/platform/state-files.ts";
-import { newRecord, recordStore } from "../src/workers/worker-record.ts";
-import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../src/platform/worker-env.ts";
-import { splitArgs } from "../src/platform/herdr.ts";
-import { warningCode } from "../src/cli/warnings.ts";
-import { uninstall } from "../src/setup/uninstall.ts";
-import { cliEnv, row, scratch, SCRIPT } from "./helpers.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
+import { CACHE_DIR, CONFIG_DIR, DATA_DIR, ownRoot, ROUTR_HOME_PROBLEM, routrHomeDir, routrHomeProblem, routrHomeSet, STATE_DIR, BINARY_LOCK, UPDATE_LOCK, UPDATE_STAMP, WORKTREES_DIR } from "../../src/platform/state-files.ts";
+import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
+import { savedOwnFoldersUnusable, configLocations, FORWARDED, harnessEnv, paneEnv, savedConfigLocations, terminalEnv, workerEnv } from "../../src/platform/worker-env.ts";
+import { splitArgs } from "../../src/platform/herdr.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
+import { uninstall } from "../../src/setup/uninstall.ts";
+import { cliEnv, row, scratch, SCRIPT } from "../helpers.mjs";
 
 const run = (args, env, cwd) => { const r = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd }); return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() }; };
 // Every file under a folder, as paths from it.
@@ -188,7 +188,7 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
 });
 
 test("an update under ROUTR_HOME: the daily job's stamp, lock and result are that folder's and need nothing made first, and the swap waits on the home folder's lock, which every setup shares", async () => {
-  const { backgroundUpdate, lockedUpdate, UPDATE_LOG } = await import("../src/setup/update.ts");
+  const { backgroundUpdate, lockedUpdate, UPDATE_LOG } = await import("../../src/setup/update.ts");
   const own = resolve(scratch("own-update")), was = { home: process.env.ROUTR_HOME, off: process.env.ROUTR_NO_UPDATE };
   process.env.ROUTR_HOME = own; delete process.env.ROUTR_NO_UPDATE;
   try {
@@ -223,7 +223,7 @@ test("an update under ROUTR_HOME: the daily job's stamp, lock and result are tha
 });
 
 test("a terminal worker whose record holds a ROUTR_HOME that is not a full path is not started", async () => {
-  const { runWorker } = await import("../src/workers/backends/backend-terminal.ts");
+  const { runWorker } = await import("../../src/workers/backends/backend-terminal.ts");
   const work = scratch("runner-work"), said = [], started = [];
   const record = (name, config) => {
     const store = recordStore(join(resolve(scratch("runner-state")), name)), dir = store.runDir(name);

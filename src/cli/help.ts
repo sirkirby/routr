@@ -4,7 +4,9 @@ import { COMMANDS } from "./command-table.ts";
 
 export const DESCRIPTION = "routr: quick, calibrated advice for an agent that is about to hand out work.";
 
-export function formatCommandSynopsis(cmd) {
+type Option = { name: string; description?: string; required?: boolean | string; default?: unknown; repeatable?: boolean; arg?: string | null };
+type Help = { name: string; description: string; args?: readonly Option[]; flags?: readonly Option[] };
+export function formatCommandSynopsis(cmd: Help) {
   const parts = [`routr ${cmd.name}`];
   for (const flag of cmd.flags ?? []) {
     const str = flag.arg ? `${flag.name} ${flag.arg}` : flag.name;
@@ -51,7 +53,7 @@ export function formatTopLevelHelp() {
   return lines.join("\n");
 }
 
-export function formatCommandHelp(cmd) {
+export function formatCommandHelp(cmd: Help) {
   const lines = [
     `routr ${cmd.name}: ${cmd.description}`,
     "",
@@ -67,11 +69,11 @@ export function formatCommandHelp(cmd) {
     }
   }
   {
-    const flagStrs = (cmd.flags ??= []).map((f) => (f.arg ? `${f.name} ${f.arg}` : f.name));
+    const flags = cmd.flags ?? [], flagStrs = flags.map((f) => (f.arg ? `${f.name} ${f.arg}` : f.name));
     const maxFlagLen = Math.max(12, "--help, -h".length, ...flagStrs.map((s) => s.length));
     lines.push("", "flags:");
-    for (let i = 0; i < cmd.flags.length; i++) {
-      const flag = cmd.flags[i];
+    for (let i = 0; i < flags.length; i++) {
+      const flag = flags[i];
       const flagStr = flagStrs[i];
       const req = typeof flag.required === "string" ? ` (${flag.required})` : flag.required ? " (required)" : "";
       const def = flag.default !== undefined ? ` (default: ${flag.default})` : "";

@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../src/setup/config.ts";
-import { decisionTargets, PROVIDERS } from "../src/advice/providers.ts";
-import { ask } from "../src/advice/systemone.ts";
-import { adviseCommand, checkCommand } from "../src/cli/commands.mjs";
-import { fallbackAdvice } from "../src/cli/output.ts";
-import { toEntry } from "../src/ledger/ledger.ts";
-import { questions } from "../src/advice/questions.ts";
-import { askDecision } from "../src/setup/setup-guided.ts";
-import { parseDecision } from "../src/setup/setup.ts";
-import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
-import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
+import { loadConfig } from "../../src/setup/config.ts";
+import { decisionTargets, PROVIDERS } from "../../src/advice/providers.ts";
+import { ask } from "../../src/advice/systemone.ts";
+import { adviseCommand, checkCommand } from "../../src/cli/commands.ts";
+import { fallbackAdvice } from "../../src/cli/output.ts";
+import { toEntry } from "../../src/ledger/ledger.ts";
+import { questions } from "../../src/advice/questions.ts";
+import { askDecision } from "../../src/setup/setup-guided.ts";
+import { parseDecision } from "../../src/setup/setup.ts";
+import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "../fixtures/provider-fetch.mjs";
+import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
 const ts = { provider: "typesafe", model: "jev-1.14.0" }, cf = { provider: "cloudflare", model: "clef" };
 const local = { provider: "ollama", model: "clef-flash:9b-q8_0" }, oa = { provider: "openai", model: "gpt-6-luna" };
@@ -170,7 +170,7 @@ test("source CLI: dispatch/check/doctor/setup/key, launch and record preserve ba
   writeFileSync(config, JSON.stringify({ decision: [ts, cf], auto_update: false, telemetry: false, subscriptions: {} }));
   writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, "Verified work. ".repeat(30));
   const run = (args, { replies = { typesafe: "http500" }, input = "", env = {} } = {}) => {
-    const r = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/decision-list-fetch.mjs"), SCRIPT, ...args], { env: cliEnv(home, { PATH: home, ...credentials, ROUTR_TEST_REPLIES: JSON.stringify(replies), ...env }), stdin: Buffer.from(input) });
+    const r = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/decision-list-fetch.mjs"), SCRIPT, ...args], { env: cliEnv(home, { PATH: home, ...credentials, ROUTR_TEST_REPLIES: JSON.stringify(replies), ...env }), stdin: Buffer.from(input) });
     expect(r.exitCode).toBe(0); clean(r.stdout.toString()); clean(r.stderr.toString()); return r.stdout.toString();
   };
   for (const mode of ["dispatch", "subagent"]) {

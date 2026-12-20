@@ -1,6 +1,6 @@
 // Everything routr knows about each harness, in one place: adding a harness is one entry here (and its row in
 // docs/harnesses.md). Launch flags are measured; see docs/harnesses.md. Every field below that the rest of
-// routr reads is checked on every entry by a test (FIELDS in test/harnesses.test.mjs), so a new harness missing one fails.
+// routr reads is checked on every entry by a test (FIELDS in test/harnesses/harnesses.test.mjs), so a new harness missing one fails.
 //   label, executable: how it is named to a person, and the command that starts it. installAs: how the install hint
 //     names it ("Grok Build (grok)": the command, where the name does not already say it). shortLabel: its name in a
 //     sentence that names several, or names it again ("Claude", where the label is "Claude Code").
@@ -105,7 +105,7 @@ type Source = { source: string; windows: string[]; byHand(name?: string): string
   unexplainedNoWindows?: boolean } & (
     { read(o?: ReadContext): Promise<Reading>; check?: never } |
     { read?: never; check(o?: ReadContext & { cwd?: string }): Promise<unknown>; reading(raw: unknown, at: number): Promise<unknown>;
-      fields: string[]; used(r: { used_pct: number }): string; left: { warning(): string; next: string } });
+      fields: string[]; used(r: Record<string, unknown>): string; left: { warning(): string; next: string } });
 type Entry = Harness & Auth & {
   shortLabel: string; app: string; installAs: string; otelProvider: string; suggested: { hardest_work: string; reserve: number; default_model?: string; default_effort?: string };
   skills?: string; folder?: { variable: string; default: string; unnamed?: boolean; firstRun?: boolean };

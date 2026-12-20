@@ -2,21 +2,21 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
-import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../src/platform/processes.ts";
-import { realPath } from "../src/platform/state-files.ts";
-import { cliEnv, fakeExecutable, npmShim, scratch } from "./helpers.mjs";
+import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
+import { realPath } from "../../src/platform/state-files.ts";
+import { cliEnv, fakeExecutable, npmShim, scratch } from "../helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {
   for (const alias of [undefined, "foreign-entry.ts", "foreign-no-extension"]) {
     const env = cliEnv(scratch("self-foreign"), { TRACEPARENT: "PRIVATE_PARENT", TRACESTATE: "PRIVATE_STATE", BAGGAGE: "PRIVATE_BAGGAGE", CLAUDE_CODE_SESSION_ID: "PRIVATE_LEAD", CODEX_HOME: "fixture-config", ...(alias ? { ROUTR_SELF_FOREIGN_ARGV: alias } : {}) });
-    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "fixtures/spawn-self-foreign.mjs")], { env });
+    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "../fixtures/spawn-self-foreign.mjs")], { env });
     expect(r.exitCode).toBe(0);
     const result = JSON.parse(r.stdout.toString());
     expect(result.standalone).toBe(false); expect(result.calls).toHaveLength(4);
     const commands = [["--otel-sender", "--config", "fixture-home/config.json"], ["usage", "--background", "--claim", "fixture-claim"], ["update", "--background"], ["workers", "--hold", "fixture"]];
     for (const [i, call] of result.calls.entries()) {
       expect(call.cmd).toBe(process.execPath);
-      expect(call.args).toEqual([resolve(import.meta.dir, "../src/routr.mjs"), ...commands[i]]);
+      expect(call.args).toEqual([resolve(import.meta.dir, "../../src/routr.ts"), ...commands[i]]);
       expect(call.opts).toMatchObject({ detached: true, stdio: "ignore" });
       expect(call.opts.env).toEqual({ CODEX_HOME: "fixture-config" });
     }
@@ -25,16 +25,16 @@ test("spawnSelf invoked by a foreign script starts routr's own entry for every b
 
 test("the processes module falls back to source if compiled detection cannot read its URL", () => {
   for (const mode of ["once", "always"]) {
-    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "fixtures/spawn-self-foreign.mjs")], { env: cliEnv(scratch("self-url"), { ROUTR_SELF_FAIL_URL: mode }) });
+    const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "../fixtures/spawn-self-foreign.mjs")], { env: cliEnv(scratch("self-url"), { ROUTR_SELF_FAIL_URL: mode }) });
     expect(r.exitCode, r.stderr.toString()).toBe(0);
     const result = JSON.parse(r.stdout.toString()); expect(result.standalone).toBe(false);
     expect(result.calls).toHaveLength(mode === "once" ? 4 : 0);
-    for (const call of result.calls) expect(call.args[0]).toBe(resolve(import.meta.dir, "../src/routr.mjs"));
+    for (const call of result.calls) expect(call.args[0]).toBe(resolve(import.meta.dir, "../../src/routr.ts"));
   }
 });
 
 test("a compiled spawnSelf uses only its binary even when the caller names another script", async () => {
-  const dir = scratch("self-compiled"), exe = join(dir, process.platform === "win32" ? "self.exe" : "self"), entry = join(import.meta.dir, "fixtures/spawn-self-compiled.mjs"), out = join(dir, "child.json");
+  const dir = scratch("self-compiled"), exe = join(dir, process.platform === "win32" ? "self.exe" : "self"), entry = join(import.meta.dir, "../fixtures/spawn-self-compiled.mjs"), out = join(dir, "child.json");
   const built = Bun.spawnSync([process.execPath, "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig", entry, "--outfile", exe]);
   expect(built.exitCode).toBe(0);
   const r = Bun.spawnSync([exe], { env: cliEnv(dir, { ROUTR_SELF_RESULT: out }) });
@@ -74,7 +74,7 @@ test("CLI fixture PATH overrides its inherited Windows Path spelling so fake com
 const STARTS_PROCESSES = /["'`](?:node:)?child_process["'`]|\bBun\.spawn(?:Sync)?\b/;
 
 test("only processes.ts starts processes: no other file in src/ imports child_process or calls Bun.spawn", () => {
-  const root = join(import.meta.dir, "../src");
+  const root = join(import.meta.dir, "../../src");
   const files = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.[cm]?[jt]s$/.test(f));
   expect(files.length).toBeGreaterThan(10);
   const offenders = files.filter((f) => relative("platform/processes.ts", f) !== "" && STARTS_PROCESSES.test(readFileSync(join(root, f), "utf8")));
@@ -141,7 +141,7 @@ test("a relative PATH entry or command is looked up in the child's folder, and t
 });
 
 test("doctor finds a harness by the rule start() uses on Windows, so what it calls found is what routr can start", async () => {
-  const { offPath, which } = await import("../src/setup/doctor.ts");
+  const { offPath, which } = await import("../../src/setup/doctor.ts");
   const { exists } = winFs({ [`${NPM}\\codex`]: "#!/bin/sh", [`${NPM}\\codex.cmd`]: "", [`${NPM}\\only.js`]: "", [`${NPM}\\vb.vbs`]: "", "C:\\work\\kiro-cli.exe": "",
     "C:\\first\\agy.exe": "", [`${NPM}\\agy.cmd`]: "", "C:\\Users\\u\\.local\\bin\\claude.exe": "", "C:\\Users\\u\\.local\\bin\\gem.js": "" });
   const w = (cmd, env = WIN_ENV) => which(cmd, { platform: "win32", env, cwd: "C:\\work", exists });
@@ -158,7 +158,7 @@ test("doctor finds a harness by the rule start() uses on Windows, so what it cal
 });
 
 test.skipIf(process.platform === "win32")("off Windows, doctor's which is a plain PATH search, unchanged", async () => {
-  const { offPath, which } = await import("../src/setup/doctor.ts");
+  const { offPath, which } = await import("../../src/setup/doctor.ts");
   const files = new Set(["/a/codex", "/b/codex", "/b/kiro-cli", "/h/.local/bin/agy", "/opt/homebrew/bin/herdr"]);
   const exists = (p) => files.has(p);
   const w = (cmd) => which(cmd, { platform: "darwin", env: { PATH: "/a::/b" }, exists });
@@ -325,7 +325,7 @@ test.skipIf(process.platform === "win32")("a real child that ignores SIGTERM is 
 // From the verification of 2b89d1d, with real processes in a routr-like parent (`bun -e`), so what is checked is
 // whether that parent exits and what it leaves behind. A process that ends by itself after `life` ms stands in for a
 // CLI, and for a taskkill that hangs: none outlives the test by more than that.
-const PROCESSES = JSON.stringify(new URL("../src/platform/processes.ts", import.meta.url).href);
+const PROCESSES = JSON.stringify(new URL("../../src/platform/processes.ts", import.meta.url).href);
 const lingering = (life) => `setTimeout(() => {}, ${life})`;
 const parent = (code) => {
   const began = Date.now();
@@ -365,7 +365,7 @@ test.skipIf(process.platform === "win32")("a child that ignores SIGTERM does not
 // builds turn both off; this checks that each build line says so and that Bun honours the flags on this platform.
 const NO_AUTOLOAD = ["--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig"];
 test("release binaries do not load a .env or bunfig.toml from the folder they run in", () => {
-  const workflow = readFileSync(join(import.meta.dir, "../.github/workflows/release.yml"), "utf8");
+  const workflow = readFileSync(join(import.meta.dir, "../../.github/workflows/release.yml"), "utf8");
   const builds = workflow.split(/\n\s*\n|\n\s*- /).filter((step) => step.includes("bun build --compile"));
   expect(builds.length).toBe(2);
   for (const step of builds) for (const flag of NO_AUTOLOAD) expect(step).toContain(flag);

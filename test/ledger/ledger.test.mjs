@@ -177,7 +177,7 @@ test("parsing of →, ->, none, and malformed lines for subagents", async () => 
 
 test("record stores only scalar advice fields from a hostile advice file", async () => {
   const { read } = await import("../../src/ledger/ledger.ts");
-  const { recordCommand } = await import("../../src/cli/commands.mjs");
+  const { recordCommand } = await import("../../src/cli/commands.ts");
   const dir = scratch("hostile-advice"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
   const mark = "HOSTILE-ADVICE-MARKER-9f3a", bad = { note: mark };
   writeFileSync(path, JSON.stringify({
@@ -195,7 +195,7 @@ test("record stores only scalar advice fields from a hostile advice file", async
 
 test("record stores a long model whole, and a revision with the same choice succeeds", async () => {
   const { read } = await import("../../src/ledger/ledger.ts");
-  const { recordCommand } = await import("../../src/cli/commands.mjs");
+  const { recordCommand } = await import("../../src/cli/commands.ts");
   const dir = scratch("long-model"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
   const model = `fixture-${"x".repeat(130)}`;
   expect(model).toHaveLength(138);
@@ -530,7 +530,7 @@ test("a malformed subagent does not prevent assessment or sharing of the other e
 });
 
 test("record refuses a broken ranking without appending a phantom subscription", async () => {
-  const { recordCommand } = await import("../../src/cli/commands.mjs");
+  const { recordCommand } = await import("../../src/cli/commands.ts");
   const dir = scratch("ranking"), path = join(dir, "advice.json"), ledger = join(dir, "ledger.jsonl");
   for (const ranked of ["bad", [null], [{ subscription: {} }]]) {
     writeFileSync(path, JSON.stringify({ id: "ab123456", brief_sha: "abc", mode: "dispatch", level: "standard", subscriptions: { ranked } }));

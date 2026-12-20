@@ -8,7 +8,7 @@ import { ROUTR_VERSION } from "../../src/platform/version.ts";
 import { REPLACE_BUSY_MS, writeJsonAtomic } from "../../src/platform/state-files.ts";
 import { carryOut, uninstall } from "../../src/setup/uninstall.ts";
 import { COMMANDS } from "../../src/cli/command-table.ts";
-import { formatCommandHelp } from "../../src/cli/help.mjs";
+import { formatCommandHelp } from "../../src/cli/help.ts";
 import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { loadConfig } from "../../src/setup/config.ts";

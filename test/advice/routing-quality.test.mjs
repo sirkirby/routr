@@ -3,13 +3,13 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadConfig } from "../src/setup/config.ts";
-import { rankSubscriptions } from "../src/advice/pick.ts";
-import { append, closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../src/ledger/ledger.ts";
-import { assess, levelReview } from "../src/ledger/assessment.ts";
-import { recordCommand, usageCommand } from "./contract.mjs";
-import { telemetryRows } from "../src/observability/telemetry.ts";
-import { cfg, cliEnv, live, metered, none, row, scratch, SCRIPT } from "./helpers.mjs";
+import { loadConfig } from "../../src/setup/config.ts";
+import { rankSubscriptions } from "../../src/advice/pick.ts";
+import { append, closeEntry, latestRuns, launchEntry, read, shareRows, toEntry } from "../../src/ledger/ledger.ts";
+import { assess, levelReview } from "../../src/ledger/assessment.ts";
+import { recordCommand, usageCommand } from "../contract.mjs";
+import { telemetryRows } from "../../src/observability/telemetry.ts";
+import { cfg, cliEnv, live, metered, none, row, scratch, SCRIPT } from "../helpers.mjs";
 
 test("normal enterprise accounts compete on task fit, without invented capacity or weakened exclusions", async () => {
   const c = cfg();

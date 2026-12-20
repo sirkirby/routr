@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ask, failureMessage, secretsFor } from "../src/advice/systemone.ts";
-import { DecisionError, decisionTarget, ollamaTooOld, PROVIDERS } from "../src/advice/providers.ts";
-import { adviseCommand, checkCommand } from "./contract.mjs";
-import { checkQuestions, questions } from "../src/advice/questions.ts";
-import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "./fixtures/provider-fetch.mjs";
-import { cfg, cliEnv, scratch, SCRIPT } from "./helpers.mjs";
-import { COMMANDS } from "../src/cli/command-table.ts";
+import { ask, failureMessage, secretsFor } from "../../src/advice/systemone.ts";
+import { DecisionError, decisionTarget, ollamaTooOld, PROVIDERS } from "../../src/advice/providers.ts";
+import { adviseCommand, checkCommand } from "../contract.mjs";
+import { checkQuestions, questions } from "../../src/advice/questions.ts";
+import { BRIEF_MARKER, KEY_MARKER, PROVIDER_MARKER, replyFetch } from "../fixtures/provider-fetch.mjs";
+import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
+import { COMMANDS } from "../../src/cli/command-table.ts";
 // What the command table says of a command line's decision model: its answer carries a reading (or an unavailable
 // naming the model), it reads a brief, or it only tests the model.
 const reading = ([c]) => ["assessment", "check"].includes(COMMANDS[c].decisionModel);
@@ -80,7 +80,7 @@ for (const provider of providers) test(`${provider}: every CLI caller prints fix
   expect(Object.keys(lines).sort()).toEqual(Object.keys(COMMANDS).filter((n) => COMMANDS[n].decisionModel).sort());
   const commands = Object.values(lines).flat();
   const run = (args, scenario, noKey = false, extraEnv = {}) => {
-    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/provider-fetch.mjs"), SCRIPT, ...args], {
+    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/provider-fetch.mjs"), SCRIPT, ...args], {
       env: cliEnv(home, { PATH: home, ...(noKey ? {} : credentials), ROUTR_TEST_PROVIDER: provider, ROUTR_TEST_REPLY: scenario, ...extraEnv }),
       stdin: Buffer.from(provider === "cloudflare" ? `${KEY_MARKER}\n${credentials.CLOUDFLARE_ACCOUNT_ID}\n` : `${KEY_MARKER}\n`),
     });
@@ -325,7 +325,7 @@ for (const provider of ["typesafe", "cloudflare", "openai"]) test(`${provider}: 
   const scenarios = ["http500", "http401", "json", "network", "timeout", ...(provider === "cloudflare" ? ["envelope", "allowance"] : [])];
   for (const scenario of scenarios) {
     const code = cases(provider).find(([s]) => s === scenario);
-    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/provider-fetch.mjs"), join(import.meta.dir, "fixtures/provider-setup.mjs")], {
+    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/provider-fetch.mjs"), join(import.meta.dir, "../fixtures/provider-setup.mjs")], {
       env: cliEnv(home, { PATH: home, ...credentials, ROUTR_TEST_PROVIDER: provider, ROUTR_TEST_REPLY: scenario }),
       stdin: Buffer.from(provider === "cloudflare" ? `${KEY_MARKER}\n${credentials.CLOUDFLARE_ACCOUNT_ID}\n` : `${KEY_MARKER}\n`),
     });
@@ -339,7 +339,7 @@ test("check names a missing or unreadable input file through the CLI and still e
   const home = scratch("check-inputs"), brief = join(home, "brief"), report = join(home, "report"), unreadable = join(home, "directory");
   writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, KEY_MARKER); mkdirSync(unreadable);
   for (const flag of ["brief", "report"]) for (const path of [join(home, "missing"), unreadable]) {
-    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "fixtures/provider-fetch.mjs"), SCRIPT,
+    const result = Bun.spawnSync([process.execPath, "--preload", join(import.meta.dir, "../fixtures/provider-fetch.mjs"), SCRIPT,
       "check", "--brief", flag === "brief" ? path : brief, "--report", flag === "report" ? path : report], {
       env: cliEnv(home, { PATH: home, ...credentials, ROUTR_TEST_PROVIDER: "typesafe", ROUTR_TEST_REPLY: "valid" }), stdin: "ignore",
     });

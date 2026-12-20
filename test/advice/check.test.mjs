@@ -1,6 +1,6 @@
 // check.ts: the first read of a worker's report
 import { expect, test } from "bun:test";
-import { readReport } from "../src/advice/check.ts";
+import { readReport } from "../../src/advice/check.ts";
 
 const rep = (over = {}, kind = "debug", verdict = "done") => ({ work_type: { choice: kind }, verdict: { choice: verdict },
   ...Object.fromEntries(Object.entries({ states_verification: 0.95, covers_brief: 0.95, admits_gaps: 0.05, symptom_patch: 0.05, out_of_scope: 0.05, ...over }).map(([k, p]) => [k, { noul: p }])) });

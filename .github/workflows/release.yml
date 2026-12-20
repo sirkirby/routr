@@ -78,7 +78,7 @@ jobs:
           bun build --compile --minify --target=bun-${{ matrix.target }}
           --no-compile-autoload-dotenv --no-compile-autoload-bunfig
           --define 'ROUTR_BUILD_VERSION="${{ needs.validate-tag.outputs.version }}"'
-          src/routr.mjs --outfile routr-${{ matrix.target }}${{ matrix.ext }}
+          src/routr.ts --outfile routr-${{ matrix.target }}${{ matrix.ext }}
       - name: Smoke-test the binary this runner can execute
         if: matrix.target == 'linux-x64'
         run: |
@@ -126,7 +126,7 @@ jobs:
           bun build --compile --minify --target=bun-${{ matrix.target }}
           --no-compile-autoload-dotenv --no-compile-autoload-bunfig
           --define 'ROUTR_BUILD_VERSION="${{ needs.validate-tag.outputs.version }}"'
-          src/routr.mjs --outfile "$BIN"
+          src/routr.ts --outfile "$BIN"
       - name: Sign with Developer ID (hardened runtime)
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}

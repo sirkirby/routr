@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { recentLaunches, shareView } from "../src/advice/shares.ts";
-import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../src/ledger/ledger.ts";
+import { recentLaunches, shareView } from "../../src/advice/shares.ts";
+import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../../src/ledger/ledger.ts";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
-import { rankSubscriptions } from "../src/advice/pick.ts";
-import { loadConfig } from "../src/setup/config.ts";
-import { cfg, live, metered, scratch } from "./helpers.mjs";
+import { rankSubscriptions } from "../../src/advice/pick.ts";
+import { loadConfig } from "../../src/setup/config.ts";
+import { cfg, live, metered, scratch } from "../helpers.mjs";
 
 const DAY = 86400000, NOW = 1_800_000_000_000;
 const subs = (over = {}) => cfg({ subscriptions: {
@@ -205,7 +205,7 @@ test("a cap at its limit or reserve leaves the ratio; one remaining sharer stays
 });
 
 test("routr usage keeps the ratio through metered/limited readings and ledger launches", async () => {
-  const { usageCommand } = await import("./contract.mjs");
+  const { usageCommand } = await import("../contract.mjs");
   const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = scratch("limited-share-usage");
   try {

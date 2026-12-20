@@ -3,13 +3,13 @@ import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { fileStore } from "../src/usage/usage-readings.ts";
-import { summarize } from "../src/usage/usage.ts";
-import { CACHE_DIR } from "../src/platform/state-files.ts";
-import { cliEnv, SCRIPT } from "./helpers.mjs";
-import { boardCommand, DECISIONS_MAX } from "../src/views/board.ts";
-import { closeEntry, judgeEntry, launchEntry, projectName } from "../src/ledger/ledger.ts";
-import { cfg, scratch } from "./helpers.mjs";
+import { fileStore } from "../../src/usage/usage-readings.ts";
+import { summarize } from "../../src/usage/usage.ts";
+import { CACHE_DIR } from "../../src/platform/state-files.ts";
+import { cliEnv, SCRIPT } from "../helpers.mjs";
+import { boardCommand, DECISIONS_MAX } from "../../src/views/board.ts";
+import { closeEntry, judgeEntry, launchEntry, projectName } from "../../src/ledger/ledger.ts";
+import { cfg, scratch } from "../helpers.mjs";
 
 const NOW = 1_800_000_000; // seconds
 

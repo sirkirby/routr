@@ -20,7 +20,7 @@ function checkGraph(graph) {
 
 test("only the entrypoint sits at the source root and no module goes back into lib", () => {
   const paths = files.map((file) => file.replaceAll("\\", "/"));
-  expect(paths.filter((file) => !file.includes("/") || file.startsWith("lib/"))).toEqual(["routr.mjs"]);
+  expect(paths.filter((file) => !file.includes("/") || file.startsWith("lib/"))).toEqual(["routr.ts"]);
 });
 
 test("all literal source imports resolve and static imports and re-exports stay acyclic", () => {
