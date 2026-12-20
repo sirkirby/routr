@@ -4,6 +4,7 @@
 // adapter for the worker module owns those operations; `follows(op)` keeps watch on the terminal.
 // hc runs routr's own runner in the terminal, never the harness: core gives a terminal its server's environment, not
 // its caller's (measured 2026-11-03), so the runner is what gives the harness the environment launch decided on.
+import { readAccountFields } from "../../harnesses/account-fields.ts";
 import { warning } from "../../cli/warnings.ts";
 import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
@@ -246,7 +247,10 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
-  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) { say(`routr: ${dir} does not hold the terminal worker launch started; nothing was started`); return 2; }
+  if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) {
+    const issue = w?.backend === "terminal" && w.id === id ? readAccountFields(w).issue : null;
+    say(`routr: ${issue ?? `${dir} does not hold the terminal worker launch started`}; nothing was started`); return 2;
+  }
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
     default_folder: w.default_folder })?.env; } catch (e) { say(`routr: ${fields(e).message}; nothing was started`); return 2; }
