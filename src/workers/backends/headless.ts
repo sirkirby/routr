@@ -451,11 +451,18 @@ export type State = { format: number; turn: number; turns: Turn[]; gen: number; 
   last_tool?: string; last_event_at?: string; session_id?: string | null };
 type Trace = ReturnType<ReturnType<typeof workerTracing>>;
 type Hold = { run?: typeof start; noTaskMs?: number; startMs?: number; otel?: NonNullable<Parameters<typeof workerTracing>[1]>["otel"] };
-export const savedTurn = (t: unknown): t is Turn => {
+const savedTurn = (t: unknown): t is Turn => {
   const row = fields(t);
   return typeof row.turn === "number" && (row.outcome == null || typeof row.outcome === "string")
     && (row.delivered == null || typeof row.delivered === "number") && (row.report == null || typeof row.report === "string");
 };
+
+// Readers and the holder must agree on whether this session can be resumed.
+export function savedHistory(data: Record<string, unknown>): Turn[] | undefined {
+  if ((data.turn != null && typeof data.turn !== "number") || (data.session_id != null && typeof data.session_id !== "string")) return;
+  const turns: unknown = data.turns ?? [];
+  if (Array.isArray(turns) && turns.every(savedTurn)) return turns;
+}
 
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
   const dir = runDir(name), raw = readWorker(name);
@@ -470,9 +477,8 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   // A state it cannot read is never started over: a new one would drop the session and turns it holds.
   const read = stateOf(name);
   if (read.unreadable) return;
-  const prior = fields(read.value), history: unknown[] = Array.isArray(prior.turns) ? prior.turns : [];
-  if ((prior.turns != null && !Array.isArray(prior.turns)) || !history.every(savedTurn)
-    || (prior.turn != null && typeof prior.turn !== "number") || (prior.session_id != null && typeof prior.session_id !== "string")) return;
+  const prior = fields(read.value), history = savedHistory(prior);
+  if (!history) return;
   // A harness an earlier generation started may still be working (its holder was killed, or a tool command outlived
   // it): never start a second Claude on its session while that group has members.
   if (groupAlive(prior.harness_pgid)) return;

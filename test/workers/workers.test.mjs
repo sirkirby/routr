@@ -403,6 +403,13 @@ test("a worker state routr cannot read is unknown to every command, never absent
     expect([keep(file), existsSync(join(dir, "gen-2.claim"))]).toEqual([broken, false]);
     put(file, file === "state.json" ? good : record);
   }
+  for (const patch of [{ turn: "damaged" }, { session_id: ["damaged"] }]) {
+    put("state.json", JSON.stringify({ ...JSON.parse(good), ...patch }));
+    expect(w.run(["workers", "--name", name]).workers[0].state).toBe("unreadable");
+    expect(w.run(["send", "--name", name, "--kind", "other", "--task", SENT])).toMatchObject({ ok: false, error: expect.stringContaining("state.json") });
+    expect(existsSync(join(dir, "gen-2.claim"))).toBe(false);
+  }
+  put("state.json", good);
   // A released marker that is there and cannot be read says neither that it ended nor that it did not.
   put("gen-1.released", "{");
   const marker = why("gen-1.released");
