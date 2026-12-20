@@ -832,14 +832,14 @@ test("send says nothing was sent when lookup or identity stops it before hc send
   }
 });
 
-test("send and stop act on nothing when the worker record is replaced after the terminal identity check", async () => {
-  for (const command of ["send", "stop"]) {
+test("send and stop act on nothing when the worker record changes after the terminal identity check", async () => {
+  for (const damaged of [false, true]) for (const command of ["send", "stop"]) {
     await launched();
     const before = recordOf(), calls = [];
     const hc = async (cmd, args, ms) => {
       calls.push({ cmd, args, ms });
       if (args[0] === "get") {
-        writeFileSync(join(runDir("w1"), "worker.json"), JSON.stringify({ ...before, id: "f".repeat(32) }));
+        writeFileSync(join(runDir("w1"), "worker.json"), JSON.stringify({ ...before, ...(damaged ? { model: [] } : { id: "f".repeat(32) }) }));
         return { code: 0, out: JSON.stringify({ address: "t9", name: "w1", state: "live", labels: { "routr.worker": before.id }, status: { state: "working" }, turn: 0 }) };
       }
       throw new Error("an action reached hc");
@@ -848,6 +848,10 @@ test("send and stop act on nothing when the worker record is replaced after the 
       ? await sendCommand(["--name", "w1", "--kind", "other", "--task", SECRET], { settings: () => cfg(), env: {}, hc })
       : await stopCommand(["--name", "w1"], { settings: () => cfg(), env: {}, hc });
     expect([r.ok, r.state, r.headline.includes(command === "send" ? "nothing was sent" : "nothing was stopped")]).toEqual([false, command === "send" ? "refused" : "unknown", true]);
+    if (damaged) {
+      expect(r.headline).toContain("worker.json is malformed");
+      expect(r.next.some((step) => step.why.includes("Inspect"))).toBe(true);
+    }
     expect(calls.map((c) => c.args[0])).toEqual(["get"]);
     expect(readdirSync(runDir("w1")).filter((n) => n.startsWith("message-"))).toEqual([]);
     rmSync(runDir("w1"), { recursive: true, force: true });

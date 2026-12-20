@@ -12,3 +12,10 @@ export const formerHarnessIds = () => Object.keys(FORMER);
 // A name a harness had before is stored data's, read as the current one, and never a name routr takes where it is
 // typed: a row recorded under it would be read back as the harness's.
 export const formerName = (name: string) => formerHarnessIds().includes(name);
+
+// Only the absence of every account field can mean a worker uses the ambient login.
+export function completeAccount(w: Record<string, unknown>) {
+  return w.subscription === undefined
+    ? w.config_dir === undefined && w.default_folder === undefined
+    : typeof w.subscription === "string" && !!w.subscription.trim() && typeof w.config_dir === "string" && !!w.config_dir.trim();
+}
