@@ -1,8 +1,9 @@
 // telemetry.ts: what is shared, when, and that nothing leaks
-import { expect, test } from "bun:test";
+import * as settings from "../../src/setup/config.ts";
+import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { closeEntry, judgeEntry, launchEntry } from "../../src/ledger/ledger.ts";
@@ -692,7 +693,11 @@ test("a temporary settings read error blocks the send without retiring consent",
   writeFileSync(ledger, JSON.stringify(row()) + "\n");
   const fetchFn = async () => new Response("{}");
   // Opening a directory as a file fails independently of the user's permissions.
-  expect((await sendRows({ ledger, configPath: dir, fetchFn })).ok).toBe(false);
+  rmSync(configPath);
+  mkdirSync(configPath);
+  expect((await sendRows({ ledger, configPath, fetchFn })).ok).toBe(false);
+  rmSync(configPath, { recursive: true });
+  writeFileSync(configPath, '{"telemetry":true}');
   expect(telemetryState(ledger).opted_in_at).toBe(now);
   expect((await sendRows({ ledger, configPath, fetchFn })).sent).toBe(1);
 });
@@ -780,3 +785,59 @@ test("a request from another settings file cannot retire the new opt-in", async 
     expect((await sendRows({ ledger, configPath: b, fetchFn: async () => new Response("{}") })).sent).toBe(1);
   }
 });
+
+test("share and an explicit send honor the selected settings file", async () => {
+  const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { DATA_DIR } = await import("../../src/platform/state-files.ts");
+  const home = scratch("custom-share"), ledger = join(DATA_DIR(home), "ledger.jsonl"), path = join(home, "custom.json");
+  const cli = (...args) => Bun.spawnSync([process.execPath, SCRIPT, ...args, "--config", path], { env: cliEnv(home, { ROUTR_TELEMETRY_URL: "http://127.0.0.1:1" }) });
+  const enable = () => setTelemetry(true, path, { ledger, now: "2026-09-01T00:00:00.000Z" });
+  expect(enable().ok).toBe(true);
+  writeFileSync(ledger, JSON.stringify(row()) + "\n");
+  const shared = cli("share").stdout.toString();
+  expect(shared).toContain("1 of these is waiting");
+  expect(shared).toContain("manual");
+  expect(shared).toContain("--config");
+  writeFileSync(path, "{}");
+  expect(cli("telemetry", "send").exitCode).not.toBe(0);
+  expect(telemetryState(ledger).opted_in_at).toBeNull();
+});
+
+test("the daily update survives a pending withdrawal and an unwritable telemetry log", async () => {
+  const { setTelemetry, telemetryState } = await import("../../src/observability/telemetry.ts");
+  const { backgroundUpdate } = await import("../../src/setup/update.ts");
+  const { TELEMETRY_LOG, DATA_DIR } = await import("../../src/platform/state-files.ts");
+  const { CONFIG_PATH } = await import("../../src/setup/config.ts");
+  const prior = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, ROUTR_NO_UPDATE: process.env.ROUTR_NO_UPDATE };
+  try {
+    delete process.env.ROUTR_NO_UPDATE;
+    for (const mode of ["off", "busy", "unwritable", "renew"]) {
+      process.env.HOME = process.env.USERPROFILE = scratch("retire-job");
+      expect(setTelemetry(true).ok).toBe(true);
+      writeFileSync(CONFIG_PATH(), '{"telemetry":false}');
+      if (mode === "busy" || mode === "unwritable") {
+        for (const ext of ["lock", "send.takeover"]) writeFileSync(join(DATA_DIR(), "telemetry.json." + ext), JSON.stringify({ pid: process.pid, token: "busy" }));
+        if (mode === "unwritable") mkdirSync(TELEMETRY_LOG(), { recursive: true });
+      }
+      const before = telemetryState().consent_id, load = settings.loadConfig;
+      let ran = false, renewed = false;
+      const lookup = spyOn(settings, "loadConfig").mockImplementation((path, off) => load(path, () => {
+        if (mode === "renew" && !renewed) {
+          renewed = true;
+          expect(setTelemetry(true).ok).toBe(true);
+        }
+        off?.();
+      }));
+      try { await backgroundUpdate({ run: async () => { ran = true; return { ok: true, updated: false }; } }); }
+      finally { lookup.mockRestore(); }
+      expect(ran).toBe(true);
+      if (mode === "renew") {
+        expect(renewed).toBe(true);
+        expect(telemetryState().consent_id).toBeDefined();
+        expect(telemetryState().consent_id).not.toBe(before);
+      } else expect(telemetryState().opted_in_at).toBeNull();
+      if (mode === "busy") expect(JSON.parse(readFileSync(TELEMETRY_LOG(), "utf8")).error).toContain("pending");
+      if (mode === "unwritable") expect(readdirSync(TELEMETRY_LOG())).toEqual([]);
+    }
+  } finally { Object.assign(process.env, prior); }
+}, 15000);
