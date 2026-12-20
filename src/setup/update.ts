@@ -9,7 +9,7 @@ import { fields } from "../platform/fields.ts";
 import { type Config, loadConfig } from "./config.ts";
 import { BINARY_LOCK, CACHE_DIR, ensureParent, lockIsStale, lockOwned, lockToken, releaseFileLock, takeLock, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf, standalone, startSync } from "../platform/processes.ts";
-import { forgetConsentUnlessOn, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
+import { forgetConsentUnlessOn, telemetryState, hoursAgo, sendRows, telemetryStatus } from "../observability/telemetry.ts";
 import { newer, ROUTR_VERSION } from "../platform/version.ts";
 
 type Download = { fetchFn?: typeof fetch; stallMs?: number; maxMs?: number };
@@ -360,9 +360,9 @@ export async function backgroundUpdate({ run = update } = {}) {
   if (!job.release) return; // one daily job at a time in a setup
   try {
     writeFileSync(UPDATE_STAMP(), new Date().toISOString() + "\n"); // first, so a failing check is not retried on every command
-    const { config } = loadConfig();
+    const seen = telemetryState();
+    const { config } = loadConfig(undefined, () => forgetConsentUnlessOn({ telemetry: false }, undefined, seen));
     // Telemetry first: it is quick, and an update that swaps the binary should not take it with it.
-    forgetConsentUnlessOn(config);
     if (telemetryStatus(config).on) { const t = await sendRows().catch((e) => ({ ok: false, error: String(fields(e).message ?? e).slice(0, 160) })); writeJsonAtomic(TELEMETRY_LOG(), { at: new Date().toISOString(), ...t }, { preserveOnError: true }); }
     if (!updatesOn(config)) return;
     // The binary is every setup's: while another setup's updater has it, this one swaps nothing, and records that it

@@ -1,6 +1,6 @@
 // User config: plain preferences only. Nothing here describes a model, so nothing goes stale when models change.
 import { warning } from "../cli/warnings.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEVELS } from "../advice/questions.ts";
 import { HARDEST, NO_CONFIG, RESERVE } from "../cli/wording.ts";
@@ -162,17 +162,21 @@ export const writtenAs = (id: string, renamed: Renamed[]) => renamed.find((was) 
 export const notSettings = ({ subscriptions, renamed, held }: ReturnType<typeof readSubscriptions>) => !held ? ["subscriptions"] : Object.keys(subscriptions).filter((n) => Object.hasOwn(HARNESSES, n) && !isSettings(subscriptions[n])).map((n) => `subscriptions.${writtenAs(n, renamed)}`);
 
 // Never throws: a missing or broken config means defaults plus a note, so the router still answers.
-export function loadConfig(path = CONFIG_PATH()) {
+export function loadConfig(path = CONFIG_PATH(), onConfirmedOff?: () => void) {
   const notes: string[] = [];
   let input: unknown = {};
-  try {
-    if (existsSync(path)) input = JSON.parse(readFileSync(path, "utf8"));
-    else notes.push(warning("config_missing", NO_CONFIG(path)));
-  } catch (e) {
-    notes.push(warning("config_unreadable", `config unreadable (${String(e instanceof Error ? e.message : e).slice(0, 80)}): using defaults`));
+  let transient = false;
+  try { input = JSON.parse(readFileSync(path, "utf8")); }
+  catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ENOENT") notes.push(warning("config_missing", NO_CONFIG(path)));
+    else {
+      transient = !(e instanceof SyntaxError);
+      notes.push(warning("config_unreadable", `config unreadable (${String(e instanceof Error ? e.message : e).slice(0, 80)}): using defaults`));
+    }
   }
   // Valid JSON that is not an object (`null`, a list, a number) holds no settings: the same as an unreadable file.
   const raw = object(input) ? input : {};
+  if (!transient && raw.telemetry !== true) onConfirmedOff?.();
   if (raw !== input) {
     notes.push(warning("config_unreadable", `config unreadable (${Array.isArray(input) ? "a list" : JSON.stringify(input)}, not an object): using defaults`));
   }
