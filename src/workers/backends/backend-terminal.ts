@@ -247,6 +247,7 @@ export const runRecord = (name: string, dir = runDir(name)) => readJsonFile(join
 // processes module's start); a test passes a fake.
 export async function runWorker(dir: string, id: string, { env = process.env, begin = start, say = (s) => process.stderr.write(`${s}\n`), on = (sig, fn) => process.on(sig, fn), now = () => new Date().toISOString() }: Runner = {}): Promise<number> {
   const w = readRecordAt(dir);
+  if (w?.backend === "terminal" && w.id === id && savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
   if (w?.backend !== "terminal" || w.id !== id || !usableRecord(w, HARNESSES)) {
     const issue = w?.backend === "terminal" && w.id === id ? readAccountFields(w, HARNESSES).issue : null;
     say(`routr: ${issue ?? `${dir} does not hold the terminal worker launch started`}; nothing was started`); return 2;
@@ -254,7 +255,6 @@ export async function runWorker(dir: string, id: string, { env = process.env, be
   const kind = w.kind;
   let account; try { account = workerAccount({ kind, subscription: textOf(w.subscription), config_dir: textOf(w.config_dir),
     default_folder: w.default_folder })?.env; } catch (e) { say(`routr: ${fields(e).message}; nothing was started`); return 2; }
-  if (savedOwnFoldersUnusable(w.config)) { say(`routr: ${w.name}'s record names a ROUTR_HOME that is not a full path; nothing was started`); return 2; }
   // `id`: the record it ran for, so what it records is never read as a later worker's of the same name.
   const name = w.name, file = join(dir, RUN_FILE), began: {pid: number; started_at: string; id: string; harness_pid?: number} = { pid: process.pid, started_at: now(), id };
   // One runner per worker: a second start of it would be a second harness on the same work.
