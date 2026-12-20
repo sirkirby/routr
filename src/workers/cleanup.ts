@@ -17,7 +17,7 @@ import { dropCopy, sameFile } from "../platform/worktree-copy.ts";
 import { warning } from "../cli/warnings.ts";
 import { commandTrace, cleanupLink } from "../observability/traces.ts";
 import { configOf, oneReading } from "../setup/config.ts";
-import { existsSync, lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, rmdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "../cli/next.ts";
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "../platform/herdr.ts";
@@ -308,12 +308,13 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   // the worktree for a branch or a path to find.
   const leftNext = (path: string, next?: Next) => (ownWorkerName ? [...[next ?? []].flat(), runNext(`Once nothing uses ${path} and nothing in it is needed, finish the worker again.`, ["routr", "cleanup", "--worker", ownWorkerName])]
     : [...[next ?? []].flat().filter((n) => "argv" in n && n.argv[0] !== "routr"), doNext(`Once nothing uses ${path} and nothing in it is needed, remove that folder yourself: git no longer lists the worktree, so cleanup cannot find it again.`)]);
-  const takeEmptied = async (source: string, it: Folder, { dry = false } = {}): Promise<Remnant> => {
+  const takeEmptied = async (source: string, it: Folder, { dry = false, observed = false } = {}): Promise<Remnant> => {
     const { path } = it;
     // What is at the path now: nothing, the folder checked with how much is in it, or null for anything else.
     const sameFolder = () => it.folder && folderId(path, { link: true }) === it.folder && (!it.rootReal || realOr(path) === it.rootReal);
     const at = () => {
-      try { lstatSync(path); } catch (e) { return fields(e).code === "ENOENT" ? { gone: true } : null; }
+      try { lstatSync(path); } catch (e) { return !observed && fields(e).code === "ENOENT" ? { gone: true } : null; }
+      observed = true;
       if (!sameFolder()) return null;
       try { const entries = readdirSync(path).length; return sameFolder() ? { entries } : null; } catch { return null; }
     };
@@ -323,7 +324,8 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
     const pass = async (): Promise<Remnant> => {
       let open: string | null = null;
       const ls = await gitRun(source, ["worktree", "list", "--porcelain"]), first = at();
-      if (!ls.ok || worktreesFromGit(ls.out).worktrees.some((x) => samePath(x.path, path)) || !first) return { final: true, remainder: false };
+      if (!ls.ok || worktreesFromGit(ls.out).worktrees.some((x) => samePath(x.path, path))) return { final: true, remainder: false };
+      if (!first) return { final: true, why: `${path} changed while cleanup was finishing its removal or could not be verified` };
       if (first.entries) return { final: true, why: `git no longer lists the worktree at ${path}, but could not remove everything in its folder (${first.entries} left)` };
       if (!viaGit) {
         const spaces = spacesOf((await herdr(["workspace", "list"], true)).data);
@@ -554,22 +556,22 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
       // This worker's own folder, emptied by a removal that could not take it: the rest of that removal, finished when
       // what is there can be shown to be. Its branch is kept: nothing says a branch of that name now is launch's.
       const path = resolve(o.path ?? "");
-      if (ownFolder && o.path != null && existsSync(path)) {
+      if (ownFolder && o.path != null && folderId(path, { link: true }) === ownFolder) {
         const tenants = viaGit ? [] : paneWorkersIn(path, env);
-        const t = await takeEmptied(source, { path, folder: ownFolder, terminal: ownTerminal }, { dry: o.dryRun });
-        if (t.remainder) {
-          out.worktree = brief({ path, branch: ownBranch ?? null });
-          if (!t.done) return refuse(t.why ?? "Could not verify removal", t.next ?? doNext("Inspect the worktree before trying again."));
-          if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would ${t.closing ? `close workspace ${t.closing} and ` : ""}remove ${path}, the empty folder an earlier removal left`); return out; }
-          step("remove", true, t.gone ? `${path} is gone: an earlier removal had left it` : `Removed ${path}, the empty folder an earlier removal left`);
-          emptyRepoFolder(path);
-          await removed(null, tenants);
-          if (ownBranch) {
-            out.branch = { name: ownBranch, deleted: false };
-            if (o.deleteBranch) { step("branch", false, `Kept branch ${ownBranch}: cleanup cannot tell it is still the branch launch made`); out.next.push(doNext(`Delete branch ${ownBranch} yourself with git branch -d once it is the worker's and merged.`)); }
-          }
-          return out;
+        const t = await takeEmptied(source, { path, folder: ownFolder, terminal: ownTerminal }, { dry: o.dryRun, observed: true });
+        if (!t.remainder) return refuse(`could not verify that ${path} is left over from the earlier removal`,
+          runNext("Check the repository's worktrees.", ["git", "-C", source, "worktree", "list"]));
+        out.worktree = brief({ path, branch: ownBranch ?? null });
+        if (!t.done) return refuse(t.why ?? "Could not verify removal", t.next ?? doNext("Inspect the worktree before trying again."));
+        if (o.dryRun) { out.ok = true; out.state = "planned"; step("plan", true, `Would ${t.closing ? `close workspace ${t.closing} and ` : ""}remove ${path}, the empty folder an earlier removal left`); return out; }
+        step("remove", true, t.gone ? `${path} is gone: an earlier removal had left it` : `Removed ${path}, the empty folder an earlier removal left`);
+        emptyRepoFolder(path);
+        await removed(null, tenants);
+        if (ownBranch) {
+          out.branch = { name: ownBranch, deleted: false };
+          if (o.deleteBranch) { step("branch", false, `Kept branch ${ownBranch}: cleanup cannot tell it is still the branch launch made`); out.next.push(doNext(`Delete branch ${ownBranch} yourself with git branch -d once it is the worker's and merged.`)); }
         }
+        return out;
       }
       out.ok = true; out.state = "absent";
       step("worktree", true, `No worktree of ${source} ${o.worktree != null ? `is on branch ${o.worktree}` : `at ${o.path}`}: nothing to remove`);

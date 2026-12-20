@@ -1070,3 +1070,20 @@ test("pane cleanup needs one identified target workspace even if another lacks w
     expect([result.state, herdr.panes.length]).toEqual(other === "w2" ? ["closed", 0] : ["refused", 1]);
   }
 });
+
+test("a leftover folder moved during the first read on retry keeps the worker and reports", async () => {
+  const f = halfRemoved("piece-retry"), read = fs.readdirSync;
+  f.at.shell = [{ pid: 1 }, { pid: 2 }];
+  expect((await f.finish()).state).toBe("refused");
+  f.at.shell = [{ pid: 1 }];
+  const spy = spyOn(fs, "readdirSync").mockImplementation((path, ...args) => {
+    const entries = read(path, ...args);
+    if (path === f.path) renameSync(path, path + "-moved");
+    return entries;
+  });
+  try {
+    const result = await f.finish();
+    expect([result.state, existsSync(f.path + "-moved"), existsSync(f.dir), f.at.closed]).toEqual(["refused", true, true, []]);
+    expect(result.headline).toContain("changed while cleanup");
+  } finally { spy.mockRestore(); }
+});
