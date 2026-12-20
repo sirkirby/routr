@@ -9,6 +9,23 @@ import { COMMANDS } from "../../src/cli/command-table.ts";
 import { DESCRIPTION, formatCommandHelp, formatTopLevelHelp, formatUnknownUsage } from "../../src/cli/help.ts";
 import { guardRefusal, milliseconds, route } from "../../src/cli/command-line.ts";
 import { cliEnv, legacySkill, LEGACY_SKILL_FILES, scratch, SCRIPT } from "../helpers.mjs";
+test("a source launcher follows the checkout entry from another project without loading its .env", async () => {
+  const { selfCommand } = await import("../../src/platform/processes.ts");
+  const root = join(import.meta.dir, "../.."), cwd = scratch("caller project");
+  const env = cliEnv(scratch("source-home"), { ROUTR_NO_REFRESH: "1", ROUTR_NO_UPDATE: "1" });
+  delete env.ROUTR_HOME;
+  // An invalid root would make every command except help refuse if Bun read this file.
+  writeFileSync(join(cwd, ".env"), "ROUTR_HOME=relative\n");
+  const file = "snapshot with spaces.html";
+  const run = Bun.spawnSync([process.execPath, "--no-env-file", root, "dash", "--no-open", "--out", file], { cwd, env });
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+  expect(JSON.parse(run.stdout.toString()).ok).toBe(true);
+  expect(statSync(join(cwd, file)).size).toBeGreaterThan(0);
+  const entry = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).main;
+  expect(join(root, entry)).toBe(SCRIPT);
+  expect(selfCommand([])).toEqual([process.execPath, SCRIPT]);
+});
+
 // Every entry writes out each dispatch rule, false or null being a decision: a new command cannot skip one by leaving it out.
 const RULES = { reach: ["first", "globals", "brief", "early"], exit: ["zero", "natural", "ok", "own"], autoUpdate: [true, false], decisionModel: [null, "assessment", "check", "probe"], advice: [true, false] };
 test("the command table gives every command its help and writes out every dispatch rule", () => {

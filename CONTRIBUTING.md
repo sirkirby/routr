@@ -205,6 +205,15 @@ and declarations separately by directory. CI runs it on pull requests and pushes
 
 Agents preparing or publishing a release follow the [repo release skill](.agents/skills/routr-release/SKILL.md).
 
+For a local source launcher, point Bun at the absolute checkout directory. The private package's
+`main` field selects the CLI. This keeps the caller's working directory and arguments intact when
+the entry file moves. Disable automatic environment-file loading so a project's `.env` cannot change
+which account a harness uses.
+
+```sh
+exec bun --no-env-file "/absolute/path/to/routr" "$@"
+```
+
 The source uses TypeScript ES modules under `src/`, run with Bun while developing
 (`bun src/routr.ts doctor`). Releases are standalone binaries built with `bun build --compile`. CI and releases use the
 Bun version in `.bun-version`; develop with the same one to see what CI sees. A Bun upgrade changes that file in its
