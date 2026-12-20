@@ -2017,7 +2017,8 @@ test("a launch that finishes an earlier one in its own pane keeps what that laun
 test("a session that held an earlier run's turns is no worker's to ask about: a launch that adopts an agent takes the kept id from every record naming its terminal", async () => {
   const here = process.cwd(), S1 = "3f0c2c5e-8a0b-4c1d-9e2f-1a2b3c4d5e6f", root = join(process.env.HOME, ".local/state/routr/workers");
   const earlier = (name, pane, turns, over = {}) => {
-    mkdirSync(join(root, name), { recursive: true });
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    mkdirSync(join(root, name), { mode: 0o700 });
     const w = { format: 1, id: "c".repeat(32), name, backend: "pane", kind: "claude", model: "sonnet", effort: null, cwd: here, created_at: new Date().toISOString(), carriers: {},
       pane, pane_terminal: `term_${pane.replace(":", "")}`, pane_opened: true, herdr_socket: "/tmp/herdr-a.sock", pane_session: S1, ...over };
     writeFileSync(join(root, name, "worker.json"), JSON.stringify(w));

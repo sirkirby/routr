@@ -28,7 +28,7 @@ import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
-import { savedHistory, type State } from "./headless.ts";
+import { holderRecord, savedHistory, type State } from "./headless.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { prompt: string | null; checkListed(): Promise<void> };
@@ -78,8 +78,9 @@ async function becomeHolder(store: Context['store'], name: string, { spawn = spa
   while (Date.now() < until) { p = await probe(dir); if (p.gen > before && ["alive", "released"].includes(p.state)) return p; await sleep(150); }
   // A holder never starts over a worker file it cannot read: say that, not the last generation's state.
   const rec = store.read(name), st = stateAt(dir);
-  if (rec.unreadable || st.unreadable) {
-    const file = rec.unreadable ? "worker.json" : "state.json", code = rec.unreadable ?? st.unreadable!;
+  const issue = rec.unreadable ?? (holderRecord(rec.worker) ? undefined : "invalid");
+  if (issue || st.unreadable) {
+    const file = issue ? "worker.json" : "state.json", code = issue ?? st.unreadable!;
     return { state: "unreadable", why: unreadableWhy(name, file, code), unreadable: { file, code } };
   }
   return p ?? { state: "not_started" };
@@ -139,7 +140,8 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   step("reserve", true, `Made ${dir} for ${o.name}`);
   const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
   if (p.state !== "alive") {
-    if (!["starting", "unreachable"].includes(p.state)) await unreserve();
+    if (p.state === "unreadable") out.next.push(doNext(`Inspect ${dir} and the worker before cleanup or another launch.`));
+    else if (!["starting", "unreachable"].includes(p.state)) await unreserve();
     else out.next.push(runNext("Look at the worker before launching it again.", ["routr", "workers", "--name", o.name]));
     throw new Error(NOT_STARTED(p));
   }
