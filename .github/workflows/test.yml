@@ -17,4 +17,4 @@ jobs:
         if: runner.os == 'Linux'
       - run: bun run adoption
         if: runner.os == 'Linux'
-      - run: bun src/routr.ts --version
+      - run: bun --no-env-file . --version

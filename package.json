@@ -2,6 +2,7 @@
   "name": "routr",
   "version": "0.0.0-dev",
   "private": true,
+  "main": "./src/routr.ts",
   "type": "module",
   "license": "MIT",
   "description": "Quick, calibrated routing advice for orchestrating coding agents across AI subscriptions",

@@ -16,6 +16,9 @@ Before introducing a shared module, identify the callers that should agree and t
 ## Follow the dependencies
 
 - Search tracked files for the old relative path and basename. Check constructed paths, imports in child-process fixture strings, source inventories, smoke scripts, code ownership, version stamping and embedded text imports. Check paths from the new directory in both source and compiled execution.
+- Keep the private package's `main` field pointed at the CLI. Source launchers use the checkout directory.
+  After a move, run `bun --no-env-file /absolute/path/to/checkout --version` from another folder and verify
+  that background commands use the same entry.
 - Keep fast paths small. Follow static imports and re-exports from help, statusline and global argument parsing. A lazy import protects startup only if another static path does not already reach the same implementation.
 - Type the normalized result and verify its actual producer. Preserve runtime checks for unknown inputs and older stored records. Try a deliberately wrong field or missing adapter in a negative type test.
 - For a source inventory or guarantee test, prove it sees the moved file. Keep its negative control. A green scan that visited fewer files can hide lost coverage.
