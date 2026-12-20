@@ -29,11 +29,11 @@ import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
-import { holderRecord, savedHistory, type State } from "./headless.ts";
+import { holderRecord, holderRecordHash, savedHistory, type State } from "./headless.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { prompt: string | null; checkListed(): Promise<void> };
-type Probe = { state: string; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
+type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than a worker's channel takes; shorten it or point the worker at a file`;
@@ -118,7 +118,9 @@ const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
     const { name, store, text, op } = request;
     const snapshot = request.snapshot ?? p.snapshot;
     const problem = snapshot && snapshotProblem(store, name, snapshot, p.snapshot !== undefined);
-    if (!snapshot || problem) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
+    // A holder started before an upgrade may omit the digest. Every new holder must supply it.
+    const digest = fields(p.ping).recordHash;
+    if (!snapshot || problem || ((p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
     return await c.request(op, { text }, ms);
   } finally { c.close(); }
 };
