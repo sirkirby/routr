@@ -396,7 +396,7 @@ test("a worker state routr cannot read is unknown to every command, never absent
     const sent = w.run(["send", "--name", name, "--kind", "other", "--task", SENT]);
     expect([file, sent.ok, sent.error, sent.next]).toEqual([file, false, why(file), expect.arrayContaining([damaged])]);
     const stopped = w.run(["stop", "--name", name]);
-    expect([file, stopped.ok, stopped.state, stopped.headline, stopped.next]).toEqual([file, false, "unknown", `routr: ${why(file)}`, expect.arrayContaining([damaged])]);
+    expect([file, stopped.ok, stopped.state, stopped.headline, stopped.next]).toEqual([file, false, "unknown", `routr: No stop was attempted. ${why(file)}`, expect.arrayContaining([damaged])]);
     const kept = w.run(["cleanup", "--worker", name]);
     expect([file, kept.state, kept.headline, kept.next]).toEqual([file, "refused", `routr: kept ${name}: ${why(file)}`, expect.arrayContaining([damaged])]);
     // A holder asked to start (as send or launch would) leaves it as it is and claims nothing.
@@ -415,7 +415,7 @@ test("a worker state routr cannot read is unknown to every command, never absent
   put("gen-1.released", "{");
   const marker = why("gen-1.released");
   const unstopped = w.run(["stop", "--name", name]);
-  expect([unstopped.ok, unstopped.state, unstopped.headline, unstopped.next]).toEqual([false, "unreachable", `routr: ${marker}`, expect.arrayContaining([damaged])]);
+  expect([unstopped.ok, unstopped.state, unstopped.headline, unstopped.next]).toEqual([false, "unreachable", `routr: No stop was attempted. ${marker}`, expect.arrayContaining([damaged])]);
   const unkept = w.run(["cleanup", "--worker", name]);
   expect([unkept.state, unkept.headline, unkept.next]).toEqual(["refused", `routr: kept ${name}: ${marker}`, expect.arrayContaining([damaged])]);
   expect(w.run(["send", "--name", name, "--kind", "other", "--task", SENT])).toMatchObject({ ok: false, error: marker });
@@ -424,7 +424,7 @@ test("a worker state routr cannot read is unknown to every command, never absent
   const claim = keep("gen-1.claim");
   for (const f of ["gen-1.ready", "gen-1.released"]) rmSync(join(dir, f));
   put("gen-1.claim", "{");
-  expect(w.run(["stop", "--name", name])).toMatchObject({ ok: false, state: "unreachable", headline: `routr: ${why("gen-1.claim")}` });
+  expect(w.run(["stop", "--name", name])).toMatchObject({ ok: false, state: "unreachable", headline: `routr: No stop was attempted. ${why("gen-1.claim")}` });
   put("gen-1.claim", claim); put("gen-1.ready", ready); put("gen-1.released", released);
   // A readable release is the holder's word, whatever its ready marker now holds.
   put("gen-1.ready", "{");

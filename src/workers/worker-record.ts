@@ -123,6 +123,9 @@ export const unreadableWhy = (name: string, file: string, code: string) => code 
   ? `${name}'s ${file} is malformed, so what it is doing is not known: inspect the record and worker before cleanup`
   : `${name}'s ${file} could not be read just now (${code}), so what it is doing is not known: try again in a moment`;
 
+export const skippedStop = (name: string, file: string, code: string) =>
+  `No stop was attempted. ${unreadableWhy(name, file, code)}`;
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // Where records are kept: `<root>/workers/<name>/worker.json`, root defaulting to this home's state folder.
 export function recordStore(root = STATE_DIR()) {
