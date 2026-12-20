@@ -127,11 +127,13 @@ type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; n
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 function checkAccount(o: LaunchArgs, rows: Ranked[], { config, env, out, stale, again }:
   { config: Config; env: NodeJS.ProcessEnv; out: LaunchResult; stale: string | null; again(): void }) {
-  const first = accountFor(rows), why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
+  const why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
   const now = config?.subscriptions?.[as], fallback = (now ? now.use : rows.find((r) => r.subscription === as)?.use) === "fallback";
   // A normal account named by hand needs no comparison to be allowed; a fallback one does, with advice that still holds:
   // no reason stands in for a dispatch.
   if (stale && fallback) { again(); return stale; }
+  if (rows.some((r) => r.invalid)) return null;
+  const first = accountFor(rows);
   if (!first || [as, o.subscription].includes(first.subscription)) {
     if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice gives no other ${o.kind} account before ${o.subscription}`));
     return null;

@@ -487,8 +487,14 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect(missing.subscription).not.toBe("testy-b");
   expect(missing.state).toBe("prompted");
   for (const usable of ["0", -1, 1.1, false]) {
-    const bad = await unranked(["--harness", "testy"], { saved: { subscriptions: { ranked: [
-      { subscription: "testy-n", usable }, { subscription: "testy-b", usable: 1, use: "fallback" }] } } });
+    const saved = { subscriptions: { ranked: [
+      { subscription: "testy-n", usable }, { subscription: "testy-b", usable: 1, use: "fallback" }] } };
+    const manual = await unranked(["--subscription", "testy"], { saved });
+    expect(manual.state).toBe("prompted");
+    expect(manual.account ?? null).toBeNull();
+    const fallback = await unranked(["--subscription", "testy-b"], { saved });
+    expect([fallback.state, fallback.ran]).toEqual(["failed", []]);
+    const bad = await unranked(["--harness", "testy"], { saved });
     expect(bad.state).toBe("failed");
     expect(bad.error).toContain("Dispatch the exact task again");
     expect(bad.ran).toEqual([]);
