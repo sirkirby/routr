@@ -1510,7 +1510,9 @@ Stops a worker. A headless worker is stopped through its own process. Inputs: re
 within six seconds, or any member of its group still there two seconds after it went, a stop
 between two of its processes included), `absent` (not running), `lost` (its process is gone, or a group it recorded still has members),
 `unreachable`, `unknown` (also when it is not running and its `worker.json` or `state.json` cannot be read, so whether
-its harness's group still runs is not known. The headline names the file. Retry temporary failures.
+its harness's group still runs is not known. The headline names the file and says when no stop was attempted.
+This also applies to an unreadable channel marker. A headless holder that answers can still be asked to stop.
+Retry temporary failures.
 For malformed data, follow the inspection and manual recovery steps in `next`), `failed` (refused). `ok`: true for `stopped` and `absent`. For `lost` and `unreachable`,
 `warnings` says routr never stops a process by a saved id and `next` says what to look at; for `still_exiting` and
 `unknown` from a temporary failure, `next` adds `routr workers --name <name>` to look again in a moment. Inside a sandbox it can see,

@@ -9,7 +9,7 @@
 import { warning } from "../cli/warnings.ts";
 import { linkWorker } from "../observability/traces.ts";
 import { existsSync } from "node:fs";
-import { recordStore, unreadableWhy, usableRecord } from "./worker-record.ts";
+import { recordStore, skippedStop, unreadableWhy, usableRecord } from "./worker-record.ts";
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
@@ -211,7 +211,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
             }
             return r;
           }
-          return { state: "unknown", ok: false, said: unreadableWhy(name, "worker.json", act.unreadable ?? "invalid"), warnings: [], next: act.me.damaged() };
+          return { state: "unknown", ok: false, said: skippedStop(name, "worker.json", act.unreadable ?? "invalid"), warnings: [], next: act.me.damaged() };
         } catch (e) { throw refusedWith(e); }
       },
     };

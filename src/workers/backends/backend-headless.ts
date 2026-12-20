@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
 import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.ts";
-import { newRecord, recordStore, unreadableWhy } from "../worker-record.ts";
+import { newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { startEnv } from "../../harnesses/start-plan.ts";
@@ -223,7 +223,7 @@ const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // what a holder that answered said to being asked to stop.
 export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe; read: {unreadable?: string}; pgid?: number | null; left: boolean; reply?: Reply}): Stop {
   const { name } = me, warnings: string[] = [], next: Step[] = [];
-  if (read.unreadable) return ({ state: "unknown", ok: false, said: unreadableWhy(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged(read.unreadable) });
+  if (read.unreadable) return ({ state: "unknown", ok: false, said: skippedStop(name, me.unreadable ? "worker.json" : "state.json", read.unreadable), warnings, next: me.damaged(read.unreadable) });
   if (p.state === "alive") {
     const code = reply?.code, ok = code === "stopped";
     if (!ok) next.push(runNext("Look again in a moment.", ["routr", "workers", "--name", name]));
@@ -234,7 +234,7 @@ export function stoppedAs(me: Worker, { p, read, pgid, left, reply }: {p: Probe;
   }
   if (["released", "none", "abandoned"].includes(p.state) && !left) return ({ state: "absent", ok: true, said: `${name} is not running`, warnings, next });
   if (p.unreadable) next.push(...me.damaged(p.unreadable?.code));
-  const said = p.unreadable ? markerWhy(name, p) : p.state === "unreachable" ? `${name}'s process does not answer`
+  const said = p.unreadable ? skippedStop(name, p.unreadable.file, p.unreadable.code) : p.state === "unreachable" ? `${name}'s process does not answer`
     : `${name}'s process is gone${left ? `, and its harness may still be running (process group ${pgid})` : ""}`;
   warnings.push(warning("process_unseen", "routr stops a worker only through its own process, never by a saved process id: it cannot see whether the harness is still running"));
   next.push(doNext(left ? `Look at process group ${pgid} (${lookAt(pgid!)}) and stop it yourself if it is this worker's, then clean the worker up.` : "Clean the worker up once you are sure nothing of it runs."));

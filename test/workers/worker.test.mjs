@@ -153,7 +153,7 @@ test("a record that cannot be read is shown by every command, never acted on, an
   expect([sent.state, sent.error, sent.next.length]).toEqual(["failed", why, 2]);
   expect(sent.next[1].why).toContain(`keep what you need from ${dir}`);
   const stopped = await stopCommand(["--name", "w1"], opts(ws));
-  expect([stopped.state, stopped.headline, stopped.next.length]).toEqual(["unknown", `routr: ${why}`, 3]);
+  expect([stopped.state, stopped.headline, stopped.next.length]).toEqual(["unknown", `routr: No stop was attempted. ${why}`, 3]);
   // Its run folder says a backend runs it: that backend is asked to stop it, with no record.
   const owner = fake({ stopped: { state: "stopped", ok: true, said: "stopped w1", warnings: [], next: [] } });
   const owned = await stopCommand(["--name", "w1"], opts(workers({ root, adapters: { headless: { ...owner.adapter, owns: () => true } } })));
@@ -440,8 +440,8 @@ test("the headless adapter says what a stop found from the probe and the holder'
     ...["released", "none", "abandoned"].map((state) => [{ probe: { state, gen: 1 } }, "absent", true, "w1 is not running", [], 0]),
     [{ probe: { state: "dead", gen: 1 } }, "lost", false, "w1's process is gone", ["process_unseen"], 1],
     [{ probe: { state: "unreachable", gen: 1 } }, "unreachable", false, "w1's process does not answer", ["process_unseen"], 1],
-    [{ probe: { state: "unreachable", gen: 1, unreadable: { file: "gen-1.ready", code: "EACCES" } } }, "unreachable", false, "w1's gen-1.ready could not be read just now (EACCES), so what it is doing is not known: try again in a moment", ["process_unseen"], 2],
-    [{ probe: { state: "none", gen: 0 }, unreadable: "not_json" }, "unknown", false, "w1's worker.json could not be read just now (not_json), so what it is doing is not known: try again in a moment", [], 1],
+    [{ probe: { state: "unreachable", gen: 1, unreadable: { file: "gen-1.ready", code: "EACCES" } } }, "unreachable", false, "No stop was attempted. w1's gen-1.ready could not be read just now (EACCES), so what it is doing is not known: try again in a moment", ["process_unseen"], 2],
+    [{ probe: { state: "none", gen: 0 }, unreadable: "not_json" }, "unknown", false, "No stop was attempted. w1's worker.json could not be read just now (not_json), so what it is doing is not known: try again in a moment", [], 1],
   ];
   const got = classify(cases.map(([c]) => ({ op: "stop", ...c })));
   const kind = (w) => (/dropped by the stop/.test(w) ? "messages_dropped" : /never by a saved process id/.test(w) ? "process_unseen" : w);
@@ -768,6 +768,9 @@ test("invalid worker fields keep the run unreadable and untouched", async () => 
     const sent = await sendCommand(["--name", "w1", "--kind", "other", "--task", MARK], opts(ws));
     expect(sent.ok).toBe(false);
     expect(sent.error).toContain("malformed");
+    const stopped = await stopCommand(["--name", "w1"], opts(ws));
+    expect(stopped).toMatchObject({ ok: false, state: "unknown", headline: expect.stringContaining("No stop was attempted. w1's worker.json is malformed") });
+    expect(stopped.next[0].why).toContain("Inspect");
     expect(sent.next[0].why).toContain("Inspect");
     expect((await workersCommand([], opts(ws))).next[0].why).toContain("Inspect");
     const wait = await waitCommand(["--name", "w1"], opts(ws, { pause: async () => { throw new Error("unexpected retry"); } }));
