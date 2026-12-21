@@ -1977,8 +1977,8 @@ const fs = require("node:fs"), a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_HC_LOG, JSON.stringify(a) + "\\n");
 if (process.env.FAKE_HC_REFUSE) process.exit(3);
 const asked = fs.readFileSync(process.env.FAKE_HC_LOG, "utf8").trim().split("\\n").map((l) => JSON.parse(l)).filter((c) => c[0] === "run").at(-1) ?? [];
-const labels = { "routr.worker": asked.find((v) => v.startsWith("routr.worker="))?.slice("routr.worker=".length) };
-console.log(JSON.stringify(a[0] === "get" && a[1] === "t3" ? { address: "t3", labels: { "herdr.space": "sp1" } } : a[0] === "get" ? { address: "t9", name: "c1", state: "live", labels, status: { state: process.env.FAKE_HC_STATUS ?? "working" }, turn: 0 } : { address: "t9" }));
+const labels = { "herdr.space": "sp1", "routr.worker": asked.find((v) => v.startsWith("routr.worker="))?.slice("routr.worker=".length) };
+console.log(JSON.stringify(a[0] === "get" && a[1] === "t3" ? { address: "t3", state: "live", labels: { "herdr.space": "sp1" } } : a[0] === "get" ? { address: "t9", parent: asked[asked.indexOf("--parent") + 1], name: "c1", state: "live", labels, status: { state: process.env.FAKE_HC_STATUS ?? "working" }, turn: 0 } : { address: "t9" }));
 `;
 test("in a core terminal the command line starts the worker through hc, with the brief nowhere near it, and cleanup --worker ends it", () => {
   const w = world({ HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/s", HC_SCOPE: "x" }), log = join(w.home, "hc.jsonl");
@@ -1988,6 +1988,8 @@ test("in a core terminal the command line starts the worker through hc, with the
   expect([l.ok, l.state, l.worker.backend, l.worker.terminal]).toEqual([true, "prompted", "terminal", "t9"]);
   const asked = readFileSync(log, "utf8");
   expect(JSON.parse(asked.split("\n")[1]).slice(0, 2)).toEqual(["run", "--bg"]);
+  expect(l.lead_terminal).toEqual({ address: "t3", space: "sp1" });
+  expect(asked).toContain('"--parent","t3"');
   expect(asked).toContain("herdr.space=sp1");
   expect(asked).toContain(`"--run",${JSON.stringify(w.runDir("c1"))},"--id"`);
   expect(asked).not.toContain("only the worker may see");

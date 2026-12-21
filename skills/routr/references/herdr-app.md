@@ -4,13 +4,22 @@ Read this when `where.execution` in a routr answer is `terminal` (`HC_TERMINAL_I
 `1`). It says what differs from the steps; the loop is in the skill's `SKILL.md`.
 
 In the Herdr app, or any herdr-core terminal, `routr launch` runs the
-harness itself, interactively, in a terminal of its own: a tab in your space, named for the worker, so the user sees the
-real harness at work. Use `hc` for these workers as you use herdr's skill for panes (`hc --skill` is core's own guide).
+harness interactively in a terminal of its own. When the lead has an app space, the worker gets a named tab there.
+Use `hc` for these workers as you use herdr's skill for panes (`hc --skill` is core's own guide).
 `routr launch` and `routr cleanup --worker` are routr's; `routr workers` says where each one's terminal is (asking `hc`);
 `routr wait`, `routr send` and `routr stop` follow it through `hc`; `routr watch` still says to use its terminal and
 does nothing else. Dispatch, the task file, `--advice`, the model and effort choice, `check` and `record` are as in herdr. What
 differs:
 
+- **Check the lead before dispatch and launch.** A tool shell can inherit another terminal's address. Compare
+  `hc get "$HC_TERMINAL_ID"` with `hc ls` and, in the app, `herdr-app ls`. Check the address, foreground program,
+  project and tab together. Focus, a space's folder, `--cwd` and `--lead-session` cannot establish parentage.
+  If they disagree, identify your actual lead first. If unsure, ask. Scope `HC_TERMINAL_ID=<verified-address>` to
+  dispatch, launch and any unnamed wait on this core. Leave the global environment alone.
+- **Check the first worker before opening more.** Compare launch's `lead_terminal.address` and `space` with
+  your lead. In `hc get <worker.terminal>`, check `parent` and the `herdr.space` label separately. Check nesting
+  in the app's Agents sidebar or the lead's `sub_agents` in `herdr-app ls`. Moving a tab cannot fix its parent.
+  If placement is wrong, follow your existing worker by name through cleanup. Correct the lead for future launches.
 - **It starts with its task.** Launch needs `--task-file` (or `--task`) and `--advice`, and refuses `--pane` and
   `--direction`. `--worktree`, `--base` and `--copy` work as in step 3 (`launch.md`): routr makes the git worktree, under
   `~/.local/share/routr/worktrees`. Your task goes in a file only that worker reads, and its first message only says

@@ -111,8 +111,8 @@ export const COMMANDS = {
   },
   launch: {
     name: "launch",
-    contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where"] },
-    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness itself in a tab of its own, which you follow with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
+    contract: { fields: ["state", "kind", "subscription", "name", "pane", "cwd", "model", "effort", "start", "steps", "ran", "would_run", "prompt_chars", "advice", "worktree", "needs_input", "screen", "launch_id", "run_id", "takes_over", "account", "worker", "where", "lead_terminal"] },
+    description: `start a worker with matching task advice: in a herdr pane; in a herdr-core terminal (the Herdr app), the harness in its own terminal under HC_TERMINAL_ID (lead_terminal names the parent and space), followed with hc; or anywhere else a headless ${list(labels(KINDS), "or")} worker; \`routr wait\` follows a worker wherever it runs; unavailable carries the saved decision-model entries and recovery action (older advice names no attempted model); follow next for recovery, recording and cleanup`,
     flags: [
       { name: "--lead-session", arg: "<id>", description: "your known session id when routr cannot read it from the harness environment; UUIDv4, UUIDv7 or 16–64 lowercase hex characters; malformed values are ignored with a fixed warning; never invent one", required: false },
       { name: "--harness", arg: "<name>", description: `the harness the model runs on (${KINDS.join(", ")}); launch takes its account from the advice: the first in normal use with room, then a fallback one. Needs a task`, required: "required unless --subscription is given" },

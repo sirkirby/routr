@@ -16,6 +16,7 @@ export type LaunchResult = {
   steps: { step: string; ok: boolean; detail: string }[]; warnings: string[]; unavailable: { part: string; code: string; why: string; subscription?: string }[];
   launch_id?: string | null; run_id?: string | null; advice?: { file: string; matches: boolean }; error?: string;
   account?: { advised: string; chosen: string; why: string | null }; takes_over?: ReturnType<typeof takenOver>;
+  lead_terminal?: { address: string; space: string | null };
   where?: ReturnType<typeof whereOf>; would_run?: string[]; screen?: string | null;
   needs_input?: { why: string; note?: string; hc?: { state: string | null; kind?: string; reported?: boolean };
     herdr?: { state: string; rule?: string; rules?: string; explained?: string } };

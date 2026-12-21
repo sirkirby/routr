@@ -570,6 +570,8 @@ producer, including config and input notes forwarded into `warnings`.
 | `branch_changed` | Launch branch has changed. |
 | `copy_missing` | Requested copy source is missing. |
 | `messages_dropped` | Stopped worker had queued messages. |
+| `lead_terminal_suspect` | A lead session was supplied but the terminal has a shell in the foreground. |
+| `worker_placement` | The worker parent or space could not be confirmed. |
 | `terminal_left` | A finished worker terminal could not be removed. |
 | `process_unseen` | Saved process id cannot prove the harness state. |
 | `cleanup_unseen` | Cleanup sees git state only. |

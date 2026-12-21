@@ -451,6 +451,12 @@ harness: these were measured with the same flags from a stand-in program.
 | Antigravity | as in a pane | after `-i` | working, done, turn 1; `blocked` at its folder trust question |
 | Kiro 3.0 | `--v3 chat --trust-all-tools --trust-workspace` | as its last argument | working, done, turn 1; none at folder trust (without `--trust-workspace`), `blocked` at its trust-all-tools warning |
 
+- **Worker placement** (2026-12-21, macOS, hc 0.1.23, Herdr App 0.1.21). With two leads in a private core,
+  changing only the inherited terminal address changed the worker's parent and space despite the same working
+  folder and lead session. An explicit `hc run --parent` took precedence over the inherited address. In the app,
+  a launch from a Codex lead with a stand-in reporting two turns showed the lead's address as `parent` in
+  `hc get`, the same space label, and the worker in that lead's `sub_agents` in `herdr-app ls`. An unnamed wait,
+  send, second wait and cleanup all followed that worker. This did not test how a daemon inherited an address.
 - A terminal gets the core server's environment, not its caller's: variables set on `hc run` did not arrive, and a core
   started from a Claude Code shell passed `CLAUDECODE=1` to every terminal. Each terminal sets `HC_TERMINAL_ID`,
   `HC_TERMINAL_SOCKET` and `HC_SCOPE`. This is why hc runs routr's runner, and the runner the harness.

@@ -15,6 +15,7 @@ export const WARNING_CODES = Object.freeze({
   carriers_not_passed: "Launch passed no carriers to an existing or adopted pane", routr_home_not_passed: "Existing pane keeps its own ROUTR_HOME", sandbox: "Sandbox may limit harness access",
   branch_unowned: "Branch ownership cannot be proved", worktree_left: "Launch worktree was left", branch_changed: "Launch branch has changed",
   copy_missing: "Requested copy source is missing", messages_dropped: "Stopped worker had queued messages",
+  lead_terminal_suspect: "Lead session points to a shell terminal", worker_placement: "Worker parent or space unconfirmed",
   terminal_left: "A finished worker terminal could not be removed",
   process_unseen: "Saved process id cannot prove the harness state", cleanup_unseen: "Cleanup sees git state only", launch_not_found: "Launch has no row in the selected ledger", headroom_unused: "Given headroom was not used", cleanup_terminals_only: "Cleanup sees git state and core terminals",
   other_worktrees: "Repository has other worktrees", branch_unmerged: "Unmerged branch was kept", detached_unseen: "Detached commands cannot be seen",
