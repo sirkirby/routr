@@ -762,8 +762,13 @@ terminal of herdr-core. The lead follows it with `routr wait`, `routr send` and 
 and questions are still read from the terminal with `hc read`. This path has been run with a real harness on macOS;
 Windows is not measured. What that means on your machine:
 
+- **Which lead.** Launch checks that `HC_TERMINAL_ID` names a live terminal by address. It reports that address
+  and the space identifier locally in `lead_terminal`. A valid address can still belong to another lead. A session
+  with a foreground shell draws a warning, as does a worker whose first startup reading fails to confirm its
+  parent or space. Launch never guesses another lead from the working folder or focus. Use the verified address
+  for both launch and unnamed wait. Changing a tab's space does not change its parent or the saved launch place.
 - **What it asks of `hc` and `herdr-app`.** `hc get` of your terminal, for its address and its app space; `hc run --bg
-  --json` with `--name`, `--cwd`, `--outlive-parent` and `--no-notify`, and, when your terminal has a `herdr.space` label,
+  --json` with `--name`, `--cwd`, `--parent`, `--outlive-parent` and `--no-notify`, and, when your terminal has a `herdr.space` label,
   that label and a `herdr.tab` label, and always a `routr.worker` label holding the id of the worker's record;
   `herdr-app do tab.rename` to name the tab for the worker; `hc get` while it starts; and at cleanup `hc get`, `hc kill`
   and `hc rm`. `workers`, and each look by `wait`, `send` and `stop`, use `hc get <terminal> --json`; send then uses

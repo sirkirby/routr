@@ -4,13 +4,26 @@ Read this when `where.execution` in a routr answer is `terminal` (`HC_TERMINAL_I
 `1`). It says what differs from the steps; the loop is in the skill's `SKILL.md`.
 
 In the Herdr app, or any herdr-core terminal, `routr launch` runs the
-harness itself, interactively, in a terminal of its own: a tab in your space, named for the worker, so the user sees the
-real harness at work. Use `hc` for these workers as you use herdr's skill for panes (`hc --skill` is core's own guide).
+harness interactively in a terminal of its own. When the lead has an app space, the worker gets a named tab there.
+Use `hc` for these workers as you use herdr's skill for panes (`hc --skill` is core's own guide).
 `routr launch` and `routr cleanup --worker` are routr's; `routr workers` says where each one's terminal is (asking `hc`);
 `routr wait`, `routr send` and `routr stop` follow it through `hc`; `routr watch` still says to use its terminal and
 does nothing else. Dispatch, the task file, `--advice`, the model and effort choice, `check` and `record` are as in herdr. What
 differs:
 
+- **Verify the lead.** A tool shell can inherit another terminal's address. Look up the address in
+  `HC_TERMINAL_ID` with `hc get <address> --json`. Compare its foreground program and project with `hc ls`
+  and, in the app, its tab in `herdr-app ls`. Focus, a space's folder, `--cwd` and `--lead-session` cannot
+  establish parentage. If the address is wrong, set `HC_TERMINAL_ID` to the verified lead address just for
+  dispatch, launch and any unnamed wait on this core. If you cannot identify your lead, ask before launching.
+- **Check the first worker before opening more.** Compare launch's `lead_terminal.address` and
+  `lead_terminal.space` with your lead. In `hc get <worker.terminal> --json`, check `parent` and the
+  `herdr.space` label separately. In the app, check the lead's `sub_agents` in `herdr-app ls` or the Agents
+  sidebar. Moving a tab cannot fix its parent.
+- **If placement is wrong**, pause further launches on this core. Follow the existing worker by name through
+  cleanup without launching it again. Recheck the lead. If the inherited address was wrong, correct it for the
+  next launch. If the verified lead already matches `lead_terminal` but the worker's parent or space differs,
+  report the discrepancy to the user and wait for direction before opening more workers there.
 - **It starts with its task.** Launch needs `--task-file` (or `--task`) and `--advice`, and refuses `--pane` and
   `--direction`. `--worktree`, `--base` and `--copy` work as in step 3 (`launch.md`): routr makes the git worktree, under
   `~/.local/share/routr/worktrees`. Your task goes in a file only that worker reads, and its first message only says

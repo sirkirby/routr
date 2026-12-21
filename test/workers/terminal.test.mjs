@@ -36,19 +36,19 @@ const recordOf = (name = "w1") => JSON.parse(readFileSync(join(runDir(name), "wo
 const runWorker = (name, deps) => runner(runDir(name), recordOf(name).id, deps);
 
 const SECRET = "a brief only the worker may see, long enough to be recognised anywhere it is quoted";
-const LEAD = { address: "t3", name: "lead", labels: { "herdr.space": "sp1" } };
+const LEAD = { address: "t3", state: "live", name: "lead", labels: { "herdr.space": "sp1" } };
 // `hc` and `herdr-app`, answering in core's schema (hc 0.1.17). `sees` is what `get` says of the worker's terminal, in
 // order, the last repeating; `over` replaces any answer by its word.
-const fakeHc = ({ sees = [{ status: { app: "x", state: "working" }, turn: 0 }], over = {}, name = "w1" } = {}) => {
+const fakeHc = ({ sees = [{ status: { app: "x", state: "working" }, turn: 0 }], over = {}, name = "w1", lead = LEAD } = {}) => {
   const calls = []; let seen = 0;
   const run = async (cmd, args, ms) => {
     calls.push({ cmd, args, ms });
     const a = over[args[0]];
     if (a !== undefined) { const v = typeof a === "function" ? a(args, calls) : a; if (v !== undefined) return v; }
     if (cmd === "herdr-app") return { code: 0, out: "" };
-    if (args[0] === "get" && args[1] === "t3") return { code: 0, out: JSON.stringify(LEAD) };
+    if (args[0] === "get" && args[1] === lead.address) return { code: 0, out: JSON.stringify(lead) };
     // The label launch set, as hc keeps it, read from the record; `sees` may say otherwise.
-    if (args[0] === "get") { const t = sees[Math.min(seen++, sees.length - 1)]; return { code: 0, out: JSON.stringify({ address: "t9", name, state: "live", labels: existsSync(join(runDir("w1"), "worker.json")) ? { "routr.worker": recordOf().id } : {}, ...t }) }; }
+    if (args[0] === "get") { const t = sees[Math.min(seen++, sees.length - 1)]; return { code: 0, out: JSON.stringify({ address: "t9", name, state: "live", parent: lead.address, labels: { ...lead.labels, ...(existsSync(join(runDir(name), "worker.json")) ? { "routr.worker": recordOf(name).id } : {}) }, ...t }) }; }
     if (args[0] === "run") return { code: 0, out: JSON.stringify({ address: "t9", name }) };
     if (args[0] === "read") return { code: 0, out: "the screen\n" };
     return { code: 0, out: "{}" };
@@ -103,7 +103,9 @@ test("in the app a worker gets a tab of its own, running routr's runner, with it
   expect([r.ok, r.state, r.pane]).toEqual([true, "prompted", null]);
   expect(r.headline).toBe("routr: w1 (claude) took its task in terminal t9");
   const run = f.hc.calls.find((c) => c.args[0] === "run").args, tab = run[run.indexOf("--label") + 3];
-  expect(run.slice(0, run.indexOf("--label"))).toEqual(["run", "--bg", "--json", "--name", "w1", "--cwd", r.cwd, "--outlive-parent", "--no-notify"]);
+  expect(run.slice(0, run.indexOf("--label"))).toEqual(["run", "--bg", "--json", "--name", "w1", "--cwd", r.cwd, "--parent", "t3", "--outlive-parent", "--no-notify"]);
+  expect(r.lead_terminal).toEqual({ address: "t3", space: "sp1" });
+  expect(r.ran.join(" ")).toContain("--parent t3");
   expect(run).toContain("herdr.space=sp1");
   expect(tab).toMatch(/^herdr\.tab=routr-[a-f0-9]{32}$/);
   const id = recordOf().id;
@@ -140,13 +142,70 @@ test("in the app a worker gets a tab of its own, running routr's runner, with it
 });
 
 test("off the app there are no app labels to give and no tab to name; it still carries the worker's id, and a terminal is started", async () => {
-  const f = fixture("claude", { hc: fakeHc({ over: { get: (a) => (a[1] === "t3" ? { code: 0, out: JSON.stringify({ address: "t3", labels: {} }) } : undefined) } }) });
+  const f = fixture("claude", { hc: fakeHc({ lead: { ...LEAD, labels: {} } }) });
   const r = await f.go();
   expect(r.state).toBe("prompted");
   const run = f.hc.calls.find((c) => c.args[0] === "run").args;
+  expect(r.lead_terminal).toEqual({ address: "t3", space: null });
+  expect(run[run.indexOf("--parent") + 1]).toBe("t3");
   expect(run.filter((a) => a === "--label").length).toBe(1);
   expect(run).toContain(`routr.worker=${recordOf().id}`);
   expect(f.hc.calls.filter((c) => c.cmd === "herdr-app")).toEqual([]);
+});
+
+test("an agent inheriting another shell gets a warning, and a scoped lead controls parent, tab and unnamed wait", async () => {
+  const other = { ...LEAD, address: "t4", labels: { "herdr.space": "sp2" }, foreground: { name: "zsh", cwd: "/elsewhere", argv: [SECRET] } };
+  const args = ["--lead-session", V4];
+  const wrong = await fixture("codex", { name: "wrong", extra: args, env: { HC_TERMINAL_ID: "t4" }, hc: fakeHc({ name: "wrong", lead: other }) }).go();
+  expect(wrong.warnings.map(warningCode)).toContain("lead_terminal_suspect");
+  expect(wrong.lead_terminal).toEqual({ address: "t4", space: "sp2" });
+  expect(JSON.stringify(wrong)).not.toContain("/elsewhere");
+  expect(JSON.stringify(wrong)).not.toContain(SECRET);
+  const f = fixture("codex", { extra: args, hc: fakeHc({ lead: { ...LEAD, foreground: { name: "codex", cwd: "/elsewhere" } } }) });
+  const ok = await f.go(), run = f.hc.calls.find((c) => c.args[0] === "run").args;
+  expect(ok.warnings).toEqual([]);
+  expect([run[run.indexOf("--parent") + 1], recordOf().lead.id]).toEqual(["t3", "t3"]);
+  expect(run).toContain("herdr.space=sp1");
+  const waited = await waitCommand(["--timeout", "0"], { env: LEAD_ENV, settings: () => cfg(), hc: f.hc.run });
+  expect(waited.elsewhere).toEqual(["wrong"]);
+  expect(waited.workers.map((w) => w.name)).toEqual(["w1"]);
+});
+
+test("a shell lead is legitimate and a different working folder alone is no evidence of a wrong lead", async () => {
+  const lead = { ...LEAD, foreground: { name: "bash", cwd: "/other-project" } };
+  const r = await fixture("claude", { hc: fakeHc({ lead }) }).go();
+  expect([r.state, r.warnings]).toEqual(["prompted", []]);
+});
+
+test("a machine-qualified space stays intact and an inherited agent session also warns about a foreground shell", async () => {
+  const space = "lab.host/sp0123456789abcdef0123456789abcdef";
+  const lead = { ...LEAD, labels: { "herdr.space": space }, foreground: { name: "pwsh.exe" } };
+  const f = fixture("claude", { env: { CODEX_THREAD_ID: "01a1f952-b5ab-7fe0-89e1-f7887d45923e" }, hc: fakeHc({ lead }) });
+  const r = await f.go();
+  expect(r.lead_terminal).toEqual({ address: "t3", space });
+  expect(f.hc.calls.find((c) => c.args[0] === "run").args).toContain(`herdr.space=${space}`);
+  expect(r.warnings.map(warningCode)).toEqual(["lead_terminal_suspect"]);
+});
+
+test("an absent, ambiguous or ended lead is refused before reserving the worker", async () => {
+  for (const data of [{}, { ...LEAD, state: "finished" }, { ...LEAD, address: "t4" }, { ...LEAD, labels: [] }, { ...LEAD, labels: { "herdr.space": SECRET } }, { ...LEAD, labels: { "herdr.space": "/a/path" } }]) {
+    const hc = fakeHc({ over: { get: { code: 0, out: JSON.stringify(data) } } });
+    const r = await fixture("claude", { hc }).go();
+    expect([r.state, hc.words(), existsSync(runDir("w1"))]).toEqual(["failed", ["get"], false]);
+    expect(JSON.stringify(r)).not.toContain(SECRET);
+  }
+});
+
+test("a moved tab and a wrong parent are checked separately without losing or relaunching the worker", async () => {
+  for (const mismatch of [{ parent: "t4" }, { parent: null }, { labels: { "herdr.space": "sp2" } }]) {
+    const name = "case-" + (mismatch.parent ?? (mismatch.labels ? "space" : "missing"));
+    const hc = fakeHc({ name, sees: [{ ...mismatch, status: { state: "working" } }] });
+    const r = await fixture("claude", { name, hc }).go();
+    expect(r.warnings.map(warningCode)).toContain("worker_placement");
+    expect([r.state, recordOf(name).terminal, hc.words().filter((c) => c === "run").length]).toEqual(["prompted", "t9", 1]);
+    expect(noted(r)).toContain("hc get t9");
+    expect(noted(r)).toContain("routr cleanup --worker");
+  }
 });
 
 test("a tab the app has not adopted yet is named again", async () => {
@@ -169,6 +228,7 @@ test("a name hc refuses gets one more try with the worker's id, and the record s
   const r = await f.go();
   expect(r.state).toBe("prompted");
   const names = f.hc.calls.filter((c) => c.args[0] === "run").map((c) => c.args[c.args.indexOf("--name") + 1]);
+  for (const { args } of f.hc.calls.filter((c) => c.args[0] === "run")) expect(args[args.indexOf("--parent") + 1]).toBe("t3");
   expect(names[0]).toBe("w1");
   expect(names[1]).toMatch(/^w1-[a-f0-9]{8}$/);
   expect(JSON.parse(readFileSync(join(runDir("w1"), "worker.json"), "utf8")).terminal_name).toBe(names[1]);

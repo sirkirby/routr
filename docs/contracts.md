@@ -880,6 +880,14 @@ launch as before.
   whose run folder exists; with `--worktree`, what a headless launch refuses; the subscription turned off; the harness not
   signed in; for Kiro, a `--model` its own list does not have; `hc` refusing, not answering, or answering what routr cannot
   read about the lead's own terminal.
+- `lead_terminal` once resolved is `{ address, space }`, the live terminal matching `HC_TERMINAL_ID` and its
+  `herdr.space` identifier (null outside an app space). A different address, non-live state or malformed space
+  refuses before reservation. The address is the explicit `hc run --parent` and the place saved for unnamed wait.
+  A lead session with a foreground shell draws a warning and a step to check the lead. A worker whose first
+  successful startup read does not confirm both parent and space draws a warning and a step to inspect that
+  worker. If placement is wrong, the lead pauses further launches on this core and rechecks the address.
+  If the address was correct, the lead reports the mismatch to the user and waits for direction.
+  Neither warning changes the launch state or starts another worker.
 - `--worktree <branch>` (with `--base`, `--copy`): as a headless launch.
 - `--timeout` (default `120s`) bounds the wait for it to start.
 - `start` is the harness's command as the runner will run it: `start.argv` ends with its first message, which says only

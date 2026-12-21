@@ -94,8 +94,8 @@ const fakeHerdr = (cwd, agent, shellName = SHELL_NAME) => {
 };
 // herdr-core, with a lead in t3: the worker's terminal is t9.
 const fakeHc = (name) => async (cmd, args) => {
-  if (args[0] === "get" && args[1] === "t3") return { code: 0, out: JSON.stringify({ address: "t3", name: "lead", labels: { "herdr.space": "sp1" } }) };
-  if (args[0] === "get") { let id; try { id = JSON.parse(readFileSync(join(home(), ".local/state/routr/workers", name, "worker.json"), "utf8")).id; } catch {} return { code: 0, out: JSON.stringify({ address: "t9", name, state: "live", labels: id ? { "routr.worker": id } : {}, status: { app: "x", state: "working" }, turn: 0 }) }; }
+  if (args[0] === "get" && args[1] === "t3") return { code: 0, out: JSON.stringify({ address: "t3", state: "live", name: "lead", labels: { "herdr.space": "sp1" } }) };
+  if (args[0] === "get") { let id; try { id = JSON.parse(readFileSync(join(home(), ".local/state/routr/workers", name, "worker.json"), "utf8")).id; } catch {} return { code: 0, out: JSON.stringify({ address: "t9", parent: "t3", name, state: "live", labels: { "herdr.space": "sp1", ...(id ? { "routr.worker": id } : {}) }, status: { app: "x", state: "working" }, turn: 0 }) }; }
   return { code: 0, out: args[0] === "run" ? JSON.stringify({ address: "t9", name }) : "{}" };
 };
 const CORE = { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: "/lead.sock", HC_SCOPE: "lead-scope" };

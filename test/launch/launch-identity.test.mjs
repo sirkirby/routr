@@ -205,8 +205,8 @@ const terminalHc = (status) => {
   const answer = (o) => ({ code: 0, out: JSON.stringify(o) });
   return async (cmd, a) => {
     if (a[0] === "run") label = a.find((v) => v.startsWith("routr.worker="))?.slice("routr.worker=".length);
-    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", labels: {} })
-      : a[0] === "get" ? answer({ address: "t9", name: "traced", state: "live", labels: { "routr.worker": label }, status, turn: status.state === "done" ? 1 : 0 })
+    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", state: "live", labels: {} })
+      : a[0] === "get" ? answer({ address: "t9", parent: "t3", name: "traced", state: "live", labels: { "routr.worker": label }, status, turn: status.state === "done" ? 1 : 0 })
       : a[0] === "run" ? answer({ address: "t9" }) : answer({});
   };
 };

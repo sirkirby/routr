@@ -237,7 +237,7 @@ test("named usage includes its fresh read and admits recorded statusline source 
 });
 
 test("a terminal launch reports its backend, keeps its index entry, and cleanup --worker links to it", async () => {
-  const x = exporting({ HC_TERMINAL_ID: "t3" }), advice = join(x.home, "advice.json"), task = "BRIEF_MARKER";
+  const x = exporting({ HC_TERMINAL_ID: "t3", CODEX_THREAD_ID: "01a1f952-b5ab-7fe0-89e1-f7887d45923e" }), advice = join(x.home, "advice.json"), task = "BRIEF_MARKER";
   writeFileSync(advice, JSON.stringify({ id: "abc12345", brief_sha: briefSha(task), mode: "dispatch", level: "standard" }));
   const answer = (o) => ({ code: 0, out: JSON.stringify(o) });
   let label = null;
@@ -246,12 +246,18 @@ test("a terminal launch reports its backend, keeps its index entry, and cleanup 
   const hc = async (cmd, a) => { if (a[0] === "run") { label = a.find((v) => v.startsWith("routr.worker="))?.slice("routr.worker=".length);
     const run = a[a.indexOf("--run") + 1];
     writeFileSync(join(run, "run.json"), JSON.stringify({ pid: 1, started_at: new Date().toISOString(), id: a[a.indexOf("--id") + 1], harness_pid: 2, session: given })); }
-    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", labels: {} })
-      : a[0] === "get" ? answer({ address: "t9", name: "traced", state: "live", labels: { "routr.worker": label }, status: { state: "done" }, turn: 1 }) : a[0] === "run" ? answer({ address: "t9" })
+    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", state: "live", foreground: { name: "zsh" }, labels: { "herdr.space": "sp0123456789abcdef" } })
+      : a[0] === "get" ? answer({ address: "t9", parent: "t3", name: "traced", state: "live", labels: { "routr.worker": label }, status: { state: "done" }, turn: 1 }) : a[0] === "run" ? answer({ address: "t9" })
       : a[0] === "send" ? answer({ turn: 2, started: true }) : answer({}); };
   const opts = { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), hc, self: (a) => ["/bin/routr", ...a], models: async () => null, ready: async () => null, sleep: async () => {} };
   const r = await launch(["--subscription", "claude", "--name", "traced", "--model", "sonnet", "--task", task, "--advice", advice], opts);
   expect([r.state, r.worker.backend]).toEqual(["prompted", "terminal"]);
+  // The app space is missing on the worker. The warnings travel as codes alone.
+  const logs = join(x.home, ".cache/routr/otel/logs");
+  const queued = readdirSync(logs).map((file) => readFileSync(join(logs, file), "utf8")).join("");
+  expect(queued).toContain("lead_terminal_suspect");
+  expect(queued).toContain("worker_placement");
+  expect(queued + JSON.stringify(x.batches())).not.toContain(r.lead_terminal.space);
   const s = x.spans().find((v) => v.name === "routr launch"), a = attrs(s);
   expect(a).toMatchObject({ "routr.kind": "claude", "routr.backend": "terminal", "routr.launch.state": "prompted", "gen_ai.agent.name": "traced" });
   // The task the worker took: a CLIENT child of the launch, naming the session its runner started Claude Code under.
@@ -295,8 +301,8 @@ test("a traced terminal Codex launch waits for the session its own record files 
   const hc = async (cmd, a) => {
     if (a[0] === "run") { label = a.find((v) => v.startsWith("routr.worker="))?.slice("routr.worker=".length); dir = a[a.indexOf("--run") + 1]; id = a[a.indexOf("--id") + 1];
       writeFileSync(join(dir, "run.json"), JSON.stringify({ pid: 1, started_at: new Date(Date.now() - 1000).toISOString(), id, harness_pid: 2 })); }
-    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", labels: {} })
-      : a[0] === "get" ? answer({ address: "t9", name: "codexw", state: "live", labels: { "routr.worker": label }, status: { state: "working" }, turn: 1 }) : a[0] === "run" ? answer({ address: "t9" })
+    return cmd === "herdr-app" ? answer({}) : a[0] === "get" && a[1] === "t3" ? answer({ address: "t3", state: "live", labels: {} })
+      : a[0] === "get" ? answer({ address: "t9", parent: "t3", name: "codexw", state: "live", labels: { "routr.worker": label }, status: { state: "working" }, turn: 1 }) : a[0] === "run" ? answer({ address: "t9" })
       : a[0] === "send" ? answer({ turn: 2, started: true }) : answer({}); };
   const opts = { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), hc, self: (a) => ["/bin/routr", ...a], models: async () => null, ready: async () => null,
     now: () => ticks, sleep: async (ms) => { ticks += ms; if (++looks === 3) rollout(); } };
@@ -308,7 +314,7 @@ test("a traced terminal Codex launch waits for the session its own record files 
   expect((await sendCommand(["--name", "codexw", "--kind", "other", "--task", "MESSAGE_MARKER"], opts)).state).toBe("delivered");
   expect(attrs(x.spans().filter((v) => v.name === "invoke_agent codexw").at(-1))["gen_ai.conversation.id"]).toBe(V7);
   expect((await workersCommand(["--name", "codexw"], { ...opts, hc })).workers[0]).toMatchObject({ session: V7 });
-  expect((await cleanup(["--worker", "codexw"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), hc: async (cmd, a) => (a[0] === "get" && a[1] !== "t3" ? answer({ address: "t9", name: "codexw", state: "live", labels: { "routr.worker": label }, status: { state: "done" }, turn: 1 }) : hc(cmd, a)) })).state).toBe("removed");
+  expect((await cleanup(["--worker", "codexw"], { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), hc: async (cmd, a) => (a[0] === "get" && a[1] !== "t3" ? answer({ address: "t9", parent: "t3", name: "codexw", state: "live", labels: { "routr.worker": label }, status: { state: "done" }, turn: 1 }) : hc(cmd, a)) })).state).toBe("removed");
   // Kiro keeps no id routr can prove is its worker's: none is guessed, and launch does not wait for one.
   looks = 0;
   const k = await launch(["--subscription", "kiro", "--name", "kirow", "--model", "m", "--task", "BRIEF_MARKER", "--advice", adviceFor(x.home, "BRIEF_MARKER")], { ...opts, hc: async (cmd, a) => { const v = await hc(cmd, a); return a[0] === "get" && a[1] !== "t3" ? answer({ ...JSON.parse(v.out), name: "kirow" }) : v; } });

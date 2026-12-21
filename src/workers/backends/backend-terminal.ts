@@ -9,7 +9,7 @@ import { warning } from "../../cli/warnings.ts";
 import { leadPlace } from "../../launch/backends.ts";
 import { handingOver, launchCarriers, currentLaunch, inputNeeded, SESSION_WAIT_MS, tracing } from "../../observability/traces.ts";
 import { assignSession, sessionSource, workerSession } from "../worker-session.ts";
-import { sessionId } from "../../observability/trace-context.ts";
+import { leadSession, sessionId } from "../../observability/trace-context.ts";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:os";
 import { writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesse
 import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "../../cli/next.ts";
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.ts";
-import { leadTerminal, openTerminal } from "../../platform/core-tab.ts";
+import { leadTerminal, openTerminal, placedWith } from "../../platform/core-tab.ts";
 import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";
 import { processAlive, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { start } from "../../platform/processes.ts";
@@ -161,9 +161,20 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
   const plannedTree = o.worktree ? await planWorktree({ ...o, worktree: o.worktree }, out.cwd) : null;
   const config = await refuseSettings(o, out, { settings, ready, checkListed });
   const until = now() + o.timeout;
-  if (!env.HC_TERMINAL_ID) throw new Error("The lead terminal has no address");
-  const lead = await leadTerminal({ HC_TERMINAL_ID: env.HC_TERMINAL_ID }, hc);
-  if (lead.code) throw new Error(`${HC_WHY[lead.code]} when asked about this terminal, so no worker was started (${lead.code})`);
+  const place = leadPlace(env);
+  if (place?.in !== "terminal") throw new Error("The lead terminal has no address");
+  const resolved = await leadTerminal(place.id, hc);
+  if (!resolved.lead) {
+    out.next.push(doNext("Check the live lead address with hc ls and hc get, then set HC_TERMINAL_ID to that address for this launch."));
+    throw new Error(`${HC_WHY[resolved.code]} when asked about this terminal, so no worker was started (${resolved.code})`);
+  }
+  const { lead } = resolved;
+  out.lead_terminal = lead;
+  // An agent's tool shell can inherit another terminal. Neither the worker's folder nor a session id chooses a parent.
+  if (resolved.shell && leadSession(env, o["lead-session"])) {
+    out.warnings.push(warning("lead_terminal_suspect", "A lead session was supplied but the lead terminal has a shell in the foreground. HC_TERMINAL_ID may belong to another terminal."));
+    out.next.push(runNext("Check that this is your lead before launching more workers. Use its verified HC_TERMINAL_ID for launch and unnamed wait.", ["hc", "get", lead.address]));
+  }
   // The run folder by its path, and the record's id to check there: the terminal's HOME is the core's, which may not be this one.
   const id = randomUUID().replace(/-/g, ""), program = self(["workers", "--run", runDir(o.name), "--id", id]);
   if (!program) throw new Error("routr cannot find its own program to run in the worker's terminal");
@@ -184,14 +195,14 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });
     w = newRecord({ id, name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
-      subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree, lead: leadPlace(env) },
+      subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree, lead: place },
     { backend: "terminal", terminal_name: o.name, config: locations });
     save({});
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "terminal", run: dir, terminal: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
   // The space label is core's and the program routr's own: the log says what they are.
-  out.ran.push(displayCommand(["hc", "run", "--bg", "--json", "--name", o.name, "--cwd", out.cwd, "--outlive-parent", "--no-notify", ...(lead.space ? ["--label", "herdr.space=<lead's space>", "--label", `herdr.tab=routr-${id}`] : []), "--label", `${WORKER_LABEL}=${id}`, "--", "routr", "workers", "--run", dir, "--id", id]));
+  out.ran.push(displayCommand(["hc", "run", "--bg", "--json", "--name", o.name, "--cwd", out.cwd, "--parent", lead.address, "--outlive-parent", "--no-notify", ...(lead.space ? ["--label", "herdr.space=<lead's space>", "--label", `herdr.tab=routr-${id}`] : []), "--label", `${WORKER_LABEL}=${id}`, "--", "routr", "workers", "--run", dir, "--id", id]));
   // The task goes with the terminal's program: handing it over is opening the terminal.
   handingOver();
   const opened = await openTerminal({ name: o.name, id, cwd: out.cwd, lead, argv: program, labels: [`${WORKER_LABEL}=${id}`], trying: (name: string) => save({ terminal_name: name }), run: hc, pause: sleep });
@@ -216,12 +227,20 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
   };
   const started = (detail: string) => { out.ok = true; out.state = "prompted"; step("prompt", true, detail); out.next.push(...follow); };
   const ended = (detail: string) => { out.screen = WITHHELD; out.next.push(readStep(w)); throw new Error(`${h.label} ended before it started the task (${detail})`); };
+  let checkedPlacement = false;
   let quietSince = null; // when this launch first saw the harness running with nothing reported
   for (;;) {
     const left = until - now(), got = await getTerminal(opened.terminal, hc, Math.max(1000, Math.min(10000, left)));
     const ran = fields(runRecord(o.name, dir).value);
     if (got.ok) {
       const t = fields(got.data), word = statusWord(t), turn = turnOf(t);
+      if (!checkedPlacement) {
+        checkedPlacement = true;
+        if (!placedWith(t, lead)) {
+          out.warnings.push(warning("worker_placement", "hc did not confirm the expected worker parent and space. The worker may already be running."));
+          out.next.push(runNext("Check this worker's parent and space against lead_terminal. Follow it by name without relaunching it. If placement is wrong, pause further launches on this core and recheck the lead. If the lead was correct, report the mismatch to the user and wait for direction.", ["hc", "get", opened.terminal]));
+        }
+      }
       if (word === "working" || word === "done" || turn > 0) return started(`${h.label} started the task's turn (status ${word ?? "none"}, turn ${turn})`);
       if (isFinished(t)) return ended(Number.isInteger(t.exit_code) ? `exit code ${t.exit_code}` : "its terminal finished");
       if (word === "blocked") { const kind = statusKind(t); return needsInput("startup_question", `${h.label} is waiting at a question before it can start.`, { hc: { state: "blocked", ...(kind ? { kind } : {}) } }); }
