@@ -74,8 +74,9 @@ pane routr opened for that worker, that closes the pane, and its screen with it,
 pane of your own that you gave launch with `--pane` is left, and stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
 screen or a report to read, the answer's `next` names the command that reads it (a pane with herdr, a tab with `hc`,
 or the report file); a `wait` that timed out may offer only another wait. For
-anything else in a pane, use the herdr skill. In the Herdr app also read `references/herdr-app.md`; outside herdr and
-the app, `references/headless.md`. They say what else differs.
+anything else in a pane, use the herdr skill. In the Herdr app or any herdr-core terminal, read
+`references/herdr-app.md` before dispatch to verify the lead. If dispatch first tells you `where.execution`
+is `terminal`, do that check before launch. For headless workers, read `references/headless.md`.
 
 Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
 reach it or pick a step up part-way: after a harness shortens a long session, a reference you read earlier may be

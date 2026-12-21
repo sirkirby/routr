@@ -238,7 +238,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
         checkedPlacement = true;
         if (!placedWith(t, lead)) {
           out.warnings.push(warning("worker_placement", "hc did not confirm the expected worker parent and space. The worker may already be running."));
-          out.next.push(runNext("Check this worker's parent and space against lead_terminal. Follow it by name and do not launch it again.", ["hc", "get", opened.terminal]));
+          out.next.push(runNext("Check this worker's parent and space against lead_terminal. Follow it by name without relaunching it. If placement is wrong, pause further launches on this core and recheck the lead. If the lead was correct, report the mismatch to the user and wait for direction.", ["hc", "get", opened.terminal]));
         }
       }
       if (word === "working" || word === "done" || turn > 0) return started(`${h.label} started the task's turn (status ${word ?? "none"}, turn ${turn})`);
