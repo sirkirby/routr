@@ -5,7 +5,11 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Herdr App launches show the lead terminal and space, set the worker's parent explicitly and warn about possible placement mistakes. (issue #315)
+## v0.25.4 — 2026-12-21
+
+[Full notes](docs/releases/v0.25.4.md)
+
+- Herdr App launches show the lead terminal and space, set the worker's parent explicitly and warn about possible placement mistakes. (#316)
 
 ## v0.25.3 — 2026-12-20
 
