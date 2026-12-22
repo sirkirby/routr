@@ -68,13 +68,13 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   `<harness>-<name>` is an extra account of that harness: choose from that harness's models, and `launch --harness`
   takes it when the user's settings put it first. `excluded` lists subscriptions the
   user does not give work this hard, any the user turned off, and any whose harness is not signed in (its `why`
-  says what to run). Never spend a reserve: when everything is at its reserve, hold the work or ask
+  says what to run). The reserve is what the user keeps for themselves: when everything is at its reserve, hold the work or ask
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and
   unset means `normal`. A metered account taking turns with others of the same `use` carries `share`
   (`weight`, `target` and `behind`: its weight, the part of the launches that
-  gives it, and how many launches it is behind that part). Above 0 it is next, and routr never counts it more than 3
-  behind; with no launches yet, a subscription goes first. It is a ratio of launches, not a budget or
+  gives it, and how many launches it is behind that part). It is next when it is further behind than the
+  subscriptions, counted together, are; with no launches yet, a subscription goes first. It is a ratio of launches, not a budget or
   a headroom. A metered seat at its limit or reserve leaves it; one waiting for a
   subscription of its own harness has no `share`, and no row has one when the ledger cannot be read.

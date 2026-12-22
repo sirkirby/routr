@@ -75,7 +75,7 @@ export function levelModels(value: unknown, inherited: Choices | null = null, le
   return out;
 }
 export const sameLevelModel = (a?: Model | null, b?: Model | null) => a?.model === b?.model && a?.effort === b?.effort;
-// `share`: this account's weight in the user's ratio of launches between normal metered accounts with room. A whole number,
+// `share`: a metered account's weight in the launches on the accounts with the same use (shares.ts). A whole number,
 // so 3 and 1 read as "three for every one"; anything else is reported and left out, which means no ratio of its own.
 export const SHARE_MAX = 99;
 export const isShare = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= SHARE_MAX;

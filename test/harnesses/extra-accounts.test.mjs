@@ -442,6 +442,10 @@ test("launch follows the user's account settings: --harness takes the advised ac
     expect(r.next.find((n) => n.template?.includes("--harness")).template).toBe("routr launch <its flags> --harness testy");
   }
   expect((await go(["--subscription", "testy"], { primary: null })).r.error).toContain("it is offered, its room unknown");
+  // An account set to first comes before a normal one of its harness, and a fallback one is refused before it too.
+  const uses = (own, b) => ({ edit: (s) => { s.ranked = [{ subscription: "testy", class: "included", use: own, usable: 0.9 }, { subscription: "testy-b", class: "included", use: b, usable: 0.1 }]; } });
+  expect((await go(["--harness", "testy"], uses("normal", "first"))).r).toMatchObject({ state: "prompted", subscription: "testy-b" });
+  expect((await go(["--subscription", "testy"], uses("fallback", "first"))).r.error).toContain("testy-b comes first");
   expect((await go(["--subscription", "testy"], { primary: 100 })).r).toMatchObject({ state: "prompted", subscription: "testy" });
   // With a reason it goes, and the change is in the answer, its headline, its next and the row, and stays once closed.
   const said = await go(["--subscription", "testy", "--account-why", why], { name: "moved" });
@@ -1396,6 +1400,9 @@ test("guided setup shows a hardest work, reserve, use or launch share the file d
       classes: { claude: "included", "claude-work": "metered", "claude-two": "metered" }, answers: ["1", "2", "b", "b", "8"] });
     expect([g.r.ok, g.left, hardest, g.shown.join("\n").includes("Launch share (3)")]).toEqual([true, 0, hardest, offered]);
   }
+  // A hardest work that is no level reads as strong here too, so the pair is still asked its shares.
+  const misspelt = await guidedRun({ config: { subscriptions: { claude: { ...BASE, hardest_work: "stong", accounts: { work: WORK } } } }, classes: { claude: "metered", "claude-work": "metered" }, answers: ["1", "1", "b", "b", "8"] });
+  expect(misspelt.shown.join("\n")).toContain("Launch share (none)");
   // A share written as a word that is no share: Enter on no share takes it out, and the review does not say none to none.
   const word = await guidedRun({ config: { subscriptions: { claude: { ...BASE, share: "none", accounts: { work: WORK } } } }, classes: metered, answers: ["1", "1", "6", "", "b", "b", "8"] });
   expect([word.r.ok, word.left, word.saved.claude, review(word)]).toEqual([true, 0, { ...BASE, accounts: { work: WORK } }, ['Claude Code: launch share "none" → none']]);

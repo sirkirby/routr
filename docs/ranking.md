@@ -87,7 +87,7 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 
 A metered account shows no room, or a budget, which does not expire as a plan's window does. Sorted by room, it would
 come last for as long as any subscription had some. So it takes a part of the launches instead: each account with the same
-use counts as 1, or a metered one as the `share` you give it. While it is behind its part, it is next. One metered seat
+use counts as 1, or a metered one as the `share` you give it. It is next when it is further behind its part than your subscriptions, counted together, are behind theirs. One metered seat
 beside two subscriptions of other harnesses gets every third launch; with a share of 2, every second. Two metered seats alone, with
 weights 2 and 1, get two launches to one. A budget at 40% does not change that. At the budget the account leaves,
 and it returns on the next call after the budget is raised. A budget on Claude is invisible to routr, so its turns
@@ -95,8 +95,8 @@ continue until Anthropic stops the seat.
 
 Dispatch and unnamed usage read the ledger for this only when a metered account shares a use with another account. It
 goes by routr's own launches on these accounts in the default ledger: each gives every account its part of one launch, and takes one from the
-account it ran on. An account is never more than three launches behind or ahead, so one whose use you change takes a few launches to
-join in and does not catch up on all the work it did not get before.
+account it ran on. An account is never more than three launches behind or ahead, so one whose use you change does not catch up on all the
+work it did not get before. It joins in with a run of launches: about five beside two subscriptions, more the larger its share.
 `--share name=off` takes a weight back to 1. Each metered row's `share` shows the weight, its part of the launches
 as a fraction, and how many launches it is behind. If the ledger cannot be read, no turns are taken and the note
 says so. Whether leads that follow the order reach the split is not measured.

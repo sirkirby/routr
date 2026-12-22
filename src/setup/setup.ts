@@ -90,7 +90,7 @@ function parsePairs<T>(args: string[], flag: string, parse: (model?: string, eff
 }
 export const parseHardest = (args: string[]) => parsePairs(args, "--hardest", parseLevel, "basic|standard|strong");
 export const parseUse = (args: string[]) => parsePairs(args, "--use", (v) => v && ACCOUNT_USE.includes(v) ? v : null, ACCOUNT_USE.join("|"));
-// `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.ts); `off` removes it.
+// `--share claude=3`: a metered account's weight in the launches on the accounts with the same use (shares.ts); `off` removes it.
 export const parseLaunchShare = (args: string[]) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
 // `--effort codex=high`: the everyday effort there, checked against the harness's own levels once it is found.
 const effortWord = (v?: string) => v && /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;

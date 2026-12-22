@@ -185,7 +185,7 @@ session logs; older stops leave capacity unknown. Caps roll over only when the r
 plan windows still roll over as before. A past reset holds the full reserve (a synthetic case, not seen live).
 A metered seat with a limit takes its turns among the accounts with the same use while it has usable room, except while a subscription
 of its own harness with that use has room: then it waits. At its limit or reserve it leaves them.
-The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is refused only when that harness has no account for the work. Claude Enterprise budgets are not visible to routr.
+The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so, and is not refused for it. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
 stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's

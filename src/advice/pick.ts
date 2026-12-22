@@ -118,7 +118,7 @@ type Pool = ReturnType<typeof poolOrder> & { use: string };
 export const roomOf = (row: Pick<Ranked, "usable">) => (row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`);
 function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[], unreadable: boolean) {
   const alone = pool.order.length === 1, room = roomOf(row);
-  const n = row.share, turn = n && `its part is ${Math.round(n.target * 100)}% of the launches on them, and it is ${n.behind} ${n.behind === 1 ? "launch" : "launches"} behind`;
+  const n = row.share, turn = n && `its part is ${Math.round(n.target * 100)}% of the launches on them, and it is the furthest behind`;
   const why = alone ? `the only account set to ${pool.use} with room for ${level} work (${room})`
     : pool.due === row.subscription ? `it is metered and its turn has come among the accounts set to ${pool.use} (${turn})`
     : row.usable != null && row.class !== "metered" ? `the most room of the subscriptions set to ${pool.use} (${room})`
