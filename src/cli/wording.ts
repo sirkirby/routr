@@ -22,7 +22,7 @@ const RULE = "routr stops sending workers there when less than this share is lef
 const NONE = "0% holds nothing back";
 const UNSET_EFFECT = "so routr holds nothing back (as with 0%)";
 export const RESERVE = {
-  what: `the share of each subscription routr never hands to workers, ${ROOM}`,
+  what: `the share of each subscription routr holds back from workers, ${ROOM}`,
   rule: RULE,
   none: NONE,
   flag: `the share routr holds back from workers, ${ROOM} (0.25 or 25%; ${NONE})`,

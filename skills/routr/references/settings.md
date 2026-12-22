@@ -52,15 +52,18 @@ Some entries in the file routr cannot use, and leaves out: `routr doctor` lists 
   harness instead of under its `accounts` (below). It gets no work. (An entry named `cursor` is read as `grok`; beside
   a `grok` entry, the `grok` one is read.)
 - A harness's entry, or `subscriptions` itself, written as anything but an object (text, a number, a list, `null`). Until it is corrected or
-  deleted, every `routr setup` and `routr doctor --fix` that would change the settings is refused, and the refusal
-  says so; `routr setup --force` still runs. `routr setup --account` is also refused while that harness's
+  deleted, every `routr setup` and `routr doctor --fix` but `--show` and `--force` is refused, and the refusal says
+  so. `routr setup --account` is also refused while that harness's
   `accounts` is a list, text or a number, with `--force` too: that one is corrected in the file.
 
 Offer the correction: show the user the entry and what it should be, and write it only with their yes, as for a
 setting with no flag (below). The other way out is `routr setup --force`, which
-rebuilds the whole file from what routr suggests. It keeps the choices about spending and accounts (each
-subscription's use, billing, share, models by work level, extra accounts and being off), the update, telemetry,
-decision-model and OpenTelemetry choices, and a `sure_at` other than 0.8; most other settings go back to routr's suggestion or default. A
+rebuilds the whole file from what routr suggests. It keeps each subscription's use, billing, share, models by
+work level, extra accounts (with what is written on them) and being off, the update, telemetry, decision-model and
+OpenTelemetry choices, and a `sure_at` other than 0.8. A harness's reserve, hardest work, everyday model and effort
+go back to the suggestions, as do most other settings: say so, since work may then reach a subscription the user had
+limited. From a file that is not valid JSON, or not `{ … }`, it keeps nothing, and from a `subscriptions` that is
+not, no subscription's choices: offer to correct the file instead. A
 harness that is not installed and signed in loses its entry, with its settings, unless it holds extra accounts:
 tell the user which before you ask. It saves the old file beside it as `config.json.bak`. Run it
 only with the user's yes; its `did` lines that start `--force:` say what the rebuild itself changed. Afterwards
@@ -72,7 +75,7 @@ that changed.
 Every value is the user's preference. None describes a model.
 
 - **`reserve`:** the share of a subscription routr holds back from workers, so the lead and anything the user runs
-  outside routr still have room.
+  outside routr still have room. It shrinks as a window nears its reset.
 - **`hardest_work`:** the hardest work routr may send to a subscription. `basic`: rote or well-specified work.
   `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow result would be
   expensive and hard to notice.
@@ -135,8 +138,9 @@ folder, not the home folder: `routr doctor` prints the settings file's real path
 starts `~/.config/routr`, `~/.local/share/routr`, `~/.local/state/routr` or `~/.cache/routr` is under that folder.
 Harness sign-ins and the skills stay where they are. Workers you launch get the same value, so their routr commands use the same folders; an existing pane
 keeps its own, and launch warns. Commands run without it, or with another folder, do not see these workers. Do not
-set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to something that is
-not a full path, every command but help and `routr statusline` stops with one line saying so and exit 2: tell the user.
+set, change or unset it yourself: it is the user's choice of which routr setup you work in. Set to anything but a
+full path with no `..` in it, every command but help and `routr statusline` stops with one line saying so and exit 2:
+tell the user.
 
 ## Another account of the same harness
 
@@ -146,7 +150,9 @@ Claude Code and Codex can each have more than one account, each signed in from i
   `routr setup --yes --account claude-work=~/.claude-work`, under a name no account has yet: the harness's name, `-`,
   then lower-case letters, digits, `-` or `_`, starting with a letter or digit, 32 characters in all at most. routr checks that
   folder's sign-in and refuses until it is signed in, saying what the user runs. For Codex the folder has to exist
-  first: `mkdir -p <folder>`, then `CODEX_HOME=<folder> codex login`.
+  first: `mkdir -p <folder>`, then `CODEX_HOME=<folder> codex login`. In PowerShell,
+  `mkdir` takes the folder without `-p`, and the variable is set first, to a full path, in a terminal they close
+  afterwards: `$env:CODEX_HOME="$HOME\.codex-work"; codex login` (`CLAUDE_CONFIG_DIR` below is set the same way).
 - **A person can do all of it in the guided screen** (`routr setup`, then Subscriptions, then "+ Add another …
   account"), sign-in included.
 - **For Claude Code, have the user open it in that folder once** and answer its first screens, or a worker stops at

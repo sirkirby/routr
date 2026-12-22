@@ -36,9 +36,10 @@ of what to do next, or says everything is in place.
   do, and the choice is theirs (switching changes their Cursor CLI).
 - **`routr setup` does the writing** (step 3). You run it with `--yes` and the choices you settled with the user.
   It is safe to run again: it fills in what is missing. Afterwards run `routr setup --show` and tell the user what
-  is set. `routr doctor --fix` is the same command. When it refuses over an entry in the file, or the user wants the
+  is set. `routr doctor --fix` is the same command. When it refuses over the file or an entry in it, or the user wants the
   file rebuilt, read "When the file itself needs correcting" in `settings.md`: `routr setup --force` rebuilds
-  the file and puts most settings back to the suggestions, keeping those that guide names.
+  the file and puts most settings back to the suggestions, keeping those that guide names, and none from a file that
+  is not valid JSON.
 
 ## 2. Decision models
 
@@ -59,16 +60,17 @@ for a first choice and an optional backup, and say what each needs and how it di
 - **Clef Flash through Ollama** (`ollama`): free, and the brief goes only to the Ollama server they run, on their
   own machine unless they have pointed routr at another. 70 to 72 of 104, more often too low. Needs Ollama 0.40.1
   or later and the model build `routr doctor` names, which is a large download: never pull it for them without
-  asking (`routr setup --yes --decision ollama` checks both). Without a GPU or Apple Silicon a brief can take longer than routr waits. No
-  key.
+  asking. With `ollama` in the list you set (below), `routr doctor` says whether it answers, names the build and says
+  what to do if not. Without a GPU or Apple Silicon a brief can take longer than routr waits. No key.
 
-Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. Ollama is
+Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. On a first setup
+this also adds every signed-in subscription with setup's suggestions: say so before you run it. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's
 fallback level. `ROUTR_DECISION_MODEL`, when the user has it set, replaces the whole list for that call: check for
 it when doctor and the list disagree.
 
-**The user stores a hosted model's key themselves, so it never passes through this conversation.** Ask them to run, in their own
-terminal (in Claude Code they can type `! routr key set <provider>`):
+**The user stores a hosted model's key themselves, so it never passes through this conversation.** Ask them to run this in a terminal of their
+own, outside the conversation: the command asks for the key there.
 
     routr key set typesafe        # or: routr key set cloudflare (the token, then the account ID), or routr key set openai
 
@@ -81,6 +83,9 @@ terminal (in Claude Code they can type `! routr key set <provider>`):
 - Never put a key in a project `.env`: routr does not read one, and it risks being committed.
 
 ## 3. Settings
+
+Ask whether they have a second Claude Code or Codex account to use: "Another account of the same harness" in
+`settings.md` adds it.
 
 For each subscription, settle with the user:
 
@@ -98,7 +103,9 @@ For each subscription, settle with the user:
   account takes its turn among the subscriptions of other harnesses, an even part of the launches, or a larger one with `--share`. Tell someone who
   has both, and ask which they want: subscriptions `first`, or the metered account `fallback`, uses the subscriptions up before it.
 
-Offer setup's own suggestions for the work level and the reserve. Then run it with what they chose:
+Offer setup's own suggestions for the work level and the reserve: `routr doctor --json` has them as
+`starter_config` while there is no config, and `routr setup --show` once setup has written them. Then run it with
+what they chose:
 
     routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
@@ -126,8 +133,8 @@ Where the lead runs decides how its workers appear. Each of these is optional:
 - **Neither:** workers run headless, and `routr watch --name <name>` follows one in any terminal.
 
 In any of them, `routr top` shows the project's room and decisions, kept current: suggest the user run it in a pane
-or terminal beside the lead. `routr dash` writes a longer view of the ledger to one HTML file and opens it; when you
-run it for someone, give them the path it prints.
+or terminal beside the lead. `routr dash` writes a longer view of the ledger to one HTML file, and opens it when run
+in a terminal; when you run it for someone, give them the path it prints.
 
 For pane workers the lead uses herdr's own skill for pane and agent commands. Both herdr and its skill come from
 herdr, not from routr. If `routr doctor` shows either missing and the user wants pane workers, offer to install
@@ -148,7 +155,7 @@ Telemetry is off unless the user turns it on, and `routr setup --yes` never turn
 two lines: routr can share anonymous outcomes with its maintainers once a day (what it read from each brief, what
 was chosen, how it went; never a brief or any text) to help tune its questions. `routr share` shows exactly what
 would be sent, and https://github.com/sirkirby/routr/blob/main/docs/telemetry.md has the details for them to read.
-Only if they say yes, run `routr telemetry on`. Do not ask again.
+If they say yes, run `routr telemetry on`; if no, `routr telemetry off`, which records their answer. Do not ask again.
 
 ## 8. Confirm
 

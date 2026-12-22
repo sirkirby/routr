@@ -1494,7 +1494,7 @@ test("settings written as anything but an object are never saved over: setup is 
       const r = await run(section, flags), file = await run(bad, flags);
       expect(inspected).toBe(0); // refused first, so no harness or account is said to be what is wrong
       expect([r.ok, r.error]).toEqual([false, `subscriptions in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
-      expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it, or rewrite it with: routr setup --force`, bad]);
+      expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it in the file: --force keeps nothing from a file like this. To rewrite it anyway: routr setup --force`, bad]);
     }
     await run(section, []);
     expect(saved()).toEqual(section);

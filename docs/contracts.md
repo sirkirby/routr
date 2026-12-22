@@ -158,7 +158,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   under `~/`, the harness is not installed, another account lists that folder, or that folder is not signed in (the
   error names the command to run; a flag run never signs in), and when a new name is not a-z, 0-9, `-` and `_` (one already in
   the file under another name still works). Every `setup` run but `--show` and `--force` is also refused while the settings file,
-  its `subscriptions` or a harness's entry there is written as anything but an object. `setup --remove-account <harness>-<name>` takes one out:
+  its `subscriptions` or a harness's entry there is written as anything but an object. For a file that is not valid JSON or holds no
+  settings object, the error says `--force` keeps nothing from it before it names that command. `setup --remove-account <harness>-<name>` takes one out:
   its entry goes, and its folder, its sign-in and routr's skills linked there stay; a name that is not an account in
   the config is refused. The guided screen adds and removes one too, and alone may run the harness's sign-in for an
   account being added, on the person's yes.

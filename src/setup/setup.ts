@@ -162,7 +162,7 @@ const notSettingsRefusal = (read: Read, path: string) => { const [key] = notSett
 const unnamedRefusal = (adds: Additions, { subscriptions }: Pick<Read, "subscriptions">) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !Object.hasOwn(fields(fields(subscriptions[a.harness]).accounts), a.short)) ? { ok: false, error: accountFlagTakes() } : null);
 // Why a settings file takes no settings as it is written, or null: one there is none of, or that holds an object, does.
 const unsettledAt = (path: string) => { if (!existsSync(path)) return null; try { return isSettings(JSON.parse(readFileSync(path, "utf8"))) ? null : "holds no settings object"; } catch { return "is not valid JSON"; } };
-const unsettledRefusal = (path: string, why: string | null) => (why ? { ok: false, error: `${path} ${why}. Fix it, or rewrite it with: routr setup --force` } : null);
+const unsettledRefusal = (path: string, why: string | null) => (why ? { ok: false, error: `${path} ${why}. Fix it in the file: --force keeps nothing from a file like this. To rewrite it anyway: routr setup --force` } : null);
 const subscriptionsAt = (path: string) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(undefined); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer
