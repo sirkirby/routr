@@ -45,8 +45,8 @@ a failure.
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
   are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
-  the first with room, by use (`first`, `normal`, `fallback`), and a fallback account named by hand is refused while the advice has another
-  of that harness with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
+  the first with room, by use (`first`, `normal`, `fallback`), and a fallback account named by hand is refused while the advice has a first
+  or normal one of that harness with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
   when that harness's accounts changed in your settings since then, or its own name is now another login, or the account
   that would come first was due to have room again by now, launch asks for a new dispatch before it picks an account or
   takes a fallback one, whatever reason is given. Two things this cannot see: a worker started

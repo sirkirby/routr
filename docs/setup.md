@@ -119,7 +119,7 @@ subscriptions routr may use, then each one's model (from the harness's live list
 listed is offered "as typed", chosen by its number in accessible mode), effort, hardest
 work, optional models and efforts by work level, reserve, and account use, then whether you have another Claude Code or Codex subscription to use too (a list:
 "No, carry on" first, then "+ Add another … account" for each),
-then, when two or more accounts read metered and are in normal use, each one's launch
+then, when two or more accounts read metered and have the same use, first or normal, each one's launch
 share (no share, 1 to 5, or another weight up to 99; no share removes it), then lists the changes with Save and exit as the default (none of your settings is written before it; a decision model's key is saved when you type it, and a sign-in you ran from the screen has already happened: setup says so however the run ends). Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, or
@@ -213,7 +213,8 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use. An
     account without one counts as 1, and so does each subscription: `claude` 3 and `codex` 1, both metered, is about three
     workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
-    leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next.
+    leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next,
+    except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
     Room decides among subscriptions. Guided setup asks for it (Launch share) when two or more enabled accounts read
     metered and have the same use, `first` or `normal`; a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
   - `accounts`: more accounts of that harness, each a name and the folder it is signed in from. A new account's name
@@ -289,7 +290,7 @@ twice only the first counts: give the decision models as one comma-separated lis
 | send work to an account before the others | `routr setup --yes --use claude=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
 | give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
-| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: each counts as 1 again, an even split |
+| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To keep a metered account for last instead, `--use codex=fallback` |
 | get early builds (beta and release candidates), or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash` (a single choice also works); then store its key with `routr key set <provider>` in your own terminal. Ollama needs none, but its model must be pulled: setup's note says when it is not |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off` |

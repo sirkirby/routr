@@ -72,8 +72,9 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and
-  unset means `normal`. A metered account beside another with the same `use` carries `share`
+  unset means `normal`. A metered account taking turns with others of the same `use` carries `share`
   (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight, the part of the launches that
   gives it, the percent it took of routr's launches on these accounts in the default ledger over the last 7 days, how far it
   is below its target, and the counts). It is next while it is below its target. It is a ratio of launches, not a budget or
-  a headroom. A metered seat at its limit or reserve leaves it.
+  a headroom. A metered seat at its limit or reserve leaves it; one waiting for a
+  subscription of its own harness has no `share`, and no row has one when the ledger cannot be read.

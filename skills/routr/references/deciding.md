@@ -70,7 +70,7 @@ to the worker and routr does not judge.
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
-Follow "Deciding" in `SKILL.md`: settle the work level, then a suitable model and effort. Its harness's account follows from the advice.
+Follow "Deciding" in `SKILL.md`: settle the work level, then start from the advised account for the model and effort.
 Use `facts`, `notes`, `subscriptions` and relevant repository or verified outcome evidence. Start from
 `subscriptions.advised`: the account the user's settings put first across harnesses, with the reason in `note`. Its
 `your_choice`, if present, is the user's model for this level there, so its fit is settled unless the work shows

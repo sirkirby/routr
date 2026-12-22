@@ -1,5 +1,5 @@
 // The maintainer's setups: reader replies flow through the command's real ranking and launch history.
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { claudeSnapshot, codexSnapshot, failedUsage, readAgy, readGrok } from "../../src/usage/usage.ts";
 import { claudeBilling } from "../../src/harnesses/auth-status.ts";
@@ -24,20 +24,21 @@ const row = (out, name) => out.subscriptions.ranked.find((r) => r.subscription =
 async function view(config, readings, level = "strong") {
   return usageCommand(["--level", level], config, {}, { read: async () => readings });
 }
+// The order counts launches in the default ledger, and a whole test run shares one home folder: each test here gets its own.
+const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("account-selection"); });
+afterEach(() => { for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 async function ratio(reply, config = work(), other = claude()) {
-  const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = scratch("account-ratio");
-  try {
-    const counts = { claude: 0, codex: 0 };
-    for (let i = 0; i < 12; i++) {
-      const out = await view(config, [other, codex(reply)]);
-      expect(out.ok).toBe(true);
-      const due = out.subscriptions.advised;
-      expect(out.subscriptions.candidates.normal).toContain(due);
-      counts[due]++; expect(countLaunch(due)).toBe(true);
-    }
-    return counts;
-  } finally { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
+  const counts = { claude: 0, codex: 0 };
+  for (let i = 0; i < 12; i++) {
+    const out = await view(config, [other, codex(reply)]);
+    expect(out.ok).toBe(true);
+    const due = out.subscriptions.advised;
+    expect(out.subscriptions.candidates.normal).toContain(due);
+    counts[due]++; expect(countLaunch(due)).toBe(true);
+  }
+  return counts;
 }
 
 test("Personal: included Claude Code and Codex, strong work; Grok and Antigravity, standard work; reserve 0", async () => {

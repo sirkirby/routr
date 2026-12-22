@@ -77,10 +77,10 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 6. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` takes that harness's first
    account by the same order. When it is not the account the advice named, launch's answer shows both, tells the lead to
    say why, and warns when a fallback account goes before its turn. Between harnesses nothing is refused. Within one, a
-   launch with a task refuses a fallback account while another has room, or its room is unknown, unless the lead says
+   launch with a task refuses a fallback account while a first or normal one of that harness has room, or its room is unknown, unless the lead says
    why (`--account-why`). The reason is kept in your ledger and does not stand in for the new dispatch that older advice
    needs: launch does not follow advice from before an account was due to have room again to a fallback account, nor once
-   that harness's accounts changed in your settings.
+   the chosen harness's accounts changed in your settings.
 7. **Nothing left:** the lead holds the work or asks you. `--harness` takes no account at its reserve.
 
 ## Turns for metered accounts
@@ -88,7 +88,7 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 A metered account shows no room, or a budget, which does not expire as a plan's window does. Sorted by room, it would
 come last for as long as any subscription had some. So it takes a part of the launches instead: each account with the same
 use counts as 1, or a metered one as the `share` you give it. While it is below its part, it is next. One metered seat
-beside two subscriptions gets about every third launch; with a share of 2, every second. Two metered seats alone, with
+beside two subscriptions of other harnesses gets about every third launch; with a share of 2, every second. Two metered seats alone, with
 weights 2 and 1, get about two launches to one. A budget at 40% does not change that. At the budget the account leaves,
 and it returns on the next call after the budget is raised. A budget on Claude is invisible to routr, so its turns
 continue until Anthropic stops the seat.

@@ -46,6 +46,12 @@ test("without a share, or with one on only one account, an unset one counts as 1
   expect(rank(unset, { claude: 3, codex: 1 }, two)).toMatchObject({ advised: "codex", ranked: [{ share: { weight: 1, target: 0.5 } }, {}] });
 });
 
+test("a part too small for whole percents is shown as 1%, as an account's room is", () => {
+  const c = cfg({ subscriptions: Object.fromEntries([["claude", 99], ["codex", 99], ["grok", 99], ["kiro", 1]].map(([n, share]) => [n, { hardest_work: "strong", reserve: 0, share, billing: "metered" }])) });
+  const r = rank(c, { claude: 1, codex: 1, grok: 1 }, ["claude", "codex", "grok", "kiro"].map(metered));
+  expect(r.advised).toBe("kiro"); expect(r.ranked[0].share).toMatchObject({ target: 0.01, left: 0.01, used_pct: 0 }); expect(r.note).toContain("for a part of 1%");
+});
+
 // The maintainer's case: a lone metered seat of one harness, given the same use as the subscriptions of others.
 test("a metered account in one pool with subscriptions takes its part of the launches; the rest go to the most room", () => {
   const c = cfg({ subscriptions: Object.fromEntries(["claude", "agy", "codex"].map((n) => [n, { hardest_work: "strong", reserve: 0, use: "normal" }])) });

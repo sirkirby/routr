@@ -347,7 +347,7 @@ one (until 0.18.2 this step also said "never stronger than yourself and not your
 subagent of the asker's own harness, and work for another account or an independent review goes out with `dispatch`
 and `launch --advice` (until 0.18.2 this step said an orchestrator never runs `subagent` or spawns its own
 subagents; a lead may now do both inside a piece it keeps). `dispatch`'s steps: settle the level (refresh with
-`routr usage --level <chosen>` if it changed, keeping this advice); choose model, effort and an eligible account,
+`routr usage --level <chosen>` if it changed, keeping this advice); start from `subscriptions.advised` and choose model and effort,
 quality first; launch with this saved advice on the exact task (a template), telling the user what was unavailable
 when `unavailable` is not empty; record from launch's template.
 
@@ -431,7 +431,7 @@ Further decisions this map makes, each for the reason given:
 ## subagent and dispatch
 
 A reading of a brief. `subagent` sizes a subagent a worker, a lead or any agent is about to spawn in its own harness; `dispatch`
-does the same for a worker `launch` starts (in a pane, or headless outside herdr) and adds the subscriptions ranked by
+does the same for a worker `launch` starts (in a pane, or headless outside herdr) and adds the subscriptions in the order the user's settings give them, with
 usage. The saved `dispatch` answer is the advice
 file `launch --advice` and `record --advice` take.
 
@@ -486,8 +486,8 @@ Own fields:
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
   ranked level: the advised level in `dispatch`, the level given to `usage`, and `basic` wherever no level is given
-  (`usage` alone, and the board). Both use `<model>` or `<model> @ <effort>`. With `your_choice` on any candidate, the model and
-  effort step in `next` says to start from the user's choice where present. The table leaves ranking and eligibility as they were.
+  (`usage` alone, and the board). Both use `<model>` or `<model> @ <effort>`. When the advised account has one, the account
+  step in `next` names it and the launch template carries its model and effort. The table leaves ranking and eligibility as they were.
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by
   its name, never the path; read by `launch`.
@@ -567,7 +567,7 @@ Inputs:
   `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
   500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
-  harnesses nothing is refused: `next` says to tell the user, and a `fallback` account taken while the advised one is not adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
+  harnesses nothing is refused. When the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
@@ -1668,7 +1668,7 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   (both advised and chosen levels present and different) and `check_failed` use those runs' latest judgements.
 - `unavailable`: `usage` entries as in `usage`, and `{ part: "ledger", code: "unreadable", why }` if the ledger
   could not be read. In that case `decisions` is empty and the outcome counts are null. `next` supplies capacity steps.
-- `headline`: `routr: <n> decisions in <project or all projects>; <account> has the most room`.
+- `headline`: `routr: <n> decisions in <project or all projects>; <account> is first for basic work` (the last part only when an account has room).
 
 ## top
 
@@ -1846,7 +1846,7 @@ Shared fields that are new to a command are listed as added.
 | `facts.<name>.reading`, `.p`, `.means` | kept | the advice; `p` is a ledger input |
 | `notes` | kept, without the "Router unavailable" note, and each note's instruction moved to `next` | the advice's reasoning; the fallback note repeats `unavailable`; instructions are `next` steps ("Explanation or instruction") |
 | `meaning` | kept | says what the advised level means; changes with the level |
-| `subscriptions.advised`, `.candidates.first`, `.candidates.normal`, `.candidates.fallback` | `advised` replaces `most_room` and `share_due` | the ranking |
+| `subscriptions.advised`, `.candidates.first`, `.candidates.normal`, `.candidates.fallback` | kept, with `advised` in place of `most_room` and `share_due`, and `.candidates.first` added | the ranking |
 | `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user) | the ranking's policy explanation; instructions are `next` steps in their situation |
 | `subscriptions.ranked[]`: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `your_default`, `usable`, `headroom`, `usage`, `age_sec`, `note` | kept | the ranking; `subscription`, `usable`, `usage` are ledger inputs |
 | `account_prints` | new | whether a harness's accounts are still the ones this ranking read: launch compares it |
@@ -1959,7 +1959,7 @@ Shared fields that are new to a command are listed as added.
 |---|---|---|
 | `ok`, `error` | kept | |
 | `level` (only with `--level`) | kept, always present | the level the view was filtered for; plain usage is `basic` |
-| `most_room` | replaced by `subscriptions.advised` | moved to `subscriptions.most_room` | one object, read the same way in `dispatch` |
+| `most_room` | replaced by `subscriptions.advised` | one object, read the same way in `dispatch` |
 | `candidates.normal`, `candidates.fallback` | moved to `subscriptions.candidates` | as above |
 | `note` | moved to `subscriptions.note` | as above; an explanation, not a warning |
 | `excluded[].subscription` | moved to `subscriptions.excluded` | as above |

@@ -33,7 +33,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 | send work to an account before the others | `routr setup --yes --use claude=first --use agy=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
 | give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
-| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: each counts as 1 again, an even split |
+| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To keep a metered account for last instead, `--use codex=fallback` |
 | get early builds, or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash`; for a hosted one the user then stores its key with `routr key set <provider>` in their own terminal (`setup.md`, step 2) |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off`: only when the user says so |
@@ -91,7 +91,8 @@ Every value is the user's preference. None describes a model.
 - **`share`:** a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use;
   unset counts as 1, and so does each subscription beside it. `claude` 3 and `codex` 1, both metered, is about three
   workers on Claude for every one on Codex. An account whose room is unknown counts as having room. While one is below its
-  part it is next; the lead still weighs fit. It reads the launches in the default ledger.
+  part it is next, unless a subscription of its own harness with the same use has room: then it waits, whatever its
+  share. The lead still weighs fit. It reads the launches in the default ledger.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not
   recognise, the advice says "no usage windows": `"billing": "metered"` settles it, or `"billing": "included"` when

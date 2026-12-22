@@ -20,6 +20,7 @@ import { capacityView, emptyRanking } from "../../src/advice/capacity.ts";
 import { run, start } from "../../src/platform/processes.ts";
 import { terminalEnv, workerEnv } from "../../src/platform/worker-env.ts";
 import { COMMANDS } from "../../src/cli/command-table.ts";
+import { warningCode } from "../../src/cli/warnings.ts";
 import { closeRun } from "../../src/ledger/observed.ts";
 import { commandTrace, usageSpans } from "../../src/observability/traces.ts";
 import { fileStore, memoryStore, usageReaders, usageReadings } from "../../src/usage/usage-readings.ts";
@@ -458,6 +459,7 @@ test("launch follows the user's account settings: --harness takes the advised ac
   const early = await go(["--harness", "testy", "--account-why", "its model reviews this better"], { primary: 100, other: 0 });
   expect([early.r.state, early.r.account]).toEqual(["prompted", { advised: "claude", chosen: "testy", why: "its model reviews this better" }]);
   expect(early.r.warnings).toEqual(["testy is a fallback account in the user's settings, for once no other account has room, and claude is offered for this work"]);
+  expect(warningCode(early.r.warnings[0])).toBe("fallback_early");
   expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
   // Any change to that harness's accounts since the advice, whichever it is, has the task dispatched again before launch
   // picks an account or takes a fallback one. A reason does not stand in for that, and one named in normal use still goes.

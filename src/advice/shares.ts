@@ -54,13 +54,14 @@ export function poolOrder(pool: Pooled[], launches: Launches, subscriptions: Par
   const counts = launches.counts, ran = (r: Pooled) => counts[r.subscription] ?? 0;
   const weight = (r: Pooled) => (r.class === "metered" ? subscriptions[r.subscription]?.share ?? 1 : 1);
   const total = sharing.reduce((n, r) => n + weight(r), 0), of = sharing.reduce((n, r) => n + ran(r), 0);
-  const r2 = (x: number) => Math.round(x * 100) / 100;
+  // As with an account's room, a part too small to show in whole percents is shown as 1%: it is not none.
+  const r2 = (x: number) => (x > 0 ? Math.max(0.01, Math.round(x * 100) / 100) : 0);
   // How far below its target, compared in whole numbers: weight/total − n/of over the common denominator total·of.
   // Floating point would break exact ties. With no launches yet the weight alone decides, and a subscription goes first.
   const below = (r: Pooled) => Math.max(0, of ? weight(r) * of - ran(r) * total : plans.length ? 0 : weight(r));
   const share = Object.fromEntries(takers.map((r) => {
     const target = weight(r) / total, used = of ? ran(r) / of : 0;
-    return [r.subscription, { weight: weight(r), target: r2(target), used_pct: Math.round(used * 100), left: r2(Math.max(0, target - used)), launches: ran(r), of }];
+    return [r.subscription, { weight: weight(r), target: r2(target), used_pct: Math.round(used * 100), left: r2(target - used), launches: ran(r), of }];
   }));
   const turns = [...takers].sort((a, b) => below(b) - below(a) || weight(b) - weight(a) || a.subscription.localeCompare(b.subscription));
   const due = turns.filter((r) => below(r) > 0), rest = turns.filter((r) => !below(r));
