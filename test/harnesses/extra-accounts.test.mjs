@@ -417,10 +417,10 @@ test("a harness's own entry runs on the login it was ranked as, once the setting
 test("launch follows the user's account settings: --harness takes the advised account, and a fallback one is refused while a normal one has any room, unless the lead says why", async () => {
   const { config } = loadConfig(configFile({ testy: sub({ use: "fallback", reserve: 0, accounts: { b: { folder: B, use: "normal", reserve: 0 } } }), claude: sub() }));
   const used = (pct) => ({ windows: [{ name: "week", usedPct: pct }], headroom: 1 - pct / 100 });
-  const go = async (more, { primary = 89, spare = 10, c = config, name = "p1", then = {}, now = {} } = {}) => {
+  const go = async (more, { primary = 89, spare = 10, other = 100, c = config, name = "p1", then = {}, now = {} } = {}) => {
     const t = taskFiles(), ledger = join(t.dir, "ledger.jsonl"), f = fakeHerdr(t.dir, "testy"), advice = t.flags.at(-1);
     const run = async (a) => (name !== "p1" && a[0] === "pane" && a[1] === "get" ? { ok: true, data: { result: { pane: { pane_id: a[2], terminal_id: `term_${name}` } } } } : f.run(a)); // a worker of another name has a record
-    const usage = [primary == null ? { pool: "testy-b" } : { pool: "testy-b", ...used(primary) }, { pool: "testy", ...used(spare) }, { pool: "claude", ...used(0) }];
+    const usage = [primary == null ? { pool: "testy-b" } : { pool: "testy-b", ...used(primary) }, { pool: "testy", ...used(spare) }, { pool: "claude", ...used(other) }];
     writeFileSync(advice, JSON.stringify({ ...JSON.parse(readFileSync(advice, "utf8")), account_prints: { testy: accountsPrint("testy", config, then) }, subscriptions: rankSubscriptions("strong", usage, config) }));
     const r = await launch(["--name", name, ...t.flags, "--direction", "right", "--ledger", ledger, ...more], { env: { HERDR_ENV: "1", ...now }, settings: () => ({ config: c, notes: [] }), run, now: f.now, sleep: f.sleep });
     return { r, f, ledger, rows: existsSync(ledger) ? ledgerRows(ledger) : [] };
@@ -450,6 +450,15 @@ test("launch follows the user's account settings: --harness takes the advised ac
   const lines = readFileSync(said.ledger, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   expect(lines.map((l) => l.observed.account)).toEqual([moved, moved]);
   expect((await go(["--harness", "testy", "--account-why", why])).r.warnings.join(" ")).toContain("--account-why was not used");
+  // Between harnesses nothing is refused: the account the advice puts first of all is shown beside the one chosen, a
+  // fallback one is warned of, and a reason is kept.
+  const across = await go(["--harness", "testy"], { other: 0 }), named = { advised: "claude", chosen: "testy-b" };
+  expect([across.r.state, across.r.account, across.rows[0].observed.account, across.r.warnings]).toEqual(["prompted", { ...named, why: null }, { ...named, why: null }, []]);
+  expect(across.r.next.find((n) => n.why.includes("goes to testy-b and not claude")).why).toContain("--account-why");
+  const early = await go(["--harness", "testy", "--account-why", "its model reviews this better"], { primary: 100, other: 0 });
+  expect([early.r.state, early.r.account]).toEqual(["prompted", { advised: "claude", chosen: "testy", why: "its model reviews this better" }]);
+  expect(early.r.warnings).toEqual(["testy is a fallback account in the user's settings, for once no other account has room, and claude is offered for this work"]);
+  expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
   // Any change to that harness's accounts since the advice, whichever it is, has the task dispatched again before launch
   // picks an account or takes a fallback one. A reason does not stand in for that, and one named in normal use still goes.
   const { "testy-b": b, ...rest } = config.subscriptions, set = (over) => ({ ...config, subscriptions: { ...config.subscriptions, ...over } });
@@ -1168,7 +1177,7 @@ test("guided setup's Subscriptions list is where an account is added, changed an
   const config = { subscriptions: { claude: { ...BASE } } };
   // Subscriptions, + Add another Claude Code account, name, folder (signed in already: no sign-in is offered), hardest
   // kept, reserve 25%, fallback, back, save.
-  const add = await guidedRun({ config, answers: ["1", "2", "work", WORK, "", "4", "2", "b", "8"] });
+  const add = await guidedRun({ config, answers: ["1", "2", "work", WORK, "", "4", "3", "b", "8"] });
   expect([add.r.ok, add.left, add.logins, add.opens]).toEqual([true, 0, [], []]);
   expect(add.asked).toContainEqual(expect.stringContaining("Claude Code: a name for this account"));
   expect(add.asked.filter((q) => q.startsWith("Claude Code · work"))).toEqual(["Claude Code · work: the hardest work routr may send there", expect.stringContaining("Claude Code · work: set a model per work level?"), expect.stringContaining("Claude Code · work: reserve"), "Claude Code · work: how may routr use this account?"]);
@@ -1191,7 +1200,7 @@ test("guided setup's review says an account's use only where the file will hold 
   const kept = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "", "b", "8"] });
   expect([kept.r.ok, kept.left, kept.saved.claude.accounts, use(kept)]).toEqual([true, 0, { work: WORK }, []]);
   // Fallback is written, and said from the normal use it had.
-  const fallback = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "2", "b", "8"] });
+  const fallback = await guidedRun({ config: { subscriptions: { claude: { ...BASE } } }, answers: ["1", "2", "work", WORK, "", "", "3", "b", "8"] });
   expect([fallback.saved.claude.accounts.work, use(fallback)]).toEqual([{ folder: WORK, use: "fallback" }, ["Claude Code · work: account use normal → fallback"]]);
   // An account already listed, its use opened and left as it is.
   const listed = { subscriptions: { claude: { ...BASE, accounts: { work: WORK } } } };
@@ -1199,7 +1208,7 @@ test("guided setup's review says an account's use only where the file will hold 
   expect([opened.left, opened.saved, use(opened)]).toEqual([0, listed.subscriptions, []]);
   // Under a harness kept for fallback, normal is the account's own, written and said.
   const under = { subscriptions: { claude: { ...BASE, use: "fallback", accounts: { work: WORK } } } };
-  const normal = await guidedRun({ config: under, answers: ["1", "2", "5", "1", "b", "b", "8"] });
+  const normal = await guidedRun({ config: under, answers: ["1", "2", "5", "2", "b", "b", "8"] });
   expect([normal.left, normal.saved.claude.accounts.work, use(normal)]).toEqual([0, { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
 });
 
@@ -1207,7 +1216,7 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
   const line = (g, what) => (g.said.match(new RegExp(`Claude Code · work: ${what} \\S+ (→|->) \\S+`, "g")) ?? []).map((l) => l.replace(" -> ", " → "));
   // Its use opened and kept at normal, then its harness moved to fallback: normal is now the account's own.
   const nulls = (o) => ({ subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ...o } } } } });
-  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "2", "b", "b", "8"] });
+  const moved = await guidedRun({ config: nulls({ use: null }), answers: ["1", "2", "5", "", "b", "1", "5", "3", "b", "b", "8"] });
   expect([moved.r.ok, moved.left, moved.saved.claude.use, moved.saved.claude.accounts.work, line(moved, "account use")]).toEqual([true, 0, "fallback", { folder: WORK, use: "normal" }, ["Claude Code · work: account use fallback → normal"]]);
   // Left alone, the null stays in the file and nothing is said of it.
   const alone = await guidedRun({ config: nulls({ use: null, reserve: null, hardest_work: null }), answers: ["1", "1", "4", "4", "b", "b", "8"] }); // Claude Code's reserve to 25%
@@ -1216,7 +1225,7 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
   // Its harness holds null too, which routr reads as strong work and 0% and a save leaves: the account is asked and
   // compared with those, so nothing is said of it, and 0% chosen for it (the 1st) is what it read already.
   const both = { subscriptions: { claude: { default_model: "m-own", hardest_work: null, reserve: null, accounts: { work: { folder: WORK, hardest_work: null, reserve: null } } } } };
-  for (const answers of [["1", "1", "5", "2", "b", "b", "8"], ["1", "2", "4", "1", "b", "1", "5", "2", "b", "b", "8"]]) { // Claude Code to fallback use; before it, the account's reserve
+  for (const answers of [["1", "1", "5", "3", "b", "b", "8"], ["1", "2", "4", "1", "b", "1", "5", "3", "b", "b", "8"]]) { // Claude Code to fallback use; before it, the account's reserve
     const g = await guidedRun({ config: both, answers });
     expect([g.r.ok, g.left, g.saved.claude]).toEqual([true, 0, { ...both.subscriptions.claude, use: "fallback" }]);
     expect(g.said).not.toContain("Claude Code · work:");
@@ -1226,7 +1235,7 @@ test("guided setup reads a use, hardest work or reserve an account does not hold
   expect([quoted.r.ok, quoted.left, quoted.saved.claude.reserve, quoted.saved.claude.accounts.work, line(quoted, "reserve")]).toEqual([true, 0, null, { folder: WORK, reserve: 0.25 }, ["Claude Code · work: reserve 0% → 25%"]]);
   // A key of the account's that is no setting is carried as it is, whatever its name.
   const odd = { subscriptions: { claude: { ...BASE, accounts: { work: { folder: WORK, ["__proto__"]: null } } } } }; // computed: a key of its own, as JSON reads it
-  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "2", "b", "b", "8"] });
+  const kept = await guidedRun({ config: odd, answers: ["1", "1", "5", "3", "b", "b", "8"] });
   expect([kept.r.ok, kept.left, JSON.stringify(kept.saved.claude.accounts)]).toEqual([true, 0, JSON.stringify(odd.subscriptions.claude.accounts)]);
   // An account added under a harness whose hardest work is no level starts its first question from the strong routr
   // reads there: Enter takes it, and nothing of its own is written.
@@ -1384,7 +1393,7 @@ test("guided setup adds no account for a harness while its saved accounts hold o
   expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]).toBeUndefined();
   const told = "Claude Code: your settings file holds an account of it that routr cannot use, so no account is added here until that entry is corrected or deleted in the file (routr doctor says why)";
   // Subscriptions (Claude Code, its account home, Back: no line to add one), Claude Code's use to fallback, Back, Back, Save.
-  const listed = await guidedRun({ config, leftOut: ["claude-work"], answers: ["1", "1", "5", "2", "b", "b", "8"] });
+  const listed = await guidedRun({ config, leftOut: ["claude-work"], answers: ["1", "1", "5", "3", "b", "b", "8"] });
   expect([listed.r.ok, listed.left, listed.saved.claude]).toEqual([true, 0, { ...config.subscriptions.claude, use: "fallback" }]);
   expect(listed.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, ""))).toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · home", "3. Back", "Number [Enter = 1]"]);
   expect(listed.shown[0]).toContain("1. Subscriptions (change a subscription's settings)");
@@ -1413,7 +1422,7 @@ test("guided setup draws no row for a settings entry under a name that is no har
     // The config loader leaves the entry at the top out, and reads the account under `accounts` whatever its name.
     expect(loadConfig(configFile(config.subscriptions)).config.subscriptions["claude-work"]).toMatchObject({ harness: "claude", default_model: "m2" });
     // Subscriptions, Claude Code, its use to fallback, Back, Back, Save.
-    const g = await guidedRun({ config, answers: ["1", "1", "5", "2", "b", "b", "8"] });
+    const g = await guidedRun({ config, answers: ["1", "1", "5", "3", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved]).toEqual([true, 0, { ...config.subscriptions, claude: { ...config.subscriptions.claude, use: "fallback" } }]);
     expect(g.shown.find((q) => q.startsWith("Subscriptions")).split("\n").map((l) => l.trim().replace(/ \(.*/, "")))
       .toEqual(["Subscriptions", "1. Claude Code", "2. Claude Code · work", "3. + Add another Claude Code account", "4. Back", "Number [Enter = 1]"]);

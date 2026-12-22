@@ -253,21 +253,22 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   const useOf = (n: string) => read(n).use ?? "normal";
   ask.use = async (n: string) => {
     const v = await ui.select({ message: `${label(n)}: how may routr use this account?`, initial: useOf(n), options: [
+      { value: "first", label: "First", hint: "before the normal ones: a subscription to use up ahead of a metered account, for example" },
       { value: "normal", label: "Normal use", hint: "consider it for everyday work, including funded enterprise usage" },
-      { value: "fallback", label: "Fallback", hint: "only once no normal account that can do the work has room" }] });
+      { value: "fallback", label: "Fallback", hint: "only once no other account that can do the work has room" }] });
     // Visiting this setting is an explicit choice, even when it matches the default.
     if (typeof v === "string") draft[n].use = v;
     return v;
   };
-  // Offer weights for normal metered pairs; ranking excludes caps with no usable room.
+  // Offer weights for metered pairs of one use; ranking excludes caps with no usable room.
   // Inspection gives the class, not usable room: a weight can be configured before room returns.
   // Setup keeps an included reading; otherwise billing, then the observed class. A billing correction can hide
   // a metered budget here; ranking still counts its window.
   const reads = (n: string) => { const seen = (isAccount(n) ? r.accounts?.[n] : r.harnesses[n])?.usage_class; return seen === "included" ? seen : draft[n].billing ?? seen; };
   // An account added in this run was not read by the inspection, so its class is not known: it is asked its share
   // beside another metered account, and ranking counts the weight only once it reads metered.
-  const sharer = (x: string) => draft[x].enabled && (reads(x) === "metered" || Boolean(accountsAdded[x])) && useOf(x) === "normal";
-  const shares = (n: string) => sharer(n) && candidates.filter(sharer).length >= 2 && candidates.some((x) => sharer(x) && !accountsAdded[x]);
+  const sharer = (x: string) => draft[x].enabled && (reads(x) === "metered" || Boolean(accountsAdded[x])) && useOf(x) !== "fallback";
+  const shares = (n: string) => { const pair = candidates.filter((x) => sharer(x) && useOf(x) === useOf(n)); return sharer(n) && pair.length >= 2 && pair.some((x) => !accountsAdded[x]); };
   ask.share = async (n: string) => {
     const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));

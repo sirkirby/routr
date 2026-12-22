@@ -7,7 +7,7 @@ import { warning } from "./warnings.ts";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.ts";
 import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.ts";
 import { answer, refusal } from "./output.ts";
-import { doNext, recordRevisionNext, takeOverNext } from "./next.ts";
+import { doNext, recordRevisionNext, takeOverNext, templateCommand } from "./next.ts";
 import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,12 +27,12 @@ import { ADVICE_STEPS, count } from "./wording.ts";
 import { recentLaunches } from "../advice/shares.ts";
 import { isLaunchId } from "../launch/launch-identity.ts";
 import { enabledSubscriptions } from "../setup/config.ts";
-import { accountName, accountsPrint, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
+import { accountName, accountsPrint, effortInModel, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
 import { formerName } from "../harnesses/harness-ids.ts";
 import { failedUsage, servedRow } from "../usage/usage.ts";
 import { usageReaders, usageReadings } from "../usage/usage-readings.ts";
 import { usageFailure } from "../usage/usage-failure.ts";
-import { capacityFailure, capacityView, emptyRanking } from "../advice/capacity.ts";
+import { capacityFailure, capacityView, emptyRanking, hasCandidates } from "../advice/capacity.ts";
 
 import type { Served } from "../usage/usage.ts";
 import type { Config } from "../setup/config.ts";
@@ -133,15 +133,25 @@ async function adviseCommandBody(mode: Mode, brief: string, { config, notes: con
   }
   out.next = [...out.next, ...ADVICE_STEPS[mode].map((s) => doNext(s)),
     ...(mode === "dispatch" ? readingNext(out) : []),
-    ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? [chooseModelNext(out.subscriptions)] : []),
-    ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? [doNext("Launch with this saved advice on the exact task; record from launch's template.", "routr launch --harness <harness> --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file>")] : [])];
+    ...(mode === "dispatch" && hasCandidates(out.subscriptions) ? accountNext(out.subscriptions, advice.level, config) : [])];
+  if (mode === "dispatch" && out.subscriptions?.advised) out.headline = `${out.headline}; account: ${out.subscriptions.advised}`;
   return answer(out);
 }
 
-function chooseModelNext({ candidates, ranked }: Ranking) {
-  const start = ranked.some((row) => Object.hasOwn(row, "your_choice") && candidates[row.use].includes(row.subscription))
-    ? " Start from `your_choice` where present. It is the user's choice for this level on that account." : "";
-  return doNext(`Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one.${start} State the advised and chosen level, model, effort and account with separate reasons for model and effort`);
+// The account the user's settings put first, as a command ready to run but for its name and files: following the settings
+// is then less work than going around them. The model and effort are the user's own for this level, where they set one.
+// Another account is the lead's call: the reason it gives is shown and kept, and stops nothing.
+function accountNext({ advised, ranked }: Ranking, level: string, config: Config) {
+  const s = config.subscriptions[advised ?? ""], harness = s?.harness ?? advised ?? "<harness>", choice = s?.by_level?.[level];
+  const row = ranked.find((r) => r.subscription === advised), after = ranked.filter((r) => r !== row && (r.usable == null || r.usable > 0));
+  const pick = choice ? `, on ${row?.your_choice}, the user's own choice for ${level} work there` : ", on a model and effort you judge suitable";
+  // Antigravity's effort is in the model's name, and so is that of a Grok Build id with an effort ending: launch refuses one beside it.
+  const effort = !Object.hasOwn(HARNESSES, harness) || HARNESSES[harness as keyof typeof HARNESSES].effort && !effortInModel(harness, choice?.model) ? ["--effort", choice?.effort ?? "<effort>"] : [];
+  return [
+    doNext(`Start from ${advised}${pick}. \`subscriptions.note\` says why the user's settings put it first. They are the user's word as of now: where your own notes or a repository guide say otherwise about an account, the settings are newer. State the advised and chosen level, model, effort and account, with separate reasons for model and effort`),
+    doNext(`Launch with this saved advice on the exact task; record from launch's template.${after.length ? " When this work has a reason to go to another account, name its harness and say the reason in --account-why: it is kept with the run, and no launch is refused for going to another harness." : ""}`,
+      templateCommand(["routr", "launch", "--harness", harness, "--name", "<name>", "--model", choice?.model ?? "<model>", ...effort, "--task-file", "<task-file>", "--advice", "<advice-file>"])),
+  ];
 }
 
 // A backup restores the decision reading. Only missing usage or a true fallback needs the lead's own judgment.
@@ -327,7 +337,6 @@ export function shareCommand({ ledger = LEDGER_PATH(), out, configPath }: { ledg
 
 // `routr usage [<subscription>]`: what routr sees of each subscription's usage and how dispatch would rank it, with no
 // brief. Named, a harness with a `check` (Kiro) prints its raw reading instead, for a person to verify. Fails open.
-const hasCandidates = (r: Ranking | undefined): r is Ranking => !!r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
 // `readings`: the usage-readings module (its named read and background job), reading `sources`; `read` as for
 // dispatch, with `mayRefresh`.
 async function usageCommandBody(words: string[], config: Config, given: Given = {}, { sources = SOURCES, readings, read, warnings = [], otel }: Options = {}) {
@@ -400,9 +409,9 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
       out.subscriptions.note = `${name} is ${why}`;
     }
     out.next = [...capacity.next, ...out.next, ...capacity.stale.filter((s) => !own(s)).map((s) => s.retry)];
-    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Choose from subscriptions.candidates, normal before fallback, and keep the original dispatch advice for launch and record"));
+    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level, and keep the original dispatch advice for launch and record"));
     out.headline = reader ? reading?.ok ? `routr: ${reader.label}, ${reader.used(reading)}, read now${!out.subscriptions.ranked.length ? `; ${out.subscriptions.note}` : ""}` : `routr: no fresh ${reader.label} reading (${reading?.excluded ? "not signed in" : usageFailure(reading?.code).code})`
-      : `routr: ${out.subscriptions.most_room ? `${out.subscriptions.most_room} has the most usable headroom for ${level} work (normal first); normal: ${out.subscriptions.candidates.normal.join(", ") || "none"}, fallback: ${out.subscriptions.candidates.fallback.join(", ") || "none"}` : out.subscriptions.note}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}`;
+      : `routr: ${out.subscriptions.note.replace(/\.$/, "")}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}`;
   } catch {
     out.ok = false;
     const { failure, next } = capacityFailure();

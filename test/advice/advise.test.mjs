@@ -55,21 +55,21 @@ test("high risk is called out", () => {
 test("ranks by usable headroom after reserves; unknown room stays null", () => {
   const r = rankSubscriptions("basic", [live("claude", 0.6), live("codex", 0.5), none("grok")], cfg());
   expect(r.ranked.map((x) => x.subscription)).toEqual(["claude", "codex", "grok"]); // numeric room before unknown
-  expect(r.ranked[2]).toMatchObject({ usage: "unknown", usable: null }); expect(r.most_room).toBe("claude");
+  expect(r.ranked[2]).toMatchObject({ usage: "unknown", usable: null }); expect(r.advised).toBe("claude");
 });
 
 test("a subscription is never offered work harder than the user allows", () => {
   const r = rankSubscriptions("strong", [live("claude", 0.3), live("codex", 0.35), none("grok")], cfg());
-  expect(r.most_room).toBe("codex"); expect(r.excluded[0].subscription).toBe("grok");
+  expect(r.advised).toBe("codex"); expect(r.excluded[0].subscription).toBe("grok");
 });
 
 test("never offers a reserve: all at reserve means no suggestion", () => {
-  expect(rankSubscriptions("strong", [live("claude", 0.2), live("codex", 0.2)], cfg()).most_room).toBeNull();
+  expect(rankSubscriptions("strong", [live("claude", 0.2), live("codex", 0.2)], cfg()).advised).toBeNull();
 });
 
 test("usage is read per call: a drained subscription drops down the ranking (P9)", () => {
-  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.9)], cfg()).most_room).toBe("codex");
-  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.15)], cfg()).most_room).toBe("claude");
+  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.9)], cfg()).advised).toBe("codex");
+  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.15)], cfg()).advised).toBe("claude");
 });
 
 test("the reserve shrinks as the window runs out, and each window is shown", () => {
@@ -119,7 +119,17 @@ test("dispatch and subagent answer from a function: the decision model's reading
   const read = async (names) => names.map((n) => live(n, n === "grok" ? 0.9 : 0.3));
   const d = await adviseCommand("dispatch", "Fix the parser", { config: cfg(), notes: [] }, {}, { askFn: jev, read });
   expect(d).toMatchObject({ mode: "dispatch", level: "standard", provider: "typesafe", decision_model: "jev-test", ms: 12, brief_chars: 14 });
-  expect(d.subscriptions.most_room).toBe("grok");
+  expect(d.subscriptions.advised).toBe("grok");
+  expect(d.headline).toEndWith("; account: grok");
+  // The command to launch with is filled in with the account the settings put first, and the user's model for the level.
+  const launchOf = (x) => x.next.find((n) => n.template?.startsWith("routr launch")).template;
+  expect(launchOf(d)).toBe("routr launch --harness grok --name <name> --model <model> --effort <effort> --task-file <task-file> --advice <advice-file>");
+  const by = cfg(); by.subscriptions.codex = { ...by.subscriptions.codex, use: "first", by_level: { standard: { model: "m-own", effort: "high" } } };
+  const chosen = await adviseCommand("dispatch", "Fix the parser", { config: by, notes: [] }, {}, { askFn: jev, read });
+  expect(launchOf(chosen)).toContain("--harness codex --name <name> --model m-own --effort high --task-file");
+  expect(chosen.next.map((n) => n.why).join(" ")).toContain("Start from codex, on m-own @ high, the user's own choice for standard work there");
+  by.subscriptions.agy = { hardest_work: "strong", reserve: 0, use: "first", by_level: { standard: { model: "gem-medium" } } };
+  expect(launchOf(await adviseCommand("dispatch", "Fix the parser", { config: by, notes: [] }, {}, { askFn: jev, read }))).toContain("--harness agy --name <name> --model gem-medium --task-file"); // its effort is in the model's name
   expect(d.next.map((n) => n.why).join(" ")).toContain("Quality first:");
   expect(d.next.map((n) => n.why).join(" ")).toContain("routr usage --level <chosen>");
   expect(JSON.stringify(d)).not.toContain("Fix the parser"); // the brief itself is never in the output

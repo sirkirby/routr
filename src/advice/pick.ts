@@ -7,10 +7,11 @@
 // The orchestrator chooses; it may know things this cannot (what is already running, what comes next).
 import { LEVELS } from "./questions.ts";
 import { modelWithEffort, OFF } from "../cli/wording.ts";
-import { SHARE_WINDOW_DAYS, shareView } from "./shares.ts";
+import { ACCOUNT_USE } from "../setup/config.ts";
+import { poolOrder, SHARE_WINDOW_DAYS } from "./shares.ts";
 
-// The account the user's settings send a piece of work to, of one harness's `rows` from a dispatch's ranking: the first
-// with room among those in normal use, then the first with room among the fallback ones. Room is what the ranking calls
+// The account the user's settings send a piece of work to, of `rows` from a dispatch's ranking (all of them, or one
+// harness's): the first with room in the first use that has one: first, then normal, then fallback. Room is what the ranking calls
 // it: any usable share at all, or a reading that is not known. How far an account runs down is its reserve's to say, so
 // little room is no reason to pass it over (issue 265: a lead left 11% unused and ran three workers on a metered seat).
 import type { Launches, Share } from "./shares.ts";
@@ -24,7 +25,8 @@ type Ranked = {
 };
 export const accountFor = <T extends Pick<Ranked, "use" | "usable">>(rows: T[]) => {
   const open = rows.filter((r) => r.usable == null || r.usable > 0);
-  return open.find((r) => r.use !== "fallback") ?? open[0] ?? null;
+  for (const use of ACCOUNT_USE) { const row = open.find((r) => r.use === use); if (row) return row; }
+  return open[0] ?? null;
 };
 
 // What is left of something, as a share in whole percents, and never 0 while any is left: rounded to 0, an account with
@@ -43,7 +45,7 @@ const roomAgainAt = (w: Reading["windows"][number], reserve: number, nowSec: num
 };
 
 export const levelExcludedWhy = (level: string) => `the user does not give it ${level} work`;
-// `launches` is recentLaunches' answer (shares.ts), loaded by the caller so this stays pure; without it, no share.
+// `launches` is recentLaunches' answer (shares.ts), loaded by the caller so this stays pure; without it, metered accounts take no turns.
 export function rankSubscriptions(level: string, usage: RankingRow[], c: Config, launches: Launches = null) {
   const ranked: Ranked[] = [], excluded = [];
   for (const [name, s] of Object.entries(c.subscriptions)) {
@@ -86,40 +88,40 @@ export function rankSubscriptions(level: string, usage: RankingRow[], c: Config,
       // Carry what the harness showed beside the number (Antigravity's pool).
       ...(u?.note ? { note: u.note } : {}) });
   }
-  // Pools with room, most first; then pools without a number; then pools at their reserve.
-  const key = (r: Ranked) => (r.usable == null ? -0.5 : r.usable > 0 ? r.usable : -1);
-  ranked.sort((x, y) => key(y) - key(x));
-  // Capture capacity order before the ratio moves sharers: most_room prefers a normal account with a number,
-  // even when a metered account takes a numeric account's earlier slot. Included rows keep their slots.
-  const open = ranked.filter((r) => r.usable != null && r.usable > 0), unknown = ranked.filter((r) => r.usable == null);
-  const most = open.find((r) => r.use === "normal") ?? open.at(0);
-  // The user's launch ratio orders eligible normal metered accounts among themselves, the account furthest below its
-  // target first. It is never a headroom: a share of launches and a share of a usage window are different units.
-  const view = shareView(ranked, launches, c.subscriptions), share = view?.unreadable ? null : view;
-  if (share) {
-    for (const r of ranked) if (share.view[r.subscription]) r.share = share.view[r.subscription];
-    const slots = ranked.map((r, i) => (r.share ? i : -1)).filter((i) => i >= 0), byShare = share.order.map((n) => ranked.find((r) => r.subscription === n)!);
-    slots.forEach((slot, i) => { ranked[slot] = byShare[i]; });
-  }
+  // Each use is a pool of its own, first, then normal, then fallback, in the order poolOrder gives its accounts. An account
+  // without room comes after every one that has some, whatever its use: it takes nothing now.
+  const harnessOf = (name: string) => c.subscriptions[name]?.harness ?? name;
+  const open = ranked.filter((r) => r.usable == null || r.usable > 0), shut = ranked.filter((r) => r.usable === 0);
+  // Read at most once, and only when a pool's turns need it.
+  let seen: Exclude<Launches, null | (() => unknown)> | undefined;
+  const once: Launches = typeof launches === "function" ? () => (seen ??= launches()) : launches;
+  const pools = ACCOUNT_USE.map((use) => ({ use, ...poolOrder(open.filter((r) => r.use === use).map((r) => ({ ...r, harness: harnessOf(r.subscription) })), once, c.subscriptions) }));
+  for (const pool of pools) for (const [name, share] of Object.entries(pool.share)) open.find((r) => r.subscription === name)!.share = share;
+  const ordered = [...pools.flatMap((p) => p.order.map((name) => open.find((r) => r.subscription === name)!)),
+    ...ACCOUNT_USE.flatMap((use) => shut.filter((r) => r.use === use))];
+  const pool = pools.find((p) => p.order.length), advised = pool?.order[0] ?? null;
   // Candidate lists express permission, not suitability or a ranking. The lead chooses model/effort fit first.
-  const candidates = Object.fromEntries(["normal", "fallback"].map((use) => [use,
-    [...open, ...unknown].filter((r) => r.use === use).map((r) => r.subscription).sort()]));
+  const candidates = Object.fromEntries(pools.map((p) => [p.use, [...p.order].sort()]));
   const note = !ranked.length ? !Object.keys(c.subscriptions).length ? "no subscriptions are configured: routr setup sets them up"
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
-    : !open.length && !unknown.length ? `every subscription that takes ${level} work is at its reserve`
-    : `${most ? `${most.subscription} has the most usable headroom among accounts with a number (normal first)` : "remaining capacity is unknown"}.${unknown.length && open.length ? " Remaining capacity is unknown for other accounts." : ""}${share ? ` ${shareNote(share)}` : view?.unreadable ? " Your share is not shown: routr's ledger could not be read." : ""}`;
+    : !pool ? `every subscription that takes ${level} work is at its reserve`
+    : advisedWhy(level, pool, ordered[0], pools.filter((p) => p !== pool && p.order.length));
   const hours = (at: string) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now()) - 1000) / 360e3) / 10);
-  const back = ranked.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at!)} h`);
-  const shut = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
-  return { most_room: most?.subscription ?? null, ...(share ? { share_due: share.due } : {}), candidates, ranked, excluded, note: `${note.replace(/\.$/, shut ? "" : ".")}${shut}` };
+  const back = ordered.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at!)} h`);
+  const again = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
+  return { advised, candidates, ranked: ordered, excluded, note: `${note.replace(/\.$/, again ? "" : ".")}${again}` };
 }
 
-// What the ratio says, in a line: who is due and why, or that the launches already match it. The launches counted are
-// routr's own on these accounts, whatever class they read as when they were launched.
-function shareNote({ due, view }: { due: string | null; view: Record<string, Share> }) {
-  const v = Object.values(view)[0], of = v.of, days = `the last ${SHARE_WINDOW_DAYS} days`;
-  const weights = Object.entries(view).map(([n, x]) => `${n} ${x.weight}`).join(", ");
-  if (!due) return `By your share (${weights}), the ${of} routr launches on these accounts in ${days} match it: none is due.`;
-  const d = view[due];
-  return `By your share (${weights}), ${due} is due: ${of ? `${d.launches} of the ${of} routr launches on these accounts in ${days}` : `no routr launches on these accounts in ${days}`}, target ${Math.round(d.target * 100)}%.`;
+// Why the user's settings put this account first, in a line a lead can repeat: its use, then what decided among the
+// accounts that share it, then who comes after.
+type Pool = ReturnType<typeof poolOrder> & { use: string };
+function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[]) {
+  const alone = pool.order.length === 1, room = row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`;
+  const n = row.share, turn = n && `${n.launches} of the ${n.of} routr launches on these accounts in the last ${SHARE_WINDOW_DAYS} days, for a part of ${Math.round(n.target * 100)}%`;
+  const why = alone ? `the only account set to ${pool.use} with room for ${level} work (${room})`
+    : pool.due === row.subscription ? `it is metered and its turn among the accounts set to ${pool.use}: ${turn}`
+    : row.usable != null && row.class !== "metered" ? `the most room of the subscriptions set to ${pool.use} (${room})`
+    : `ahead of the others set to ${pool.use} (${room})`;
+  const after = [...(alone ? [] : [`then ${pool.order.slice(1).join(", ")}`]), ...later.map((p) => `after those, set to ${p.use}: ${p.order.join(", ")}`)];
+  return `Your settings put ${row.subscription} first for ${level} work: ${why}${after.length ? `; ${after.join("; ")}` : ""}.${pool.unreadable ? " Metered accounts take no turns here: routr's ledger could not be read." : ""}`;
 }

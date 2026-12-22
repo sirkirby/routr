@@ -11,7 +11,7 @@ const situations = [
     name: "a normal reading",
     input: ["basic", [live("claude")], config({ claude: subscription() }), null],
     check: (view) => {
-      expect(view.subscriptions.most_room).toBe("claude");
+      expect(view.subscriptions.advised).toBe("claude");
       expect([view.unavailable, view.stale, view.next]).toEqual([[], [], []]);
     },
   },

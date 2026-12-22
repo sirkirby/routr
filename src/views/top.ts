@@ -85,7 +85,7 @@ function roomLines(b: View, { width, g, c }: Layout) {
   const barW = Math.max(4, Math.min(20, width - nameW - 15));
   const lines = ranked.map((r) => {
     const name: Part = [` ${cell(label(r.subscription), nameW, g.more)} `];
-    const tags = [r.use === "fallback" ? "fallback" : null, String(r.usage) === "assumed" ? "assumed" : null, r.age_sec != null && r.age_sec >= 3600 ? `${span(r.age_sec)} old` : null].filter(Boolean).join(" ");
+    const tags = [r.use === "first" || r.use === "fallback" ? r.use : null, String(r.usage) === "assumed" ? "assumed" : null, r.age_sec != null && r.age_sec >= 3600 ? `${span(r.age_sec)} old` : null].filter(Boolean).join(" ");
     if (r.usable == null || !Number.isFinite(r.usable)) return fit([name, [r.class === "metered" ? "metered" : "unknown", c.dim], [tags ? ` ${tags}` : "", c.dim]], width, g.more);
     const u = Math.max(0, Math.min(1, r.usable)), filled = Math.round(u * barW), tone = u <= 0 ? c.red : u < 0.2 ? c.yellow : c.green;
     // The window that leaves the least is the one that binds: its reset is when the room comes back.

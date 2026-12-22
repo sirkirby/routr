@@ -45,8 +45,8 @@ a failure.
   including those before a backup reading. Older fallback advice that lacks the entry says the saved advice does not name the attempted model; launch never fills it from current settings. Recovery actions
   are rebuilt from the saved provider, model and code, including HTTP status for a provider error. The lead
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
-  the first with room, normal before fallback, and a fallback account named by hand is refused while the advice has a normal one
-  with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
+  the first with room, by use (`first`, `normal`, `fallback`), and a fallback account named by hand is refused while the advice has another
+  of that harness with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
   when that harness's accounts changed in your settings since then, or its own name is now another login, or the account
   that would come first was due to have room again by now, launch asks for a new dispatch before it picks an account or
   takes a fallback one, whatever reason is given. Two things this cannot see: a worker started
@@ -181,8 +181,8 @@ left out by settings or sign-in status stay in `excluded`, outside the failed re
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from
 session logs; older stops leave capacity unknown. Caps roll over only when the reset follows the reading's time;
 plan windows still roll over as before. A past reset holds the full reserve (a synthetic case, not seen live).
-Normal metered seats with a limit join the launch ratio while they have usable room; at their limit or reserve they leave it.
-`most_room` prefers the largest positive usable number on normal accounts, otherwise on fallback. Claude Enterprise budgets are not visible to routr.
+Metered seats with a limit take their turns among the accounts with the same use while they have usable room; at their limit or reserve they leave them.
+The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is never refused. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
 stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's
@@ -381,8 +381,7 @@ writes only:
   empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
   ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
-  if at least two normal metered accounts qualify (unknown or positive usable room) and one of them has a
-  configured share. Dispatch also reads it, whenever it gives advice (a refusal reads nothing), for how long workers' first
+  if a metered account shares its use with another account that has room or room unknown. Dispatch also reads it, whenever it gives advice (a refusal reads nothing), for how long workers' first
   reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not

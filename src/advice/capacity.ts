@@ -15,8 +15,8 @@ type Subscription = {
 };
 export type Config = { subscriptions: Partial<Record<string, Subscription>>; now?: number };
 type Options = { named?: string | null; configured?: boolean; unavailable?: Unavailable };
-const hasCandidates = (r: Ranking) => r && [...r.candidates.normal, ...r.candidates.fallback].length > 0;
-export const emptyRanking = (note: string) => ({ most_room: null, candidates: { normal: [], fallback: [] }, ranked: [], excluded: [], note });
+export const hasCandidates = (r: Ranking | undefined): r is Ranking => !!r && Object.values(r.candidates).some((names) => names.length > 0);
+export const emptyRanking = (note: string) => ({ advised: null, candidates: { first: [], normal: [], fallback: [] }, ranked: [], excluded: [], note });
 
 // The view of `usage` (rows from a read or kept readings) ranked for `level`. `named`: the subscription a named `usage`
 // view ranks alone, which never offers a lower level. `configured`: whether routr has any subscription configured,

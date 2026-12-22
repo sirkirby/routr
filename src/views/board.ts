@@ -96,7 +96,7 @@ export async function boardCommand(words: string[], config: Config, { usage = ke
   out.decisions = decisions.map((r) => ({ r, at: Math.max(ms(launchTime(r.observed)) ?? 0, isJudged(r) ? ms(r.ts) ?? 0 : 0) }))
     .sort((a, b) => b.at - a.at).slice(0, DECISIONS_MAX).map(({ r }) => decision(r));
   out.outcomes = outcomesOf(launches, snapshot?.lines, judged, now);
-  const room = out.subscriptions?.most_room;
-  out.headline = `routr: ${decisions.length} decision${decisions.length === 1 ? "" : "s"} in ${project ?? "all projects"}${room ? `; ${room} has the most room` : ""}`;
+  const room = out.subscriptions?.advised;
+  out.headline = `routr: ${decisions.length} decision${decisions.length === 1 ? "" : "s"} in ${project ?? "all projects"}${room ? `; ${room} is first for ${out.level} work` : ""}`;
   return answer({ ...out, decisions: out.decisions, outcomes: out.outcomes, subscriptions: out.subscriptions });
 }

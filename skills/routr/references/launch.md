@@ -32,18 +32,18 @@ object describing what it did.
         [--rules-file <path>] --advice <file> [--timeout <duration>] [--dry-run]
 
 `--harness` is the harness your model runs on (`claude`, `codex`, `grok`, `agy`, `kiro`). launch takes its account from
-the task's advice: in `subscriptions.ranked`, that harness's first row in normal use with room or room unknown, and only then a
-fallback one. Room is as the advice read it. The answer's `subscription` says which account it took.
+the task's advice: in `subscriptions.ranked`, that harness's first row with room or room unknown, by use (`first`, `normal`,
+`fallback`). Room is as the advice read it. The answer's `subscription` says which account it took.
 `--subscription` names the account yourself, in place of `--harness`: a harness's own name is the login it has by default
 here, which may be the one the user keeps for last, and `claude-work` an extra one. Use it for a launch with no task (nothing
 compares its account with the others: look at the user's settings yourself), when the advice lists no accounts, or with a reason.
-launch refuses a fallback account while the advice has a normal one of that harness with room or room unknown, unless
+launch refuses a fallback account while the advice has another one of that harness in `first` or `normal` use with room or room unknown, unless
 `--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
-left is not such a reason. When the account you name is not the one the advice puts first, `account` in the answer holds `advised`, `chosen` and `why` (null
+left is not such a reason. Between harnesses it refuses nothing. When the account is not the one the advice puts first (`subscriptions.advised`), `account` in the answer holds `advised`, `chosen` and `why` (null
 when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
 When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
 one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
-task, unless you named a normal account yourself; an extra account that now names another folder always needs one.
+task, unless you named an account not kept for fallback yourself; an extra account that now names another folder always needs one.
 `routr usage` or a reason does not stand in for it. Pass no `--pane` where the settings list more than one
 account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
 run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).

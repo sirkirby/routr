@@ -32,7 +32,7 @@ async function ratio(reply, config = work(), other = claude()) {
     for (let i = 0; i < 12; i++) {
       const out = await view(config, [other, codex(reply)]);
       expect(out.ok).toBe(true);
-      const due = out.subscriptions.share_due ?? out.subscriptions.candidates.normal[0];
+      const due = out.subscriptions.advised;
       expect(out.subscriptions.candidates.normal).toContain(due);
       counts[due]++; expect(countLaunch(due)).toBe(true);
     }
@@ -87,9 +87,9 @@ test("Budget on Codex raised after being hit", async () => {
 test("A metered seat set to fallback", async () => {
   const config = work(); config.subscriptions.codex.use = "fallback";
   const out = await view(config, [claude(), codex()]);
-  expect(out.subscriptions.candidates).toEqual({ normal: ["claude"], fallback: ["codex"] });
+  expect(out.subscriptions.candidates).toEqual({ first: [], normal: ["claude"], fallback: ["codex"] });
   const full = claudeSnapshot({ ts: T, rate_limits: { five_hour: { used_percentage: 100 } } }, T);
-  expect((await view(config, [full, codex()])).subscriptions.candidates).toEqual({ normal: [], fallback: ["codex"] });
+  expect((await view(config, [full, codex()])).subscriptions.candidates).toEqual({ first: [], normal: [], fallback: ["codex"] });
 });
 test("An included plan whose usage cannot be read", async () => {
   for (const billing of [undefined, "included"]) {
@@ -98,7 +98,7 @@ test("An included plan whose usage cannot be read", async () => {
     expect(row(out, "claude")).toMatchObject({ class: billing ?? "unknown", usable: null, headroom: null, usage: "unknown", note: expect.stringContaining("could not read") });
     expect(out.subscriptions.candidates.normal).toContain("claude");
     expect(out.unavailable).toMatchObject([{ subscription: "claude", reading: "unknown" }]);
-    expect(out.subscriptions.most_room).toBe("codex");
+    expect(out.subscriptions.advised).toBe("claude"); // a reading that failed is no reason to skip a plan
   }
 });
 
@@ -116,18 +116,17 @@ test("A reading never changes use", async () => {
   }
 });
 
-test("most_room and the usage headline prefer a normal account's number before fallback", async () => {
+test("a fallback account's larger number never puts it before a normal one, in the ranking or the usage headline", async () => {
   const config = work(); config.subscriptions.codex.use = "fallback";
   const normal = claudeSnapshot({ ts: T, rate_limits: { five_hour: { used_percentage: 50 } } }, T);
   const out = await view(config, [normal, codex()]);
-  expect(out.subscriptions.ranked.map((r) => r.subscription)).toEqual(["codex", "claude"]);
-  expect(out.subscriptions.most_room).toBe("claude");
-  expect(out.subscriptions.note).toContain("claude has the most usable headroom");
-  expect(out.headline).toContain("claude has the most usable headroom");
-  expect((await view(config, [failedUsage("claude", "claude /usage"), codex()])).subscriptions.most_room).toBe("codex");
+  expect(out.subscriptions.ranked.map((r) => r.subscription)).toEqual(["claude", "codex"]);
+  expect(out.subscriptions.advised).toBe("claude");
+  for (const said of [out.subscriptions.note, out.headline]) expect(said).toContain("Your settings put claude first for strong work");
+  expect((await view(config, [failedUsage("claude", "claude /usage"), codex()])).subscriptions.advised).toBe("claude");
 });
 
-test("dispatch includes share_due from recorded launches with a stubbed decision model", async () => {
+test("dispatch takes the next account from recorded launches with a stubbed decision model", async () => {
   const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = scratch("account-dispatch");
   try {
@@ -136,7 +135,7 @@ test("dispatch includes share_due from recorded launches with a stubbed decision
       askFn: async () => ({ provider: "typesafe", model: "jev-test", latencyMs: 1, answers: ans(2, 0.9) }),
       read: async () => [claude(), codex()],
     });
-    expect(out.subscriptions.share_due).toBe("codex");
+    expect(out.subscriptions.advised).toBe("codex");
     expect(row(out, "claude").share).toMatchObject({ launches: 1, of: 1 });
   } finally { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
 });

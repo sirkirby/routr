@@ -302,19 +302,19 @@ test("no model name from Claude's /usage reaches routr usage's output", async ()
 test("metered capacity stays unknown while use defaults to normal", () => {
   const r = rankSubscriptions("strong", [live("claude", 0.6), metered("codex")], cfg());
   expect(r.ranked.map((x) => [x.subscription, x.usable])).toEqual([["claude", 0.35], ["codex", null]]);
-  expect(r.ranked[1]).toMatchObject({ class: "metered", usage: "metered", headroom: null }); expect(r.ranked[1].note).toContain("billed"); expect(r.most_room).toBe("claude");
+  expect(r.ranked[1]).toMatchObject({ class: "metered", usage: "metered", headroom: null }); expect(r.ranked[1].note).toContain("billed"); expect(r.advised).toBe("claude");
   const spill = rankSubscriptions("strong", [live("claude", 0.2), metered("codex")], cfg());
-  expect(spill.ranked.map((x) => x.subscription)).toEqual(["codex", "claude"]); expect(spill.most_room).toBeNull(); expect(spill.candidates).toEqual({ normal: ["codex"], fallback: [] });
+  expect(spill.ranked.map((x) => x.subscription)).toEqual(["codex", "claude"]); expect(spill.advised).toBe("codex"); expect(spill.candidates).toEqual({ first: [], normal: ["codex"], fallback: [] });
   const c = cfg(); c.subscriptions.codex.use = "normal";
   const w = rankSubscriptions("strong", [live("claude", 0.6), metered("codex")], c);
   expect(w.ranked.map((x) => [x.subscription, x.usable, x.usage])).toEqual([["claude", 0.35, "live"], ["codex", null, "metered"]]);
-  expect(w.candidates).toEqual({ normal: ["claude", "codex"], fallback: [] });
-  expect(rankSubscriptions("strong", [metered("codex")], cfg({ subscriptions: { codex: cfg().subscriptions.codex } })).note).toContain("remaining capacity is unknown");
+  expect(w.candidates).toEqual({ first: [], normal: ["claude", "codex"], fallback: [] });
+  expect(rankSubscriptions("strong", [metered("codex")], cfg({ subscriptions: { codex: cfg().subscriptions.codex } })).note).toContain("its room is unknown");
   const g = cfg(); g.subscriptions.grok.billing = "metered";                                  // a number the caller read wins over the class
   expect(rankSubscriptions("basic", [{ pool: "grok", source: "given by caller", given: true, ageSec: 0, windows: [], headroom: 0.9 }], g).ranked[0]).toMatchObject({ class: "included", usable: 0.8, usage: "given" });
   const b = cfg(); b.subscriptions.claude.billing = "metered";                                   // the reader sees nothing; the user knows
   expect(rankSubscriptions("strong", [none("claude"), live("codex", 0.5)], b).ranked.map((x) => [x.subscription, x.class])).toEqual([["codex", "included"], ["claude", "metered"]]);
-  expect(rankSubscriptions("strong", [live("claude", 0.6), { ...metered("codex"), windows: [win(40, 100, null)], headroom: 0.6, class: "metered" }], cfg()).ranked[0]).toMatchObject({ subscription: "codex", class: "metered", usable: 0.4 }); // a cap is a number: ranked by it; unknown length holds the full reserve
+  expect(rankSubscriptions("strong", [live("claude", 0.6), { ...metered("codex"), windows: [win(40, 100, null)], headroom: 0.6, class: "metered" }], cfg()).ranked[1]).toMatchObject({ subscription: "codex", class: "metered", usable: 0.4 }); // a cap is a number, and no reason to go before a plan; unknown length holds the full reserve
 });
 
 const GROK_JSON = {

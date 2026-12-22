@@ -102,8 +102,8 @@ For each subscription you settle:
 - the hardest work you will send it: `basic`, `standard`, or `strong` (what each means is below);
 - the reserve: the share routr holds back from workers, so the orchestrator and anything you run outside routr still have
   room (0% holds nothing back);
-- its use: `normal` for everyday work, including funded enterprise usage, or `fallback` for only once no normal account that
-  can do the work has room;
+- its use, the order accounts get work in: `first`, then `normal` (everyday work, funded enterprise usage included), then
+  `fallback`, each once no account before it that can do the work has room;
 - if you want one, a model, with an effort or without, for a level of work. The lead starts from it when it weighs that
   account for work at that level.
 
@@ -205,18 +205,17 @@ the command that fixes it.
     that shows no usage windows (a plan routr has not seen) is left to you: the advice says "no usage windows", and `routr doctor` lists it as a next step. Set
     `"billing": "metered"` for such a Claude seat by hand; `"billing": "included"` says the seat has a quota and clears
     the same step. Your setting wins over what routr detected, while no windows arrive. Leave it out otherwise.
-  - `use`: `normal` or `fallback`, independent of billing; unset means normal. Normal accounts are considered for suitable model/effort
-    options before comparing headroom. Fallback is for once no normal account that can do the work has room: `routr launch` refuses it before then, within one harness, unless the lead gives a reason. This preference
-    does not infer or enforce a shared prepaid balance or personal allowance. Set it with `--use name=normal|fallback`.
-  - `share`: a whole number from 1 to 99, the account's weight in your ratio of launches between normal metered
-    accounts with room after reserve: `claude` 3 and `codex` 1 is about three workers on
-    Claude for every one on Codex. A cap keeps its seat in the ratio while there is room; at its limit or reserve
-    it leaves, and launches are shared among those left. routr reads the default ledger for the share when at least
-    two accounts qualify and at least one has a weight set. An account without a weight then counts as 1.
-    Headroom balances included accounts. routr counts launches over the last 7 days and the advice names
-    the account below its target (`share_due`); the lead still chooses model and effort fit first. Guided setup asks
-    for it (Launch share) when two or more enabled accounts read metered and are in normal use;
-    a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
+  - `use`: `first`, `normal` or `fallback`, independent of billing; unset means normal. The order accounts get work in, across
+    harnesses: each use waits until no account before it that can do the work has room, and accounts with the same use share
+    the work ([how](ranking.md)). To use up subscriptions before a metered account, make them `first`. The advice names the account that comes first; a lead may go to another harness with a
+    reason. Within one harness, `routr launch` refuses a fallback account before its turn, unless the lead gives a reason. This preference
+    does not infer or enforce a shared prepaid balance or personal allowance. Set it with `--use name=first|normal|fallback`.
+  - `share`: a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use. An
+    account without one counts as 1, and so does each subscription: `claude` 3 and `codex` 1, both metered, is about three
+    workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
+    leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next.
+    Room decides among subscriptions. Guided setup asks for it (Launch share) when two or more enabled accounts read
+    metered and have the same use, `first` or `normal`; a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
   - `accounts`: more accounts of that harness, each a name and the folder it is signed in from. A new account's name
     is a-z, 0-9, `-` and `_`, starts with a letter or a digit, and is 32 characters at most with the harness's name
     (one already in the file under another name is used, pointed at another folder and removed as it is named). Add one in
@@ -287,9 +286,10 @@ twice only the first counts: give the decision models as one comma-separated lis
 | use it again | `routr setup --yes --enable agy` |
 | add a harness installed since | `routr setup --yes` (it adds every harness that is installed and signed in) |
 | use a funded account for everyday work | `routr setup --yes --use codex=normal` |
+| send work to an account before the others | `routr setup --yes --use claude=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
-| split launches between normal metered accounts with room | `routr setup --yes --share claude=3 --share codex=1` |
-| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: every weight off, since an account without one counts as 1 while another still has one |
+| give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
+| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: each counts as 1 again, an even split |
 | get early builds (beta and release candidates), or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash` (a single choice also works); then store its key with `routr key set <provider>` in your own terminal. Ollama needs none, but its model must be pulled: setup's note says when it is not |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off` |

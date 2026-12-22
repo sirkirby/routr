@@ -30,9 +30,10 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 | use it again | `routr setup --yes --enable agy` |
 | add a harness installed since | `routr setup --yes`: it adds every harness that is installed and signed in |
 | use a funded account for everyday work | `routr setup --yes --use codex=normal` |
+| send work to an account before the others | `routr setup --yes --use claude=first --use agy=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
-| split launches between normal metered accounts | `routr setup --yes --share claude=3 --share codex=1` |
-| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: every weight off, since an account without one counts as 1 while another still has one |
+| give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
+| stop splitting them | `routr setup --yes --share claude=off --share codex=off`: each counts as 1 again, an even split |
 | get early builds, or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash`; for a hosted one the user then stores its key with `routr key set <provider>` in their own terminal (`setup.md`, step 2) |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off`: only when the user says so |
@@ -82,14 +83,15 @@ Every value is the user's preference. None describes a model.
 - **`by_level`:** optional model and effort entries for `basic`, `standard` and `strong`. The lead sees the matching
   entry as `your_choice` when weighing work at that level, and starts from it. Doctor flags entries missing from a
   closed harness list. An entry above the account's `hardest_work` is kept and never shown.
-- **`use`:** `normal` or `fallback`; unset means normal. Normal accounts come first, each until
-  it reaches its reserve. A fallback account is for once no normal account that can do the work has room: a launch
-  with a task refuses it before then, within one harness, unless the lead gives a reason (`--account-why`).
-- **`share`:** a whole number from 1 to 99, an account's weight in the user's ratio of launches between normal
-  metered accounts that have room: `claude` 3 and `codex` 1 is about three workers on Claude for every one on Codex.
-  An account whose room is unknown counts as having room. Set a weight on at least one of two or more eligible
-  accounts to use the ratio. When one is behind its share, the advice names the one furthest behind
-  (`share_due`); the lead still chooses by fit first. The share reads launches in the default ledger.
+- **`use`:** `first`, `normal` or `fallback`; unset means normal. The order accounts get work in, across harnesses: each
+  use waits until no account before it that can do the work has room. Accounts with the same use share the work. To use up
+  subscriptions before a metered account, make them `first` and leave it `normal`. The advice names the account that comes
+  first, and the lead may go to another harness with a reason; within one harness a launch with a task refuses a fallback
+  account before its turn, unless the lead gives one (`--account-why`).
+- **`share`:** a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use;
+  unset counts as 1, and so does each subscription beside it. `claude` 3 and `codex` 1, both metered, is about three
+  workers on Claude for every one on Codex. An account whose room is unknown counts as having room. While one is below its
+  part it is next; the lead still weighs fit. It reads the launches in the default ledger.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not
   recognise, the advice says "no usage windows": `"billing": "metered"` settles it, or `"billing": "included"` when
