@@ -17,15 +17,22 @@ import type { Profile } from "./providers.ts";
 const pct = (p: number | undefined) => `${Math.round((p ?? 0) * 100)}%`;
 const YES = 0.8, NO = 0.2; // P26's bar for a decisive answer
 
-// `routr subagent` sizes a subagent of the asker's own harness: the same four suggestions, with reasons that hold for
+// `routr subagent` sizes a subagent of the asker's own harness: the same three suggestions, with reasons that hold for
 // one. A subagent runs on the asker's own subscription, so "near its reserve" is no reason to spawn it.
 const SUBAGENT_WHY = {
   "settle it with the user first": "the brief leaves a decision to the user; settle it before you delegate",
   "do it yourself": "it is one or two small edits or one command; a subagent adds start-up overhead",
-  "split it across workers": "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece",
   "worth a worker": "routr read no reason to keep it with you or to split it; it runs on your own subscription",
 };
-export const forSubagent = (advice: ReturnType<typeof advise>) => (advice?.worker && SUBAGENT_WHY[advice.worker.suggestion] ? { ...advice, worker: { ...advice.worker, why: SUBAGENT_WHY[advice.worker.suggestion] } } : advice);
+// Independent pieces are a reason beside "worth a worker", never a suggestion to split: a brief with several findings
+// reads as separable, and one worker carried every real task that did (docs/evidence.md, "Moving the pin": Jev 1.16).
+const APART = (one: string) => `the pieces read as independent, so one ${one} can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece`;
+export const forSubagent = (advice: ReturnType<typeof advise>) => {
+  const said = advice?.worker?.suggestion;
+  if (!said || !SUBAGENT_WHY[said]) return advice;
+  const why = said === "worth a worker" && advice.facts?.separable?.reading === "yes" ? `routr read no reason to keep it with you; it runs on your own subscription; ${APART("subagent")}` : SUBAGENT_WHY[said];
+  return { ...advice, worker: { ...advice.worker, why } };
+};
 
 // `profile` is the answering model's (providers.ts): its sure_at, unless the user set one, and the numbers the torn note
 // quotes. Jev's when not given.
@@ -75,10 +82,9 @@ export function advise(a: Answers, c: Settings, profile: Profile = decisionTarge
   const is = (k: string) => facts[k]?.reading === "yes";
   const worker: { suggestion: keyof typeof SUBAGENT_WHY; why: string } = is("needs_user") ? { suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; a worker cannot ask them" }
     : is("tiny") ? { suggestion: "do it yourself", why: "it is one or two small edits or one command; a worker adds start-up overhead" }
-    : is("separable") ? { suggestion: "split it across workers", why: "the pieces do not depend on each other, so they can run side by side; ask routr again per piece" }
-    : { suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" };
+    : { suggestion: "worth a worker", why: `when it can run while you do something else, or your own subscription is near its reserve${is("separable") ? `; ${APART("worker")}` : ""}` };
   // No brief is being sent when the work stays with the agent, so its gaps are not worth a note.
-  const sending = worker.suggestion === "worth a worker" || worker.suggestion === "split it across workers";
+  const sending = worker.suggestion === "worth a worker";
   return { level, sure, ...(between ? { between } : {}), work_type: a.work_type.choice, high_risk: risky, worker, facts, notes, next: [...(sending ? briefSteps : []), ...next] };
 }
 
@@ -90,6 +96,6 @@ export function headline(advice: ReturnType<typeof advise>) {
   const lead = advice.worker && advice.worker.suggestion !== "worth a worker" ? `${advice.worker.suggestion.toUpperCase()} · ` : "";
   const level = `${advice.level}${advice.sure ? "" : advice.between ? ` (torn between ${advice.between.join(" and ")})` : " (unsure)"}`;
   const yes = Object.entries(advice.facts ?? {}).filter(([k, f]) => f.reading === "yes" && !NOT_ABOUT_DIFFICULTY.test(k)).map(([k]) => k);
-  const fixBrief = ["worth a worker", "split it across workers"].includes(advice.worker?.suggestion) && Object.entries(advice.facts ?? {}).some(([k, f]) => FACTS[k as keyof typeof FACTS]?.about === "brief" && f.reading === "no");
+  const fixBrief = advice.worker?.suggestion === "worth a worker" && Object.entries(advice.facts ?? {}).some(([k, f]) => FACTS[k as keyof typeof FACTS]?.about === "brief" && f.reading === "no");
   return `routr: ${lead}${level}, ${advice.work_type ?? "unknown"} work${yes.length ? `; ${yes.join(", ")}` : ""}${advice.high_risk ? "; HIGH RISK" : ""}${fixBrief ? "; FIX THE BRIEF FIRST" : ""}`;
 }

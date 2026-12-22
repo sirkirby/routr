@@ -49,7 +49,7 @@ setup` say so, with that command, beside the harness.
 The first answering model in an ordered list reads each brief and report. Choose a first one and, if you like, a backup.
 What each needs, and how it did on routr's tests:
 
-- **TypeSafe's Jev** (the default): gets the most levels right on the 36 real tasks in routr's tests (28), and 81 to 83
+- **TypeSafe's Jev** (the default): gets the most levels right on the 36 real tasks in routr's tests (30), and 79
   of all 104. Needs a
   TypeSafe API key, made at https://console.typesafe.ai/keys
   (TypeSafe's quick start shows the step: https://docs.typesafe.ai/introduction/quickstart).
@@ -253,7 +253,7 @@ the command that fixes it.
     Example: `"claude": { "hardest_work": "strong", "reserve": 0.25, "accounts": { "max2": "~/.claude-max2", "work": { "folder": "~/.claude-work", "use": "fallback", "reserve": 0.1 } } }`.
 - `prefer`: your standing preference per kind of work (`implement`, `debug`, `refactor`, `review`, `research`,
   `test_writing`, `docs`), for example `"research": "strong"`. Shown to agents as advice, never forced.
-- `sure_at` (unset: the decision model's own measured bar; Jev 1.14's is 0.7), `risk_above` (0.75), `fallback_level`
+- `sure_at` (unset: the decision model's own measured bar; Jev 1.16's is 0.8), `risk_above` (0.75), `fallback_level`
   (`standard`): the defaults suit most people. A `sure_at` set by hand applies to every decision model.
 - `cause_repeat_days` (`7`): how many days back `record` looks for the same `--cause-detail` in a project before
   saying it came back; `0` turns that off.

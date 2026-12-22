@@ -1,7 +1,7 @@
 // advise.ts and pick.ts: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
 import { DecisionError, decisionTarget } from "../../src/advice/providers.ts";
-import { advise, forSubagent } from "../../src/advice/advise.ts";
+import { advise, forSubagent, headline } from "../../src/advice/advise.ts";
 import { rankSubscriptions } from "../../src/advice/pick.ts";
 import { plan } from "../../src/harnesses/start-plan.ts";
 import { parseLaunchArgs } from "../../src/launch/launch.ts";
@@ -89,10 +89,14 @@ test("the tightest window decides", () => {
   expect(r.usable).toBe(0);                              // 5% left in the five-hour window − 0.25 × (1/5) reserve
 });
 
-test("worth a worker: tiny work stays with the agent, a user decision comes first, independent pieces are split", () => {
+test("worth a worker: tiny work stays with the agent, a user decision comes first, independent pieces are a reason, not a split", () => {
   expect(advise(fact(ans(0, 1), { tiny: 0.95 }), cfg()).worker).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a worker adds start-up overhead" });
   expect(advise(fact(ans(1, 1), { tiny: 0.95, needs_user: 0.9 }), cfg()).worker.suggestion).toBe("settle it with the user first");
-  expect(advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.1 }), cfg()).worker.suggestion).toBe("split it across workers");
+  // 2026-12-22: Jev 1.16 reads 15 of 36 real tasks as separable, each carried by one worker: the lead hears it, and decides.
+  const apart = advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.1, states_check: 0.1 }), cfg());
+  expect(apart.worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve; the pieces read as independent, so one worker can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece" });
+  expect(apart.facts.separable.reading).toBe("yes"); expect(headline(apart)).toMatch(/^routr: standard.*FIX THE BRIEF FIRST$/);
+  expect(advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.9 }), cfg()).worker.suggestion).toBe("do it yourself");
   expect(advise(fact(ans(1, 1), { tiny: 0.5 }), cfg()).worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" });
 });
 
@@ -171,11 +175,11 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
   expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
   expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you or to split it; it runs on your own subscription" });
-  // Each of the four suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
+  // Each of the three suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
   const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
   expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });
   expect(asked({ tiny: 0.95 })).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a subagent adds start-up overhead" });
-  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "split it across workers", why: "the pieces do not depend on each other, so each can be a subagent of its own, side by side; ask routr again per piece" });
+  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you; it runs on your own subscription; the pieces read as independent, so one subagent can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece" });
   expect(forSubagent({ level: "standard", facts: {} })).toEqual({ level: "standard", facts: {} });
   expect(d.worker.why).toContain("your own subscription is near its reserve"); // dispatch keeps the worker's reasons
   const down = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: ["a note"] }, {}, { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
@@ -196,11 +200,12 @@ test("dispatch and subagent answer from a function: the decision model's reading
 });
 
 test("the headline gives the level, the kind of work, what the brief leaves open, and any warning in capitals", async () => {
-  const { headline } = await import("../../src/advice/advise.ts");
   const facts = { approach_open: { reading: "yes" }, standalone: { reading: "yes" }, cross_cutting: { reading: "no" } };
   expect(headline({ level: "standard", sure: true, work_type: "debug", facts })).toBe("routr: standard, debug work; approach_open");
-  expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "split it across workers" }, notes: ["Fix the brief: it names no check"] }))
-    .toBe("routr: SPLIT IT ACROSS WORKERS · standard (torn between standard and strong), review work; HIGH RISK; FIX THE BRIEF FIRST");
+  expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "worth a worker" }, notes: ["Fix the brief: it names no check"] }))
+    .toBe("routr: standard (torn between standard and strong), review work; HIGH RISK; FIX THE BRIEF FIRST");
+  expect(headline({ level: "basic", sure: true, work_type: "docs", facts: { states_check: { reading: "no" } }, worker: { suggestion: "settle it with the user first" } }))
+    .toBe("routr: SETTLE IT WITH THE USER FIRST · basic, docs work"); // nothing is sent yet, so no brief to fix
   expect(headline({ level: "basic", sure: false })).toBe("routr: basic (unsure), unknown work");
 });
 

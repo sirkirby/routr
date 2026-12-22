@@ -171,7 +171,7 @@ Uninstall refuses while a worker's run folder remains under your home folder; it
 
     $ routr dispatch "The nightly export job times out on large accounts. Find the cause, fix it, add a regression test, run bun test."
 
-    headline   routr: standard, debug work; approach_open, cause_unknown; reading by jev-1.14.0 on TypeSafe; account: agy
+    headline   routr: standard, debug work; approach_open, cause_unknown; reading by jev-1.16.0 on TypeSafe; account: agy
     worker     worth a worker
     facts      names_location no · approach_open yes · cause_unknown yes · cross_cutting no
                concurrency_or_data unclear · hard_to_reverse no · states_check yes · standalone yes
@@ -185,7 +185,7 @@ Uninstall refuses while a worker's run folder remains under your home folder; it
 routr prints this as one JSON object; the listing shows the parts that matter, by short names.
 
 - **worker** (`worker.suggestion`): is this worth handing out at all? `do it yourself` for one or two small edits or one command, `settle it with the
-  user first` when the brief leaves them a decision, `split it across workers` for independent pieces.
+  user first` when the brief leaves them a decision, else `worth a worker`, whose reason says when the pieces read as independent.
 - **facts**: what the brief states, each read as yes, no, or unclear with its probability. `unclear` means the brief
   does not settle it; the lead can, because it knows the codebase. `states_check` and `standalone` are about the
   brief itself: when either reads no, fix the brief before sending it.
@@ -279,8 +279,8 @@ Claude Enterprise budgets are not visible to routr; the vendor enforces them.
 ## Evidence
 
 [docs/evidence.md](docs/evidence.md) shows how the decisions and the scoring were measured. In short: the facts
-routr reads from a brief are decisive and came out the same on 107 of 108 repeat readings; the level is right on 28 to 29 of
-36 real worker tasks (Jev 1.14 and 1.13; and on 53 to 54 of 68 short labelled briefs, where 1.13 runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and the older Cursor CLI followed
+routr reads from a brief are decisive and came out the same on 107 of 108 repeat readings; the level is right on 30 of
+36 real worker tasks (Jev 1.16; and on 50 of 68 short labelled briefs, where it runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and the older Cursor CLI followed
 the skill when the launch prompt named it. Claude Code, Codex, Antigravity and the older Cursor CLI ran the full
 headless loop on a one-file task. Kiro's protocol was checked directly, and Grok Build's probes are in the
 [harness record](docs/harnesses.md#grok-build-sessions-models-and-usage-2026-12-09-macos). End-to-end runs with a real
