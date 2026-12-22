@@ -136,7 +136,7 @@ test("the board, launch shares, review and telemetry read mixed ledger generatio
   const b = await boardCommand([], config, { ledger, now, usage: () => ({ rows: [metered("claude"), metered("grok")] }) });
   expect(b.outcomes).toMatchObject({ launches: 2, recorded: 2 });
   expect([...new Set(b.decisions.map((d) => d.chose.subscription))]).toEqual(["grok"]);
-  expect(b.subscriptions.ranked.find((r) => r.subscription === "grok").share.launches).toBe(2);
+  expect(b.subscriptions.ranked.find((r) => r.subscription === "grok").share.behind).toBe(-0.67);
   unchanged();
   expect(pastLaunches({ ledger, now })).toEqual({ names: ["grok", "grok"] });
   unchanged();

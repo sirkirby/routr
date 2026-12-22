@@ -411,7 +411,7 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
       out.subscriptions.note = `${name} is ${why}`;
     }
     out.next = [...capacity.next, ...out.next, ...capacity.stale.filter((s) => !own(s)).map((s) => s.retry)];
-    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level. When you changed the level after a dispatch, give this account in launch's --subscription, with its row's your_choice as the model when it has one, and keep the original dispatch advice for launch and record"));
+    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level. When you changed the level after a dispatch, give this account in launch's --subscription, with its row's your_choice as the model when it has one and the changed level in --account-why when it is another account than the dispatch advised, and keep the original dispatch advice for launch and record"));
     out.headline = reader ? reading?.ok ? `routr: ${reader.label}, ${reader.used(reading)}, read now${!out.subscriptions.ranked.length ? `; ${out.subscriptions.note}` : ""}` : `routr: no fresh ${reader.label} reading (${reading?.excluded ? "not signed in" : usageFailure(reading?.code).code})`
       : `routr: ${out.subscriptions.note.replace(/\.$/, "")}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}`;
   } catch {

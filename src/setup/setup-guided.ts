@@ -285,7 +285,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   ask.share = async (n: string) => {
     const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));
-    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim(`(it takes turns with ${list(takesTurnsWith(n).map(label), "and")}: 1 is as many launches as each of them, 3 is three times as many. To keep it for last, set its use to Fallback)`)}`,
+    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim(`(it takes turns with ${list(takesTurnsWith(n).map(label), "and")}: where one without a share counts as 1, 3 here gets three launches to its one. To use it only once they have no room, set its use to Fallback)`)}`,
       initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1" }, ...options, { value: "other", label: "another weight…" }] });
     if (v === "other") v = await ui.text({ message: `${label(n)}: launch share, 1 to ${SHARE_MAX}`, initial: now === NO_SHARE ? "" : String(now),
       parse: (t) => { const x = Number(String(t).trim()); if (!/^\d+$/.test(String(t).trim()) || !isShare(x)) throw new Error(`a whole number from 1 to ${SHARE_MAX}`); return x; } });

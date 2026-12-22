@@ -73,9 +73,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and
   unset means `normal`. A metered account taking turns with others of the same `use` carries `share`
-  (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight, the part of the launches that
-  gives it, the percent it took of routr's latest launches on these accounts, how far it
-  is below its target, and the counts). It looks back one round of turns, so the counts are small. It is next while it is
-  below its target; with no launches yet, a subscription goes first. It is a ratio of launches, not a budget or
+  (`weight`, `target` and `behind`: its weight, the part of the launches that
+  gives it, and how many launches it is behind that part). Above 0 it is next, and routr never counts it more than 3
+  behind; with no launches yet, a subscription goes first. It is a ratio of launches, not a budget or
   a headroom. A metered seat at its limit or reserve leaves it; one waiting for a
   subscription of its own harness has no `share`, and no row has one when the ledger cannot be read.

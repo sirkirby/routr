@@ -118,11 +118,11 @@ type Pool = ReturnType<typeof poolOrder> & { use: string };
 export const roomOf = (row: Pick<Ranked, "usable">) => (row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`);
 function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[], unreadable: boolean) {
   const alone = pool.order.length === 1, room = roomOf(row);
-  const n = row.share, turn = n && `its part is ${Math.round(n.target * 100)}% of the launches, and ${n.of ? `it took ${n.launches} of the last ${n.of}` : "routr has made none on them yet"}`;
+  const n = row.share, turn = n && `its part is ${Math.round(n.target * 100)}% of the launches on them, and it is ${n.behind} ${n.behind === 1 ? "launch" : "launches"} behind`;
   const why = alone ? `the only account set to ${pool.use} with room for ${level} work (${room})`
     : pool.due === row.subscription ? `it is metered and its turn has come among the accounts set to ${pool.use} (${turn})`
     : row.usable != null && row.class !== "metered" ? `the most room of the subscriptions set to ${pool.use} (${room})`
-    : n ? `the accounts set to ${pool.use} have each had their part of the launches, and it is next in line`
+    : n ? `the metered accounts set to ${pool.use} take turns, and it is next in line`
     : `ahead of the others set to ${pool.use} (${room})`;
   const next = pool.order.slice(1).filter((name) => !pool.waiting.includes(name));
   const after = [...(next.length ? [`then ${next.join(", ")}`] : []), ...(pool.waiting.length ? [`then ${pool.waiting.join(", ")}, once no subscription of the same harness set to ${pool.use} has room`] : []), ...later.map((p) => `after those, set to ${p.use}: ${p.order.join(", ")}`)];

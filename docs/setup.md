@@ -214,7 +214,7 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use. An
     account without one counts as 1, and so does each subscription: `claude` 3 and `codex` 1, both metered, is about three
     workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
-    leaves. routr looks at the latest launches in the default ledger, one round of turns, and an account below its part comes next,
+    leaves. routr goes by the launches in the default ledger, and an account behind its part comes next,
     except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
     Room decides among subscriptions. Guided setup asks for it (Launch share) for each metered account that takes
     turns with another account of the same use that is on and signed in (for an account you add in that run, beside a
@@ -292,7 +292,7 @@ twice only the first counts: give the decision models as one comma-separated lis
 | send work to an account before the others | `routr setup --yes --use claude=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
 | give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
-| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To keep a metered account for last instead, `--use codex=fallback` |
+| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To use a metered account only once those set to `first` or `normal` have no room, `--use codex=fallback` |
 | get early builds (beta and release candidates), or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash` (a single choice also works); then store its key with `routr key set <provider>` in your own terminal. Ollama needs none, but its model must be pulled: setup's note says when it is not |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off` |

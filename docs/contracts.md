@@ -496,19 +496,19 @@ Own fields:
   one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
 - `subscriptions.advised` is the account the user's settings put first at this level, or null when none has room. `ranked`
   holds the accounts with room in that order, then those without. The order goes by `use`, across harnesses: `first`,
-  `normal`, `fallback`. Within one use: metered accounts below their part of the last round of launches (`share`, below), the furthest below first (ties to
-  the larger weight, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
+  `normal`, `fallback`. Within one use: metered accounts behind their part of the launches (`share`, below), the furthest behind first (ties to
+  the larger weight, then the one that has waited longest, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
   other metered ones; last, any metered one whose own harness has a subscription in that use with room or room unknown.
   `note` says why `advised` comes first and who follows, and dispatch's `headline` ends in `; account: <advised>`. `candidates` holds the accounts
   with room or room unknown by `use`, in name order.
-- `share` on a metered row: `{ weight, target, used_pct, left, launches, of }`, present when it shares its use with
+- `share` on a metered row: `{ weight, target, behind }`, present when it shares its use with
   another account that has room or room unknown and does not wait for its own harness's subscription. `weight` is its `share` setting, 1 when unset; each
-  subscription in the use counts as 1. A round is as many launches as the weights add up to. Over routr's own latest
-  launches on those accounts, one fewer than a round, however old (`of` in all, `launches` on this one, whatever class they
-  read when launched), `target` is the weight's fraction of all the weights, `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it). With no
+  subscription in the use counts as 1. `target` is the weight's fraction of all the weights. `behind` is how many launches the account is behind
+  that part, from -3 (ahead) to 3: each of routr's own launches on those accounts, in order and whatever class they read when launched,
+  adds `target` to every one and takes 1 from the account it ran on, held between those two. Above 0, its turn has come. With no
   launches yet, a subscription goes first, or among metered accounts alone the larger weight. Dispatch and unnamed usage
   read the default ledger for it only when a metered account shares its use. If the ledger is then unreadable, no row has
-  `share`, metered accounts follow the subscriptions, and `note` says so. The latest are by launch time. `usage <subscription>` shows
+  `share`, metered accounts follow the subscriptions, and `note` says so. Launches are in order of launch time. `usage <subscription>` shows
   one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
   set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
@@ -520,7 +520,7 @@ A first read of a worker's report against its brief. It never accepts or rejects
 
 Inputs:
 
-- Required: `--brief <file>` and `--report <file>`, read as UTF-8 or UTF-16LE like a dispatch task file. Refused
+- Required: `--brief <file>` and `--report <file>`, read as UTF-8, or UTF-16LE with a byte-order mark, like a dispatch task file. Refused
   (with `error`) when either flag is missing.
 - Used when given: `--config <path>`.
 
@@ -964,7 +964,7 @@ record work with no launch row.
   one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
 - Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
-  launch row, or to the advised level in the full form), `--report` (a UTF-8 or UTF-16LE report, whose `SUBAGENTS:` line goes into the row), repeatable
+  launch row, or to the advised level in the full form), `--report` (a UTF-8 report, or UTF-16LE with a byte-order mark, whose `SUBAGENTS:` line goes into the row), repeatable
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
   local), `--note`, repeatable `--cause` and `--cause-detail` (up to 40 characters of lowercase letters or digits
   with single hyphens between words, requires a cause other than `none`), `--attempts` (a positive whole number) and

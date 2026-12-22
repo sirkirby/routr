@@ -33,7 +33,7 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 | send work to an account before the others | `routr setup --yes --use claude=first --use agy=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
 | give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
-| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To keep a metered account for last instead, `--use codex=fallback` |
+| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To use a metered account only once those set to `first` or `normal` have no room, `--use codex=fallback` |
 | get early builds, or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash`; for a hosted one the user then stores its key with `routr key set <provider>` in their own terminal (`setup.md`, step 2) |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off`: only when the user says so |

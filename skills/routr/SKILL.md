@@ -154,7 +154,7 @@ failures can justify stronger initial execution; a larger model needs a reason t
    is its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
    has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
    Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
-   Within one harness, launch takes the first account, and refuses a `fallback` one you name yourself before it without that reason.
+   Within one harness, launch takes the first account. Name a `fallback` one yourself while that has room and launch needs the reason too.
    We advise against keeping accounts, their room or roles, or default models in your own notes or a repository guide:
    the user can change these settings at any time, and a copy does not follow. Ask routr at each launch instead.
 
