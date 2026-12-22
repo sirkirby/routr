@@ -757,7 +757,7 @@ test.each(["basic", "standard", "strong"])("setup --%s sets, replaces and remove
     ["codex=unlisted", "not in the harness's current list"], ["codex=second=high", "Codex takes low for second"],
     ["grok=first-high=high", "first-high already ends in an effort (high)"], ["agy=first=high", "agy encodes effort in --model"],
     ["kiro=first", "`kiro-cli` was not found on this machine"], ["codex=first", "not signed in: run `codex-cli login`", { found: ["grok"], signedOut: ["codex"] }],
-    ["codex=first=", "takes <subscription>=<model>[=<effort>]|off"], ["codex=off=low", "takes <subscription>=<model>[=<effort>]|off"],
+    ["codex=first=", "takes <subscription>=<model>[=<effort>]|off"], ["codex=-m", "takes <subscription>=<model>[=<effort>]|off"], ["codex=off=low", "takes <subscription>=<model>[=<effort>]|off"],
     ["kiro=off", "kiro is not configured and `kiro-cli` was not found on this machine"], // as --share kiro=off is: a name that is not set up has no entry
   ]) {
     const refused = await run(value, config, more);

@@ -93,6 +93,13 @@ test("metered accounts never pass a subscription over for good, however many sta
   for (const size of [1, 4, 6]) { const seen = []; while (seen.length < 420) seen.push(...Array(size).fill(rank(c, seen, usage).advised)); expect([size, part(seen.slice(120), "grok") > 0]).toEqual([size, true]); }
 });
 
+test("the smallest share gets its turns too when eight start at once", () => {
+  const shares = { claude: 4, codex: 4, grok: 4, agy: 4, kiro: 4, "claude-b": 1 }, all = Object.keys(shares);
+  const c = cfg({ subscriptions: Object.fromEntries(all.map((n) => [n, { hardest_work: "strong", reserve: 0, billing: "metered", share: shares[n], ...(n === "claude-b" ? { harness: "claude" } : {}) }])) }), seen = [];
+  while (seen.length < 800) seen.push(...Array(8).fill(rank(c, seen, all.map(metered)).advised));
+  expect(part(seen.slice(400), "claude-b")).toBeGreaterThan(0);
+});
+
 test("the parts are the same however long ago the launches were", () => {
   const ledger = join(scratch("share-sparse"), "ledger.jsonl"), seen = [];
   for (let i = 0; i < 12; i++) {

@@ -80,7 +80,7 @@ export async function boardCommand(words: string[], config: Config, { usage = ke
   try {
     const names = Object.keys(config.subscriptions ?? {}).filter((n) => config.subscriptions[n]?.enabled !== false);
     const { rows } = usage(names, { config, configPath: configPath ? resolve(configPath) : null });
-    const capacity = capacityView(out.level, rows, config, launchNames(snapshot && launchesInRuns(snapshot.runs, { now, days: Infinity })));
+    const capacity = capacityView(out.level, rows, config, () => launchNames(snapshot && launchesInRuns(snapshot.runs, { now, days: Infinity })));
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     out.next.push(...capacity.next);

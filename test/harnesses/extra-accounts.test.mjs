@@ -468,6 +468,9 @@ test("launch follows the user's account settings: --harness takes the advised ac
   const unsaid = (await go(["--harness", "testy"], { primary: 100, other: 0 })).r;
   expect(unsaid.warnings).toEqual(["testy is a fallback account in the user's settings, to be used only when no other account has room, and the advice offers claude at the level it read"]);
   expect(warningCode(unsaid.warnings[0])).toBe("fallback_early");
+  // Not early when the account the advice puts first is a fallback one too.
+  const last = await go(["--harness", "testy"], { primary: 100, other: 0, edit: (s) => { s.ranked = s.ranked.map((r) => ({ ...r, use: "fallback" })); } });
+  expect([last.r.state, last.r.account?.advised, last.r.warnings]).toEqual(["prompted", "claude", []]);
   expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
   // A subscription due to have room again goes before a metered account of its harness with the same use, though the saved
   // order has it last: the advice no longer says which comes first.

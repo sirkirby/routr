@@ -497,7 +497,7 @@ Own fields:
 - `subscriptions.advised` is the account the user's settings put first at this level, or null when none has room. `ranked`
   holds the accounts with room in that order, then those without. The order goes by `use`, across harnesses: `first`,
   `normal`, `fallback`. Within one use: metered accounts further behind their part of the launches than the subscriptions are (`share`, below), the furthest behind first (ties to
-  the larger weight, then the one that has waited longest, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
+  the larger weight, then the one that has waited longest, then the name; at the limit of 3 the longest wait comes first); subscriptions by `usable`, largest first, then those whose room is unknown; the
   other metered ones; last, any metered one whose own harness has a subscription in that use with room or room unknown.
   `note` says why `advised` comes first and who follows, and dispatch's `headline` ends in `; account: <advised>`. `candidates` holds the accounts
   with room or room unknown by `use`, in name order.

@@ -97,6 +97,8 @@ Dispatch and unnamed usage read the ledger for this only when a metered account 
 goes by routr's own launches on these accounts in the default ledger: each gives every account its part of one launch, and takes one from the
 account it ran on. An account is never more than three launches behind or ahead, so one whose use you change does not catch up on all the
 work it did not get before. It joins in with a run of launches: about five beside two subscriptions, more the larger its share.
+Workers dispatched together get the same advice, so the parts hold over many launches and not within each batch, and less closely
+the more start at once.
 `--share name=off` takes a weight back to 1. Each metered row's `share` shows the weight, its part of the launches
 as a fraction, and how many launches it is behind. If the ledger cannot be read, no turns are taken and the note
 says so. Whether leads that follow the order reach the split is not measured.

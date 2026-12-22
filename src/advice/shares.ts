@@ -67,8 +67,10 @@ export function poolOrder(pool: Pooled[], launches: Launches, subscriptions: Par
   // As with an account's room, a part or a debt too small to show in two decimals is shown as 0.01: it is not none.
   const r2 = (x: number) => (x > 0 ? Math.max(0.01, Math.round(x * 100) / 100) : Math.round(x * 100) / 100 + 0);
   const share = Object.fromEntries(takers.map((r) => [r.subscription, { weight: weight(r), target: r2(weight(r) / total), behind: r2(behind(r) / total) }]));
-  // A tie goes to the larger weight, then to the one that has waited longest.
-  const turns = [...takers].sort((a, b) => behind(b) - behind(a) || weight(b) - weight(a) || (last.get(a.subscription) ?? -1) - (last.get(b.subscription) ?? -1) || a.subscription.localeCompare(b.subscription));
+  // A tie goes to the larger weight, then to the one that has waited longest. At the limit the wait comes first: what each
+  // is behind beyond it is not kept, and by weight a small share never got a turn when eight started at once.
+  const wait = (a: Pooled, b: Pooled) => (last.get(a.subscription) ?? -1) - (last.get(b.subscription) ?? -1);
+  const turns = [...takers].sort((a, b) => behind(b) - behind(a) || (behind(a) === most ? wait(a, b) : 0) || weight(b) - weight(a) || wait(a, b) || a.subscription.localeCompare(b.subscription));
   const isDue = (r: Pooled) => (plans.length ? behind(r) > owedPlans : behind(r) > 0), due = turns.filter(isDue), rest = turns.filter((r) => !isDue(r));
   return { order: names([...due, ...plans, ...rest, ...waiting]), share, due: due[0]?.subscription ?? null, waiting: names(waiting) };
 }

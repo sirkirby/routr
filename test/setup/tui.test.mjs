@@ -93,6 +93,9 @@ test("search with typed: an id not listed is offered as typed, and never chosen 
   expect(await ui.search({ message: "Model", options, typed: true })).toBe("claude-fable-5");
   expect(said[1]).toContain("1. claude-fable-5 (as typed)");
   expect(await ui.search({ message: "Model", options, typed: true })).toBe("sonnet"); // one listed match is chosen at once
+  // A word that starts with a dash is a flag to the harness, never an id.
+  t.press(..."-m".split(""), "return", "escape");
+  expect(await t.ui.search({ message: "Model", options, typed: true })).toBe(BACK);
   // From the docs audit: Esc typed in accessible mode is a control character, never an id.
   let escSaid = "";
   const esc = ["\u001b", "b"], back = createUI({ accessible: true, ask: async () => esc.shift(), output: { write: (s) => { escSaid += s; } } });

@@ -93,8 +93,8 @@ Every value is the user's preference. None describes a model.
   account before its turn, unless the lead gives one (`--account-why`).
 - **`share`:** a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use;
   unset counts as 1, and so does each subscription beside it. `claude` 3 and `codex` 1, both metered, is about three
-  workers on Claude for every one on Codex. An account whose room is unknown counts as having room. While one is below its
-  part it is next, unless a subscription of its own harness with the same use has room: then it waits, whatever its
+  workers on Claude for every one on Codex. An account whose room is unknown counts as having room. It is next when it is
+  further behind its part than the subscriptions, counted together, are behind theirs, unless a subscription of its own harness with the same use has room: then it waits, whatever its
   share. The lead still weighs fit. routr reads the launches in the default ledger.
 - **`billing`:** `included` or `metered`, to set only when the harness cannot show which it is. routr detects a seat
   paid per use from the harness's own answers. For a Claude seat that shows no usage windows and that routr does not

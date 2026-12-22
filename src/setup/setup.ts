@@ -96,7 +96,7 @@ export const parseLaunchShare = (args: string[]) => parsePairs(args, "--share", 
 const effortWord = (v?: string) => v && /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
 export const parseEffort = (args: string[]) => parsePairs(args, "--effort", effortWord, "<level>");
 function parseLevelModel(model?: string, effort?: string): import("./config.ts").Model | "off" | null {
-  if (!model) return null;
+  if (!model || model.startsWith("-")) return null; // launch would read it as a flag, so the settings reader drops it (config.ts)
   const off = /^off$/i.test(model); // as --share reads it: the word, in any case, is never a model id
   if (effort === undefined) return off ? "off" : { model };
   const word = effortWord(effort);
