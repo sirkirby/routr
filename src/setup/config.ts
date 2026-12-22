@@ -60,13 +60,16 @@ export function levelModels(value: unknown, inherited: Choices | null = null, le
   if (value === null) return null;
   if (!object(value)) { leave("", "must be an object"); return inherited; }
   const out: Choices = {};
+  // Launch reads a value that starts with a dash as its next flag, so advice could not hand such a choice to it.
+  const flag = (v: unknown) => typeof v === "string" && v.startsWith("-");
   for (const [level, entry] of Object.entries(value)) {
     if (!isLevel(level)) { leave(`.${level}`, "is not a work level"); continue; }
     if (!object(entry) || typeof entry.model !== "string" || !entry.model.trim()) { leave(`.${level}`, "must be an object with a string model"); continue; }
+    if (flag(entry.model)) { leave(`.${level}`, "has a model that starts with a dash"); continue; }
     const choice: Model = { model: entry.model };
     out[level] = choice;
     if (entry.effort === undefined) continue;
-    const why = typeof entry.effort !== "string" || !entry.effort ? "must be a string" : h && !h.effort ? `${h.label} takes no separate effort` : h && effortInModel(kind, entry.model) ? `${entry.model} already ends in an effort` : null;
+    const why = typeof entry.effort !== "string" || !entry.effort ? "must be a string" : flag(entry.effort) ? "starts with a dash" : h && !h.effort ? `${h.label} takes no separate effort` : h && effortInModel(kind, entry.model) ? `${entry.model} already ends in an effort` : null;
     if (why) leave(`.${level}.effort`, why); else if (typeof entry.effort === "string") choice.effort = entry.effort;
   }
   return out;

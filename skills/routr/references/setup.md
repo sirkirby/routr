@@ -94,8 +94,9 @@ For each subscription, settle with the user:
 - **the reserve:** the share routr holds back from workers, so that the lead, and anything the user runs outside
   routr, still has room. 0% holds nothing back;
 - **account use:** the order accounts get work in: `first`, then `normal` (everyday work, a funded enterprise account
-  included), then `fallback`, each once no account before it that can do the work has room. Someone with subscriptions and
-  a metered account may want the subscriptions `first`: ask.
+  included), then `fallback`, each once no account before it that can do the work has room. With the same use, a metered
+  account takes its turn among the subscriptions of other harnesses, an even part of the launches, or a larger one with `--share`. Tell someone who
+  has both, and ask which they want: subscriptions `first`, or the metered account `fallback`, uses the subscriptions up before it.
 
 Offer setup's own suggestions for the work level and the reserve. Then run it with what they chose:
 

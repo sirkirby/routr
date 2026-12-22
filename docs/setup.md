@@ -213,7 +213,7 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use. An
     account without one counts as 1, and so does each subscription: `claude` 3 and `codex` 1, both metered, is about three
     workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
-    leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next,
+    leaves. routr looks at the latest launches in the default ledger, one round of turns, and an account below its part comes next,
     except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
     Room decides among subscriptions. Guided setup asks for it (Launch share) for each metered account that takes
     turns with another account of the same use that is on and signed in (for an account you add in that run, beside a

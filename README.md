@@ -270,7 +270,7 @@ Enterprise seat with a quota shows windows and is ranked on them). For any other
 is your `billing` setting, because Claude shows nothing to tell a seat with no quota from a plan routr has not seen
 (your setting also wins over what routr detected). A metered seat without a window gets
 no headroom number and gets work by its use. Beside other accounts with the same use it takes turns, an even part of the
-launches in the default ledger's last seven days, or a larger one with a launch share (`routr setup --share claude=3`).
+launches, or a larger one with a launch share (`routr setup --share claude=3`).
 While a subscription of its own harness with the same use has room, it waits instead, whatever its share.
 A cap the vendor enforces is read as one
 more window (Codex member limits observed under and at the limit, 2026-11-03).

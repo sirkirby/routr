@@ -91,8 +91,11 @@ Dispatch's candidates were filtered for the advised level. If you choose a diffe
 
     routr usage --level <basic|standard|strong>
 
-Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: the first of your harness's refreshed rows with room or room unknown. With none, hold the work or ask the user. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
-`ok` and `level`, then start from its `subscriptions.advised` and that row's `your_choice` if present. If it fails, eligibility was not refreshed. Resolve the error or
+Use the level you chose. This reads usage and applies the user's account settings without asking the decision model again. Check
+`ok` and `level`, then start from its `subscriptions.advised` and that row's `your_choice` if present. When the work calls for another
+harness, take the first refreshed row of that harness with room or room unknown. Name the account with `--subscription` at launch:
+`--harness`, and dispatch's launch command, go by the saved advice, which ranked accounts and named a model for the advised level.
+Give the changed level as the reason in `--account-why` when the account differs from the advice's. With no account left, hold the work or ask the user. If it fails, eligibility was not refreshed. Resolve the error or
 hold the launch until you can establish eligibility. Keep the original dispatch file for `launch --advice` and
 `record --advice`; the usage response is a capacity view, not a replacement assessment.
 

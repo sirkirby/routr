@@ -52,7 +52,7 @@ export const ADVICE_STEPS = {
     "This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row. Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.",
   ],
   dispatch: [
-    "Quality first: settle the level from the facts, uncertainty, user preferences and repository evidence. If it changes, refresh eligible accounts with routr usage --level <chosen>, keeping this original advice.",
+    "Quality first: settle the level from the facts, uncertainty, user preferences and repository evidence. If it changes, run routr usage --level <chosen> and launch on the account its subscriptions.advised names: give that account in --subscription and its row's your_choice as the model, not the account and model of the launch command here, which are for the advised level. Keep this original advice for --advice.",
   ],
 };
 

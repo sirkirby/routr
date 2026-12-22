@@ -183,7 +183,7 @@ session logs; older stops leave capacity unknown. Caps roll over only when the r
 plan windows still roll over as before. A past reset holds the full reserve (a synthetic case, not seen live).
 A metered seat with a limit takes its turns among the accounts with the same use while it has usable room, except while a subscription
 of its own harness with that use has room: then it waits. At its limit or reserve it leaves them.
-The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is never refused. Claude Enterprise budgets are not visible to routr.
+The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is refused only when that harness has no account for the work. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
 stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's
@@ -381,9 +381,9 @@ writes only:
   the launch and run ids, launch time, project, what was advised and chosen, the worker's backend and name and an
   empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
-  ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
+  ledger supplies the launch share and the board. Dispatch and unnamed usage read it for the share only
   if a metered account shares its use with another account that has room or room unknown. Dispatch also reads it, whenever it gives advice (a refusal reads nothing), for how long workers' first
-  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
+  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;

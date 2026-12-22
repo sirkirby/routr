@@ -495,19 +495,19 @@ Own fields:
   one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
 - `subscriptions.advised` is the account the user's settings put first at this level, or null when none has room. `ranked`
   holds the accounts with room in that order, then those without. The order goes by `use`, across harnesses: `first`,
-  `normal`, `fallback`. Within one use: metered accounts below their part of the launches, the furthest below first (ties to
+  `normal`, `fallback`. Within one use: metered accounts below their part of the last round of launches (`share`, below), the furthest below first (ties to
   the larger weight, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
   other metered ones; last, any metered one whose own harness has a subscription in that use with room or room unknown.
   `note` says why `advised` comes first and who follows, and dispatch's `headline` ends in `; account: <advised>`. `candidates` holds the accounts
   with room or room unknown by `use`, in name order.
 - `share` on a metered row: `{ weight, target, used_pct, left, launches, of }`, present when it shares its use with
   another account that has room or room unknown and does not wait for its own harness's subscription. `weight` is its `share` setting, 1 when unset; each
-  subscription in the use counts as 1. Over the last 7 days of routr's own launches on those accounts (`of` in all,
-  `launches` on this one, whatever class they read when launched), `target` is the weight's fraction of all the weights,
-  `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it). With no
+  subscription in the use counts as 1. A round is as many launches as the weights add up to. Over routr's own latest
+  launches on those accounts, one fewer than a round, however old (`of` in all, `launches` on this one, whatever class they
+  read when launched), `target` is the weight's fraction of all the weights, `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it). With no
   launches yet, a subscription goes first, or among metered accounts alone the larger weight. Dispatch and unnamed usage
   read the default ledger for it only when a metered account shares its use. If the ledger is then unreadable, no row has
-  `share`, metered accounts follow the subscriptions, and `note` says so. The share counts by launch time. `usage <subscription>` shows
+  `share`, metered accounts follow the subscriptions, and `note` says so. The latest are by launch time. `usage <subscription>` shows
   one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
   set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
@@ -566,8 +566,8 @@ Inputs:
   the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised` when that is a harness's or an account's name, or for advice without one, that harness's first account. When the chosen account is
   `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
-  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
-  harnesses nothing is refused. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
+  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. A launch
+  is not refused for going to another harness than the advised account's; `--harness` needs one of its accounts to have room or room unknown. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken without a reason while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's

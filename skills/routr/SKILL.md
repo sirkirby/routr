@@ -130,8 +130,8 @@ read it first), `unavailable` (what routr could not read: read it before decidin
 worth handing out at all; not in fallback advice), `facts`, `level`, `notes`, `warnings` and, from `dispatch`,
 `subscriptions`.
 `references/advice.md` says what each field holds and how to read it. Two facts are about your brief, not the work:
-`states_check` and `standalone`. When either reads `no`, fix the brief before you send it. routr never names a model
-for the work.
+`states_check` and `standalone`. When either reads `no`, fix the brief before you send it. A model it shows is
+the user's own choice from their settings: whether it fits the work is yours to judge.
 
 ## Deciding
 
@@ -151,10 +151,10 @@ failures can justify stronger initial execution; a larger model needs a reason t
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.
 3. **Account:** the user's settings order the accounts, across harnesses: `first`, then `normal`, then `fallback`, each
    while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and dispatch's last step
-   is its launch command. Start there. Any room counts: the reserve is how the user holds some back, what an included plan
+   is its launch command, to which you add the repository and the worktree. Start there, unless you changed the level (step 1). Any room counts: the reserve is how the user holds some back, what an included plan
    has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
    Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
-   Within one harness, launch takes the first account and refuses a `fallback` one before it without that reason.
+   Within one harness, launch takes the first account, and refuses a `fallback` one you name yourself before it without that reason.
    We advise against keeping accounts, their room or roles, or default models in your own notes or a repository guide:
    the user can change these settings at any time, and a copy does not follow. Ask routr at each launch instead.
 
@@ -167,7 +167,7 @@ At every launch, say the level where the user will see it, also when you took th
 
     ROUTR: <advised> → <chosen> on <account> because <reason>
 
-When launch's answer has `account` and the launch went through, the work is on another account than the advised one: add `instead of <advised account>` and why.
+`<advised>` and `<chosen>` are levels. When launch's answer has `account` and a worker was started, the work is on another account than the advised one: add `instead of <advised account>` and why.
 
 When the line is printed only on a change, a missing line can mean no change or a skipped line. Record
 the chosen level explicitly so the original assessment and your decision remain distinguishable.

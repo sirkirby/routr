@@ -39,9 +39,10 @@ here, which may be the one the user keeps for last, and `claude-work` an extra o
 compares its account with the others: look at the user's settings yourself), when the advice lists no accounts, or with a reason.
 launch refuses a fallback account while the advice has another one of that harness in `first` or `normal` use with room or room unknown, unless
 `--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
-left is not such a reason. Between harnesses it refuses nothing: to go to another one than the advised, name it in
-`--harness` and give the reason in `--account-why`, which is kept with the run. When the account is not the one the advice puts first (`subscriptions.advised`), `account` in the answer holds `advised`, `chosen` and `why` (null
-when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
+left is not such a reason. Which harness the work goes to is your call: to go to another one than the advised, name it in
+`--harness` and give the reason in `--account-why`, which is kept with the run. launch warns when you take a fallback account before
+its turn without one, and starts nothing when the advice has no account with room on that harness. When the account is not the one the advice puts first (`subscriptions.advised`), `account` in the answer holds `advised`, `chosen` and `why` (null
+when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. A dry run answers it too and starts nothing. When a worker was started, the user hears it in your launch line.
 When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
 one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
 task, unless you named an account not kept for fallback yourself; an extra account that now names another folder always needs one.

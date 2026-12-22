@@ -44,8 +44,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   approach), or `strong` (a wrong or shallow result would be expensive and hard to notice). `sure: false` means routr
   was torn between the two levels in `between`; it then reports the more likely one (the lower, if they are equally likely; and when the model gives
   no spread there is no `between`, and the level is its score rounded). When it was torn, its note can say how often
-  that was right on routr's real tasks for the model that answered (`decision_model`), and which way it was wrong. routr never names a model
-  for the work.
+  that was right on routr's real tasks for the model that answered (`decision_model`), and which way it was wrong. routr never judges which model fits
+  the work: a model in the answer is the user's own choice from their settings.
 - `notes`: the user's standing preferences and any risk warning, written for you to weigh. They are advice.
 - `warnings` (always a list): facts about this call: a config setting routr could not use, an input it ignored or
   read differently, a skipped check, or something left behind. Input examples include an unreadable `--headroom`,
@@ -57,7 +57,7 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   says why and who comes after. The order goes by `use`, across harnesses: `first`, then `normal`, then `fallback`, each
   once no account before it has room. Accounts with the same `use` share the work: subscriptions by most room, metered ones
   by turns (`share`, below), and a metered one waits while a subscription of its own harness has room. `candidates` lists
-  the accounts with room by `use`, in name order. `ranked` has them in the order above, with usable headroom marked `live`, `given`
+  the accounts with room, or room unknown, by `use`, in name order. `ranked` has them in the order above, with usable headroom marked `live`, `given`
   (you passed it in), `metered` (no window), or `unknown`. `age_sec` is how old the reading is, and `note` says what the harness showed beside
   the number (Kiro: its plan and credits) or why room is unknown. A snapshot too
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
@@ -74,7 +74,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and
   unset means `normal`. A metered account taking turns with others of the same `use` carries `share`
   (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight, the part of the launches that
-  gives it, the percent it took of routr's launches on these accounts in the default ledger over the last 7 days, how far it
-  is below its target, and the counts). It is next while it is below its target. It is a ratio of launches, not a budget or
+  gives it, the percent it took of routr's latest launches on these accounts, how far it
+  is below its target, and the counts). It looks back one round of turns, so the counts are small. It is next while it is
+  below its target; with no launches yet, a subscription goes first. It is a ratio of launches, not a budget or
   a headroom. A metered seat at its limit or reserve leaves it; one waiting for a
   subscription of its own harness has no `share`, and no row has one when the ledger cannot be read.

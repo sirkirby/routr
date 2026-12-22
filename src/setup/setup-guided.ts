@@ -11,7 +11,7 @@ import { draftChanges, KEYS } from "./draft-changes.ts";
 import { asRead, describe, levelModelLabel, levelModelSummary, pct, rebuildChanges, signInText, takesSettings } from "./settings-review.ts";
 import { type UI, type Navigation, BACK, CANCEL } from "../cli/tui.ts";
 import { NOTICE } from "../observability/telemetry.ts";
-import { LEVEL_MEANING, RESERVE } from "../cli/wording.ts";
+import { LEVEL_MEANING, list, RESERVE } from "../cli/wording.ts";
 import { HOLDS, isShare, levelModels, sameLevelModel, SHARE_MAX, SUB_DEFAULTS, UPDATE_CHANNELS } from "./config.ts";
 import { isProvider, type Provider, decisionSettings, decisionTargets, modelsHere, PROVIDER_NAMES, PROVIDERS } from "../advice/providers.ts";
 import { otelEndpoint } from "../observability/otel.ts";
@@ -269,17 +269,24 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // An account added in this run was not read by the inspection, so its class is not known: it is asked its share
   // beside another metered account, and ranking counts the weight only once it reads metered.
   const metered = (x: string) => reads(x) === "metered" || Boolean(accountsAdded[x]);
-  const shares = (n: string) => {
-    const others = candidates.filter((x) => x !== n && draft[x].enabled && signedIn(x) && useOf(x) === useOf(n)), plan = (x: string) => !metered(x);
-    const waits = (x: string) => others.some((y) => plan(y) && of(y) === of(x));
-    if (!draft[n].enabled || !metered(n) || waits(n)) return false;
-    return others.some((x) => (plan(x) ? !accountsAdded[n] : !waits(x) && !(accountsAdded[n] && accountsAdded[x])));
+  // Asked level by level, as work is: a subscription kept from the hardest work leaves its harness's metered account turns there.
+  const takes = (x: string, level: number) => LEVELS.findIndex((l) => l === draft[x].hardest_work) >= level, plan = (x: string) => !metered(x);
+  const takesTurnsWith = (n: string) => {
+    if (!draft[n].enabled || !metered(n)) return [];
+    const pool = candidates.filter((x) => x === n || (draft[x].enabled && signedIn(x) && useOf(x) === useOf(n)));
+    const company = (level: number) => {
+      const here = pool.filter((x) => takes(x, level)), waits = (x: string) => here.some((y) => plan(y) && of(y) === of(x));
+      return !here.includes(n) || waits(n) ? [] : here.filter((x) => x !== n && (plan(x) ? !accountsAdded[n] : !waits(x) && !(accountsAdded[n] && accountsAdded[x])));
+    };
+    const at = LEVELS.map((_, level) => company(level));
+    return pool.filter((x) => at.some((names) => names.includes(x)));
   };
+  const shares = (n: string) => takesTurnsWith(n).length > 0;
   ask.share = async (n: string) => {
     const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));
-    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim("(its weight in the launches on the accounts with the same use: 3 here and 1 on another is about three for every one)")}`,
-      initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1, as each subscription beside it does" }, ...options, { value: "other", label: "another weight…" }] });
+    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim(`(it takes turns with ${list(takesTurnsWith(n).map(label), "and")}: 1 is as many launches as each of them, 3 is three times as many. To keep it for last, set its use to Fallback)`)}`,
+      initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1" }, ...options, { value: "other", label: "another weight…" }] });
     if (v === "other") v = await ui.text({ message: `${label(n)}: launch share, 1 to ${SHARE_MAX}`, initial: now === NO_SHARE ? "" : String(now),
       parse: (t) => { const x = Number(String(t).trim()); if (!/^\d+$/.test(String(t).trim()) || !isShare(x)) throw new Error(`a whole number from 1 to ${SHARE_MAX}`); return x; } });
     if (v === NO_SHARE) draft[n].share = null;

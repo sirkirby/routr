@@ -142,7 +142,9 @@ function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, 
   }
   out.account = { advised: advised.subscription, chosen: o.subscription, why };
   if (!first || !fallback || first.use === "fallback" || why) {
-    if (fallback && advised.use !== "fallback") out.warnings.push(warning("fallback_early", `${o.subscription} is a fallback account in the user's settings, for once no other account has room, and ${advised.subscription} is offered for this work`));
+    // A reason answers the warning: the lead saw the order and says why, for one that it raised the work to a level the
+    // advised account does not take, which launch cannot see.
+    if (fallback && advised.use !== "fallback" && !why) out.warnings.push(warning("fallback_early", `${o.subscription} is a fallback account in the user's settings, to be used only when no other account has room, and the advice offers ${advised.subscription} at the level it read`));
     out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${advised.subscription}, and why${why ? "" : ". --account-why \"<reason>\" on a launch keeps the reason with its run; for this one, say it in the record's --note"}`));
     return null;
   }

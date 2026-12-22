@@ -12,10 +12,10 @@ import { awaitsJudgement, isJudged, joined, launchTime, LEDGER_PATH, observedOf,
 import { firstTime, launchesInRuns } from "../ledger/assessment.ts";
 import { usageReadings } from "../usage/usage-readings.ts";
 import { capacityFailure, capacityView } from "../advice/capacity.ts";
-import { launchCounts, SHARE_WINDOW_DAYS } from "../advice/shares.ts";
+import { launchNames } from "../advice/shares.ts";
 
 export const DECISIONS_MAX = 50;
-const WINDOW_MS = SHARE_WINDOW_DAYS * 86400000;
+const WINDOW_DAYS = 7, WINDOW_MS = WINDOW_DAYS * 86400000;
 import type { Row } from "../ledger/ledger.ts";
 import type { Config } from "../setup/config.ts";
 import type { Step } from "../cli/next.ts";
@@ -73,14 +73,14 @@ export async function boardCommand(words: string[], config: Config, { usage = ke
   try { entries = read(ledger); } catch { out.unavailable.push({ part: "ledger", code: "unreadable", why: "The ledger could not be read: launches and recorded outcomes are unknown" }); }
   // One snapshot per read. Launch shares cover all projects even for a project-scoped board.
   const snapshot = entries && joined(entries);
-  const window = snapshot && launchesInRuns(snapshot.runs, { now, days: SHARE_WINDOW_DAYS });
+  const window = snapshot && launchesInRuns(snapshot.runs, { now, days: WINDOW_DAYS });
   // Room: every configured account that is on, as `usage` ranks it for plain work, from kept readings.
   // Kept readings keep no failed read (usage-readings), so no reader reads as stopped here: `stale` is usage's to say.
   // When ranking fails, board says so in `unavailable` and leaves `next` alone.
   try {
     const names = Object.keys(config.subscriptions ?? {}).filter((n) => config.subscriptions[n]?.enabled !== false);
     const { rows } = usage(names, { config, configPath: configPath ? resolve(configPath) : null });
-    const capacity = capacityView(out.level, rows, config, launchCounts(window));
+    const capacity = capacityView(out.level, rows, config, launchNames(snapshot && launchesInRuns(snapshot.runs, { now, days: Infinity })));
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     out.next.push(...capacity.next);

@@ -76,7 +76,7 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
    room. The candidate lists are alphabetical permissions, not recommendations about model quality.
 6. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` takes that harness's first
    account by the same order. When it is not the account the advice named, launch's answer shows both, tells the lead to
-   say why, and warns when a fallback account goes before its turn. Between harnesses nothing is refused. Within one, a
+   say why, and warns when a fallback account goes before its turn. Which harness is the lead's call: launch refuses none that has an account for the work. Within one, a
    launch with a task refuses a fallback account while a first or normal one of that harness has room, or its room is unknown, unless the lead says
    why (`--account-why`). The reason is kept in your ledger and does not stand in for the new dispatch that older advice
    needs: launch does not follow advice from before an account was due to have room again to a fallback account, nor once
@@ -88,15 +88,16 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 A metered account shows no room, or a budget, which does not expire as a plan's window does. Sorted by room, it would
 come last for as long as any subscription had some. So it takes a part of the launches instead: each account with the same
 use counts as 1, or a metered one as the `share` you give it. While it is below its part, it is next. One metered seat
-beside two subscriptions of other harnesses gets about every third launch; with a share of 2, every second. Two metered seats alone, with
-weights 2 and 1, get about two launches to one. A budget at 40% does not change that. At the budget the account leaves,
+beside two subscriptions of other harnesses gets every third launch; with a share of 2, every second. Two metered seats alone, with
+weights 2 and 1, get two launches to one. A budget at 40% does not change that. At the budget the account leaves,
 and it returns on the next call after the budget is raised. A budget on Claude is invisible to routr, so its turns
 continue until Anthropic stops the seat.
 
 Dispatch and unnamed usage read the ledger for this only when a metered account shares a use with another account. It
-counts routr's own launches in the default ledger over seven days, whatever kind the account read as when launched.
+looks at routr's own latest launches on these accounts in the default ledger, however old, only as many as complete one
+round of turns. So an account whose use you change joins at its next turn and does not catch up on the work it did not get before.
 `--share name=off` takes a weight back to 1. Each metered row's `share` shows the weight, target fraction, percent of
-launches used, fraction below target, and launch counts. If the ledger cannot be read, no turns are taken and the note
+those launches used, fraction below target, and launch counts. If the ledger cannot be read, no turns are taken and the note
 says so. Whether leads that follow the order reach the split is not measured.
 
 routr only advises. Vendors enforce their own limits; when a budget is gone, the seat stops and the lead moves a

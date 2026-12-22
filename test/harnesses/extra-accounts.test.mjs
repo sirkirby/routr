@@ -459,8 +459,11 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect(across.r.next.find((n) => n.why.includes("goes to testy-b and not claude")).why).toContain("--account-why");
   const early = await go(["--harness", "testy", "--account-why", "its model reviews this better"], { primary: 100, other: 0 });
   expect([early.r.state, early.r.account]).toEqual(["prompted", { advised: "claude", chosen: "testy", why: "its model reviews this better" }]);
-  expect(early.r.warnings).toEqual(["testy is a fallback account in the user's settings, for once no other account has room, and claude is offered for this work"]);
-  expect(warningCode(early.r.warnings[0])).toBe("fallback_early");
+  // The reason answers the warning: the lead may have raised the work to a level claude does not take.
+  expect(early.r.warnings).toEqual([]);
+  const unsaid = (await go(["--harness", "testy"], { primary: 100, other: 0 })).r;
+  expect(unsaid.warnings).toEqual(["testy is a fallback account in the user's settings, to be used only when no other account has room, and the advice offers claude at the level it read"]);
+  expect(warningCode(unsaid.warnings[0])).toBe("fallback_early");
   expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
   // A subscription due to have room again goes before a metered account of its harness with the same use, though the saved
   // order has it last: the advice no longer says which comes first.
@@ -838,10 +841,12 @@ test("models by work level are loaded as a whole table with bad entries left out
     codex: sub({ by_level: "wrong" }), grok: sub({ by_level: { basic: null, standard: {}, strong: { model: "g-high", effort: "low" } } }),
     // An effort a launch would refuse beside its model is left out, and a model of no characters is no entry.
     agy: sub({ by_level: { basic: { model: " " }, standard: { model: "m", effort: "high" }, strong: [] } }),
+    // Launch would read one that starts with a dash as a flag, so advice must not fill it into a launch command.
+    kiro: sub({ by_level: { basic: { model: "-m", effort: "high" }, strong: { model: "m", effort: "-e" } } }),
   }));
   const table = { basic, strong };
   expect(Object.fromEntries(Object.entries(config.subscriptions).map(([n, s]) => [n, s.by_level]))).toEqual({
-    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } },
+    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } }, kiro: { strong: { model: "m" } },
   });
   expect(notes).toEqual([
     "subscriptions.claude.by_level.standard: must be an object with a string model, so it is left out",
@@ -852,6 +857,8 @@ test("models by work level are loaded as a whole table with bad entries left out
     "subscriptions.agy.by_level.basic: must be an object with a string model, so it is left out",
     "subscriptions.agy.by_level.standard.effort: Antigravity takes no separate effort, so it is left out",
     "subscriptions.agy.by_level.strong: must be an object with a string model, so it is left out",
+    "subscriptions.kiro.by_level.basic: has a model that starts with a dash, so it is left out",
+    "subscriptions.kiro.by_level.strong.effort: starts with a dash, so it is left out",
     "subscriptions.claude.accounts.own.by_level.standard.effort: must be a string, so it is left out",
     "subscriptions.claude.accounts.invalid.by_level: must be an object, so it is left out",
   ]);
@@ -1380,7 +1387,14 @@ test("guided setup shows a hardest work, reserve, use or launch share the file d
   for (const [which, saved, lines] of [["2", pair.subscriptions.claude, []], ["1", { ...BASE, use: "sometimes", accounts: { work: WORK } }, ["Claude Code: launch share 0 → none"]]]) {
     const g = await guidedRun({ config: pair, classes: metered, answers: ["1", which, "6", "", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved.claude, review(g)]).toEqual([true, 0, saved, lines]);
-    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1, as each subscription beside it does) [current]");
+    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1) [current]");
+  }
+  // The harness's own login is a subscription: its account waits for it, except on work the user keeps from that login,
+  // where it takes turns with the other metered one.
+  for (const [hardest, offered] of [["strong", false], ["standard", true]]) {
+    const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, hardest_work: hardest, accounts: { work: { folder: WORK, hardest_work: "strong", share: 3 }, two: { folder: B, hardest_work: "strong" } } } } },
+      classes: { claude: "included", "claude-work": "metered", "claude-two": "metered" }, answers: ["1", "2", "b", "b", "8"] });
+    expect([g.r.ok, g.left, hardest, g.shown.join("\n").includes("Launch share (3)")]).toEqual([true, 0, hardest, offered]);
   }
   // A share written as a word that is no share: Enter on no share takes it out, and the review does not say none to none.
   const word = await guidedRun({ config: { subscriptions: { claude: { ...BASE, share: "none", accounts: { work: WORK } } } }, classes: metered, answers: ["1", "1", "6", "", "b", "b", "8"] });
