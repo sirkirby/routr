@@ -261,7 +261,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     return v;
   };
   // Offer a weight wherever ranking gives a metered account turns: beside any other account of its use, but not while it
-  // waits for a subscription of its own harness there (shares.ts). Ranking excludes caps with no usable room.
+  // waits for a subscription of its own harness there (shares.ts). A signed-out account takes no work, so it is no company. Ranking excludes caps with no usable room.
   // Inspection gives the class, not usable room: a weight can be configured before room returns.
   // Setup keeps an included reading; otherwise billing, then the observed class. A billing correction can hide
   // a metered budget here; ranking still counts its window.
@@ -270,7 +270,7 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
   // beside another metered account, and ranking counts the weight only once it reads metered.
   const metered = (x: string) => reads(x) === "metered" || Boolean(accountsAdded[x]);
   const shares = (n: string) => {
-    const others = candidates.filter((x) => x !== n && draft[x].enabled && useOf(x) === useOf(n)), plan = (x: string) => !metered(x);
+    const others = candidates.filter((x) => x !== n && draft[x].enabled && signedIn(x) && useOf(x) === useOf(n)), plan = (x: string) => !metered(x);
     const waits = (x: string) => others.some((y) => plan(y) && of(y) === of(x));
     if (!draft[n].enabled || !metered(n) || waits(n)) return false;
     return others.some((x) => (plan(x) ? !accountsAdded[n] : !waits(x) && !(accountsAdded[n] && accountsAdded[x])));

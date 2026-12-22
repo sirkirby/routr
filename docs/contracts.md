@@ -563,7 +563,7 @@ Inputs:
   first had no room then and its `room_at` has passed (a subscription before a metered account of its harness with the same use). `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
-  the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised`, or for advice without one, that harness's first account. When the chosen account is
+  the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised` when that is a harness's or an account's name, or for advice without one, that harness's first account. When the chosen account is
   `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
   500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
@@ -1601,7 +1601,7 @@ Inputs:
 | refused input | false, with `error` |
 
 `headline`: `routr: ` and `subscriptions.note` (`Your settings put <name> first for <level> work: …`, or `every
-subscription that takes <level> work is at its reserve`; for a named subscription, `<name>, seen alone: <its room>`), adding `; N readings unavailable`. Named `kiro`:
+subscription that takes <level> work is at its reserve`; for a named subscription with room or room unknown, `<name>, seen alone: <its room>`), adding `; N readings unavailable`. Named `kiro`:
 `routr: Kiro, 40% used, read now` or `routr: no fresh Kiro reading (<code>)`. An unranked view names
 each actual exclusion (turned off, not configured, or not signed in) and its remedy; a fresh reading can succeed while
 the subscription remains unranked. The headline includes that fact.

@@ -1278,6 +1278,9 @@ test("guided setup asks for a launch share only for a metered account that takes
     const y = await runSetup({ config: { ...config, subscriptions: subs }, found: ["claude", "codex"], usage, answers: ["", "", "b", "b", "7"] });
     expect([usage, y.asked.join("\n").includes("Launch share")]).toEqual([usage, offered]);
   }
+  // An account that is signed out takes no work, so none takes turns with it.
+  const out = await runSetup({ config, found: ["claude"], signedOut: ["codex"], usage: { claude: "metered" }, answers: ["", "", "b", "b", "7"] });
+  expect(out.asked.some((a) => a.includes("Account use"))).toBe(true); expect(out.asked.join("\n")).not.toContain("Launch share");
 });
 
 test("setup --yes never writes Claude Code's settings, and --no-statusline is still accepted and does nothing", async () => {

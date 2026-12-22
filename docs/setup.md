@@ -216,7 +216,8 @@ the command that fixes it.
     leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next,
     except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
     Room decides among subscriptions. Guided setup asks for it (Launch share) for each metered account that takes
-    turns with another enabled account of the same use; a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
+    turns with another account of the same use that is on and signed in (for an account you add in that run, beside a
+    metered one that was already there); a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
   - `accounts`: more accounts of that harness, each a name and the folder it is signed in from. A new account's name
     is a-z, 0-9, `-` and `_`, starts with a letter or a digit, and is 32 characters at most with the harness's name
     (one already in the file under another name is used, pointed at another folder and removed as it is named). Add one in
