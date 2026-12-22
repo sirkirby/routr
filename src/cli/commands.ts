@@ -5,11 +5,11 @@ import { CONFIG_PATH } from "../setup/config.ts";
 import { whereOf } from "../launch/backends.ts";
 import { warning } from "./warnings.ts";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.ts";
-import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.ts";
+import { matchAdvice, readAdvice, readTask, readTextFile } from "../advice/advice-file.ts";
 import { answer, refusal } from "./output.ts";
 import { doNext, recordRevisionNext, takeOverNext, templateCommand } from "./next.ts";
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { advise, forSubagent, headline } from "../advice/advise.ts";
 import { readReport } from "../advice/check.ts";
@@ -24,7 +24,7 @@ import { fixesSoFar, ledgerOfLaunch, roundsSoFar } from "../ledger/observed.ts";
 import { standalone } from "../platform/processes.ts";
 import { CHECK_VERSION, checkQuestions, LEVELS, MEANING, questions, VERSION } from "../advice/questions.ts";
 import { ADVICE_STEPS, count } from "./wording.ts";
-import { recentLaunches } from "../advice/shares.ts";
+import { pastLaunches } from "../advice/shares.ts";
 import { isLaunchId } from "../launch/launch-identity.ts";
 import { enabledSubscriptions } from "../setup/config.ts";
 import { accountName, accountsPrint, effortInModel, HARNESSES, kindError, KINDS, SOURCES } from "../harnesses/harnesses.ts";
@@ -106,7 +106,7 @@ async function adviseCommandBody(mode: Mode, brief: string, { config, notes: con
   if (usageP) {
     const usage = await usageP;
     let capacity;
-    try { capacity = capacityView(advice.level, usage, config, recentLaunches); }
+    try { capacity = capacityView(advice.level, usage, config, pastLaunches); }
     catch { const { failure, next } = capacityFailure(); capacity = { subscriptions: emptyRanking(failure.why), unavailable: [failure], next: [next], stale: [] }; }
     out.subscriptions = capacity.subscriptions;
     // Each extra account's folder as this config named it, as a fingerprint: launch reads the default config, and
@@ -151,7 +151,7 @@ function accountNext({ advised, ranked }: Ranking, level: string, config: Config
   const sibling = after.some((r) => (config.subscriptions[r.subscription]?.harness ?? r.subscription) === harness) ? `, or give another ${harness} account in --subscription in place of --harness,` : "";
   return [
     doNext(`Start from ${advised}${pick}. \`subscriptions.note\` says why the user's settings put it first. They are the user's word as of now: a note of yours or a repository guide that says otherwise about an account may be older, so go by the settings. State the advised and chosen level, model, effort and account, with separate reasons for model and effort`),
-    doNext(`Launch with this saved advice on the exact task; record from launch's template.${carried}${after.length ? ` When this work has a reason to go to another account, name its harness${sibling} and say the reason in --account-why: it is kept with the run, and no launch is refused for going to another harness.` : ""}`,
+    doNext(`Launch with this saved advice on the exact task; record from launch's template. In a git repository add --cwd <repository> and --worktree <branch>.${carried}${after.length ? ` When this work has a reason to go to another account, name its harness${sibling} and say the reason in --account-why: it is kept with the run. Which harness suits the work is your call.` : ""}`,
       templateCommand(["routr", "launch", "--harness", harness, "--name", "<name>", "--model", choice?.model ?? "<model>", ...effort, "--task-file", "<task-file>", "--advice", "<advice-file>"])),
   ];
 }
@@ -170,9 +170,9 @@ async function checkCommandBody({ brief: briefFile, report: reportFile }: Files,
   for (const [flag, value] of [["brief", briefFile], ["report", reportFile]]) if (typeof value !== "string" || !value.trim() || value.startsWith("--")) return { ...refusal("no reading", `check requires --${flag} <file>`, warnings), mode: "check", question_set: CHECK_VERSION };
   const failedFile = (part: string) => out.unavailable.push({ part, code: "unreadable", why: `The ${part} file could not be read. Provide a file that exists and is readable.` });
   let brief = "", report = "";
-  try { brief = readFileSync(briefFile ?? "", "utf8").trim(); }
+  try { brief = readTextFile(briefFile, "--brief", "brief").trim(); }
   catch { failedFile("brief"); }
-  try { report = readFileSync(reportFile ?? "", "utf8").trim(); }
+  try { report = readTextFile(reportFile, "--report", "report").trim(); }
   catch { failedFile("report"); }
   if (out.unavailable.length) return answer(Object.assign(out, { headline: `routr: no reading (${out.unavailable.map((u) => `${u.part} unavailable: ${u.code}`).join("; ")}); judge the report yourself`, next: [doNext("Judge the report yourself against the brief")] }));
   try {
@@ -260,7 +260,7 @@ function recordCommandBody(o: RecordFlags, subagentFlags: (string | undefined)[]
       matchAdvice(original, task);
     }
     const subagents = o.report != null || subagentFlags.length
-      ? [...(o.report != null ? parseReportSubagents(readFileSync(o.report, "utf8")) : []), ...subagentFlags] : undefined;
+      ? [...(o.report != null ? parseReportSubagents(readTextFile(o.report, "--report", "report")) : []), ...subagentFlags] : undefined;
     const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
     // The same guard for a revision by run id: its row's launch may live in another ledger than the one named here.
     if (!launch_id && isLaunchId(before?.launch_id)) {
@@ -397,7 +397,7 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
       const kept = rows.find((r) => r.pool === name && r.headroom != null);
       additionalUnavailable.push({ part: "usage", subscription: name, source: sources[name].source ?? name, ...usageFailure(reading?.code), reading: kept ? "kept" : "unknown", ...(kept ? { reading_source: "source" in kept ? kept.source : undefined, age_sec: kept.ageSec } : {}) });
     }
-    const capacity = capacityView(level, rows, viewConfig, name ? null : recentLaunches, { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
+    const capacity = capacityView(level, rows, viewConfig, name ? null : pastLaunches, { named: name, configured: Object.keys(config.subscriptions).length > 0, unavailable: additionalUnavailable });
     out.subscriptions = capacity.subscriptions;
     out.unavailable.push(...capacity.unavailable);
     // A fresh read that just worked clears its own warning; one that failed again keeps it (the retry is this call).
@@ -411,7 +411,7 @@ async function usageCommandBody(words: string[], config: Config, given: Given = 
       out.subscriptions.note = `${name} is ${why}`;
     }
     out.next = [...capacity.next, ...out.next, ...capacity.stale.filter((s) => !own(s)).map((s) => s.retry)];
-    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level, and keep the original dispatch advice for launch and record"));
+    if (explicit && hasCandidates(out.subscriptions)) out.next.push(doNext("Start from subscriptions.advised, the account the user's settings put first for this level. When you changed the level after a dispatch, give this account in launch's --subscription, its row's your_choice (<model> @ <effort>) in --model and --effort when it has one, and the changed level in --account-why when it is another account than the dispatch advised, and keep the original dispatch advice for launch and record"));
     out.headline = reader ? reading?.ok ? `routr: ${reader.label}, ${reader.used(reading)}, read now${!out.subscriptions.ranked.length ? `; ${out.subscriptions.note}` : ""}` : `routr: no fresh ${reader.label} reading (${reading?.excluded ? "not signed in" : usageFailure(reading?.code).code})`
       : `routr: ${out.subscriptions.note.replace(/\.$/, "")}${out.unavailable.length ? `; ${count(out.unavailable.length, "reading")} unavailable` : ""}`;
   } catch {

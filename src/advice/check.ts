@@ -19,7 +19,7 @@ export function readReport(a: Record<string, Answer>) {
   const claimed = a.verdict?.choice ?? "unstated";
   if (claimed !== "done") flags.push(`the report claims "${claimed}", not done`);
   const next = flags.length
-    ? "Send it back to the SAME worker with these points (it has the context). If it comes back flagged again, or the flag is a symptom patch, relaunch one level up and attach this report."
+    ? "Run your own check of the flagged points before sending anything back or changing the assignment."
     : "Nothing in the report argues against it. Now run your own check; that is what decides.";
   return { headline: flags.length ? `routr: ${flags.length} reason${flags.length > 1 ? "s" : ""} to send this back` : "routr: the report gives no reason to send this back", claimed, flags, unclear, checks, next: [doNext(next)] };
 }

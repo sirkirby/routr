@@ -1,21 +1,17 @@
 # routr orchestrator: step 3, launch
 
 Read this when you launch a worker, and when a launch comes back `needs_input` or `failed`. The loop is in the skill's
-`SKILL.md`; writing the task is `task.md`.
+`../SKILL.md`; writing the task is `task.md`.
 
 Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
 the sequence launch performs.
 
-**Every worker gets its own worktree.** Pass `--worktree <branch>` to `routr launch`: it creates a git worktree of the
-repository in `--cwd`, which herdr opens as a workspace nested under the repository in the sidebar, and launches the
-worker there. This is the rule for read-only workers too. The user can find every worker in one place and click into
-it, your own tab stays clean, and no worker works in the main checkout. A worktree is not a fence: the harness runs
-with its own permissions, so the brief and your rules say which files a worker may change. A worktree holds tracked files only: if the
-work needs an untracked file or folder (a local config, test data), pass `--copy <path>` for each one and the
-launcher copies it across. Never copy a file holding secrets unless the task needs it. Worktrees live under
-`~/.herdr/worktrees`; Claude Code counts a worktree as its repository, so a worker is asked whether to trust the
-folder only when the user has never trusted the repository in Claude (run `claude` in it once and choose Yes). Outside a git repository there is nothing to nest under: leave `--worktree` off and the launcher
-splits a pane beside you.
+**Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
+for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
+workers, routr creates it directly. Read its path in `worktree.path`. The worker keeps the harness's permissions,
+so use the task rules to say which files it may change. A worktree holds tracked files only: for each untracked file or folder the work needs, pass
+`--copy <path>` relative to `--cwd`. Copy secrets only when the task needs them. Outside a git repository, omit
+`--worktree` and use `--cwd` to give the worker its working directory.
 
 A worktree's branch starts at the checkout's current commit. Work that builds on another worker's branch (stacked
 work), or a reviewer of one branch or commit, gets `--base <ref>` as well: the branch, tag or commit id to start
@@ -39,13 +35,16 @@ here, which may be the one the user keeps for last, and `claude-work` an extra o
 compares its account with the others: look at the user's settings yourself), when the advice lists no accounts, or with a reason.
 launch refuses a fallback account while the advice has another one of that harness in `first` or `normal` use with room or room unknown, unless
 `--account-why "<reason>"` says what the advice could not know (at most 500 characters, kept in the local ledger). Little room
-left is not such a reason. Between harnesses it refuses nothing: to go to another one than the advised, name it in
-`--harness` and give the reason in `--account-why`, which is kept with the run. When the account is not the one the advice puts first (`subscriptions.advised`), `account` in the answer holds `advised`, `chosen` and `why` (null
-when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. If it did, the user hears it in your launch line.
+left is not such a reason. Which harness the work goes to is your call: to go to another one than the advised, name it in
+`--harness` and give the reason in `--account-why`, which is kept with the run. launch warns when you take a fallback account before
+its turn without one, and starts nothing when the advice has no account with room on that harness. When the account is not the one the advice puts first (`subscriptions.advised`), `account` in the answer holds `advised`, `chosen` and `why` (null
+when you gave none), also where launch refused it for want of a reason: `ok` says whether the launch went through. A dry run answers it too and starts nothing. When a worker was started, the user hears it in your launch line.
 When that harness's accounts changed in the user's settings since the advice (or its own name is another login now), or the
 one that would come first was due to have room again by now (its `room_at`), launch asks for a new dispatch of the exact
 task, unless you named an account not kept for fallback yourself; an extra account that now names another folder always needs one.
-`routr usage` or a reason does not stand in for it. Pass no `--pane` where the settings list more than one
+If launch reports an invalid account reading, also dispatch the exact task again. Launch reads the default
+settings file. If it reports a config mismatch, dispatch again with those settings. `routr usage` or a reason
+does not stand in for a fresh dispatch. Pass no `--pane` where the settings list more than one
 account of the harness, except in routr's own rerun: an existing pane keeps its own shell's environment, so the worker could
 run on another account (launch refuses it for an extra account, and cannot see it for the harness's own name).
 `--name` is the worker's name for as long as it exists, and what every later command takes: launch refuses a name a
@@ -58,8 +57,8 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   look for), and passes none into an existing `--pane`, which keeps the environment it started with. On Kiro, `--effort auto` (its suggested default,
   with `--model auto`) passes no flag and leaves effort to the model; a level is passed, but Kiro remembers it as
   the user's default for that model, and a model without effort ignores it. Kiro also runs its default on a model id
-  it does not know, without a word: launch checks the id against Kiro's own list (`kiro-cli chat --list-models`)
-  before it opens a pane or starts a headless worker, and names it in `unavailable` when it could not read the list.
+  it does not know, without a word. Before starting Kiro in any mode, launch checks the id against
+  `kiro-cli chat --list-models`. A failed list read appears in `unavailable`.
   `--model`, `--effort` and the two fallback flags refuse ASCII quotes and U+2018–U+201E on every path, including dry
   runs: PowerShell treats these as quotes. This is a quoting check, not a model allow-list.
 - `--subagent-model` and `--subagent-effort` are opt-in fallbacks for subagents whose spawn names no model or effort,
@@ -73,7 +72,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   already running agent keeps its original settings, with a warning; no fallback is applied to it. launch warns
   when the effort flag is given, since an older Claude Code may not take it. For Grok Build, Antigravity and Kiro routr has no
   setting for all subagents: either flag is refused with `error` before any harness, pane or worktree call. `start`
-  and a dry run show what launch passes. `references/worker.md` has what each harness takes on a spawn.
+  and a dry run show what launch passes. `worker.md` has what each harness takes on a spawn.
 - `--task-file` holds your task alone (parts 2 and 3). Only a pane can be launched with no task (no `--task-file` or
   `--task`): it is left ready and unprompted, and its first task goes through `routr launch --pane <pane>` again,
   with that task's advice (`routr workers --name <name>` gives the command). On an extra account that rerun is
@@ -90,7 +89,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   `--dangerously-bypass-hook-trust` for its hooks review), and, where the harness has one, a flag that trusts the
   worker's folder for that run only and saves nothing (Grok Build `--trust`, Codex `-c projects=…`, Kiro V3 `--trust-workspace`
   in a core terminal). Claude Code and Antigravity have none, and still ask to trust a folder outside a trusted one; in a
-  core terminal Kiro V3 asks about its trust-all-tools mode until the person has answered once (`references/harnesses.md`).
+  core terminal Kiro V3 asks about its trust-all-tools mode until the person has answered once (`harnesses.md`).
   Anything asked anyway comes back to you as `needs_input` (below). `--trust` is no longer accepted.
 - A cmd shell expands `%` and `!` in a folder path even inside quotes, so launch refuses (`failed`) to type such a
   folder into one: use a folder without them, or a pane running PowerShell. In a PowerShell or cmd pane it also refuses
@@ -100,11 +99,10 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   shell, its agent and the agent taking the task, all together; in the Herdr app, the wait for the worker to start.
   A headless launch keeps waits of its own, so it can take longer. A whole number with its unit (`120s`, `2m`; the
   default is 120s). Digits without a unit, and 0, are refused.
-- `--dry-run` requires `--model` and prints `would_run` without executing worker actions (no `would_run` when an argument is refused or `--harness` finds no account). It may queue a planned
-  span when OpenTelemetry export is on, but creates no launch index entry. It plans a pane launch wherever you are,
-  and returns `ok: false` and `error` when that launch would refuse its arguments, folder, task, advice or account. It does
-  not check the environment, sign-in, whether the named subscription is on, whether the worker's name or worktree can be taken,
-  or whether Kiro lists the model, so a real launch can still refuse what a dry run planned (a headless launch with no task).
+- `--dry-run` plans a pane launch wherever you are. Read `ok` and `error` first: `would_run` can still be present
+  if you named the subscription and the model is missing or the advice was refused. It checks no sign-in, account
+  enabled state, name or worktree availability, Kiro model list, or restrictions specific to the real backend.
+  With OpenTelemetry export on, it may queue a planned span. It creates no launch index entry.
 - Give `--takes-over <launch_id>` when this worker replaces another on the same work: the count of fixes sent to it
   goes on from there (`judging.md`). routr finds that launch in the ledger `--ledger` names, else the one the
   earlier worker's folder names, else the default: when the earlier launch had `--ledger`, give the same one here and
@@ -149,7 +147,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   send it with a bare `herdr agent prompt`: launch wrapped it (the opening, your rules, the closing line), and a bare
   prompt would arrive without them.
 
-`references/harnesses.md` says what to do with each harness. Read its entry when a launch surprises you or when you
+`harnesses.md` says what to do with each harness. Read its entry when a launch surprises you or when you
 are choosing a model. A new worker's task always goes through `routr launch` with its own advice.
 The sequence below explains what launch performs; it is not a route around the advice check:
 

@@ -229,10 +229,10 @@ export function createUI({ input = process.stdin, output = process.stderr, env =
 
     // One of a long list: typing filters it (every word must appear), ↑/↓ move within what matches, Enter chooses.
     // `typed: true` adds what was typed as the last choice, for a list that is not every value there is (a model id
-    // the harness takes but does not list); it is one word, as ids are.
+    // the harness takes but does not list); it is one word, as ids are, and no flag.
     search: async ({ message, options, initial, pinned = [], typed = false }: Selection<string> & { pinned?: Option<string>[]; typed?: boolean }): Answer<string> => {
       const all = [...pinned, ...options];
-      const own = (q: string) => { const t = q.trim(); return typed && /^[^\s\p{Cc}]+$/u.test(t) && !all.some((o) => o.value === t) ? [{ value: t, label: t, hint: "as typed", typed: true }] : []; };
+      const own = (q: string) => { const t = q.trim(); return typed && /^[^\s\p{Cc}-][^\s\p{Cc}]*$/u.test(t) && !all.some((o) => o.value === t) ? [{ value: t, label: t, hint: "as typed", typed: true }] : []; };
       const match = (q: string) => { const words = q.toLowerCase().split(/\s+/).filter(Boolean); return [...all.filter((o) => words.every((w) => `${o.label} ${o.value}`.toLowerCase().includes(w))), ...own(q)]; };
       if (accessible) {
         let shown = all.length <= 20 ? all : [];

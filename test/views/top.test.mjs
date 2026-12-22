@@ -46,6 +46,8 @@ test("the narrow screen: room per account, decisions with their level and outcom
   expect(s).toMatch(/Claude Code +█+░+ +87% +4d/); // the window's reset
   expect(s).toMatch(/Codex +█+░+ +10% +5h/); // the binding window: the one leaving least
   expect(draw(board()).join("\n")).toMatch(/Codex +█+░+ +10% +5h fallback assumed 2h old/);
+  const first = board(); first.subscriptions.ranked.find((r) => r.subscription === "codex").use = "first";
+  expect(draw(first).join("\n")).toMatch(/Codex +█+░+ +10% +5h first assumed/);
   expect(s).toMatch(/Grok Build +metered/);
   expect(s).toMatch(/Kiro +off/);
   expect(s).toContain("Antigravity not signed in: run agy login");

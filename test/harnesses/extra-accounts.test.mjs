@@ -442,6 +442,10 @@ test("launch follows the user's account settings: --harness takes the advised ac
     expect(r.next.find((n) => n.template?.includes("--harness")).template).toBe("routr launch <its flags> --harness testy");
   }
   expect((await go(["--subscription", "testy"], { primary: null })).r.error).toContain("it is offered, its room unknown");
+  // An account set to first comes before a normal one of its harness, and a fallback one is refused before it too.
+  const uses = (own, b) => ({ edit: (s) => { s.ranked = [{ subscription: "testy", class: "included", use: own, usable: 0.9 }, { subscription: "testy-b", class: "included", use: b, usable: 0.1 }]; } });
+  expect((await go(["--harness", "testy"], uses("normal", "first"))).r).toMatchObject({ state: "prompted", subscription: "testy-b" });
+  expect((await go(["--subscription", "testy"], uses("fallback", "first"))).r.error).toContain("testy-b comes first");
   expect((await go(["--subscription", "testy"], { primary: 100 })).r).toMatchObject({ state: "prompted", subscription: "testy" });
   // With a reason it goes, and the change is in the answer, its headline, its next and the row, and stays once closed.
   const said = await go(["--subscription", "testy", "--account-why", why], { name: "moved" });
@@ -459,8 +463,14 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect(across.r.next.find((n) => n.why.includes("goes to testy-b and not claude")).why).toContain("--account-why");
   const early = await go(["--harness", "testy", "--account-why", "its model reviews this better"], { primary: 100, other: 0 });
   expect([early.r.state, early.r.account]).toEqual(["prompted", { advised: "claude", chosen: "testy", why: "its model reviews this better" }]);
-  expect(early.r.warnings).toEqual(["testy is a fallback account in the user's settings, for once no other account has room, and claude is offered for this work"]);
-  expect(warningCode(early.r.warnings[0])).toBe("fallback_early");
+  // The reason answers the warning: the lead may have raised the work to a level claude does not take.
+  expect(early.r.warnings).toEqual([]);
+  const unsaid = (await go(["--harness", "testy"], { primary: 100, other: 0 })).r;
+  expect(unsaid.warnings).toEqual(["testy is a fallback account in the user's settings, to be used only when no other account has room, and the advice offers claude at the level it read"]);
+  expect(warningCode(unsaid.warnings[0])).toBe("fallback_early");
+  // Not early when the account the advice puts first is a fallback one too.
+  const last = await go(["--harness", "testy"], { primary: 100, other: 0, edit: (s) => { s.ranked = s.ranked.map((r) => ({ ...r, use: "fallback" })); } });
+  expect([last.r.state, last.r.account?.advised, last.r.warnings]).toEqual(["prompted", "claude", []]);
   expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
   // A subscription due to have room again goes before a metered account of its harness with the same use, though the saved
   // order has it last: the advice no longer says which comes first.
@@ -838,10 +848,12 @@ test("models by work level are loaded as a whole table with bad entries left out
     codex: sub({ by_level: "wrong" }), grok: sub({ by_level: { basic: null, standard: {}, strong: { model: "g-high", effort: "low" } } }),
     // An effort a launch would refuse beside its model is left out, and a model of no characters is no entry.
     agy: sub({ by_level: { basic: { model: " " }, standard: { model: "m", effort: "high" }, strong: [] } }),
+    // Launch would read one that starts with a dash as a flag, so advice must not fill it into a launch command.
+    kiro: sub({ by_level: { basic: { model: "-m", effort: "high" }, strong: { model: "m", effort: "-e" } } }),
   }));
   const table = { basic, strong };
   expect(Object.fromEntries(Object.entries(config.subscriptions).map(([n, s]) => [n, s.by_level]))).toEqual({
-    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } },
+    claude: table, "claude-work": table, "claude-none": null, "claude-own": { standard: { model: "custom" } }, "claude-invalid": table, "claude-empty": {}, codex: null, grok: { strong: { model: "g-high" } }, agy: { standard: { model: "m" } }, kiro: { strong: { model: "m" } },
   });
   expect(notes).toEqual([
     "subscriptions.claude.by_level.standard: must be an object with a string model, so it is left out",
@@ -852,6 +864,8 @@ test("models by work level are loaded as a whole table with bad entries left out
     "subscriptions.agy.by_level.basic: must be an object with a string model, so it is left out",
     "subscriptions.agy.by_level.standard.effort: Antigravity takes no separate effort, so it is left out",
     "subscriptions.agy.by_level.strong: must be an object with a string model, so it is left out",
+    "subscriptions.kiro.by_level.basic: has a model that starts with a dash, so it is left out",
+    "subscriptions.kiro.by_level.strong.effort: starts with a dash, so it is left out",
     "subscriptions.claude.accounts.own.by_level.standard.effort: must be a string, so it is left out",
     "subscriptions.claude.accounts.invalid.by_level: must be an object, so it is left out",
   ]);
@@ -1380,8 +1394,18 @@ test("guided setup shows a hardest work, reserve, use or launch share the file d
   for (const [which, saved, lines] of [["2", pair.subscriptions.claude, []], ["1", { ...BASE, use: "sometimes", accounts: { work: WORK } }, ["Claude Code: launch share 0 → none"]]]) {
     const g = await guidedRun({ config: pair, classes: metered, answers: ["1", which, "6", "", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved.claude, review(g)]).toEqual([true, 0, saved, lines]);
-    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1, as each subscription beside it does) [current]");
+    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1) [current]");
   }
+  // The harness's own login is a subscription: its account waits for it, except on work the user keeps from that login,
+  // where it takes turns with the other metered one.
+  for (const [hardest, offered] of [["strong", false], ["standard", true]]) {
+    const g = await guidedRun({ config: { subscriptions: { claude: { ...BASE, hardest_work: hardest, accounts: { work: { folder: WORK, hardest_work: "strong", share: 3 }, two: { folder: B, hardest_work: "strong" } } } } },
+      classes: { claude: "included", "claude-work": "metered", "claude-two": "metered" }, answers: ["1", "2", "b", "b", "8"] });
+    expect([g.r.ok, g.left, hardest, g.shown.join("\n").includes("Launch share (3)")]).toEqual([true, 0, hardest, offered]);
+  }
+  // A hardest work that is no level reads as strong here too, so the pair is still asked its shares.
+  const misspelt = await guidedRun({ config: { subscriptions: { claude: { ...BASE, hardest_work: "stong", accounts: { work: WORK } } } }, classes: { claude: "metered", "claude-work": "metered" }, answers: ["1", "1", "b", "b", "8"] });
+  expect(misspelt.shown.join("\n")).toContain("Launch share (none)");
   // A share written as a word that is no share: Enter on no share takes it out, and the review does not say none to none.
   const word = await guidedRun({ config: { subscriptions: { claude: { ...BASE, share: "none", accounts: { work: WORK } } } }, classes: metered, answers: ["1", "1", "6", "", "b", "b", "8"] });
   expect([word.r.ok, word.left, word.saved.claude, review(word)]).toEqual([true, 0, { ...BASE, accounts: { work: WORK } }, ['Claude Code: launch share "none" → none']]);
@@ -1480,7 +1504,7 @@ test("settings written as anything but an object are never saved over: setup is 
       const r = await run(section, flags), file = await run(bad, flags);
       expect(inspected).toBe(0); // refused first, so no harness or account is said to be what is wrong
       expect([r.ok, r.error]).toEqual([false, `subscriptions in ${path} is not written as settings ({ … }), so routr setup changes nothing: correct or delete it in the file first, or rebuild the file with --force`]);
-      expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it, or rewrite it with: routr setup --force`, bad]);
+      expect([file.ok, file.error, saved()]).toEqual([false, `${path} holds no settings object. Fix it in the file: --force keeps nothing from a file like this. To rewrite it anyway: routr setup --force`, bad]);
     }
     await run(section, []);
     expect(saved()).toEqual(section);

@@ -47,7 +47,7 @@ a failure.
   chooses the harness, model and effort. Which of a harness's accounts is used follows your settings: `--harness` takes
   the first with room, by use (`first`, `normal`, `fallback`), and a fallback account named by hand is refused while the advice has a first
   or normal one of that harness with room, unless the lead gives a reason (`--account-why`), which your ledger keeps and routr never sends. Room is the advice's reading, any at all counts, and an account whose room is unknown counts as having it;
-  when that harness's accounts changed in your settings since then, or its own name is now another login, or the account
+  when that harness's accounts changed in your settings since then, or its own name is now another login, or one of its readings is invalid, or the account
   that would come first was due to have room again by now, launch asks for a new dispatch before it picks an account or
   takes a fallback one, whatever reason is given. Two things this cannot see: a worker started
   without a task has no advice to compare with, and an agent already running in a pane that launch is told to use keeps the
@@ -78,6 +78,8 @@ a failure.
   `launch --copy` brought in and goes with the worktree, as ignored files do (as with `git worktree remove`). It
   deletes a branch only when asked and `git branch -d` agrees it is merged. Limit: neither herdr nor git can remove
   only if unchanged, so a commit made, or a worker started, after cleanup's last check is not seen.
+  Use named cleanup for a recorded worker. Outside herdr the list and path forms do not check a headless holder
+  or its harness's process group.
 - `cleanup --worker` finishes any worker by its name. It removes a headless worker's worktree, when launch made one, with the same checks as `cleanup
   --worktree` (and keeps everything when one fails), then its run folder, its reports included, once its own process
   has ended and no process group it recorded still has members, under the lock a new holder is started under, and only
@@ -183,7 +185,7 @@ session logs; older stops leave capacity unknown. Caps roll over only when the r
 plan windows still roll over as before. A past reset holds the full reserve (a synthetic case, not seen live).
 A metered seat with a limit takes its turns among the accounts with the same use while it has usable room, except while a subscription
 of its own harness with that use has room: then it waits. At its limit or reserve it leaves them.
-The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is never refused. Claude Enterprise budgets are not visible to routr.
+The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so, and is not refused for it. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
 stays offered while its harness still says it is signed in, including an included plan. Claude Code's and Codex's
@@ -381,9 +383,9 @@ writes only:
   the launch and run ids, launch time, project, what was advised and chosen, the worker's backend and name and an
   empty judgement. A pane launch stopped at a question is counted when its rerun takes the task. The default ledger
   is `~/.local/share/routr/ledger.jsonl`. An explicit `launch --ledger` sends the run there instead. The default
-  ledger supplies the seven-day launch share and board. Dispatch and unnamed usage read it for the share only
+  ledger supplies the launch share and the board. Dispatch and unnamed usage read it for the share only
   if a metered account shares its use with another account that has room or room unknown. Dispatch also reads it, whenever it gives advice (a refusal reads nothing), for how long workers' first
-  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. On upgrade, the launch share starts with the first new launch row. Ledger writes are
+  reports took in the last 30 days: times and kinds of work, which it states and keeps nowhere. Ledger writes are
   best effort for launch and cleanup. A failed append costs the line, and the
   worker command still reports its own result. In particular, a launch that returned a launch id but could not
   append its row returns a null run id;
@@ -612,9 +614,8 @@ instead (next section). What a headless worker means on your machine:
   harness on its standard input (Claude and Antigravity: a stream-json message; Grok Build: the message as its whole input; Kiro: its ACP `session/prompt`; Codex: the app-server's `turn/start`
   and `turn/steer` requests): never in a process's arguments. One over 3 MB is refused. routr writes no copy of them to disk; the holder keeps a message in memory
   only until it hands it over (Grok Build, Antigravity and Kiro: until the running turn ends). What it keeps of the worker's text is each
-  turn's report: the harness's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Kiro: the text it wrote after its last tool call; Antigravity: its turn's
-  response), as it wrote it (cut at 1 MB),
-  which can quote the brief or anything else the worker saw. Reports stay, owner-only on macOS and Linux, until `cleanup
+  turn's report: text kept from the harness for that turn, up to 1 MiB. Kiro's report keeps the text after its
+  last tool call. A report can quote the brief or anything else the worker saw. Reports stay, owner-only on macOS and Linux, until `cleanup
   --worker` removes the run folder; commands print their paths, never their text, and they never reach the ledger or
   telemetry. The harness keeps its own session history as it always does. Its error output is not read. A tool is shown
   by its name only when it is one of the harness's own (Claude's tools, Codex's item types, Antigravity's tools, Kiro's tool kinds, the Grok Build tools routr lists); an MCP server's tool is

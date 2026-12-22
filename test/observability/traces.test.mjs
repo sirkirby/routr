@@ -209,13 +209,13 @@ test("usage has per-subscription children and orchestration commands emit only c
 
 test("dispatch emits Grok Build candidates under the current subscription id", async () => {
   const x = exporting();
-  x.config.subscriptions = { grok: { hardest_work: "strong", reserve: 0 } };
+  x.config.subscriptions = { grok: { hardest_work: "strong", reserve: 0 }, agy: { hardest_work: "strong", reserve: 0, use: "first" } };
   const r = await adviseCommand("dispatch", "fixture task", { config: x.config }, {}, {
     env: {}, otel: x.otel, askFn: async () => { throw new Error("fixture offline"); },
-    read: async () => [{ pool: "grok", source: "grok usage", headroom: 0.8, windows: [], ageSec: 0 }],
+    read: async () => ["grok", "agy"].map((pool) => ({ pool, source: `${pool} usage`, headroom: 0.8, windows: [], ageSec: 0 })),
   });
   expect(r.subscriptions.candidates.normal).toEqual(["grok"]);
-  expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["routr.candidates"]).toEqual(["grok"]);
+  expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["routr.candidates"]).toEqual(["agy", "grok"]);
 });
 
 test("parallel usage child durations measure their own reading rather than the slowest subscription", async () => {

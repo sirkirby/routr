@@ -137,6 +137,6 @@ test("dispatch takes the next account from recorded launches with a stubbed deci
       read: async () => [claude(), codex()],
     });
     expect(out.subscriptions.advised).toBe("codex");
-    expect(row(out, "claude").share).toMatchObject({ launches: 1, of: 1 });
+    expect(row(out, "claude").share).toMatchObject({ behind: -0.33 });
   } finally { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
 });

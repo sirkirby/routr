@@ -21,7 +21,7 @@ irm https://raw.githubusercontent.com/sirkirby/routr/main/install.ps1 | iex
 ```
 
 If the script says `~/.local/bin` is not on your PATH, add it now ([step 6](#6-path)) and open a new terminal: the commands
-below call `routr` by name.
+below call `routr` by name. Run in a terminal, the script goes straight on to `routr setup` (step 3).
 
 ## 1. Check
 
@@ -61,28 +61,27 @@ What each needs, and how it did on routr's tests:
   briefs it refuses a question every time: routr then asks the next model, or uses the fallback level, so give it a
   backup. Needs an OpenAI API key (https://platform.openai.com/api-keys).
 - **Clef Flash on your own machine through Ollama** (`ollama`): free, and what routr asks it stays on the machine (unless `OLLAMA_HOST` names a server elsewhere). A hosted model in your list is asked first. Ollama 0.40.1 or
-  later, then the build `routr doctor` names: `clef-flash:9b-mxfp8` on Apple Silicon (12 GB, 5-7 s a brief on an M4
-  Max), `clef-flash:9b-q8_0` elsewhere (11 GB; under a second on an NVIDIA laptop GPU). It needs a GPU or Apple
-  Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72 of 104 levels right,
-  more often too low. The model is a download of more than 10 GB.
+  later, then the build `routr doctor` names: `clef-flash:9b-mxfp8` on Apple Silicon (12 GB), `clef-flash:9b-q8_0`
+  elsewhere (11 GB). It needs a GPU or Apple Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72
+  of 104 levels right, more often too low. The model is a download of more than 10 GB.
 
 Set the ordered list: `routr setup --yes --decision typesafe,cloudflare:clef-flash`. A single choice works too.
+Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
 its position in the list, because it may need to load. Each hosted attempt has an 8 s cut; the whole decision has
 one deadline (10 s hosted-only, 30 s when local is included). A temporary failure or absent key moves to the next;
 a refused key or unreadable reply stops and is reported. If none answers, advice uses `fallback_level`.
 `ROUTR_DECISION_MODEL` replaces the list with one model for that call.
 
-Store a key yourself, in your own terminal, so it never passes through an agent's conversation (in Claude Code you can
-type `! routr key set <provider>`):
+Store a key yourself, in a terminal of your own, outside any agent's conversation, so it never passes through one.
+The command asks for the key there:
 
     routr key set typesafe        # or: routr key set cloudflare (it asks for the token, then the account ID), or routr key set openai
 
 It asks without showing a secret, saves it to `~/.config/routr/env` readable only by you, and makes one test call.
-Every provider, including Ollama, gets a command that appends it only when it is outside the list. Storing a key
-keeps the list as it is. Plain `routr key set` chooses the first listed provider that needs a key; a local-only list
-says none is needed. Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
-Never paste a key into an agent's conversation. Then run `routr doctor`: each decision model gets its own line saying whether it answers and why it does not.
+Storing a key keeps the list as it is; for a provider not in your list, Ollama included, `key set` also prints the
+command that adds it. Plain `routr key set` chooses the first listed provider that needs a key; a local-only list
+says none is needed. Then run `routr doctor`: each decision model gets its own line saying whether it answers and why it does not.
 
 If you would rather manage keys yourself, exporting `TYPESAFE_API_KEY` (or `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID`) in your shell profile works too, and wins over the saved file. For OpenAI, use `routr key set
@@ -114,16 +113,16 @@ By flags, which is how an agent does it once you have agreed the choices:
 `--basic`, `--standard` and `--strong` each take `<subscription>=<model>[=<effort>]`. Choices you made before stand until
 you change them.
 
-Or run `routr setup` alone in a terminal: it is a guided screen. The first time it asks which
-subscriptions routr may use, then each one's model (from the harness's live list, typed to filter; for Claude Code a full model name that is not
+Or run `routr setup` alone in a terminal: it is a guided screen. When no decision model answers, it
+asks for one and its key first. The first time it then asks which subscriptions routr may use, then each one's model (from the harness's live list, typed to filter; for Claude Code a full model name that is not
 listed is offered "as typed", chosen by its number in accessible mode), effort, hardest
 work, optional models and efforts by work level, reserve, and account use, then whether you have another Claude Code or Codex subscription to use too (a list:
 "No, carry on" first, then "+ Add another … account" for each),
 then, when a metered account takes turns with another of the same use, its launch
-share (no share, 1 to 5, or another weight up to 99; no share removes it), then lists the changes with Save and exit as the default (none of your settings is written before it; a decision model's key is saved when you type it, and a sign-in you ran from the screen has already happened: setup says so however the run ends). Run again,
+share (no share, 1 to 5, or another weight up to 99; no share removes it), then whether to share anonymous outcomes and to export OpenTelemetry, then lists the changes with Save and exit as the default (none of your settings is written before it; a decision model's key is saved when you type it, and a sign-in you ran from the screen has already happened: setup says so however the run ends). Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
-extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, or
-walking through everything, then
+extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, the update
+channel, the decision model, telemetry (until answered), OpenTelemetry export, or walking through everything, then
 Save and exit or Exit without saving. A hardest work, reserve, account use or launch share the file holds in a way
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
@@ -136,7 +135,7 @@ Arrow keys choose, Esc goes back,
 Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setup says so). `ACCESSIBLE=1` asks the same
 questions as numbered lines, for a screen reader.
 
-It writes `~/.config/routr/config.json` for the harnesses found, and nothing of Claude Code's (step 4). A subscription with no `--model` gets no default, and the orchestrator picks from the
+It writes `~/.config/routr/config.json` for the harnesses found, and none of a harness's own settings (step 4). A subscription with no `--model` gets no default, and the orchestrator picks from the
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
@@ -150,7 +149,8 @@ with it. Every write keeps the old file as
 and channel, the decision models, the OpenTelemetry export, a `sure_at` you set (but 0.8, which an older setup
 wrote by default: the rebuild drops it and says so, so if you chose 0.8 put it back by hand), and for each
 subscription it writes whether it is off, its account use, billing, launch share, models by work level and extra
-accounts. A harness not found now is left out of the file, unless extra accounts are listed under it: then its entry
+accounts. From a file that is not valid JSON, or not `{ … }`, it can keep none of this, and from a `subscriptions`
+that is not, nothing of any subscription's. A harness not found now is left out of the file, unless extra accounts are listed under it: then its entry
 stays as it was, but for `metered_rank` and `assumed_headroom`, which do nothing. Run in a terminal, `routr setup
 --force` walks every question, as the first run does, and each starts from what the rebuild would write with nothing
 answered, its kept extra accounts included; when no subscription can be turned on, it goes on to the review. Its
@@ -173,8 +173,9 @@ the command that fixes it.
   `null`) holds no settings: routr leaves it out with a note too, and every `routr setup` run but `--show`, which only
   reads, and `--force`, which writes each entry anew, is refused before anything is asked or written, until it
   is corrected or deleted in the file.
-  - `reserve`: the share of that subscription routr never hands to workers, so the orchestrator and anything you
-    run outside routr still have room (0.25 holds back a quarter; 0 holds nothing back).
+  - `reserve`: the share of that subscription routr holds back from workers, so the orchestrator and anything you
+    run outside routr still have room (0.25 holds back a quarter; 0 holds nothing back). It shrinks
+    as a window nears its reset, since unused capacity expires then.
   - `hardest_work`: the hardest work routr may send to it. `basic`: rote or well-specified work; a small, fast model
     is enough. `standard`: the worker must find something out or choose an approach. `strong`: a wrong or shallow
     result would be expensive and hard to notice.
@@ -200,7 +201,7 @@ the command that fixes it.
     flexible pricing is detected (no windows, unlimited credits). So is Claude signed in with an API key,
     from `claude auth status` (`"authMethod": "api_key"`), and Claude through a cloud provider such as
     Bedrock or Vertex: both read as `metered`. So is a usage-based Claude
-    Enterprise seat (`"subscriptionType": "enterprise"` and a `/usage` with no windows), but only when its
+    Enterprise seat (`"subscriptionType": "enterprise"`), but only when its
     `/usage` answered with no windows; an Enterprise seat with a quota is ranked on its windows. Any other Claude seat
     that shows no usage windows (a plan routr has not seen) is left to you: the advice says "no usage windows", and `routr doctor` lists it as a next step. Set
     `"billing": "metered"` for such a Claude seat by hand; `"billing": "included"` says the seat has a quota and clears
@@ -213,8 +214,8 @@ the command that fixes it.
   - `share`: a whole number from 1 to 99, a metered account's weight in the launches on the accounts with the same use. An
     account without one counts as 1, and so does each subscription: `claude` 3 and `codex` 1, both metered, is about three
     workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
-    leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next,
-    except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
+    leaves. routr goes by the launches in the default ledger, and an account further behind its part than the subscriptions, counted
+    together, comes next, except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
     Room decides among subscriptions. Guided setup asks for it (Launch share) for each metered account that takes
     turns with another account of the same use that is on and signed in (for an account you add in that run, beside a
     metered one that was already there); a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
@@ -224,11 +225,11 @@ the command that fixes it.
     guided setup, without leaving it: Subscriptions, then "+ Add another Claude Code account" (or Codex). It asks a
     name and suggests the folder (`~/.claude-<name>`); where that folder is not signed in it offers to run the
     harness's own sign-in there and then, and for Claude Code to open it once for its first-run screens; then its
-    hardest work, reserve and account use. It is then a subscription in the list like any other; one that is not signed in offers "Sign in now" there, then the same first-run opening; and "Remove this
+    hardest work, models by work level, reserve and account use. It is then a subscription in the list like any other; one that is not signed in offers "Sign in now" there, then the same first-run opening; and "Remove this
     account from routr" takes it out (`--remove-account <name>` by flag), leaving its folder and
     sign-in as they are. An account whose harness is no longer installed stays in the list, with why, and can be removed either way. By flag, or when an agent does it for you, sign the folder in yourself first, then `routr setup --yes --account claude-work=~/.claude-work`: routr checks that folder's sign-in with the harness's own
     status command and refuses until it is signed in, saying what to run (`CLAUDE_CONFIG_DIR=<folder> claude auth login`;
-    `CODEX_HOME=<folder> codex login`, which needs the folder made first), since only the guided screen runs a sign-in, and only when you say yes. The folder is
+    `CODEX_HOME=<folder> codex login`, which needs the folder made first; in PowerShell set the variable first, to a full path: `$env:CODEX_HOME="$HOME\.codex-work"; codex login`), since only the guided screen runs a sign-in, and only when you say yes. The folder is
     a harness's whole home, so for Claude Code open it there once, the way routr starts workers
     (`CLAUDE_CONFIG_DIR=<folder> claude --dangerously-skip-permissions`), and answer its first screens: a worker
     stops at them otherwise. Codex needs no such step. Then run `routr skill install`, which links routr's skills into the account's folder. Each is a subscription named `<harness>-<name>`
@@ -291,7 +292,7 @@ twice only the first counts: give the decision models as one comma-separated lis
 | send work to an account before the others | `routr setup --yes --use claude=first` |
 | keep an account for fallback | `routr setup --yes --use codex=fallback` |
 | give a metered account a larger part of the launches | `routr setup --yes --share claude=3 --share codex=1` |
-| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To keep a metered account for last instead, `--use codex=fallback` |
+| make the split even again | `routr setup --yes --share claude=off --share codex=off`: each counts as 1. To use a metered account only once those set to `first` or `normal` have no room, `--use codex=fallback` |
 | get early builds (beta and release candidates), or stop | `routr setup --yes --channel beta` / `routr setup --yes --channel stable` |
 | set the ordered decision models | `routr setup --yes --decision typesafe,cloudflare:clef-flash` (a single choice also works); then store its key with `routr key set <provider>` in your own terminal. Ollama needs none, but its model must be pulled: setup's note says when it is not |
 | share anonymous outcomes, or stop | `routr telemetry on` / `routr telemetry off` |
@@ -302,8 +303,8 @@ it does not take for that model, a model for a harness that is not signed in (th
 off keeps every setting and gets no work, in dispatch or launch, until it is on again.
 
 OpenTelemetry export is separate from anonymous telemetry, and an agent never turns it on unasked.
-`--otel-endpoint` takes HTTPS, or HTTP on loopback, without userinfo or query; path prefixes are
-kept. Set header values with `routr key set otel-headers`, never through an agent's conversation: it takes
+`--otel-endpoint` takes HTTPS, or HTTP on loopback, without userinfo, query or fragment; path prefixes
+are kept. Set header values with `routr key set otel-headers`, never through an agent's conversation: it takes
 hidden input or a pipe, as comma-separated OTLP `name=value` headers. `doctor` and `setup --show` report its
 status and whether headers are set, absent or invalid. `--otel-off` revokes queued batches through the detached
 sender. `--yes` alone never turns it on. `DO_NOT_TRACK` and CI do not turn it off; `OTEL_SDK_DISABLED=true` or
@@ -349,16 +350,6 @@ workers, install them; the app and headless workers need neither:
 Sizing subagents (`routr subagent`) needs neither. routr needs no TypeSafe, Cloudflare or OpenAI skill either: it calls the
 decision model's API itself, and the only thing you supply is the key (or, for Ollama, the pulled model).
 
-## A separate set of folders (`ROUTR_HOME`)
-
-`ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
-place of the home folder, while harnesses sign in as before and the skills and binary stay shared. It is for a test
-that must not touch your own settings, ledger or workers, and for a second routr setup on one machine. A new
-folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Wherever this page names
-`~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
-worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
-launched under it and with none being launched there: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).
-
 ## 6. PATH
 
 The install script says when `~/.local/bin` is not on your PATH (and `routr doctor` says when a harness's own
@@ -377,3 +368,13 @@ would be sent, and [telemetry.md](telemetry.md) has the details.
 Run `routr doctor` again, then one real call:
 
     routr dispatch "Rename getUsr to getUser in src/api/users.ts and update its call sites"
+
+## A separate set of folders (`ROUTR_HOME`)
+
+`ROUTR_HOME=<full path>` makes routr keep its settings, keys, ledger, worker records and cache under that folder in
+place of the home folder, while harnesses sign in as before and the skills and binary stay shared. It is for a test
+that must not touch your own settings, ledger or workers, and for a second routr setup on one machine. A new
+folder has no settings: run `routr setup` with the variable set, or copy `.config/routr` in. Wherever this page names
+`~/.config/routr` or another of routr's folders, read that folder for `~`. Workers routr starts get the same value; a
+worker put in an existing pane keeps that pane's. Run `routr uninstall` without it, after finishing the workers
+launched under it and with none being launched there: uninstall does not look there. What it does and does not move is in [guarantees.md](guarantees.md).

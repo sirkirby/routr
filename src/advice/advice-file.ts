@@ -6,7 +6,7 @@ import { isDecisionCode, DecisionError, decisionUnavailable, isProvider } from "
 import { folderSha } from "../platform/state-files.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
 
-// Every file a lead hands routr (advice, task) is read the same way. PowerShell 5.1's > writes UTF-16LE;
+// Advice, briefs and reports use the same decoding. PowerShell 5.1's > writes UTF-16LE;
 // Set-Content -Encoding utf8 writes a UTF-8 BOM. A BOM-less UTF-16 file of text starts with an ASCII character
 // followed by NUL, which cannot occur in UTF-8 text. null: an odd length cannot be UTF-16.
 function decode(bytes: Buffer) {
@@ -77,13 +77,15 @@ export function savedDecisionUnavailable(advice: Saved) {
   const target = { provider: entry.provider, model: entry.model };
   return decisionUnavailable(new DecisionError(target, entry.code, typeof entry.status === "number" ? entry.status : undefined), target);
 }
-export function readTask(file: unknown) {
-  if (typeof file !== "string" || !file.trim() || /^-\S/.test(file)) throw new Error("--task-file requires a usable path");
+export function readTextFile(file: unknown, flag: string, label: string) {
+  if (typeof file !== "string" || !file.trim() || /^-\S/.test(file)) throw new Error(`${flag} requires a usable path`);
   let text;
-  try { text = decode(readFileSync(file)); } catch { throw new Error("--task-file: could not read the task file"); }
-  if (text == null) throw new Error("--task-file: not readable text; save it as UTF-8 or UTF-16");
+  try { text = decode(readFileSync(file)); } catch { throw new Error(`${flag}: could not read the ${label} file`); }
+  if (text == null) throw new Error(`${flag}: not readable text; save it as UTF-8 or UTF-16`);
   return text;
 }
+
+export const readTask = (file: unknown) => readTextFile(file, "--task-file", "task");
 
 export function savedDecisionFailures(advice: Saved) {
   const entries = Array.isArray(advice.unavailable) ? advice.unavailable.filter((u) => u?.part === "decision model") : [];

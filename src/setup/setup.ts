@@ -90,13 +90,13 @@ function parsePairs<T>(args: string[], flag: string, parse: (model?: string, eff
 }
 export const parseHardest = (args: string[]) => parsePairs(args, "--hardest", parseLevel, "basic|standard|strong");
 export const parseUse = (args: string[]) => parsePairs(args, "--use", (v) => v && ACCOUNT_USE.includes(v) ? v : null, ACCOUNT_USE.join("|"));
-// `--share claude=3`: this account's weight in the launch ratio between eligible normal metered accounts (shares.ts); `off` removes it.
+// `--share claude=3`: a metered account's weight in the launches on the accounts with the same use (shares.ts); `off` removes it.
 export const parseLaunchShare = (args: string[]) => parsePairs(args, "--share", (v) => v === "off" ? "off" : /^\d+$/.test(v ?? "") && isShare(Number(v)) ? Number(v) : null, `<1-${SHARE_MAX}>|off`);
 // `--effort codex=high`: the everyday effort there, checked against the harness's own levels once it is found.
 const effortWord = (v?: string) => v && /^[a-z]+$/i.test(v ?? "") ? v.toLowerCase() : null;
 export const parseEffort = (args: string[]) => parsePairs(args, "--effort", effortWord, "<level>");
 function parseLevelModel(model?: string, effort?: string): import("./config.ts").Model | "off" | null {
-  if (!model) return null;
+  if (!model || model.startsWith("-")) return null; // launch would read it as a flag, so the settings reader drops it (config.ts)
   const off = /^off$/i.test(model); // as --share reads it: the word, in any case, is never a model id
   if (effort === undefined) return off ? "off" : { model };
   const word = effortWord(effort);
@@ -162,7 +162,7 @@ const notSettingsRefusal = (read: Read, path: string) => { const [key] = notSett
 const unnamedRefusal = (adds: Additions, { subscriptions }: Pick<Read, "subscriptions">) => (Object.entries(adds).some(([n, a]) => !newAccountName(n) && !Object.hasOwn(fields(fields(subscriptions[a.harness]).accounts), a.short)) ? { ok: false, error: accountFlagTakes() } : null);
 // Why a settings file takes no settings as it is written, or null: one there is none of, or that holds an object, does.
 const unsettledAt = (path: string) => { if (!existsSync(path)) return null; try { return isSettings(JSON.parse(readFileSync(path, "utf8"))) ? null : "holds no settings object"; } catch { return "is not valid JSON"; } };
-const unsettledRefusal = (path: string, why: string | null) => (why ? { ok: false, error: `${path} ${why}. Fix it, or rewrite it with: routr setup --force` } : null);
+const unsettledRefusal = (path: string, why: string | null) => (why ? { ok: false, error: `${path} ${why}. Fix it in the file: --force keeps nothing from a file like this. To rewrite it anyway: routr setup --force` } : null);
 const subscriptionsAt = (path: string) => { try { return readSubscriptions(JSON.parse(readFileSync(path, "utf8"))?.subscriptions); } catch { return readSubscriptions(undefined); } };
 
 // The steps of a write that take no answer and no flag, run on the settings about to be written: keys that no longer

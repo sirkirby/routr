@@ -8,7 +8,7 @@
 import { LEVELS } from "./questions.ts";
 import { modelWithEffort, OFF } from "../cli/wording.ts";
 import { ACCOUNT_USE } from "../setup/config.ts";
-import { poolOrder, SHARE_WINDOW_DAYS } from "./shares.ts";
+import { poolOrder } from "./shares.ts";
 
 // The account the user's settings send a piece of work to, of `rows` from a dispatch's ranking (all of them, or one
 // harness's): the first with room in the first use that has one: first, then normal, then fallback. Room is what the ranking calls
@@ -45,7 +45,7 @@ const roomAgainAt = (w: Reading["windows"][number], reserve: number, nowSec: num
 };
 
 export const levelExcludedWhy = (level: string) => `the user does not give it ${level} work`;
-// `launches` is recentLaunches' answer (shares.ts), loaded by the caller so this stays pure; without it, metered accounts take no turns.
+// `launches` is pastLaunches' answer (shares.ts), loaded by the caller so this stays pure; without it, metered accounts take no turns.
 export function rankSubscriptions(level: string, usage: RankingRow[], c: Config, launches: Launches = null) {
   const ranked: Ranked[] = [], excluded = [];
   for (const [name, s] of Object.entries(c.subscriptions)) {
@@ -118,11 +118,13 @@ type Pool = ReturnType<typeof poolOrder> & { use: string };
 export const roomOf = (row: Pick<Ranked, "usable">) => (row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`);
 function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[], unreadable: boolean) {
   const alone = pool.order.length === 1, room = roomOf(row);
-  const n = row.share, turn = n && `${n.launches} of the ${n.of} routr launches on these accounts in the last ${SHARE_WINDOW_DAYS} days, for a part of ${Math.round(n.target * 100)}%`;
+  const n = row.share, turn = n && `its part is ${Math.round(n.target * 100)}% of the launches on them, and it is the furthest behind`;
   const why = alone ? `the only account set to ${pool.use} with room for ${level} work (${room})`
-    : pool.due === row.subscription ? `it is metered and its turn among the accounts set to ${pool.use}: ${turn}`
+    : pool.due === row.subscription ? `it is metered and its turn has come among the accounts set to ${pool.use} (${turn})`
     : row.usable != null && row.class !== "metered" ? `the most room of the subscriptions set to ${pool.use} (${room})`
+    : n ? `the metered accounts set to ${pool.use} take turns, and it is next in line`
     : `ahead of the others set to ${pool.use} (${room})`;
-  const after = [...(alone ? [] : [`then ${pool.order.slice(1).join(", ")}`]), ...later.map((p) => `after those, set to ${p.use}: ${p.order.join(", ")}`)];
+  const next = pool.order.slice(1).filter((name) => !pool.waiting.includes(name));
+  const after = [...(next.length ? [`then ${next.join(", ")}`] : []), ...(pool.waiting.length ? [`then ${pool.waiting.join(", ")}, once no subscription of the same harness set to ${pool.use} has room`] : []), ...later.map((p) => `after those, set to ${p.use}: ${p.order.join(", ")}`)];
   return `Your settings put ${row.subscription} first for ${level} work: ${why}${after.length ? `; ${after.join("; ")}` : ""}.${unreadable ? " Metered accounts take no turns here: routr's ledger could not be read." : ""}`;
 }

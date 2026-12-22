@@ -1,7 +1,7 @@
 # routr orchestrator: in the Herdr app, terminal workers
 
 Read this when `where.execution` in a routr answer is `terminal` (`HC_TERMINAL_ID` is set and `HERDR_ENV` is not
-`1`). It says what differs from the steps; the loop is in the skill's `SKILL.md`.
+`1`). It says what differs from the steps; the loop is in the skill's `../SKILL.md`.
 
 In the Herdr app, or any herdr-core terminal, `routr launch` runs the
 harness interactively in a terminal of its own. When the lead has an app space, the worker gets a named tab there.
@@ -31,18 +31,16 @@ differs:
   terminal without it no worker starts here (launch does not fall back to headless), and `routr doctor` says where
   `hc` is or that it was not found.
 - **`prompted` means it started.** Launch waits for `working`, `done`, or a turn count above zero. `worker.terminal` in its answer is the address you use with `hc`; call it `<t>` below.
-- **`needs_input` is yours to decide, as in step 3.** A harness at a question before it can start comes back `blocked`, as
-  Antigravity at its folder trust and Kiro at its trust-all-tools warning. A harness that has run 20 seconds without
-  reporting any status comes back then, as one most likely at a question it reports nothing for. `screen` is withheld, as
-  the worker has its task from the start: read it yourself with `hc read <t>`. routr answers nothing. Answer within the
-  rule in step 3 with `hc keys <t> <keys>`, and ask the user for Kiro's trust-all-tools question: `needs_input.note`
-  says what it is. The worker has its
-  task and goes on by itself once answered: do not launch it again.
+- **Inspect `needs_input`, as in step 3.** Launch can return it for a blocked harness, a silent harness, or a
+  startup timeout. Read `needs_input.why` and look with `hc read <t>`. If the worker is still starting, wait
+  by name. If you see a question, follow the rule in step 3 and use `hc keys <t> <keys>` when it is yours to
+  answer. Ask the user about Kiro's trust-all-tools warning (`needs_input.note`). Keep following the same worker
+  after the answer, since it has its task.
 - **Wait with `routr wait --name <name>`** (its `--timeout` is as `headless.md` says: `110s`, `50m`). It asks hc for status and returns when the worker's status leaves
   `working`, when hc's turn counter goes up, or when its terminal finishes, disappears or cannot be read. A turn has no
   report file: follow `next` and read it with `hc read <t> --lines 200`. Right after `routr send`, wait keeps waiting
   through an idle reading for the turn that send started. A worker at a question, one hc reports `blocked` or one that
-  has reported no status for 20 seconds (Claude Code's folder question), comes back as `needs_input`, "needs input":
+  core confirms has run silently for 20 seconds, comes back as `needs_input`, "needs input":
   read it with `hc read`, answer it with `hc keys` (by the rule in step 3 before its first turn), and wait again.
   Before its first turn (idle or silent at turn 0, as right after you answer a startup question), the worker is
   `starting`: wait keeps waiting, and a timeout says it has not started its task yet. A timeout is a check-in, not a

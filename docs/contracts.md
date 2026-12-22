@@ -158,7 +158,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   under `~/`, the harness is not installed, another account lists that folder, or that folder is not signed in (the
   error names the command to run; a flag run never signs in), and when a new name is not a-z, 0-9, `-` and `_` (one already in
   the file under another name still works). Every `setup` run but `--show` and `--force` is also refused while the settings file,
-  its `subscriptions` or a harness's entry there is written as anything but an object. `setup --remove-account <harness>-<name>` takes one out:
+  its `subscriptions` or a harness's entry there is written as anything but an object. For a file that is not valid JSON or holds no
+  settings object, the error says `--force` keeps nothing from it before it names that command. `setup --remove-account <harness>-<name>` takes one out:
   its entry goes, and its folder, its sign-in and routr's skills linked there stay; a name that is not an account in
   the config is refused. The guided screen adds and removes one too, and alone may run the harness's sign-in for an
   account being added, on the person's yes.
@@ -495,19 +496,19 @@ Own fields:
   one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
 - `subscriptions.advised` is the account the user's settings put first at this level, or null when none has room. `ranked`
   holds the accounts with room in that order, then those without. The order goes by `use`, across harnesses: `first`,
-  `normal`, `fallback`. Within one use: metered accounts below their part of the launches, the furthest below first (ties to
-  the larger weight, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
+  `normal`, `fallback`. Within one use: metered accounts further behind their part of the launches than the subscriptions are (`share`, below), the furthest behind first (ties to
+  the larger weight, then the one that has waited longest, then the name; at the limit of 3 the longest wait comes first); subscriptions by `usable`, largest first, then those whose room is unknown; the
   other metered ones; last, any metered one whose own harness has a subscription in that use with room or room unknown.
   `note` says why `advised` comes first and who follows, and dispatch's `headline` ends in `; account: <advised>`. `candidates` holds the accounts
   with room or room unknown by `use`, in name order.
-- `share` on a metered row: `{ weight, target, used_pct, left, launches, of }`, present when it shares its use with
+- `share` on a metered row: `{ weight, target, behind }`, present when it shares its use with
   another account that has room or room unknown and does not wait for its own harness's subscription. `weight` is its `share` setting, 1 when unset; each
-  subscription in the use counts as 1. Over the last 7 days of routr's own launches on those accounts (`of` in all,
-  `launches` on this one, whatever class they read when launched), `target` is the weight's fraction of all the weights,
-  `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it). With no
+  subscription in the use counts as 1. `target` is the weight's fraction of all the weights. `behind` is how many launches the account is behind
+  that part, from -3 (ahead) to 3: each of routr's own launches on those accounts, in order and whatever class they read when launched,
+  adds `target` to every one and takes 1 from the account it ran on, held between those two. Its turn has come when it is further behind than the subscriptions, counted together the same way, or, among metered accounts alone, the furthest behind. With no
   launches yet, a subscription goes first, or among metered accounts alone the larger weight. Dispatch and unnamed usage
   read the default ledger for it only when a metered account shares its use. If the ledger is then unreadable, no row has
-  `share`, metered accounts follow the subscriptions, and `note` says so. The share counts by launch time. `usage <subscription>` shows
+  `share`, metered accounts follow the subscriptions, and `note` says so. Launches are in order of launch time. `usage <subscription>` shows
   one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
   set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
@@ -519,7 +520,8 @@ A first read of a worker's report against its brief. It never accepts or rejects
 
 Inputs:
 
-- Required: `--brief <file>` and `--report <file>`. Refused (with `error`) when either flag is missing.
+- Required: `--brief <file>` and `--report <file>`, read as UTF-8, or UTF-16LE with a byte-order mark, like a dispatch task file. Refused
+  (with `error`) when either flag is missing.
 - Used when given: `--config <path>`.
 
 `ok`:
@@ -536,7 +538,8 @@ Inputs:
 `routr: no reading (…); judge the report yourself`); successful readings append the answering model and provider.
 
 Shared fields: all six. `warnings`: a very short report ("make sure it is the worker's full report"), config warnings.
-`next`: send it back to the same worker, or run your own check, or (no reading) judge the report yourself.
+`next` asks the lead to run their own check, including verifying any flagged points before sending anything back
+or changing the assignment. Without a reading, it asks the lead to judge the report against the brief.
 
 Own fields: `mode`, `question_set`, `provider`, `decision_model`, `unmeasured`?, `ms`, `claimed` (the report's own
 verdict), `flags`, `unclear`, `checks` (each `{ reading, p }`). On no reading only `mode`, `question_set` and, for a
@@ -559,15 +562,16 @@ Inputs:
   that lists no account at all (its ranking failed) leaves the settings' accounts that take the advised level, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
-  settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
+  settings, an account added or removed, their order, or another login or folder under one of the names), when a saved
+  account reading for that harness is invalid, or when the account that would come
   first had no room then and its `room_at` has passed (a subscription before a metered account of its harness with the same use). `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised` when that is a harness's or an account's name, or for advice without one, that harness's first account. When the chosen account is
   `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
-  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
-  harnesses nothing is refused. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
+  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. A launch
+  is not refused for going to another harness than the advised account's; `--harness` needs one of its accounts to have room or room unknown. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken without a reason while the advised one, of another harness, is not adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
@@ -580,7 +584,8 @@ Inputs:
   offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
-- Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
+- Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (relative to
+  `--cwd`, with `--worktree`),
   `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task: a readable file with text in it, added after the task), `--lead-session <id>`, `--effort` (not for Antigravity, whose model id carries it), `--timeout <duration>`
   (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; digits without a unit are refused, and so is 0),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`),
@@ -651,7 +656,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when one of those would be refused (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. Nor does it look whether the worker's name or worktree can be taken, or read Kiro's model list, and it plans a pane launch, so those, and what only another place refuses (`--direction` outside herdr), are found by the real launch. |
+| dry run (`planned`) | true when the preflight checks made by the dry run pass. With a named `--subscription`, a missing model or refused advice gives `ok: false` and `error` and can still print `would_run`. If launch stops before planning, for example on invalid arguments or when `--harness` cannot select an account, there is no `would_run`. A dry run plans a pane launch and skips the real backend's checks, including sign-in, whether the subscription is on, name and worktree availability, and Kiro's model list. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -959,9 +964,10 @@ record work with no launch row.
   one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
 - Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
-  launch row, or to the advised level in the full form), `--report` (a readable report, whose `SUBAGENTS:` line goes into the row), repeatable
+  launch row, or to the advised level in the full form), `--report` (a UTF-8 report, or UTF-16LE with a byte-order mark, whose `SUBAGENTS:` line goes into the row), repeatable
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
-  local), `--note`, repeatable `--cause` and `--cause-detail`, `--attempts` (a positive whole number) and
+  local), `--note`, repeatable `--cause` and `--cause-detail` (up to 40 characters of lowercase letters or digits
+  with single hyphens between words, requires a cause other than `none`), `--attempts` (a positive whole number) and
   `--seconds` (a finite nonnegative duration). Omitting the note or subagent evidence on a revision keeps the
   earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`. With `--launch`, a
   flag with no value, or one given twice that is not repeatable, is refused (`--attempts` with nothing after it is not "left out"), and in both
@@ -990,6 +996,7 @@ record work with no launch row.
 When advice is supplied or required, `record` uses the same file check as `launch` before comparing a task or
 reading a report. Advice must be a JSON object with a nonempty string `id` and `brief_sha`. A refusal
 (`ok: false` or an `error` field) is unusable. Advice saved by an older routr may omit `ok`.
+The full form refuses an invalid `subscriptions.ranked` and asks for a fresh dispatch of the exact task.
 
 | advice file | result |
 |---|---|
@@ -1034,6 +1041,8 @@ fixes of the work it took over included).
 Finishes a worker: removes its worktree, or closes its pane, after checking that no change git tracks or shows as untracked would
 be lost (files git ignores go with the worktree, unchecked, and so does an untracked file identical to the main checkout's). `--worker
 <name>` does it for any worker, wherever it runs, and is the cleanup step every launch that wrote a record gives.
+Use it for a recorded worker so cleanup checks the worker too. The worktree listing and path form do not check
+the headless holder or its harness's process group.
 
 Inputs:
 
@@ -1297,7 +1306,7 @@ Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of wo
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
 (the process ended without finishing the turn), `not_started` or `stopped` (a turn still running is not reported);
 `report` is a path or null;
-`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report is the worker's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Antigravity: its `result`'s response; Kiro: the text after its last tool call), cut at 1 MB; a
+`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report keeps the harness's turn text up to 1 MiB (Claude Code: its result text; Codex: its final answer or last unphased answer; Grok Build: its last text-bearing assistant message or the result; Antigravity: the result's response; Kiro: the text after its last tool call). A
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the

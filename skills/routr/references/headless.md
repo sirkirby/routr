@@ -1,7 +1,7 @@
 # routr orchestrator: outside herdr, headless workers
 
 Read this when you are in neither herdr nor the Herdr app. It says what differs from the steps; the loop is in the
-skill's `SKILL.md`.
+skill's `../SKILL.md`.
 
 Outside herdr and herdr-core, `routr launch --harness <harness>` starts the worker without a pane: routr runs the
 harness's own headless mode (Claude Code's `-p`, Codex's app-server, Grok Build's `-p`, one process a turn, Antigravity's `--print`, Kiro's ACP mode) on the user's sign-in, in its worktree (or
@@ -35,11 +35,9 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   worker that hangs: a process that dies is still reported at once. Name several workers to get whichever finishes first.
 - **Read each turn's outcome and report.** A launch's `prompted` means the task reached the harness, not that the
   worker started on it (for some harnesses, written to its input and not proven read): `wait` says how the turn went.
-  A turn's `report` is a path to the worker's final message of that turn
-  (Codex: its final answer; Grok Build: its last assistant message, or the joined `result` when it sent none; Kiro: the text it wrote after its last tool call, so a Kiro worker that runs a command
-  after writing its report leaves only what follows: ask for the report with `routr send`), cut at 1 MB, or null when it wrote none. Read the file and run `routr check --brief <task file> --report <path>`. The final
-  message is the report the worker guide asks for; when it is missing or cut short, ask the worker for it with
-  `routr send` before you accept the work.
+  A turn's `report` is a path to the text routr kept from the harness, up to 1 MiB, or null when it has none.
+  Kiro keeps text only after the last tool call. Read the file and run `routr check --brief <task file> --report <path>`.
+  If the full report is missing or cut short, ask for it with `routr send` before accepting the work.
 - **A headless worker cannot ask.** A question it writes ends its turn, and the report holds it: answer within scope
   with `routr send`, ask the user what is theirs to answer, then send that. A question the harness itself raises
   (Codex asking its client) is declined, and the turn goes on.
@@ -77,8 +75,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   removed, such as unchanged copies), then its run folder and reports, so read
   what you need first. It refuses while the worker runs or its recorded process group has members. Check separately for any commands
   that left that group before cleaning up. Finish a headless worker's worktree with `cleanup --worker`, which checks its
-  process first, not with `--path`. Outside herdr, `routr cleanup --cwd <repo>` lists and removes other worktrees
-  through git. In the Herdr app it refuses while a terminal is in the worktree; anywhere else it cannot see whether
+  process first. Outside herdr, `routr cleanup --cwd <repo>` lists linked worktrees through git. Path removal
+  in the Herdr app refuses while a terminal is in the worktree. Anywhere else it cannot see whether
   something runs in a worktree's folder: run it only for work that has ended. A
   worker launched without `--worktree` worked in `--cwd`: its changes are yours to integrate.
 - **Lost, or something left running.** If a worker's own process dies while it starts, works or waits, `wait` and `workers` say `lost`. On macOS
@@ -88,7 +86,8 @@ model and effort choice, `check` and `record` are as in herdr. What differs:
   Use the reports to check what the worker actually took before resending or giving your own attempt count.
   A message the lost holder was still holding can remain in routr's round count.
 - **Unreadable.** If `state.json` or `worker.json` cannot be read, `workers` says `unreadable` and cleanup refuses.
-  Stop can still stop a process that answers. Send can reach it when only `state.json` is unreadable. An unreadable
+  Stop can still stop a process that answers. On `unknown`, confirm what is running before cleanup.
+  Send can reach it when only `state.json` is unreadable. An unreadable
   marker (`gen-<n>.claim`, `.ready`, `.released`) makes the worker `unreachable`. Send, stop and cleanup name the marker.
   For malformed worker fields or turn history, `wait` returns immediately. Inspect the run folder before cleanup.
   For temporary read failures, `wait` keeps waiting. Retry the command in a moment. On Windows a process may hold

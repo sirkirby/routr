@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { boardCommand } from "../../src/views/board.ts";
 import { judgeEntry, launchEntry, read } from "../../src/ledger/ledger.ts";
 import { assess } from "../../src/ledger/assessment.ts";
-import { recentLaunches } from "../../src/advice/shares.ts";
+import { pastLaunches } from "../../src/advice/shares.ts";
 import { sendRows } from "../../src/observability/telemetry.ts";
 import { cfg, cliEnv, metered, row, scratch, SCRIPT } from "../helpers.mjs";
 
@@ -136,9 +136,9 @@ test("the board, launch shares, review and telemetry read mixed ledger generatio
   const b = await boardCommand([], config, { ledger, now, usage: () => ({ rows: [metered("claude"), metered("grok")] }) });
   expect(b.outcomes).toMatchObject({ launches: 2, recorded: 2 });
   expect([...new Set(b.decisions.map((d) => d.chose.subscription))]).toEqual(["grok"]);
-  expect(b.subscriptions.ranked.find((r) => r.subscription === "grok").share.launches).toBe(2);
+  expect(b.subscriptions.ranked.find((r) => r.subscription === "grok").share.behind).toBe(-0.67);
   unchanged();
-  expect(recentLaunches({ ledger, now })).toEqual({ counts: { grok: 2 } });
+  expect(pastLaunches({ ledger, now })).toEqual({ names: ["grok", "grok"] });
   unchanged();
   const rows = read(ledger);
   expect(rows[0].headroom).toEqual({ grok: { usable: 0.2, usage: "live" } });

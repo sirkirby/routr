@@ -28,12 +28,12 @@ effort that match. The usual pattern is a smaller model in a narrow lane: the sm
 with that piece. Your own model, or a stronger one, is sometimes right; make it a choice, not what happens because
 the spawn named none. Ask once per subagent, because different subtasks need different levels. If `sure` is false, or you disagree
 with the advice, decide yourself and say so as `ROUTR: <advised> → <chosen> because <reason>` (a routr worker puts it
-in its report, below). Apply the model and effort guidance under "Deciding" in `SKILL.md`, with a separate reason for
+in its report, below). Apply the model and effort guidance under "Deciding" in `../SKILL.md`, with a separate reason for
 model and effort. If you are a routr worker and the task needs more than you were launched with, say so in your
 report, with the evidence, so the orchestrator can change the assignment.
 
-Set the model and the effort on the spawn itself, each where your harness's spawn takes one; what you leave unset
-is your harness's to choose. What each harness takes:
+Set the model and the effort on the spawn itself where supported. An unset field can use a fallback supplied
+at launch or the harness's own default. What each harness takes:
 
 | Harness | Model | Effort |
 |---|---|---|
@@ -56,8 +56,8 @@ restate it. A subagent for this check is sized like any other: ask `routr subage
 
 End with a report in this shape. The lead and routr read some of its lines by machine (routr reads `SUBAGENTS` when the
 lead records the run; a lead may wait for the `VERDICT` line on your screen), so keep the labelled lines exact. Make it your
-last message, after your last tool call: run headless, only that message is kept as your report, and a follow-up turn
-ends with a report of its own.
+last message, after your last tool call, so the headless runner can keep it. End each follow-up turn with its own
+report.
 
     VERDICT: done | partial | blocked
     SUMMARY: <what you did, two or three sentences>

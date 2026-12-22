@@ -5,7 +5,7 @@
 // code are the same in the guides, and the skill keeps the shape every harness can read whole.
 import { expect, test } from "bun:test";
 import { readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, posix, relative } from "node:path";
 import { COMMANDS } from "../src/cli/command-table.ts";
 import { FILES } from "../src/setup/skill-install.ts";
 import { HARNESSES, KINDS } from "../src/harnesses/harnesses.ts";
@@ -62,6 +62,21 @@ test("every file of the skill folders ships in the binary, and every reference i
   walk(root);
   expect(onDisk.sort()).toEqual(Object.entries(FILES).flatMap(([s, files]) => Object.keys(files).map((p) => `${s}/${p}`)).sort());
   for (const p of Object.keys(FILES.routr).filter((p) => p.startsWith("references/"))) expect([p, skillMd("routr").includes(p.slice("references/".length))]).toEqual([p, true]);
+});
+
+test("relative guide references resolve from the file that names them", () => {
+  const files = new Set(md.map(({ file }) => file));
+  const missing = [];
+  for (const { file, text } of md) {
+    // A reference can be a code span or a Markdown link. Installed paths and URLs are not relative guide paths.
+    const references = text.matchAll(/`([^`\n]+)`|\]\(([^)\n]+)\)/g);
+    for (const [, code, link] of references) {
+      const path = (code ?? link).split("#")[0];
+      if (!/^(?:\.{1,2}\/|[\w-]+\/)*[\w-]+\.md$/.test(path)) continue;
+      if (!files.has(posix.join(posix.dirname(file), path))) missing.push(`${file}: ${path}`);
+    }
+  }
+  expect(missing).toEqual([]);
 });
 
 test("every routr command and flag a guide writes is in the command table", () => {

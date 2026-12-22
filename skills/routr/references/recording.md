@@ -1,6 +1,6 @@
 # routr orchestrator: step 5, record
 
-Read this when you record a worker, each time. The loop is in the skill's `SKILL.md`.
+Read this when you record a worker, each time. The loop is in the skill's `../SKILL.md`.
 
 Use the record entry in launch's `next` after you check the work, while its report is still available.
 Keep the launch id and the ledger from the template so your judgement lands on the worker's own row.
@@ -33,8 +33,8 @@ agreed brief, including fixes you made, `brief` for missing or ambiguous context
 `--cause review --cause brief`). Use `--cause none` alone when no extra work occurred. Attempts alone never establish
 model failure.
 
-Give repeatable `--cause-detail <detail>` for the kind of extra work, in lowercase with hyphens
-(`copied-existing-code`, `unchecked-claim`). Reuse the same detail so `routr assess` counts it by project. When record's
+Give repeatable `--cause-detail <detail>` with a cause other than `none`. Use up to 40 characters of lowercase
+letters or digits, with single hyphens between words (`unchecked-claim`). Reuse a detail so `routr assess` counts it by project. When record's
 `next` points out a repeat, add what would have caught it before the next launch, such as a line in the brief
 template or a repository check. Revise this run and name what you added in the note.
 
@@ -53,7 +53,8 @@ using the full form so you judge the original row when it exists. Keep `--launch
     routr record --advice <file> --task-file <task file> --subscription <s> --model <m> --effort <e> \
         --level <level> --verdict <done|partial|blocked> --check <pass|fail|none> --cause <cause>
 
-Use the dispatch advice for that exact task. Without advice, this form cannot record a run. A preflight
+Use the dispatch advice for that exact task. If record reports an invalid subscription ranking, dispatch the task
+again for fresh advice. A preflight
 refusal supplies no record template. A failed launch with a template saying the task was never delivered is
 recorded as blocked with check none and cause launch. The full form needs the worker choice. Use `--effort default`
 if you passed none at launch. For an inline task, omit `--task-file` and explain the unchecked advice in

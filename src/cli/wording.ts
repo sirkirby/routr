@@ -22,7 +22,7 @@ const RULE = "routr stops sending workers there when less than this share is lef
 const NONE = "0% holds nothing back";
 const UNSET_EFFECT = "so routr holds nothing back (as with 0%)";
 export const RESERVE = {
-  what: `the share of each subscription routr never hands to workers, ${ROOM}`,
+  what: `the share of each subscription routr holds back from workers, ${ROOM}`,
   rule: RULE,
   none: NONE,
   flag: `the share routr holds back from workers, ${ROOM} (0.25 or 25%; ${NONE})`,
@@ -52,7 +52,7 @@ export const ADVICE_STEPS = {
     "This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row. Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.",
   ],
   dispatch: [
-    "Quality first: settle the level from the facts, uncertainty, user preferences and repository evidence. If it changes, refresh eligible accounts with routr usage --level <chosen>, keeping this original advice.",
+    "Quality first: settle the level from the facts, uncertainty, user preferences and repository evidence. If it changes, run routr usage --level <chosen> and launch on the account its subscriptions.advised names: give that account in --subscription, its row's your_choice (<model> @ <effort>) in --model and --effort when it has one, and the changed level in --account-why when it is another account than this advice's. The launch command here is for the advised level. Keep this original advice for --advice.",
   ],
 };
 

@@ -19,8 +19,8 @@ To see what a pane launch would do without starting a worker, run
   never yours.
 - **In a pane, send a task once.** A prompt herdr calls stalled or timed out may still have arrived: wait, then read
   the pane. A task that provably never arrived goes again with the `routr launch` command `next` gives, never as a bare prompt.
-- **A worker started on the wrong model or in the wrong folder is not corrected in place.** Finish it with
-  `routr cleanup` and launch a fresh one.
+- **Replace a worker on the wrong model or in the wrong folder.** Stop it with `routr stop --name <name>` if
+  running. Confirm it ended, save what you need, and run `routr cleanup --worker <name>`. For placement, see `herdr-app.md`.
 - **By hand, read a new pane before you type into it.** The user's shell may ask a question of its own first, and
   your keys would answer it.
 - **Before a batch, launch one worker and watch its first minutes.**
