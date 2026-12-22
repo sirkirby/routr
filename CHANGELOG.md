@@ -9,11 +9,11 @@ A short history of what changed in each routr release, one line per change. Each
 - Account use has a third value, `first`: `routr setup --yes --use claude=first` sends work there before `normal` and `fallback` accounts. (#317)
 - A metered account with the same use as your subscriptions takes turns by launches, an even part unless you set `--share`, and waits while a subscription of its own harness has room. Two metered accounts with the same use now split launches evenly with no `--share` set; before, one of them needed a share. Guided setup asks for the share wherever such an account takes turns. (#317)
 - In `subscriptions`, `advised` replaces `most_room` and `share_due`, `candidates` gains `first`, and a fallback account is always listed after the others with room. The dispatch, usage and board headlines name the account that comes first, and launch warns when a fallback account is used before its turn. (#317)
-- Metered accounts take turns by the last round of launches, not the last seven days: an account you just gave the same use as others takes its next turn instead of a long run of launches to catch up, and the parts hold when launches are days apart. (#PR)
-- When a lead changes the work level, dispatch and usage say to name the refreshed account and its model at launch, and launch no longer warns of a fallback account taken with a reason. A saved model or effort that starts with a dash is left out with a warning. (#PR)
-- Guided setup names the accounts a metered one takes turns with, and offers its launch share also when its harness's subscription does not take the hardest work. (#PR)
-- `routr check` asks the lead to verify flagged points before it sends work back, and `check` and `record` read UTF-16 briefs and reports, as `dispatch` does. (#PR)
-- `routr setup` says that `--force` keeps nothing from a settings file it cannot read, before offering it. The skill's guides are corrected throughout: storing a key, what `--force` keeps, waiting, recovery, cleanup and account choice. (#PR)
+- Metered accounts take turns by the last round of launches, not the last seven days: an account you just gave the same use as others takes its next turn instead of a long run of launches to catch up, and the parts hold when launches are days apart. (#318)
+- When a lead changes the work level, dispatch and usage say to name the refreshed account and its model at launch, and launch no longer warns of a fallback account taken with a reason. A saved model or effort that starts with a dash is left out with a warning. (#318)
+- Guided setup names the accounts a metered one takes turns with, and offers its launch share also when its harness's subscription does not take the hardest work. (#318)
+- `routr check` asks the lead to verify flagged points before it sends work back, and `check` and `record` read UTF-16 briefs and reports, as `dispatch` does. (#318)
+- `routr setup` says that `--force` keeps nothing from a settings file it cannot read, before offering it. The skill's guides are corrected throughout: storing a key, what `--force` keeps, waiting, recovery, cleanup and account choice. (#318)
 
 ## v0.25.4 — 2026-12-21
 
