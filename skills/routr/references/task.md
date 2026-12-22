@@ -1,6 +1,6 @@
 # routr orchestrator: write the task (step 2, before you ask routr about it)
 
-Read this when you write a worker's task, before you ask routr about it, each time. The loop is in the skill's `SKILL.md`;
+Read this when you write a worker's task, before you ask routr about it, each time. The loop is in the skill's `../SKILL.md`;
 launching is `launch.md`.
 
 Workers run without a human, so their permissions must cover the scope of the task, and the task must stay inside
@@ -31,7 +31,8 @@ fourth; you write the second and third.
    way, and only meet at merge. Run them in sequence, or give that code to one of them. Check every claim the
    brief makes about the code (a limit, what may be removed) against the code before launch; a grep is cheaper
    than a review round. Finding that code is research: when it is more than a lookup it can be handed out, by
-   the routes in step 1 of `deciding.md`. Tag such a cause with `--cause-detail` when you see one, so your ledger counts it.
+   the routes in step 1 of `deciding.md`. If an unchecked claim causes extra work, record its cause and add
+   `--cause-detail unchecked-claim`.
    - **Say what the worker may touch as a rule, not as a list of files.** For example: any file that defines or
      calls what the task changes, and their tests; stop for a migration or for wording a person will read. A rule
      lets the worker follow the work to a file you did not think of.

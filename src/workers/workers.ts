@@ -181,7 +181,7 @@ async function waitCommandBody(args: string[], { now = () => Date.now(), pause =
     for (const { v, turns, next } of done) {
       let terminalNext = false;
       for (const t of turns) {
-        if (t.report) out.next.push(doNext(`Read ${v.name}'s report for turn ${t.turn} (its final message; it may be cut at 1 MB), then take a first read of it against the task you gave.`, templateCommand(["routr", "check", "--brief", "<task-file>", "--report", t.report])));
+        if (t.report) out.next.push(doNext(`Read ${v.name}'s report for turn ${t.turn} (text from the harness, up to 1 MiB), then take a first read of it against the task you gave.`, templateCommand(["routr", "check", "--brief", "<task-file>", "--report", t.report])));
         // A turn with no report file: where its backend says to look, or the worker's own folder.
         else if (next.length && SCREEN.has(v.backend ?? "")) { if (!terminalNext) { out.next.push(...next); terminalNext = true; } }
         else if (next.length) out.next.push(...next);

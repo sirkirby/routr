@@ -1,6 +1,6 @@
 # routr orchestrator: step 6, integrate and clean up
 
-Read this when a worker's result is verified, and before you finish. The loop is in the skill's `SKILL.md`.
+Read this when a worker's result is verified, and before you finish. The loop is in the skill's `../SKILL.md`.
 
 With export on, `workers`, `wait` and `cleanup --dry-run` may queue records and start the detached OpenTelemetry sender.
 
@@ -43,9 +43,9 @@ worktree or pane left from an earlier session:
   again; with no worker's name, remove the empty folder yourself.
 - `--delete-branch` deletes a branch only when git agrees it is merged; otherwise it is kept and `warnings` says so. A
   cleanup that finishes what an earlier one left keeps the branch too; `next` then says how to delete it.
-- `routr cleanup --cwd <repo>` with no worker named lists every linked worktree of the repository (not the main
-  checkout) and whether cleanup can remove it; removing one runs its checks again. Run it before you finish, and
-  remove what your session left behind.
+- Before you finish, list linked worktrees with `routr cleanup --cwd <repo>`. For a recorded worker, use
+  `routr cleanup --worker <name>` so cleanup checks the worker too. Remove a leftover by path only after you
+  confirm it belongs to your session and nothing is still running there.
 
 Finish by telling the user, per piece of work: what was done, on which subscription and model, your check, and where
 the result is.

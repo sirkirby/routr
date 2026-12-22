@@ -5,11 +5,11 @@ import { CONFIG_PATH } from "../setup/config.ts";
 import { whereOf } from "../launch/backends.ts";
 import { warning } from "./warnings.ts";
 import { commandTrace, decisionSpan, recordSpan, spanClock, usageSpans } from "../observability/traces.ts";
-import { matchAdvice, readAdvice, readTask } from "../advice/advice-file.ts";
+import { matchAdvice, readAdvice, readTask, readTextFile } from "../advice/advice-file.ts";
 import { answer, refusal } from "./output.ts";
 import { doNext, recordRevisionNext, takeOverNext, templateCommand } from "./next.ts";
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { advise, forSubagent, headline } from "../advice/advise.ts";
 import { readReport } from "../advice/check.ts";
@@ -170,9 +170,9 @@ async function checkCommandBody({ brief: briefFile, report: reportFile }: Files,
   for (const [flag, value] of [["brief", briefFile], ["report", reportFile]]) if (typeof value !== "string" || !value.trim() || value.startsWith("--")) return { ...refusal("no reading", `check requires --${flag} <file>`, warnings), mode: "check", question_set: CHECK_VERSION };
   const failedFile = (part: string) => out.unavailable.push({ part, code: "unreadable", why: `The ${part} file could not be read. Provide a file that exists and is readable.` });
   let brief = "", report = "";
-  try { brief = readFileSync(briefFile ?? "", "utf8").trim(); }
+  try { brief = readTextFile(briefFile, "--brief", "brief").trim(); }
   catch { failedFile("brief"); }
-  try { report = readFileSync(reportFile ?? "", "utf8").trim(); }
+  try { report = readTextFile(reportFile, "--report", "report").trim(); }
   catch { failedFile("report"); }
   if (out.unavailable.length) return answer(Object.assign(out, { headline: `routr: no reading (${out.unavailable.map((u) => `${u.part} unavailable: ${u.code}`).join("; ")}); judge the report yourself`, next: [doNext("Judge the report yourself against the brief")] }));
   try {
@@ -260,7 +260,7 @@ function recordCommandBody(o: RecordFlags, subagentFlags: (string | undefined)[]
       matchAdvice(original, task);
     }
     const subagents = o.report != null || subagentFlags.length
-      ? [...(o.report != null ? parseReportSubagents(readFileSync(o.report, "utf8")) : []), ...subagentFlags] : undefined;
+      ? [...(o.report != null ? parseReportSubagents(readTextFile(o.report, "--report", "report")) : []), ...subagentFlags] : undefined;
     const before = run ?? latestRuns(rows).find((e) => e.run_id === o.run_id);
     // The same guard for a revision by run id: its row's launch may live in another ledger than the one named here.
     if (!launch_id && isLaunchId(before?.launch_id)) {

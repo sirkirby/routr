@@ -74,13 +74,15 @@ pane routr opened for that worker, that closes the pane, and its screen with it,
 pane of your own that you gave launch with `--pane` is left, and stop's `next` says how to end the worker there), and `routr cleanup --worker <worker>` to finish it. When there is a
 screen or a report to read, the answer's `next` names the command that reads it (a pane with herdr, a tab with `hc`,
 or the report file); a `wait` that timed out may offer only another wait. For
-anything else in a pane, use the herdr skill. In the Herdr app or any herdr-core terminal, read
-`references/herdr-app.md` before dispatch to verify the lead. If dispatch first tells you `where.execution`
-is `terminal`, do that check before launch. For headless workers, read `references/headless.md`.
+anything else in a pane, use the herdr skill. For headless workers, read `references/headless.md`.
 
 Each step names the reference that holds its detail. Read it when you reach the step, and again the next time you
 reach it or pick a step up part-way: after a harness shortens a long session, a reference you read earlier may be
 gone.
+
+Before your first dispatch, read `references/handoff.md` for how to follow `next` and when to pass
+`--lead-session`. In a herdr-core terminal, verify the lead as `references/herdr-app.md` says. If dispatch
+first tells you `where.execution` is `terminal`, verify before launch and dispatch again if the address changed.
 
 1. **Decide whether to launch at all** (`references/deciding.md`). It opens with two rules to read there, not
    here: "First, which of two routes" (a routr worker, or your harness's own subagents) and "Size a piece by what
@@ -99,8 +101,8 @@ gone.
    worker gets its own worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in
    `--rules-file`; `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the
    JSON launch prints and follow its `next`. `needs_input` is yours to decide.
-4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Never wait without a
-   timeout. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
+4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep the wait within your tool's
+   command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker with
    the specific points when its approach is sound. When the approach is wrong or the worker thrashes,
    correct missing context or changed requirements first, then use the evidence to change model, effort or harness.
@@ -111,13 +113,11 @@ gone.
    If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane
-   instead. Work that failed your check stays where it is until the user decides. Before you finish,
-   `routr cleanup --cwd <repo>` lists the worktrees still there: remove the ones your session left.
+   instead. Work that failed your check stays where it is until the user decides. Before you finish, check any remaining
+   worktrees as `references/cleanup.md` says. Finish a recorded worker by name so cleanup checks the worker too.
 
-Before your first dispatch, read `references/handoff.md` once: what every answer holds, how to follow `next`, and
-when to pass `--lead-session` (a harness may give routr no session id to read). With OpenTelemetry export on,
-`workers`, `wait` and `cleanup --dry-run` may queue records and start its sender (`references/cleanup.md`). What to do
-with each harness: `references/harnesses.md`.
+With OpenTelemetry export on, `workers`, `wait` and `cleanup --dry-run` may queue records and start its sender
+(`references/cleanup.md`).
 
 ## Reading the advice
 

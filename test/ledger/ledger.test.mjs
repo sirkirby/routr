@@ -336,7 +336,7 @@ test("old ledger rows without a subagents field assess without error", async () 
   expect(report).not.toContain("subagents:");
 });
 
-test("CLI round trip for record with repeatable --subagent and --report flags", () => {
+test.each(["utf8", "utf16le"])("CLI round trip for record with repeatable --subagent and a %s report", (encoding) => {
   const tempDir = scratch("record-test");
   const adviceFile = join(tempDir, "advice.json");
   const reportFile = join(tempDir, "report.txt");
@@ -369,7 +369,8 @@ test("CLI round trip for record with repeatable --subagent and --report flags", 
       "FILES: test.js",
       "SUBAGENTS: Count files → basic → haiku",
       "SUBAGENTS: Review diff -> standard -> sonnet",
-    ].join("\n")
+    ].join("\n"),
+    encoding
   );
 
   // Run record with both --report and repeatable --subagent

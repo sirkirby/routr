@@ -520,7 +520,8 @@ A first read of a worker's report against its brief. It never accepts or rejects
 
 Inputs:
 
-- Required: `--brief <file>` and `--report <file>`. Refused (with `error`) when either flag is missing.
+- Required: `--brief <file>` and `--report <file>`, read as UTF-8 or UTF-16LE like a dispatch task file. Refused
+  (with `error`) when either flag is missing.
 - Used when given: `--config <path>`.
 
 `ok`:
@@ -537,7 +538,8 @@ Inputs:
 `routr: no reading (…); judge the report yourself`); successful readings append the answering model and provider.
 
 Shared fields: all six. `warnings`: a very short report ("make sure it is the worker's full report"), config warnings.
-`next`: send it back to the same worker, or run your own check, or (no reading) judge the report yourself.
+`next` asks the lead to run their own check, including verifying any flagged points before sending anything back
+or changing the assignment. Without a reading, it asks the lead to judge the report against the brief.
 
 Own fields: `mode`, `question_set`, `provider`, `decision_model`, `unmeasured`?, `ms`, `claimed` (the report's own
 verdict), `flags`, `unclear`, `checks` (each `{ reading, p }`). On no reading only `mode`, `question_set` and, for a
@@ -560,7 +562,8 @@ Inputs:
   that lists no account at all (its ranking failed) leaves the settings' accounts that take the advised level, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
-  settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
+  settings, an account added or removed, their order, or another login or folder under one of the names), when a saved
+  account reading for that harness is invalid, or when the account that would come
   first had no room then and its `room_at` has passed (a subscription before a metered account of its harness with the same use). `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
@@ -581,7 +584,8 @@ Inputs:
   offers a fresh launch without `--pane` instead, which takes over the stopped worker's name: below); a pane shell other than sh, bash, zsh, fish, PowerShell or cmd, and
   fish for a removed variable. An account the config left out is no `--subscription`. An agent already running in the `--pane` is
   `needs_input` `wrong_account`, and the task is not sent.
-- Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (with `--worktree`),
+- Used when given: `--cwd` (default `.`), `--worktree <branch>`, `--base <ref>` and `--copy <path>` (relative to
+  `--cwd`, with `--worktree`),
   `--pane <id>`, `--direction`, `--task` or `--task-file`, `--rules-file` (with a task: a readable file with text in it, added after the task), `--lead-session <id>`, `--effort` (not for Antigravity, whose model id carries it), `--timeout <duration>`
   (more than 0: a whole number with its unit, `ms`, `s`, `m` or `h`, such as `120s` or `2m`; digits without a unit are refused, and so is 0),
   `--subagent-model <id>`, `--subagent-effort <level>`, `--ledger <file>` (default `~/.local/share/routr/ledger.jsonl`),
@@ -652,7 +656,7 @@ link to that row and any explicit ledger path in `row.json` there. Later worker 
 
 | case | `ok` |
 |---|---|
-| dry run (`planned`) | true when the inputs pass every check a real launch makes before touching herdr that a dry run can make (arguments, folder, task, advice). False, with `error`, when one of those would be refused (including a missing model or missing or nonmatching advice); the plan is still printed, except when an argument is refused or `--harness` found no account to plan for. A dry run does not check the environment, sign-in or whether the named subscription is on; its `plan` step says so. Nor does it look whether the worker's name or worktree can be taken, or read Kiro's model list, and it plans a pane launch, so those, and what only another place refuses (`--direction` outside herdr), are found by the real launch. |
+| dry run (`planned`) | true when the preflight checks made by the dry run pass. With a named `--subscription`, a missing model or refused advice gives `ok: false` and `error` and can still print `would_run`. If launch stops before planning, for example on invalid arguments or when `--harness` cannot select an account, there is no `would_run`. A dry run plans a pane launch and skips the real backend's checks, including sign-in, whether the subscription is on, name and worktree availability, and Kiro's model list. |
 | `ready` (no task given) or `prompted` | true |
 | `needs_input` | false, no `error` |
 | `failed` | false, with `error` |
@@ -960,9 +964,10 @@ record work with no launch row.
   one a worker's run folder names for that row's launch. For a new full-form run, `--project` supplies the project,
   otherwise it is the repository name, or the current folder's name outside a repository.
 - Optional judgement inputs: `--level` (defaults to the previously judged level, then the advised level for a
-  launch row, or to the advised level in the full form), `--report` (a readable report, whose `SUBAGENTS:` line goes into the row), repeatable
+  launch row, or to the advised level in the full form), `--report` (a UTF-8 or UTF-16LE report, whose `SUBAGENTS:` line goes into the row), repeatable
   `--subagent "<subtask> → <level> → <model> → <effort>"` (effort optional and
-  local), `--note`, repeatable `--cause` and `--cause-detail`, `--attempts` (a positive whole number) and
+  local), `--note`, repeatable `--cause` and `--cause-detail` (up to 40 characters of lowercase letters or digits
+  with single hyphens between words, requires a cause other than `none`), `--attempts` (a positive whole number) and
   `--seconds` (a finite nonnegative duration). Omitting the note or subagent evidence on a revision keeps the
   earlier value. Both forms refuse a supplied level outside `basic`, `standard` and `strong`. With `--launch`, a
   flag with no value, or one given twice that is not repeatable, is refused (`--attempts` with nothing after it is not "left out"), and in both
@@ -991,6 +996,7 @@ record work with no launch row.
 When advice is supplied or required, `record` uses the same file check as `launch` before comparing a task or
 reading a report. Advice must be a JSON object with a nonempty string `id` and `brief_sha`. A refusal
 (`ok: false` or an `error` field) is unusable. Advice saved by an older routr may omit `ok`.
+The full form refuses an invalid `subscriptions.ranked` and asks for a fresh dispatch of the exact task.
 
 | advice file | result |
 |---|---|
@@ -1035,6 +1041,8 @@ fixes of the work it took over included).
 Finishes a worker: removes its worktree, or closes its pane, after checking that no change git tracks or shows as untracked would
 be lost (files git ignores go with the worktree, unchecked, and so does an untracked file identical to the main checkout's). `--worker
 <name>` does it for any worker, wherever it runs, and is the cleanup step every launch that wrote a record gives.
+Use it for a recorded worker so cleanup checks the worker too. The worktree listing and path form do not check
+the headless holder or its harness's process group.
 
 Inputs:
 
@@ -1298,7 +1306,7 @@ Own fields: `where` ("What every answer says"), `state`, `elsewhere` (list of wo
 only the turns reported now: `{ turn, outcome, report, delivered }`; `outcome` is `finished`, `failed`, `no_finish`
 (the process ended without finishing the turn), `not_started` or `stopped` (a turn still running is not reported);
 `report` is a path or null;
-`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report is the worker's final message of that turn (Codex: its final answer; Grok Build: its last assistant message; Antigravity: its `result`'s response; Kiro: the text after its last tool call), cut at 1 MB; a
+`delivered` counts messages that went into that turn: for Grok Build, Antigravity and Kiro, and Codex once a turn has ended, the turn the message started, not the one running when it was sent). A report keeps the harness's turn text up to 1 MiB (Claude Code: its result text; Codex: its final answer or last unphased answer; Grok Build: its last text-bearing assistant message or the result; Antigravity: the result's response; Kiro: the text after its last tool call). A
 turn can end without one. `next`: for each new report a `do` step with the `routr check` template on its path, and
 for a turn without one a `do` step to look at the worker's work yourself; a step for a worker that is `lost` or has a
 process group left; a step saying background commands may start another turn; `routr wait` again (run) for the

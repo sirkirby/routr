@@ -1,15 +1,14 @@
 # routr orchestrator: step 4, judge, send back, escalate
 
-Read this before you wait for a worker, and each time one reports. The loop is in the skill's `SKILL.md`.
+Read this before you wait for a worker, and each time one reports. The loop is in the skill's `../SKILL.md`.
 
 You are the judge. Rework is normal: a worker often patches the symptom instead of fixing the pattern, and the loop
 is how that gets caught. Workers use the skills and conventions the user has set up in their harness; judge the
 result against the project's own standards, not just the brief.
 
-- Wait with `routr wait --name <worker> --timeout <duration>` (a whole number with its unit: `110s`, `50m`),
-  wherever the worker runs: it returns when a turn ends,
-  when a worker needs input, or at the timeout, and its `next` names the command that reads the worker's screen or
-  report. Name your workers. A wait with no names covers the workers launched from your own herdr pane or Herdr app
+- Wait with `routr wait --name <worker>`. It returns on new outcomes, input, malformed records, or timeout.
+  Read the worker's row and `next` for the screen, report or recovery step. Name your workers. A wait with no names
+  covers the workers launched from your own herdr pane or Herdr app
   terminal (and any whose record routr cannot read, or a pane or tab worker whose record names no launch place) and lists the rest in `elsewhere`; outside both it covers every worker on the machine, another lead's
   too. News a wait reports is not reported again (a worker still at a question is), so wait by name only on a worker you launched. Give it a message with `routr send --name <worker> --kind <fix|other> --task-file <file>`
   (to a pane worker, at most 30,000 bytes with the reminder routr adds; `state: "unknown"` means routr cannot
@@ -19,12 +18,13 @@ result against the project's own standards, not just the brief.
   work another way. `needs_input` means the agent is
   showing an approval or question: read it, answer it if it is within the task's scope, otherwise ask the user (in
   herdr, `herdr notification show`). (herdr can report an Antigravity worker `idle` while it is still working.)
-- **Never wait without a timeout, and look at a worker that has been working a long time.** Workers are told not to
-  ask, but one sometimes does, in its harness's own question box, and herdr does not always read that as `blocked`:
-  a question can sit under a timer that is still running, read as `working`, and wait for an answer no one gives. When a wait
-  times out, or a worker has been working far longer than its task should take, read the last lines of its pane
-  (`herdr agent read <pane> --lines 30`). A question there is yours to answer as you would a `blocked` one; the answer
-  goes in with `herdr agent send-keys`, not a new prompt.
+- **Keep a foreground wait within your command tool's limit.** The default is 90 seconds. Set `--timeout` with
+  a unit (`110s`, `50m`), or use `--timeout 0` to check once. When a wait times out, or a worker has worked far longer than its task should take, inspect
+  its pane with `herdr agent read <pane> --lines 30`, its terminal with `hc read`, or a headless worker with
+  `routr workers --name <worker>`. A question can show as working and wait for an answer no one gives. Answer one within scope with
+  `herdr agent send-keys` or `hc keys`, not a new prompt.
+- **If the worker is unreadable, read `next`** even when the overall state says `running`. Retry a temporary
+  read failure and inspect a malformed record. A stop result of `unknown` leaves the stop unconfirmed.
 - Get the worker's FULL report and save it (in a pane, all of it, not just the tail on screen: read more lines until you have its start; outside herdr, the
   turn's `report` file for a headless worker, or `hc read` for a terminal worker), and take a first read: `routr check --brief <file> --report <file>`. It flags a
   report that names no verification, skips part of the brief, admits gaps, reads as a symptom patch, or strays out

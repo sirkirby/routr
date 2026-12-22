@@ -1,6 +1,6 @@
 # routr orchestrator: steps 1 and 2, whether to hand work out and to whom
 
-Read this when you are about to hand out a piece of work, each time. The loop is in the skill's `SKILL.md`.
+Read this when you are about to hand out a piece of work, each time. The loop is in the skill's `../SKILL.md`.
 
 Contents: whether to launch at all (two routes, the size of a piece); asking for the facts; the account; changing the
 level; what to state before launch.
@@ -70,7 +70,7 @@ to the worker and routr does not judge.
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
-Follow "Deciding" in `SKILL.md`, settling the work level first.
+Follow "Deciding" in `../SKILL.md`, settling the work level first.
 Use `facts`, `notes`, `subscriptions` and relevant repository or verified outcome evidence. Start from
 `subscriptions.advised`: the account the user's settings put first across harnesses, with the reason in `note`. Its
 `your_choice`, if present, is the user's model for this level there, so its fit is settled unless the work shows

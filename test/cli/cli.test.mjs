@@ -664,6 +664,21 @@ test("the file-and-ledger commands answer instead of failing", async () => {
   expect(out.ms).toBe(12);
 });
 
+test("check sends the decoded UTF-16LE brief and report to the reader", async () => {
+  const { checkCommand } = await import("../contract.mjs");
+  const dir = scratch("check-utf16"), brief = join(dir, "brief.txt"), report = join(dir, "report.txt");
+  const task = "Read the résumé.", result = "VERDICT: done\nSUMMARY: Read the résumé.";
+  writeFileSync(brief, Buffer.from("\uFEFF" + task, "utf16le"));
+  writeFileSync(report, Buffer.from(result, "utf16le"));
+  const seen = [];
+  const out = await checkCommand({ brief, report }, { askFn: async (input) => {
+    seen.push(input);
+    return { answers: {}, latencyMs: 12 };
+  } });
+  expect(out.ok).toBe(true);
+  expect(seen).toEqual([{ task: { brief: task }, report: { text: result } }]);
+});
+
 test("help, --version, the command table and statusline load none of the harness drivers: those load only when a command reads usage", () => {
   // Static imports only: `await import()` is how the drivers are reached on demand, and is exactly what stays out.
   const root = join(import.meta.dir, "../../src");

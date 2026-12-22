@@ -1,7 +1,7 @@
 # Setting up routr
 
 Walk the user through this. Ask before you write or install anything, and show what you are about to write. To
-change one setting later, or to explain one, read `references/settings.md`.
+change one setting later, or to explain one, read `settings.md`.
 
 Contents: installing routr (below); 1. Check; 2. Decision models; 3. Settings; 4. Usage; 5. Seeing workers; 6. PATH;
 7. Telemetry; 8. Confirm.
@@ -111,7 +111,7 @@ what they chose:
 
 It writes `~/.config/routr/config.json` and none of a harness's own settings, and a write over an existing file
 keeps the old one as `config.json.bak`. Pass only the flags the user agreed to. Every value is the user's
-preference; none describes a model. `references/settings.md`
+preference; none describes a model. `settings.md`
 has the settings and how to change each.
 
 A user who would rather click through than tell you each choice can run `routr setup` alone in a terminal: it is a

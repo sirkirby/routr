@@ -1,7 +1,7 @@
 # routr: reading the advice
 
 Read this when you read `routr dispatch` or `routr subagent` output and a field is unclear. How to decide from it is
-"Deciding" in the skill's `SKILL.md`.
+"Deciding" in the skill's `../SKILL.md`.
 
 Every run command starts with `ok`, `headline`, `unavailable`, `warnings` and `next`. `ok` says whether the command
 produced what it is for; a command stopped on an error also carries `error` (a refusal that is one of its outcomes,
@@ -10,7 +10,7 @@ such as `send` waiting for your call or `cleanup` keeping a worker, says why in 
 `routr subagent "<brief>"` and `routr dispatch "<brief>"` print one JSON object. The brief can also be piped on stdin
 or read with `--task-file <path>`.
 Ask about the exact text the worker will get, not a summary of it: for a launch, `routr dispatch --task-file <path>`
-(the loop in `SKILL.md` has the whole flow, and `launch --advice` requires matching advice).
+(the loop in `../SKILL.md` has the whole flow, and `launch --advice` requires matching advice).
 
 - `headline`: the advice in one line. Read it first; the rest is the detail behind it. When the decision-model
   list gives no answer, it starts with `no reading`, names the last failed model and provider, and states the fallback
@@ -23,8 +23,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   judge the missing part yourself. `check` uses the same field, adding `brief` or `report` for unreadable files.
   A later model's answer is ordinary advice: its headline names that model, and earlier failures in `unavailable`
   do not make it fallback advice. Tell the user the backup answered and why the first choice could not answer.
-  Only true fallback and missing usage need your own reading of those parts. `launch` carries all the saved decision-model entries; older fallback advice
-  says it does not name the attempted model. `decision_model` still means the model that answered, so it is absent on fallback advice.
+  Only true fallback and missing usage need your own reading of those parts. `launch` carries the saved decision-model entries and
+  says the attempted model is unknown if fallback advice cannot identify it. `decision_model` names the answering model and is absent on fallback.
 - `worker`: whether the work is worth handing out at all: `do it yourself` (one or two small edits or one command), `settle it with
   the user first` (the brief leaves them a decision), `split it across workers` (independent pieces), or `worth a
   worker`. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
@@ -41,9 +41,9 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   Two facts are about your brief, not the work: `states_check` and `standalone`. When either reads `no`, fix the
   brief before you send it.
 - `level`: a one-word summary: `basic` (rote or well-specified), `standard` (must find something out or choose an
-  approach), or `strong` (a wrong or shallow result would be expensive and hard to notice). `sure: false` means routr
-  was torn between the two levels in `between`; it then reports the more likely one (the lower, if they are equally likely; and when the model gives
-  no spread there is no `between`, and the level is its score rounded). When it was torn, its note can say how often
+  approach), or `strong` (a wrong or shallow result would be expensive and hard to notice). `sure: false` marks
+  an uncertain reading or fallback advice. With `between`, routr reports the more likely level, or the lower on a tie.
+  An uncertain reading without a spread rounds the model's score. When it was torn, its note can say how often
   that was right on routr's real tasks for the model that answered (`decision_model`), and which way it was wrong. routr never judges which model fits
   the work: a model in the answer is the user's own choice from their settings.
 - `notes`: the user's standing preferences and any risk warning, written for you to weigh. They are advice.
