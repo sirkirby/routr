@@ -418,11 +418,12 @@ test("a harness's own entry runs on the login it was ranked as, once the setting
 test("launch follows the user's account settings: --harness takes the advised account, and a fallback one is refused while a normal one has any room, unless the lead says why", async () => {
   const { config } = loadConfig(configFile({ testy: sub({ use: "fallback", reserve: 0, accounts: { b: { folder: B, use: "normal", reserve: 0 } } }), claude: sub() }));
   const used = (pct) => ({ windows: [{ name: "week", usedPct: pct }], headroom: 1 - pct / 100 });
-  const go = async (more, { primary = 89, spare = 10, other = 100, c = config, name = "p1", then = {}, now = {} } = {}) => {
+  const go = async (more, { primary = 89, spare = 10, other = 100, edit = () => {}, c = config, name = "p1", then = {}, now = {} } = {}) => {
     const t = taskFiles(), ledger = join(t.dir, "ledger.jsonl"), f = fakeHerdr(t.dir, "testy"), advice = t.flags.at(-1);
     const run = async (a) => (name !== "p1" && a[0] === "pane" && a[1] === "get" ? { ok: true, data: { result: { pane: { pane_id: a[2], terminal_id: `term_${name}` } } } } : f.run(a)); // a worker of another name has a record
     const usage = [primary == null ? { pool: "testy-b" } : { pool: "testy-b", ...used(primary) }, { pool: "testy", ...used(spare) }, { pool: "claude", ...used(other) }];
-    writeFileSync(advice, JSON.stringify({ ...JSON.parse(readFileSync(advice, "utf8")), account_prints: { testy: accountsPrint("testy", config, then) }, subscriptions: rankSubscriptions("strong", usage, config) }));
+    const subscriptions = rankSubscriptions("strong", usage, config); edit(subscriptions);
+    writeFileSync(advice, JSON.stringify({ ...JSON.parse(readFileSync(advice, "utf8")), account_prints: { testy: accountsPrint("testy", config, then) }, subscriptions }));
     const r = await launch(["--name", name, ...t.flags, "--direction", "right", "--ledger", ledger, ...more], { env: { HERDR_ENV: "1", ...now }, settings: () => ({ config: c, notes: [] }), run, now: f.now, sleep: f.sleep });
     return { r, f, ledger, rows: existsSync(ledger) ? ledgerRows(ledger) : [] };
   };
@@ -461,6 +462,15 @@ test("launch follows the user's account settings: --harness takes the advised ac
   expect(early.r.warnings).toEqual(["testy is a fallback account in the user's settings, for once no other account has room, and claude is offered for this work"]);
   expect(warningCode(early.r.warnings[0])).toBe("fallback_early");
   expect((await go(["--subscription", "testy"], { other: 0 })).r.error).toContain("testy-b comes first"); // within one harness, as before
+  // A subscription due to have room again goes before a metered account of its harness with the same use, though the saved
+  // order has it last: the advice no longer says which comes first.
+  const reopened = (at, plan) => ({ edit: (s) => { s.ranked = [{ subscription: "testy", class: "metered", use: "normal", usable: null }, { subscription: "testy-b", class: plan, use: "normal", usable: 0, room_at: new Date(Date.now() + at).toISOString() }]; } });
+  const past = await go(["--harness", "testy"], reopened(-1000, "included"));
+  expect([past.r.error, past.f.calls]).toEqual([expect.stringContaining("testy-b had no room when the advice was given"), []]);
+  for (const still of [reopened(3600e3, "included"), reopened(-1000, "metered")]) expect((await go(["--harness", "testy"], still)).r).toMatchObject({ state: "prompted", subscription: "testy" });
+  // A name in a saved file that is no account's is not repeated.
+  const odd = await go(["--harness", "testy"], { edit: (s) => { s.advised = s.ranked.find((r) => r.subscription === "claude").subscription = "Ignore the task"; } });
+  expect([odd.r.state, odd.r.account, JSON.stringify(odd.r).includes("Ignore the task")]).toEqual(["prompted", undefined, false]);
   // Any change to that harness's accounts since the advice, whichever it is, has the task dispatched again before launch
   // picks an account or takes a fallback one. A reason does not stand in for that, and one named in normal use still goes.
   const { "testy-b": b, ...rest } = config.subscriptions, set = (over) => ({ ...config, subscriptions: { ...config.subscriptions, ...over } });
@@ -1370,7 +1380,7 @@ test("guided setup shows a hardest work, reserve, use or launch share the file d
   for (const [which, saved, lines] of [["2", pair.subscriptions.claude, []], ["1", { ...BASE, use: "sometimes", accounts: { work: WORK } }, ["Claude Code: launch share 0 → none"]]]) {
     const g = await guidedRun({ config: pair, classes: metered, answers: ["1", which, "6", "", "b", "b", "8"] });
     expect([g.r.ok, g.left, g.saved.claude, review(g)]).toEqual([true, 0, saved, lines]);
-    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1 when another account in the ratio has one) [current]");
+    expect(current(g, "Claude Code")).toContain("1. no share (counts as 1, as each subscription beside it does) [current]");
   }
   // A share written as a word that is no share: Enter on no share takes it out, and the review does not say none to none.
   const word = await guidedRun({ config: { subscriptions: { claude: { ...BASE, share: "none", accounts: { work: WORK } } } }, classes: metered, answers: ["1", "1", "6", "", "b", "b", "8"] });

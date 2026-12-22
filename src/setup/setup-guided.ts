@@ -18,7 +18,7 @@ import { otelEndpoint } from "../observability/otel.ts";
 
 const LEAVE = ""; // "leave the model to the lead agent": no default_model
 const SKIP = Symbol("skip"); // a question does not apply
-const NO_SHARE = "none"; // no launch share: the account counts as 1 beside one that has a share
+const NO_SHARE = "none"; // no launch share: the account counts as 1
 const PRESETS = [0, 0.1, 0.2, 0.25, 0.3, 0.5];
 const FIELDS: Record<string, string> = { model: "Everyday model", effort: "Everyday effort", hardest: "Hardest work", reserve: "Reserve", use: "Account use", share: "Launch share", byLevel: "Models by work level" };
 // Esc goes to the previous visible question, including across a question that does not apply.
@@ -260,20 +260,26 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
     if (typeof v === "string") draft[n].use = v;
     return v;
   };
-  // Offer weights for metered pairs of one use; ranking excludes caps with no usable room.
+  // Offer a weight wherever ranking gives a metered account turns: beside any other account of its use, but not while it
+  // waits for a subscription of its own harness there (shares.ts). Ranking excludes caps with no usable room.
   // Inspection gives the class, not usable room: a weight can be configured before room returns.
   // Setup keeps an included reading; otherwise billing, then the observed class. A billing correction can hide
   // a metered budget here; ranking still counts its window.
   const reads = (n: string) => { const seen = (isAccount(n) ? r.accounts?.[n] : r.harnesses[n])?.usage_class; return seen === "included" ? seen : draft[n].billing ?? seen; };
   // An account added in this run was not read by the inspection, so its class is not known: it is asked its share
   // beside another metered account, and ranking counts the weight only once it reads metered.
-  const sharer = (x: string) => draft[x].enabled && (reads(x) === "metered" || Boolean(accountsAdded[x])) && useOf(x) !== "fallback";
-  const shares = (n: string) => { const pair = candidates.filter((x) => sharer(x) && useOf(x) === useOf(n)); return sharer(n) && pair.length >= 2 && pair.some((x) => !accountsAdded[x]); };
+  const metered = (x: string) => reads(x) === "metered" || Boolean(accountsAdded[x]);
+  const shares = (n: string) => {
+    const others = candidates.filter((x) => x !== n && draft[x].enabled && useOf(x) === useOf(n)), plan = (x: string) => !metered(x);
+    const waits = (x: string) => others.some((y) => plan(y) && of(y) === of(x));
+    if (!draft[n].enabled || !metered(n) || waits(n)) return false;
+    return others.some((x) => (plan(x) ? !accountsAdded[n] : !waits(x) && !(accountsAdded[n] && accountsAdded[x])));
+  };
   ask.share = async (n: string) => {
     const now = read(n).share ?? NO_SHARE;
     const options = [...new Set([1, 2, 3, 4, 5, ...(now === NO_SHARE ? [] : [now])])].sort((a, b) => a - b).map((x) => ({ value: x, label: String(x) }));
-    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim("(its weight in how you split launches between these accounts: 3 here and 1 on another is about three for every one)")}`,
-      initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1 when another account in the ratio has one" }, ...options, { value: "other", label: "another weight…" }] });
+    let v = await ui.select({ message: `${label(n)}: launch share ${ui.style.dim("(its weight in the launches on the accounts with the same use: 3 here and 1 on another is about three for every one)")}`,
+      initial: now, options: [{ value: NO_SHARE, label: "no share", hint: "counts as 1, as each subscription beside it does" }, ...options, { value: "other", label: "another weight…" }] });
     if (v === "other") v = await ui.text({ message: `${label(n)}: launch share, 1 to ${SHARE_MAX}`, initial: now === NO_SHARE ? "" : String(now),
       parse: (t) => { const x = Number(String(t).trim()); if (!/^\d+$/.test(String(t).trim()) || !isShare(x)) throw new Error(`a whole number from 1 to ${SHARE_MAX}`); return x; } });
     if (v === NO_SHARE) draft[n].share = null;

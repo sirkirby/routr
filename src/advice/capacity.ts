@@ -1,7 +1,7 @@
 // One capacity view wherever a command shows ranked subscriptions (dispatch, usage, board): the ranking, the usage that
 // could not be read, the readers that stopped working, and what to do next. Callers add what is only theirs.
 import { doNext, runNext } from "../cli/next.ts";
-import { levelExcludedWhy, rankSubscriptions } from "./pick.ts";
+import { levelExcludedWhy, rankSubscriptions, roomOf } from "./pick.ts";
 import { staleReaders, usageFailure, usageUnavailable } from "../usage/usage-failure.ts";
 import { accountOf, HARNESSES, withFolder } from "../harnesses/harnesses.ts";
 
@@ -26,7 +26,9 @@ export const emptyRanking = (note: string) => ({ advised: null, candidates: { fi
 // Returns `subscriptions`, `unavailable`, `next` (the capacity steps, which go first in a command's `next`) and `stale`,
 // each reader that stopped working as `{ pool, warning, retry }`: its warning, and the step to try it again.
 export function capacityView(level: string, usage: RankingRow[], config: Config, launches: Parameters<typeof rankSubscriptions>[3] = null, { named = null, configured = Object.keys(config.subscriptions).length > 0, unavailable: extra = [] }: Options = {}) {
-  const subscriptions = rankSubscriptions(level, usage, config, launches);
+  const ranking = rankSubscriptions(level, usage, config, launches);
+  // Ranked alone, an account is first of nothing: which one the settings put first takes all of them.
+  const subscriptions = named && ranking.advised ? { ...ranking, advised: null, note: `${named}, seen alone: ${roomOf(ranking.ranked[0])} for ${level} work. routr usage without a name shows the order the user's settings give their accounts.` } : ranking;
   const unavailable = usageUnavailable(usage).filter((u) => !subscriptions.excluded.some((e) => e.subscription === u.subscription));
   for (const u of extra) if (!unavailable.some((x) => x.subscription === u.subscription)) unavailable.push(u);
   const stale = staleReaders(usage, config).map((s) => ({ ...s, retry: runNext(`Try reading ${s.pool}'s usage again.`, ["routr", "usage", s.pool]) }));

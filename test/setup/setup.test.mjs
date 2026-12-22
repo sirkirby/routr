@@ -1247,7 +1247,7 @@ test("guided account-use selection pins the inferred default on existing account
   expect(untouched.saved).toEqual(config);
 });
 
-test("guided setup asks for a launch share only for a normal metered account beside another one", async () => {
+test("guided setup asks for a launch share only for a metered account that takes turns with another of the same use", async () => {
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "normal" }, codex: { hardest_work: "strong", reserve: 0, use: "normal" } } };
   // Change one -> Claude -> Launch share (sixth field) -> 3 (the fourth option, after "no share", 1 and 2) -> back twice -> Save.
   const x = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "4", "b", "b", "7"] });
@@ -1271,10 +1271,12 @@ test("guided setup asks for a launch share only for a normal metered account bes
   // billing says metered, but windows arrived: the ranking reads included, so the share would do nothing and is not offered.
   const windows = await runSetup({ config: { ...config, subscriptions: { ...config.subscriptions, claude: { ...config.subscriptions.claude, billing: "metered" } } }, found: ["claude", "codex"], usage: { claude: "included", codex: "metered" }, answers: ["", "", "b", "b", "7"] });
   expect(windows.asked.join("\n")).not.toContain("Launch share");
-  // Codex included (headroom balances it), or in fallback use: no other normal metered account, so no question.
-  for (const [usage, subs] of [[{ claude: "metered", codex: "included" }, config.subscriptions], [{ claude: "metered", codex: "metered" }, { ...config.subscriptions, codex: { ...config.subscriptions.codex, use: "fallback" } }]]) {
+  // Asked wherever the ranking gives it turns: beside a subscription of another harness, and among fallback accounts. Not
+  // when no other account has its use.
+  const both = (use) => Object.fromEntries(["claude", "codex"].map((n) => [n, { ...config.subscriptions[n], use }])), apart = { ...config.subscriptions, codex: { ...config.subscriptions.codex, use: "fallback" } };
+  for (const [usage, subs, offered] of [[{ claude: "metered", codex: "included" }, config.subscriptions, true], [{ claude: "metered", codex: "metered" }, both("fallback"), true], [{ claude: "metered", codex: "metered" }, apart, false], [{ claude: "metered", codex: "included" }, apart, false]]) {
     const y = await runSetup({ config: { ...config, subscriptions: subs }, found: ["claude", "codex"], usage, answers: ["", "", "b", "b", "7"] });
-    expect(y.asked.join("\n")).not.toContain("Launch share");
+    expect([usage, y.asked.join("\n").includes("Launch share")]).toEqual([usage, offered]);
   }
 });
 

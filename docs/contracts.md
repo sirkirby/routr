@@ -508,7 +508,7 @@ Own fields:
   launches yet, a subscription goes first, or among metered accounts alone the larger weight. Dispatch and unnamed usage
   read the default ledger for it only when a metered account shares its use. If the ledger is then unreadable, no row has
   `share`, metered accounts follow the subscriptions, and `note` says so. The share counts by launch time. `usage <subscription>` shows
-  one row and has no share.
+  one row, has no share, and names no advised account.
 - `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
   set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
   `by_level` entry (`--effort` is left out where the harness or the model id carries it).
@@ -560,7 +560,7 @@ Inputs:
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
   settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
-  first had no room then and its `room_at` has passed. `--account-why` does not pass it.
+  first had no room then and its `room_at` has passed (a subscription before a metered account of its harness with the same use). `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
   the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised`, or for advice without one, that harness's first account. When the chosen account is
@@ -1601,7 +1601,7 @@ Inputs:
 | refused input | false, with `error` |
 
 `headline`: `routr: ` and `subscriptions.note` (`Your settings put <name> first for <level> work: …`, or `every
-subscription that takes <level> work is at its reserve`), adding `; N readings unavailable`. Named `kiro`:
+subscription that takes <level> work is at its reserve`; for a named subscription, `<name>, seen alone: <its room>`), adding `; N readings unavailable`. Named `kiro`:
 `routr: Kiro, 40% used, read now` or `routr: no fresh Kiro reading (<code>)`. An unranked view names
 each actual exclusion (turned off, not configured, or not signed in) and its remedy; a fresh reading can succeed while
 the subscription remains unranked. The headline includes that fact.
@@ -1625,7 +1625,7 @@ for plain usage, `--level` and a named subscription alike:
 
 `[]` only when none of these applies: a plain view with nothing at its reserve and every reading made.
 
-Own fields: `level`; `subscriptions` (the same object as `dispatch`'s, with `your_choice` drawn from `by_level` for that level; for a named subscription, its row alone, with no `share`);
+Own fields: `level`; `subscriptions` (the same object as `dispatch`'s, with `your_choice` drawn from `by_level` for that level; for a named subscription, its row alone, with no `share` and `advised` null);
 named only: `subscription`; named `kiro` with a fresh reading: `reading`, the harness's own numbers for a
 person to check against its CLI output (`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
 Grok Build reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.

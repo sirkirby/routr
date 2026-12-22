@@ -119,7 +119,7 @@ subscriptions routr may use, then each one's model (from the harness's live list
 listed is offered "as typed", chosen by its number in accessible mode), effort, hardest
 work, optional models and efforts by work level, reserve, and account use, then whether you have another Claude Code or Codex subscription to use too (a list:
 "No, carry on" first, then "+ Add another … account" for each),
-then, when two or more accounts read metered and have the same use, first or normal, each one's launch
+then, when a metered account takes turns with another of the same use, its launch
 share (no share, 1 to 5, or another weight up to 99; no share removes it), then lists the changes with Save and exit as the default (none of your settings is written before it; a decision model's key is saved when you type it, and a sign-in you ran from the screen has already happened: setup says so however the run ends). Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, or
@@ -215,8 +215,8 @@ the command that fixes it.
     workers on Claude for every one on Codex. A cap keeps its seat in while there is room; at its limit or reserve it
     leaves. routr counts launches in the default ledger over the last 7 days, and an account below its part comes next,
     except one whose own harness has a subscription with the same use: it waits while that has room, whatever its share.
-    Room decides among subscriptions. Guided setup asks for it (Launch share) when two or more enabled accounts read
-    metered and have the same use, `first` or `normal`; a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
+    Room decides among subscriptions. Guided setup asks for it (Launch share) for each metered account that takes
+    turns with another enabled account of the same use; a metered weight can be configured before room returns. Set it with `--share name=<1-99>`, remove it with `--share name=off`.
   - `accounts`: more accounts of that harness, each a name and the folder it is signed in from. A new account's name
     is a-z, 0-9, `-` and `_`, starts with a letter or a digit, and is 32 characters at most with the harness's name
     (one already in the file under another name is used, pointed at another folder and removed as it is named). Add one in

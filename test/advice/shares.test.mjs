@@ -212,3 +212,9 @@ test("routr usage keeps the ratio through metered/limited readings and ledger la
     }
   } finally { Object.assign(process.env, previous); }
 });
+
+test("an unreadable ledger is said when the turns it costs are in a later use", () => {
+  const c = cfg({ subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "first" }, codex: { hardest_work: "strong", reserve: 0 }, grok: { hardest_work: "strong", reserve: 0, billing: "metered" } } });
+  const r = rankSubscriptions("strong", [live("claude", 0.5), metered("codex"), metered("grok")], c, () => ({ unreadable: true }));
+  expect(r.advised).toBe("claude"); expect(r.note).toContain("routr's ledger could not be read");
+});

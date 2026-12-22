@@ -105,7 +105,7 @@ export function rankSubscriptions(level: string, usage: RankingRow[], c: Config,
   const note = !ranked.length ? !Object.keys(c.subscriptions).length ? "no subscriptions are configured: routr setup sets them up"
     : `no eligible subscriptions for ${level} work${excluded.length ? `; ${excluded.map((e) => `${e.subscription}: ${e.why}`).join("; ")}` : ""}`
     : !pool ? `every subscription that takes ${level} work is at its reserve`
-    : advisedWhy(level, pool, ordered[0], pools.filter((p) => p !== pool && p.order.length));
+    : advisedWhy(level, pool, ordered[0], pools.filter((p) => p !== pool && p.order.length), pools.some((p) => p.unreadable));
   const hours = (at: string) => Math.max(0.1, Math.ceil((Date.parse(at) - (c.now ?? Date.now()) - 1000) / 360e3) / 10);
   const back = ordered.filter((r) => r.room_at).map((r) => `${r.subscription} in ${hours(r.room_at!)} h`);
   const again = back.length ? `. No room now, and room again: ${back.join(", ")}. Ask again then` : "";
@@ -115,13 +115,14 @@ export function rankSubscriptions(level: string, usage: RankingRow[], c: Config,
 // Why the user's settings put this account first, in a line a lead can repeat: its use, then what decided among the
 // accounts that share it, then who comes after.
 type Pool = ReturnType<typeof poolOrder> & { use: string };
-function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[]) {
-  const alone = pool.order.length === 1, room = row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`;
+export const roomOf = (row: Pick<Ranked, "usable">) => (row.usable == null ? "its room is unknown" : `${Math.round(row.usable * 100)}% to use`);
+function advisedWhy(level: string, pool: Pool, row: Ranked, later: Pool[], unreadable: boolean) {
+  const alone = pool.order.length === 1, room = roomOf(row);
   const n = row.share, turn = n && `${n.launches} of the ${n.of} routr launches on these accounts in the last ${SHARE_WINDOW_DAYS} days, for a part of ${Math.round(n.target * 100)}%`;
   const why = alone ? `the only account set to ${pool.use} with room for ${level} work (${room})`
     : pool.due === row.subscription ? `it is metered and its turn among the accounts set to ${pool.use}: ${turn}`
     : row.usable != null && row.class !== "metered" ? `the most room of the subscriptions set to ${pool.use} (${room})`
     : `ahead of the others set to ${pool.use} (${room})`;
   const after = [...(alone ? [] : [`then ${pool.order.slice(1).join(", ")}`]), ...later.map((p) => `after those, set to ${p.use}: ${p.order.join(", ")}`)];
-  return `Your settings put ${row.subscription} first for ${level} work: ${why}${after.length ? `; ${after.join("; ")}` : ""}.${pool.unreadable ? " Metered accounts take no turns here: routr's ledger could not be read." : ""}`;
+  return `Your settings put ${row.subscription} first for ${level} work: ${why}${after.length ? `; ${after.join("; ")}` : ""}.${unreadable ? " Metered accounts take no turns here: routr's ledger could not be read." : ""}`;
 }
