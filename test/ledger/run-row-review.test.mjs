@@ -131,7 +131,7 @@ test("what telemetry sends for a run is its judgement as recorded: a closing lin
 
 test("the ledger is read for the launch share only when a metered account takes turns", () => {
   let reads = 0;
-  const launches = () => { reads++; return { counts: { a: 1 } }; };
+  const launches = () => { reads++; return { names: ["a"] }; };
   const row = (subscription, cls = "metered") => ({ subscription, harness: subscription, class: cls, usable: 0.5 }), ranked = [row("a"), row("b")];
   poolOrder([row("a", "included"), row("b", "included")], launches, {}); // subscriptions go by room
   poolOrder(ranked.slice(0, 1), launches, { a: { share: 2 } });          // one account: nothing to split
