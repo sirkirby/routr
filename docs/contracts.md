@@ -567,7 +567,7 @@ Inputs:
   `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
   500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
-  harnesses nothing is refused. When the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
+  harnesses nothing is refused. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's

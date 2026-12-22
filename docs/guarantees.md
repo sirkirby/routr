@@ -181,7 +181,8 @@ left out by settings or sign-in status stay in `excluded`, outside the failed re
 Codex spend-control stops without a member limit or reset block capacity for five minutes only, including from
 session logs; older stops leave capacity unknown. Caps roll over only when the reset follows the reading's time;
 plan windows still roll over as before. A past reset holds the full reserve (a synthetic case, not seen live).
-Metered seats with a limit take their turns among the accounts with the same use while they have usable room; at their limit or reserve they leave them.
+A metered seat with a limit takes its turns among the accounts with the same use while it has usable room, except while a subscription
+of its own harness with that use has room: then it waits. At its limit or reserve it leaves them.
 The advice names the account your settings put first, across harnesses; a lead that goes to another harness is shown to have done so and is never refused. Claude Enterprise budgets are not visible to routr.
 
 An unset `use` means normal, independent of readings. Without a usable reading, `usable` stays null and the account
