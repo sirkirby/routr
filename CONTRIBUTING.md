@@ -36,7 +36,7 @@ the answer, and what "ready" means. `src/advice/systemone.ts` is the one client,
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
 
 A model is offered only with a profile measured on the saved items behind the evidence: its `sure_at` (the lowest bar
-from 0.5 to 0.8 at which its level, when sure, is right at least as often as Jev's at 0.8) and the record its torn note
+from 0.5 to 0.8 at which its level, when sure, is right at least as often as Jev 1.13.0's at 0.8, or 0.8 when no bar qualifies) and the record its torn note
 quotes (right, low and high on the 36 real tasks). Each is pinned as exactly as its provider allows: Jev by version,
 never an alias; an Ollama model by an explicit tag and the digest that was measured (`latest` is a different build per
 platform). Cloudflare's and OpenAI's names are not versioned (OpenAI documents only `gpt-6-luna`), which
@@ -45,7 +45,7 @@ platform). Cloudflare's and OpenAI's names are not versioned (OpenAI documents o
 ### Moving to a new model or version
 
 The pin is meant to move: TypeSafe improves Jev often, Cloudflare ships new Clef models, and routr should run on the
-newest one that does at least as well.
+newest release, once it is compared with the pin and anything it does worse is understood.
 
 1. The maintainers' workbench watches `jev-latest` and `jev-preview` daily and flags a version that differs from the pin.
 2. The candidate is run side by side with the pinned Jev on the saved items behind the evidence (labelled briefs,

@@ -20,7 +20,7 @@ needs are for its own chosen decision providers, and those are optional: it can 
 back, routr asks a fixed set of narrow yes-or-no questions about the text. They were tuned against real briefs and
 real worker reports: the ones that separated easy work from hard work, and good reports from flawed ones, stayed,
 and the rest were dropped ([the evidence](docs/evidence.md)). A System One model answers them with calibrated
-probabilities, the same way every time: [TypeSafe's Jev](https://docs.typesafe.ai) by default, well under a second,
+probabilities, nearly always the same when asked again: [TypeSafe's Jev](https://docs.typesafe.ai) by default, well under a second,
 or Cloudflare's open [Clef](https://blog.cloudflare.com/clef-decision-models/), on your Cloudflare account or free
 on your own machine through [Ollama](https://ollama.com), or OpenAI's GPT-6 Luna on your OpenAI account. Jev gets the
 most levels right on the real tasks in routr's tests; [how each compares](docs/evidence.md#decision-models). Code adds each subscription's live usage. The
@@ -279,7 +279,7 @@ Claude Enterprise budgets are not visible to routr; the vendor enforces them.
 ## Evidence
 
 [docs/evidence.md](docs/evidence.md) shows how the decisions and the scoring were measured. In short: the facts
-routr reads from a brief are decisive and came out the same on 107 of 108 repeat readings; the level is right on 30 of
+routr reads from a brief are decisive and came out the same on 141 of 144 when asked five times; the level is right on 30 of
 36 real worker tasks (Jev 1.16; and on 50 of 68 short labelled briefs, where it runs high); the judge questions separate good worker reports from flawed ones; workers on Claude Code, Codex and the older Cursor CLI followed
 the skill when the launch prompt named it. Claude Code, Codex, Antigravity and the older Cursor CLI ran the full
 headless loop on a one-file task. Kiro's protocol was checked directly, and Grok Build's probes are in the

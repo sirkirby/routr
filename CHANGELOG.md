@@ -5,8 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- routr reads briefs with Jev `jev-1.16.0`, TypeSafe's long-term support release, replacing `jev-1.14.0`, which is no longer offered. It reads fewer real tasks too low, and rates some easy work one level higher. (#320)
-- `split it across workers` is no longer a suggestion: when a brief's pieces read as independent, the suggestion stays `worth a worker` and its reason says so, and the lead decides whether to split. (#320)
+- routr reads briefs with Jev `jev-1.16.0`, TypeSafe's long-term support release, replacing `jev-1.14.0`, which routr no longer offers. It reads fewer real tasks too low, and rates some easy work one level higher. (#320)
+- `split it across workers` is no longer a suggestion: when the suggestion is `worth a worker` and the brief's pieces read as independent, its reason says so, and the lead decides whether to split. (#320)
 
 ## v0.26.0 — 2026-12-22
 

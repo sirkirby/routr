@@ -19,6 +19,14 @@ test("says when Jev is unsure and hands the decision to the agent", () => {
   expect(advise(ans(1.2, 0.85), cfg()).sure).toBe(true);
 });
 
+test("the pin's own measured profile decides what is sure and is the record a torn note quotes", () => {
+  const { model, profile } = decisionTarget(null, {}); // docs/evidence.md, "Moving the pin": they move with the pin
+  expect({ model, ...profile }).toMatchObject({ model: "jev-1.16.0", sure_at: 0.8, torn: { right: 30, of: 36, low: 5, high: 1 } });
+  const own = { ...cfg(), sure_at: null };
+  expect(advise(ans(1, 0.79), own).sure).toBe(false); expect(advise(ans(1, 0.8), own).sure).toBe(true);
+  expect(advise(fact(ans(1.4, 0.5), {}), own).notes.join(" ")).toContain("on 36 real tasks it was the right level 30 times, and when it was wrong it was one level too low or too high");
+});
+
 test("a user preference is advice beside the level, not an override", () => {
   const a = advise(ans(0, 1, "review"), cfg());
   expect(a.level).toBe("basic");                                   // a rote count stays basic
@@ -94,7 +102,7 @@ test("worth a worker: tiny work stays with the agent, a user decision comes firs
   expect(advise(fact(ans(1, 1), { tiny: 0.95, needs_user: 0.9 }), cfg()).worker.suggestion).toBe("settle it with the user first");
   // 2026-12-22: Jev 1.16 reads 15 of 36 real tasks as separable, each carried by one worker: the lead hears it, and decides.
   const apart = advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.1, states_check: 0.1 }), cfg());
-  expect(apart.worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve; the pieces read as independent, so one worker can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece" });
+  expect(apart.worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve; the pieces read as independent, so keep them together if one worker can carry them, or split them to run side by side and ask routr again per piece" });
   expect(apart.facts.separable.reading).toBe("yes"); expect(headline(apart)).toMatch(/^routr: standard.*FIX THE BRIEF FIRST$/);
   expect(advise(fact(ans(1, 1), { separable: 0.9, tiny: 0.9 }), cfg()).worker.suggestion).toBe("do it yourself");
   expect(advise(fact(ans(1, 1), { tiny: 0.5 }), cfg()).worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" });
@@ -179,7 +187,7 @@ test("dispatch and subagent answer from a function: the decision model's reading
   const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
   expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });
   expect(asked({ tiny: 0.95 })).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a subagent adds start-up overhead" });
-  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you; it runs on your own subscription; the pieces read as independent, so one subagent can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece" });
+  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you; it runs on your own subscription; the pieces read as independent, so keep them together if one subagent can carry them, or split them to run side by side and ask routr again per piece" });
   expect(forSubagent({ level: "standard", facts: {} })).toEqual({ level: "standard", facts: {} });
   expect(d.worker.why).toContain("your own subscription is near its reserve"); // dispatch keeps the worker's reasons
   const down = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: ["a note"] }, {}, { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });

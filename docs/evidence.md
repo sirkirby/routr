@@ -139,9 +139,10 @@ beside Jev, as Clef is.
 ### Moving the pin: Jev 1.16 (2026-12-22)
 
 routr moved its pin to `jev-1.16.0`, TypeSafe's first long-term support release: launched 2026-12-16 and, by its docs,
-available until at least 2028-12-16. On that day the alias `jev-latest` still answered as 1.14.0 and `jev-preview` as
+available until at least 2028-12-16. On 2026-12-22 the alias `jev-latest` still answered as 1.14.0 and `jev-preview` as
 1.16.0; routr asks an exact version and follows neither. It is a maintainer decision, not a clean gate pass: the gate
-held 1.16 on the level (fewer right, more too high) and on `standalone`. `jev-1.14.0` is no longer offered.
+held 1.16 on the level (fewer right, more too high) and on `standalone`. routr no longer offers `jev-1.14.0`;
+TypeSafe still serves it.
 
 Three runs of each version on the same items, the mean of each (questions r5, c1):
 
@@ -167,8 +168,8 @@ Three runs of each version on the same items, the mean of each (questions r5, c1
 - **`tiny`.** The 3 are hand-written small jobs labelled one step above tiny, such as adding one flag to a command.
 - **Independent pieces are no longer a suggestion to split.** With 1.16, `split it across workers` would have come up in all three
   runs on 15 of the 36 real tasks, each of which one worker carried; with 1.14 it came up on none. A stricter bar did not settle it
-  (8 of 36 at 0.9), and no real brief is labelled for it, so whether 1.16 reads the fact rightly is not known. routr now
-  says in the reason for `worth a worker` that the pieces read as independent, for every decision model. That is a
+  (7 of 36 in all three runs at 0.9), and no real brief is labelled for it, so whether 1.16 reads the fact rightly is not known. routr now
+  says in the reason, when the suggestion is `worth a worker`, that the pieces read as independent, for every decision model. That is a
   change of what routr says, checked on these saved answers; whether leads split better with it is not measured.
 - **Its profile.** `sure_at` 0.8, by the rule for a model with no bar from 0.5 to 0.8 that reaches 89%: its sure levels were right 123 of
   141 there, against 1.14's 145 of 160 at 0.7. On the 36 real tasks 30 right, 5 one level low, 1 one level high.

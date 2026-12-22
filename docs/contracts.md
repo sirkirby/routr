@@ -468,7 +468,7 @@ Own fields:
   probabilities }`, `work_type` `{ choice, confidence }`, `high_blast_radius`), absent on fallback.
 - The advice: `level`, `sure`, `between` (when torn), `work_type`, `high_risk`, `worker` `{ suggestion, why }`,
   `facts` (each `{ reading, p, means? }`), `notes`, `meaning`. `worker` is absent when no decision model answered. `worker.suggestion` takes the same three values on
-  both commands (`do it yourself`, `settle it with the user first`, `worth a worker`); independent pieces (`facts.separable`) are said in `worker.why`; `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
+  both commands (`do it yourself`, `settle it with the user first`, `worth a worker`); for `worth a worker`, `worker.why` also says when the pieces read as independent (`facts.separable`); `worker.why` gives a worker's reasons on `dispatch` and a subagent's on `subagent`, which runs on
   the asker's own subscription.
 - `dispatch` only: `worker.first_report` `{ work_type, runs, days, minutes }`, and one sentence in `notes` saying
   the same ("Measured on this machine: …"). It is the first report (GLOSSARY.md, which says which runs have one)

@@ -26,7 +26,7 @@ const SUBAGENT_WHY = {
 };
 // Independent pieces are a reason beside "worth a worker", never a suggestion to split: a brief with several findings
 // reads as separable, and one worker carried every real task that did (docs/evidence.md, "Moving the pin": Jev 1.16).
-const APART = (one: string) => `the pieces read as independent, so one ${one} can take them all when it can carry them, or you can split them to run side by side and ask routr again per piece`;
+const APART = (one: string) => `the pieces read as independent, so keep them together if one ${one} can carry them, or split them to run side by side and ask routr again per piece`;
 export const forSubagent = (advice: ReturnType<typeof advise>) => {
   const said = advice?.worker?.suggestion;
   if (!said || !SUBAGENT_WHY[said]) return advice;
