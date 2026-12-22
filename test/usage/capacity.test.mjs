@@ -11,7 +11,7 @@ const situations = [
     name: "a normal reading",
     input: ["basic", [live("claude")], config({ claude: subscription() }), null],
     check: (view) => {
-      expect(view.subscriptions.most_room).toBe("claude");
+      expect(view.subscriptions.advised).toBe("claude");
       expect([view.unavailable, view.stale, view.next]).toEqual([[], [], []]);
     },
   },
@@ -72,4 +72,10 @@ test("capacity view: ranking that throws is the caller's to say, with the failur
     next: { kind: "do", why: "Read capacity yourself before choosing an account" } });
   expect(Object.keys(capacityFailure("board's own words").failure)).toEqual(["part", "subscription", "source", "code", "why"]);
   expect(capacityFailure("board's own words").failure.why).toBe("board's own words");
+});
+
+test("an account viewed alone is not said to come first: the order takes every account", () => {
+  const view = capacityView("strong", [{ pool: "codex", ageSec: 0, headroom: 0.5, windows: [], class: "included" }], { subscriptions: { codex: { hardest_work: "strong", reserve: 0, use: "fallback" } } }, null, { named: "codex" }).subscriptions;
+  expect(view).toMatchObject({ advised: null, candidates: { fallback: ["codex"] }, ranked: [{ subscription: "codex" }] });
+  expect(view.note).toStartWith("codex, seen alone: "); expect(view.note).not.toContain("first for");
 });

@@ -63,7 +63,7 @@ export function contract(r, command = "cleanup") {
   if (r.level === "basic") expect(steps).not.toMatch(/choose a lower level/i);
   if (r.high_risk) expect(steps).toMatch(/do not go below standard.*review the result/i);
   if (r.answers && r.sure === false) expect(steps).toMatch(/start at (basic|standard|strong)/i);
-  if (r.subscriptions?.ranked.length && !r.subscriptions.candidates.normal.length && !r.subscriptions.candidates.fallback.length) expect(r.next[0].why).toMatch(/hold the work.*reserve/i);
+  if (r.subscriptions?.ranked.length && !Object.values(r.subscriptions.candidates).flat().length) expect(r.next[0].why).toMatch(/hold the work.*reserve/i);
   const walk = (value, path = []) => {
     if (!value || typeof value !== "object") return;
     for (const [key, child] of Object.entries(value)) {

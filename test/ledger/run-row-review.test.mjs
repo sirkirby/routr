@@ -10,7 +10,7 @@ import { headless } from "../../src/workers/backends/backend-headless.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { recordNext } from "../../src/cli/next.ts";
 import { danglingFlag } from "../../src/cli/command-table.ts";
-import { shareView } from "../../src/advice/shares.ts";
+import { poolOrder } from "../../src/advice/shares.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
 import { recordCommand } from "../contract.mjs";
@@ -129,14 +129,14 @@ test("what telemetry sends for a run is its judgement as recorded: a closing lin
   expect(telemetryRows([start, closed, launchEntry(null, fields())], "install")).toEqual([]);
 });
 
-test("the ledger is read for the launch share only when a share applies", () => {
+test("the ledger is read for the launch share only when a metered account takes turns", () => {
   let reads = 0;
   const launches = () => { reads++; return { counts: { a: 1 } }; };
-  const ranked = [{ subscription: "a", use: "normal", class: "metered", usable: 0.5 }, { subscription: "b", use: "normal", class: "metered", usable: 0.5 }];
-  expect(shareView(ranked, launches, { a: {}, b: {} })).toBe(null);          // no account has a share
-  expect(shareView(ranked.slice(0, 1), launches, { a: { share: 2 } })).toBe(null); // one account: nothing to split
+  const row = (subscription, cls = "metered") => ({ subscription, harness: subscription, class: cls, usable: 0.5 }), ranked = [row("a"), row("b")];
+  poolOrder([row("a", "included"), row("b", "included")], launches, {}); // subscriptions go by room
+  poolOrder(ranked.slice(0, 1), launches, { a: { share: 2 } });          // one account: nothing to split
   expect(reads).toBe(0);
-  expect(shareView(ranked, launches, { a: { share: 1 }, b: { share: 1 } })).toMatchObject({ due: "b" });
+  expect(poolOrder(ranked, launches, {})).toMatchObject({ due: "b" });
   expect(reads).toBe(1);
 });
 

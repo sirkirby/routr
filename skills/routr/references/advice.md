@@ -53,9 +53,11 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   Follow `next` for any action the warning calls for; changing the task needs fresh dispatch advice before launch.
 - A flag-led invocation without a stdin brief is refused with `ok: false`, without a reading. Quote the whole inline
   brief if it contains flags, or use `--task-file <path>`; follow `next` to correct the input.
-- `subscriptions` (`dispatch` and `usage`). `candidates.normal` lists accounts for everyday work; `candidates.fallback` lists
-  accounts for once no normal account that can do the work has room. Choose model/effort fit first; `launch --harness` then
-  takes that harness's first account with room, however little. `most_room` is only a capacity observation. `ranked` lists usable headroom, marked `live`, `given`
+- `subscriptions` (`dispatch` and `usage`). `advised` is the account the user's settings put first for this level, and `note`
+  says why and who comes after. The order goes by `use`, across harnesses: `first`, then `normal`, then `fallback`, each
+  once no account before it has room. Accounts with the same `use` share the work: subscriptions by most room, metered ones
+  by turns (`share`, below), and a metered one waits while a subscription of its own harness has room. `candidates` lists
+  the accounts with room by `use`, in name order. `ranked` has them in the order above, with usable headroom marked `live`, `given`
   (you passed it in), `metered` (no window), or `unknown`. `age_sec` is how old the reading is, and `note` says what the harness showed beside
   the number (Kiro: its plan and credits) or why room is unknown. A snapshot too
   old to use has unknown room with its age in `age_sec`; age alone is not a read failure. A metered account with
@@ -69,12 +71,10 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   says what to run). Never spend a reserve: when everything is at its reserve, hold the work or ask
   the user. `class` says how the account is paid for: `included` (a plan), `metered` (pay per use),
   or `unknown`. A limit is one more window; a metered seat with a window has a usable number after reserve.
-  Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's normal/fallback preference,
-  independent of billing, and defaults to normal. A normal metered account is considered alongside normal included accounts. When
-  at least two normal metered accounts have unknown room or a positive usable number and one of them has a launch weight, each carries `share`
-  (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight and that weight's fraction, the percent of
-  launches on these accounts in the default ledger over the last 7 days, how far it is below its target, and the counts) and `share_due` names the one furthest below. It is a ratio
-  of launches the user asked for, not a budget or a headroom. A metered seat at its limit or reserve leaves the
-  ratio; launches are shared among those left. Ratio order applies among these accounts, while `most_room` still
-  names the largest positive usable number on normal accounts, or on fallback when no normal account has a positive one.
-  Included accounts keep their positions.
+  Without a usable reading, room is unknown (`usable: null`) and the account stays offered. `use` is the user's choice, independent of billing, and
+  unset means `normal`. A metered account taking turns with others of the same `use` carries `share`
+  (`weight`, `target`, `used_pct`, `left`, `launches` and `of`, read like a window: its weight, the part of the launches that
+  gives it, the percent it took of routr's launches on these accounts in the default ledger over the last 7 days, how far it
+  is below its target, and the counts). It is next while it is below its target. It is a ratio of launches, not a budget or
+  a headroom. A metered seat at its limit or reserve leaves it; one waiting for a
+  subscription of its own harness has no `share`, and no row has one when the ledger cannot be read.

@@ -11,9 +11,9 @@ a brief; `routr usage --level standard` refreshes eligibility when the lead choo
 |---|---|---|
 | On or off | Off gets no work | On |
 | Hardest work | The most demanding level it may take: basic, standard or strong | Asked in setup |
-| Use | `normal`: everyday work. `fallback`: only once no normal account that can do the work has room | Normal |
+| Use | The order accounts get work in: `first`, then `normal`, then `fallback`, each once no account before it that can do the work has room | Normal |
 | Reserve | Share of a usage window to hold back; `0` uses it until exhausted | Asked in setup |
-| Share | Weight in your launch ratio between normal metered accounts | No ratio |
+| Share | A metered account's weight in the launches on accounts with the same use | 1 |
 | Default model and effort | Where the lead starts; never changes which account gets work | Lead chooses |
 | `billing` | Corrects the kind when routr reads it wrong; most people never set it | Read from the harness |
 
@@ -21,7 +21,7 @@ Run `routr setup` to review these choices, or change one directly:
 
     routr setup --yes --hardest grok=strong
     routr setup --yes --reserve claude=30%
-    routr setup --yes --use codex=fallback
+    routr setup --yes --use claude=first --use codex=fallback
     routr setup --yes --share claude=2 --share codex=1
 
 Hardest work uses these levels:
@@ -35,7 +35,7 @@ Hardest work uses these levels:
 For reserve, 0% holds nothing back.
 
 Use is only ever your choice. routr never changes it because of what it reads. A metered seat with no `use` set
-gets everyday work. To prefer included plans, set the metered seat to `fallback`. Reading config never rewrites it.
+gets everyday work. To use up subscriptions before a metered seat, set them to `first`, or the seat to `fallback`. Reading config never rewrites it.
 The removed settings `metered_rank` and `assumed_headroom` do nothing; an old config containing either gets a warning.
 A setup change removes them, or you can delete them by hand.
 
@@ -62,44 +62,42 @@ whose usage cannot be read and a metered seat with no window. Both stay offered.
 1. **Left out, with the reason:** off, not signed in, or the work is harder than its hardest-work setting.
 2. **Is there room?** A window at its limit or reserve leaves the account out of candidates. No reading leaves
    room unknown and keeps the account in.
-3. **Normal accounts first.** Fallback accounts count only once no normal account that can do the work has room. Any
-   room counts: your reserve says how far an account runs down, and with 0 that is until it is empty. The
-   share left is shown in whole percents, and as 1% while less than that is left. A shut 5-hour window leaves an
-   account out only until it resets, or until the shrinking reserve allows some, unless a longer window is shut too: every dispatch reads again, its note
-   says when the account has room, and launch does not follow advice from before then to a fallback account. Nor does it
-   once that harness's accounts changed in your settings since the advice: it asks for a new dispatch.
-4. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` then takes that harness's first
-   account by the rule above. A lead can name another account (`--subscription`), and launch's answer shows both. For
-   a launch with a task, a fallback account is refused while a normal one of that harness has room, or its room is unknown, unless the lead says why
-   (`--account-why`); the reason is kept in your ledger, and does not stand in for the new dispatch that older advice needs. Between harnesses, routr refuses nothing. Among included accounts that fit, prefer the most room,
-   because unused capacity expires at the reset. Among normal metered accounts, follow the launch ratio until
-   one is out of room. Between an included plan and a metered seat, there is no preference rule: the lead chooses.
-5. **Nothing left:** the lead holds the work or asks you. `--harness` takes no account at its reserve.
+3. **Your order, across harnesses.** `first` accounts, then `normal`, then `fallback`: each use waits until no account
+   before it has room. Any room counts: your reserve says how far an account runs down, and with 0 that is until it is
+   empty. The share left is shown in whole percents, and as 1% while less than that is left. A shut 5-hour window leaves
+   an account out only until it resets, or until the shrinking reserve allows some, unless a longer window is shut too:
+   every dispatch reads again, and its note says when the account has room.
+4. **Among accounts with the same use.** Subscriptions go by most room, because unused capacity expires at the reset;
+   as one is used, another has more. A metered account takes turns (below). One whose own harness has a subscription
+   in the same use waits while that subscription has room: the same models run on what you already paid for.
+5. **Dispatch names the account.** `subscriptions.advised` is the account that comes first, `subscriptions.note` says why
+   and who comes after, and the last step in `next` is the launch command, filled in with its harness and your model and
+   effort for that level when you set them. The accounts come in this order in `subscriptions.ranked`, then those without
+   room. The candidate lists are alphabetical permissions, not recommendations about model quality.
+6. **The lead chooses the harness, model and effort.** `routr launch --harness <name>` takes that harness's first
+   account by the same order. When it is not the account the advice named, launch's answer shows both, tells the lead to
+   say why, and warns when a fallback account goes before its turn. Between harnesses nothing is refused. Within one, a
+   launch with a task refuses a fallback account while a first or normal one of that harness has room, or its room is unknown, unless the lead says
+   why (`--account-why`). The reason is kept in your ledger and does not stand in for the new dispatch that older advice
+   needs: launch does not follow advice from before an account was due to have room again to a fallback account, nor once
+   the chosen harness's accounts changed in your settings.
+7. **Nothing left:** the lead holds the work or asks you. `--harness` takes no account at its reserve.
 
-The capacity diagnostic puts positive usable numbers first, then unknown room, then accounts at their reserve;
-your launch ratio (below) can then reorder metered accounts among themselves.
-`most_room` names the normal account with the largest positive number, or the largest positive fallback number
-when no normal account has one. The candidate lists are alphabetical permissions,
-not recommendations about model quality.
+## Turns for metered accounts
 
-## Your launch ratio
+A metered account shows no room, or a budget, which does not expire as a plan's window does. Sorted by room, it would
+come last for as long as any subscription had some. So it takes a part of the launches instead: each account with the same
+use counts as 1, or a metered one as the `share` you give it. While it is below its part, it is next. One metered seat
+beside two subscriptions of other harnesses gets about every third launch; with a share of 2, every second. Two metered seats alone, with
+weights 2 and 1, get about two launches to one. A budget at 40% does not change that. At the budget the account leaves,
+and it returns on the next call after the budget is raised. A budget on Claude is invisible to routr, so its turns
+continue until Anthropic stops the seat.
 
-With at least two eligible normal metered accounts and a `share` set on one of them, routr orders those accounts among their
-existing positions by how far each is below its target. A metered account qualifies with unknown room or a
-positive usable number. A limit at its reserve leaves the ratio; launches split among those left.
-
-With Claude weight 2 and Codex weight 1, about two Claude launches are due per Codex launch. A Codex budget at
-40% does not change that ratio. At the budget, Codex leaves candidates; after the budget is raised, it returns on
-the next call. A budget on Claude is invisible to routr, so its ratio continues until Anthropic stops the seat.
-
-Dispatch and unnamed usage read the ledger for the ratio only when those conditions are met.
-The ratio counts routr's own launches in the default ledger over seven days, whatever kind the account read as
-when launched. An unset
-weight counts as 1; `--share name=off` removes a weight. `share_due` names the account furthest below its target,
-with ties to the larger weight and then the name; it is null when none is due. Each row's `share` shows the weight,
-target fraction, percent of launches used, fraction below target, and launch counts. This is a ratio of launches,
-separate from capacity: `most_room` still prefers the largest positive usable number on normal accounts, otherwise on fallback. Whether leads following the
-ratio reach it is not measured.
+Dispatch and unnamed usage read the ledger for this only when a metered account shares a use with another account. It
+counts routr's own launches in the default ledger over seven days, whatever kind the account read as when launched.
+`--share name=off` takes a weight back to 1. Each metered row's `share` shows the weight, target fraction, percent of
+launches used, fraction below target, and launch counts. If the ledger cannot be read, no turns are taken and the note
+says so. Whether leads that follow the order reach the split is not measured.
 
 routr only advises. Vendors enforce their own limits; when a budget is gone, the seat stops and the lead moves a
 worker that fails there. routr sets no spending limit, reads no Claude budget from its screen, and puts no money

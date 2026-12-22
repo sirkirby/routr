@@ -144,21 +144,19 @@ failures can justify stronger initial execution; a larger model needs a reason t
 1. **Work level:** start with the advised level, facts and uncertainty. Weigh the user's preferences and concrete
    repository context, including facts the brief did not give routr. Explain any change to the level. If you change it,
    refresh eligible accounts for that level before choosing one (see `references/deciding.md`).
-2. **Model and effort:** identify suitable options on eligible normal accounts. Start from a row's `your_choice`
-   when it has one: the user's model for this level on that account. `your_default` is an everyday
+2. **Model and effort:** start from the advised account's `your_choice`
+   when it has one: the user's model for this level there. `your_default` is an everyday
    preference, not a mapping from difficulty to model. Consider smaller models when you trust them to meet the
    quality requirements. Choosing a larger model does not itself change the work's level. Judge effort separately:
    an unknown cause or a long chain of dependent changes may call for more reasoning; size alone does not.
-3. **Account:** the user has already decided this, with each account's `use` and `reserve`. Launch with
-   `--harness <harness>` and routr takes that harness's first account with room, normal before fallback. Any room
-   counts: the reserve is how the user holds some back, and 0 means run it until it is empty. Little room left, or a
-   long task, is no reason to skip an account; what an included plan has left is lost at its reset, and a fallback
-   account may be metered. Room is a reading of the moment: an account shut for its 5-hour window is not used
-   up, so go by each new dispatch, never by what an earlier one said. Name an account yourself (`--subscription`) only for something the advice cannot know, such as a
-   level you raised or a limit it just hit; a fallback account then needs `--account-why` while a normal one has room or its room is unknown.
-   Between harnesses, weigh room and its age among suitable options, normal accounts before fallback ones; unknown room is uncertainty, not a measurement.
-   Among suitable accounts in the launch ratio, prefer `share_due` unless the work has a reason to go elsewhere, and say why in
-   the launch line when you don't.
+3. **Account:** the user's settings order the accounts, across harnesses: `first`, then `normal`, then `fallback`, each
+   while any in it has room. `subscriptions.advised` is the one whose turn it is, `note` says why, and dispatch's last step
+   is its launch command. Start there. Any room counts: the reserve is how the user holds some back, what an included plan
+   has left is lost at its reset, and one shut for its 5-hour window is not used up, so go by each new dispatch.
+   Take another harness when the work has a reason to go there: give it in `--account-why`, and in the launch line.
+   Within one harness, launch takes the first account and refuses a `fallback` one before it without that reason.
+   We advise against keeping accounts, their room or roles, or default models in your own notes or a repository guide:
+   the user can change these settings at any time, and a copy does not follow. Ask routr at each launch instead.
 
 The level, the model, the effort and which harness are yours to choose; which of its accounts pays is the user's. Before launch, state the advised and chosen level, model, effort
 and account, with separate reasons for model and effort; keep those reasons in the record's `--note`. After inspecting

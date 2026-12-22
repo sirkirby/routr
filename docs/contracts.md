@@ -312,7 +312,7 @@ plain, with `--level`, or named):
 | advice note "routr could not tell from the brief: …. You can: you know the codebase." | "routr could not tell from the brief: …" | "Settle these from the codebase: …" |
 | advice note on a user preference | "The user prefers strong for debugging work; routr reads this piece as standard." | "Go with strong unless the work is plainly rote" |
 | advice note on high risk | "A mistake here could be costly (85% likely high risk)." | "Do not go below standard, and review the result" |
-| `subscriptions.note`, normal | "codex has the most usable headroom among accounts with a number (normal first). Remaining capacity is unknown for other accounts." | "Choose a suitable model and effort from normal candidates first. Their account is not a choice to make: launch takes the harness's first account with room, normal before fallback, and little room left is no reason to skip one" (part of dispatch's choose step) |
+| `subscriptions.note`, normal | "Your settings put agy first for strong work: the most room of the subscriptions set to first (80% to use); then claude; after those, set to fallback: codex." | "Start from agy, on <model>, the user's own choice for strong work there" (the start of dispatch's account step) |
 | `subscriptions.note`, everything at its reserve | "every subscription that takes strong work is at its reserve" | "Hold the work or ask the user: every subscription that takes strong work is at its reserve", first in `next`, in place of the launch step |
 | `subscriptions.note`, an account without room that has a `room_at` (added to either of the above) | "No room now, and room again: claude in 2 h. Ask again then" | none |
 | `subscriptions.note`, nothing takes the level | "no eligible subscriptions for strong work", followed by each exclusion’s reason | "Hold the work, or choose a lower level and refresh with routr usage --level, or ask the user" when the level excluded an account; otherwise use an eligible subscription or ask the user. Never offer a level below basic |
@@ -347,7 +347,7 @@ one (until 0.18.2 this step also said "never stronger than yourself and not your
 subagent of the asker's own harness, and work for another account or an independent review goes out with `dispatch`
 and `launch --advice` (until 0.18.2 this step said an orchestrator never runs `subagent` or spawns its own
 subagents; a lead may now do both inside a piece it keeps). `dispatch`'s steps: settle the level (refresh with
-`routr usage --level <chosen>` if it changed, keeping this advice); choose model, effort and an eligible account,
+`routr usage --level <chosen>` if it changed, keeping this advice); start from `subscriptions.advised` and choose model and effort,
 quality first; launch with this saved advice on the exact task (a template), telling the user what was unavailable
 when `unavailable` is not empty; record from launch's template.
 
@@ -370,7 +370,7 @@ worktree's commit, status or file flags), that read is also an `unavailable` ent
 (a working agent, uncommitted changes) is not.
 
 **Usage's `note`.** Kept, and not a warning. `subscriptions.note` explains the ranking and the user's account policy
-(who has the most room, normal before fallback, room unknown, everything at its reserve, nothing
+(which account comes first and why, who comes after, room unknown, everything at its reserve, nothing
 configured); each ranked row's `note` explains its number (what the harness showed beside it, why room is unknown).
 Nothing is wrong with the call when they appear, and the lead reads them to choose. Plain `usage`'s top-level `note`
 moves to `subscriptions.note`, the same place as in `dispatch`.
@@ -431,7 +431,7 @@ Further decisions this map makes, each for the reason given:
 ## subagent and dispatch
 
 A reading of a brief. `subagent` sizes a subagent a worker, a lead or any agent is about to spawn in its own harness; `dispatch`
-does the same for a worker `launch` starts (in a pane, or headless outside herdr) and adds the subscriptions ranked by
+does the same for a worker `launch` starts (in a pane, or headless outside herdr) and adds the subscriptions in the order the user's settings give them, with
 usage. The saved `dispatch` answer is the advice
 file `launch --advice` and `record --advice` take.
 
@@ -478,7 +478,7 @@ Own fields:
   suggestion: `worker.suggestion` and `worker.why` are the same with it and without it, and routr has no time
   for a piece the lead keeps. For a pane or tab worker the time is when a `wait` looked, so it holds the lead's
   gap before looking.
-- `dispatch` only: `subscriptions` `{ most_room, share_due?, candidates: { normal, fallback }, ranked, excluded, note }`. A ranked
+- `dispatch` only: `subscriptions` `{ advised, candidates: { first, normal, fallback }, ranked, excluded, note }`. A ranked
   row: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `hardest_work`, `your_default`?, `your_choice`?, `usable`, `headroom`, `windows`? (each
   `{ window, used_pct, resets_in_h, left, reserve_now, usable }`), `room_at` (an account without room: the ISO time it has room again if nothing more is used,
   the last reset among its windows without room, or before it as the reserve shrinks; absent when routr cannot tell), `usage` (`live`, `given`, `unknown`, `metered`),
@@ -486,25 +486,32 @@ Own fields:
   name, `<harness>-<name>` (`accounts` in the config).
   `your_default` is the everyday choice. `your_choice` is present for an account with a `by_level` entry at the
   ranked level: the advised level in `dispatch`, the level given to `usage`, and `basic` wherever no level is given
-  (`usage` alone, and the board). Both use `<model>` or `<model> @ <effort>`. With `your_choice` on any candidate, the model and
-  effort step in `next` says to start from the user's choice where present. The table leaves ranking and eligibility as they were.
+  (`usage` alone, and the board). Both use `<model>` or `<model> @ <effort>`. When the advised account has one, the account
+  step in `next` names it and the launch template carries its model and effort. The table leaves ranking and eligibility as they were.
 - `dispatch` only: `where` ("What every answer says").
 - `dispatch` only, when the config has extra accounts: `accounts`, each one's folder as a 12-character fingerprint by
   its name, never the path; read by `launch`.
 - `dispatch` only: `account_prints`, by harness, a 12-character fingerprint of its accounts as this ranking read them: each
   one's name, on/off, `use`, `reserve`, `hardest_work`, `billing`, `share` and login. `launch` compares it.
-- The launch share: normal metered rows qualify with `usable: null` or `usable > 0`. When at least two qualify and one has a
-  `share` setting (one without counts as 1), each of them gets `share` `{ weight, target, used_pct, left, launches, of }`
-  and `subscriptions` gets `share_due`. Over the last 7 days of routr's own launches on those accounts (`of` in all,
-  `launches` on this one, whatever class they read when launched), `target` is the weight's fraction of their weights,
-  `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it).
-  `share_due` is the account with the most `left`, ties to the larger weight and then the name; null when none is
-  below its target. Those rows are ordered by `left` within their existing slots; window numbers stay as read,
-  unknown room stays null, `most_room` prefers the largest positive usable number on normal accounts, otherwise on fallback, and
-  `candidates` stay in name order. `note` gives the reading in a line. Dispatch and unnamed usage read the default ledger
-  for the share only when at least two rows qualify and at least one of those accounts has a `share` setting. If the
-  ledger is then unreadable, both share fields are absent and `note` says the share is unavailable. The share counts by
-  launch time. The upgrade starts the count again with new launch rows. `usage <subscription>` shows one row and has no share.
+- `subscriptions.advised` is the account the user's settings put first at this level, or null when none has room. `ranked`
+  holds the accounts with room in that order, then those without. The order goes by `use`, across harnesses: `first`,
+  `normal`, `fallback`. Within one use: metered accounts below their part of the launches, the furthest below first (ties to
+  the larger weight, then the name); subscriptions by `usable`, largest first, then those whose room is unknown; the
+  other metered ones; last, any metered one whose own harness has a subscription in that use with room or room unknown.
+  `note` says why `advised` comes first and who follows, and dispatch's `headline` ends in `; account: <advised>`. `candidates` holds the accounts
+  with room or room unknown by `use`, in name order.
+- `share` on a metered row: `{ weight, target, used_pct, left, launches, of }`, present when it shares its use with
+  another account that has room or room unknown and does not wait for its own harness's subscription. `weight` is its `share` setting, 1 when unset; each
+  subscription in the use counts as 1. Over the last 7 days of routr's own launches on those accounts (`of` in all,
+  `launches` on this one, whatever class they read when launched), `target` is the weight's fraction of all the weights,
+  `used_pct` the percent of those launches it took, and `left` how far it is below its target (0 at or above it). With no
+  launches yet, a subscription goes first, or among metered accounts alone the larger weight. Dispatch and unnamed usage
+  read the default ledger for it only when a metered account shares its use. If the ledger is then unreadable, no row has
+  `share`, metered accounts follow the subscriptions, and `note` says so. The share counts by launch time. `usage <subscription>` shows
+  one row, has no share, and names no advised account.
+- `next` in `dispatch`, when an account has room: a step that names `advised`, with the user's model for the level when they
+  set one, then the launch command as a template, with `--harness` filled in, and `--model` and `--effort` from that
+  `by_level` entry (`--effort` is left out where the harness or the model id carries it).
 
 ## check
 
@@ -546,20 +553,21 @@ Inputs:
   `dispatch` advice on that exact task, compared without the spaces and line ends around it; `subagent` advice ranks no accounts and is refused). Refused with `error` before any herdr call when missing or unusable; real launches
   use `state: "failed"`, and dry runs follow the `ok` rule below, still planning when `--subscription` named the account and the arguments could be read.
 - `--harness <name>` takes the account from the advice, so it needs a task: of that harness's rows in
-  `subscriptions.ranked`, the first in normal use with room (a positive `usable`, or an unknown one), then the first
-  fallback one with room or room unknown. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
+  `subscriptions.ranked`, the first with room (a positive `usable`, or an unknown one) in `first` use, then in `normal`, then
+  in `fallback`. Room comes from the advice (`left`, `usable` and `headroom` are whole percents, 0.01 while anything less is left). Refused with `error`, also on a dry run
   and with nothing planned: unusable advice, no such account, `--subscription` beside it, or an extra account's name. Advice
   that lists no account at all (its ranking failed) leaves the settings' accounts that take the advised level, each with its room unknown.
 - With `--harness`, and with `--subscription` naming a fallback account, advice is refused with `error` and a dispatch step in
   `next` when that harness's accounts changed since (its `account_prints` entry is not the one launch works out: any of those
   settings, an account added or removed, their order, or another login or folder under one of the names), or when the account that would come
-  first had no room then and its `room_at` has passed. `--account-why` does not pass it.
+  first had no room then and its `room_at` has passed (a subscription before a metered account of its harness with the same use). `--account-why` does not pass it.
 - `--subscription` names the account. With a task, launch compares it with the account the advice puts first. When they differ,
   the answer has `account`, `{ advised, chosen, why }` (`why`: the lead's reason or null), the headline says so once
-  the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. When the chosen account is `fallback` and the advised one is not, launch
+  the launch got anywhere, and the run's row keeps it. Advice refused as out of date (above) has no `account`. `advised` is `subscriptions.advised` when that is a harness's or an account's name, or for advice without one, that harness's first account. When the chosen account is
+  `fallback` and another of the same harness that is not has room or room unknown, launch
   is refused with `error` before any harness, pane or worktree call unless `--account-why <reason>` is given (at most
-  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Accounts of
-  two harnesses are never compared. A reason for the advised account is ignored, with warning `account_why_unused`.
+  500 characters; kept in the ledger, never sent); a dry run answers `ok: false` with `error` and still plans. Between
+  harnesses nothing is refused. When the two accounts differ and the launch goes on, `next` says to tell the user, and a `fallback` account taken while the advised one is not, of this harness or another, adds warning `fallback_early`. A reason for the advised account is ignored, with warning `account_why_unused`.
 - `--subscription` is a harness, or an extra account's name (`claude-work`, from `accounts` in the config): the worker starts on
   that harness with the account's folder in the harness's own variable, and `kind` in the answer is the harness.
   `start.env` shows that variable as `"<forwarded>"`, or as `null` where it is removed instead (Claude Code's
@@ -1592,8 +1600,8 @@ Inputs:
 | named `kiro`: not signed in | false, no `error`; it is in `subscriptions.excluded` with its `why` (the sign-in command), and nothing is read |
 | refused input | false, with `error` |
 
-`headline`: `routr: <name> has the most usable headroom for <level> work (normal first); normal: …, fallback: …`, or `routr: every
-subscription that takes <level> work is at its reserve`, adding `; N readings unavailable`. Named `kiro`:
+`headline`: `routr: ` and `subscriptions.note` (`Your settings put <name> first for <level> work: …`, or `every
+subscription that takes <level> work is at its reserve`; for a named subscription with room or room unknown, `<name>, seen alone: <its room>`), adding `; N readings unavailable`. Named `kiro`:
 `routr: Kiro, 40% used, read now` or `routr: no fresh Kiro reading (<code>)`. An unranked view names
 each actual exclusion (turned off, not configured, or not signed in) and its remedy; a fresh reading can succeed while
 the subscription remains unranked. The headline includes that fact.
@@ -1612,12 +1620,12 @@ for plain usage, `--level` and a named subscription alike:
 - the ranking failed (routr's `internal_error` entry): read capacity yourself before choosing an account;
 - a reader that stopped working: try it again with `routr usage <name>` (run);
 - named `kiro`, when Kiro kept an empty usage session: remove it from Kiro's saved sessions;
-- with `--level`, when there are candidates: choose from `subscriptions.candidates`, normal before fallback, and keep the
+- with `--level`, when there are candidates: start from `subscriptions.advised`, and keep the
   original dispatch advice for launch and record.
 
 `[]` only when none of these applies: a plain view with nothing at its reserve and every reading made.
 
-Own fields: `level`; `subscriptions` (the same object as `dispatch`'s, with `your_choice` drawn from `by_level` for that level; for a named subscription, its row alone, with no `share` or `share_due`);
+Own fields: `level`; `subscriptions` (the same object as `dispatch`'s, with `your_choice` drawn from `by_level` for that level; for a named subscription, its row alone, with no `share` and `advised` null);
 named only: `subscription`; named `kiro` with a fresh reading: `reading`, the harness's own numbers for a
 person to check against its CLI output (`{ plan, credits_used, credits_limit, used_pct, resets_at, unrecognized_lines?, headroom }`).
 Grok Build reports its percentage and reset through the standard ranked window. An unfamiliar period is `unknown`.
@@ -1660,7 +1668,7 @@ it. A reading command: it changes nothing of the user's, calls no harness, and a
   (both advised and chosen levels present and different) and `check_failed` use those runs' latest judgements.
 - `unavailable`: `usage` entries as in `usage`, and `{ part: "ledger", code: "unreadable", why }` if the ledger
   could not be read. In that case `decisions` is empty and the outcome counts are null. `next` supplies capacity steps.
-- `headline`: `routr: <n> decisions in <project or all projects>; <account> has the most room`.
+- `headline`: `routr: <n> decisions in <project or all projects>; <account> is first for basic work` (the last part only when an account has room).
 
 ## top
 
@@ -1838,8 +1846,8 @@ Shared fields that are new to a command are listed as added.
 | `facts.<name>.reading`, `.p`, `.means` | kept | the advice; `p` is a ledger input |
 | `notes` | kept, without the "Router unavailable" note, and each note's instruction moved to `next` | the advice's reasoning; the fallback note repeats `unavailable`; instructions are `next` steps ("Explanation or instruction") |
 | `meaning` | kept | says what the advised level means; changes with the level |
-| `subscriptions.most_room`, `.candidates.normal`, `.candidates.fallback` | kept | the ranking |
-| `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user, normal before fallback) | the ranking's policy explanation; instructions are `next` steps in their situation |
+| `subscriptions.advised`, `.candidates.first`, `.candidates.normal`, `.candidates.fallback` | kept, with `advised` in place of `most_room` and `share_due`, and `.candidates.first` added | the ranking |
+| `subscriptions.note` | kept, its instructions moved to `next` (hold the work, ask or tell the user) | the ranking's policy explanation; instructions are `next` steps in their situation |
 | `subscriptions.ranked[]`: `subscription`, `class` (`included`, `metered`, `unknown`), `use` (`normal` when unset), `reserve`, `your_default`, `usable`, `headroom`, `usage`, `age_sec`, `note` | kept | the ranking; `subscription`, `usable`, `usage` are ledger inputs |
 | `account_prints` | new | whether a harness's accounts are still the ones this ranking read: launch compares it |
 | `subscriptions.ranked[].room_at` | new | when an account without room has it again: launch compares it with the time, and the note says it in hours |
@@ -1951,7 +1959,7 @@ Shared fields that are new to a command are listed as added.
 |---|---|---|
 | `ok`, `error` | kept | |
 | `level` (only with `--level`) | kept, always present | the level the view was filtered for; plain usage is `basic` |
-| `most_room` | moved to `subscriptions.most_room` | one object, read the same way in `dispatch` |
+| `most_room` | replaced by `subscriptions.advised` | one object, read the same way in `dispatch` |
 | `candidates.normal`, `candidates.fallback` | moved to `subscriptions.candidates` | as above |
 | `note` | moved to `subscriptions.note` | as above; an explanation, not a warning |
 | `excluded[].subscription` | moved to `subscriptions.excluded` | as above |

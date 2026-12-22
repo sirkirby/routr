@@ -119,7 +119,7 @@ test("setup refuses removed and unknown flags before changing anything", () => {
     expect(r.exitCode).toBe(1);
     const out = JSON.parse(r.stdout.toString());
     expect(out.ok).toBe(false); expect(out.error).toContain("Unknown setup");
-    expect(out.error).toContain("--use <name>=fallback"); expect(out.error).toContain("--use <name>=normal");
+    expect(out.error).toContain("--use <name>=first, normal or fallback");
     expect(readFileSync(file, "utf8")).toBe(original);
     expect(existsSync(`${file}.bak`)).toBe(false);
     expect(existsSync(join(home, ".agents/skills"))).toBe(false);
@@ -286,7 +286,7 @@ test("guided setup --force starts from the table and the use the rebuild keeps, 
   // Which subscriptions, model, effort, hardest work; the table left as it is; reserve, use; then Save.
   const kept = await runSetup({ ...opts, answers: ["", "", "", "", "", "", "", ""] });
   expect(kept.asked.find((s) => s.includes("per work level?"))).toStartWith("Grok Build: change its models per work level? (now basic one, standard two; No keeps them)");
-  expect(kept.asked.find((s) => s.startsWith("Grok Build: how may routr use this account?"))).toContain("Fallback (only once no normal account that can do the work has room) [current]");
+  expect(kept.asked.find((s) => s.startsWith("Grok Build: how may routr use this account?"))).toContain("Fallback (only once no other account that can do the work has room) [current]");
   expect([kept.left, kept.saved.subscriptions.grok.by_level, kept.saved.subscriptions.grok.use]).toEqual([0, config.subscriptions.grok.by_level, "fallback"]);
   // Yes, then "no entry" for basic and standard kept: the level goes from the file.
   const removed = await runSetup({ ...opts, answers: ["", "", "", "", "y", "1", "", "", "", ""] });
@@ -1181,7 +1181,7 @@ test("each finding stays fixed", async () => {
 });
 
 test("setup, guided: a metered seat can be normal use with unknown budget", async () => {
-  const x = await runSetup({ found: ["codex"], usage: { codex: "metered" }, answers: ["", "", "", "", "1", "n", ""] });
+  const x = await runSetup({ found: ["codex"], usage: { codex: "metered" }, answers: ["", "", "", "", "2", "n", ""] });
   expect(x.asked.some((a) => a.startsWith("Codex: how may routr use this account?"))).toBe(true);
   expect(x.saved.subscriptions.codex.use).toBe("normal");
   expect(x.r.skipped.join(" ")).not.toContain("Ask the user"); // a person's wording, not an agent's
@@ -1228,15 +1228,15 @@ test("--share sets a launch weight, off removes it, --force keeps it, and --show
 });
 
 test("guided setup offers normal use for unknown billing and fallback for an included account", async () => {
-  const unknown = await runSetup({ found: ["claude"], usage: { claude: "unknown" }, answers: ["", "", "", "", "1", "n", ""] });
+  const unknown = await runSetup({ found: ["claude"], usage: { claude: "unknown" }, answers: ["", "", "", "", "2", "n", ""] });
   expect(unknown.saved.subscriptions.claude.use).toBe("normal");
-  const included = await runSetup({ found: ["grok"], answers: ["", "", "", "", "", "2", "n", ""] });
+  const included = await runSetup({ found: ["grok"], answers: ["", "", "", "", "", "3", "n", ""] });
   expect(included.saved.subscriptions.grok.use).toBe("fallback");
 });
 
 test("guided account-use selection pins the inferred default on existing accounts", async () => {
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.2 } } };
-  for (const [usage, answer, use] of [["unknown", "1", "normal"], ["metered", "2", "fallback"]]) {
+  for (const [usage, answer, use] of [["unknown", "1", "first"], ["unknown", "2", "normal"], ["metered", "3", "fallback"]]) {
     // Change one -> Claude -> Account use (fifth field) -> explicit selection -> back twice -> Save.
     const x = await runSetup({ config, found: ["claude"], usage: { claude: usage }, answers: ["", "", "5", answer, "b", "b", "7"] });
     expect(x.saved.subscriptions.claude.use).toBe(use);
@@ -1247,7 +1247,7 @@ test("guided account-use selection pins the inferred default on existing account
   expect(untouched.saved).toEqual(config);
 });
 
-test("guided setup asks for a launch share only for a normal metered account beside another one", async () => {
+test("guided setup asks for a launch share only for a metered account that takes turns with another of the same use", async () => {
   const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "normal" }, codex: { hardest_work: "strong", reserve: 0, use: "normal" } } };
   // Change one -> Claude -> Launch share (sixth field) -> 3 (the fourth option, after "no share", 1 and 2) -> back twice -> Save.
   const x = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "4", "b", "b", "7"] });
@@ -1260,22 +1260,27 @@ test("guided setup asks for a launch share only for a normal metered account bes
   const off = await runSetup({ config: x.saved, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "6", "1", "b", "b", "7"] });
   expect(off.saved.subscriptions.claude).not.toHaveProperty("share");
   // First run: both metered accounts start normal and confirm it in the walk; the share is asked after it.
-  const first = await runSetup({ found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "", "", "1", "", "", "", "1", "4", "", "n", ""] });
+  const first = await runSetup({ found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["", "", "", "", "2", "", "", "", "2", "4", "", "n", ""] });
   expect(first.asked.filter((a) => a.includes(": launch share")).length).toBe(2);
   expect(first.saved.subscriptions.claude).toMatchObject({ use: "normal", share: 3 });
   expect(first.saved.subscriptions.codex).not.toHaveProperty("share");
   // Walk through everything (the fifth entry), turning Claude to fallback: no share question is left queued for it, or for Codex alone.
-  const walked = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["5", "", "", "", "", "2", "", "", "", "", "n", ""] });
+  const walked = await runSetup({ config, found: ["claude", "codex"], usage: { claude: "metered", codex: "metered" }, answers: ["5", "", "", "", "", "3", "", "", "", "", "n", ""] });
   expect(walked.saved.subscriptions.claude.use).toBe("fallback");
   expect(walked.asked.join("\n")).not.toContain(": launch share");
   // billing says metered, but windows arrived: the ranking reads included, so the share would do nothing and is not offered.
   const windows = await runSetup({ config: { ...config, subscriptions: { ...config.subscriptions, claude: { ...config.subscriptions.claude, billing: "metered" } } }, found: ["claude", "codex"], usage: { claude: "included", codex: "metered" }, answers: ["", "", "b", "b", "7"] });
   expect(windows.asked.join("\n")).not.toContain("Launch share");
-  // Codex included (headroom balances it), or in fallback use: no other normal metered account, so no question.
-  for (const [usage, subs] of [[{ claude: "metered", codex: "included" }, config.subscriptions], [{ claude: "metered", codex: "metered" }, { ...config.subscriptions, codex: { ...config.subscriptions.codex, use: "fallback" } }]]) {
+  // Asked wherever the ranking gives it turns: beside a subscription of another harness, and among fallback accounts. Not
+  // when no other account has its use.
+  const both = (use) => Object.fromEntries(["claude", "codex"].map((n) => [n, { ...config.subscriptions[n], use }])), apart = { ...config.subscriptions, codex: { ...config.subscriptions.codex, use: "fallback" } };
+  for (const [usage, subs, offered] of [[{ claude: "metered", codex: "included" }, config.subscriptions, true], [{ claude: "metered", codex: "metered" }, both("fallback"), true], [{ claude: "metered", codex: "metered" }, apart, false], [{ claude: "metered", codex: "included" }, apart, false]]) {
     const y = await runSetup({ config: { ...config, subscriptions: subs }, found: ["claude", "codex"], usage, answers: ["", "", "b", "b", "7"] });
-    expect(y.asked.join("\n")).not.toContain("Launch share");
+    expect([usage, y.asked.join("\n").includes("Launch share")]).toEqual([usage, offered]);
   }
+  // An account that is signed out takes no work, so none takes turns with it.
+  const out = await runSetup({ config, found: ["claude"], signedOut: ["codex"], usage: { claude: "metered" }, answers: ["", "", "b", "b", "7"] });
+  expect(out.asked.some((a) => a.includes("Account use"))).toBe(true); expect(out.asked.join("\n")).not.toContain("Launch share");
 });
 
 test("setup --yes never writes Claude Code's settings, and --no-statusline is still accepted and does nothing", async () => {

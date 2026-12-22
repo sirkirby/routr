@@ -43,7 +43,8 @@ export const DEFAULTS: Config = {
 export const UPDATE_CHANNELS = ["stable", "beta"];
 export const SUB_DEFAULTS = { enabled: true, hardest_work: "strong", reserve: 0, default_model: null, default_effort: null, by_level: null, billing: null, use: null, share: null };
 const BILLING = ["included", "metered"];
-export const ACCOUNT_USE = ["normal", "fallback"];
+// What an account is for, in the order routr sends work: each use waits until no account in the ones before it has room.
+export const ACCOUNT_USE = ["first", "normal", "fallback"];
 const isLevel = (v: unknown): v is string => typeof v === "string" && LEVELS.includes(v);
 // Whether an entry holds a hardest work, reserve or account use: a value routr reads as written. Any other (missing,
 // null, a reserve in quotes) is read as the default, or for an extra account as its harness's.

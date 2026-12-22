@@ -70,13 +70,17 @@ to the worker and routr does not judge.
 First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
 questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
-Follow "Deciding" in `SKILL.md`: settle the work level, then a suitable model and effort. Its harness's account follows from the advice.
-Use `facts`, `notes`, `subscriptions.candidates`, `subscriptions.ranked` and relevant repository or verified outcome
-evidence. The row `launch --harness` will take is that harness's first in `ranked` with room or room unknown, normal before fallback (`candidates` is alphabetical). Start from its `your_choice` if present, because it is the user's choice for this level on
-that account. Check fit against the work and consult the harness's models when needed (see `harnesses.md`).
-Among normal metered accounts with room, `subscriptions.share_due` is the user's launch ratio speaking: take it among
-suitable options, or say in the launch line why this work goes elsewhere. Unset `use` is normal, whatever the reading.
-An account with no usable reading stays offered with room unknown; weigh that uncertainty between harnesses.
+Follow "Deciding" in `SKILL.md`, settling the work level first.
+Use `facts`, `notes`, `subscriptions` and relevant repository or verified outcome evidence. Start from
+`subscriptions.advised`: the account the user's settings put first across harnesses, with the reason in `note`. Its
+`your_choice`, if present, is the user's model for this level there, so its fit is settled unless the work shows
+otherwise. Check fit against the work and consult the harness's models when needed (see `harnesses.md`). An account with
+no usable reading stays offered with room unknown.
+
+Go to another harness when the work gives a reason: a reviewer from another family than the builder, or a tool only one
+harness has. Say it in `--account-why`. "It is what I usually use" and a line in your notes are not reasons about the work.
+A note of yours that says to skip an account may be older than the user's settings: follow the settings, and tell the user
+when you think the note still holds.
 
 Do not weigh room between two accounts of one harness: `launch --harness <harness>` takes the one the user's settings
 put first, for as long as it has any room. Passing over an account with 10% left sends the work to a seat the user
@@ -87,8 +91,8 @@ Dispatch's candidates were filtered for the advised level. If you choose a diffe
 
     routr usage --level <basic|standard|strong>
 
-Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: of your harness's refreshed rows, the first in normal use with room or room unknown, else the first fallback one with room or room unknown. With neither, hold the work or ask the user. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
-`ok` and `level`, then choose from its `subscriptions.candidates` and use `your_choice` from the refreshed rows if present. If it fails, eligibility was not refreshed. Resolve the error or
+Use the level you chose. The saved advice, which `--harness` reads, ranked accounts for the advised level, so name the account with `--subscription` at launch: the first of your harness's refreshed rows with room or room unknown. With none, hold the work or ask the user. When that is a fallback account, say so in `--account-why`. This reads usage and applies the user's account settings without asking the decision model again. Check
+`ok` and `level`, then start from its `subscriptions.advised` and that row's `your_choice` if present. If it fails, eligibility was not refreshed. Resolve the error or
 hold the launch until you can establish eligibility. Keep the original dispatch file for `launch --advice` and
 `record --advice`; the usage response is a capacity view, not a replacement assessment.
 

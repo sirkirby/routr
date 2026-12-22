@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configOf, loadConfig, oneReading } from "../setup/config.ts";
+import { ACCOUNT_USE, configOf, loadConfig, oneReading } from "../setup/config.ts";
 import { plan, MODEL_REQUIRED } from "../harnesses/start-plan.ts";
 import { accountName, accountsPrint, HARNESSES, launchAccount, KINDS, kindError, notReady, sameLogin } from "../harnesses/harnesses.ts";
 import { dispatchAdvice, matchAccount, matchAdvice, readAdvice, readTask, savedDecisionFailures } from "../advice/advice-file.ts";
@@ -115,32 +115,35 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
 
 // Whether the work goes where the user's settings send it. Which harness and model suit the work is the lead's call;
 // which of that harness's accounts pays for it is the user's, made with `use` and `reserve`. So a fallback account is
-// taken over a normal one with room only with the lead's reason, and any other change of account is shown. Answers why
-// the launch is refused, or null. Fit does not come into it: one harness's accounts run the same models, and an account
-// the user keeps from work this hard is not in `rows`. A harness's own name can be the login of an extra account here
+// taken over another of its harness with room only with the lead's reason. Answers why the launch is refused, or null.
+// Fit does not come into it there: one harness's accounts run the same models, and an account the user keeps from work
+// this hard is not in `rows`. Between harnesses fit does, so nothing is refused: `named`, the account the advice puts
+// first of all, is shown beside the one chosen, with the lead's reason when it gave one. A harness's own name can be the login of an extra account here
 // (its environment names that folder): it is judged as that account, as dispatch ranks it.
 type Advice = ReturnType<typeof readAdvice>;
 type Given = { task?: string; advice: Advice | null; problem: string | null };
-type Ranked = { subscription: string; usable: number | null; use: string; room_at?: string; due?: boolean; invalid?: boolean };
+type Ranked = { subscription: string; usable: number | null; use: string; metered?: boolean; room_at?: string; due?: boolean; invalid?: boolean };
 export type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
-function checkAccount(o: LaunchArgs, rows: Ranked[], { config, env, out, stale, again }:
-  { config: Config; env: NodeJS.ProcessEnv; out: LaunchResult; stale: string | null; again(): void }) {
+function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, stale, again }:
+  { named: Ranked | null; config: Config; env: NodeJS.ProcessEnv; out: LaunchResult; stale: string | null; again(): void }) {
   const why = whyOf(o["account-why"]), as = sameLogin(o.subscription, config, env) ?? o.subscription;
   const now = config?.subscriptions?.[as], fallback = (now ? now.use : rows.find((r) => r.subscription === as)?.use) === "fallback";
   // A normal account named by hand needs no comparison to be allowed; a fallback one does, with advice that still holds:
   // no reason stands in for a dispatch.
   if (stale && fallback) { again(); return stale; }
   if (rows.some((r) => r.invalid)) return null;
-  const first = accountFor(rows);
-  if (!first || [as, o.subscription].includes(first.subscription)) {
-    if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice gives no other ${o.kind} account before ${o.subscription}`));
+  const other = (r: Ranked | null) => (r && ![as, o.subscription].includes(r.subscription) ? r : null);
+  const first = other(accountFor(rows)), advised = other(named) ?? first;
+  if (!advised) {
+    if (why) out.warnings.push(warning("account_why_unused", `--account-why was not used: the advice puts no other account before ${o.subscription}`));
     return null;
   }
-  out.account = { advised: first.subscription, chosen: o.subscription, why };
-  if (!fallback || first.use === "fallback" || why) {
-    out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${first.subscription}, and why`));
+  out.account = { advised: advised.subscription, chosen: o.subscription, why };
+  if (!first || !fallback || first.use === "fallback" || why) {
+    if (fallback && advised.use !== "fallback") out.warnings.push(warning("fallback_early", `${o.subscription} is a fallback account in the user's settings, for once no other account has room, and ${advised.subscription} is offered for this work`));
+    out.next.push(doNext(`Tell the user in the launch line that this work goes to ${o.subscription} and not ${advised.subscription}, and why${why ? "" : ". --account-why \"<reason>\" on a launch keeps the reason with its run; for this one, say it in the record's --note"}`));
     return null;
   }
   out.next.push(doNext(`Launch it on ${first.subscription}: give \`--harness ${o.kind}\` in place of --subscription, and the advice's account is taken${o.pane && config?.subscriptions?.[first.subscription]?.harness ? " (leave --pane off: an extra account starts in a pane of its own)" : ""}. Only when something the advice cannot know rules that account out, keep --subscription and say what.`,
@@ -194,21 +197,25 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
       const rows = Array.isArray(ranked) ? ranked.map(fields).flatMap((r): Ranked[] => typeof r.subscription === "string" ? [{
         subscription: r.subscription, invalid: r.usable != null &&
           (typeof r.usable !== "number" || !Number.isFinite(r.usable) || r.usable < 0 || r.usable > 1),
-        usable: typeof r.usable === "number" ? r.usable : null, use: r.use === "fallback" ? "fallback" : "normal",
+        usable: typeof r.usable === "number" ? r.usable : null, use: ACCOUNT_USE.find((use) => use === r.use) ?? "normal", metered: r.class === "metered",
         room_at: typeof r.room_at === "string" ? r.room_at : undefined }] : []) : [];
       // Without a saved level no account was excluded by level. Today's fallback says nothing about that task.
       return rows.length || fields(fields(advice.subscriptions).excluded).length ? rows
         : rankSubscriptions(typeof advice.level === "string" ? advice.level : "", [], config()).ranked.filter((r) => !sameLogin(r.subscription, config(), env));
     };
-    const accountsOf = (kind: string, advice: Advice) => rankedIn(advice)
-      .filter((r) => (config()?.subscriptions?.[r.subscription]?.harness ?? accountName(r.subscription)?.harness ?? r.subscription) === kind);
+    const kindOf = (r: Ranked) => config()?.subscriptions?.[r.subscription]?.harness ?? accountName(r.subscription)?.harness ?? r.subscription;
+    const accountsOf = (kind: string, advice: Advice) => rankedIn(advice).filter((r) => kindOf(r) === kind);
+    // The account the advice names first of all, when its name is one: a saved file's own text is never repeated.
+    const namedIn = (advice: Advice) => rankedIn(advice).find((r) => r.subscription === fields(advice.subscriptions).advised && Object.hasOwn(HARNESSES, kindOf(r))) ?? null;
     // Why the advice no longer says which account comes first, or null: the accounts themselves changed, or the one that
     // would come first had no room then and is due to have it by now (`room_at`).
     const staleFor = (kind: string, advice: Advice) => {
       if ((fields(advice.account_prints)[kind] ?? null) !== accountsPrint(kind, config(), env)) return `the ${HARNESSES[kind].label} accounts in your settings, or the account its name stands for here, changed after this advice was given, so which comes first now is not known. Dispatch the exact task again; nothing was started`;
       if (accountsOf(kind, advice).some((r) => r.invalid)) return "The advice has an invalid account reading. Dispatch the exact task again; nothing was started";
       const due = (r: Ranked) => r.usable === 0 && typeof r.room_at === "string" && Date.now() >= Date.parse(r.room_at);
-      const first = accountFor(accountsOf(kind, advice).map((r) => (due(r) ? { ...r, usable: null, due: true } : r)));
+      // The saved order has an account without room last. With room again, a subscription goes before a metered account of
+      // its harness with the same use (shares.ts), so it is looked at first here.
+      const first = accountFor(accountsOf(kind, advice).map((r) => (due(r) ? { ...r, usable: null, due: true } : r)).sort((a, b) => Number(!!a.metered) - Number(!!b.metered)));
       return first?.due ? `${first.subscription} had no room when the advice was given, and was due to have some again before now. Dispatch the exact task again; nothing was started` : null;
     };
     const o = parseLaunchArgs(args, (name) => launchAccount(name, config(), env), (o) => {
@@ -279,7 +286,7 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
         out.advice!.matches = true; adviceForLaunch(advice.id); advised = advice;
         out.unavailable.push(...savedDecisionFailures(advice));
         recordOptions = { ...o, advice: resolve(o.advice!), ...(o["task-file"] ? { "task-file": resolve(o["task-file"]) } : {}) };
-        problem = checkAccount(o, accountsOf(o.kind, advice), { config: config(), env, out, stale: staleFor(o.kind, advice), again: () => dispatchAgain(o) });
+        problem = checkAccount(o, accountsOf(o.kind, advice), { named: namedIn(advice), config: config(), env, out, stale: staleFor(o.kind, advice), again: () => dispatchAgain(o) });
       }
       if (problem) {
         if (!o.dryRun) throw new Error(problem);

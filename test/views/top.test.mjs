@@ -18,7 +18,7 @@ const decision = (over = {}) => ({ launch_id: "aaaa1111-0000-4000-8000-000000000
   chose: { subscription: "codex", model: "gpt-x", effort: "high", effort_from: "given", level: "strong" },
   outcome: { verdict: "done", check: "pass", attempts: 2, causes: ["review"], seconds: 40 }, ...over });
 const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warnings: [], next: [], project: "myco", level: "basic",
-  subscriptions: { most_room: "claude", ranked: [
+  subscriptions: { advised: "claude", ranked: [
     { subscription: "claude", class: "included", use: "normal", usable: 0.87, windows: [win(0.87, 100)], usage: "live", age_sec: 30 },
     { subscription: "codex", class: "included", use: "fallback", usable: 0.1, windows: [win(0.1, 5), win(0.5, 90)], usage: "assumed", age_sec: 7200 },
     { subscription: "grok", class: "metered", use: "normal", usable: null, windows: [], usage: "live", age_sec: 10 }],

@@ -150,8 +150,8 @@ Uninstall refuses while a worker's run folder remains under your home folder; it
 
 1. **Plan.** The lead asks `routr dispatch < task.md`, on the exact task it will hand over, and gets a fixed set of narrow facts about it, plus
    each subscription's usable headroom. routr leaves the worker's model to the lead.
-2. **Build.** The lead chooses a suitable harness, model and effort. The account follows your settings: normal ones first,
-   each down to its reserve, and a fallback one only once none that can do the work has room. `routr launch` starts the worker with that
+2. **Build.** The lead chooses a suitable harness, model and effort. Dispatch names the account your settings put first: `first` ones, then
+   `normal`, then `fallback`, each down to its reserve; the lead can go to another harness and says why. `routr launch` starts the worker with that
    harness's flags, in a git worktree of its own when you name a branch for it (`--worktree`, the usual way): in a herdr pane, handling shell prompts on the way and reporting any
    question a harness asks at startup, in the Herdr app, in a tab of its own, followed with `hc`; or anywhere else, headless, followed with `routr wait`.
 3. **Judge.** When the worker reports, `routr check` takes a first read of the report against the brief. The lead
@@ -171,11 +171,12 @@ Uninstall refuses while a worker's run folder remains under your home folder; it
 
     $ routr dispatch "The nightly export job times out on large accounts. Find the cause, fix it, add a regression test, run bun test."
 
-    headline   routr: standard, debug work; approach_open, cause_unknown; reading by jev-1.14.0 on TypeSafe
+    headline   routr: standard, debug work; approach_open, cause_unknown; reading by jev-1.14.0 on TypeSafe; account: agy
     worker     worth a worker
     facts      names_location no · approach_open yes · cause_unknown yes · cross_cutting no
                concurrency_or_data unclear · hard_to_reverse no · states_check yes · standalone yes
-    candidates normal: agy, claude, codex, grok · fallback: none
+    account    agy: the most room of the subscriptions set to normal (86% to use); then grok, codex, claude
+    candidates first: none · normal: agy, claude, codex, grok · fallback: none
     ranked     agy     0.86 usable   weekly 3% used, resets in 164 h · 5-hour 12% used, resets in 1 h
                grok    0.82 usable   (given by the caller)
                codex   0.36 usable   weekly 50% used, resets in 116 h
@@ -189,9 +190,9 @@ routr prints this as one JSON object; the listing shows the parts that matter, b
   does not settle it; the lead can, because it knows the codebase. `states_check` and `standalone` are about the
   brief itself: when either reads no, fix the brief before sending it.
 - **level**: `basic`, `standard`, or `strong`, a one-word summary, with `sure: false` when routr was split.
-- **candidates** (`subscriptions.candidates`): eligible accounts grouped by your normal/fallback preference, listed alphabetically. The lead
-  chooses suitable model and effort options on normal accounts first; fallback is for once none that can do the work has room.
-- **ranked** (`subscriptions.ranked`): a capacity diagnostic, not a model recommendation. Usable headroom per subscription, with every
+- **account** (`subscriptions.advised`, `subscriptions.note`): the account your settings put first, why, and who comes after.
+- **candidates** (`subscriptions.candidates`): the accounts with room by their use, listed alphabetically.
+- **ranked** (`subscriptions.ranked`): the accounts in that order, not a model recommendation. Usable headroom per subscription, with every
   usage window as the harness reports it. Your reserve is subtracted, and it shrinks as a window nears its reset, because unused capacity expires then. How the ranking
   works, step by step: [docs/ranking.md](docs/ranking.md).
 - **notes**: your standing preferences and any risk warning. Advice, never an override.
@@ -207,9 +208,9 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | Command | What it does |
 |---|---|
 | `subagent "<brief>"` | A worker, a lead or any agent is about to spawn a subagent of its own harness: facts, level, worth-a-worker. The brief can also come from `--task-file <path>`. Work handed to another account goes through `dispatch`. |
-| `dispatch "<brief>"` | An orchestrator is about to launch a worker: the same, plus normal/fallback candidates and a capacity ranking. Give it the exact task the worker will get (`routr dispatch --task-file task.md`, saving stdout as `advice.json`); `launch --advice advice.json` requires a match. `--headroom <name>=0.9` (or `90%`) overrides a reading. |
-| `usage [<subscription>]` | Each subscription's usage, candidates and capacity ranking, with no brief. A name narrows the view. `usage kiro` also refreshes Kiro now. |
-| `launch` | Start one worker, with the harness's flags and model syntax, in a git worktree of its own with `--worktree <branch>` (`--base` starts it from another branch or commit), else in the current folder. `--harness <name>` takes the account your settings put first; `--subscription <name>` names one; with a task, a fallback account is then refused while a normal one of that harness has room or its room is unknown, unless `--account-why` says why (advice that has gone out of date needs a new `dispatch` either way). In herdr it runs in a pane: launch handles shell prompts, reports startup questions (never answered), then gives it the task. In the Herdr app it runs in a tab. Anywhere else it runs headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`. `--dry-run` shows the plan and starts nothing; it catches what it can see from the inputs, and a real launch can still refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
+| `dispatch "<brief>"` | An orchestrator is about to launch a worker: the same, plus the account your settings put first and the others in order. Give it the exact task the worker will get (`routr dispatch --task-file task.md`, saving stdout as `advice.json`); `launch --advice advice.json` requires a match. `--headroom <name>=0.9` (or `90%`) overrides a reading. |
+| `usage [<subscription>]` | Each subscription's usage and the order your settings put them in, with no brief. A name narrows the view. `usage kiro` also refreshes Kiro now. |
+| `launch` | Start one worker, with the harness's flags and model syntax, in a git worktree of its own with `--worktree <branch>` (`--base` starts it from another branch or commit), else in the current folder. `--harness <name>` takes the account your settings put first; `--subscription <name>` names one; with a task, a fallback account is then refused while a first or normal one of that harness has room or its room is unknown, unless `--account-why` says why (advice that has gone out of date needs a new `dispatch` either way). In herdr it runs in a pane: launch handles shell prompts, reports startup questions (never answered), then gives it the task. In the Herdr app it runs in a tab. Anywhere else it runs headless, where no one answers a worker: it puts a question in its report. A task requires matching `--advice`. `--dry-run` shows the plan and starts nothing; it catches what it can see from the inputs, and a real launch can still refuse. `--ledger <file>` sets where the run is recorded. `next` holds recovery, the record template and cleanup. |
 | `wait`, `send`, `workers`, `stop` | Follow a worker by its name, the same way wherever it runs: `wait` returns when one finishes a turn or needs input, `send` gives it a message and says what it is (`--kind fix` or `other`; from the third fix on it first asks what you take the problem to be), `workers` shows each one's state, `stop` ends one (a pane only if routr opened it). In a herdr pane they go through herdr, and in the Herdr app through `hc`; the worker's screen is read there. Outside both, `launch` starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless: `wait` gives a finished turn's report path; `send` corrects it (Codex: steered into the running turn; Claude Code: written to its input, joining the running turn or starting the next as Claude decides, not yet measured through routr; Grok Build, Antigravity and Kiro: as the next turn) or resumes its session with a follow-up; `workers` shows each one's state; `stop` ends one. |
 | `watch` | A person's view of one headless worker: state, tools and report paths as they change, never its text, until it is cleaned up. |
 | `cleanup` | Finish a worker: remove its worktree and workspace (or close its pane), never while anything it can see runs there (outside herdr it cannot see what runs in a worktree's folder) or it holds uncommitted work (files git ignores go with it, and so does an untracked file identical to the main checkout's). `--worker <name>` finishes any worker by its name: its worktree, with the same checks, a pane routr opened for it, then its run folder and reports. Before that folder goes it can ask the harness of a Claude Code, Codex or Grok Build worker in a tab or headless, or of a Claude Code worker in a pane it closes, what the session used, for the run's row (a headless Antigravity worker's count is the one its own output gave). It says when the run it finishes had a task and has no verdict yet, and gives the record template. Keeps the branch unless `--delete-branch` and it is merged. With no worker named, lists the repo's worktrees. `--dry-run` says what it would do. |
@@ -220,7 +221,7 @@ model, and goes higher only when a fact calls for it. At every launch it says th
 | `feedback "<text>"` | Send the maintainers a note in your own words. |
 | `key set [typesafe\|cloudflare\|openai]` | Store your decision model's key (TypeSafe's API key, a Cloudflare API token and account ID, or an OpenAI API key): typed without echo, saved readable only by you, then tested. Ollama needs none. |
 | `update` | Update to the newest release on your update channel now (routr also does this by itself in the background, at most once a day). |
-| `setup` | Your settings. At a terminal, a guided screen for which subscriptions routr uses, then each one's everyday model and effort, hardest work, optional models by work level, reserve and account use. Add another Claude Code or Codex account if you have one. Set a launch share for metered accounts in normal use. Run it again to change one setting or add an account. An agent reads the settings with `--show` and changes them with a flag (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable`, `--disable`, `--account`, `--remove-account`, `--channel`, `--decision`). |
+| `setup` | Your settings. At a terminal, a guided screen for which subscriptions routr uses, then each one's everyday model and effort, hardest work, optional models by work level, reserve and account use. Add another Claude Code or Codex account if you have one. Set a launch share for a metered account that takes turns with others of the same use. Run it again to change one setting or add an account. An agent reads the settings with `--show` and changes them with a flag (`--model`, `--effort`, `--basic`, `--standard`, `--strong`, `--hardest`, `--reserve`, `--use`, `--share`, `--enable`, `--disable`, `--account`, `--remove-account`, `--channel`, `--decision`). |
 | `uninstall` | Remove routr: the binary, its two skills, the cache and its own state, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one). Keeps your config, keys, and ledger; `--purge` removes those too. It refuses while a worker's run folder is still there under your home folder (`cleanup --worker` finishes it; it does not look in a folder `ROUTR_HOME` named), or when `--purge` would remove a worktree under routr's data folder. |
 | `doctor` | Check the setup: harnesses found, live usage, every decision-list entry in order, config, each harness's current model list (for Claude Code, its aliases), and what to do next. Changes nothing. |
 
@@ -240,8 +241,8 @@ subscription was named `cursor` are read as `grok`, and `routr setup --yes` rena
 
 - Per subscription, asked by `routr setup` and changed with `routr setup --hardest <name>=<level>` or
   `--reserve <name>=<share>`: `reserve` (the share routr must never offer), `hardest_work` (the hardest work you would hand
-  it), `default_model` and `default_effort` (your everyday choice there, picked from the harness's live list; for Claude Code, whose help says it also takes a model's full name, setup accepts an id it does not list, and Grok Build lists no effort levels, so its effort is one word saved unchecked), `by_level` (your model and optional effort for each work level you set), and account use. Without a usable reading, capacity is unknown and the account stays offered. `--use <name>=normal` makes an account a candidate for everyday
-  work; `=fallback` keeps it for once no normal account that can do the work has room. This is independent of billing.
+  it), `default_model` and `default_effort` (your everyday choice there, picked from the harness's live list; for Claude Code, whose help says it also takes a model's full name, setup accepts an id it does not list, and Grok Build lists no effort levels, so its effort is one word saved unchecked), `by_level` (your model and optional effort for each work level you set), and account use. Without a usable reading, capacity is unknown and the account stays offered. `--use <name>=first|normal|fallback` is the order
+  accounts get work in, each once no account before it that can do the work has room. This is independent of billing.
   Without `use`, every account is normal; readings never change this choice.
   `billing` names the kind when the harness cannot show it.
 - `accounts`, under a harness's entry: more accounts of that harness, each a name and the folder it is signed in
@@ -268,10 +269,9 @@ routr reads from `claude auth status` and calls `metered` too; and on a usage-ba
 Enterprise seat with a quota shows windows and is ranked on them). For any other Claude seat without windows the class
 is your `billing` setting, because Claude shows nothing to tell a seat with no quota from a plan routr has not seen
 (your setting also wins over what routr detected). A metered seat without a window gets
-no headroom number and is a normal or fallback candidate by your setting. With two or more normal metered seats with room,
-a launch share (asked in `routr setup`, or `routr setup --share claude=3 --share codex=1`) tells the agent how you
-want launches split between them. When at least one of those accounts has a share set, the split reads the default
-ledger's last seven days.
+no headroom number and gets work by its use. Beside other accounts with the same use it takes turns, an even part of the
+launches in the default ledger's last seven days, or a larger one with a launch share (`routr setup --share claude=3`).
+While a subscription of its own harness with the same use has room, it waits instead, whatever its share.
 A cap the vendor enforces is read as one
 more window (Codex member limits observed under and at the limit, 2026-11-03).
 Claude Enterprise budgets are not visible to routr; the vendor enforces them.

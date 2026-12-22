@@ -1,11 +1,11 @@
 import type { advise, Answers } from "../../src/advice/advise.ts";
-import type { shareView } from "../../src/advice/shares.ts";
+import type { poolOrder } from "../../src/advice/shares.ts";
 
 type Input<T, Value extends T> = Value;
 // @ts-expect-error An answer about risk is required even with a confident level.
 export type NoRisk = Input<Parameters<typeof advise>[0], Pick<Answers, "level" | "work_type">>;
 // @ts-expect-error Share weights are numbers after configuration validation.
-export type TextShare = Input<Parameters<typeof shareView>[2], { example: { share: string } }>;
+export type TextShare = Input<Parameters<typeof poolOrder>[2], { example: { share: string } }>;
 
 import type { ask } from "../../src/advice/systemone.ts";
 import type { questions, checkQuestions } from "../../src/advice/questions.ts";

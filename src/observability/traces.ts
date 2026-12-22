@@ -276,7 +276,7 @@ function resultAttributes(command: string, span: Active, r?: Data) {
       for (const key of Object.keys(FACTS)) put(span, { [`routr.assessment.${key}`]: probability(fields(fields(r.facts)[key]).p) });
       const answers = fields(r.answers), score = fields(answers.level).score, candidates = fields(fields(r.subscriptions).candidates);
       put(span, { "routr.assessment.level": typeof score === "number" && score >= 0 && score <= 2 ? score : null, "routr.assessment.high_blast_radius": probability(answers.high_blast_radius),
-        "routr.assessment.work_type": pick(fields(answers.work_type).choice, Object.keys(questions.work_type.criteria)), "routr.candidates": [...list(candidates.normal), ...list(candidates.fallback)].map((v) => pick(v, subscriptions)) });
+        "routr.assessment.work_type": pick(fields(answers.work_type).choice, Object.keys(questions.work_type.criteria)), "routr.candidates": [...list(candidates.first), ...list(candidates.normal), ...list(candidates.fallback)].map((v) => pick(v, subscriptions)) });
     }
   }
   if (command === "usage" && context.getStore()?.explicitLevel) put(span, { "routr.level": pick(r.level, LEVELS) });

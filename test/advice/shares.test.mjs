@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { recentLaunches, shareView } from "../../src/advice/shares.ts";
+import { poolOrder, recentLaunches } from "../../src/advice/shares.ts";
 import { appendRow, closeEntry, judgeEntry, launchEntry, toEntry } from "../../src/ledger/ledger.ts";
 const countLaunch = (subscription) => appendRow(launchEntry(null, { launch_id: randomUUID(), subscription }));
 import { rankSubscriptions } from "../../src/advice/pick.ts";
 import { loadConfig } from "../../src/setup/config.ts";
-import { cfg, live, metered, scratch } from "../helpers.mjs";
+import { cfg, live, metered, none, scratch } from "../helpers.mjs";
 
 const DAY = 86400000, NOW = 1_800_000_000_000;
 const subs = (over = {}) => cfg({ subscriptions: {
@@ -18,86 +18,91 @@ const subs = (over = {}) => cfg({ subscriptions: {
 } });
 const rank = (c, counts, usage = [metered("claude"), metered("codex"), live("grok", 0.6)], level = "strong") => rankSubscriptions(level, usage, c, counts && { counts });
 
-test("3 to 1 with 9 of 20 launches on claude: claude is due, 30 points under its target; codex is over its own", () => {
-  const r = rank(subs(), { claude: 9, codex: 11 });
-  expect(r.share_due).toBe("claude");
+const two = [metered("claude"), metered("codex")], onlyMetered = (over) => { const c = subs(over); delete c.subscriptions.grok; return c; };
+const names = (r) => r.ranked.map((x) => x.subscription);
+
+test("3 to 1 with 9 of 20 launches on claude: claude is next, 30 points under its target; codex is over its own", () => {
+  const r = rank(onlyMetered(), { claude: 9, codex: 11 }, two);
+  expect(r.advised).toBe("claude");
   const by = Object.fromEntries(r.ranked.map((x) => [x.subscription, x]));
   expect(by.claude.share).toEqual({ weight: 3, target: 0.75, used_pct: 45, left: 0.3, launches: 9, of: 20 });
   expect(by.codex.share).toEqual({ weight: 1, target: 0.25, used_pct: 55, left: 0, launches: 11, of: 20 });
-  expect(by.grok.share).toBeUndefined();
-  // A share is not a headroom: metered accounts keep no number, candidates keep their name order, most_room its meaning.
+  // A share is not a headroom: metered accounts keep no number, and candidates keep their name order.
   expect([by.claude.headroom, by.claude.usable, by.codex.headroom]).toEqual([null, null, null]);
-  expect(r.candidates.normal).toEqual(["claude", "codex", "grok"]);
-  expect(r.most_room).toBe("grok");
-  expect(r.note).toContain("claude is due: 9 of the 20 routr launches on these accounts in the last 7 days, target 75%");
+  expect(r.candidates.normal).toEqual(["claude", "codex"]);
+  expect(r.note).toContain("Your settings put claude first for strong work: it is metered and its turn among the accounts set to normal: 9 of the 20 routr launches on these accounts in the last 7 days, for a part of 75%; then codex");
+  expect(names(rank(onlyMetered(), { claude: 30, codex: 1 }, two))).toEqual(["codex", "claude"]);
 });
 
-test("the ratio orders the metered accounts among themselves, and leaves the included ones where headroom puts them", () => {
-  const r = rank(subs(), { claude: 1, codex: 9 }, [metered("codex"), metered("claude"), live("grok", 0.6)]);
-  expect(r.ranked.map((x) => x.subscription)).toEqual(["grok", "claude", "codex"]);
-  const flipped = rank(subs(), { claude: 30, codex: 1 });
-  expect(flipped.share_due).toBe("codex");
-  expect(flipped.ranked.map((x) => x.subscription)).toEqual(["grok", "codex", "claude"]);
+test("no launches yet: the metered account with the larger weight goes first; equal ones go by name", () => {
+  expect(rank(onlyMetered(), {}, two)).toMatchObject({ advised: "claude", ranked: [{ share: { used_pct: 0, left: 0.75, of: 0 } }, {}] });
+  const equal = onlyMetered({ claude: { share: 2 }, codex: { share: 2 } });
+  for (const counts of [{}, { claude: 4, codex: 4 }]) expect(rank(equal, counts, [...two].reverse()).advised).toBe("claude");
 });
 
-test("no launches yet: the account with the larger weight is due; launches that match the ratio leave none due", () => {
-  expect(rank(subs(), {}).share_due).toBe("claude");
-  expect(rank(subs(), {}).ranked.find((x) => x.subscription === "claude").share).toMatchObject({ used_pct: 0, left: 0.75, of: 0 });
-  expect(rank(subs(), {}).note).toContain("claude is due: no routr launches on these accounts in the last 7 days");
-  const even = rank(subs(), { claude: 6, codex: 2 });
-  expect(even.share_due).toBeNull();
-  expect(even.note).toContain("match it: none is due");
-  // Equal weights and equal counts: none due. Equal weights, no launches: a stable choice, by name.
-  expect(rank(subs({ claude: { share: 2 }, codex: { share: 2 } }), { claude: 4, codex: 4 }).share_due).toBeNull();
-  expect(rank(subs({ claude: { share: 2 }, codex: { share: 2 } }), {}).share_due).toBe("claude");
+test("without a share, or with one on only one account, an unset one counts as 1", () => {
+  expect(rank(onlyMetered({ codex: { share: null } }), { claude: 0, codex: 4 }, two).ranked.find((x) => x.subscription === "codex").share).toMatchObject({ weight: 1, target: 0.25 });
+  const unset = onlyMetered({ claude: { share: null }, codex: { share: null } });
+  expect(rank(unset, { claude: 3, codex: 1 }, two)).toMatchObject({ advised: "codex", ranked: [{ share: { weight: 1, target: 0.5 } }, {}] });
 });
 
-test("one account with a share and one without: the other counts as 1", () => {
-  const r = rank(subs({ codex: { share: null } }), { claude: 0, codex: 4 });
-  expect(r.ranked.find((x) => x.subscription === "codex").share).toMatchObject({ weight: 1, target: 0.25 });
-  expect(r.share_due).toBe("claude");
+test("a part too small for whole percents is shown as 1%, as an account's room is", () => {
+  const c = cfg({ subscriptions: Object.fromEntries([["claude", 99], ["codex", 99], ["grok", 99], ["kiro", 1]].map(([n, share]) => [n, { hardest_work: "strong", reserve: 0, share, billing: "metered" }])) });
+  const r = rank(c, { claude: 1, codex: 1, grok: 1 }, ["claude", "codex", "grok", "kiro"].map(metered));
+  expect(r.advised).toBe("kiro"); expect(r.ranked[0].share).toMatchObject({ target: 0.01, left: 0.01, used_pct: 0 }); expect(r.note).toContain("for a part of 1%");
 });
 
-test("a share shows only among two or more normal metered accounts, with at least one share set and a readable history", () => {
-  const none = (r) => { expect(r.share_due).toBeUndefined(); expect(r.ranked.some((x) => x.share)).toBe(false); };
-  // Claude on a plan with windows reads included: headroom balances it, and its share counts for nothing.
-  none(rank(subs(), { claude: 1 }, [live("claude", 0.4), metered("codex"), live("grok", 0.6)]));
-  // One metered account has nothing to share with.
-  none(rank(subs(), {}, [metered("claude"), live("codex", 0.5)]));
-  // A fallback account is not everyday work: its share waits until it is normal again.
-  none(rank(subs({ codex: { use: "fallback" } }), {}));
-  // No share anywhere: today's advice, unchanged.
-  none(rank(subs({ claude: { share: null }, codex: { share: null } }), {}));
-  // Turned off, or a level one of them does not take: one sharer left, so none.
-  none(rank(subs({ codex: { enabled: false } }), {}));
-  none(rank(subs({ codex: { hardest_work: "standard" } }), {}));
+// The maintainer's case: a lone metered seat of one harness, given the same use as the subscriptions of others.
+test("a metered account in one pool with subscriptions takes its part of the launches; the rest go to the most room", () => {
+  const c = cfg({ subscriptions: Object.fromEntries(["claude", "agy", "codex"].map((n) => [n, { hardest_work: "strong", reserve: 0, use: "normal" }])) });
+  const usage = [live("claude", 0.4), live("agy", 0.8), metered("codex")], counts = {}, seen = [];
+  for (let i = 0; i < 9; i++) { const { advised } = rank(c, counts, usage); counts[advised] = (counts[advised] ?? 0) + 1; seen.push(advised); }
+  expect(seen).toEqual(["agy", "codex", "agy", "agy", "codex", "agy", "agy", "codex", "agy"]);
+  // Off its turn it stands behind every subscription of the pool, also one whose room is unknown.
+  expect(names(rank(c, { agy: 1, codex: 1 }, [none("claude"), live("agy", 0.8), metered("codex")]))).toEqual(["agy", "claude", "codex"]);
+  // A share weighs it: 2 against each subscription's 1 is half the launches.
+  c.subscriptions.codex.share = 2;
+  expect(rank(c, { agy: 5, codex: 5 }, usage).ranked.find((x) => x.subscription === "codex").share).toMatchObject({ weight: 2, target: 0.5, left: 0 });
+});
+
+test("a metered account waits while a subscription of its own harness, given the same use, has room", () => {
+  const c = cfg({ subscriptions: { claude: { hardest_work: "strong", reserve: 0 }, "claude-work": { harness: "claude", hardest_work: "strong", reserve: 0, share: 9 }, agy: { hardest_work: "strong", reserve: 0 } } });
+  const usage = (room) => [live("claude", room), metered("claude-work"), live("agy", 0.8)];
+  const waits = rank(c, { agy: 20 }, usage(0.01));
+  expect([names(waits), waits.ranked.some((x) => x.share)]).toEqual([["agy", "claude", "claude-work"], false]);
+  const out = rank(c, { agy: 20 }, usage(0));
+  expect([out.advised, names(out)]).toEqual(["claude-work", ["claude-work", "agy", "claude"]]);
+});
+
+test("the use orders accounts across harnesses, whatever their room: first, normal, fallback, then those without room", () => {
+  const use = { claude: "normal", codex: "fallback", agy: "first", grok: "first", kiro: "first" };
+  const c = cfg({ subscriptions: Object.fromEntries(Object.entries(use).map(([n, u]) => [n, { hardest_work: "strong", reserve: 0, use: u }])) });
+  const usage = (agy, grok) => [live("claude", 0.5), { ...live("codex", 0.9), class: "metered" }, live("agy", agy), live("grok", grok), live("kiro", 0)];
+  const r = rank(c, {}, usage(0.1, 0.2));
+  expect(r).toMatchObject({ advised: "grok", candidates: { first: ["agy", "grok"], normal: ["claude"], fallback: ["codex"] } });
+  expect(names(r)).toEqual(["grok", "agy", "claude", "codex", "kiro"]);
+  expect(r.note).toBe("Your settings put grok first for strong work: the most room of the subscriptions set to first (20% to use); then agy; after those, set to normal: claude; after those, set to fallback: codex.");
+  expect(rank(c, {}, usage(0, 0)).advised).toBe("claude");
+});
+
+test("turns need a metered account with room beside another one, and a readable history", () => {
+  const plain = (r) => expect(r.ranked.some((x) => x.share)).toBe(false);
+  plain(rank(onlyMetered(), {}, [metered("claude"), { ...metered("codex"), signedIn: false, note: "signed out" }]));
+  // Another use is another pool; an account turned off, or not given this level, is in none.
+  for (const codex of [{ use: "fallback" }, { enabled: false }, { hardest_work: "standard" }]) plain(rank(onlyMetered({ codex }), {}, two));
   // No history given (the named `usage <subscription>` view): none.
-  none(rankSubscriptions("strong", [metered("claude"), metered("codex")], subs(), null));
-  // History that cannot be read is not zero launches: no share, and the note says why.
-  const unreadable = rankSubscriptions("strong", [metered("claude"), metered("codex")], subs(), { counts: {}, unreadable: true });
-  none(unreadable);
-  expect(unreadable.note).toContain("Your share is not shown: routr's ledger could not be read.");
+  plain(rankSubscriptions("strong", two, onlyMetered(), null));
+  // History that cannot be read is not zero launches: no turns, and the note says why, only where turns would apply.
+  const unreadable = { counts: {}, unreadable: true }, r = rankSubscriptions("strong", two, onlyMetered(), unreadable);
+  plain(r);
+  expect(r.note).toContain("Metered accounts take no turns here: routr's ledger could not be read.");
+  expect(rankSubscriptions("strong", two, onlyMetered({ codex: { use: "fallback" } }), unreadable).note).not.toContain("ledger");
 });
 
+const pool = (...names) => names.map((subscription) => ({ subscription, harness: subscription, class: "metered", usable: null }));
 test("an exact tie goes to the larger weight, never to floating-point noise", () => {
   // Weights 1, 1, 2 with 2, 5, 5 of 12 launches: claude and kiro are both exactly 1/12 below their targets.
-  const ranked = ["claude", "codex", "kiro"].map((subscription) => ({ subscription, class: "metered", use: "normal" }));
-  const v = shareView(ranked, { counts: { claude: 2, codex: 5, kiro: 5 } }, { claude: { share: 1 }, codex: { share: 1 }, kiro: { share: 2 } });
-  expect(v.due).toBe("kiro");
-  expect(v.order).toEqual(["kiro", "claude", "codex"]);
-});
-
-test("unreadable history says the share is not shown only where a share would apply", () => {
-  const unreadable = { counts: {}, unreadable: true };
-  expect(rankSubscriptions("strong", [metered("claude"), metered("codex")], subs(), unreadable).note).toContain("Your share is not shown");
-  // One metered sharer left (codex is fallback): no share would show, so the note says nothing about it.
-  expect(rankSubscriptions("strong", [metered("claude"), metered("codex")], subs({ codex: { use: "fallback" } }), unreadable).note).not.toContain("share");
-});
-
-test("the pure view needs a ranked list and never reads a file", () => {
-  const ranked = [{ subscription: "a", class: "metered", use: "normal" }, { subscription: "b", class: "metered", use: "normal" }];
-  expect(shareView(ranked, { counts: { a: 1, b: 1 } }, { a: { share: 1 }, b: { share: 1 } })).toMatchObject({ due: null, order: ["a", "b"] });
-  expect(shareView(ranked, { counts: {} }, { a: { share: 1 }, b: { share: 3 } })).toMatchObject({ due: "b", order: ["b", "a"] });
+  expect(poolOrder(pool("claude", "codex", "kiro"), { counts: { claude: 2, codex: 5, kiro: 5 } }, { claude: { share: 1 }, codex: { share: 1 }, kiro: { share: 2 } })).toMatchObject({ due: "kiro", order: ["kiro", "claude", "codex"] });
 });
 
 test("the seven-day share matches the same launches in the old history, including an unjudged launch", () => {
@@ -126,8 +131,7 @@ test("the seven-day share matches the same launches in the old history, includin
   for (const r of [...launches, judged, closed, oldRecord]) expect(appendRow(r, ledger)).toBe(true);
   const after = recentLaunches({ home, ledger, now: NOW });
   expect(after.counts).toEqual({ claude: 1, codex: 2 });
-  const config = subs(), ranked = rank(config, oldCounts).ranked;
-  expect(shareView(ranked, after, config.subscriptions)).toEqual(shareView(ranked, { counts: oldCounts }, config.subscriptions));
+  expect(rank(onlyMetered(), after.counts, two)).toEqual(rank(onlyMetered(), oldCounts, two));
 });
 
 test("an unreadable ledger yields no share, including when a parent is a file", () => {
@@ -142,10 +146,7 @@ test("an unreadable ledger yields no share, including when a parent is a file", 
 
 test("accounts at or above their targets keep the larger weight first", () => {
   // Weights 3, 1, 1 with 8, 2, 0 launches: claude and codex are both at or above target (left 0); kiro is due.
-  const ranked = ["claude", "codex", "kiro"].map((subscription) => ({ subscription, class: "metered", use: "normal" }));
-  const v = shareView(ranked, { counts: { claude: 8, codex: 2, kiro: 0 } }, { claude: { share: 3 }, codex: { share: 1 }, kiro: { share: 1 } });
-  expect(v.due).toBe("kiro");
-  expect(v.order).toEqual(["kiro", "claude", "codex"]);
+  expect(poolOrder(pool("claude", "codex", "kiro"), { counts: { claude: 8, codex: 2, kiro: 0 } }, { claude: { share: 3 }, codex: { share: 1 }, kiro: { share: 1 } })).toMatchObject({ due: "kiro", order: ["kiro", "claude", "codex"] });
 });
 
 test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a ledger without read permission makes the launch share unknown", () => {
@@ -168,40 +169,29 @@ test("config: share is a whole number from 1 to 99; anything else is reported an
 const limited = (name, headroom) => ({ ...live(name, headroom), class: "metered", windows: [{ name: "spend_limit", usedPct: (1 - headroom) * 100, windowMin: null, resetsAt: null }] });
 const twoToOne = () => subs({ claude: { share: 2, reserve: 0.1 }, codex: { reserve: 0.1 } });
 const shareCases = [
-  ["both metered", metered("claude"), metered("codex"), "grok"],
-  ["first limited", limited("claude", 0.9), metered("codex"), "claude"],
-  ["second limited", metered("claude"), limited("codex", 0.9), "codex"],
-  ["both limited", limited("claude", 0.9), limited("codex", 0.3), "claude"],
+  ["both metered", metered("claude"), metered("codex")],
+  ["first limited", limited("claude", 0.9), metered("codex")],
+  ["second limited", metered("claude"), limited("codex", 0.9)],
+  ["both limited", limited("claude", 0.9), limited("codex", 0.3)],
 ];
-for (const [shape, first, second, mostRoom] of shareCases) test(`2:1 launch ratio with ${shape}: share order and capacity stay independent`, () => {
+// Weights 2 and 1 beside one subscription, which counts as 1: half, a quarter and a quarter of the launches.
+for (const [shape, first, second] of shareCases) test(`2:1 launch ratio with ${shape}: a budget's number never changes whose turn it is`, () => {
   const config = twoToOne(), usage = [first, second, live("grok", 0.6)];
-  const baseline = rankSubscriptions("strong", usage, config);
-  for (const [counts, due] of [[{}, "claude"], [{ claude: 4, codex: 0 }, "codex"], [{ claude: 0, codex: 4 }, "claude"], [{ claude: 2, codex: 1 }, null]]) {
+  for (const [counts, order] of [[{}, ["grok", "claude", "codex"]], [{ claude: 4 }, ["codex", "grok", "claude"]], [{ codex: 4 }, ["claude", "grok", "codex"]], [{ claude: 2, codex: 1, grok: 1 }, ["grok", "claude", "codex"]]]) {
     const r = rank(config, counts, usage), rows = Object.fromEntries(r.ranked.map((x) => [x.subscription, x]));
-    expect(r.share_due).toBe(due);
-    expect(rows.claude.share).toMatchObject({ weight: 2, target: 0.67 });
-    expect(rows.codex.share).toMatchObject({ weight: 1, target: 0.33 });
-    expect(r.ranked.filter((x) => x.share)[0].subscription).toBe(due ?? "claude");
-    expect(r.ranked.findIndex((x) => x.subscription === "grok")).toBe(baseline.ranked.findIndex((x) => x.subscription === "grok"));
-    expect(r.most_room).toBe(mostRoom);
-    expect(r.note).toContain(`${r.most_room} has the most usable headroom among accounts with a number`);
+    expect([names(r), r.advised]).toEqual([order, order[0]]);
+    expect([rows.claude.share, rows.codex.share, rows.grok.share]).toMatchObject([{ weight: 2, target: 0.5 }, { weight: 1, target: 0.25 }, undefined]);
     expect(r.candidates.normal).toEqual(["claude", "codex", "grok"]);
-    if (due) expect(r.note).toContain(`${due} is due`); else expect(r.note).toContain("match it: none is due");
   }
 });
 
-test("a cap at its limit or reserve leaves the ratio; one remaining sharer stays a candidate without a share", () => {
+test("a cap at its limit or reserve leaves the ratio, and its launches no longer count", () => {
   for (const room of [0, 0.1]) {
     const r = rank(twoToOne(), { claude: 8, codex: 1 }, [limited("claude", room), metered("codex"), live("grok", 0.6)]);
-    expect(r.share_due).toBeUndefined(); expect(r.ranked.some((x) => x.share)).toBe(false);
+    expect(r.ranked.find((x) => x.subscription === "claude").share).toBeUndefined();
+    expect(r.ranked.find((x) => x.subscription === "codex").share).toMatchObject({ target: 0.5, launches: 1, of: 1 });
     expect(r.candidates.normal).toEqual(["codex", "grok"]);
-    expect(r.note).not.toContain("By your share");
   }
-  const config = twoToOne(); config.subscriptions.kiro = { hardest_work: "strong", reserve: 0, use: "normal", share: 1 };
-  const r = rank(config, { claude: 8, codex: 1, kiro: 3 }, [limited("claude", 0), metered("codex"), metered("kiro")]);
-  expect(r.share_due).toBe("codex");
-  expect(r.ranked.find((x) => x.subscription === "codex").share).toEqual({ weight: 1, target: 0.5, used_pct: 25, left: 0.25, launches: 1, of: 4 });
-  expect(r.ranked.find((x) => x.subscription === "claude").share).toBeUndefined();
 });
 
 test("routr usage keeps the ratio through metered/limited readings and ledger launches", async () => {
@@ -210,20 +200,21 @@ test("routr usage keeps the ratio through metered/limited readings and ledger la
   process.env.HOME = process.env.USERPROFILE = scratch("limited-share-usage");
   try {
     for (let i = 0; i < 4; i++) expect(countLaunch("claude")).toBe(true);
-    for (const [, first, second, mostRoom] of shareCases) {
+    for (const [, first, second] of shareCases) {
       const out = await usageCommand([], twoToOne(), {}, { read: async () => [first, second, live("grok", 0.6)] });
-      expect(out.ok).toBe(true); expect(out.subscriptions.share_due).toBe("codex");
-      expect(out.subscriptions.most_room).toBe(mostRoom);
-      expect(out.headline).toContain(`${mostRoom} has the most usable headroom`);
+      expect(out.ok).toBe(true); expect(out.subscriptions.advised).toBe("codex");
+      expect(out.headline).toContain("Your settings put codex first for basic work");
       const firstRow = out.subscriptions.ranked.find((x) => x.subscription === "claude");
       expect(firstRow.headroom).toBe(first.headroom);
       if (first.windows?.length) expect(firstRow.windows[0]).toMatchObject({ window: "spend_limit", usable: 0.8 });
-      expect(out.subscriptions.ranked.filter((x) => x.share).map((x) => x.subscription)).toEqual(["codex", "claude"]);
-      expect(out.subscriptions.ranked.find((x) => x.subscription === "claude").share).toEqual({ weight: 2, target: 0.67, used_pct: 100, left: 0, launches: 4, of: 4 });
-      expect(out.subscriptions.candidates.normal).toEqual(["claude", "codex", "grok"]);
+      expect(names(out.subscriptions)).toEqual(["codex", "grok", "claude"]);
+      expect(firstRow.share).toEqual({ weight: 2, target: 0.5, used_pct: 100, left: 0, launches: 4, of: 4 });
     }
-    const out = await usageCommand([], twoToOne(), {}, { read: async () => [limited("claude", 0), metered("codex"), live("grok", 0.6)] });
-    expect(out.subscriptions.share_due).toBeUndefined(); expect(out.subscriptions.ranked.some((x) => x.share)).toBe(false);
-    expect(out.subscriptions.candidates.normal).toEqual(["codex", "grok"]);
   } finally { Object.assign(process.env, previous); }
+});
+
+test("an unreadable ledger is said when the turns it costs are in a later use", () => {
+  const c = cfg({ subscriptions: { claude: { hardest_work: "strong", reserve: 0, use: "first" }, codex: { hardest_work: "strong", reserve: 0 }, grok: { hardest_work: "strong", reserve: 0, billing: "metered" } } });
+  const r = rankSubscriptions("strong", [live("claude", 0.5), metered("codex"), metered("grok")], c, () => ({ unreadable: true }));
+  expect(r.advised).toBe("claude"); expect(r.note).toContain("routr's ledger could not be read");
 });

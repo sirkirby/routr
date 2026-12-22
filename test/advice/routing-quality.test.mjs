@@ -15,18 +15,18 @@ test("normal enterprise accounts compete on task fit, without invented capacity 
   const c = cfg();
   c.subscriptions.claude.use = c.subscriptions.codex.use = "normal";
   let r = rankSubscriptions("strong", [metered("claude"), metered("codex")], c);
-  expect(r.candidates).toEqual({ normal: ["claude", "codex"], fallback: [] });
-  expect(r.most_room).toBeNull();
+  expect(r.candidates).toEqual({ first: [], normal: ["claude", "codex"], fallback: [] });
+  expect(r.advised).toBe("claude"); // offered with its room unknown, never a number made up for it
   expect(r.ranked.every((x) => x.usable === null && x.headroom === null)).toBe(true);
   r = rankSubscriptions("strong", [live("claude", 0.8), metered("codex")], c);
   expect(r.candidates.normal).toEqual(["claude", "codex"]);
   expect(r.ranked.find((x) => x.subscription === "codex")).toMatchObject({ usable: null, use: "normal", age_sec: 1 });
   c.subscriptions.claude.use = "fallback";
-  expect(rankSubscriptions("strong", [live("claude", 0.8), metered("codex")], c).candidates).toEqual({ normal: ["codex"], fallback: ["claude"] });
+  expect(rankSubscriptions("strong", [live("claude", 0.8), metered("codex")], c).candidates).toEqual({ first: [], normal: ["codex"], fallback: ["claude"] });
   // Normal use must not override a measured cap, including a user billing override.
   c.subscriptions.codex.billing = "metered";
   r = rankSubscriptions("strong", [live("claude", 0.1), { ...live("codex", 0.9), class: "metered", windows: [{ name: "cap", usedPct: 100 }] }], c);
-  expect(r.candidates).toEqual({ normal: [], fallback: [] });
+  expect(r.candidates).toEqual({ first: [], normal: [], fallback: [] });
   expect(r.ranked.find((x) => x.subscription === "codex")).toMatchObject({ class: "metered", usable: 0 });
   for (const reason of ["disabled", "signedout", "level"]) {
     const one = cfg({ subscriptions: { codex: { ...c.subscriptions.codex } } });
@@ -35,7 +35,7 @@ test("normal enterprise accounts compete on task fit, without invented capacity 
     if (reason === "signedout") { usage.signedIn = false; usage.note = "sign in first"; }
     if (reason === "level") one.subscriptions.codex.hardest_work = "basic";
     r = rankSubscriptions("strong", [usage], one);
-    expect(r.candidates).toEqual({ normal: [], fallback: [] });
+    expect(r.candidates).toEqual({ first: [], normal: [], fallback: [] });
     expect(r.excluded).toHaveLength(1);
   }
   const u = await usageCommand([], c, {}, { read: async () => [metered("claude"), metered("codex"), none("grok")] });
@@ -70,15 +70,15 @@ test("usage filters both level overrides through account policy while preserving
   const original = structuredClone(c);
   const plain = await usageCommand([], c, {}, { read });
   expect(plain.level).toBe("basic");
-  expect(plain.subscriptions.candidates).toEqual({ normal: ["claude", "codex"], fallback: ["grok"] });
+  expect(plain.subscriptions.candidates).toEqual({ first: [], normal: ["claude", "codex"], fallback: ["grok"] });
   const basic = await usageCommand(["--level", "basic"], c, {}, { read });
   expect(basic).toMatchObject({ ...plain, next: basic.next });
   const standard = await usageCommand(["--json", "--level", "standard"], c, {}, { read });
-  expect(standard).toMatchObject({ ok: true, level: "standard", subscriptions: { candidates: { normal: ["codex"], fallback: ["grok"] } } });
+  expect(standard).toMatchObject({ ok: true, level: "standard", subscriptions: { candidates: { first: [], normal: ["codex"], fallback: ["grok"] } } });
   expect(standard.subscriptions.excluded).toEqual([{ subscription: "claude", why: "the user does not give it standard work" }]);
   expect(standard.subscriptions.ranked.find((x) => x.subscription === "codex")).toMatchObject({ usable: null, headroom: null, age_sec: 1 });
   const strong = await usageCommand(["--level", "strong"], c, {}, { read });
-  expect(strong.subscriptions.candidates).toEqual({ normal: ["codex"], fallback: [] });
+  expect(strong.subscriptions.candidates).toEqual({ first: [], normal: ["codex"], fallback: [] });
   // Downgrading restores standard accounts; neither direction rewrites preferences.
   expect(await usageCommand(["--level", "standard"], c, {}, { read })).toEqual(standard);
   expect(c).toEqual(original);
@@ -90,7 +90,7 @@ test("usage filters both level overrides through account policy while preserving
     if (boundary === "signedout") { u.signedIn = false; u.note = "sign in first"; }
     let names;
     const result = await usageCommand(["--level", "standard"], limited, {}, { read: async (n) => { names = n; return [u]; } });
-    expect(result.subscriptions.candidates).toEqual({ normal: [], fallback: [] });
+    expect(result.subscriptions.candidates).toEqual({ first: [], normal: [], fallback: [] });
     expect(names).toEqual(boundary === "disabled" ? [] : ["codex"]);
   }
   const failed = await usageCommand(["--level", "strong"], c, {}, { read: async () => { throw new Error("unavailable"); } });
@@ -133,7 +133,7 @@ test("usage level CLI fails open and keeps headroom overrides and default behavi
   expect(r).toMatchObject({ ok: true, level: "strong" });
   expect(r.subscriptions.ranked.some((x) => x.subscription === "grok")).toBe(false);
   // With no harness on PATH, a supplied reading cannot bypass the sign-in gate.
-  expect(r.subscriptions.candidates).toEqual({ normal: [], fallback: [] });
+  expect(r.subscriptions.candidates).toEqual({ first: [], normal: [], fallback: [] });
   for (const words of [["--level"], ["--level", "nope"], ["--level", "basic", "--level", "strong"], ["grok", "--level", "standard"], ["--level", "strong", "--background"]])
     expect(invoke(...words).ok).toBe(false);
   // Global option parsing must not swallow --level before usage validates it. Otherwise these reach Kiro's

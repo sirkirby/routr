@@ -329,7 +329,7 @@ test("dispatch and usage show per-level choices without changing everyday defaul
   const dispatch = (config) => adviseCommand("dispatch", MARK, { config }, {}, { read, askFn: judgment });
   const d = await dispatch(config);
   expect(d.subscriptions.ranked.map((r) => r.your_choice)).toEqual(["usual @ high", undefined, "at-reserve"]);
-  expect(d.next.find((n) => n.why.startsWith("Choose a suitable model and effort")).why).toContain("Start from `your_choice` where present. It is the user's choice for this level on that account.");
+  expect(d.next.find((n) => n.why.startsWith("Start from ")).why).toContain(`on ${d.subscriptions.ranked[0].your_choice}, the user's own choice for ${d.level} work there`);
   delete config.subscriptions.claude.by_level;
   expect((await dispatch(config)).next).toEqual((await dispatch(plain)).next); // the sole row with a choice is at its reserve
 });

@@ -38,8 +38,13 @@ ones it states, and routr names its folder in the harness's own variable to ever
 _Avoid_: profile
 
 **Advised account**:
-The account of one harness that the user's settings send a piece of work to: in a dispatch's ranking, the first in
-normal use with any room, then the first fallback one. `routr launch --harness` takes it; another one is the lead's change of account, shown in `account`.
+The account the user's settings send a piece of work to, across harnesses: `subscriptions.advised` in a dispatch, the first by
+account use and turn that has room. `routr launch --harness` takes the first of one harness by the same order. Another
+account than the advised one is the lead's change of account, shown in `account`.
+
+**Account use**:
+What the user keeps an account for, and the order accounts get work in: `first`, then `normal`, then `fallback`.
+Accounts with the same use share the work: subscriptions by most room, metered accounts by turns.
 
 **Models by work level**:
 A subscription's `by_level` table of the user's model and optional effort for each work level they choose to set.

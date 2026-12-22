@@ -5,6 +5,11 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- `routr dispatch` names the account your settings put first across harnesses, says why, and fills in its launch command with your model for that level. A launch on another account shows both and keeps the lead's reason; no launch is refused for going to another harness. (#317)
+- Account use has a third value, `first`: `routr setup --yes --use claude=first` sends work there before `normal` and `fallback` accounts. (#317)
+- A metered account with the same use as your subscriptions takes turns by launches, an even part unless you set `--share`, and waits while a subscription of its own harness has room. Two metered accounts with the same use now split launches evenly with no `--share` set; before, one of them needed a share. Guided setup asks for the share wherever such an account takes turns. (#317)
+- In `subscriptions`, `advised` replaces `most_room` and `share_due`, `candidates` gains `first`, and a fallback account is always listed after the others with room. The dispatch, usage and board headlines name the account that comes first, and launch warns when a fallback account is used before its turn. (#317)
+
 ## v0.25.4 — 2026-12-21
 
 [Full notes](docs/releases/v0.25.4.md)
