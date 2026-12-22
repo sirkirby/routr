@@ -215,9 +215,9 @@ for (const provider of providers) test(`${provider}: declared choices, numbers a
 test("model identities resolve aliases and expose pin mismatches only through each provider's validator", async () => {
   for (const provider of providers) {
     const config = { decision: { provider } }, target = decisionTarget(config, {});
-    const identities = provider === "typesafe" ? ["jev-1.14.0", "jev-1.15.0"] : Object.keys(PROVIDERS[provider].models);
+    const identities = provider === "typesafe" ? ["jev-1.16.0", "jev-1.15.0"] : Object.keys(PROVIDERS[provider].models);
     for (const requested of provider === "typesafe" ? ["jev-preview", target.model] : [target.model]) {
-      for (const identity of [...identities, `${BRIEF_MARKER} ${KEY_MARKER}`, null, 7, {}, "constructor", "jev-preview", "jev-1.14.0 evil"]) {
+      for (const identity of [...identities, `${BRIEF_MARKER} ${KEY_MARKER}`, null, 7, {}, "constructor", "jev-preview", "jev-1.16.0 evil"]) {
         const fetchFn = async (url, init) => {
           const j = await (await replyFetch(provider, "valid")(url, init)).json(), result = provider === "cloudflare" ? j.result : j;
           result.model = identity; return Response.json(j);
@@ -350,13 +350,14 @@ test("check names a missing or unreadable input file through the CLI and still e
 
 test("measurement and profile follow the answering identity, including aliases and pin mismatches", async () => {
   const cases = [
-    ["typesafe", "jev-1.14.0", "jev-1.14.1", false, "jev-1.14.0"],
-    ["typesafe", "jev-1.14.0", "jev-1.14.0", true, "jev-1.14.0"],
-    ["typesafe", "jev-preview", "jev-1.14.0", true, "jev-1.14.0"],
-    ["typesafe", "jev-preview", "jev-1.14.1", false, "jev-1.14.0"],
+    ["typesafe", "jev-1.16.0", "jev-1.16.1", false, "jev-1.16.0"],
+    ["typesafe", "jev-1.16.0", "jev-1.16.0", true, "jev-1.16.0"],
+    ["typesafe", "jev-preview", "jev-1.16.0", true, "jev-1.16.0"],
+    ["typesafe", "jev-preview", "jev-1.16.1", false, "jev-1.16.0"],
     // A version routr no longer offers is read like any unmeasured one: the pin's profile, and not measured.
-    ["typesafe", "jev-1.13.0", "jev-1.13.0", false, "jev-1.14.0"],
-    ["typesafe", "jev-9.0.0", "jev-9.0.0", false, "jev-1.14.0"],
+    ["typesafe", "jev-1.13.0", "jev-1.13.0", false, "jev-1.16.0"],
+    ["typesafe", "jev-1.14.0", "jev-1.14.0", false, "jev-1.16.0"],
+    ["typesafe", "jev-9.0.0", "jev-9.0.0", false, "jev-1.16.0"],
     ["cloudflare", "clef", "clef-flash", true, "clef-flash"],
     ["cloudflare", "clef-flash", "clef", true, "clef"],
     ["ollama", "clef-flash:9b-q8_0", "clef-flash:9b-mxfp8", true, "clef-flash:9b-mxfp8"],

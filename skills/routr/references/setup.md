@@ -47,8 +47,8 @@ The models are asked in the order of a list, and the first that answers reads th
 unreachable or has no key passes to the next; a refused key or an unreadable reply stops there and is reported. Ask
 for a first choice and an optional backup, and say what each needs and how it did on routr's tests (104 briefs, 36 of them real tasks):
 
-- **TypeSafe's Jev** (`typesafe`, the default): 81 to 83 of the 104 levels right, and the most of the real tasks
-  (28 of 36). Needs a TypeSafe API key, which they create at https://console.typesafe.ai/keys.
+- **TypeSafe's Jev** (`typesafe`, the default): 79 of the 104 levels right, and the most of the real tasks
+  (30 of 36). Needs a TypeSafe API key, which they create at https://console.typesafe.ai/keys.
 - **Cloudflare's Clef on Workers AI** (`cloudflare`): for someone who already has a Cloudflare account. 72 of 104,
   more often too high than too low. Needs a Cloudflare API token with Workers AI Read, the only permission routr
   needs (https://dash.cloudflare.com/profile/api-tokens), and their account ID. What Workers AI's free allowance

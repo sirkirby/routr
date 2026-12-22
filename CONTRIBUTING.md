@@ -36,7 +36,7 @@ the answer, and what "ready" means. `src/advice/systemone.ts` is the one client,
 `confidence` on TypeSafe's scale, so the rest of routr reads them all the same way.
 
 A model is offered only with a profile measured on the saved items behind the evidence: its `sure_at` (the lowest bar
-from 0.5 to 0.8 at which its level, when sure, is right at least as often as Jev's at 0.8) and the record its torn note
+from 0.5 to 0.8 at which its level, when sure, is right at least as often as Jev 1.13.0's at 0.8, or 0.8 when no bar qualifies) and the record its torn note
 quotes (right, low and high on the 36 real tasks). Each is pinned as exactly as its provider allows: Jev by version,
 never an alias; an Ollama model by an explicit tag and the digest that was measured (`latest` is a different build per
 platform). Cloudflare's and OpenAI's names are not versioned (OpenAI documents only `gpt-6-luna`), which
@@ -45,7 +45,7 @@ platform). Cloudflare's and OpenAI's names are not versioned (OpenAI documents o
 ### Moving to a new model or version
 
 The pin is meant to move: TypeSafe improves Jev often, Cloudflare ships new Clef models, and routr should run on the
-newest one that does at least as well.
+newest release, once it is compared with the pin and anything it does worse is understood.
 
 1. The maintainers' workbench watches `jev-latest` and `jev-preview` daily and flags a version that differs from the pin.
 2. The candidate is run side by side with the pinned Jev on the saved items behind the evidence (labelled briefs,
@@ -56,13 +56,13 @@ newest one that does at least as well.
    rise at all. The other facts' decisiveness and stability are reported, not gated. Beside it, the maintainers'
    workbench scores both versions against verified outcomes on real tasks from their own ledger, with tolerances set
    from a same-version run. The gate takes any provider:
-   `--candidate jev-preview`, `--candidate cloudflare:clef`, `--candidate openai:gpt-6-luna`, `--candidate ollama:<tag>`. For a new Jev version, a
-   candidate that does worse on a gated measure is not taken until the question is re-worded or the regression is
-   understood. A new model on another provider is offered beside Jev, not instead of it, with its own column in
+   `--candidate jev-preview`, `--candidate cloudflare:clef`, `--candidate openai:gpt-6-luna`, `--candidate ollama:<tag>`. Moving to a new Jev release is the default, and the
+   run says what to tune with it: a worse result on a gated measure is understood first, then tuned or accepted, and the pull
+   request says which and why. A new model on another provider is offered beside Jev, not instead of it, with its own column in
    `docs/evidence.md` and its profile measured from the same run.
 3. A model that is taken lands in a pull request that names the gate's result, adds or moves its profile in
    `src/advice/providers.ts`, updates `docs/evidence.md`, and ships in the next release. A preview is tested but not
-   pinned until it becomes the official release.
+   pinned until it is released, going by the provider's release notes: an alias can lag them.
 
 `ROUTR_DECISION_MODEL=<model>` (on the first configured provider) or `<provider>:<model>` runs routr on that model alone without
 a release, for the gate and for trying one on real work; a model with no profile is read with its provider's default

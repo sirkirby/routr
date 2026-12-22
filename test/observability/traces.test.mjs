@@ -173,7 +173,7 @@ test("the provider boundary preserves requested identity separately and never ec
       } }),
     });
     const span = x.spans().slice(before).find((s) => s.kind === 3);
-    expect(attrs(span)["gen_ai.request.model"]).toBe("jev-1.14.0");
+    expect(attrs(span)["gen_ai.request.model"]).toBe("jev-1.16.0");
     expect(attrs(span)["gen_ai.response.model"]).toBe(named ? "jev-1.15.0" : undefined);
     expect(attrs(span)["gen_ai.usage.reasoning.output_tokens"]).toBe(3);
   }

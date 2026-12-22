@@ -27,9 +27,9 @@ end of the loop (dispatch, the task file, launch, the record) is about a piece t
 
 Launching a worker is not free: it pays a fixed context cost to start. `routr dispatch` advises on this first, in its `worker` field, and you decide: `do it yourself`
 when it reads the work as one or two small edits or one command, `settle it with the user first` when the brief leaves them a
-decision, `split it across workers` when it reads the pieces as independent (apply the size rule below, then ask
-routr once per piece), and otherwise `worth a worker`, when it can run while you do something else or your own
-subscription is close to its reserve.
+decision, and otherwise `worth a worker`, when it can run while you do something else or your own
+subscription is close to its reserve. For `worth a worker`, `why` also says when the pieces read as independent.
+Whether to split them is the size rule below; if you do, ask routr once per piece.
 When this machine has enough runs of that kind of work, dispatch also states how long a worker's first report
 has taken here, as routr saw it. Weigh it against your own time for the piece, which routr cannot measure.
 

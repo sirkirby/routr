@@ -2,9 +2,9 @@
 
 routr's claims rest on small evals run while it was built (2026-09). Sample sizes are small and most labels were
 written by the people building it; each entry says so. "Jev" is TypeSafe's System One model. routr pins an exact version
-and moves the pin when a new one does at least as well on these items (CONTRIBUTING.md). The pin is `jev-1.14.0` since
-2026-10-27 ([Moving the pin](#moving-the-pin-jev-114-2026-10-27)). Unless an entry names another model, the results
-below were measured on `jev-1.13.0`, the pin before it; [Decision models](#decision-models) compares the other models
+and moves the pin to a new release after comparing the two on these items (CONTRIBUTING.md). The pin is `jev-1.16.0` since
+2026-12-22 ([Moving the pin](#moving-the-pin-jev-116-2026-12-22)). Unless an entry names another model, the results
+below were measured on `jev-1.13.0`, an earlier pin; [Decision models](#decision-models) compares the other models
 routr can ask on the same items.
 
 ## Reading a brief
@@ -97,7 +97,7 @@ routr's shipped questions (r5, c1). Those questions were worded and tuned on Jev
 
 ### OpenAI's GPT-6 Luna (2026-11-20)
 
-The same gate, three runs, beside Jev 1.14.0 (the pin since 2026-10-27) in the same run; Jev's figures are the mean of
+The same gate, three runs, beside Jev 1.14.0 (the pin then) in the same run; Jev's figures are the mean of
 its three runs. GPT-6 Luna gave the same answers in all three. It is asked through OpenAI's Decisions API, which takes
 the same kinds of question (yes/no, choice, score) in its own shape; routr's wording is unchanged. The gate held it
 as a pin: worse beyond tolerance on levels read too low, on the real tasks, and on `standalone`. It is offered
@@ -135,6 +135,44 @@ beside Jev, as Clef is.
   the gate is re-run on it.
 - **Cost.** Every request is metered on your OpenAI account; a request carried about 2,050 input tokens on average in
   this run. What that costs is not measured here.
+
+### Moving the pin: Jev 1.16 (2026-12-22)
+
+routr moved its pin to `jev-1.16.0`, TypeSafe's first long-term support release: launched 2026-12-16 and, by its docs,
+available until at least 2028-12-16. On 2026-12-22 the alias `jev-latest` still answered as 1.14.0 and `jev-preview` as
+1.16.0; routr asks an exact version and follows neither. It is a maintainer decision, not a clean gate pass: the gate
+held 1.16 on the level (fewer right, more too high) and on `standalone`. routr no longer offers `jev-1.14.0`;
+TypeSafe still serves it.
+
+Three runs of each version on the same items, the mean of each (questions r5, c1):
+
+| | 1.14.0 | 1.16.0 |
+|---|---|---|
+| Level right, 104 labelled briefs | 82 | 79.3 |
+| One level too low / too high | 8.7 / 13.3 | 6.3 / 18.3 |
+| Level right, the 36 real tasks | 28.3 | 29.7 |
+| One level too low / too high, the 36 real tasks | 7.7 / 0 | 5.3 / 1 |
+| Level the same on 5 repeats (of 12) | 11.3 | 12 |
+| "Standalone" on the right side of 0.5 / decisively wrong (78) | 67.3 / 1.7 | 70.3 / 4 |
+| "Tiny" on the right side of 0.5 / decisively wrong (30) | 26.7 / 0 | 25 / 3 |
+| Report checks: expected readings (23) / claimed verdict (12) | 22 / 12 | 22 / 12 |
+| Reviewer verdicts right (80) | 67.3 | 70 |
+| Fact readings the same on 5 repeats (144, not gated) | 136.7 | 141 |
+
+- **It reads levels higher.** No labelled brief became too low in all three runs, and three real tasks stopped being
+  so; four briefs became too high in all three, one of them a real task. On 339 real tasks from the maintainer's
+  ledger, asked three times, it over-rated 19 to 20 where 1.14 over-rated 8 to 10, of the 65 where that can show, and
+  under-rated 9 to 10 of 10 (1.14: 10). So some easy work is advised one level higher than it needs.
+- **`standalone`.** Two of the 4 were already read wrong or nearly so by 1.14, one crosses the bar narrowly, and one is
+  new: a fragment read as self-contained.
+- **`tiny`.** The 3 are hand-written small jobs labelled one step above tiny, such as adding one flag to a command.
+- **Independent pieces are no longer a suggestion to split.** With 1.16, `split it across workers` would have come up in all three
+  runs on 15 of the 36 real tasks, each of which one worker carried; with 1.14 it came up on none. A stricter bar did not settle it
+  (7 of 36 in all three runs at 0.9), and no real brief is labelled for it, so whether 1.16 reads the fact rightly is not known. routr now
+  says in the reason, when the suggestion is `worth a worker`, that the pieces read as independent, for every decision model. That is a
+  change of what routr says, checked on these saved answers; whether leads split better with it is not measured.
+- **Its profile.** `sure_at` 0.8, by the rule for a model with no bar from 0.5 to 0.8 that reaches 89%: its sure levels were right 123 of
+  141 there, against 1.14's 145 of 160 at 0.7. On the 36 real tasks 30 right, 5 one level low, 1 one level high.
 
 ### Moving the pin: Jev 1.14 (2026-10-27)
 

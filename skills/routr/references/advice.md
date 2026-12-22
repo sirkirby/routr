@@ -26,8 +26,8 @@ Ask about the exact text the worker will get, not a summary of it: for a launch,
   Only true fallback and missing usage need your own reading of those parts. `launch` carries the saved decision-model entries and
   says the attempted model is unknown if fallback advice cannot identify it. `decision_model` names the answering model and is absent on fallback.
 - `worker`: whether the work is worth handing out at all: `do it yourself` (one or two small edits or one command), `settle it with
-  the user first` (the brief leaves them a decision), `split it across workers` (independent pieces), or `worth a
-  worker`. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
+  the user first` (the brief leaves them a decision), or `worth a
+  worker`. For `worth a worker`, `why` also says when the pieces read as independent: `deciding.md` says when to split. A suggestion with its reason; you know what else is running. From `routr subagent`, a worker is a
   subagent, and `why` gives a subagent's reasons (it runs on your own subscription, so a reserve is not one); from
   `routr dispatch`, a worker you start with `routr launch`. From `dispatch`, `worker.first_report` and a sentence
   in `notes` say, when this machine has enough runs of that kind of work, the time routr saw at least half of

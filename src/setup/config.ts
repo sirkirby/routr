@@ -25,7 +25,7 @@ const registry: Record<string, { label: string; folder?: unknown; effort?: unkno
 export const CONFIG_PATH = (h?: string) => join(CONFIG_DIR(h), "config.json");
 export const DEFAULTS: Config = {
   fallback_level: "standard",  // advised when the decision model cannot be reached
-  sure_at: null,               // confidence from which a level is presented as settled; null: the decision model's own (providers.ts; Jev 1.14's is 0.7)
+  sure_at: null,               // confidence from which a level is presented as settled; null: the decision model's own (providers.ts; Jev 1.16's is 0.8)
   decision: [{ provider: DEFAULT_PROVIDER, model: null }], // which System One model reads the brief (providers.ts); model null: the provider's default
   risk_above: 0.75,            // high_blast_radius probability that gets called out as high risk
   prefer: { research: "strong", review: "strong" }, // your preference per kind of work; shown to the agent as advice, never forced
