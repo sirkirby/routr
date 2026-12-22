@@ -5,10 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- `routr dispatch` names the account your settings put first across harnesses, says why, and fills in its launch command with your model for that level. A launch on another account shows both and keeps the lead's reason; nothing new is refused. (#PR)
-- Account use has a third value, `first`: `routr setup --yes --use claude=first` sends work there before `normal` and `fallback` accounts. (#PR)
-- A metered account with the same use as your subscriptions takes turns by launches, an even part unless you set `--share`, and waits while a subscription of its own harness has room. (#PR)
-- In `subscriptions`, `advised` replaces `most_room` and `share_due`, and a fallback account is always listed after the others with room. (#PR)
+- `routr dispatch` names the account your settings put first across harnesses, says why, and fills in its launch command with your model for that level. A launch on another account shows both and keeps the lead's reason; nothing new is refused. (#317)
+- Account use has a third value, `first`: `routr setup --yes --use claude=first` sends work there before `normal` and `fallback` accounts. (#317)
+- A metered account with the same use as your subscriptions takes turns by launches, an even part unless you set `--share`, and waits while a subscription of its own harness has room. (#317)
+- In `subscriptions`, `advised` replaces `most_room` and `share_due`, and a fallback account is always listed after the others with room. (#317)
 
 ## v0.25.4 — 2026-12-21
 
