@@ -9,7 +9,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v0.26.1.md)
 
-- routr reads briefs with Jev `jev-1.16.0`, TypeSafe's long-term support release, replacing `jev-1.14.0`, which routr no longer offers. It reads fewer real tasks too low, and rates some easy work one level higher. (#320)
+- routr reads briefs with Jev `jev-1.16.0`, TypeSafe's long-term support release, replacing `jev-1.14.0`, which routr no longer offers. It reads fewer real tasks too low, and rates some easy work one level higher. Jev's default bar for a `sure` level rises from 0.7 to 0.8. (#320)
 - `split it across workers` is no longer a suggestion: when the suggestion is `worth a worker` and the brief's pieces read as independent, its reason says so, and the lead decides whether to split. (#320)
 
 ## v0.26.0 — 2026-12-22
