@@ -20,7 +20,7 @@ needs are for its own chosen decision providers, and those are optional: it can 
 back, routr asks a fixed set of narrow yes-or-no questions about the text. They were tuned against real briefs and
 real worker reports: the ones that separated easy work from hard work, and good reports from flawed ones, stayed,
 and the rest were dropped ([the evidence](docs/evidence.md)). A System One model answers them with calibrated
-probabilities, nearly always the same when asked again: [TypeSafe's Jev](https://docs.typesafe.ai) by default, well under a second,
+probabilities, nearly always with the same yes, no or unclear when asked again: [TypeSafe's Jev](https://docs.typesafe.ai) by default, well under a second,
 or Cloudflare's open [Clef](https://blog.cloudflare.com/clef-decision-models/), on your Cloudflare account or free
 on your own machine through [Ollama](https://ollama.com), or OpenAI's GPT-6 Luna on your OpenAI account. Jev gets the
 most levels right on the real tasks in routr's tests; [how each compares](docs/evidence.md#decision-models). Code adds each subscription's live usage. The
