@@ -5,9 +5,9 @@ import type { Enrollment } from "../launch/launch.ts";
 import { projectStore, retryBusy } from "./store.ts";
 import { pair, peers } from "./peers.ts";
 import { peerHistory, inbox, receive, sent, submit } from "./mail.ts";
-import { current, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
+import { current, defaultLease, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
 
-export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
+export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {}) {
   if (!Number.isSafeInteger(lease) || lease < 1) throw new Error("invalid lease");
   const project = projectStore(cwd, clock);
   const actor = (members: Member[], who: Caller, now: number) => {
@@ -31,7 +31,7 @@ export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
   };
   return {
     enrollment,
-    wait: (who: Caller, options?: Parameters<typeof wait>[2]) => wait(project, who, options),
+    wait: (who: Caller, options?: Parameters<typeof wait>[2]) => wait(project, who, options, lease),
     join: (who: Caller, previous?: string) => project.edit((s, now) => join(s.members, who, now, previous)),
     roster: (who: Caller) => project.edit((s, now) => {
       const me = actor(s.members, who, now);

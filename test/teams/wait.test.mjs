@@ -168,3 +168,70 @@ test("a scoped wait contending with mail publication returns the question and tu
   expect(second.workers[0].turns).toEqual([]);
   expect(api.inbox(alpha)[0].read).toBe(false);
 });
+
+test("watching project leads notices late arrivals and departures without consuming other teams' work", async () => {
+  const { api, advance, start, s } = setup();
+  const initial = await api.wait(alpha, { roster_key: null, names: [s.name] });
+  expect(initial.leads.map((m) => m.description)).toEqual([""]);
+  expect(initial.selection.runs).toEqual([s.run]);
+  const watch = initial.selection;
+  expect(watch.roster_key).toMatch(/^[a-f0-9]{64}$/);
+  advance(10);
+  api.roster(beta);
+  api.describe(alpha, "My own change");
+  start(beta, spec("unrelated", "c"));
+  const stable = await api.wait(alpha, watch);
+  expect(stable.leads).toBeUndefined();
+  expect(stable.selection).toEqual(watch);
+  expect(JSON.stringify(stable)).not.toContain("unrelated");
+  const late = { ...beta, session: "third", instance: "elsewhere" };
+  let pauses = 0;
+  const arrived = await api.wait(alpha, { ...watch, timeout: 2000, pause: async () => {
+    expect(++pauses).toBe(1);
+    api.join(late);
+    api.describe(late, "Release checks");
+  } });
+  expect(arrived.leads.map((m) => m.description)).toEqual(["", "Release checks"]);
+  expect(arrived.workers[0].turns).toEqual([]);
+  expect(arrived.selection.runs).toEqual(watch.runs);
+  expect(arrived.selection.roster_key).not.toBe(watch.roster_key);
+  api.describe(late, "Release ready");
+  const changed = await api.wait(alpha, arrived.selection);
+  expect(changed.leads[1].description).toBe("Release ready");
+  advance(1001);
+  const stale = await api.wait(alpha, changed.selection);
+  expect(stale.leads.map((m) => m.presence)).toEqual(["stale", "stale"]);
+  api.roster(late);
+  expect((await api.wait(alpha, stale.selection)).leads[1].presence).toBe("active");
+  api.leave(late);
+  api.leave(beta);
+  expect((await api.wait(alpha, stale.selection)).leads).toEqual([]);
+  expect((await api.wait(alpha)).leads).toBeUndefined();
+  await expect(api.wait(alpha, { roster_key: "invalid" })).rejects.toThrow("invalid selection");
+  await expect(api.wait(worker(s), { roster_key: null })).rejects.toThrow();
+});
+
+test("a wait with no matching names keeps listening for mail without taking a later worker's turn", async () => {
+  const { api, ask, start, s } = setup();
+  const none = await api.wait(alpha, { names: ["later"], roster_key: null });
+  expect(none.missing).toEqual(["later"]);
+  expect(none.selection.runs).toEqual([]);
+  start(alpha, spec("later", "e"));
+  const id = ask().message_id;
+  const next = await api.wait(alpha, JSON.parse(JSON.stringify(none.selection)));
+  expect(next.workers).toEqual([]);
+  expect(next.leads).toBeUndefined();
+  expect(next.messages.map((m) => m.message_id)).toEqual([id]);
+  expect(next.selection).toEqual(none.selection);
+  expect((await api.wait(alpha, { names: [s.name] })).workers[0].turns.map((t) => t.turn)).toEqual([1]);
+});
+
+test("invalid selection values cannot widen a wait or consume a pending question", async () => {
+  const { api, s, ask } = setup(), id = ask().message_id;
+  for (const selection of [{ runs: null }, { runs: false }, { names: null }, { names: "" }, { names: [] },
+    { names: s.name }, { runs: s.run }, { names: [s.name], runs: [] }])
+    await expect(api.wait(alpha, selection)).rejects.toThrow("invalid selection");
+  const next = await api.wait(alpha);
+  expect(next.messages.map((m) => m.message_id)).toEqual([id]);
+  expect(next.workers[0].turns.map((t) => t.turn)).toEqual([1]);
+});

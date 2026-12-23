@@ -124,6 +124,24 @@ export function reportLaunch(members: Member[], me: Member, run: string, result:
   if (result === "refused") end(members, m);
 }
 export const reachable = (m: Member) => m.status === "open" && !!m.instance && (!m.worker || m.worker.launch === "accepted");
+export const defaultLease = 120_000;
+function contact(m: Member, now: number, lease: number, live: boolean) {
+  return {
+    presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
+    delivery: live ? "inbox" : "unavailable",
+  };
+}
+
+// A waiting lead cares about other leads coming and going, changes of purpose
+// and reachability. Heartbeats, private worker progress and its own status stay quiet.
+export function projectLeads(members: Member[], me: Member, now: number, lease = defaultLease) {
+  if (me.worker) throw new Error("lead required");
+  const leads = members.filter((m) => !m.worker && m !== me && m.status !== "ended").map((m) => ({
+    participant: m.id, description: m.description, ...contact(m, now, lease, reachable(m)),
+  }));
+  return { leads, roster_key: fingerprint(me.id, JSON.stringify(leads)) };
+}
+
 export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean, peer: (m: Member) => boolean) {
   return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id || peer(m) :
     !m.worker || m.worker.owner === me.id))).map((m) => {
@@ -132,8 +150,7 @@ export function roster(members: Member[], me: Member, now: number, lease: number
       participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
       ...(m.worker ? { run: m.worker.run, name: m.worker.name } : {}),
       last_seen: m.instance ? m.seen : null,
-      presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
-      delivery: live ? "inbox" : "unavailable",
+      ...contact(m, now, lease, live),
     };
   });
 }

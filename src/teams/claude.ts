@@ -8,7 +8,7 @@ import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, submit, validBody, validKey, type Message } from "./mail.ts";
-import { current, exact, identifier, join, sameSession, type Caller, type Member } from "./participants.ts";
+import { current, exact, identifier, join, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
@@ -18,6 +18,26 @@ function direct(cwd: string, input: unknown) {
     typeof e.session_id !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(e.session_id) ||
     subordinate.some((k) => k in e) || realPath(cwd) !== realPath(e.cwd)) return;
   return { harness: "claude", session: e.session_id };
+}
+
+// An integration must first identify an independently started instance and
+// its project outside the event. Never use this as a fallback for workerStart.
+export async function leadStart(cwd: string, input: unknown, verified: { caller: Caller; project: string }, clock = Date.now) {
+  try {
+    const event = fields(input), who = verified.caller;
+    if (event.hook_event_name !== "SessionStart" || event.source !== "startup" ||
+      who.role !== "lead" || who.harness !== "claude") return;
+    const origin = direct(cwd, input);
+    if (!origin || origin.session !== who.session) return;
+    const project = projectStore(cwd, clock);
+    if (project.project !== verified.project) return;
+    return await retryBusy(() => project.edit((s, now) => {
+      const result = join(s.members, who, now);
+      if (result.state !== "joined") return;
+      const me = current(s.members, who, now);
+      return { participant: me.id, ...projectLeads(s.members, me, now) };
+    }));
+  } catch { return; }
 }
 
 // No run or role on the command line. Only a preallocated worker can enter here.

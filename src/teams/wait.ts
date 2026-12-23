@@ -3,10 +3,10 @@
 import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
-import { current, identifier, type Caller, type Member } from "./participants.ts";
+import { current, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
 import { retryBusy, TeamError, type Project } from "./store.ts";
 
-type Selection = { names?: string[]; runs?: string[] };
+type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
 type Progress = { run: string; state: string; notice: boolean; turns: { turn: number; outcome: string }[] };
 const unavailable = (run: string, state: string): Progress => ({ run, state, notice: false, turns: [] });
@@ -24,9 +24,13 @@ function observe(project: Project, m: Member, run: string): Progress {
   return result.ok ? result.value : unavailable(run, result.reason);
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-export async function wait(project: Project, who: Caller, { names, runs, timeout = 0, pause = sleep }: Options = {}) {
-  if (!Number.isSafeInteger(timeout) || timeout < 0 || names && runs || names && (!names.length || !names.every((n) => typeof n === "string" && WORKER_NAME.test(n))) ||
-    runs && (!runs.length || !runs.every(identifier))) throw new TeamError("invalid selection");
+export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
+  // A saved selection with zero matches is mail-only. Only an omitted
+  // selection follows all direct workers, including those launched later.
+  if (roster_key != null && !digest(roster_key) || !Number.isSafeInteger(timeout) || timeout < 0 ||
+    names !== undefined && (runs !== undefined || !Array.isArray(names) || !names.length ||
+      !names.every((n) => typeof n === "string" && WORKER_NAME.test(n))) ||
+    runs !== undefined && (!Array.isArray(runs) || !runs.every(identifier))) throw new TeamError("invalid selection");
   // Resolve names only on the first successful observation. A missing name is stale even
   // if it becomes available later. An unselected wait follows all direct workers.
   let selected = runs ? [...new Set(runs)] : undefined;
@@ -51,10 +55,14 @@ export async function wait(project: Project, who: Caller, { names, runs, timeout
         return m ? observe(project, m, run) : unavailable(run, "stale");
       });
       const messages = inbox(s, me, "present");
-      return { workers, messages, missing, selection: selected ? { runs: selected } : {} };
+      // Omitted leaves ordinary waits unchanged. Null asks for an initial roster,
+      // including an empty one. Keep the new roster key with the selected runs.
+      const view = roster_key === undefined ? undefined : projectLeads(s.members, me, now, lease);
+      const selection = { ...(selected && { runs: selected }), ...(view && { roster_key: view.roster_key }) };
+      return { workers, messages, missing, selection, ...(view && view.roster_key !== roster_key && { leads: view.leads }) };
     }));
     const left = deadline - performance.now();
-    if (left <= 0 || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
+    if (left <= 0 || result.leads !== undefined || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
       ["unavailable", "busy", "unsupported", "stale"].includes(w.state))) return result;
     await pause(Math.min(500, left));
   }

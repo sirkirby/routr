@@ -3,7 +3,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { team } from "../../src/teams/team.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { claudeCalls, claudeWorkerCalls, workerStart } from "../../src/teams/claude.ts";
+import { localProject } from "../../src/platform/git-checkout.ts";
+import { leadStart, claudeCalls, claudeWorkerCalls, workerStart } from "../../src/teams/claude.ts";
 import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
 
 const session = "33333333-4444-4333-8444-555555555555";
@@ -184,4 +185,60 @@ test("the worker cannot change its approved key or act after replacement", async
   expect(await tools.invoke("question", { callId, ...args })).toBeUndefined();
   expect(await issue()).toBeUndefined();
   expect(api.inbox(alpha)).toHaveLength(0);
+});
+
+test("a verified independent start sees just the other leads and never registers a worker or child", async () => {
+  const { api, peer, cwd, file, clock, reserve } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "fresh" }, event = hook(peer);
+  const proof = { caller: who, project: localProject(cwd) };
+  const start = (e = event, p = proof) => leadStart(peer, e, p, clock);
+  const id = api.join(alpha).participant;
+  api.describe(alpha, "Storage reads");
+  const initial = readFileSync(file, "utf8");
+  for (const change of [{ agent_id: null }, { agent_type: "worker" }, { parent_session_id: session }, { team_name: "" },
+    { parent_thread_id: "child" }, { forked_from_id: "fork" }, { source: "resume" }, { source: "compact" },
+    { hook_event_name: "UserPromptSubmit" }, { cwd }, { session_id: crypto.randomUUID() }])
+    expect(await start({ ...event, ...change })).toBeUndefined();
+  expect(await start(event, { ...proof, project: "f".repeat(64) })).toBeUndefined();
+  expect(await start(event, { ...proof, caller: { ...who, harness: "codex" } })).toBeUndefined();
+  expect(await start(event, { ...proof, caller: worker(spec("writer", "a")) })).toBeUndefined();
+  expect(readFileSync(file, "utf8")).toBe(initial);
+  const joined = await start({ ...event, prompt: "private task", transcript_path: "private transcript" });
+  expect(joined.leads).toEqual([{ participant: id, description: "Storage reads", presence: "active", delivery: "inbox" }]);
+  expect((await start()).participant).toBe(joined.participant);
+  expect(api.roster(alpha).map((m) => m.description)).toEqual(["Storage reads", ""]);
+  expect(readFileSync(file, "utf8")).not.toContain("private");
+  expect(await start(event, { ...proof, caller: { ...who, instance: "concurrent" } })).toBeUndefined();
+  expect(() => api.roster(who)).toThrow();
+  const other = { ...spec("writer", "c"), session: crypto.randomUUID() };
+  reserve(alpha, other);
+  const reserved = () => start({ ...event, session_id: other.session }, { ...proof, caller: { ...who, session: other.session } });
+  expect(await reserved()).toBeUndefined();
+  api.launch(alpha, other.run, "refused");
+  expect(await reserved()).toBeUndefined();
+  expect(api.roster(alpha).filter((m) => m.role === "lead")).toHaveLength(2);
+});
+
+test("the startup roster hands off to a quiet wait without reading mail or reviving an ended session", async () => {
+  const { api, peer, cwd, clock } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "first" };
+  const verified = { caller: who, project: localProject(cwd) };
+  const initial = await leadStart(peer, hook(peer), verified, clock);
+  expect(initial.leads).toEqual([]);
+  expect((await api.wait(who, { roster_key: initial.roster_key })).leads).toBeUndefined();
+  api.join(alpha);
+  const letter = api.message(alpha, { to: initial.participant, request: true, text: "Private question", key: messageKey(clock()) });
+  const news = await api.wait(who, { roster_key: initial.roster_key });
+  expect(news.leads).toHaveLength(1);
+  expect(news.messages.map((m) => m.message_id)).toEqual([letter.message_id]);
+  expect(JSON.stringify(news)).not.toContain("Private question");
+  expect(api.inbox(who)[0].read).toBe(false);
+  const resumed = { ...who, instance: "resumed" };
+  api.join(resumed, who.instance);
+  expect(await leadStart(peer, hook(peer), verified, clock)).toBeUndefined();
+  await expect(api.wait(who, news.selection)).rejects.toThrow("unavailable");
+  expect(api.read(resumed, letter.message_id).text).toBe("Private question");
+  api.leave(resumed);
+  expect(await leadStart(peer, hook(peer), { ...verified, caller: resumed }, clock)).toBeUndefined();
+  expect(api.roster(alpha)).toHaveLength(1);
 });
