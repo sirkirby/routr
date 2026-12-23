@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
 import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.ts";
-import { newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
+import { FORMAT, newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { startEnv } from "../../harnesses/start-plan.ts";
@@ -49,7 +49,7 @@ const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } =
   const turns = savedHistory(data);
   if (!turns) return { unreadable: "invalid" };
   const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
-  return { value: { state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
+  return { value: { format: number("format"), state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
     harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
     updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
     turns: data.turns == null ? undefined : turns,
@@ -218,6 +218,21 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
 // and `ctx`, what the commands gave the module: { env, ready, spawn, store }. `record` is null only where `unreadable` is set.
 
 const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
+// Complete retained history only. A scoped reader never probes the harness, reports raw
+// output or charges a turn. The holder remains the sole source of observed headless usage.
+export function retainedProgress(dir: string) {
+  const st = stateAt(dir).value;
+  if (st?.format !== FORMAT || !st.turns || !st.session_id || !st.gen || !Number.isSafeInteger(st.gen) || st.gen < 1 ||
+    st.turn !== st.turns.length || !st.state || !["idle", "failed", "stopped", "no_task"].includes(st.state) && !RUNNING.has(st.state)) return null;
+  const turns: { turn: number; outcome: string }[] = [];
+  for (const t of st.turns) {
+    if (t.turn !== turns.length + 1) return null;
+    if (t.outcome == null && t.turn === st.turn && RUNNING.has(st.state)) break;
+    if (!t.outcome || !(HOLDER_ENDS.has(t.outcome) || t.outcome === "no_finish" || t.outcome === "not_started")) return null;
+    turns.push({ turn: t.turn, outcome: t.outcome });
+  }
+  return { gen: st.gen, state: st.state, session: st.session_id, turns };
+}
 // What a stop found, said: { state, ok, said, warnings, next }. `p` is the probe; `read`, what its state file says (an
 // unreadable record is read as unreadable too); `left`, whether the harness's recorded group still has members; `reply`,
 // what a holder that answered said to being asked to stop.

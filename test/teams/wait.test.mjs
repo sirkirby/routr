@@ -1,0 +1,157 @@
+import { expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
+import { waitCommand } from "../../src/workers/workers.ts";
+import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { alpha, beta, fixture, spec, worker } from "./fixture.mjs";
+
+function setup() {
+  const f = fixture(), { api, peer, clock } = f, store = recordStore();
+  const a = api.join(alpha).participant;
+  api.join(beta);
+  const s = { ...spec("writer", "a"), harness: "claude" };
+  const dir = store.runDir(s.name);
+  mkdirSync(dir, { recursive: true });
+  const record = (id = s.run, cwd = peer) => store.write(dir, newRecord({ id, name: s.name, cwd, kind: s.harness, model: "fixture" }, { backend: "headless" }));
+  const save = (over = {}) => writeFileSync(join(dir, "state.json"), JSON.stringify({
+    format: 1, gen: 1, session_id: s.session, state: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished", report: "private-path" }], ...over,
+  }));
+  f.start(alpha, s);
+  save();
+  const ask = () => api.message(beta, { key: messageKey(clock()), text: "Private request body", to: a, request: true });
+  return { ...f, store, dir, record, save, s, ask };
+}
+
+for (const first of ["legacy", "scoped"]) test(first + " reader first still leaves exactly one turn for the other reader", async () => {
+  const { api, s, dir, save, ask } = setup();
+  note(dir, "turn", { by: "holder", turn: 1 });
+  const events = join(dir, OBSERVED_FILE), before = readFileSync(events, "utf8");
+  const legacy = async () => {
+    const out = await waitCommand(["--name", s.name, "--timeout", "0"], { env: {} });
+    expect(out.ok).toBe(true);
+    return out.workers[0].turns.map((t) => t.turn);
+  };
+  const scoped = async () => {
+    const out = await api.wait(alpha);
+    expect(JSON.stringify(out)).not.toContain("private-path");
+    return out.workers[0].turns.map((t) => t.turn);
+  };
+  expect((await api.wait(beta)).workers).toEqual([]);
+  expect((await api.wait(beta, { runs: [s.run] })).workers[0].state).toBe("stale");
+  if (first === "legacy") {
+    expect(await legacy()).toEqual([1]);
+    expect(await scoped()).toEqual([1]);
+  } else {
+    expect(await scoped()).toEqual([1]);
+    expect(existsSync(join(dir, "seen.json"))).toBe(false);
+    expect(await legacy()).toEqual([1]);
+  }
+  expect(await scoped()).toEqual([]);
+  expect(await legacy()).toEqual([]);
+  const mail = ask();
+  save({ turn: 2, state: "working", turns: [{ turn: 1, outcome: "finished" }, { turn: 2 }] });
+  const response = await api.wait(alpha);
+  expect(response.messages[0].message_id).toBe(mail.message_id);
+  expect(response.workers[0].turns).toEqual([]);
+  expect(JSON.stringify(response)).not.toContain("Private request body");
+  expect(api.inbox(alpha)).toHaveLength(1);
+  save({ gen: 2, turn: 2, turns: [{ turn: 1, outcome: "finished" }, { turn: 2, outcome: "finished" }] });
+  expect(await scoped()).toEqual([2]);
+  expect(await legacy()).toEqual([2]);
+  expect(readFileSync(events, "utf8")).toBe(before);
+});
+
+test("waiting with no workers still returns new mail, presented once and left readable", async () => {
+  const { api, clock } = fixture(), id = api.join(alpha).participant;
+  api.join(beta);
+  const result = await api.wait(alpha, { timeout: 2000, pause: async () => {
+    api.message(beta, { key: messageKey(clock()), to: id, text: "hello", request: false });
+  } });
+  expect(result.selection).toEqual({});
+  expect(result.workers).toEqual([]);
+  expect(result.messages).toHaveLength(1);
+  expect((await api.wait(alpha)).messages).toHaveLength(0);
+  expect(api.read(alpha, result.messages[0].message_id).text).toBe("hello");
+});
+
+test("a name resolves once across a pause and retry, even as an identically named replacement appears", async () => {
+  const { api, s, save, record, ask } = setup(), next = { ...s, session: "new", run: "b".repeat(32) };
+  save({ state: "working", turns: [{ turn: 1 }] });
+  const response = await api.wait(alpha, { names: [s.name], timeout: 2000, pause: async () => {
+    record(next.run);
+    save({ session_id: next.session });
+    ask();
+  } });
+  expect(response.messages).toHaveLength(1);
+  expect(response.selection).toEqual({ runs: [s.run] });
+  expect(response.workers[0]).toMatchObject({ run: s.run, state: "stale", turns: [] });
+  expect((await api.wait(alpha, response.selection)).workers[0].state).toBe("stale");
+  expect((await api.wait(alpha, { names: ["missing"] })).missing).toEqual(["missing"]);
+  await expect(api.wait(worker(s))).rejects.toThrow();
+});
+
+test("a busy lock, unverified session, unsupported backend or incomplete history never consumes progress", async () => {
+  const { api, store, dir, s, record, save } = setup();
+  const view = async () => (await api.wait(alpha)).workers[0];
+  await store.lock(s.name, async () => expect((await view()).state).toBe("busy"));
+  save({ format: 2 });
+  expect((await view()).state).toBe("unavailable");
+  save({ session_id: "somebody-else" });
+  expect((await view()).state).toBe("stale");
+  save({ turns: [{ turn: 2, outcome: "finished" }] });
+  expect((await view()).state).toBe("unavailable");
+  save({ turns: [{ turn: 1, outcome: "future-outcome" }] });
+  expect((await view()).state).toBe("unavailable");
+  writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, name: s.name, id: s.run, backend: "terminal" }));
+  expect((await view()).state).toBe("unsupported");
+  record();
+  save({ state: "failed" });
+  expect(await view()).toMatchObject({ turns: [{ turn: 1, outcome: "finished" }], notice: true });
+  expect(await view()).toMatchObject({ turns: [], notice: false });
+  save({ gen: 2, state: "failed" });
+  expect(await view()).toMatchObject({ turns: [], notice: true });
+});
+
+test("a replaced run cannot use its prior address to read, acknowledge or send mail", () => {
+  const { api, record, s, clock } = setup(), who = worker(s);
+  const owner = api.roster(who).find((m) => m.role === "lead").participant;
+  const recipient = api.roster(alpha).find((m) => m.run === s.run).participant;
+  const post = (from, to) => api.message(from, { to, key: messageKey(clock()), text: "private", request: true });
+  const id = post(alpha, recipient).message_id;
+  record("f".repeat(32));
+  expect(api.roster(alpha).find((m) => m.run === s.run).delivery).toBe("unavailable");
+  expect(() => api.read(who, id)).toThrow();
+  expect(() => api.ack(who, id)).toThrow();
+  expect(() => post(who, owner)).toThrow();
+  expect(() => post(alpha, recipient)).toThrow();
+  expect(api.status(alpha, id).recipients[0]).toMatchObject({ read: false, acknowledged: false });
+  expect(() => api.retire(beta, s.run)).toThrow();
+  api.retire(alpha, s.run);
+  expect(api.roster(alpha).some((m) => m.run === s.run)).toBe(false);
+});
+
+test("concurrent scoped observers present a completion and question once without marking either read", async () => {
+  const { cwd, home, clock, ask, api, dir } = setup(), id = ask().message_id;
+  const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
+    const api = team(process.cwd(), { clock: () => ${clock()} });
+    for (let i = 0; i < 20; i++) {
+      try {
+        const r = await api.wait(${JSON.stringify(alpha)});
+        console.log(JSON.stringify([r.workers[0].turns.length, r.messages.length]));
+        break;
+      } catch (error) { if (error.message !== "busy") throw error; await Bun.sleep(10); }
+    }`;
+  const observed = await Promise.all([1, 2].map(async () => {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+      cwd, env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stdout: "pipe", stderr: "inherit",
+    });
+    const output = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(0);
+    return JSON.parse(output);
+  }));
+  expect(observed.sort()).toEqual([[0, 0], [1, 1]]);
+  expect(api.inbox(alpha)[0]).toMatchObject({ message_id: id, read: false, acknowledged: false });
+  expect(existsSync(join(dir, "seen.json"))).toBe(false);
+});

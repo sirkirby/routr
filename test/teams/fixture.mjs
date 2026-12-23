@@ -1,7 +1,8 @@
 import { afterEach, expect } from "bun:test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
+import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
 import { team } from "../../src/teams/team.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
 import { localProject } from "../../src/platform/git-checkout.ts";
@@ -10,8 +11,8 @@ const original = process.env.ROUTR_HOME;
 afterEach(() => { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; });
 export const lead = (session) => ({ role: "lead", harness: "fixture", session, instance: session + "-live" });
 export const alpha = lead("alpha"), beta = lead("beta");
-export const spec = (name, digit, isolated = false) => ({ name, run: digit.repeat(32), isolated, session: name + "-" + digit, harness: "fixture" });
-export const worker = (s) => ({ ...lead(s.session), role: "worker", run: s.run });
+export const spec = (name, digit, isolated = false) => ({ name, run: digit.repeat(32), isolated, session: name + "-" + digit, harness: "claude" });
+export const worker = (s) => ({ ...lead(s.session), harness: s.harness, role: "worker", run: s.run });
 export function fixture() {
   const home = scratch("team"), cwd = join(home, "project"), peer = join(home, "peer");
   process.env.ROUTR_HOME = home;
@@ -27,11 +28,23 @@ export function fixture() {
   const clock = () => time, open = (dir = cwd) => team(dir, { clock, lease: 1000 });
   const file = join(STATE_DIR(), "teams", localProject(cwd) + ".json");
   const api = open();
+  function reserve(owner, s) {
+    const store = recordStore(), folder = store.runDir(s.name);
+    mkdirSync(folder, { recursive: true });
+    store.write(folder, newRecord({ id: s.run, name: s.name, kind: s.harness, cwd: peer, model: "fixture" }, { backend: "headless" }));
+    return store.tryRead(s.name, () => api.reserve(owner, s));
+  }
+  function confirm(owner, s) {
+    writeFileSync(join(recordStore().runDir(s.name), "state.json"), JSON.stringify({
+      format: 1, state: "working", session_id: s.session, gen: 1, turn: 1, turns: [{ turn: 1 }],
+    }));
+  }
   function start(owner, s) {
-    const id = api.reserve(owner, s);
+    const id = reserve(owner, s);
+    confirm(owner, s);
     api.launch(owner, s.run, "accepted");
     expect(api.join(worker(s))).toEqual({ participant: id, state: "joined" });
     return id;
   }
-  return { home, cwd, peer, file, api, open, start, clock, advance(ms) { time += ms; } };
+  return { home, cwd, peer, file, api, open, start, reserve, confirm, clock, advance(ms) { time += ms; } };
 }

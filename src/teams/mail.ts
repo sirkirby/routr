@@ -84,7 +84,7 @@ function status(m: Message) {
 function resolved(m: Message, now: number) {
   if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
 }
-export function submit(s: State, me: Member, now: number, action: Outgoing) {
+export function submit(s: State, me: Member, now: number, action: Outgoing, check: (member: Member) => void) {
   const { key, text } = action, reply = "reply_to" in action;
   if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
     !validKey(key) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !body(text) ||
@@ -108,9 +108,12 @@ export function submit(s: State, me: Member, now: number, action: Outgoing) {
     }
   }
   if (!target) throw new Error("unknown recipient");
-  const recipients = s.members.filter((p) => permitted(me, p, target) && reachable(p)).map((p) => ({
-    participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
-  }));
+  const recipients = s.members.filter((p) => permitted(me, p, target) && reachable(p)).map((p) => {
+    check(p);
+    return {
+      participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
+    };
+  });
   if (!recipients.length) throw new Error("no recipients");
   for (const r of recipients) {
     const outstanding = s.messages.filter((m) => {

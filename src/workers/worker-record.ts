@@ -146,6 +146,22 @@ export function recordStore(root = STATE_DIR()) {
     readAt: readRecordAt,
     // Whole, owner-only, into a folder that exists: a reader never sees it half written. Only what newRecord or amend built.
     write: (folder: string, record: BuiltRecord) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
+    // Only the process holding the launch lock can bind a worker before its first hook.
+    reserved: (name: string) => WORKER_NAME.test(name) && lockOwned(join(dir, name + ".lock")) ? readRecordAt(runDir(name)) : null,
+    // A short synchronous observation. Never wait behind a launch while holding a project
+    // guard. Use the same name lock as cleanup and replacement, and never look up another name.
+    tryRead: <T>(name: string, fn: (dir: string, record: Stored | null) => T): T | null => {
+      if (!WORKER_NAME.test(name)) return null;
+      const file = join(dir, name + ".lock");
+      if (!takeLock(file, lockIsStale)) return null;
+      const token = lockToken(file);
+      try {
+        if (!lockOwned(file, token)) return null;
+        const folder = runDir(name), value = fn(folder, readRecordAt(folder));
+        if (!lockOwned(file, token)) throw new Error("worker lock lost");
+        return value;
+      } finally { releaseFileLock(file, token); }
+    },
     // Starting a holder and removing a run folder go through one lock per worker, so cleanup can never delete a folder
     // a send is starting a new holder in. Taken over only when its taker has gone (the state files' lock). `fn` gets
     // `assertOwned`, which throws once the lock is no longer this call's: checks await channels and git, so a lock at

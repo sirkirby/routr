@@ -45,13 +45,14 @@ test("two claimants suspend delivery until a verified resume, a late previous in
 });
 
 test("reservation precedes first hook and survives uncertain submission without promotion or name reuse", () => {
-  const { api, open } = fixture(), a = spec("writer", "a"), w = worker(a);
+  const { api, open, reserve, confirm } = fixture(), a = spec("writer", "a"), w = worker(a);
   const owner = api.join(alpha).participant;
   api.join(beta);
-  const id = api.reserve(alpha, a);
-  expect(api.reserve(alpha, a)).toBe(id);
+  const id = reserve(alpha, a);
+  expect(() => api.reserve(alpha, a)).toThrow();
+  expect(reserve(alpha, a)).toBe(id);
   expect(api.join(w)).toEqual({ participant: id, state: "pending" });
-  expect(() => api.join(lead(w.session))).toThrow();
+  expect(() => api.join({ ...lead(w.session), harness: w.harness })).toThrow();
   expect(() => api.join({ ...w, run: "b".repeat(32) })).toThrow();
   expect(() => api.reserve(beta, a)).toThrow();
   expect(() => api.launch(beta, a.run, "accepted")).toThrow();
@@ -61,6 +62,7 @@ test("reservation precedes first hook and survives uncertain submission without 
   expect(() => open().launch(alpha, a.run, "accepted")).toThrow();
   expect(() => api.reserve(alpha, spec("writer", "c"))).toThrow();
   expect(open().join(w).state).toBe("pending");
+  confirm(alpha, a);
   api.launch(alpha, a.run, "accepted", true);
   expect(api.roster(w).map((m) => m.participant)).toEqual([owner, id]);
   expect(api.roster(beta).map((m) => m.role)).toEqual(["lead", "lead"]);
@@ -70,13 +72,13 @@ test("reservation precedes first hook and survives uncertain submission without 
 });
 
 test("a confirmed refusal leaves a tombstone for a delayed hook and frees just the name", () => {
-  const { api, start } = fixture(), a = spec("reader", "a"), b = spec("reader", "b");
+  const { api, start, reserve } = fixture(), a = spec("reader", "a"), b = spec("reader", "b");
   api.join(alpha);
-  const id = api.reserve(alpha, a);
+  const id = reserve(alpha, a);
   api.launch(alpha, a.run, "refused");
   expect(start(alpha, b)).not.toBe(id);
   expect(() => api.join(worker(a))).toThrow();
-  expect(() => api.join(lead(a.session))).toThrow();
+  expect(() => api.join({ ...lead(a.session), harness: a.harness })).toThrow();
   expect(() => api.launch(alpha, a.run, "accepted", true)).toThrow();
   expect(api.roster(alpha)[1].run).toBe(b.run);
 });

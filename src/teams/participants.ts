@@ -8,7 +8,7 @@ type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role: "worker"; run: string });
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
-type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch };
+type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; notice: string | null };
 export type Member = { id: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
@@ -24,6 +24,7 @@ const session = (who: Origin) => {
   if (!text(who.harness) || !text(who.session)) throw new Error("invalid caller");
   return fingerprint(who.harness, who.session);
 };
+export const sameSession = (member: Member, origin: Origin) => member.session === session(origin);
 const instance = (value: string) => {
   if (!text(value)) throw new Error("invalid instance");
   return fingerprint(value);
@@ -35,8 +36,9 @@ function validMember(value: unknown): value is Member {
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
-    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch"]) && identifier(w.run) && name(w.name) &&
-      identifier(w.owner) && typeof w.isolated === "boolean" && typeof w.launch === "string" &&
+    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice"]) && identifier(w.run) && name(w.name) &&
+      identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task)$/.test(w.notice)) &&
+      typeof w.isolated === "boolean" && typeof w.launch === "string" &&
       ["reserved", "blocked", "uncertain", "accepted", "refused"].includes(w.launch) && (w.launch !== "refused" || m.status === "ended"));
 }
 export function validMembers(value: unknown): value is Member[] {
@@ -106,7 +108,7 @@ export function reserve(members: Member[], me: Member, spec: Reservation) {
     prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
   if (members.some((m) => m.session === key || m.worker?.run === spec.run || m.status !== "ended" && m.worker?.name === spec.name))
     throw new Error("already reserved");
-  const m = fresh(key, { owner: me.id, run: spec.run, name: spec.name, isolated: spec.isolated, launch: "reserved" });
+  const m = fresh(key, { owner: me.id, run: spec.run, name: spec.name, isolated: spec.isolated, launch: "reserved", turn: 0, notice: null });
   members.push(m);
   return m.id;
 }
@@ -122,13 +124,16 @@ export function reportLaunch(members: Member[], me: Member, run: string, result:
   if (result === "refused") end(members, m);
 }
 export const reachable = (m: Member) => m.status === "open" && !!m.instance && (!m.worker || m.worker.launch === "accepted");
-export function roster(members: Member[], me: Member, now: number, lease: number) {
+export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean) {
   return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id :
-    !m.worker || m.worker.owner === me.id))).map((m) => ({
-    participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
-    ...(m.worker ? { run: m.worker.run, name: m.worker.name } : {}),
-    last_seen: m.instance ? m.seen : null,
-    presence: !reachable(m) || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
-    delivery: reachable(m) ? "inbox" : "unavailable",
-  }));
+    !m.worker || m.worker.owner === me.id))).map((m) => {
+    const live = reachable(m) && available(m);
+    return {
+      participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
+      ...(m.worker ? { run: m.worker.run, name: m.worker.name } : {}),
+      last_seen: m.instance ? m.seen : null,
+      presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
+      delivery: live ? "inbox" : "unavailable",
+    };
+  });
 }

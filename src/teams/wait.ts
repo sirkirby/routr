@@ -1,0 +1,61 @@
+// Owner progress lives with the binding to a run, never in the legacy wait's seen file.
+// Read only retained headless turns. An unsupported backend keeps its ordinary wait.
+import { withRun } from "./run.ts";
+import { WORKER_NAME } from "../workers/worker-record.ts";
+import { inbox } from "./mail.ts";
+import { current, identifier, type Caller, type Member } from "./participants.ts";
+import { TeamError, type Project } from "./store.ts";
+
+type Selection = { names?: string[]; runs?: string[] };
+type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
+type Progress = { run: string; state: string; notice: boolean; turns: { turn: number; outcome: string }[] };
+const unavailable = (run: string, state: string): Progress => ({ run, state, notice: false, turns: [] });
+function observe(project: Project, m: Member, run: string): Progress {
+  const w = m.worker;
+  if (!w || m.status !== "open" || w.launch !== "accepted" || w.run !== run) return unavailable(run, "stale");
+  const result = withRun(project, m, (view) => {
+    const turns = view.turns.slice(w.turn);
+    const issue = ["failed", "stopped", "no_task"].includes(view.state) ? view.gen + ":" + view.state : null;
+    const notice = issue !== null && issue !== w.notice;
+    w.turn = view.turns.length;
+    if (notice) w.notice = issue;
+    return { run, state: view.state, notice, turns };
+  });
+  return result.ok ? result.value : unavailable(run, result.reason);
+}
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export async function wait(project: Project, who: Caller, { names, runs, timeout = 0, pause = sleep }: Options = {}) {
+  if (!Number.isSafeInteger(timeout) || timeout < 0 || names && runs || names && (!names.length || !names.every((n) => typeof n === "string" && WORKER_NAME.test(n))) ||
+    runs && (!runs.length || !runs.every(identifier))) throw new TeamError("invalid selection");
+  // Resolve names only on the first successful observation. A missing name is stale even
+  // if it becomes available later. An unselected wait follows all direct workers.
+  let selected = runs ? [...new Set(runs)] : undefined;
+  const deadline = performance.now() + timeout;
+  for (;;) {
+    const result = project.edit((s, now) => {
+      const me = current(s.members, who, now);
+      if (me.worker) throw new TeamError("lead required");
+      const owned = s.members.filter((m) => m.worker?.owner === me.id && m.status !== "ended");
+      const byRun = new Map(owned.map((m) => [m.worker!.run, m]));
+      const missing: string[] = [];
+      if (names && !selected) {
+        selected = [];
+        for (const name of new Set(names)) {
+          const binding = owned.find((m) => m.worker?.name === name)?.worker;
+          if (binding) selected.push(binding.run);
+          else missing.push(name);
+        }
+      }
+      const workers = (selected ?? [...byRun.keys()]).map((run) => {
+        const m = byRun.get(run);
+        return m ? observe(project, m, run) : unavailable(run, "stale");
+      });
+      const messages = inbox(s, me, "present");
+      return { workers, messages, missing, selection: selected ? { runs: selected } : {} };
+    });
+    const left = deadline - performance.now();
+    if (left <= 0 || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
+      ["unavailable", "busy", "unsupported", "stale"].includes(w.state))) return result;
+    await pause(Math.min(500, left));
+  }
+}
