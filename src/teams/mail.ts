@@ -1,0 +1,152 @@
+// One operation owns the original audience. A request has one resolution per recipient,
+// independent of retry keys. No operation in this module starts or resumes a harness.
+import { fields } from "../platform/fields.ts";
+import { exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
+
+const day = 86_400_000;
+const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
+const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
+  Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
+export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
+type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
+export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
+  created: number; expires: number; text: string | null; recipients: Receipt[] };
+type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
+type State = { members: Member[]; messages: Message[] };
+const body = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
+const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
+const validReceipt = (value: unknown): value is Receipt => {
+  const r = fields(value);
+  return exact(r, ["participant", "presented", "read", "acknowledged", "withdrawn", "answer"]) && identifier(r.participant) &&
+    typeof r.presented === "boolean" && typeof r.read === "boolean" && typeof r.acknowledged === "boolean" &&
+    typeof r.withdrawn === "boolean" && (r.answer === null || identifier(r.answer) && r.read && !r.withdrawn);
+};
+function validMessage(value: unknown): value is Message {
+  const m = fields(value);
+  return exact(m, ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients"]) &&
+    identifier(m.id) && identifier(m.sender) && Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every(validKey) && audience(m.to) &&
+    typeof m.request === "boolean" && (m.reply_to === null || identifier(m.reply_to) && !m.request && identifier(m.to)) &&
+    timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
+    (m.text === null || body(m.text)) && Array.isArray(m.recipients) && m.recipients.length > 0 && m.recipients.every(validReceipt);
+}
+function permitted(me: Member, other: Member, to: string) {
+  if (me.id === other.id) return false;
+  if (to === "project") return !me.worker && !other.worker;
+  if (to === "team") return !me.worker && other.worker?.owner === me.id && !other.worker.isolated;
+  return to === other.id && (me.worker ? me.worker.owner === other.id : !other.worker || other.worker.owner === me.id);
+}
+const receipt = (m: Message, id: string) => m.recipients.find((r) => r.participant === id);
+export function validMail(value: unknown, members: Member[]): value is Message[] {
+  if (!Array.isArray(value) || !value.every(validMessage)) return false;
+  const byId = new Map(value.map((m) => [m.id, m])), people = new Map(members.map((p) => [p.id, p]));
+  const keys = new Set<string>();
+  return byId.size === value.length && value.every((m) => {
+    const from = people.get(m.sender);
+    if (!from || new Set(m.recipients.map((r) => r.participant)).size !== m.recipients.length) return false;
+    for (const key of m.keys) {
+      const scoped = m.sender + key;
+      if (keys.has(scoped)) return false;
+      keys.add(scoped);
+    }
+    if (m.reply_to) {
+      const parent = byId.get(m.reply_to);
+      if (!parent?.request || parent.sender !== m.to || receipt(parent, from.id)?.answer !== m.id) return false;
+    }
+    return m.recipients.every((r) => {
+      const to = people.get(r.participant), answer = r.answer && byId.get(r.answer);
+      return !!to && permitted(from, to, m.to) && (r.answer === null ||
+        m.request && !!answer && answer.reply_to === m.id && answer.sender === r.participant);
+    });
+  });
+}
+
+// Bodies expire separately from references. Keep a linked request and its replies until
+// all have expired. An old operation key cannot create a new delivery after pruning.
+export function expire(s: State, now: number) {
+  const keep = new Set<string>();
+  for (const m of s.messages) {
+    if (m.expires <= now) m.text = null;
+    if (m.text !== null || m.keys.some((k) => keyDay(k) + 8 * day > now)) keep.add(m.reply_to ?? m.id);
+  }
+  s.messages = s.messages.filter((m) => keep.has(m.reply_to ?? m.id));
+}
+const open = (m: Message, r: Receipt) => !r.withdrawn && (m.request ? !r.answer : !r.read && !r.acknowledged);
+const summary = (m: Message, r: Receipt) => ({
+  message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
+  read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
+});
+function status(m: Message) {
+  return { message_id: m.id, recipients: m.recipients.map((r) => ({
+    participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
+    expired: m.text === null, delivery: "inbox" as const,
+  })) };
+}
+function resolved(m: Message, now: number) {
+  if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
+}
+export function submit(s: State, me: Member, now: number, action: Outgoing) {
+  const { key, text } = action, reply = "reply_to" in action;
+  if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
+    !validKey(key) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !body(text) ||
+    (reply ? !identifier(action.reply_to) : !audience(action.to) || typeof action.request !== "boolean")) throw new Error("invalid message");
+  const parent = reply ? s.messages.find((m) => m.id === action.reply_to && m.request) : undefined;
+  const target = reply ? parent?.sender : action.to, request = !reply && action.request;
+  const prior = s.messages.find((m) => m.sender === me.id && m.keys.includes(key));
+  if (prior) {
+    if (prior.text !== text || prior.request !== request || prior.to !== target ||
+      prior.reply_to !== (reply ? action.reply_to : null)) throw new Error("different operation");
+    return status(prior);
+  }
+  const responding = parent && receipt(parent, me.id);
+  if (reply) {
+    if (!parent?.text || !responding?.read || responding.withdrawn) throw new Error("cannot answer");
+    if (responding.answer) {
+      const answer = s.messages.find((m) => m.id === responding.answer);
+      if (!answer || answer.text !== text) throw new Error("already answered");
+      answer.keys.push(key);
+      return status(answer);
+    }
+  }
+  if (!target) throw new Error("unknown recipient");
+  const recipients = s.members.filter((p) => permitted(me, p, target) && reachable(p)).map((p) => ({
+    participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
+  }));
+  if (!recipients.length) throw new Error("no recipients");
+  for (const r of recipients) {
+    const outstanding = s.messages.filter((m) => {
+      const prior = receipt(m, r.participant);
+      return m.text && prior && open(m, prior);
+    });
+    if (outstanding.length >= 256) throw new Error("inbox full");
+  }
+  const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
+    created: now, expires: now + (request ? 30 : 7) * day, recipients };
+  if (responding && parent) { responding.answer = m.id; resolved(parent, now); }
+  s.messages.push(m);
+  return status(m);
+}
+export function sent(s: State, me: Member, now: number, id: string, cancel: boolean) {
+  const m = s.messages.find((m) => m.sender === me.id && m.id === id);
+  if (!m) throw new Error("unknown message");
+  if (cancel && m.reply_to) throw new Error("already answered");
+  if (cancel && m.text) {
+    for (const r of m.recipients) if (!r.answer) r.withdrawn = true;
+    resolved(m, now);
+  }
+  return status(m);
+}
+export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
+  return s.messages.flatMap((m) => {
+    const r = receipt(m, me.id);
+    if (!r || !m.text || !open(m, r) || (mode !== "open" && r.read) || mode === "present" && r.presented) return [];
+    if (mode === "present") r.presented = true;
+    return [summary(m, r)];
+  });
+}
+export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
+  const m = s.messages.find((m) => m.id === id), r = m && receipt(m, me.id);
+  if (!m?.text || !r || r.withdrawn) throw new Error("unavailable");
+  if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text }; }
+  r.acknowledged = true;
+  return summary(m, r);
+}

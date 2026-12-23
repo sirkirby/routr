@@ -1,0 +1,151 @@
+import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { projectStore } from "../../src/teams/store.ts";
+import { messageKey, submit } from "../../src/teams/mail.ts";
+import { alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+
+const text = "Private question fixture", day = 86400000;
+function setup() {
+  const f = fixture(), { api, clock } = f;
+  const a = api.join(alpha).participant, b = api.join(beta).participant;
+  const key = () => messageKey(clock());
+  return { ...f, a, b, key, ask: { key: key(), to: b, request: true, text } };
+}
+
+test("one resolution survives a verified resume and fresh retry keys without leaking text or claiming completion", () => {
+  const { api, open, peer, key, ask } = setup(), other = open(peer);
+  const saved = api.message(alpha, ask), id = saved.message_id;
+  const reply = { reply_to: id, key: key(), text: "Use both fields" };
+  expect(other.inbox(beta)).toHaveLength(1);
+  expect(() => other.message(beta, reply)).toThrow();
+  expect(() => api.read(alpha, id)).toThrow();
+  expect(() => other.cancel(beta, id)).toThrow();
+  const ack = other.ack(beta, id);
+  expect(other.ack(beta, id)).toEqual(ack);
+  expect(api.status(alpha, id).recipients[0]).toMatchObject({ acknowledged: true, read: false, answer: null });
+  expect(JSON.stringify([saved, ack, other.inbox(beta), api.status(alpha, id)])).not.toContain(text);
+  const resumed = { ...beta, instance: "now" };
+  other.join(resumed, beta.instance);
+  expect(() => api.read(beta, id)).toThrow();
+  expect(other.read(resumed, id).text).toBe(text);
+  expect(other.inbox(resumed)).toHaveLength(0);
+  expect(other.inbox(resumed, true)).toHaveLength(1);
+  const sent = other.message(resumed, reply);
+  const retry = { ...reply, key: key() };
+  expect(api.message(resumed, retry)).toEqual(sent);
+  expect(() => api.message(resumed, { ...ask, key: retry.key })).toThrow();
+  expect(() => api.message(resumed, { ...reply, key: key(), text: "Use only one" })).toThrow();
+  expect(api.inbox(alpha)).toHaveLength(1);
+  expect(api.inbox(resumed, true)).toHaveLength(0);
+  expect(api.status(alpha, id).recipients[0].answer).toBe(sent.message_id);
+  expect(api.cancel(alpha, id).recipients[0].withdrawn).toBe(false);
+  expect(api.read(alpha, sent.message_id).text).toBe(reply.text);
+});
+
+test("a frozen broadcast excludes late arrivals and preserves receipts on withdrawal", () => {
+  const { api, open, ask, key } = setup(), request = { ...ask, to: "project" };
+  const saved = api.message(alpha, request), id = saved.message_id;
+  const third = lead("third");
+  api.join(third);
+  expect(open().message(alpha, request)).toEqual(saved);
+  expect(api.inbox(third)).toHaveLength(0);
+  expect(() => api.read(third, id)).toThrow();
+  expect(() => api.message(alpha, { ...request, request: false })).toThrow();
+  expect(() => api.message(alpha, ask)).toThrow();
+  api.read(beta, id);
+  api.ack(beta, id);
+  const cancelled = api.cancel(alpha, id);
+  expect(cancelled.recipients[0]).toMatchObject({ read: true, acknowledged: true, withdrawn: true });
+  expect(api.message(alpha, request)).toEqual(cancelled);
+  expect(() => api.message(beta, { key: key(), reply_to: id, text: "late" })).toThrow();
+  expect(api.inbox(beta, true)).toHaveLength(0);
+});
+
+test("workers only reach their own lead and an isolated reviewer receives no team broadcast", () => {
+  const { api, start, a, b, ask, key } = setup(), s = spec("writer", "1"), blind = spec("review", "2", true), w = worker(s);
+  const id = start(alpha, s);
+  start(alpha, blind);
+  const send = (who, to) => api.message(who, { ...ask, key: key(), to });
+  for (const to of [b, "project", "team", id]) expect(() => send(w, to)).toThrow();
+  expect(() => send(beta, id)).toThrow();
+  expect(send(alpha, "team").recipients.map((r) => r.participant)).toEqual([id]);
+  expect(api.inbox(worker(blind))).toHaveLength(0);
+  const question = send(w, a);
+  expect(api.inbox(alpha)[0].message_id).toBe(question.message_id);
+  api.leave(w);
+  const replacement = spec("writer", "3");
+  start(alpha, replacement);
+  expect(api.inbox(worker(replacement))).toHaveLength(0);
+  api.read(alpha, question.message_id);
+  expect(() => api.message(alpha, { key: key(), reply_to: question.message_id, text: "answer" })).toThrow();
+});
+
+test("bad input and an occupied temporary path leave the prior snapshot untouched", () => {
+  const { api, open, file, ask, clock } = setup();
+  const before = readFileSync(file, "utf8");
+  for (const change of [{ text: "" }, { text: "é".repeat(2049) }, { key: messageKey(clock() + day) },
+    { key: messageKey(clock() - 9 * day) }, { extra: "x" }, { reply_to: "f".repeat(32) }])
+    expect(() => api.message(alpha, { ...ask, ...change })).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+  const tmp = file + ".tmp." + process.pid;
+  writeFileSync(tmp, "unknown");
+  expect(() => api.message(alpha, ask)).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+  expect(readFileSync(tmp, "utf8")).toBe("unknown");
+  expect(open().inbox(beta)).toEqual([]);
+});
+
+test("resolved bodies expire earlier than unanswered questions and expired keys never reappear", () => {
+  const { api, file, ask, advance, key } = setup();
+  const answered = api.message(alpha, ask).message_id;
+  api.read(beta, answered);
+  api.message(beta, { reply_to: answered, key: key(), text: "reply fixture" });
+  const pending = { ...ask, key: key(), text: "Outstanding" };
+  api.message(alpha, pending);
+  advance(8 * day);
+  expect(api.inbox(beta)).toHaveLength(1);
+  expect(readFileSync(file, "utf8")).not.toContain("reply fixture");
+  expect(readFileSync(file, "utf8")).not.toContain(text);
+  expect(() => api.message(alpha, ask)).toThrow();
+  advance(22 * day);
+  expect(api.inbox(beta)).toHaveLength(0);
+  expect(readFileSync(file, "utf8")).not.toContain(pending.text);
+  expect(() => api.message(alpha, pending)).toThrow();
+});
+
+test("capacity is per recipient and a failed fan-out creates no partial deliveries", () => {
+  const { api, cwd, ask, key, clock } = setup(), third = lead("third");
+  api.join(third);
+  projectStore(cwd, clock).edit((state, now) => {
+    for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() });
+  });
+  const broadcast = { ...ask, to: "project" };
+  expect(() => api.message(alpha, broadcast)).toThrow();
+  expect(api.inbox(third)).toEqual([]);
+  const full = api.inbox(beta);
+  expect(full).toHaveLength(256);
+  api.ack(beta, full[0].message_id);
+  expect(() => api.message(alpha, broadcast)).toThrow();
+  api.cancel(alpha, full[0].message_id);
+  expect(api.message(alpha, broadcast).recipients).toHaveLength(2);
+  expect(api.inbox(beta)).toHaveLength(256);
+});
+
+test("a writer exiting before publication leaves no partial delivery and a lost response can be replayed", async () => {
+  const { cwd, home, api, ask, clock, open } = setup();
+  const script = `import { projectStore } from ${JSON.stringify(new URL("../../src/teams/store.ts", import.meta.url).href)};
+    import { submit } from ${JSON.stringify(new URL("../../src/teams/mail.ts", import.meta.url).href)};
+    const action = await Bun.stdin.json();
+    projectStore(process.cwd(), () => ${clock()}).edit((s, now) => {
+      submit(s, s.members[0], now, action);
+      process.exit(21);
+    });`;
+  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+    cwd, stdin: Buffer.from(JSON.stringify(ask)), env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stderr: "inherit",
+  });
+  expect(await child.exited).toBe(21);
+  expect(api.inbox(beta)).toHaveLength(0);
+  api.message(alpha, ask);
+  const retry = open().message(alpha, ask);
+  expect(api.inbox(beta).map((m) => m.message_id)).toEqual([retry.message_id]);
+});
