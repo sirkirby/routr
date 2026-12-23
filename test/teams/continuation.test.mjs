@@ -129,3 +129,23 @@ test("a notice reader can outlast a busy snapshot or worker lock, but never a re
   expect(calls).toBe(2);
   expect(api.status(alpha, result.message_id).recipients[0].read).toBe(false);
 });
+
+test("pending publication retries the lock, rechecks cancellation and never retries a handoff", async () => {
+  for (const cancel of [true, false]) {
+    const { api, file, agent, action } = setup();
+    let submission;
+    expect(underGuard(file, () => {
+      submission = api.answerAndContinue(alpha, action);
+      return true;
+    })).toBe(true);
+    if (cancel) {
+      api.cancel(agent, action.reply_to);
+      await expect(submission).rejects.toThrow("unavailable");
+      expect(api.inbox(agent)).toEqual([]);
+    } else {
+      const result = await submission;
+      expect(result.continuation).toBe("refused");
+      expect(api.inbox(agent).map((m) => m.message_id)).toEqual([result.message_id]);
+    }
+  }
+});

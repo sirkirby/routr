@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
+import { underGuard } from "../../src/platform/state-files.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
 import { messageKey } from "../../src/teams/mail.ts";
@@ -136,13 +137,8 @@ test("concurrent scoped observers present a completion and question once without
   const { cwd, home, clock, ask, api, dir } = setup(), id = ask().message_id;
   const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
     const api = team(process.cwd(), { clock: () => ${clock()} });
-    for (let i = 0; i < 20; i++) {
-      try {
-        const r = await api.wait(${JSON.stringify(alpha)});
-        console.log(JSON.stringify([r.workers[0].turns.length, r.messages.length]));
-        break;
-      } catch (error) { if (error.message !== "busy") throw error; await Bun.sleep(10); }
-    }`;
+    const r = await api.wait(${JSON.stringify(alpha)});
+    console.log(JSON.stringify([r.workers[0].turns.length, r.messages.length]));`;
   const observed = await Promise.all([1, 2].map(async () => {
     const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
       cwd, env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stdout: "pipe", stderr: "inherit",
@@ -154,4 +150,21 @@ test("concurrent scoped observers present a completion and question once without
   expect(observed.sort()).toEqual([[0, 0], [1, 1]]);
   expect(api.inbox(alpha)[0]).toMatchObject({ message_id: id, read: false, acknowledged: false });
   expect(existsSync(join(dir, "seen.json"))).toBe(false);
+});
+
+test("a scoped wait contending with mail publication returns the question and turn once", async () => {
+  const { api, file, ask, s } = setup(), id = ask().message_id;
+  let waiting;
+  expect(underGuard(file, () => {
+    waiting = api.wait(alpha, { names: [s.name], timeout: 1000 });
+    return true;
+  })).toBe(true);
+  const first = await waiting;
+  expect(first.selection).toEqual({ runs: [s.run] });
+  expect(first.messages.map((m) => m.message_id)).toEqual([id]);
+  expect(first.workers[0].turns.map((t) => t.turn)).toEqual([1]);
+  const second = await api.wait(alpha, first.selection);
+  expect(second.messages).toEqual([]);
+  expect(second.workers[0].turns).toEqual([]);
+  expect(api.inbox(alpha)[0].read).toBe(false);
 });

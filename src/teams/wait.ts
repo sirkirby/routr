@@ -4,7 +4,7 @@ import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
 import { current, identifier, type Caller, type Member } from "./participants.ts";
-import { TeamError, type Project } from "./store.ts";
+import { retryBusy, TeamError, type Project } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[] };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
@@ -32,7 +32,7 @@ export async function wait(project: Project, who: Caller, { names, runs, timeout
   let selected = runs ? [...new Set(runs)] : undefined;
   const deadline = performance.now() + timeout;
   for (;;) {
-    const result = project.edit((s, now) => {
+    const result = await retryBusy(() => project.edit((s, now) => {
       const me = current(s.members, who, now);
       if (me.worker) throw new TeamError("lead required");
       const owned = s.members.filter((m) => m.worker?.owner === me.id && m.status !== "ended");
@@ -52,7 +52,7 @@ export async function wait(project: Project, who: Caller, { names, runs, timeout
       });
       const messages = inbox(s, me, "present");
       return { workers, messages, missing, selection: selected ? { runs: selected } : {} };
-    });
+    }));
     const left = deadline - performance.now();
     if (left <= 0 || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
       ["unavailable", "busy", "unsupported", "stale"].includes(w.state))) return result;

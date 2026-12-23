@@ -30,11 +30,14 @@ export function withRun<T>(project: Project, m: Member, fn: (view: History) => T
   }) ?? { ok: false, reason: "busy" };
 }
 export async function answerAndContinue(project: Project, who: Caller, action: Parameters<typeof publish>[2]) {
-  const { result, notice } = publish(project, who, action, (target) => {
+  // A concurrent reader can hold the project guard. Only retry publication
+  // before it commits. The holder handoff below is attempted once.
+  const { result, notice } = await retryBusy(() => publish(project, who, action, (target) => {
     const run = withRun(project, target, (view) => usable(view) ? view.gen : null);
+    if (!run.ok && run.reason === "busy") throw new TeamError("busy");
     if (!run.ok || !run.value) throw new Error("unavailable worker");
     return run.value;
-  });
+  }));
   if (!notice) return result;
   try { await notifyRunning(recordStore(project.root), notice); }
   catch { /* only the durable claim can distinguish a refusal from a lost response */ }
