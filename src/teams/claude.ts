@@ -6,8 +6,9 @@ import { realPath } from "../platform/state-files.ts";
 import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
-import { inbox } from "./mail.ts";
-import { current, exact, identifier, join, sameSession, type Caller } from "./participants.ts";
+import { checkAddress } from "./run.ts";
+import { inbox, receive, submit, validBody, validKey, type Message } from "./mail.ts";
+import { current, exact, identifier, join, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
@@ -40,27 +41,32 @@ export async function workerStart(cwd: string, input: unknown, instance: string)
   } catch { return; } // a lifecycle hook must never stop the harness
 }
 
+const serverName = (s: string) => typeof s === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(s);
+function directTool(cwd: string, input: unknown, who: Caller, prefix: string) {
+  const event = fields(input);
+  if (event.hook_event_name !== "PreToolUse" || direct(cwd, input)?.session !== who.session ||
+    typeof event.tool_name !== "string" || !event.tool_name.startsWith(prefix)) return;
+  return { name: event.tool_name.slice(prefix.length), input: event.tool_input };
+}
 function operation(server: string, name: unknown, input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const args = fields(input);
   if (name === "inbox" && exact(args, [])) return { server, name, text: null };
-  if ((name === "answer" || name === "continue") && exact(args, ["text"]) && typeof args.text === "string" &&
-    args.text.trim() && !args.text.includes("\0") && Buffer.byteLength(args.text) <= 4096) return { server, name, text: args.text };
+  if ((name === "answer" || name === "continue") && exact(args, ["text"]) && validBody(args.text)) return { server, name, text: args.text };
 }
 
 // Internal bridge for verified leads. The adapter chooses the server and outstanding
 // request. No caller-supplied destination, run or role. A tool still performs the
 // normal inbox or reply transaction with its own current-address checks.
 export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
-  if (who.role !== "lead" || who.harness !== "claude" || !/^[a-z][a-z0-9-]{0,63}$/.test(server)) throw new TeamError("unavailable");
+  if (who.role !== "lead" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   return {
     approve(input: unknown, request: string) {
       try {
-        const event = fields(input);
-        if (!identifier(request) || event.hook_event_name !== "PreToolUse" || direct(cwd, input)?.session !== who.session ||
-          typeof event.tool_name !== "string" || !event.tool_name.startsWith(prefix)) return;
-        const call = operation(server, event.tool_name.slice(prefix.length), event.tool_input);
+        const tool = directTool(cwd, input, who, prefix);
+        if (!tool || !identifier(request)) return;
+        const call = operation(server, tool.name, tool.input);
         if (!call) return;
         return project.edit((s, now) => {
           const me = current(s.members, who, now);
@@ -84,4 +90,65 @@ export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = 
       } catch { return; }
     },
   };
+}
+
+// Only the primary worker can ask its owner or read an answer to its own
+// question. A native child on the same transport has no independent grant.
+function workerOperation(server: string, name: unknown, value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return;
+  const args = fields(value);
+  if (name === "question" && exact(args, ["key", "text"]) && validKey(args.key) && validBody(args.text))
+    return { name, server, key: args.key, text: args.text } as const;
+  if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
+    return { name, server, question: args.question, text: null } as const;
+}
+export function claudeWorkerCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
+  if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
+  const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
+  function checked(members: Member[], now: number) {
+    const me = current(members, who, now);
+    if (!me.worker) throw new TeamError("unavailable");
+    checkAddress(project, me);
+    return { me, owner: me.worker.owner };
+  }
+  return {
+    async approve(input: unknown) {
+      try {
+        const tool = directTool(cwd, input, who, prefix);
+        if (!tool) return;
+        const call = workerOperation(server, tool.name, tool.input);
+        if (!call) return;
+        return await retryBusy(() => project.edit((s, now) => {
+          const { me, owner } = checked(s.members, now);
+          const subject = call.name === "question" ? owner : call.question;
+          if (call.name === "reply" && !answerFor(s.messages, me, owner, subject)) return;
+          return issue(s.permits ??= [], me, subject, call, now);
+        }));
+      } catch { return; }
+    },
+    async invoke(name: unknown, input: unknown) {
+      try {
+        const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
+        if (!identifier(callId) || !call || Array.isArray(input)) return;
+        return await retryBusy(() => project.edit((s, now) => {
+          const { me, owner } = checked(s.members, now);
+          const subject = consume(s.permits ?? [], me, callId, call);
+          if (!subject) return;
+          if (call.name === "question") {
+            if (subject !== owner) return;
+            const saved = submit(s, me, now, { key: call.key, text: call.text, request: true, to: owner }, (m) => checkAddress(project, m));
+            return { question: saved.message_id };
+          }
+          if (subject !== call.question) return;
+          const answer = answerFor(s.messages, me, owner, subject);
+          if (!answer) return;
+          const letter = receive(s, me, answer.id, "read");
+          if ("text" in letter) return { question: subject, sender: owner, text: letter.text };
+        }));
+      } catch { return; }
+    },
+  };
+}
+function answerFor(messages: Message[], me: Member, owner: string, question: string) {
+  return messages.find((m) => m.reply_to === question && m.sender === owner && m.to === me.id && m.text);
 }

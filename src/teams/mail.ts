@@ -6,7 +6,7 @@ import { digest, exact, identifier, newId, reachable, timestamp, type Member } f
 
 const day = 86_400_000;
 const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
-const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
+export const validKey = (key: unknown): key is string => typeof key === "string" && /^\d{4}-\d\d-\d\d\.[0-9a-f]{32}$/.test(key) &&
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
@@ -21,7 +21,7 @@ export type Message = { id: string; sender: string; keys: string[]; to: string; 
   created: number; expires: number; text: string | null; continuation: Continuation | null; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
 type State = { members: Member[]; messages: Message[]; pairs: Pair[] };
-const body = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
+export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
 const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
 const validReceipt = (value: unknown): value is Receipt => {
   const r = fields(value);
@@ -36,7 +36,7 @@ function validMessage(value: unknown): value is Message {
     identifier(m.id) && identifier(m.sender) && Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every(validKey) && audience(m.to) &&
     typeof m.request === "boolean" && (m.reply_to === null || identifier(m.reply_to) && !m.request && identifier(m.to)) &&
     timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
-    (m.text === null || body(m.text)) && Array.isArray(m.recipients) && m.recipients.length > 0 && m.recipients.every(validReceipt);
+    (m.text === null || validBody(m.text)) && Array.isArray(m.recipients) && m.recipients.length > 0 && m.recipients.every(validReceipt);
 }
 function permitted(me: Member, other: Member, to: string) {
   if (me.id === other.id) return false;
@@ -100,7 +100,7 @@ function resolved(m: Message, now: number) {
 export function submit(s: State, me: Member, now: number, action: Outgoing, check: (member: Member) => void) {
   const { key, text } = action, reply = "reply_to" in action;
   if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
-    !validKey(key) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !body(text) ||
+    !validKey(key) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !validBody(text) ||
     (reply ? !identifier(action.reply_to) : !audience(action.to) || typeof action.request !== "boolean")) throw new Error("invalid message");
   const parent = reply ? s.messages.find((m) => m.id === action.reply_to && m.request) : undefined;
   const target = reply ? parent?.sender : action.to, request = !reply && action.request;

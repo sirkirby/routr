@@ -3,8 +3,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { team } from "../../src/teams/team.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { claudeCalls, workerStart } from "../../src/teams/claude.ts";
-import { test, alpha, fixture, spec, worker } from "./fixture.mjs";
+import { claudeCalls, claudeWorkerCalls, workerStart } from "../../src/teams/claude.ts";
+import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
 
 const session = "33333333-4444-4333-8444-555555555555";
 const hook = (cwd) => ({ session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
@@ -133,4 +133,55 @@ test("malformed or duplicated proofs prevent reading and preserve the original f
     expect(calls.take("inbox", { callId })).toBeUndefined();
     expect(readFileSync(file, "utf8")).toBe(malformed);
   }
+});
+
+function workerSetup() {
+  const f = fixture(), { api, clock, peer, start } = f;
+  const owner = api.join(alpha).participant;
+  api.join(beta);
+  const bound = { ...spec("writer", "a"), session };
+  start(alpha, bound);
+  const who = worker(bound);
+  const tools = claudeWorkerCalls(peer, who, "routr", clock);
+  const event = (name, args) => ({ session_id: session, cwd: peer, hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args });
+  const invoke = async (name, args) => tools.invoke(name, { ...args, callId: await tools.approve(event(name, args)) });
+  const ask = () => ({ key: messageKey(clock()), text: "Is the tenant part of the key?" });
+  return { ...f, owner, tools, event, invoke, ask, who };
+}
+
+test("direct worker tools address the owner only and read only an answer to the original question", async () => {
+  const { api, owner, tools, event, invoke, ask, clock, who } = workerSetup();
+  const args = ask(), e = event("question", args);
+  expect(await tools.approve({ ...e, agent_id: "native" })).toBeUndefined();
+  expect(await invoke("question", { ...args, to: owner })).toBeUndefined();
+  expect(await invoke("continue", args)).toBeUndefined();
+  const callId = await tools.approve(e);
+  const saved = await tools.invoke("question", { callId, ...args });
+  expect(saved.question).toHaveLength(32);
+  expect(await tools.invoke("question", { callId, ...args })).toBeUndefined();
+  expect(await invoke("question", args)).toEqual(saved);
+  expect(api.inbox(alpha)).toHaveLength(1);
+  expect(api.inbox(beta)).toHaveLength(0);
+  expect(await invoke("reply", saved)).toBeUndefined();
+  expect(api.read(alpha, saved.question).text).toBe(args.text);
+  const sent = api.message(alpha, { key: messageKey(clock()), reply_to: saved.question, text: "Yes" });
+  const approved = await tools.approve(event("reply", saved));
+  expect(await tools.invoke("reply", { callId: approved, question: sent.message_id })).toBeUndefined();
+  expect(await tools.invoke("reply", { callId: approved, ...saved })).toBeUndefined();
+  expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(false);
+  expect(await invoke("reply", saved)).toEqual({ ...saved, sender: owner, text: "Yes" });
+  expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(true);
+  expect(api.inbox(who)).toHaveLength(0);
+});
+
+test("the worker cannot change its approved key or act after replacement", async () => {
+  const { api, tools, ask, event, who, start } = workerSetup();
+  const args = ask(), issue = () => tools.approve(event("question", args));
+  expect(await tools.invoke("question", { callId: await issue(), ...ask() })).toBeUndefined();
+  const callId = await issue();
+  api.retire(alpha, who.run);
+  start(alpha, spec("writer", "b"));
+  expect(await tools.invoke("question", { callId, ...args })).toBeUndefined();
+  expect(await issue()).toBeUndefined();
+  expect(api.inbox(alpha)).toHaveLength(0);
 });
