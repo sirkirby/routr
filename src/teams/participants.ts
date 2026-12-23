@@ -124,8 +124,8 @@ export function reportLaunch(members: Member[], me: Member, run: string, result:
   if (result === "refused") end(members, m);
 }
 export const reachable = (m: Member) => m.status === "open" && !!m.instance && (!m.worker || m.worker.launch === "accepted");
-export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean) {
-  return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id :
+export function roster(members: Member[], me: Member, now: number, lease: number, available: (m: Member) => boolean, peer: (m: Member) => boolean) {
+  return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id || peer(m) :
     !m.worker || m.worker.owner === me.id))).map((m) => {
     const live = reachable(m) && available(m);
     return {

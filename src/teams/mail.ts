@@ -1,5 +1,6 @@
 // One operation owns the original audience. A request has one resolution per recipient,
 // independent of retry keys. No operation in this module starts or resumes a harness.
+import { pair, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
 import { exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
 
@@ -12,7 +13,7 @@ type Receipt = { participant: string; presented: boolean; read: boolean; acknowl
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
-type State = { members: Member[]; messages: Message[] };
+type State = { members: Member[]; messages: Message[]; pairs: Pair[] };
 const body = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
 const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
 const validReceipt = (value: unknown): value is Receipt => {
@@ -36,7 +37,7 @@ function permitted(me: Member, other: Member, to: string) {
   return to === other.id && (me.worker ? me.worker.owner === other.id : !other.worker || other.worker.owner === me.id);
 }
 const receipt = (m: Message, id: string) => m.recipients.find((r) => r.participant === id);
-export function validMail(value: unknown, members: Member[]): value is Message[] {
+export function validMail(value: unknown, members: Member[], pairs: Pair[]): value is Message[] {
   if (!Array.isArray(value) || !value.every(validMessage)) return false;
   const byId = new Map(value.map((m) => [m.id, m])), people = new Map(members.map((p) => [p.id, p]));
   const keys = new Set<string>();
@@ -54,7 +55,7 @@ export function validMail(value: unknown, members: Member[]): value is Message[]
     }
     return m.recipients.every((r) => {
       const to = people.get(r.participant), answer = r.answer && byId.get(r.answer);
-      return !!to && permitted(from, to, m.to) && (r.answer === null ||
+      return !!to && (permitted(from, to, m.to) || !m.request && !m.reply_to && m.to === to.id && !!pair(pairs, from.id, to.id)) && (r.answer === null ||
         m.request && !!answer && answer.reply_to === m.id && answer.sender === r.participant);
     });
   });
@@ -108,7 +109,8 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
     }
   }
   if (!target) throw new Error("unknown recipient");
-  const recipients = s.members.filter((p) => permitted(me, p, target) && reachable(p)).map((p) => {
+  const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
+  const recipients = s.members.filter((p) => (permitted(me, p, target) || peer && p.id === target) && reachable(p)).map((p) => {
     check(p);
     return {
       participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
@@ -152,4 +154,16 @@ export function receive(s: State, me: Member, id: string, action: "read" | "ack"
   if (action === "read") { r.read = true; return { ...summary(m, r), text: m.text }; }
   r.acknowledged = true;
   return summary(m, r);
+}
+
+
+// An owner's view is never a delivery. Inspection changes no recipient state.
+export function peerHistory(s: State, me: Member, id?: string) {
+  if (me.worker) throw new Error("owner required");
+  const owned = new Set(s.members.filter((m) => m.worker?.owner === me.id).map((m) => m.id));
+  const history = s.messages.filter((m) => m.text && owned.has(m.sender) && owned.has(m.to));
+  if (id === undefined) return history.map((m) => ({ message_id: m.id, sender: m.sender, to: m.to, created: m.created }));
+  const message = history.find((m) => m.id === id);
+  if (!message) throw new Error("unknown exchange");
+  return { message_id: id, sender: message.sender, to: message.to, text: message.text };
 }

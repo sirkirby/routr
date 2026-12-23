@@ -2,7 +2,8 @@
 import { available, checkAddress, checkReservation } from "./run.ts";
 import { wait } from "./wait.ts";
 import { projectStore } from "./store.ts";
-import { inbox, receive, sent, submit } from "./mail.ts";
+import { pair, peers } from "./peers.ts";
+import { peerHistory, inbox, receive, sent, submit } from "./mail.ts";
 import { current, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
 
 export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
@@ -16,7 +17,19 @@ export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
   return {
     wait: (who: Caller, options?: Parameters<typeof wait>[2]) => wait(project, who, options),
     join: (who: Caller, previous?: string) => project.edit((s, now) => join(s.members, who, now, previous)),
-    roster: (who: Caller) => project.edit((s, now) => roster(s.members, actor(s.members, who, now), now, lease, (m) => available(project, m))),
+    roster: (who: Caller) => project.edit((s, now) => {
+      const me = actor(s.members, who, now);
+      return roster(s.members, me, now, lease, (m) => available(project, m), (m) => !!pair(s.pairs, me.id, m.id)?.active);
+    }),
+    peers: (who: Caller, left: string, right: string, allow: boolean) => project.edit((s, now) => {
+      const me = actor(s.members, who, now);
+      peers(s, me, left, right, allow, (m) => checkAddress(project, m));
+      if (!allow) for (const m of s.messages) {
+        if (m.sender === left && m.to === right || m.sender === right && m.to === left)
+          for (const r of m.recipients) r.withdrawn = true;
+      }
+    }),
+    peerHistory: (who: Caller, id?: string) => project.edit((s, now) => peerHistory(s, actor(s.members, who, now), id)),
     describe: (who: Caller, text: string) => project.edit((s, now) => describe(actor(s.members, who, now), text)),
     leave: (who: Caller) => project.edit((s, now) => end(s.members, current(s.members, who, now))),
     retire: (who: Caller, run: string) => project.edit((s, now) => {
