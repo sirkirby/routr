@@ -9,6 +9,12 @@ import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SO
 import { prepareOtel } from "../../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
+import { test as teamTest, alpha, worker as teamWorker } from "../teams/fixture.mjs";
+import { team } from "../../src/teams/team.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { finish, publish } from "../../src/teams/continuation.ts";
+import { projectStore } from "../../src/teams/store.ts";
+import { notifyRunning } from "../../src/workers/backends/backend-headless.ts";
 import { workers } from "../../src/workers/worker.ts";
 import { sendCommand } from "../../src/workers/workers.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
@@ -432,6 +438,54 @@ test("a worker state routr cannot read is unknown to every command, never absent
   put("gen-1.ready", ready);
   expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
 }, 90000);
+
+teamTest("a linked answer signals the exact running holder once, never a stopped or replaced worker", async () => {
+  const w = world(), name = "writer";
+  repo(w);
+  process.env.ROUTR_HOME = w.home;
+  const api = team(w.work), project = projectStore(w.work), store = recordStore(), to = api.join(alpha).participant;
+  const task = w.task(BRIEF + " HOLD");
+  try {
+    const start = w.launch(name, task);
+    expect(start.state).toBe("prompted");
+    const binding = { run: store.read(name).worker.id, name, harness: "claude", session: start.worker.session, isolated: false };
+    const agent = teamWorker(binding);
+    store.tryRead(name, () => api.reserve(alpha, binding));
+    api.launch(alpha, binding.run, "accepted");
+    api.join(agent);
+    const ask = () => {
+      const request = api.message(agent, { to, request: true, key: messageKey(), text: "Private question" });
+      api.read(alpha, request.message_id);
+      return { run: binding.run, kind: "other", key: messageKey(), text: SENT, reply_to: request.message_id };
+    };
+    const answer = ask(), result = await api.answerAndContinue(alpha, answer);
+    expect(result.continuation).toBe("written");
+    expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(result);
+    expect(api.read(agent, result.message_id).text).toBe(SENT);
+    const late = publish(project, alpha, ask(), () => w.state(name).gen);
+    const cancelled = publish(project, alpha, ask(), () => w.state(name).gen);
+    api.cancel(alpha, cancelled.result.message_id);
+    await notifyRunning(store, cancelled.notice);
+    expect(w.state(name).turns[0].delivered).toBe(1);
+    const log = readFileSync(join(w.runDir(name), OBSERVED_FILE), "utf8");
+    const sends = log.trim().split("\n").map((line) => JSON.parse(line)).filter((e) => e.kind === "sent");
+    expect(sends.map((e) => e.as)).toEqual(["other"]);
+    const retained = log + JSON.stringify(w.state(name)) + readFileSync(join(w.home, "argv.jsonl"), "utf8");
+    for (const secret of [SENT, "Private question", answer.reply_to, result.message_id, late.notice.attempt]) expect(retained).not.toContain(secret);
+    expect(w.run(["stop", "--name", name]).state).toBe("stopped");
+    await notifyRunning(store, late.notice);
+    expect(w.state(name)).toMatchObject({ gen: 1, state: "stopped" });
+    expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
+    expect(w.launch(name, task).state).toBe("prompted");
+    await notifyRunning(store, late.notice);
+    expect(finish(project, late.notice.attempt, false).continuation).toBe("refused");
+    expect(w.state(name).turns[0].delivered).toBe(0);
+  } finally {
+    w.release();
+    w.run(["stop", "--name", name]);
+    w.run(["cleanup", "--worker", name]);
+  }
+});
 
 test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up that resumes its session, stop and cleanup", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD`), ledger = join(w.home, "trial.jsonl");

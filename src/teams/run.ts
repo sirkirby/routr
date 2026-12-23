@@ -1,11 +1,12 @@
 // Check the stored address against the actual run, including the harness session. No
-// control-channel I/O. A launch holding the name lock never waits for an inbox reader.
+// control-channel I/O while checking. Only a new, linked continuation contacts a holder.
 import { localProject } from "../platform/git-checkout.ts";
-import { retainedProgress } from "../workers/backends/backend-headless.ts";
+import { notifyRunning, retainedProgress } from "../workers/backends/backend-headless.ts";
 import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { sameSession, type Member, type Reservation } from "./participants.ts";
-import type { Project } from "./store.ts";
+import { sameSession, type Caller, type Member, type Reservation } from "./participants.ts";
+import { finish, publish } from "./continuation.ts";
+import { retryBusy, TeamError, type Project } from "./store.ts";
 
 export function checkReservation(project: Project, spec: Reservation) {
   const record = recordStore(project.root).reserved(spec.name);
@@ -28,11 +29,24 @@ export function withRun<T>(project: Project, m: Member, fn: (view: History) => T
     return { ok: true, value: fn(view) };
   }) ?? { ok: false, reason: "busy" };
 }
-export function available(project: Project, m: Member) {
+export async function answerAndContinue(project: Project, who: Caller, action: Parameters<typeof publish>[2]) {
+  const { result, notice } = publish(project, who, action, (target) => {
+    const run = withRun(project, target, (view) => usable(view) ? view.gen : null);
+    if (!run.ok || !run.value) throw new Error("unavailable worker");
+    return run.value;
+  });
+  if (!notice) return result;
+  try { await notifyRunning(recordStore(project.root), notice); }
+  catch { /* only the durable claim can distinguish a refusal from a lost response */ }
+  return retryBusy(() => finish(project, notice.attempt, false));
+}
+const usable = (view: History) => !["failed", "stopped", "no_task"].includes(view.state);
+export function available(project: Project, m: Member, reportBusy = false) {
   if (!m.worker) return true;
-  const result = withRun(project, m, (view) => !["failed", "stopped", "no_task"].includes(view.state));
+  const result = withRun(project, m, usable);
+  if (reportBusy && !result.ok && result.reason === "busy") throw new TeamError("busy");
   return result.ok && result.value;
 }
 export function checkAddress(project: Project, m: Member) {
-  if (!available(project, m)) throw new Error("unavailable worker");
+  if (!available(project, m, true)) throw new Error("unavailable worker");
 }

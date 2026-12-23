@@ -1,5 +1,5 @@
 // Internal entry for verified integrations. No automatic registration or environment-based role inference.
-import { available, checkAddress, checkReservation } from "./run.ts";
+import { answerAndContinue, available, checkAddress, checkReservation } from "./run.ts";
 import { wait } from "./wait.ts";
 import { projectStore } from "./store.ts";
 import { pair, peers } from "./peers.ts";
@@ -38,6 +38,7 @@ export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
       if (!m?.worker || m.worker.owner !== owner.id || m.worker.launch !== "accepted") throw new Error("unknown run");
       end(s.members, m);
     }),
+    answerAndContinue: (who: Caller, action: Parameters<typeof answerAndContinue>[2]) => answerAndContinue(project, who, action),
     message: (who: Caller, action: Parameters<typeof submit>[3]) => project.edit((s, now) => submit(s, actor(s.members, who, now), now, action, (m) => checkAddress(project, m))),
     status: (who: Caller, id: string) => project.edit((s, now) => sent(s, actor(s.members, who, now), now, id, false)),
     cancel: (who: Caller, id: string) => project.edit((s, now) => sent(s, actor(s.members, who, now), now, id, true)),

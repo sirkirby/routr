@@ -77,3 +77,16 @@ function openProject(cwd: string, clock: () => number) {
   return { edit, root, project };
 }
 export class TeamError extends Error {}
+
+// A worker can open its inbox while its holder records the write. Retry only a
+// synchronous transaction refused before publication, never a channel operation.
+// No lock survives the delay. Repeat all caller and address checks on each attempt.
+export async function retryBusy<T>(transaction: () => T) {
+  for (let i = 0; ; i++) {
+    try { return transaction(); }
+    catch (error) {
+      if (!(error instanceof TeamError) || error.message !== "busy" || i === 4) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, 5 * (2 ** i)));
+    }
+  }
+}

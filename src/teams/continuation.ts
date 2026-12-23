@@ -1,0 +1,60 @@
+// A linked answer and its notice have different lifetimes. The holder durably claims
+// the notice before the first possible write. Losing either response never repeats it.
+import { fields } from "../platform/fields.ts";
+import { status, submit } from "./mail.ts";
+import { current, exact, identifier, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
+import type { Project } from "./store.ts";
+
+type Answer = { key: string; reply_to: string; text: string; run: string; kind: "other"; retry?: boolean };
+export function publish(project: Project, who: Caller, action: Answer, generation: (m: Member) => number) {
+  return project.edit((s, now) => {
+    const me = current(s.members, who, now);
+    const { key, reply_to, text, run, kind, retry } = action;
+    if (!exact(fields(action), ["key", "text", "reply_to", "run", "kind", ...(retry === undefined ? [] : ["retry"])]) ||
+      kind !== "other" || retry !== undefined && typeof retry !== "boolean" || me.worker || !me.instance || !identifier(run))
+      throw new Error("invalid continuation");
+    const request = s.messages.find((m) => m.id === reply_to && m.request);
+    const target = s.members.find((m) => m.id === request?.sender);
+    if (!target?.worker || target.worker.owner !== me.id || target.worker.run !== run || request?.to !== me.id)
+      throw new Error("wrong recipient");
+    const prior = request.recipients[0]?.answer;
+    const replay = s.messages.some((m) => m.sender === me.id && m.keys.includes(key));
+    if (!prior && retry) throw new Error("no prior answer");
+    // submit checks the target for a new answer. A retry reuses that answer, so it
+    // must check the current run separately. Ordinary replays have no external effect.
+    let checked: number | undefined;
+    const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); });
+    const answer = s.messages.find((m) => m.id === result.message_id)!;
+    if (prior && (replay || !retry || answer.continuation?.phase !== "refused")) return { result };
+    if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
+    const gen = checked ?? generation(target), attempt = newId();
+    answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
+    return { result: status(answer), notice: { name: target.worker.name, run, gen, attempt } };
+  });
+}
+
+type Holder = { name: string; run: string; gen: number; session: string; harness: string };
+export function accept(project: Project, attempt: string, holder: Holder) {
+  return project.edit((s) => {
+    const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
+    if (!answer?.text || !c || c.phase !== "pending" || c.gen !== holder.gen || answer.recipients[0]?.read) return false;
+    const owner = s.members.find((m) => m.id === answer.sender), target = s.members.find((m) => m.id === answer.to);
+    if (!owner || !reachable(owner) || owner.instance !== c.owner || !target?.worker || !reachable(target) ||
+      target.instance !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||
+      target.worker.owner !== owner.id || !sameSession(target, holder)) return false;
+    c.phase = "uncertain";
+    return true;
+  });
+}
+
+// Only the holder can confirm a write. A disconnected sender may withdraw an unclaimed
+// attempt under the same guard, preventing even a delayed channel request from taking it.
+export function finish(project: Project, attempt: string, written: boolean) {
+  return project.edit((s) => {
+    const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
+    if (!answer || !c) throw new Error("unknown continuation");
+    if (written && c.phase === "uncertain") c.phase = "written";
+    if (!written && c.phase === "pending") c.phase = "refused";
+    return status(answer);
+  });
+}

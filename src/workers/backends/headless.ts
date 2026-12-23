@@ -49,7 +49,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { channelId, claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
 import type { ManagedRecord, Stored } from "../worker-record.ts";
-import { FORMAT, readWorker, runDir, usableRecord } from "../worker-record.ts";
+import { FORMAT, recordStore, readWorker, runDir, usableRecord } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
@@ -723,7 +723,34 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   };
 
   const handle = async (op: string, m: Data): Promise<Data> => { answering++; try { return await answerOp(op, m); } finally { answering--; } };
-  const answerOp = async (op: string, m: Data): Promise<Data> => {
+  // Pin the claim to this live stream. Stop sets stopAsked synchronously. Once the
+  // claim is durable, start the write in this same tick, releasing the name lock before
+  // awaiting it. Never put a failed notice on the queue that can resume a session.
+  const notice = async (attempt: unknown): Promise<Data> => {
+    const refused = { code: "refused" };
+    if (w.kind !== "claude" || !channelId(attempt)) return refused;
+    const { accept, finish } = await import("../../teams/continuation.ts");
+    const { projectStore, retryBusy } = await import("../../teams/store.ts");
+    const { note } = await import("../../ledger/observed.ts");
+    const project = projectStore(w.cwd), store = recordStore();
+    const started = store.tryRead(name, (_, record) => {
+      if (!record || holderRecordHash(record) !== recordHash || stopAsked || refusing || settled || !child ||
+        !conn?.open() || conn.queues || !st.session_id || !inTurn || st.state !== "working" || sending || queue.length) return null;
+      if (!accept(project, attempt, { name, run: w.id, gen: n, session: st.session_id, harness: w.kind })) return null;
+      return { reply: answerOp("send", { text: "Your lead answered a question. Check your routr inbox." }, true) };
+    });
+    if (!started) return refused;
+    const reply = await started.reply;
+    if (reply.code === "handed_to_harness") {
+      store.tryRead(name, (folder, record) => {
+        if (record && holderRecordHash(record) === recordHash) note(folder, "sent", { as: "other" });
+      });
+      await retryBusy(() => finish(project, attempt, true));
+    }
+    return reply;
+  };
+  const answerOp = async (op: string, m: Data, linked = false): Promise<Data> => {
+    if (op === "notice") return notice(m.attempt);
     if (op === "ping") return { code: "ok", recordHash, gen: n, state: st.state ?? null, queued: queue.length };
     if (op === "stop") return stopAll();
     if (op !== "start" && op !== "send") return { code: "refused", why: "unknown_op" };
@@ -767,7 +794,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       }
       maybeClose();
       // Never got it, yet its input is open: nothing would drain a queue before it exits, so it is refused.
-      if (conn === c && c.open()) return { code: "refused", why: "not_written" };
+      if (linked || conn === c && c.open()) return { code: "refused", why: "not_written" };
     }
     // Its input has closed (it is finishing): the next turn, on the same session, once it has exited. Asked again
     // after the write: the holder may have ended or been told to stop meanwhile.

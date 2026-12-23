@@ -2,7 +2,7 @@
 // independent of retry keys. No operation in this module starts or resumes a harness.
 import { pair, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
-import { exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
+import { digest, exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
 
 const day = 86_400_000;
 const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
@@ -10,8 +10,15 @@ const validKey = (key: unknown): key is string => typeof key === "string" && /^\
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 type Receipt = { participant: string; presented: boolean; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
+const phases = ["pending", "cancelled", "refused", "uncertain", "written"] as const;
+type Continuation = { attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
+function validContinuation(v: unknown) {
+  const c = fields(v);
+  return exact(c, ["attempt", "owner", "worker", "gen", "phase"]) && identifier(c.attempt) && digest(c.owner) && digest(c.worker) &&
+    timestamp(c.gen) && c.gen > 0 && phases.some((phase) => phase === c.phase);
+}
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
-  created: number; expires: number; text: string | null; recipients: Receipt[] };
+  created: number; expires: number; text: string | null; continuation: Continuation | null; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
 type State = { members: Member[]; messages: Message[]; pairs: Pair[] };
 const body = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
@@ -24,7 +31,8 @@ const validReceipt = (value: unknown): value is Receipt => {
 };
 function validMessage(value: unknown): value is Message {
   const m = fields(value);
-  return exact(m, ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients"]) &&
+  return exact(m, ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients", "continuation"]) &&
+    (m.continuation === null || identifier(m.reply_to) && validContinuation(m.continuation)) &&
     identifier(m.id) && identifier(m.sender) && Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every(validKey) && audience(m.to) &&
     typeof m.request === "boolean" && (m.reply_to === null || identifier(m.reply_to) && !m.request && identifier(m.to)) &&
     timestamp(m.created) && timestamp(m.expires) && m.expires > m.created && m.expires - m.created <= (m.request ? 30 : 7) * day &&
@@ -40,7 +48,7 @@ const receipt = (m: Message, id: string) => m.recipients.find((r) => r.participa
 export function validMail(value: unknown, members: Member[], pairs: Pair[]): value is Message[] {
   if (!Array.isArray(value) || !value.every(validMessage)) return false;
   const byId = new Map(value.map((m) => [m.id, m])), people = new Map(members.map((p) => [p.id, p]));
-  const keys = new Set<string>();
+  const keys = new Set<string>(), attempts = new Set<string>();
   return byId.size === value.length && value.every((m) => {
     const from = people.get(m.sender);
     if (!from || new Set(m.recipients.map((r) => r.participant)).size !== m.recipients.length) return false;
@@ -48,6 +56,10 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
       const scoped = m.sender + key;
       if (keys.has(scoped)) return false;
       keys.add(scoped);
+    }
+    if (m.continuation) {
+      if (people.get(m.to)?.worker?.owner !== from.id || attempts.has(m.continuation.attempt)) return false;
+      attempts.add(m.continuation.attempt);
     }
     if (m.reply_to) {
       const parent = byId.get(m.reply_to);
@@ -76,8 +88,8 @@ const summary = (m: Message, r: Receipt) => ({
   message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
   read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
 });
-function status(m: Message) {
-  return { message_id: m.id, recipients: m.recipients.map((r) => ({
+export function status(m: Message) {
+  return { message_id: m.id, ...(m.continuation && { continuation: m.continuation.phase }), recipients: m.recipients.map((r) => ({
     participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
     expired: m.text === null, delivery: "inbox" as const,
   })) };
@@ -125,15 +137,26 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
     if (outstanding.length >= 256) throw new Error("inbox full");
   }
   const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
-    created: now, expires: now + (request ? 30 : 7) * day, recipients };
+    continuation: null, created: now, expires: now + (request ? 30 : 7) * day, recipients };
   if (responding && parent) { responding.answer = m.id; resolved(parent, now); }
   s.messages.push(m);
   return status(m);
 }
+function cancelNotice(m: Message) {
+  const c = m.continuation;
+  if (c && (c.phase === "pending" || c.phase === "refused")) c.phase = "cancelled";
+  return { continuation: c?.phase, recall: c?.phase === "cancelled" ? "cancelled" : "too_late" };
+}
 export function sent(s: State, me: Member, now: number, id: string, cancel: boolean) {
   const m = s.messages.find((m) => m.sender === me.id && m.id === id);
   if (!m) throw new Error("unknown message");
-  if (cancel && m.reply_to) throw new Error("already answered");
+  if (cancel && m.reply_to && !m.continuation) throw new Error("already answered");
+  // Either party can withdraw a pending notice. The answer itself stays published.
+  if (cancel && m.continuation) return { ...status(m), ...cancelNotice(m) };
+  if (cancel && m.request && m.recipients.length === 1) {
+    const answer = s.messages.find((a) => a.id === m.recipients[0]?.answer);
+    if (answer?.continuation) return { ...status(m), ...cancelNotice(answer) };
+  }
   if (cancel && m.text) {
     for (const r of m.recipients) if (!r.answer) r.withdrawn = true;
     resolved(m, now);

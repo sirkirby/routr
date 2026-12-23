@@ -107,7 +107,9 @@ function snapshotProblem(store: Context["store"], name: string, snapshot: object
 }
 
 class HandoffRefused extends Error {}
-type Request = { op: "stop" } | { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
+type Request = { op: "stop" } |
+  { op: "notice"; attempt: string; store: Context["store"]; name: string; snapshot: object } |
+  { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
 const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   const endpoint = fields(p.ready).endpoint;
   if (p.gen == null || typeof endpoint !== "string") throw new Error("Worker channel unavailable");
@@ -115,15 +117,24 @@ const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   try {
     if (request.op === "stop") return await c.request("stop", {}, ms);
     // The task uses a separate connection from the ping. No await between this check and writing the request.
-    const { name, store, text, op } = request;
+    const { name, store, op } = request;
     const snapshot = request.snapshot ?? p.snapshot;
     const problem = snapshot && snapshotProblem(store, name, snapshot, p.snapshot !== undefined);
     // A holder started before an upgrade may omit the digest. Every new holder must supply it.
     const digest = fields(p.ping).recordHash;
-    if (!snapshot || problem || ((p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
-    return await c.request(op, { text }, ms);
+    if (!snapshot || problem || ((op === "notice" || p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
+    return await c.request(op, request.op === "notice" ? { attempt: request.attempt } : { text: request.text }, ms);
   } finally { c.close(); }
 };
+
+// No launch, restart or ordinary send fallback. A legacy holder refuses this operation.
+export async function notifyRunning(store: Context["store"], notice: { name: string; run: string; gen: number; attempt: string }) {
+  const { name, run, gen, attempt } = notice, snapshot = store.read(name).worker;
+  if (!holderRecord(snapshot) || snapshot.id !== run || snapshot.kind !== "claude") return;
+  const dir = store.runDir(name), p = await probe(dir);
+  if (p.state !== "alive" || p.gen !== gen) return;
+  await ask(dir, p, { op: "notice", attempt, store, name, snapshot }, 5000);
+}
 
 const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
 
