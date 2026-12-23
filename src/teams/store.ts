@@ -1,0 +1,75 @@
+// One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
+// one rename. A crash leaves either version usable. Never wait for a harness under this guard.
+import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fields } from "../platform/fields.ts";
+import { localProject } from "../platform/git-checkout.ts";
+import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { exact, timestamp, validMembers, type Member } from "./participants.ts";
+
+type State = { format: 1; project: string; members: Member[] };
+const limit = 8 * 1024 * 1024;
+const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+function check(path: string, folder: boolean, privateOnly = true) {
+  const s = stat(path);
+  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit) ||
+    process.platform !== "win32" && (s.uid !== process.getuid?.() || s.mode & (privateOnly ? 0o077 : 0o022)))
+    throw new Error("unsafe team state");
+}
+function directory(home: string, root: string) {
+  let dir = realPath(home);
+  for (const part of [".local", "state", "routr", "teams"]) {
+    dir = join(dir, part);
+    if (!stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
+    check(dir, true, part === "teams");
+  }
+  if (realPath(root) !== dirname(dir)) throw new Error("state moved");
+  return dir;
+}
+function valid(value: unknown, project: string): value is State {
+  const s = fields(value);
+  return exact(s, ["format", "project", "members"]) && s.format === 1 && s.project === project && validMembers(s.members);
+}
+export type Project = ReturnType<typeof projectStore>;
+export function projectStore(cwd: string, clock = Date.now) {
+  try { return openProject(cwd, clock); } catch { throw new TeamError("unavailable"); }
+}
+function openProject(cwd: string, clock: () => number) {
+  const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
+  if (!found) throw new Error("project unavailable");
+  const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+  function verify() {
+    if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
+      localProject(path) !== project) throw new Error("project changed");
+  }
+  function edit<T>(fn: (state: State, now: number) => T): T {
+    let result!: T;
+    try {
+      verify();
+      if (!underGuard(file, () => {
+        const present = stat(file);
+        if (present) check(file, false);
+        const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [] };
+        const now = clock();
+        if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
+        const before = JSON.stringify(state);
+        result = fn(state, now);
+        if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        const after = JSON.stringify(state);
+        verify();
+        if (before !== after) {
+          if (Buffer.byteLength(after) + 1 > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
+        }
+        return true;
+      })) throw new TeamError("busy");
+    } catch (error) {
+      // Never include a path, JSON fragment or a caller-supplied value in a failure.
+      if (error instanceof TeamError) throw error;
+      throw new TeamError("unavailable");
+    }
+    return result;
+  }
+  return { edit, root, project };
+}
+export class TeamError extends Error {}

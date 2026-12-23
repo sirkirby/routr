@@ -1,0 +1,125 @@
+import { expect, test } from "bun:test";
+import { chmodSync, linkSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+
+test("a planning lead joins immediately across worktrees, with only its shareable description", () => {
+  const { api, peer, open, file, advance } = fixture(), second = open(peer);
+  const first = api.join(alpha);
+  expect(api.join(alpha)).toEqual(first);
+  second.join(beta);
+  expect(second.roster(beta)[0].description).toBe("");
+  api.describe(alpha, "Check the reader");
+  for (const bad of ["a\nb", "a\u2028b", "é".repeat(101)]) expect(() => api.describe(alpha, bad)).toThrow();
+  advance(1000);
+  const roster = second.roster(beta);
+  expect(roster[0]).toMatchObject({ participant: first.participant, presence: "stale", delivery: "inbox", description: "Check the reader" });
+  expect(roster[1].presence).toBe("active");
+  expect(JSON.stringify(roster)).not.toContain(alpha.session);
+  expect(readFileSync(file, "utf8")).not.toContain(alpha.instance);
+  if (process.platform !== "win32") {
+    expect(statSync(file).mode & 0o077).toBe(0);
+    expect(statSync(dirname(file)).mode & 0o077).toBe(0);
+  }
+  expect(() => api.join({ ...alpha, role: "native" })).toThrow();
+  expect(() => api.join({ ...alpha, agent_id: "child" })).toThrow();
+});
+
+test("two claimants suspend delivery until a verified resume, a late previous instance cannot retire the new one", () => {
+  const { api, open, advance } = fixture(), next = { ...alpha, instance: "new" };
+  const joined = api.join(alpha);
+  api.join(beta);
+  expect(open().join(next)).toEqual({ state: "conflict" });
+  expect(api.roster(beta)[0].delivery).toBe("unavailable");
+  for (const who of [alpha, next]) expect(() => api.roster(who)).toThrow();
+  expect(() => api.join(next, "wrong")).toThrow();
+  advance(5000);
+  expect(open().join(next, alpha.instance)).toEqual(joined);
+  expect(() => api.join(alpha)).toThrow();
+  expect(() => api.leave(alpha)).toThrow();
+  expect(api.roster(next)[0].presence).toBe("active");
+  api.leave(next);
+  expect(api.roster(beta)).toHaveLength(1);
+  expect(() => open().join(next, next.instance)).toThrow();
+  expect(() => open().join(lead("fork"), next.instance)).toThrow();
+});
+
+test("reservation precedes first hook and survives uncertain submission without promotion or name reuse", () => {
+  const { api, open } = fixture(), a = spec("writer", "a"), w = worker(a);
+  const owner = api.join(alpha).participant;
+  api.join(beta);
+  const id = api.reserve(alpha, a);
+  expect(api.reserve(alpha, a)).toBe(id);
+  expect(api.join(w)).toEqual({ participant: id, state: "pending" });
+  expect(() => api.join(lead(w.session))).toThrow();
+  expect(() => api.join({ ...w, run: "b".repeat(32) })).toThrow();
+  expect(() => api.reserve(beta, a)).toThrow();
+  expect(() => api.launch(beta, a.run, "accepted")).toThrow();
+  api.launch(alpha, a.run, "blocked");
+  expect(() => api.roster(w)).toThrow();
+  api.launch(alpha, a.run, "uncertain");
+  expect(() => open().launch(alpha, a.run, "accepted")).toThrow();
+  expect(() => api.reserve(alpha, spec("writer", "c"))).toThrow();
+  expect(open().join(w).state).toBe("pending");
+  api.launch(alpha, a.run, "accepted", true);
+  expect(api.roster(w).map((m) => m.participant)).toEqual([owner, id]);
+  expect(api.roster(beta).map((m) => m.role)).toEqual(["lead", "lead"]);
+  expect(() => api.reserve(w, spec("nested", "c"))).toThrow();
+  api.leave(alpha);
+  expect(() => api.roster(w)).toThrow();
+});
+
+test("a confirmed refusal leaves a tombstone for a delayed hook and frees just the name", () => {
+  const { api, start } = fixture(), a = spec("reader", "a"), b = spec("reader", "b");
+  api.join(alpha);
+  const id = api.reserve(alpha, a);
+  api.launch(alpha, a.run, "refused");
+  expect(start(alpha, b)).not.toBe(id);
+  expect(() => api.join(worker(a))).toThrow();
+  expect(() => api.join(lead(a.session))).toThrow();
+  expect(() => api.launch(alpha, a.run, "accepted", true)).toThrow();
+  expect(api.roster(alpha)[1].run).toBe(b.run);
+});
+
+test("replaced Git metadata, foreign files, links and malformed state are preserved and never adopted", () => {
+  const { api, file, cwd } = fixture();
+  api.join(alpha);
+  const original = readFileSync(file, "utf8");
+  for (const bad of ["private text", JSON.stringify({ ...JSON.parse(original), format: 2 }), original.replace('"open"', '"other"'), original.repeat(50000)]) {
+    writeFileSync(file, bad);
+    expect(() => api.join(beta)).toThrow("unavailable");
+    expect(readFileSync(file, "utf8") === bad).toBe(true);
+  }
+  writeFileSync(file, original);
+  if (process.platform !== "win32") {
+    chmodSync(file, 0o644);
+    expect(() => api.join(beta)).toThrow();
+    chmodSync(file, 0o600);
+  }
+  linkSync(file, file + ".other");
+  expect(() => api.join(beta)).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(original);
+  renameSync(cwd, cwd + "-old");
+  expect(() => api.roster(alpha)).toThrow();
+});
+
+test("two verified replacements of one lost instance cannot both win", async () => {
+  const { api, cwd, home, clock } = fixture(), joined = api.join(alpha);
+  const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
+    const api = team(process.cwd(), { clock: () => ${clock()} });
+    const who = { ...${JSON.stringify(alpha)}, instance: process.argv.at(-1) };
+    for (let tries = 0; tries < 20; tries++) {
+      try { console.log(api.join(who, ${JSON.stringify(alpha.instance)}).participant); break; }
+      catch (e) { if (e.message !== "busy") { console.log("denied"); break; } await Bun.sleep(10); }
+    }`;
+  const attempts = ["first", "second"].map(async (key) => {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script, key], {
+      cwd, env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stdout: "pipe", stderr: "inherit",
+    });
+    const output = (await new Response(child.stdout).text()).trim();
+    expect(await child.exited).toBe(0);
+    return output;
+  });
+  expect((await Promise.all(attempts)).sort()).toEqual(["denied", joined.participant].sort());
+  expect(() => api.roster(alpha)).toThrow();
+});

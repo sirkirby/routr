@@ -1,0 +1,134 @@
+// A harness adapter must verify a direct caller at each operation. Neither a roster id nor
+// inherited environment variables are evidence. Only the adapter can attest to a resume.
+import { createHash, randomUUID } from "node:crypto";
+import { fields } from "../platform/fields.ts";
+import { WORKER_NAME } from "../workers/worker-record.ts";
+
+type Origin = { harness: string; session: string };
+export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role: "worker"; run: string });
+export type Reservation = Origin & { run: string; name: string; isolated: boolean };
+type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
+type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch };
+export type Member = { id: string; session: string; instance: string | null; retired: string[]; seen: number;
+  description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
+export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
+export const newId = () => randomUUID().replaceAll("-", "");
+export const timestamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+export const exact = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
+const digest = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+const description = (v: unknown): v is string => typeof v === "string" && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v) && Buffer.byteLength(v) <= 200;
+const name = (v: unknown): v is string => typeof v === "string" && WORKER_NAME.test(v);
+const text = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !/[\x00-\x1f\x7f]/.test(v) && Buffer.byteLength(v) <= 512;
+const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const session = (who: Origin) => {
+  if (!text(who.harness) || !text(who.session)) throw new Error("invalid caller");
+  return fingerprint(who.harness, who.session);
+};
+const instance = (value: string) => {
+  if (!text(value)) throw new Error("invalid instance");
+  return fingerprint(value);
+};
+const unique = (values: string[]) => new Set(values).size === values.length;
+function validMember(value: unknown): value is Member {
+  const m = fields(value), w = fields(m.worker);
+  return exact(m, ["id", "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+    identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
+    Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
+    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
+    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch"]) && identifier(w.run) && name(w.name) &&
+      identifier(w.owner) && typeof w.isolated === "boolean" && typeof w.launch === "string" &&
+      ["reserved", "blocked", "uncertain", "accepted", "refused"].includes(w.launch) && (w.launch !== "refused" || m.status === "ended"));
+}
+export function validMembers(value: unknown): value is Member[] {
+  if (!Array.isArray(value) || !value.every(validMember)) return false;
+  const leads = new Set(value.filter((m) => !m.worker).map((m) => m.id));
+  return unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
+    unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
+    unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
+    value.every((m) => !m.worker || leads.has(m.worker.owner));
+}
+
+function find(members: Member[], who: Caller) {
+  if (!exact(fields(who), ["session", "instance", "role", "harness", ...(who.role === "worker" ? ["run"] : [])])) throw new Error("invalid caller");
+  const key = session(who), m = members.find((p) => p.session === key);
+  if (who.role === "lead" ? m?.worker : who.role !== "worker" || !identifier(who.run) || m?.worker?.run !== who.run)
+    throw new Error("unverified role");
+  return m;
+}
+const fresh = (key: string, worker: Worker | null): Member => ({
+  id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
+});
+export function join(members: Member[], who: Caller, now: number, previous?: string) {
+  const next = instance(who.instance);
+  let m = find(members, who);
+  if (!m) {
+    if (previous !== undefined) throw new Error("unknown session");
+    m = fresh(session(who), null);
+    members.push(m);
+  }
+  if (m.status === "ended" || m.retired.includes(next)) throw new Error("retired");
+  if (previous !== undefined) {
+    if (m.instance !== instance(previous)) throw new Error("stale resume");
+    if (next !== m.instance) m.retired.push(m.instance);
+    m.status = "open";
+  } else if (m.status === "conflict" || m.instance !== null && m.instance !== next) {
+    // Commit the ambiguity even though neither claimant may receive mail.
+    m.status = "conflict";
+    return { state: "conflict" as const };
+  }
+  m.instance = next;
+  m.seen = now;
+  return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
+}
+
+export function current(members: Member[], who: Caller, now: number) {
+  const m = find(members, who);
+  if (!m || m.status !== "open" || m.instance !== instance(who.instance) || (m.worker && m.worker.launch !== "accepted"))
+    throw new Error("inactive");
+  if (now < m.seen) throw new Error("clock changed");
+  m.seen = now;
+  return m;
+}
+export function describe(me: Member, value: string) {
+  if (!description(value)) throw new Error("invalid description");
+  me.description = value;
+}
+export function end(members: Member[], me: Member) {
+  for (const m of members) if (m === me || m.worker?.owner === me.id) {
+    m.status = "ended";
+    m.description = "";
+  }
+}
+export function reserve(members: Member[], me: Member, spec: Reservation) {
+  if (me.worker || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
+  const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
+  if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
+    prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
+  if (members.some((m) => m.session === key || m.worker?.run === spec.run || m.status !== "ended" && m.worker?.name === spec.name))
+    throw new Error("already reserved");
+  const m = fresh(key, { owner: me.id, run: spec.run, name: spec.name, isolated: spec.isolated, launch: "reserved" });
+  members.push(m);
+  return m.id;
+}
+export function reportLaunch(members: Member[], me: Member, run: string, result: Exclude<Launch, "reserved">, reconciled = false) {
+  const m = members.find((p) => p.worker?.run === run);
+  if (!m?.worker || m.worker.owner !== me.id || me.worker) throw new Error("unknown run");
+  const prior = m.worker.launch;
+  if (!["accepted", "refused", "blocked", "uncertain"].includes(result)) throw new Error("invalid outcome");
+  if (prior === result) return;
+  if (m.status === "ended" || prior === "accepted" || prior === "uncertain" && reconciled !== true || result === "blocked" && prior !== "reserved")
+    throw new Error("launch unresolved");
+  m.worker.launch = result;
+  if (result === "refused") end(members, m);
+}
+export const reachable = (m: Member) => m.status === "open" && !!m.instance && (!m.worker || m.worker.launch === "accepted");
+export function roster(members: Member[], me: Member, now: number, lease: number) {
+  return members.filter((m) => m.status !== "ended" && (m === me || (me.worker ? me.worker.owner === m.id :
+    !m.worker || m.worker.owner === me.id))).map((m) => ({
+    participant: m.id, role: m.worker ? "worker" : "lead", description: m.description,
+    ...(m.worker ? { run: m.worker.run, name: m.worker.name } : {}),
+    last_seen: m.instance ? m.seen : null,
+    presence: !reachable(m) || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
+    delivery: reachable(m) ? "inbox" : "unavailable",
+  }));
+}
