@@ -69,7 +69,7 @@ type Read = (line: string) => Event | null;
 type Started = boolean | "refused";
 type Send = { code: "handed_to_harness" | "accepted" | "unknown" | "refused"; next?: boolean | null; why?: string };
 type Connection = { queues?: boolean; begin(text: string): Promise<Started>; send(text: string): Promise<Send | null>; line: Read; open(): boolean; done(): void };
-type Args = { kind?: string; cwd?: string; model?: string; effort?: string | null; session?: string | null; subagentModel?: string; subagentEffort?: string };
+type Args = { initialSession?: string; kind?: string; cwd?: string; model?: string; effort?: string | null; session?: string | null; subagentModel?: string; subagentEffort?: string };
 type Carriers = Record<string, string>;
 type Adapter = { argv(args: Args): string[]; processPerTurn?: boolean;
   connect(child: Piped, options: Args & { emit(e: Event): void; turnCarriers?(): Carriers; processCarriers?: Carriers }): Connection };
@@ -269,7 +269,7 @@ const readyWithin = (ready: Promise<Started> | null) => Promise.race([ready, new
 // with its own turn's trace context, never the launch's saved one.
 export const ADAPTERS: Record<string, Adapter> = {
   claude: {
-    argv: ({ model, effort, session }) => [...STREAM, ...plan({ kind: "claude", model, effort }).argv, ...(session ? ["--resume", session] : [])],
+    argv: ({ model, effort, session, initialSession }) => [...STREAM, ...plan({ kind: "claude", model, effort, session: initialSession }).argv, ...(session ? ["--resume", session] : [])],
     connect: (c) => {
       const put = (text: string) => writeLine(c, message(text));
       // Claude decides whether a message joins the running turn or starts the next: the holder counts it either way.
@@ -421,9 +421,9 @@ export const ADAPTERS: Record<string, Adapter> = {
 };
 // The harnesses that can run headless.
 export const HEADLESS_KINDS = Object.keys(ADAPTERS);
-export const headlessArgv = ({ kind = "claude", model, effort, session, cwd, subagentModel, subagentEffort }: Args) => {
+export const headlessArgv = ({ kind = "claude", model, effort, session, initialSession, cwd, subagentModel, subagentEffort }: Args) => {
   const defaults = subagentDefaults({ kind, subagentModel, subagentEffort });
-  return [...ADAPTERS[kind].argv({ model, effort, session, cwd }), ...defaults.argv];
+  return [...ADAPTERS[kind].argv({ model, effort, session, initialSession, cwd }), ...defaults.argv];
 };
 
 // Whether a process group still has members, every one counted (POSIX). Windows: never known here (the holder's job
@@ -585,7 +585,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   // One harness process: the turn is counted before it starts, so a start that fails still gives that message an
   // outcome. Everything it reports is bound to that process, and it is finished on `close`, once its output is read.
   // `carried`: how many lead messages `text` holds (a resume of queued ones), counted on its turn.
-  const runHarness = (text: string, session?: string | null, { carried = 0 } = {}) => {
+  const runHarness = (text: string, session?: string | null, { carried = 0, initialSession }: { carried?: number; initialSession?: string } = {}) => {
     started = new Promise<Data>((resolve) => {
       let answered = false, finished = false, taskIn = false;
       const answer = (r: Data) => { if (!answered) { answered = true; resolve(r); } };
@@ -596,7 +596,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       try {
         const defaults = { kind: w.kind, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort };
         // Its extra account, as launch saved it: the same on every turn, whoever sends it.
-        const spawned = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, cwd: w.cwd }),
+        const spawned = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, initialSession, cwd: w.cwd }),
           { cwd: w.cwd, env: workerEnv(processCarriers, startEnv({ ...defaults, effort: w.effort }), process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
         if (!piped(spawned)) { stop(spawned, { group: true }); throw new Error("Harness pipes unavailable"); }
         c = spawned;
@@ -753,10 +753,17 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     if (op === "notice") return notice(m.attempt);
     if (op === "ping") return { code: "ok", recordHash, gen: n, state: st.state ?? null, queued: queue.length };
     if (op === "stop") return stopAll();
-    if (op !== "start" && op !== "send") return { code: "refused", why: "unknown_op" };
+    if (op !== "start" && op !== "start_bound" && op !== "send") return { code: "refused", why: "unknown_op" };
     if (typeof m.text !== "string" || !m.text.trim()) return { code: "refused", why: "empty" };
     if (stopAsked || refusing) return { code: "refused", why: refusing ?? "stopping" };
     if (settled) return { code: "refused", why: "ended" }; // the sender starts the next generation
+    if (op === "start_bound") {
+      // This operation can only start a fresh process. A delayed or repeated start
+      // must never be interpreted as an ordinary follow-up.
+      if (child || started || st.turn || n !== 1 || w.kind !== "claude" || typeof m.session !== "string" || !UUID.test(m.session))
+        return { code: "refused", why: "unknown_op" };
+      return runHarness(m.text, null, { initialSession: m.session });
+    }
     if (!child && !started) {
       if (op === "send" && !st.session_id) return { code: "refused", why: "no_session" }; // a follow-up is not a task
       return runHarness(m.text, op === "send" ? st.session_id : null);

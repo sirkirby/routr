@@ -54,7 +54,8 @@ const a = process.argv.slice(2);
 if (a[0] === "auth") { console.log('{"loggedIn": true, "authMethod": "claude.ai"}'); process.exit(0); }
 if (!a.includes("--input-format")) process.exit(0); // any other read (usage) finds nothing
 if (process.env.FAKE_ARGV) fs.appendFileSync(process.env.FAKE_ARGV, JSON.stringify(a) + "\\n");
-const sid = a.includes("--resume") ? a[a.indexOf("--resume") + 1] : "11111111-2222-3333-4444-555555555555";
+const sid = a.includes("--resume") ? a[a.indexOf("--resume") + 1] :
+  a.includes("--session-id") && !process.env.FAKE_WRONG_SESSION ? a[a.indexOf("--session-id") + 1] : "11111111-2222-3333-4444-555555555555";
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
 let buf = "", busy = false, tasks = 0, ended = false, mcp = false; const mid = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -438,6 +439,67 @@ test("a worker state routr cannot read is unknown to every command, never absent
   put("gen-1.ready", ready);
   expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
 }, 90000);
+
+// Drive the internal launch integration from a separate process with fixture-only
+// harnesses. The setup callback runs before spawn, when a direct hook can first join.
+test("enrolled launch confirms the reserved session only after submission and keeps failures separate", () => {
+  for (const mode of ["normal", "wrong", "crash", "refused", "unavailable"]) {
+    const w = world(mode === "wrong" ? { FAKE_WRONG_SESSION: "1" } : {});
+    repo(w);
+    const file = w.task(BRIEF + (mode === "crash" ? " CRASH" : " HOLD"));
+    const script = join(w.home, "enroll.ts");
+    writeFileSync(script, `
+      import { launch } from ${JSON.stringify(new URL("../../src/launch/launch.ts", import.meta.url).href)};
+      import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
+      const api = team(process.cwd()), lead = { role: "lead", session: "private-parent", harness: "fixture", instance: "private-instance" };
+      const mode = process.argv[2];
+      api.join(lead);
+      let early, worker, outcome;
+      const result = await launch(process.argv.slice(3), {
+        enroll(spec) {
+          if (mode === "unavailable") throw new Error("private-error");
+          const settle = api.enrollment(lead, false)(spec);
+          worker = { role: "worker", session: spec.session, instance: "private-worker", harness: spec.harness, run: spec.run };
+          early = api.join(worker).state;
+          return async (state) => outcome = await settle(state);
+        },
+        ...(mode === "refused" && { spawn: () => false }),
+      });
+      let late = "denied";
+      if (worker) try { late = api.join(worker).state; } catch {}
+      console.log(JSON.stringify({ early, late, result, outcome, roster: api.roster(lead).map((p) => p.delivery) }));
+    `);
+    try {
+      const r = Bun.spawnSync([process.execPath, script, mode, "--subscription", "claude", "--name", "writer", "--model", "haiku",
+        "--task-file", file, "--advice", w.advise(file)], { cwd: w.work, env: w.env, stdin: "ignore" });
+      expect(r.exitCode).toBe(0);
+      const { result, early, late, outcome, roster } = JSON.parse(r.stdout.toString());
+      expect(JSON.stringify(result) + r.stderr.toString()).not.toContain("private-");
+      if (mode !== "unavailable") expect(early).toBe("pending");
+      if (mode === "normal") {
+        expect([result.ok, outcome, late, roster]).toEqual([true, "accepted", "joined", ["inbox", "inbox"]]);
+        const argv = JSON.parse(readFileSync(join(w.home, "argv.jsonl"), "utf8").trim());
+        expect(argv.filter((v) => v === "--session-id")).toHaveLength(1);
+        expect(argv[argv.indexOf("--session-id") + 1]).toBe(result.worker.session);
+        expect(argv).not.toContain("--resume");
+      } else if (mode === "wrong" || mode === "crash") {
+        expect(result.ok).toBe(mode === "wrong");
+        expect([outcome, late, roster]).toEqual(["uncertain", "pending", ["inbox", "unavailable"]]);
+        expect(result.unavailable.some((u) => u.code === "unconfirmed")).toBe(true);
+      } else {
+        expect([result.ok, outcome, late, roster]).toEqual([false, mode === "refused" ? "refused" : undefined, "denied", ["inbox"]]);
+        expect(existsSync(join(w.home, "argv.jsonl"))).toBe(false);
+        expect(existsSync(w.runDir("writer"))).toBe(false);
+      }
+    } finally {
+      w.release();
+      if (existsSync(w.runDir("writer"))) {
+        w.run(["stop", "--name", "writer"]);
+        w.run(["cleanup", "--worker", "writer"]);
+      }
+    }
+  }
+}, 60000);
 
 teamTest("a linked answer signals the exact running holder once, never a stopped or replaced worker", async () => {
   const w = world(), name = "writer";

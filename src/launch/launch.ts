@@ -123,7 +123,11 @@ export function parseLaunchArgs(args: string[], account: (name: string) => Accou
 type Advice = ReturnType<typeof readAdvice>;
 type Given = { task?: string; advice: Advice | null; problem: string | null };
 type Ranked = { subscription: string; usable: number | null; use: string; metered?: boolean; room_at?: string; due?: boolean; invalid?: boolean };
-export type Options = { run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+// Internal only. Supplied by a verified integration, never inferred from --lead-session
+// or an environment variable. The reservation runs before the holder is started.
+export type Enrollment = (worker: { name: string; run: string; session: string; harness: string }) =>
+  (result: "refused" | "uncertain" | "accepted") => Promise<"refused" | "uncertain" | "accepted">;
+export type Options = { enroll?: Enrollment; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, stale, again }:
@@ -155,7 +159,7 @@ function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, 
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.ts). `settings()`: the user's config.
-async function launchBody(args: string[], { run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
+async function launchBody(args: string[], { enroll, run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
   models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand }: Options = {}) {
   const out: LaunchResult = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
@@ -317,7 +321,8 @@ async function launchBody(args: string[], { run = runHerdr, sleep = delay, now =
     // instead of reading a pane. Kiro's ACP mode takes an id it does not list too (session/new reports it as its model;
     // p40): checked once the subscription is on and signed in (asking a signed-out harness anything can open its sign-in),
     // before anything is written.
-    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { prompt, env, settings, ready, spawn, checkListed });
+    if (enroll && (backend !== "headless" || o.kind !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
+    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { enroll, prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
     else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
     else {

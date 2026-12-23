@@ -1,7 +1,8 @@
 // Internal entry for verified integrations. No automatic registration or environment-based role inference.
 import { answerAndContinue, available, checkAddress, checkReservation } from "./run.ts";
 import { wait } from "./wait.ts";
-import { projectStore } from "./store.ts";
+import type { Enrollment } from "../launch/launch.ts";
+import { projectStore, retryBusy } from "./store.ts";
 import { pair, peers } from "./peers.ts";
 import { peerHistory, inbox, receive, sent, submit } from "./mail.ts";
 import { current, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
@@ -14,7 +15,22 @@ export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
     checkAddress(project, me);
     return me;
   };
+  const bind = (who: Caller, worker: Reservation) => project.edit((s, now) => {
+    checkReservation(project, worker);
+    return reserve(s.members, actor(s.members, who, now), worker);
+  });
+  const enrollment = (who: Caller, isolated: boolean): Enrollment => (worker) => {
+    const participant = bind(who, { ...worker, isolated });
+    return (result) => retryBusy(() => project.edit((s, now) => {
+      const owner = actor(s.members, who, now), member = s.members.find((m) => m.id === participant);
+      // A prompt receipt alone cannot bind the wrong or unreadable retained session.
+      const confirmed = result === "accepted" && (!member || !available(project, member, true)) ? "uncertain" : result;
+      reportLaunch(s.members, owner, worker.run, confirmed);
+      return confirmed;
+    }));
+  };
   return {
+    enrollment,
     wait: (who: Caller, options?: Parameters<typeof wait>[2]) => wait(project, who, options),
     join: (who: Caller, previous?: string) => project.edit((s, now) => join(s.members, who, now, previous)),
     roster: (who: Caller) => project.edit((s, now) => {
@@ -45,10 +61,7 @@ export function team(cwd: string, { clock = Date.now, lease = 120_000 } = {}) {
     inbox: (who: Caller, open = false) => project.edit((s, now) => inbox(s, actor(s.members, who, now), open ? "open" : "unread")),
     read: (who: Caller, id: string) => project.edit((s, now) => receive(s, actor(s.members, who, now), id, "read")),
     ack: (who: Caller, id: string) => project.edit((s, now) => receive(s, actor(s.members, who, now), id, "ack")),
-    reserve: (who: Caller, worker: Reservation) => project.edit((s, now) => {
-      checkReservation(project, worker);
-      return reserve(s.members, actor(s.members, who, now), worker);
-    }),
+    reserve: bind,
     launch: (who: Caller, run: string, result: Parameters<typeof reportLaunch>[3], reconciled = false) =>
       project.edit((s, now) => reportLaunch(s.members, actor(s.members, who, now), run, result, reconciled)),
   };
