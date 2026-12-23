@@ -1,8 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { projectStore } from "../../src/teams/store.ts";
 import { messageKey, submit } from "../../src/teams/mail.ts";
-import { alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
 
 const text = "Private question fixture", day = 86400000;
 function setup() {

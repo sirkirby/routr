@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
 import { messageKey } from "../../src/teams/mail.ts";
-import { alpha, beta, fixture, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
 
 function setup() {
   const f = fixture(), { api, peer, clock } = f, store = recordStore();

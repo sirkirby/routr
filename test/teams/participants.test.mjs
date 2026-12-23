@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect } from "bun:test";
 import { chmodSync, linkSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
 
 test("a planning lead joins immediately across worktrees, with only its shareable description", () => {
   const { api, peer, open, file, advance } = fixture(), second = open(peer);

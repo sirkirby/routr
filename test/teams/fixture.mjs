@@ -1,4 +1,4 @@
-import { afterEach, expect } from "bun:test";
+import { expect, test as run } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
@@ -7,8 +7,13 @@ import { team } from "../../src/teams/team.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
 import { localProject } from "../../src/platform/git-checkout.ts";
 
-const original = process.env.ROUTR_HOME;
-afterEach(() => { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; });
+// A hook registered at import time would cover only the first suite loading this helper.
+// Always restore the caller's state root, including when a fixture assertion fails.
+export const test = (title, body) => run(title, async () => {
+  const original = process.env.ROUTR_HOME;
+  try { await body(); }
+  finally { if (original === undefined) delete process.env.ROUTR_HOME; else process.env.ROUTR_HOME = original; }
+});
 export const lead = (session) => ({ role: "lead", harness: "fixture", session, instance: session + "-live" });
 export const alpha = lead("alpha"), beta = lead("beta");
 export const spec = (name, digit, isolated = false) => ({ name, run: digit.repeat(32), isolated, session: name + "-" + digit, harness: "claude" });
