@@ -1,0 +1,33 @@
+// A shared MCP server can serve multiple callers on the same connection. The direct
+// hook approves a single invocation. Keep only a digest of the random call id and
+// its exact arguments. Consume under the same guard as cancellation and retirement.
+import { createHash } from "node:crypto";
+import { fields } from "../platform/fields.ts";
+import { digest, exact, identifier, newId, timestamp, type Member } from "./participants.ts";
+
+export type Permit = { key: string; proof: string; request: string; issued: number };
+const limit = 256;
+const fingerprint = (...parts: unknown[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+export function validPermits(value: unknown): value is Permit[] {
+  return Array.isArray(value) && value.length <= limit && value.every((item) => {
+    const p = fields(item);
+    return exact(p, ["key", "proof", "request", "issued"]) && digest(p.key) && digest(p.proof) && identifier(p.request) && timestamp(p.issued);
+  }) && new Set(value.map((p) => p.key)).size === value.length;
+}
+export const activePermits = (list: Permit[], now: number) => list.filter((p) => now >= p.issued && now - p.issued < 10_000);
+
+type Call = { server: string; name: string; text: string | null };
+const proof = (id: string, me: Member, request: string, call: Call) =>
+  fingerprint(id, me.id, me.instance, request, call.server, call.name, call.text);
+export function issue(list: Permit[], me: Member, request: string, call: Call, now: number) {
+  if (list.length >= limit) return;
+  const id = newId();
+  list.push({ key: fingerprint(id), request, proof: proof(id, me, request, call), issued: now });
+  return id;
+}
+export function consume(list: Permit[], me: Member, id: string, call: Call) {
+  const key = fingerprint(id), index = list.findIndex((p) => p.key === key);
+  if (index < 0) return;
+  const [p] = list.splice(index, 1);
+  if (p && p.proof === proof(id, me, p.request, call)) return p.request;
+}

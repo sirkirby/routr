@@ -1,0 +1,136 @@
+import { expect } from "bun:test";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { recordStore } from "../../src/workers/worker-record.ts";
+import { team } from "../../src/teams/team.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { claudeCalls, workerStart } from "../../src/teams/claude.ts";
+import { test, alpha, fixture, spec, worker } from "./fixture.mjs";
+
+const session = "33333333-4444-4333-8444-555555555555";
+const hook = (cwd) => ({ session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
+
+test("a direct startup in the reserved checkout finds its worker without a run argument", async () => {
+  const { api, reserve, confirm, cwd, peer } = fixture();
+  const bound = { ...spec("writer", "b"), session }, caller = worker(bound);
+  api.join(alpha);
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBeUndefined();
+  reserve(alpha, bound);
+  expect(await workerStart(cwd, hook(cwd), caller.instance)).toBeUndefined();
+  expect(await workerStart(cwd, hook(peer), caller.instance)).toBeUndefined();
+  for (const extra of [{ agent_id: null }, { agent_type: "native" }, { parent_thread_id: "" }, { team_name: "peer" },
+    { forked_from_id: "fork" }, { source: "resume" }, { session_id: "bad" }, { hook_event_name: "Stop" }])
+    expect(await workerStart(peer, { ...hook(peer), ...extra }, "different")).toBeUndefined();
+  expect(api.roster(alpha)[1].last_seen).toBeNull();
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("pending");
+  expect(() => api.inbox(caller)).toThrow();
+  confirm(alpha, bound);
+  api.launch(alpha, bound.run, "accepted");
+  expect(team(peer).roster(caller)[0].role).toBe("lead");
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("joined");
+  expect(await workerStart(peer, hook(peer), "different")).toBe("conflict");
+  expect(() => api.inbox(caller)).toThrow();
+});
+
+test("a withdrawn or replaced launch cannot use a late hook to become a lead", async () => {
+  const { api, reserve, peer } = fixture();
+  api.join(alpha);
+  const first = { ...spec("writer", "a"), session };
+  reserve(alpha, first);
+  rmSync(recordStore().runDir(first.name), { recursive: true });
+  expect(await workerStart(peer, hook(peer), "new")).toBeUndefined();
+  api.launch(alpha, first.run, "refused");
+  reserve(alpha, spec("writer", "b"));
+  expect(await workerStart(peer, hook(peer), "new")).toBeUndefined();
+  expect(api.roster(alpha).map((m) => m.role)).toEqual(["lead", "worker"]);
+});
+
+function setup() {
+  const f = fixture(), { cwd, api, clock } = f;
+  const who = { role: "lead", harness: "claude", session, instance: "private-live-instance" };
+  api.join(alpha);
+  const to = api.join(who).participant;
+  const ask = () => api.message(alpha, { key: messageKey(clock()), text: "question", request: true, to }).message_id;
+  const request = ask(), calls = claudeCalls(cwd, who, "routr", clock);
+  const event = (name = "inbox", args = {}) => ({
+    session_id: session, cwd, hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args,
+  });
+  return { ...f, who, calls, ask, request, event };
+}
+
+test("a direct Claude invocation grants only the exact operation, arguments, instance and request", () => {
+  const { api, file, who, calls, event, request, peer } = setup();
+  for (const change of [{ agent_id: null }, { parent_thread_id: "child" }, { agent_type: "native" }, { cwd: peer },
+    { hook_event_name: "PostToolUse" }, { session_id: crypto.randomUUID() }, { tool_input: { callId: "mine" } },
+    { tool_name: "mcp__another__inbox" }, { tool_name: "mcp__routr__unknown" }, { tool_input: null }])
+    expect(calls.approve({ ...event(), ...change }, request)).toBeUndefined();
+  const text = "Private proposed answer", args = { text };
+  const approval = () => calls.approve(event("answer", args), request);
+  const premature = approval();
+  expect(calls.take("answer", { callId: premature, text })).toBeUndefined();
+  const readId = calls.approve(event(), request);
+  expect(calls.take("inbox", { callId: readId })).toEqual({ request, args: {} });
+  expect(calls.take("inbox", { callId: readId })).toBeUndefined();
+  expect(api.status(alpha, request).recipients[0].read).toBe(false);
+  api.read(who, request);
+  expect(calls.take("answer", { callId: premature, text })).toBeUndefined();
+  expect(calls.take("continue", { callId: approval(), text })).toBeUndefined();
+  const altered = approval();
+  expect(calls.take("answer", { callId: altered, text: "different" })).toBeUndefined();
+  expect(calls.take("answer", { callId: altered, text })).toBeUndefined();
+  const callId = approval(), disk = readFileSync(file, "utf8");
+  for (const sentinel of [callId, session, who.instance, text]) expect(disk).not.toContain(sentinel);
+  expect(calls.take("answer", { callId, text })).toEqual({ request, args });
+  expect(calls.take("answer", { callId, text })).toBeUndefined();
+  expect(api.status(alpha, request).recipients[0].answer).toBeNull();
+});
+
+test("a delayed MCP call cannot follow a replacement request, a resumed session or a different server", () => {
+  const { api, calls, cwd, who, clock, event, request, ask, advance } = setup();
+  const issue = (id) => ({ callId: calls.approve(event(), id) });
+  const saved = issue(request);
+  api.cancel(alpha, request);
+  const next = ask();
+  expect(calls.take("inbox", saved)).toBeUndefined();
+  expect(calls.approve(event(), request)).toBeUndefined();
+  const expired = issue(next);
+  advance(10000);
+  expect(calls.take("inbox", expired)).toBeUndefined();
+  expect(claudeCalls(cwd, who, "other", clock).take("inbox", issue(next))).toBeUndefined();
+  const late = issue(next), resumed = { ...who, instance: "replacement" };
+  api.join(resumed, who.instance);
+  expect(calls.take("inbox", late)).toBeUndefined();
+  expect(claudeCalls(cwd, resumed, "routr", clock).take("inbox", late)).toBeUndefined();
+  expect(api.status(alpha, next).recipients[0].read).toBe(false);
+});
+
+test("two processes sharing a server proof cannot both take one call", async () => {
+  const { home, cwd, calls, request, who, event, clock } = setup();
+  const callId = calls.approve(event(), request);
+  const code = `import { claudeCalls } from ${JSON.stringify(new URL("../../src/teams/claude.ts", import.meta.url).href)};
+    const { who, callId } = JSON.parse(await Bun.stdin.text());
+    const bridge = claudeCalls(process.cwd(), who, "routr", () => ${clock()});
+    console.log(bridge.take("inbox", { callId }) ? "allowed" : "denied");`;
+  async function take() {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", code], {
+      cwd, env: { HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      stdin: Buffer.from(JSON.stringify({ who, callId })), stdout: "pipe", stderr: "inherit",
+    });
+    const result = (await new Response(child.stdout).text()).trim();
+    expect(await child.exited).toBe(0);
+    return result;
+  }
+  expect((await Promise.all([take(), take()])).sort()).toEqual(["allowed", "denied"]);
+});
+
+test("malformed or duplicated proofs prevent reading and preserve the original file", () => {
+  const { file, calls, event, request } = setup();
+  const callId = calls.approve(event(), request);
+  const original = JSON.parse(readFileSync(file, "utf8"));
+  const [p] = original.permits;
+  for (const permits of [[p, p], [{ ...p, extra: "unknown" }], [{ ...p, proof: "bad" }], null]) {
+    const malformed = JSON.stringify({ ...original, permits });
+    writeFileSync(file, malformed);
+    expect(calls.take("inbox", { callId })).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toBe(malformed);
+  }
+});

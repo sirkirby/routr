@@ -5,11 +5,12 @@ import { dirname, join } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { localProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, validMail, type Message } from "./mail.ts";
 import { exact, timestamp, validMembers, type Member } from "./participants.ts";
 
-type State = { format: 1; project: string; members: Member[]; messages: Message[]; pairs: Pair[] };
+type State = { format: 1; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -30,7 +31,12 @@ function directory(home: string, root: string) {
 }
 function valid(value: unknown, project: string): value is State {
   const s = fields(value);
-  return exact(s, ["format", "project", "members", "messages", "pairs"]) && s.format === 1 && s.project === project && validMembers(s.members) &&
+  const keys = ["format", "project", "members", "messages", "pairs"];
+  if (Object.hasOwn(s, "permits")) {
+    if (!validPermits(s.permits)) return false;
+    keys.push("permits");
+  }
+  return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 export type Project = ReturnType<typeof projectStore>;
@@ -57,6 +63,7 @@ function openProject(cwd: string, clock: () => number) {
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state);
         expire(state, now);
+        if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now);
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
         const after = JSON.stringify(state);
