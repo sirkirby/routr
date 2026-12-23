@@ -15,7 +15,7 @@ import { recordStore, runDir } from "./worker-record.ts";
 import { lockIsStale, UNINSTALL_LOCK } from "../platform/state-files.ts";
 import { copyInto, makeWorktree, newWorktree, unmakeWorktree } from "../platform/worktree.ts";
 import { HARNESSES } from "../harnesses/harnesses.ts";
-import { configOf } from "../setup/config.ts";
+import { configOf, workerDisabled } from "../setup/config.ts";
 import { OFF } from "../cli/wording.ts";
 
 // A lead's sandbox carries over to what it starts (prototype p36, 2026-10-22): inside Claude Code's Bash sandbox a
@@ -38,7 +38,7 @@ export function refuseInputs(o: LaunchArgs, prompt: string | null, { where, runs
 export async function refuseSettings(o: LaunchArgs, out: LaunchResult, { settings, ready, checkListed = async () => {} }: { settings(): Config | ReturnType<typeof loadConfig>; ready: typeof notReady; checkListed?(): Promise<void> }) {
   const loaded = settings(), config = configOf(loaded);
   out.warnings.push(...("notes" in loaded ? loaded.notes : []));
-  if (config.subscriptions[o.subscription ?? o.kind]?.enabled === false) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
+  if (workerDisabled(config, o)) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
   const signedOut = await ready(o.account ?? o.kind);
   if (signedOut) throw new Error(`${HARNESSES[o.kind].label} cannot take work: ${signedOut}`);
   await checkListed();

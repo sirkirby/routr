@@ -247,5 +247,9 @@ function decisionSetting(setting: unknown, notes: string[]) {
   return decision;
 }
 
+// A named account has its own switch. Older workers identify only the harness.
+export const workerDisabled = (config: Config, worker: { kind: string; subscription?: string | null }) =>
+  config.subscriptions[worker.subscription ?? worker.kind]?.enabled === false;
+
 // The subscriptions routr may hand work to: every configured one the user has not turned off.
 export const enabledSubscriptions = (config: Config) => Object.keys(config.subscriptions).filter((n) => config.subscriptions[n]?.enabled !== false);

@@ -520,7 +520,20 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
       api.read(alpha, request.message_id);
       return { run: binding.run, kind: "other", key: messageKey(), text: SENT, reply_to: request.message_id };
     };
-    const answer = ask(), result = await api.answerAndContinue(alpha, answer);
+    // The answer was published while enabled. Disable this subscription before
+    // the holder can accept its notice. A later explicit retry reuses the answer.
+    const answer = ask(), pending = publish(project, alpha, answer, () => w.state(name).gen);
+    const path = join(w.home, ".config/routr/config.json");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ subscriptions: { claude: { enabled: false } } }));
+    await notifyRunning(store, pending.notice);
+    expect(finish(project, pending.notice.attempt, false).continuation).toBe("refused");
+    expect(w.state(name).turns[0].delivered).toBe(0);
+    expect(api.inbox(agent).map((m) => m.message_id)).toEqual([pending.result.message_id]);
+    writeFileSync(path, "{}");
+    expect((await api.answerAndContinue(alpha, answer)).continuation).toBe("refused");
+    const result = await api.answerAndContinue(alpha, { ...answer, key: messageKey(), retry: true });
+    expect(result.message_id).toBe(pending.result.message_id);
     expect(result.continuation).toBe("written");
     expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(result);
     expect(api.read(agent, result.message_id).text).toBe(SENT);

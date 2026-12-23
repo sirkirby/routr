@@ -13,7 +13,7 @@ import { recordStore, skippedStop, unreadableWhy, usableRecord } from "./worker-
 import { ADAPTERS, workerFor } from "./adapters.ts";
 import { git } from "../platform/worktree.ts";
 import { HARNESSES, notReady } from "../harnesses/harnesses.ts";
-import { configOf } from "../setup/config.ts";
+import { configOf, workerDisabled } from "../setup/config.ts";
 import { displayCommand, doNext, recordNext, runNext, sendTemplate, takeOverNext } from "../cli/next.ts";
 import { CLOSING, OFF } from "../cli/wording.ts";
 import { inCore } from "../launch/backends.ts";
@@ -180,7 +180,7 @@ export function workers({ root = STATE_DIR(), adapters = ADAPTERS, env = process
           if (big) throw new Error(big);
           const loaded = settings(), config = configOf(loaded);
           warnings.push(...("notes" in loaded ? loaded.notes : []));
-          if (config.subscriptions[record.subscription ?? record.kind]?.enabled === false) throw new Error(OFF.launch(record.subscription ?? HARNESSES[record.kind].label, record.subscription ?? record.kind));
+          if (workerDisabled(config, record)) throw new Error(OFF.launch(record.subscription ?? HARNESSES[record.kind].label, record.subscription ?? record.kind));
           const r = await adapter.send(me, full, ctx);
           // Noted when the worker has the message, however it took it: into its running turn, queued as its next, or
           // by resuming its session. A refusal, or a delivery routr could not confirm, notes nothing.
