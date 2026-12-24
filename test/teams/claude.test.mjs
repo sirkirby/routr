@@ -534,3 +534,20 @@ test("an existing worker bridge cannot follow a mutable caller into a resumed in
   expect(await tools.approve(input)).toBeUndefined();
   expect(await claudeWorkerCalls(peer, who, "routr", clock).approve(input)).toBeString();
 });
+
+test("the adapter can bind an immediate approval to the selected request before signalling", async () => {
+  const { api, calls, request, who, cwd, ask, event } = setup();
+  const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+  // A previous wait presented the oldest request without reading it.
+  expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
+  const selected = ask(), later = ask();
+  let approval;
+  const signalled = await calls.signalWake(stop, () => true, (id) => {
+    approval = calls.approve(event(), id);
+    return "attempted";
+  });
+  expect(signalled).toBe(selected);
+  expect(await calls.take("inbox", { callId: await approval })).toEqual({ request: selected, args: {} });
+  expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([later]);
+  expect(api.inbox(who).map(m => m.message_id)).toEqual([request, selected, later]);
+});

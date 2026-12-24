@@ -90,7 +90,7 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
   return {
     // Call at the point of handoff. The adapter owns the bounded listener,
     // permission state and turn lifetime. Polling must not renew presence.
-    async signalWake(input: unknown, ready: () => boolean, handoff: () => "attempted" | "suppressed") {
+    async signalWake(input: unknown, ready: () => boolean, handoff: (request: string) => "attempted" | "suppressed") {
       try {
         const event = fields(input);
         if (event.hook_event_name !== "Stop" || direct(cwd, input)?.session !== who.session ||
@@ -110,7 +110,9 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
         // Never hold the project guard across a signal. Only a definite
         // refusal before output restores eligibility. A throw, crash or
         // ambiguous result leaves the unread request in the explicit inbox.
-        const result = handoff();
+        // The adapter can bind the next call to this request privately.
+        // Only the fixed reminder belongs in the signal.
+        const result = handoff(id);
         if (result === "attempted") return id;
         if (result === "suppressed") await retryBusy(() =>
           project.edit((s, now) => releaseWake(s, active(s.members, who, now), claim)));
