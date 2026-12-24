@@ -20,11 +20,12 @@ const description = (v: unknown): v is string => typeof v === "string" && !/[\x0
 const name = (v: unknown): v is string => typeof v === "string" && WORKER_NAME.test(v);
 const text = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !/[\x00-\x1f\x7f]/.test(v) && Buffer.byteLength(v) <= 512;
 const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+const validOrigin = (who: Origin) => text(who.harness) && text(who.session);
 const session = (who: Origin) => {
-  if (!text(who.harness) || !text(who.session)) throw new Error("invalid caller");
+  if (!validOrigin(who)) throw new Error("invalid caller");
   return fingerprint(who.harness, who.session);
 };
-export const sameSession = (member: Member, origin: Origin) => member.session === session(origin);
+export const sameSession = (member: Member, origin: Origin) => validOrigin(origin) && member.session === session(origin);
 const instance = (value: string) => {
   if (!text(value)) throw new Error("invalid instance");
   return fingerprint(value);

@@ -235,3 +235,24 @@ test("invalid selection values cannot widen a wait or consume a pending question
   expect(next.messages.map((m) => m.message_id)).toEqual([id]);
   expect(next.workers[0].turns.map((t) => t.turn)).toEqual([1]);
 });
+
+test("one malformed worker session cannot hide mail or advance its own progress", async () => {
+  for (const session_id of [" ", "x".repeat(513)]) {
+    const { api, save, ask, start, store } = setup();
+    const second = spec("reader", "b");
+    start(alpha, second);
+    writeFileSync(join(store.runDir(second.name), "state.json"), JSON.stringify({
+      format: 1, gen: 1, session_id: second.session, state: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished" }],
+    }));
+    const mail = ask();
+    save({ session_id });
+    const first = await api.wait(alpha);
+    expect(first.messages.map(m => m.message_id)).toEqual([mail.message_id]);
+    expect(first.workers[0]).toMatchObject({ state: "stale", turns: [] });
+    expect(first.workers[1].turns.map(t => t.turn)).toEqual([1]);
+    save();
+    const next = await api.wait(alpha);
+    expect(next.messages).toEqual([]);
+    expect(next.workers.map(w => w.turns.map(t => t.turn))).toEqual([[1], []]);
+  }
+});
