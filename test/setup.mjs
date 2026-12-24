@@ -10,6 +10,9 @@ import { delimiter, join } from "node:path";
 const withoutHerdr = (path) => process.platform !== "win32" ? path
   : path.split(delimiter).filter((d) => !["herdr", "hc", "herdr-app"].flatMap((n) => [`${n}.exe`, `${n}.cmd`, `${n}.bat`]).some((f) => existsSync(join(d, f)))).join(delimiter);
 process.env.PATH = join(import.meta.dir, "fixtures", "no-herdr") + delimiter + withoutHerdr(process.env.PATH ?? "");
+// git -C alone cannot override the caller's index, checkout, config or hooks.
+// Tests exercising Git overrides add their own only after this preload.
+for (const key of Object.keys(process.env)) if (/^GIT_/i.test(key)) delete process.env[key];
 delete process.env.HERDR_ENV;
 // A real lead session would override the fixture’s --lead-session and add its id to worker baggage.
 for (const k of ["CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID"]) delete process.env[k];
