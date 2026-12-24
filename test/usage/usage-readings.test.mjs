@@ -104,12 +104,21 @@ test("a caller that meets a key's lock held, or is overtaken between its check a
   expect([inner, starter.calls.length]).toEqual([[false], 1]);
 });
 
+test("a late lock contender cannot interrupt a usage claim between acquisition and refresh", async () => {
+  const dir = scratch("claim-contended");
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "contended", dir], { stdout: "pipe", stderr: "pipe" });
+  expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
+  expect(JSON.parse(await new Response(p.stdout).text())).toEqual({
+    released: true, claim: { claimed: ["kiro"], started: true }, starts: 1, left: false,
+  });
+});
+
 test("a claimer whose lock was taken over before its mark leaves the newer entry and starts nothing", async () => {
   const dir = scratch("claim-mark");
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "mark", dir], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
   const out = JSON.parse(await new Response(p.stdout).text());
-  expect(out).toMatchObject({ taken: true, started: 0, entry: { reading: { takenAt: T + 100 }, attempt: { at: T + 100, outcome: "ok" } } });
+  expect(out).toMatchObject({ contender: false, taken: true, started: 0, entry: { reading: { takenAt: T + 100 }, attempt: { at: T + 100, outcome: "ok" } } });
   expect(out.entry.attempt.pending).toBeUndefined();
 });
 
@@ -552,7 +561,7 @@ test("a claimer paused after its mark and overtaken starts nothing and does not 
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "spawn", dir], { stdout: "pipe", stderr: "pipe" });
   expect(await p.exited, await new Response(p.stderr).text()).toBe(0);
   const out = JSON.parse(await new Response(p.stdout).text());
-  expect(out).toMatchObject({ marked: true, taken: true, started: 0, refreshing: false });
+  expect(out).toMatchObject({ marked: true, contender: false, taken: true, started: 0, refreshing: false });
   expect(out.note).not.toContain("being taken");
 });
 

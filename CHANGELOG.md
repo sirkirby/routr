@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Concurrent usage checks can start a refresh for each due subscription even when several commands arrive together. (#324)
+
 ## v0.26.1 — 2026-12-22
 
 [Full notes](docs/releases/v0.26.1.md)

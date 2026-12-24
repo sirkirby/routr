@@ -276,45 +276,59 @@ export const whileLockOwned = (file: string, token: string | undefined, fn: () =
 type LockOptions = GuardOptions & { token?: string; write?: typeof writeFileSync };
 // A missing lock may be between the previous owner's unlink and guard
 // release. Publish under the same guard used for replacement and removal.
-function acquire(file: string, stale: (file: string) => boolean, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive }: LockOptions,
-  use?: (token: string) => void) {
+function acquire(file: string, stale: (file: string) => boolean, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive }: LockOptions) {
   // A live (or never-stale) lock needs no writes, especially while uninstall removes its state folder.
   try { if (existsSync(file) && !stale(file)) return false; } catch { return false; }
   const guard = holdGuard(file, { alive, rename });
   if (!guard || guard === "busy") return false;
+  let acquired = false;
   try {
-    try {
-      if (existsSync(file)) {
-        const observed = readFileSync(file, "utf8");
-        if (!stale(file) || !guard.held()) return false;
-        const aside = `${file}.stale.${randomUUID()}`;
-        rename(file, aside);
-        // An unexpected replacement is somebody else's file, including on filesystems without hard links: leave it.
-        if (readFileSync(aside, "utf8") !== observed) return false;
-        unlinkSync(aside);
-      }
-      if (!guard.held()) return false;
-      publishLock(file, token, { write });
-      locksHere.set(realOr(file), token);
-    } catch { return false; }
-    if (use) {
-      try { use(token); }
-      finally { if (!guard.held() || !dropOwn(file, token)) throw new Error("file lock lost"); }
+    if (existsSync(file)) {
+      const observed = readFileSync(file, "utf8");
+      if (!stale(file) || !guard.held()) return false;
+      const aside = `${file}.stale.${randomUUID()}`;
+      rename(file, aside);
+      // An unexpected replacement is somebody else's file, including on filesystems without hard links: leave it.
+      if (readFileSync(aside, "utf8") !== observed) return false;
+      unlinkSync(aside);
     }
-    return true;
-  } finally { guard.release(); }
+    if (!guard.held()) return false;
+    publishLock(file, token, { write });
+    locksHere.set(realOr(file), token);
+    acquired = true;
+    return { token, guard };
+  } catch { return false; }
+  finally { if (!acquired) guard.release(); }
 }
 export function takeLock(file: string, stale: (file: string) => boolean, opts: LockOptions = {}) {
-  return acquire(file, stale, opts);
+  const lock = acquire(file, stale, opts);
+  if (!lock) return false;
+  lock.guard.release();
+  return true;
 }
-// A short synchronous read can keep the guard through its token-checked
-// release. Never await or retry while the caller holds another lock.
+// Short synchronous operations can keep the guard through token-checked
+// removal. Always release in finally. Never await or retry under a guard.
+export function tryHoldFileLock(file: string, stale: (file: string) => boolean) {
+  const lock = acquire(file, stale, {});
+  if (!lock) return null;
+  const { guard, token } = lock;
+  return {
+    token,
+    owned: () => guard.held() && lockOwned(file, token),
+    release() {
+      try { return guard.held() && dropOwn(file, token); }
+      finally { guard.release(); }
+    },
+  };
+}
 export function tryWithFileLock<T>(file: string, fn: (token: string) => T): T | null {
-  let result!: T;
-  return acquire(file, lockIsStale, {}, token => {
-    result = fn(token);
+  const lock = tryHoldFileLock(file, lockIsStale);
+  if (!lock) return null;
+  try {
+    const result = fn(lock.token);
     if (result instanceof Promise) throw new Error("file lock requires synchronous work");
-  }) ? result : null;
+    return result;
+  } finally { if (!lock.release()) throw new Error("file lock lost"); }
 }
 // The updater's lock is only taken over when its owner is gone: age alone would let a slow download be overlapped by a
 // second swap. A lock with no readable pid (written by an older routr) falls back to age.
