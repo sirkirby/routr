@@ -840,6 +840,7 @@ Windows is not measured. What that means on your machine:
 routr sets `ROUTR_WORKER=1` on each headless harness start, including a resumed worker, on the harness in
 a herdr-core terminal and on the shell of a pane it splits. The marker contains no name or session ID. It works
 even when the lead ID is unknown or the trace carrier is full. It grants no access and enables no integration.
+routr starts interactive Codex workers with `--no-daemon` so their hooks run outside the shared server.
 routr leaves existing panes alone. A split shell can keep the marker after the worker exits, and later processes
 can inherit it. A harness may also start hooks from another environment. Neither presence nor absence proves
 who started a session.

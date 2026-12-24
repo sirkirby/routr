@@ -909,7 +909,7 @@ launch as before.
 - `--worktree <branch>` (with `--base`, `--copy`): as a headless launch.
 - `--timeout` (default `120s`) bounds the wait for it to start.
 - `start` is the harness's command as the runner will run it: `start.argv` ends with its first message, which says only
-  where the task file is (after Antigravity's `-i`; first, Codex's `--no-daemon`; Kiro's `--v3 chat --trust-all-tools`, where a pane has `--v2 chat --trust-tools=*`).
+  where the task file is (after Antigravity's `-i`; Codex starts with `--no-daemon` in a pane too; Kiro's `--v3 chat --trust-all-tools`, where a pane has `--v2 chat --trust-tools=*`).
   A harness with a flag that trusts a folder for one run, saving nothing, gets it for the worker's folder, in a pane too:
   Codex `-c "projects={'<folder>'={trust_level=\"trusted\"}}"` (a TOML literal string; a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Grok Build's `--trust` as before);
   a headless start never had the question. `start.env` lists

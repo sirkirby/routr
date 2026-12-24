@@ -54,8 +54,7 @@
 //     its headless start is `acp` (Kiro 3.0: `chat` alone stops at a choice between V3 and V2 on a machine with saved V2
 //     sessions, measured 2026-11-03; its docs say a version flag skips that for one launch and saves no default).
 //   core: what differs in a herdr-core terminal, over the same fields (`interactive`, `permissions`, `startup`). Core takes
-//     status only from the program, and herdr reads the screen, so the two can need different starts. Codex's `--no-daemon`:
-//     without it its commands run outside hc (core's manual). Kiro's V3 start: above its entry.
+//     status only from the program, and herdr reads the screen, so the two can need different starts. Kiro's V3 start: above its entry.
 //   promptFlag: the flag before a first message given as an argument, where it is not a plain
 //     positional (Antigravity's `-i`; measured 2026-11-03 for all five).
 //   session: how routr knows a pane or terminal worker's own conversation (worker-session.ts). `assign`: routr gives it
@@ -200,7 +199,10 @@ export const HARNESSES: Record<string, Entry> = {
       readHelp: "Claude Code's is read from its own /usage (hooks and MCP servers off), or from `routr statusline`'s snapshot when one is under 5 minutes old.",
       // Its /usage, or its statusline after a prompt, showed no windows: routr does not guess which plan that is.
       unexplainedNoWindows: true } },
-  codex: { label: "Codex", executable: "codex", app: "codex", installAs: "Codex", shortLabel: "Codex", otelProvider: "openai", core: { interactive: ["--no-daemon"] },
+  codex: { label: "Codex", executable: "codex", app: "codex", installAs: "Codex", shortLabel: "Codex", otelProvider: "openai",
+    // A shared server can run hooks with another terminal's environment (docs/harnesses.md).
+    // Both screen backends need the worker's own environment. Headless starts its own app-server.
+    interactive: ["--no-daemon"],
     folder: { variable: "CODEX_HOME", default: ".codex" }, session: { find: "codex", used: "codex" },
     // `-c check_for_update_on_startup=false` (its own config key, for this run only): 2026-09-28 a worker's Codex showed
     // "Update available" just after herdr reported it ready, and the Enter that submitted the task chose "Update now".
