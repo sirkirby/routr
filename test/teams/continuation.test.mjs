@@ -149,3 +149,24 @@ test("pending publication retries the lock, rechecks cancellation and never retr
     }
   }
 });
+
+test("expiry drops private text but preserves unresolved handoffs until the outcome is known", () => {
+  for (const accepted of [false, true]) {
+    const { api, file, open, agent, action, prepare, project, holder, advance } = setup();
+    const { notice, result } = prepare();
+    if (accepted) expect(accept(project, notice.attempt, holder)).toBe(true);
+    advance(31 * 86400000);
+    expect(api.inbox(agent)).toEqual([]);
+    const snapshot = readFileSync(file, "utf8");
+    expect(snapshot).not.toContain(action.text);
+    expect(snapshot).not.toContain("Question");
+    expect(open().status(alpha, result.message_id)).toMatchObject({
+      continuation: accepted ? "uncertain" : "pending", recipients: [{ expired: true }],
+    });
+    expect(api.status(agent, action.reply_to).recipients[0].answer).toBe(result.message_id);
+    expect(accept(project, notice.attempt, holder)).toBe(false);
+    expect(finish(project, notice.attempt, accepted).continuation).toBe(accepted ? "written" : "refused");
+    expect(api.inbox(agent)).toEqual([]);
+    expect(readFileSync(file, "utf8")).not.toContain(result.message_id);
+  }
+});

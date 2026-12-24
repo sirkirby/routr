@@ -81,7 +81,11 @@ export function expire(s: State, now: number) {
   const keep = new Set<string>();
   for (const m of s.messages) {
     if (m.expires <= now) m.text = null;
-    if (m.text !== null || m.keys.some((k) => keyDay(k) + 8 * day > now)) keep.add(m.reply_to ?? m.id);
+    // Expired content cannot cause a late dispatch. Keep the resolution
+    // until the holder or sender settles a potentially lost handoff.
+    const phase = m.continuation?.phase;
+    if (phase === "pending" || phase === "uncertain" || m.text !== null || m.keys.some((k) => keyDay(k) + 8 * day > now))
+      keep.add(m.reply_to ?? m.id);
   }
   s.messages = s.messages.filter((m) => keep.has(m.reply_to ?? m.id));
 }
