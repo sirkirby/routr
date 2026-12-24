@@ -117,7 +117,11 @@ export function expire(s: State, now: number) {
     return false;
   });
 }
-const open = (m: Message, r: Receipt) => !r.withdrawn && (m.request ? !r.answer : !r.read && !r.acknowledged);
+// A permanent departure closes the obligation, without withdrawing the text
+// from the recipient. Stale presence alone says nothing about a future reply.
+const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
+  ? !r.answer && !s.members.some((p) => p.id === m.sender && p.status === "ended")
+  : !r.read && !r.acknowledged);
 // A claim can survive a crash on either side of the external notification.
 // Neither the claim nor a subsequent read establishes that a turn started.
 const wake = (r: Receipt) => typeof r.presented === "string" ? { wake: "uncertain" as const } : {};
@@ -136,7 +140,7 @@ export function status(m: Message) {
 function resolved(m: Message, now: number) {
   if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
 }
-export function submit(s: State, me: Member, now: number, action: Outgoing, check: (member: Member) => void) {
+export function submit(s: State, me: Member, now: number, action: Outgoing, eligible: (member: Member) => boolean) {
   const { key, text } = action, reply = "reply_to" in action;
   if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
     !validKey(key) || keyDay(key) <= (s.prunedThrough ?? -1) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !validBody(text) ||
@@ -162,17 +166,15 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
   }
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
-  const recipients = s.members.filter((p) => (permitted(me, p, target) || peer && p.id === target) && reachable(p)).map((p) => {
-    check(p);
-    return {
-      participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
-    };
-  });
+  const recipients = s.members.filter((p) =>
+    (permitted(me, p, target) || peer && p.id === target) && reachable(p) && eligible(p)).map((p) => ({
+    participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
+  }));
   if (!recipients.length) throw new Error("no recipients");
   for (const r of recipients) {
     const outstanding = s.messages.filter((m) => {
       const prior = receipt(m, r.participant);
-      return m.text && prior && open(m, prior);
+      return m.text && prior && open(s, m, prior);
     });
     if (outstanding.length >= 256) throw new Error("inbox full");
   }
@@ -209,7 +211,7 @@ export function wakeRequest(s: State, me: Member, claim?: string) {
   for (const m of s.messages) {
     if (!m.request || !m.text || claim !== undefined && claim !== m.id) continue;
     const r = receipt(m, me.id);
-    if (r && open(m, r) && !r.read && !r.acknowledged && !r.presented) {
+    if (r && open(s, m, r) && !r.read && !r.acknowledged && !r.presented) {
       if (claim !== undefined) r.presented = newId();
       return m.id;
     }
@@ -218,7 +220,7 @@ export function wakeRequest(s: State, me: Member, claim?: string) {
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
   return s.messages.flatMap((m) => {
     const r = receipt(m, me.id);
-    if (!r || !m.text || !open(m, r) || (mode !== "open" && r.read) || mode === "present" && r.presented) return [];
+    if (!r || !m.text || !open(s, m, r) || (mode !== "open" && r.read) || mode === "present" && r.presented) return [];
     if (mode === "present") r.presented = true;
     return [summary(m, r)];
   });

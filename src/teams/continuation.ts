@@ -23,7 +23,7 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     // submit checks the target for a new answer. A retry reuses that answer, so it
     // must check the current run separately. Ordinary replays have no external effect.
     let checked: number | undefined;
-    const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); });
+    const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); return true; });
     const answer = s.messages.find((m) => m.id === result.message_id)!;
     // A new explicit retry can atomically fence an abandoned publication. If a
     // holder claimed first, uncertainty is durable and no replacement may run.

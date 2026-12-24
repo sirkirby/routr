@@ -256,3 +256,16 @@ test("one malformed worker session cannot hide mail or advance its own progress"
     expect(next.workers.map(w => w.turns.map(t => t.turn))).toEqual([[1], []]);
   }
 });
+
+test("team broadcast excludes stopped workers but a busy run cannot silently shrink the audience", async () => {
+  const { api, s, save, start, store, clock } = setup(), other = spec("reader", "b");
+  const id = start(alpha, other);
+  const action = { key: messageKey(clock()), to: "team", text: "note", request: false };
+  await store.lock(s.name, () => expect(() => api.message(alpha, action)).toThrow("busy"));
+  expect(api.inbox(worker(other))).toEqual([]);
+  save({ state: "stopped" });
+  expect(api.message(alpha, action).recipients.map(r => r.participant)).toEqual([id]);
+  save();
+  expect(api.message(alpha, action).recipients.map(r => r.participant)).toEqual([id]);
+  expect(api.inbox(worker(s))).toEqual([]);
+});

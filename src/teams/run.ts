@@ -47,9 +47,11 @@ const usable = (view: History) => !["failed", "stopped", "no_task"].includes(vie
 export function available(project: Project, m: Member, reportBusy = false) {
   if (!m.worker) return true;
   const result = withRun(project, m, usable);
-  if (reportBusy && !result.ok && result.reason === "busy") throw new TeamError("busy");
+  // Only known dead or stale addresses can be left out of a broadcast.
+  if (reportBusy && !result.ok && result.reason !== "stale") throw new TeamError(result.reason);
   return result.ok && result.value;
 }
 export function checkAddress(project: Project, m: Member) {
   if (!available(project, m, true)) throw new Error("unavailable worker");
+  return true;
 }

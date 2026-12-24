@@ -117,7 +117,7 @@ test("capacity is per recipient and a failed fan-out creates no partial deliveri
   const { api, cwd, ask, key, clock } = setup(), third = lead("third");
   api.join(third);
   projectStore(cwd, clock).edit((state, now) => {
-    for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() }, () => {});
+    for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() }, () => true);
   });
   const broadcast = { ...ask, to: "project" };
   expect(() => api.message(alpha, broadcast)).toThrow();
@@ -137,7 +137,7 @@ test("a writer exiting before publication leaves no partial delivery and a lost 
     import { submit } from ${JSON.stringify(new URL("../../src/teams/mail.ts", import.meta.url).href)};
     const action = await Bun.stdin.json();
     projectStore(process.cwd(), () => ${clock()}).edit((s, now) => {
-      submit(s, s.members[0], now, action, () => {});
+      submit(s, s.members[0], now, action, () => true);
       process.exit(21);
     });`;
   const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
@@ -190,4 +190,17 @@ test("a different participant pruning mail closes its retry window even after cl
   expect(() => open().message(alpha, broadcast)).toThrow();
   expect(api.inbox(late)).toEqual([]);
   expect(api.message(alpha, { ...broadcast, key: key() }).recipients).toHaveLength(2);
+});
+
+test("departed requests free inbox capacity without a read or answer", () => {
+  const { api, cwd, clock, ask, key } = setup(), third = lead("third");
+  api.join(third);
+  projectStore(cwd, clock).edit((state, now) => {
+    for (let i = 0; i < 256; i++) submit(state, state.members[0], now, { ...ask, key: key() }, () => true);
+  });
+  const fresh = { ...ask, key: key() };
+  expect(() => api.message(third, fresh)).toThrow();
+  api.leave(alpha);
+  const id = api.message(third, fresh).message_id;
+  expect(api.inbox(beta).map(m => m.message_id)).toEqual([id]);
 });

@@ -415,3 +415,15 @@ test("a listener expiring inside the final claim leaves the wait eligible", asyn
   expect(checks).toBe(3);
   expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
 });
+
+test("a permanent departure closes obligations without hiding the original question", async () => {
+  const { api, who, request, cwd, calls, advance } = setup();
+  const stop = { ...hook(cwd), hook_event_name: "Stop", stop_hook_active: false };
+  advance(2000);
+  expect(api.inbox(who, true)).toHaveLength(1); // a stale sender can return
+  api.leave(alpha);
+  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  expect((await api.wait(who)).messages).toEqual([]);
+  expect(api.inbox(who, true)).toEqual([]);
+  expect(api.read(who, request).text).toBe("question");
+});
