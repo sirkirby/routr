@@ -10,7 +10,7 @@ export const validKey = (key: unknown): key is string => typeof key === "string"
   Number.isFinite(keyDay(key)) && new Date(keyDay(key)).toISOString().slice(0, 10) === key.slice(0, 10);
 export const messageKey = (now = Date.now()) => new Date(now).toISOString().slice(0, 10) + "." + newId();
 // False is available, true is a wait or a legacy presentation. A wake
-// attempt keeps a private id so only its own failed handoff can undo it.
+// attempt has a private id and may already have reached the listener.
 type Receipt = { participant: string; presented: boolean | string; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 const phases = ["pending", "cancelled", "refused", "uncertain", "written"] as const;
 type Continuation = { attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
@@ -175,20 +175,15 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
 }
 // A hook and a wait share the presentation mark. A signal never reads mail
 // and another question stays available for its own notification.
-export function claimRequest(s: State, me: Member) {
+export function wakeRequest(s: State, me: Member, claim?: string) {
   for (const m of s.messages) {
-    if (!m.request || !m.text) continue;
+    if (!m.request || !m.text || claim !== undefined && claim !== m.id) continue;
     const r = receipt(m, me.id);
     if (r && open(m, r) && !r.read && !r.acknowledged && !r.presented) {
-      r.presented = newId();
-      return { id: m.id, attempt: r.presented };
+      if (claim !== undefined) r.presented = newId();
+      return m.id;
     }
   }
-}
-export function releaseRequest(s: State, me: Member, claim: { id: string; attempt: string }) {
-  const message = s.messages.find(m => m.id === claim.id);
-  const r = message && receipt(message, me.id);
-  if (r && r.presented === claim.attempt) r.presented = false;
 }
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
   return s.messages.flatMap((m) => {

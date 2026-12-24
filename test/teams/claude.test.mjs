@@ -388,3 +388,30 @@ test("a wake is private to its recipient and damaged attempts cannot become fres
   await expect(api.wait(who)).rejects.toThrow("unavailable");
   expect(readFileSync(file, "utf8")).toBe(broken);
 });
+
+test("a lead replacement or cancellation during listener checks leaves no stale wake", async () => {
+  for (const change of ["replace", "lost", "cancel", "read"]) {
+    const { api, calls, request, who, cwd, ask } = setup();
+    const next = { ...who, instance: "successor" }, other = ask();
+    let checks = 0;
+    const result = calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => {
+      if (++checks === 1) return true;
+      if (change === "cancel") api.cancel(alpha, request);
+      else if (change === "read") api.read(who, request);
+      else api.join(next, who.instance);
+      return change !== "lost";
+    });
+    expect(result).toBeUndefined();
+    expect(api.status(alpha, request).recipients[0].wake).toBeUndefined();
+    const replaced = change === "replace" || change === "lost";
+    expect((await api.wait(replaced ? next : who)).messages.map(m => m.message_id)).toEqual(replaced ? [request, other] : [other]);
+  }
+});
+
+test("a listener expiring inside the final claim leaves the wait eligible", async () => {
+  const { api, calls, request, who, cwd } = setup();
+  let checks = 0;
+  expect(calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => ++checks < 3)).toBeUndefined();
+  expect(checks).toBe(3);
+  expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
+});

@@ -7,7 +7,7 @@ import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";
-import { claimRequest, inbox, receive, releaseRequest, submit, validBody, validKey, type Message } from "./mail.ts";
+import { inbox, receive, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
 import { active, current, exact, identifier, join, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
@@ -92,16 +92,16 @@ export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = 
         const event = fields(input);
         if (event.hook_event_name !== "Stop" || direct(cwd, input)?.session !== who.session ||
           "stop_hook_active" in event && event.stop_hook_active !== false) return;
-        const claim = project.edit((s, now) => {
+        // Preview without marking. Losing the listener or the guard cannot
+        // strand a request. Only claim that same request for the same instance
+        // if no wait, cancellation or other listener got there first.
+        if (ready() !== true) return;
+        const id = project.edit((s, now) => wakeRequest(s, active(s.members, who, now)));
+        if (!id || ready() !== true) return;
+        return project.edit((s, now) => {
           const me = active(s.members, who, now);
-          if (ready() === true) return claimRequest(s, me);
+          if (ready() === true) return wakeRequest(s, me, id);
         });
-        if (!claim) return;
-        // The listener can expire while publishing. We can still undo our
-        // claim here because no signal has been handed back to the adapter.
-        try { if (ready() === true) return claim.id; }
-        catch { /* losing the listener also rules out this handoff */ }
-        project.edit((s, now) => releaseRequest(s, active(s.members, who, now), claim));
       } catch { return; }
     },
     approve(input: unknown, request: string) {
