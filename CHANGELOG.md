@@ -5,7 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
-- Concurrent usage checks can start a refresh for each due subscription even when several commands arrive together. (#324)
+- Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
 
 ## v0.26.1 — 2026-12-22
 

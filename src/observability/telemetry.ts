@@ -16,7 +16,7 @@ import { accountName, HARNESSES } from "../harnesses/harnesses.ts";
 import { decisionOf, isJudged, LEDGER_PATH, ownLines, read } from "../ledger/ledger.ts";
 import { KNOWN_MODELS, PROVIDER_NAMES } from "../advice/providers.ts";
 import { FACTS, questions } from "../advice/questions.ts";
-import { guardActive, ensureParent, underGuard, takeLock, releaseFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
+import { guardActive, ensureParent, underGuard, tryHoldFileLock, lockIsStale, TELEMETRY_LOG, UPDATE_LOCK, UPDATE_STAMP, writeJsonAtomic } from "../platform/state-files.ts";
 import { standalone } from "../platform/processes.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 
@@ -197,8 +197,9 @@ export function installId(ledger?: string, { create = true } = {}) {
 function withStateLock<T>(ledger: string | undefined, act: (current: State) => T): T {
   const file = STATE(ledger) + ".lock";
   ensureParent(file);
-  if (!takeLock(file, lockIsStale)) throw new Error(`telemetry state is busy or unwritable at ${file}. Check folder permissions or retry after the other command finishes.`);
-  try { return act(state(ledger)); } finally { releaseFileLock(file); }
+  const lock = tryHoldFileLock(file, lockIsStale);
+  if (!lock) throw new Error(`telemetry state is busy or unwritable at ${file}. Check folder permissions or retry after the other command finishes.`);
+  try { return act(state(ledger)); } finally { lock.release(); }
 }
 
 function withdraw(s: State, ledger?: string) {
