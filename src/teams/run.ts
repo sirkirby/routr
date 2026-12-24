@@ -41,7 +41,7 @@ export async function answerAndContinue(project: Project, who: Caller, action: P
   if (!notice) return result;
   try { await notifyRunning(recordStore(project.root), notice); }
   catch { /* only the durable claim can distinguish a refusal from a lost response */ }
-  return retryBusy(() => finish(project, notice.attempt, false));
+  return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }));
 }
 const usable = (view: History) => !["failed", "stopped", "no_task"].includes(view.state);
 export function available(project: Project, m: Member, reportBusy = false) {

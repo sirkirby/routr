@@ -527,7 +527,7 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, JSON.stringify({ subscriptions: { claude: { enabled: false } } }));
     await notifyRunning(store, pending.notice);
-    expect(finish(project, pending.notice.attempt, false).continuation).toBe("refused");
+    expect(finish(project, pending.notice.attempt, "unclaimed").continuation).toBe("refused");
     expect(w.state(name).turns[0].delivered).toBe(0);
     expect(api.inbox(agent).map((m) => m.message_id)).toEqual([pending.result.message_id]);
     writeFileSync(path, "{}");
@@ -553,7 +553,7 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
     expect(w.launch(name, task).state).toBe("prompted");
     await notifyRunning(store, late.notice);
-    expect(finish(project, late.notice.attempt, false).continuation).toBe("refused");
+    expect(finish(project, late.notice.attempt, "unclaimed").continuation).toBe("refused");
     expect(w.state(name).turns[0].delivered).toBe(0);
   } finally {
     w.release();

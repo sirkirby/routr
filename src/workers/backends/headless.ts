@@ -761,7 +761,10 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     const reply = await started.reply;
     if (reply.code === "handed_to_harness") {
       const recorded = await recordNotice(store, name, recordHash);
-      await retryBusy(() => finish(project, attempt, true, recorded));
+      await retryBusy(() => finish(project, attempt, "written", { recorded }));
+    } else if (reply.code === "refused" && reply.why === "not_written") {
+      // Only the holder saw the input refusal. A channel timeout cannot prove it.
+      await retryBusy(() => finish(project, attempt, "not_written"));
     }
     return reply;
   };

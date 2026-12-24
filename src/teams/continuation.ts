@@ -25,7 +25,10 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     let checked: number | undefined;
     const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); });
     const answer = s.messages.find((m) => m.id === result.message_id)!;
-    if (prior && (!answer.text || replay || !retry || answer.continuation?.phase !== "refused")) return { result };
+    // A new explicit retry can atomically fence an abandoned publication. If a
+    // holder claimed first, uncertainty is durable and no replacement may run.
+    const phase = answer.continuation?.phase;
+    if (prior && (!answer.text || replay || !retry || phase !== "refused" && phase !== "pending")) return { result };
     if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
     const gen = checked ?? generation(target), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
@@ -49,15 +52,18 @@ export function accept(project: Project, attempt: string, holder: Holder) {
 
 // Only the holder can confirm a write. A disconnected sender may withdraw an unclaimed
 // attempt under the same guard, preventing even a delayed channel request from taking it.
-export function finish(project: Project, attempt: string, written: boolean, recorded = true) {
+export function finish(project: Project, attempt: string, outcome: "unclaimed" | "written" | "not_written", { recorded = true, message }: { recorded?: boolean; message?: string } = {}) {
   return project.edit((s) => {
-    const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
+    const answer = s.messages.find((m) => message ? m.id === message : m.continuation?.attempt === attempt), c = answer?.continuation;
     if (!answer || !c) throw new Error("unknown continuation");
-    if (written && c.phase === "uncertain") {
+    // A late response to a superseded send may observe, never settle, its replacement.
+    if (c.attempt !== attempt) return status(answer);
+    if (outcome === "written" && c.phase === "uncertain") {
       c.phase = "written";
       if (!recorded) c.send_recorded = false;
     }
-    if (!written && c.phase === "pending") c.phase = "refused";
+    if (outcome === "unclaimed" && c.phase === "pending" || outcome === "not_written" && c.phase === "uncertain")
+      c.phase = "refused";
     return status(answer);
   });
 }

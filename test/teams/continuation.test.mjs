@@ -56,7 +56,7 @@ test("either party may suppress a pending notice while the original answer remai
     const cancel = sender ? api.cancel(alpha, result.message_id) : api.cancel(agent, action.reply_to);
     expect(cancel).toMatchObject({ continuation: "cancelled", recall: "cancelled" });
     expect(accept(project, notice.attempt, holder)).toBe(false);
-    expect(finish(project, notice.attempt, false).continuation).toBe("cancelled");
+    expect(finish(project, notice.attempt, "unclaimed").continuation).toBe("cancelled");
     expect(api.read(agent, result.message_id).text).toBe(action.text);
     expect(api.status(agent, action.reply_to).recipients[0].answer).toBe(result.message_id);
   }
@@ -71,10 +71,10 @@ test("lost responses, delayed cancellation and competing keys cannot dispatch tw
     expect(accept(project, attempt, { ...holder, ...bad })).toBe(false);
   expect(accept(project, attempt, holder)).toBe(true);
   expect(accept(project, attempt, holder)).toBe(false);
-  expect(finish(project, attempt, false).continuation).toBe("uncertain");
+  expect(finish(project, attempt, "unclaimed").continuation).toBe("uncertain");
   expect(api.cancel(agent, action.reply_to)).toMatchObject({ continuation: "uncertain", recall: "too_late" });
   expect((await api.answerAndContinue(alpha, { ...action, retry: true, key: key() })).continuation).toBe("uncertain");
-  expect(finish(project, attempt, true).continuation).toBe("written");
+  expect(finish(project, attempt, "written").continuation).toBe("written");
   expect(api.cancel(alpha, result.message_id)).toMatchObject({ continuation: "written", recall: "too_late" });
   expect(api.status(alpha, result.message_id).recipients[0].read).toBe(false);
   expect(api.inbox(agent)).toHaveLength(1);
@@ -89,7 +89,7 @@ test("no holder leaves mail available, only an explicit retry may replace an unc
   expect(prepare({ ...action, key: key() }).notice).toBeUndefined();
   const retry = prepare({ ...action, retry: true, key: key() });
   expect(retry.result.message_id).toBe(first.message_id);
-  expect(finish(project, retry.notice.attempt, false).continuation).toBe("refused");
+  expect(finish(project, retry.notice.attempt, "unclaimed").continuation).toBe("refused");
   expect(accept(project, retry.notice.attempt, holder)).toBe(false);
   expect(api.inbox(agent)).toHaveLength(1);
 });
@@ -114,7 +114,7 @@ test("a notice reader can outlast a busy snapshot or worker lock, but never a re
   expect(underGuard(file, () => {
     expect(() => api.inbox(agent)).toThrow("busy");
     read = retryBusy(() => api.inbox(agent));
-    saved = retryBusy(() => finish(project, notice.attempt, true));
+    saved = retryBusy(() => finish(project, notice.attempt, "written"));
     return true;
   })).toBe(true);
   expect((await read)[0].message_id).toBe(result.message_id);
@@ -165,7 +165,7 @@ test("expiry drops private text but preserves unresolved handoffs until the outc
     });
     expect(api.status(agent, action.reply_to).recipients[0].answer).toBe(result.message_id);
     expect(accept(project, notice.attempt, holder)).toBe(false);
-    expect(finish(project, notice.attempt, accepted).continuation).toBe(accepted ? "written" : "refused");
+    expect(finish(project, notice.attempt, accepted ? "written" : "unclaimed").continuation).toBe(accepted ? "written" : "refused");
     expect(api.inbox(agent)).toEqual([]);
     expect(readFileSync(file, "utf8")).not.toContain(result.message_id);
   }
@@ -190,7 +190,7 @@ test("a busy worker record delays only the send observation and never credits an
   await store.lock(w.name, async () => {
     const recorded = await recordNotice(store, w.name, hash);
     expect(recorded).toBe(false);
-    finish(project, notice.attempt, true, recorded);
+    finish(project, notice.attempt, "written", { recorded });
   });
   expect(api.status(alpha, result.message_id)).toMatchObject({ continuation: "written", send_recorded: false });
   expect(observedIn(folder).sends).toHaveLength(1);
@@ -200,7 +200,7 @@ test("a busy worker record delays only the send observation and never credits an
 test("a new retry key cannot revive an expired answer even after a refused notice", () => {
   const { api, agent, action, reply, prepare, project, key, advance, file } = setup();
   const { result, notice } = prepare();
-  finish(project, notice.attempt, false);
+  finish(project, notice.attempt, "unclaimed");
   advance(7 * 86400000 + 1);
   const retry = { ...action, retry: true, key: key() };
   const saved = prepare(retry);
@@ -211,4 +211,24 @@ test("a new retry key cannot revive an expired answer even after a refused notic
   expect(() => prepare({ ...retry, key: key(), text: "different" })).toThrow();
   expect(api.inbox(agent)).toEqual([]);
   expect(readFileSync(file, "utf8")).not.toContain(reply.text);
+});
+
+test("an explicit retry replaces only an unclaimed notice and fences a delayed holder", () => {
+  const { prepare, key, action, project, holder, api, agent } = setup();
+  const original = prepare();
+  const retry = () => prepare({ ...action, key: key(), retry: true });
+  const next = retry();
+  expect(next.result.message_id).toBe(original.result.message_id);
+  expect(next.notice.attempt).not.toBe(original.notice.attempt);
+  expect(finish(project, original.notice.attempt, "unclaimed", { message: original.result.message_id }).continuation).toBe("pending");
+  expect(accept(project, original.notice.attempt, holder)).toBe(false);
+  expect(accept(project, next.notice.attempt, holder)).toBe(true);
+  expect(retry().notice).toBeUndefined();
+  expect(finish(project, next.notice.attempt, "unclaimed").continuation).toBe("uncertain");
+  expect(finish(project, next.notice.attempt, "not_written").continuation).toBe("refused");
+  const last = retry();
+  expect(accept(project, last.notice.attempt, holder)).toBe(true);
+  expect(finish(project, last.notice.attempt, "written").continuation).toBe("written");
+  expect(finish(project, last.notice.attempt, "not_written").continuation).toBe("written");
+  expect(api.inbox(agent)).toHaveLength(1);
 });
