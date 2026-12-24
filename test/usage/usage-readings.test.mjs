@@ -104,6 +104,21 @@ test("a caller that meets a key's lock held, or is overtaken between its check a
   expect([inner, starter.calls.length]).toEqual([[false], 1]);
 });
 
+test("a failed start releases every claimed key and leaves the busy one alone", () => {
+  const dir = scratch("claim-start-failure"), store = fileStore(dir, { legacy: null });
+  const file = key => join(dir, key + ".json.lock");
+  expect(takeLock(file("codex"), () => false)).toBe(true);
+  const observed = [];
+  const claim = store.claim(["claude", "codex", "kiro"], crypto.randomUUID(), () => true, { at: T, by: V }, keys => {
+    for (const key of keys) observed.push([key, takeLock(file(key), () => true)]);
+    throw Error("starter unavailable");
+  });
+  expect(observed).toEqual([["claude", false], ["kiro", false]]);
+  expect(claim).toEqual({ claimed: ["claude", "kiro"], started: false });
+  expect(readdirSync(dir).sort()).toEqual(["claude.json", "codex.json.lock", "kiro.json"]);
+  expect(releaseFileLock(file("codex"))).toBe(true);
+});
+
 test("a late lock contender cannot interrupt a usage claim between acquisition and refresh", async () => {
   const dir = scratch("claim-contended");
   const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/lock-pauses.mjs"), "contended", dir], { stdout: "pipe", stderr: "pipe" });

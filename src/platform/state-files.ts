@@ -271,8 +271,6 @@ export function underGuard(file: string, fn: () => boolean, { wait = false, ...o
   return false;
 }
 export const releaseFileLock = (file: string, token = lockToken(file), { alive }: GuardOptions = {}) => underGuard(file, () => dropOwn(file, token), { alive });
-// `fn` only while this process owns the lock, and with no takeover possible until it returns: true once it has run.
-export const whileLockOwned = (file: string, token: string | undefined, fn: () => void, { wait = false } = {}) => underGuard(file, () => { if (!lockOwned(file, token)) return false; fn(); return true; }, { wait });
 type LockOptions = GuardOptions & { token?: string; write?: typeof writeFileSync };
 // A missing lock may be between the previous owner's unlink and guard
 // release. Publish under the same guard used for replacement and removal.
