@@ -49,11 +49,14 @@ export function accept(project: Project, attempt: string, holder: Holder) {
 
 // Only the holder can confirm a write. A disconnected sender may withdraw an unclaimed
 // attempt under the same guard, preventing even a delayed channel request from taking it.
-export function finish(project: Project, attempt: string, written: boolean) {
+export function finish(project: Project, attempt: string, written: boolean, recorded = true) {
   return project.edit((s) => {
     const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
     if (!answer || !c) throw new Error("unknown continuation");
-    if (written && c.phase === "uncertain") c.phase = "written";
+    if (written && c.phase === "uncertain") {
+      c.phase = "written";
+      if (!recorded) c.send_recorded = false;
+    }
     if (!written && c.phase === "pending") c.phase = "refused";
     return status(answer);
   });

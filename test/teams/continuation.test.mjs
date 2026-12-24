@@ -170,3 +170,29 @@ test("expiry drops private text but preserves unresolved handoffs until the outc
     expect(readFileSync(file, "utf8")).not.toContain(result.message_id);
   }
 });
+
+test("a busy worker record delays only the send observation and never credits another run", async () => {
+  const { holderRecordHash, recordNotice } = await import("../../src/workers/backends/headless.ts");
+  const { observedIn } = await import("../../src/ledger/observed.ts");
+  const { w, api, project, prepare, holder } = setup();
+  const store = recordStore(), folder = store.runDir(w.name), hash = holderRecordHash(store.read(w.name).worker);
+  const { result, notice } = prepare();
+  expect(accept(project, notice.attempt, holder)).toBe(true);
+  let pending;
+  await store.lock(w.name, async () => {
+    pending = recordNotice(store, w.name, hash);
+    await Bun.sleep(20);
+    expect(observedIn(folder).sends).toEqual([]);
+  });
+  expect(await pending).toBe(true);
+  expect(observedIn(folder).sends).toHaveLength(1);
+  expect(await recordNotice(store, w.name, holderRecordHash({}))).toBe(false);
+  await store.lock(w.name, async () => {
+    const recorded = await recordNotice(store, w.name, hash);
+    expect(recorded).toBe(false);
+    finish(project, notice.attempt, true, recorded);
+  });
+  expect(api.status(alpha, result.message_id)).toMatchObject({ continuation: "written", send_recorded: false });
+  expect(observedIn(folder).sends).toHaveLength(1);
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+});

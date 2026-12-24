@@ -476,6 +476,22 @@ export function holderRecordHash(record: object) {
   return createHash("sha256").update(ordered).digest("hex");
 }
 
+export async function recordNotice(store: ReturnType<typeof recordStore>, name: string, recordHash: string) {
+  const at = Date.now();
+  const { note } = await import("../../ledger/observed.ts");
+  const { retryBusy, TeamError } = await import("../../teams/store.ts");
+  try {
+    return await retryBusy(() => {
+      const recorded = store.tryRead(name, (folder, record) =>
+        !!record && holderRecordHash(record) === recordHash && note(folder, "sent", { as: "other", at }));
+      // Only a missed lock can be retried. An append may already have
+      // happened on any other failure, and the stream write is final.
+      if (recorded === null) throw new TeamError("busy");
+      return recorded;
+    });
+  } catch { return false; }
+}
+
 export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
   return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
 }
@@ -731,7 +747,6 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     if (w.kind !== "claude" || !channelId(attempt)) return refused;
     const { accept, finish } = await import("../../teams/continuation.ts");
     const { projectStore, retryBusy } = await import("../../teams/store.ts");
-    const { note } = await import("../../ledger/observed.ts");
     const { loadConfig, workerDisabled } = await import("../../setup/config.ts");
     const project = projectStore(w.cwd), store = recordStore();
     const started = store.tryRead(name, (_, record) => {
@@ -745,10 +760,8 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     if (!started) return refused;
     const reply = await started.reply;
     if (reply.code === "handed_to_harness") {
-      store.tryRead(name, (folder, record) => {
-        if (record && holderRecordHash(record) === recordHash) note(folder, "sent", { as: "other" });
-      });
-      await retryBusy(() => finish(project, attempt, true));
+      const recorded = await recordNotice(store, name, recordHash);
+      await retryBusy(() => finish(project, attempt, true, recorded));
     }
     return reply;
   };

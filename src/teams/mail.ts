@@ -14,10 +14,15 @@ export const messageKey = (now = Date.now()) => new Date(now).toISOString().slic
 // attempt has a private id and may already have reached the listener.
 type Receipt = { participant: string; presented: boolean | string; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
 const phases = ["pending", "cancelled", "refused", "uncertain", "written"] as const;
-type Continuation = { attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
+type Continuation = { send_recorded?: false; attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
 function validContinuation(v: unknown) {
   const c = fields(v);
-  return exact(c, ["attempt", "owner", "worker", "gen", "phase"]) && identifier(c.attempt) && digest(c.owner) && digest(c.worker) &&
+  const keys = ["attempt", "owner", "worker", "gen", "phase"];
+  if (Object.hasOwn(c, "send_recorded")) {
+    if (c.send_recorded !== false || c.phase !== "written") return false;
+    keys.push("send_recorded");
+  }
+  return exact(c, keys) && identifier(c.attempt) && digest(c.owner) && digest(c.worker) &&
     timestamp(c.gen) && c.gen > 0 && phases.some((phase) => phase === c.phase);
 }
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
@@ -114,7 +119,8 @@ const summary = (m: Message, r: Receipt) => ({
   read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
 });
 export function status(m: Message) {
-  return { message_id: m.id, ...(m.continuation && { continuation: m.continuation.phase }), recipients: m.recipients.map((r) => ({
+  return { message_id: m.id, ...(m.continuation && { continuation: m.continuation.phase }),
+    ...(m.continuation?.send_recorded === false && { send_recorded: false }), recipients: m.recipients.map((r) => ({
     ...wake(r), participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
     expired: m.text === null, delivery: "inbox" as const,
   })) };
