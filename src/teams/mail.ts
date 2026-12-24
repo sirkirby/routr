@@ -236,15 +236,22 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
 }
 // A hook and a wait share the presentation mark. A signal never reads mail
 // and another question stays available for its own notification.
-export function wakeRequest(s: State, me: Member, claim?: string) {
+type WakeClaim = { id: string; attempt: string };
+export function wakeRequest(s: State, me: Member, claim?: WakeClaim) {
   for (const m of s.messages) {
-    if (!m.request || !m.text || claim !== undefined && claim !== m.id) continue;
+    if (!m.request || !m.text || claim !== undefined && claim.id !== m.id) continue;
     const r = receipt(m, me.id);
     if (r && unpresented(r) && open(s, m, r)) {
-      if (claim !== undefined) r.presented = newId();
+      if (claim) r.presented = claim.attempt;
       return m.id;
     }
   }
+}
+// Only the adapter that definitely withheld this attempt may undo it.
+export function releaseWake(s: State, me: Member, claim: WakeClaim) {
+  const message = s.messages.find(m => m.id === claim.id);
+  const r = message && receipt(message, me.id);
+  if (r?.presented === claim.attempt) r.presented = false;
 }
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
   return s.messages.flatMap((m) => {

@@ -293,26 +293,26 @@ test("a live Stop handler can claim one fresh request without consuming ordinary
   api.ack(who, acknowledged);
   const calls = claudeCalls(peer, who, "routr", clock);
   const stop = { session_id: session, cwd: peer, hook_event_name: "Stop" };
-  const claim = (extra = {}, ready = () => true) => calls.claimWake({ ...stop, ...extra }, ready);
+  const claim = (extra = {}, ready = () => true) => calls.signalWake({ ...stop, ...extra }, ready, () => "attempted");
   advance(1001);
-  expect(claim()).toBeUndefined();
+  expect(await claim()).toBeUndefined();
   expect(api.roster(beta).find(m => m.participant === to).presence).toBe("stale");
   const first = send(), second = send();
   for (const change of [{ agent_id: "child" }, { session_id: crypto.randomUUID() }, { hook_event_name: "SubagentStop" },
     { hook_event_name: "UserPromptSubmit" }, { stop_hook_active: true }, { stop_hook_active: "false" }])
-    expect(claim(change)).toBeUndefined();
+    expect(await claim(change)).toBeUndefined();
   for (const ready of [() => false, () => { throw Error("lost"); }, () => "yes", async () => true])
-    expect(claim({}, ready)).toBeUndefined();
-  expect(claim({ stop_hook_active: false })).toBe(first);
+    expect(await claim({}, ready)).toBeUndefined();
+  expect(await claim({ stop_hook_active: false })).toBe(first);
   expect(api.inbox(who).find(m => m.message_id === first).read).toBe(false);
   const wait = await api.wait(who);
   expect(wait.messages.map(m => m.message_id)).toEqual([ordinary, acknowledged, second]);
-  expect(claim()).toBeUndefined();
+  expect(await claim()).toBeUndefined();
   expect(api.read(who, first).text).toBe("private body");
   const third = send();
   const replacement = { ...who, instance: "new" };
   api.join(replacement, who.instance);
-  expect(claim()).toBeUndefined();
+  expect(await claim()).toBeUndefined();
   expect((await api.wait(replacement)).messages.map(m => m.message_id)).toEqual([third]);
 });
 
@@ -328,7 +328,7 @@ test("a wait and two idle hooks compete for a single presentation and leave the 
     const who = ${JSON.stringify(who)}, clock = () => ${clock()};
     const id = process.argv[1] === "wait"
       ? (await team(process.cwd(), { clock }).wait(who, { timeout: 500 })).messages[0]?.message_id
-      : claudeCalls(process.cwd(), who, "routr", clock).claimWake(${JSON.stringify(stop)}, () => true);
+      : await claudeCalls(process.cwd(), who, "routr", clock).signalWake(${JSON.stringify(stop)}, () => true, () => "attempted");
     console.log(JSON.stringify(id ?? null));`;
   const claims = await Promise.all(["wake", "wait", "wake"].map(async (kind) => {
     const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script, kind], {
@@ -341,7 +341,7 @@ test("a wait and two idle hooks compete for a single presentation and leave the 
   }));
   expect(claims.filter(Boolean)).toEqual([mail.message_id]);
   expect((await api.wait(who)).messages).toEqual([]);
-  expect(claudeCalls(peer, who, "routr", clock).claimWake(stop, () => true)).toBeUndefined();
+  expect(await claudeCalls(peer, who, "routr", clock).signalWake(stop, () => true, () => "attempted")).toBeUndefined();
   expect(api.inbox(who)[0]).toMatchObject({ read: false, acknowledged: false });
   expect(api.read(who, mail.message_id).text).toBe("private request");
 });
@@ -352,7 +352,7 @@ test("losing the listener before handoff restores a request to its owner's wait"
   for (const [id, lost] of [[request, () => false], [null, () => { throw Error("listener lost"); }]]) {
     const current = id ?? ask();
     let checks = 0;
-    expect(calls.claimWake(stop, () => ++checks === 1 || lost())).toBeUndefined();
+    expect(await calls.signalWake(stop, () => ++checks === 1 || lost(), () => "attempted")).toBeUndefined();
     expect(checks).toBe(2);
     expect(api.status(alpha, current).recipients[0].wake).toBeUndefined();
     expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([current]);
@@ -363,12 +363,12 @@ test("losing the listener before handoff restores a request to its owner's wait"
 test("a possible handoff stays uncertain across a restart without a duplicate signal or implicit read", async () => {
   const { api, calls, request, who, cwd, open, peer, clock, file } = setup();
   const stop = { session_id: session, cwd, hook_event_name: "Stop" };
-  expect(calls.claimWake(stop, () => true)).toBe(request);
+  expect(await calls.signalWake(stop, () => true, () => "attempted")).toBe(request);
   const saved = open(peer).status(alpha, request);
   expect(saved.recipients[0]).toMatchObject({ wake: "uncertain", read: false, acknowledged: false });
   const restored = { ...who, instance: "restored" };
   api.join(restored, who.instance);
-  expect(claudeCalls(cwd, restored, "routr", clock).claimWake(stop, () => true)).toBeUndefined();
+  expect(await claudeCalls(cwd, restored, "routr", clock).signalWake(stop, () => true, () => "attempted")).toBeUndefined();
   expect((await api.wait(restored)).messages).toEqual([]);
   expect(api.inbox(restored)[0]).toMatchObject({ message_id: request, wake: "uncertain" });
   const state = JSON.parse(readFileSync(file, "utf8"));
@@ -389,7 +389,7 @@ test("a wake is private to its recipient and damaged attempts cannot become fres
   const id = api.message(alpha, action).message_id;
   const calls = claudeCalls(cwd, who, "routr", clock);
   const stop = { session_id: session, cwd, hook_event_name: "Stop" };
-  expect(calls.claimWake(stop, () => true)).toBe(id);
+  expect(await calls.signalWake(stop, () => true, () => "attempted")).toBe(id);
   const replay = api.message(alpha, action);
   expect(replay.recipients.filter(r => r.wake).map(r => r.participant)).toEqual([target]);
   expect((await api.wait(beta)).messages.map(m => m.message_id)).toEqual([id]);
@@ -398,7 +398,7 @@ test("a wake is private to its recipient and damaged attempts cannot become fres
   r.presented = "invalid";
   const broken = JSON.stringify(state);
   writeFileSync(file, broken);
-  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  expect(await calls.signalWake(stop, () => true, () => "attempted")).toBeUndefined();
   await expect(api.wait(who)).rejects.toThrow("unavailable");
   expect(readFileSync(file, "utf8")).toBe(broken);
 });
@@ -408,13 +408,13 @@ test("a lead replacement or cancellation during listener checks leaves no stale 
     const { api, calls, request, who, cwd, ask } = setup();
     const next = { ...who, instance: "successor" }, other = ask();
     let checks = 0;
-    const result = calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => {
+    const result = await calls.signalWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => {
       if (++checks === 1) return true;
       if (change === "cancel") api.cancel(alpha, request);
       else if (change === "read") api.read(who, request);
       else api.join(next, who.instance);
       return change !== "lost";
-    });
+    }, () => "attempted");
     expect(result).toBeUndefined();
     expect(api.status(alpha, request).recipients[0].wake).toBeUndefined();
     const replaced = change === "replace" || change === "lost";
@@ -425,7 +425,7 @@ test("a lead replacement or cancellation during listener checks leaves no stale 
 test("a listener expiring inside the final claim leaves the wait eligible", async () => {
   const { api, calls, request, who, cwd } = setup();
   let checks = 0;
-  expect(calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => ++checks < 3)).toBeUndefined();
+  expect(await calls.signalWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => ++checks < 3, () => "attempted")).toBeUndefined();
   expect(checks).toBe(3);
   expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
 });
@@ -436,7 +436,7 @@ test("a permanent departure closes obligations without hiding the original quest
   advance(2000);
   expect(api.inbox(who, true)).toHaveLength(1); // a stale sender can return
   api.leave(alpha);
-  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  expect(await calls.signalWake(stop, () => true, () => "attempted")).toBeUndefined();
   expect((await api.wait(who)).messages).toEqual([]);
   expect(api.inbox(who, true)).toEqual([]);
   expect(api.read(who, request).text).toBe("question");
@@ -460,4 +460,57 @@ test("a busy guard delays enrollment and direct calls without duplicating a perm
     const settle = await delayed(() => api.enrollment(alpha, false)(s));
     expect(typeof settle).toBe("function");
   });
+});
+
+test("a suppressed wake restores only its own claim and never repeats the handoff", async () => {
+  for (const change of ["quiet", "replaced", "other attempt", "throw", "cancel"]) {
+    const { api, file, calls, request, who, cwd } = setup();
+    const next = { ...who, instance: "next" };
+    const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+    let count = 0, saved;
+    const offer = () => calls.signalWake(stop, () => true, () => {
+      count++;
+      saved = api.status(alpha, request).recipients[0].wake;
+      if (change === "throw") throw Error("signal might have left");
+      if (change === "cancel") api.cancel(alpha, request);
+      if (change === "replaced") api.join(next, who.instance);
+      if (change === "other attempt") {
+        const state = JSON.parse(readFileSync(file, "utf8"));
+        state.messages.find(m => m.id === request).recipients[0].presented = "c".repeat(32);
+        writeFileSync(file, JSON.stringify(state));
+      }
+      return "suppressed";
+    });
+    expect(await offer()).toBeUndefined();
+    expect(count).toBe(1);
+    expect(saved).toBe("uncertain");
+    const retained = ["replaced", "other attempt", "throw"].includes(change);
+    expect(api.status(alpha, request).recipients[0].wake).toBe(retained ? "uncertain" : undefined);
+    const caller = change === "replaced" ? next : who;
+    expect((await api.wait(caller)).messages.map(m => m.message_id)).toEqual(retained || change === "cancel" ? [] : [request]);
+    expect((await api.wait(caller)).messages).toEqual([]);
+    expect(api.inbox(caller).length).toBe(change === "cancel" ? 0 : 1);
+  }
+});
+
+test("a busy release retries only the suppressed presentation and rechecks the instance", async () => {
+  for (const replace of [false, true]) {
+    const { api, file, calls, request, who, cwd } = setup();
+    const guard = file + ".takeover", next = { ...who, instance: "successor" };
+    let offers = 0;
+    const pending = calls.signalWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => true, () => {
+      offers++;
+      writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+      return "suppressed";
+    });
+    expect(offers).toBe(1);
+    rmSync(guard);
+    if (replace) api.join(next, who.instance);
+    expect(await pending).toBeUndefined();
+    expect(offers).toBe(1);
+    const caller = replace ? next : who;
+    expect(api.status(alpha, request).recipients[0].wake).toBe(replace ? "uncertain" : undefined);
+    expect((await api.wait(caller)).messages.map(m => m.message_id)).toEqual(replace ? [] : [request]);
+    expect(api.inbox(caller)[0].read).toBe(false);
+  }
 });

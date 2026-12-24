@@ -2,7 +2,7 @@ import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { memberReserve } from "../../src/teams/participants.ts";
+import { memberReserve, newId } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { finish, publish } from "../../src/teams/continuation.ts";
 import { messageKey, submit, wakeRequest } from "../../src/teams/mail.ts";
@@ -259,7 +259,7 @@ test("a full snapshot still admits a wake claim for each recipient", () => {
   fill(growth);
   project.edit((s) => {
     for (const r of recipients)
-      expect(wakeRequest(s, s.members.find(m => m.id === r.participant), message_id)).toBe(message_id);
+      expect(wakeRequest(s, s.members.find(m => m.id === r.participant), { id: message_id, attempt: newId() })).toBe(message_id);
   });
   expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(api.status(alpha, message_id).recipients.every(r => r.wake === "uncertain")).toBe(true);
@@ -286,7 +286,7 @@ test("withdrawing a short request can move its expiry inside the retry window", 
   // Enough for the wake alone. Cancellation can also require a digest at day seven.
   expect(() => fill(35)).toThrow();
   fill(128);
-  project.edit(s => expect(wakeRequest(s, s.members.find(m => m.id === ask.to), message_id)).toBe(message_id));
+  project.edit(s => expect(wakeRequest(s, s.members.find(m => m.id === ask.to), { id: message_id, attempt: newId() })).toBe(message_id));
   expect(api.cancel(alpha, message_id).recipients[0].withdrawn).toBe(true);
   advance(7 * day);
   expect(api.message(alpha, request)).toMatchObject({ message_id, recipients: [{ expired: true }] });
