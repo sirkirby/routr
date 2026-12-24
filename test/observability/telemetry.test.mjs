@@ -636,22 +636,27 @@ test("equivalent UTC forms retain row keys and order beyond milliseconds", async
 });
 
 test("a change of consent during a send stops later batches and preserves the new marker", async () => {
+  const { underGuard } = await import("../../src/platform/state-files.ts");
   const dir = scratch("renew"), ledger = join(dir, "ledger.jsonl"), state = join(dir, "telemetry.json");
   const { sendRows, setTelemetry } = await import("../../src/observability/telemetry.ts");
   const config = join(dir, "config.json"), consent = "2026-09-01T00:00:00.000Z", later = "2026-10-01T00:00:00.000Z";
   writeFileSync(ledger, Array.from({ length: 501 }, (_, i) => JSON.stringify(row({ run_id: String(i) }))).join("\n") + "\n");
   for (const all of [false, true]) {
     setTelemetry(true, config, { ledger, now: consent });
-    let calls = 0;
+    let calls = 0, entered = false;
     const result = await sendRows({ ledger, configPath: config, all, fetchFn: async () => {
       calls++;
       expect(existsSync(state + ".lock")).toBe(true);
+      // A contender that saw a missing lock before publication cannot take its guard now.
+      entered = underGuard(state + ".lock", () => true);
       await Promise.resolve();
+      expect(existsSync(state + ".lock.takeover")).toBe(false);
       expect(existsSync(state + ".lock")).toBe(false);
       setTelemetry(false, config, { ledger });
       setTelemetry(true, config, { ledger, now: later });
       return new Response("{}");
     } });
+    expect(entered).toBe(false);
     expect([result.ok, calls]).toEqual([false, 1]);
     expect(JSON.parse(readFileSync(state, "utf8")).sent_through).toBe(later);
   }

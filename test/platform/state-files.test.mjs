@@ -184,6 +184,33 @@ test("a claim on a dead guard is never seen without its owner's pid", async () =
   expect(r.taken === undefined || r.taken === false || r.lock === r.token).toBe(true);
 });
 
+test("losing the guard preserves the main lock and a replacement guard", () => {
+  const file = join(scratch("lost-guard"), "job.lock"), guard = file + ".takeover";
+  const held = files.tryHoldFileLock(file, () => false);
+  expect(held.owned()).toBe(true);
+  const replacement = JSON.stringify({ pid: process.pid, token: "another" });
+  writeFileSync(guard, replacement);
+  expect(held.owned()).toBe(false);
+  expect(held.release()).toBe(false);
+  expect(files.lockOwned(file, held.token)).toBe(true);
+  expect(readFileSync(guard, "utf8")).toBe(replacement);
+  unlinkSync(guard);
+  expect(files.releaseFileLock(file, held.token)).toBe(true);
+});
+
+test("a synchronous operation cannot report success after its guard disappears", () => {
+  const file = join(scratch("lost-read-guard"), "job.lock");
+  let token;
+  expect(() => files.tryWithFileLock(file, id => {
+    token = id;
+    unlinkSync(file + ".takeover");
+    return "complete";
+  })).toThrow("file lock lost");
+  expect(token).toBeString();
+  expect(files.lockOwned(file, token)).toBe(true);
+  expect(files.releaseFileLock(file, token)).toBe(true);
+});
+
 test("release makes one attempt at a busy guard and never waits: the lock stays for the stale rule", () => {
   const file = join(scratch("busy-release"), "job.lock"), guard = `${file}.takeover`;
   expect(files.takeLock(file, () => false)).toBe(true);

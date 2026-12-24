@@ -5,6 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
+
 ## v0.26.1 — 2026-12-22
 
 [Full notes](docs/releases/v0.26.1.md)

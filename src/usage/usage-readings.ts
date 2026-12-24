@@ -20,7 +20,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { CACHE_DIR, ensureParent, lockIsStale, lockToken, olderThan, releaseFileLock, takeLock, whileLockOwned, writeJsonAtomic } from "../platform/state-files.ts";
+import { CACHE_DIR, ensureParent, lockIsStale, olderThan, tryHoldFileLock, writeJsonAtomic } from "../platform/state-files.ts";
 import { spawnSelf } from "../platform/processes.ts";
 import { accountOf, HARNESSES, sameLogin, sameLoginWhy, signIn as signInOf, signInWhy, sourceKey, SOURCES, withBilling } from "../harnesses/harnesses.ts";
 import { currentHarnessId, formerHarnessIds } from "../harnesses/harness-ids.ts";
@@ -190,13 +190,14 @@ function sweepLegacy(dir: string, entries: { file: string; stale?: (file: string
     try {
       // A lock its file has outlived (the file went, the lock stayed): taken by its old rule when abandoned, then let go,
       // which removes it; one still held is left for a later write.
-      if (!existsSync(data)) { if (stale && existsSync(lock)) { if (takeLock(lock, stale)) releaseFileLock(lock, lockToken(lock)); else done = false; } continue; }
+      if (!existsSync(data)) { if (stale && existsSync(lock) && !tryHoldFileLock(lock, stale)?.release()) done = false; continue; }
       const idle = () => Date.now() - statSync(data).mtimeMs > LEGACY_IDLE_MS;
       if (!idle()) { done = false; continue; }
       if (!stale) { rmSync(data, { force: true }); continue; }
-      if (!takeLock(lock, stale)) { done = false; continue; }
-      const token = lockToken(lock);
-      try { if (!whileLockOwned(lock, token, () => { if (idle()) rmSync(data, { force: true }); else done = false; })) done = false; } finally { releaseFileLock(lock, token); }
+      const held = tryHoldFileLock(lock, stale);
+      if (!held) { done = false; continue; }
+      try { if (held.owned() && idle()) rmSync(data, { force: true }); else done = false; }
+      finally { if (!held.release()) done = false; }
     } catch { done = false; }
   }
   return done;
@@ -222,21 +223,20 @@ export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR
     if (!swept && legacy) swept = sweepLegacy(legacy, LEGACY);
     if (!sweptKeys) sweptKeys = sweepLegacy(dir, retired);
   };
-  // The key's lock, taken (`{ file, lock, token }`) or null: its folder made first, so a new machine can take one.
-  const hold = (key: string, wait: boolean) => {
-    const file = fileOf(key), lock = `${file}.lock`;
-    try { ensureParent(lock); } catch { return null; }
-    let taken = takeLock(lock, stale);
-    for (let i = 0; !taken && wait && i < 100; i++) { Atomics.wait(pause, 0, 0, 10); taken = takeLock(lock, stale); }
-    return taken ? { key, file, lock, token: lockToken(lock) } : null;
+  // A background writer can wait before acquiring its only key. Claims
+  // always try once per key, including while holding another key.
+  const hold = (file: string, wait = false) => {
+    const path = file + ".lock";
+    try { ensureParent(path); } catch { return null; }
+    let lock = tryHoldFileLock(path, stale);
+    for (let i = 0; !lock && wait && i < 100; i++) { Atomics.wait(pause, 0, 0, 10); lock = tryHoldFileLock(path, stale); }
+    return lock;
   };
   const locked = (key: string, fn: (file: string) => boolean | void, { wait = false } = {}) => {
-    const h = hold(key, wait);
-    if (!h) return false;
-    let done = false;
-    try { whileLockOwned(h.lock, h.token, () => { done = fn(h.file) !== false; }, { wait }); } catch { done = false; }
-    finally { releaseFileLock(h.lock, h.token); }
-    return done;
+    const file = fileOf(key), lock = hold(file, wait);
+    if (!lock) return false;
+    try { return lock.owned() && fn(file) !== false; } catch { return false; }
+    finally { lock.release(); }
   };
   return {
     get: (key) => read(fileOf(key)),
@@ -246,23 +246,32 @@ export function fileStore(dir = join(CACHE_DIR(), "usage"), { legacy = CACHE_DIR
       write(file, next);
     }, { wait }),
     claim: (keys, token, isDue, mark, start) => {
-      const held: NonNullable<ReturnType<typeof hold>>[] = [];
+      // Keep each guard from acquisition through start. A late contender
+      // that saw an empty path can otherwise take the guard while its lock
+      // is live, preventing both the mark and the owner's release.
+      const held: { key: string; lock: NonNullable<ReturnType<typeof tryHoldFileLock>> }[] = [];
       let started = false;
       try {
         for (const key of keys) {
-          if (!isDue(key, read(fileOf(key)).entry ?? null)) continue;
-          const h = hold(key, false);
-          if (!h) continue;
+          const file = fileOf(key);
+          if (!isDue(key, read(file).entry ?? null)) continue;
+          const lock = hold(file);
+          if (!lock) continue;
           let marked = false;
-          try { whileLockOwned(h.lock, h.token, () => { const found = read(h.file); if (isDue(key, found.entry ?? null)) { write(h.file, marking(found, mark, token)); marked = true; } }); } catch {}
-          if (marked) held.push(h); else releaseFileLock(h.lock, h.token);
+          try {
+            const found = read(file);
+            if (!isDue(key, found.entry ?? null) || !lock.owned()) continue;
+            write(file, marking(found, mark, token));
+            held.push({ key, lock });
+            marked = true;
+          } catch { /* leave other keys eligible */ }
+          finally { if (!marked) lock.release(); }
         }
-        // Started only while every lock it marked under is still its own: a caller paused past the lock's age has
-        // lost one to another caller, which may have claimed that key itself.
-        const within = (i: number): boolean => (i === held.length ? (started = Boolean(start(held.map((h) => h.key)))) : whileLockOwned(held[i].lock, held[i].token, () => within(i + 1)));
-        if (held.length) try { within(0); } catch {}
-      } finally { for (const h of held) releaseFileLock(h.lock, h.token); }
-      return { claimed: held.map((h) => h.key), started };
+        if (held.length && held.every(h => h.lock.owned())) {
+          try { started = Boolean(start(held.map(h => h.key))); } catch {}
+        }
+      } finally { for (const h of held) h.lock.release(); }
+      return { claimed: held.map(h => h.key), started };
     },
     claimed: (token) => {
       let names: string[] = []; try { names = readdirSync(dir).filter((f) => f.endsWith(".json")); } catch {}
