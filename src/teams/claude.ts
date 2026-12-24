@@ -7,8 +7,8 @@ import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";
-import { inbox, receive, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
-import { active, current, exact, identifier, join, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
+import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
+import { active, current, exact, identifier, join, newId, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
@@ -83,13 +83,14 @@ function operation(server: string, name: unknown, input: unknown) {
 // Internal bridge for verified leads. The adapter chooses the server and outstanding
 // request. No caller-supplied destination, run or role. A tool still performs the
 // normal inbox or reply transaction with its own current-address checks.
-export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
+export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+  const who = { ...caller };
   if (who.role !== "lead" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   return {
     // Call at the point of handoff. The adapter owns the bounded listener,
     // permission state and turn lifetime. Polling must not renew presence.
-    claimWake(input: unknown, ready: () => boolean) {
+    async signalWake(input: unknown, ready: () => boolean, handoff: (request: string) => "attempted" | "suppressed") {
       try {
         const event = fields(input);
         if (event.hook_event_name !== "Stop" || direct(cwd, input)?.session !== who.session ||
@@ -97,13 +98,24 @@ export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = 
         // Preview without marking. Losing the listener or the guard cannot
         // strand a request. Only claim that same request for the same instance
         // if no wait, cancellation or other listener got there first.
-        if (ready() !== true) return;
+        if (typeof handoff !== "function" || ready() !== true) return;
         const id = project.edit((s, now) => wakeRequest(s, active(s.members, who, now)));
         if (!id || ready() !== true) return;
-        return project.edit((s, now) => {
+        const claim = { id, attempt: newId() };
+        const saved = project.edit((s, now) => {
           const me = active(s.members, who, now);
-          if (ready() === true) return wakeRequest(s, me, id);
+          if (ready() === true) return wakeRequest(s, me, claim);
         });
+        if (!saved) return;
+        // Never hold the project guard across a signal. Only a definite
+        // refusal before output restores eligibility. A throw, crash or
+        // ambiguous result leaves the unread request in the explicit inbox.
+        // The adapter can bind the next call to this request privately.
+        // Only the fixed reminder belongs in the signal.
+        const result = handoff(id);
+        if (result === "attempted") return id;
+        if (result === "suppressed") await retryBusy(() =>
+          project.edit((s, now) => releaseWake(s, active(s.members, who, now), claim)));
       } catch { return; }
     },
     async approve(input: unknown, request: string) {
@@ -146,7 +158,8 @@ function workerOperation(server: string, name: unknown, value: unknown) {
   if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
     return { name, server, question: args.question, text: null } as const;
 }
-export function claudeWorkerCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
+export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+  const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   function checked(members: Member[], now: number) {
