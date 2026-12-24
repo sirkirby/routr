@@ -230,7 +230,10 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   }
   if (binding) {
     if (r.code === "prompted" && r.session === binding.session) binding.result = "accepted";
-    else if (r.code === "refused" || r.code === "failed" && r.why === "harness_not_started") binding.result = "refused";
+    // Only an explicit pre-submission failure releases the reservation.
+    // The harness ending, a timeout or a missing reply cannot prove that.
+    else if (r.code === "refused" || r.code === "failed" &&
+      (r.why === "harness_not_started" || r.why === "task_not_written" || r.why === "state_not_written")) binding.result = "refused";
   }
   out.prompt_chars = prompt.length;
   if (r.code === "prompted") {

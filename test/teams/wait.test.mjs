@@ -164,13 +164,20 @@ test("an idle wait validates every poll without renewing presence before half th
 test("a wait can outlast busy project retries but never retries other errors or waits past a busy deadline", async () => {
   const { cwd, clock, ask, s } = setup(), project = projectStore(cwd, clock);
   const id = ask().message_id;
-  let failure = new TeamError("busy"), pauses = 0;
+  let failure = new TeamError("busy"), pauses = 0, attempts = 0;
   const guarded = { ...project, edit(fn) {
+    attempts++;
     if (failure) throw failure;
     return project.edit(fn);
   } };
   const pause = async () => { pauses++; failure = null; };
   await expect(wait(guarded, alpha, { timeout: 0, pause })).rejects.toThrow("busy");
+  expect(attempts).toBe(1);
+  await expect(wait(guarded, alpha, { timeout: 10, pause: async () => {
+    failure = null;
+    await Bun.sleep(20);
+  } })).rejects.toThrow("busy");
+  expect(attempts).toBe(2);
   failure = new TeamError("unavailable");
   await expect(wait(guarded, alpha, { timeout: 2000, pause })).rejects.toThrow("unavailable");
   expect(pauses).toBe(0);

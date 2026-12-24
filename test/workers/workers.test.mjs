@@ -289,6 +289,10 @@ function world(over = {}) {
       process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../../src/workers/worker-record.ts", import.meta.url).href)});
+      if (process.env.FAKE_NO_WRITE) {
+        const connect = ADAPTERS.claude.connect;
+        ADAPTERS.claude.connect = (c, o) => ({ ...connect(c, o), begin: async () => false });
+      }
       if (process.env.FAKE_BUSY_SETTLEMENT) {
         // A known outcome must survive more than the ordinary five project
         // attempts without issuing the channel write or observation again.
@@ -506,8 +510,8 @@ teamTest("a bound session arriving before the initial write cannot acknowledge a
 });
 
 test("enrolled launch confirms the reserved session only after submission and keeps failures separate", () => {
-  for (const mode of ["normal", "wrong", "crash", "refused", "unavailable"]) {
-    const w = world(mode === "wrong" ? { FAKE_WRONG_SESSION: "1" } : {});
+  for (const mode of ["no-write", "normal", "wrong", "crash", "refused", "unavailable"]) {
+    const w = world(mode === "wrong" ? { FAKE_WRONG_SESSION: "1" } : mode === "no-write" ? { FAKE_NO_WRITE: "1", FAKE_TRACE_WRITES: "1" } : {});
     repo(w);
     const file = w.task(BRIEF + (mode === "crash" ? " CRASH" : " HOLD"));
     const script = join(w.home, "enroll.ts");
@@ -527,6 +531,12 @@ test("enrolled launch confirms the reserved session only after submission and ke
           return async (state) => outcome = await settle(state);
         },
         ...(mode === "refused" && { spawn: () => false }),
+        ...(mode === "no-write" && { spawn(args) {
+          const child = Bun.spawn([process.execPath, ${JSON.stringify(join(w.home, "routr.ts"))}, ...args],
+            { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+          child.unref();
+          return true;
+        } }),
       });
       let late = "denied";
       if (worker) try { late = api.join(worker).state; } catch {}
@@ -547,6 +557,8 @@ test("enrolled launch confirms the reserved session only after submission and ke
         expect(argv.filter((v) => v === "--session-id")).toHaveLength(1);
         expect(argv[argv.indexOf("--session-id") + 1]).toBe(result.worker.session);
         expect(argv).not.toContain("--resume");
+      } else if (mode === "no-write") {
+        expect([result.ok, outcome, late, roster]).toEqual([false, "refused", "denied", ["inbox"]]);
       } else if (mode === "wrong" || mode === "crash") {
         expect(result.ok).toBe(mode === "wrong");
         expect([outcome, late, roster]).toEqual(["uncertain", "pending", ["inbox", "unavailable"]]);
