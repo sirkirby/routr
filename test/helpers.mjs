@@ -6,6 +6,16 @@ import { DEFAULTS } from "../src/setup/config.ts";
 export const SCRATCH = process.env.ROUTR_TEST_SCRATCH;
 if (!SCRATCH) throw new Error("test/setup.mjs did not run: run the tests from the repository root with `bun test`, so bunfig.toml preloads it");
 export const scratch = (name) => mkdtempSync(join(SCRATCH, `${name}-`));
+// Without an explicit env, Bun can use the environment it started with,
+// including a maintainer's checkout and index. Isolate even read-only probes.
+export function fixtureGit(cwd, ...args) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  const r = Bun.spawnSync(["git", "-C", cwd, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test",
+    "-c", "commit.gpgsign=false", ...args], { env: { ...env, GIT_CONFIG_NOSYSTEM: "1" } });
+  if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  return r.stdout.toString().trim();
+}
+
 // Session names observed in the harnesses (docs/harnesses.md); independent of worker-env's removal rule.
 export const LEAD_ENV = Object.fromEntries([
   "HERDR_ENV", "HERDR_SOCKET_PATH", "HERDR_CLIENT_SOCKET_PATH", "HERDR_SESSION", "HERDR_BIN_PATH", "HERDR_WORKSPACE_ID", "HERDR_TAB_ID", "HERDR_PANE_ID",

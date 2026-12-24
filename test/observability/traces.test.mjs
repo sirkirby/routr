@@ -3,7 +3,7 @@ import { parseTraceparent, leadSession, takeLeadSession } from "../../src/observ
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { cfg, scratch, ans, fact, cliEnv, SCRIPT } from "../helpers.mjs";
+import { fixtureGit, cfg, scratch, ans, fact, cliEnv, SCRIPT } from "../helpers.mjs";
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../../src/observability/otel.ts";
 import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../../src/cli/commands.ts";
@@ -430,10 +430,8 @@ test("a pane launch records identity, session and immutable index; cleanup and l
 
 function traceRepository(x) {
   const repo = join(x.home, "repo"), tree = join(x.home, "tree"); mkdirSync(repo);
-  const git = (...args) => {
-    const r = Bun.spawnSync(["git", "-C", repo, ...args]); expect(r.exitCode, r.stderr.toString()).toBe(0);
-  };
-  git("init", "-b", "main"); git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "fixture");
+  const git = (...args) => fixtureGit(repo, ...args);
+  git("init", "-b", "main"); git("commit", "--allow-empty", "-m", "fixture");
   return { repo, tree, git };
 }
 

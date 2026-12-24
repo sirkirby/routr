@@ -25,7 +25,7 @@ import { prepareOtel } from "../../src/observability/otel.ts";
 import { runDir } from "../../src/workers/worker-record.ts";
 import { start as processStart, startOptions } from "../../src/platform/processes.ts";
 import { CLOSING } from "../../src/cli/wording.ts";
-import { cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
+import { fixtureGit, cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
 
 // bun test runs every file in one process, in an order that differs by platform, so a test here has a home of its own:
 // what it writes (a run folder) reaches no other file, and what another left does not reach it.
@@ -1050,7 +1050,7 @@ test("the launch index keeps a terminal worker's launch", () => {
 
 // cleanup --cwd/--worktree/--path in herdr-core: git lists and removes, core's terminals say what runs in a worktree.
 const gitRepo = () => {
-  const dir = scratch("core-repo"), g = (...a) => { const r = Bun.spawnSync(["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...a]); if (r.exitCode) throw new Error(String(r.stderr)); return String(r.stdout).trim(); };
+  const dir = scratch("core-repo"), g = (...args) => fixtureGit(dir, ...args);
   g("init", "-q", "-b", "main"); g("commit", "-q", "--allow-empty", "-m", "start");
   return { dir, g };
 };

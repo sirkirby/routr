@@ -16,7 +16,7 @@ import { appendRow, judgeEntry, read, runOfLaunch } from "../../src/ledger/ledge
 import { newLaunchId } from "../../src/launch/launch-identity.ts";
 import { OBSERVED_FILE, openRun } from "../../src/ledger/observed.ts";
 import { cleanup } from "../contract.mjs";
-import { cfg, herdrError, herdrOK, scratch } from "../helpers.mjs";
+import { fixtureGit as git, cfg, herdrError, herdrOK, scratch } from "../helpers.mjs";
 
 const HOME_BEFORE = process.env.HOME;
 beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("pane-home"); });
@@ -130,7 +130,6 @@ test("a pane worker's row holds what its session used only when herdr names, at 
 test("a worktree worker's pane goes with its worktree: its session is asked about only once that removal closed the pane", async () => {
   const GIVEN = "e2c9a304-de4c-4384-983c-bde9067a68e2";
   const answer = JSON.stringify({ type: "result", subtype: "success", is_error: false, num_turns: 0, modelUsage: { m: { inputTokens: 1, outputTokens: 2, cacheReadInputTokens: 3, cacheCreationInputTokens: 4 } } });
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const finish = async ({ before = () => {}, dryRun = false } = {}) => {
     const repo = realpathSync(scratch("used-repo")), path = join(realpathSync(scratch("used-trees")), "piece-u");
     git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-u", path);
@@ -454,7 +453,6 @@ test("cleanup --worker finishes a pane worker: never while it works or asks, the
 });
 
 test("cleanup --worker removes a pane worker's worktree through herdr, which closes its pane, and keeps both when the worktree holds work", async () => {
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-a");
   git(repo, "init", "-q", "-b", "main"); writeFileSync(join(repo, "a.txt"), "a"); git(repo, "add", "-A"); git(repo, "commit", "-qm", "one");
   git(repo, "worktree", "add", "-q", "-b", "piece-a", path);
@@ -541,7 +539,6 @@ test("cleanup --worker does not close a pane whose shell runs a command, after t
 });
 
 test("a worktree worker whose terminal left its worktree's workspace has that pane closed too: the worker does not outlive its record", async () => {
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-b");
   git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-b", path);
   const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-b", path, source: repo, folder: folderId(path) } });
@@ -608,7 +605,6 @@ test("a reading older than the one last noted is not a turn", async () => {
 });
 
 test("a worktree is not removed from under a worker whose pane left its workspace while cleanup was checking", async () => {
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-c");
   git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-c", path);
   const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-c", path, source: repo, folder: folderId(path) } });
@@ -632,7 +628,6 @@ test("a worktree is not removed from under a worker whose pane left its workspac
 // Windows keeps a folder a program is in: git empties the worktree, drops its entry, and fails on the folder itself;
 // herdr answers with an error and opens a new shell there. `left`: what stays in the folder.
 const halfRemoved = (branch, { left = null } = {}) => {
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), branch);
   git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", branch, path);
   const { dir } = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch, path, source: repo, folder: folderId(path) } });
@@ -785,7 +780,6 @@ test("a worktree worker in a pane routr did not open, outside its worktree's wor
 });
 
 test("cleanup of a worktree by its branch checks where its pane worker's terminal is too, and forgets only a worker that went with it", async () => {
-  const git = (cwd, ...a) => { const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { cwd }); if (r.exitCode) throw new Error(r.stderr.toString()); return r.stdout.toString().trim(); };
   const repo = realpathSync(scratch("pane-repo")), path = join(realpathSync(scratch("pane-trees")), "piece-e");
   git(repo, "init", "-q", "-b", "main"); git(repo, "commit", "-q", "--allow-empty", "-m", "one"); git(repo, "worktree", "add", "-q", "-b", "piece-e", path);
   const worker = paneWorker({ pane: "w5:p2", cwd: path, worktree: { branch: "piece-e", path, source: repo, folder: folderId(path) } });

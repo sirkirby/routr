@@ -1,18 +1,15 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { scratch } from "../helpers.mjs";
+import { fixtureGit, scratch } from "../helpers.mjs";
 import { localProject } from "../../src/platform/git-checkout.ts";
 
 function repository() {
   const base = scratch("checkout"), root = join(base, "my project");
   mkdirSync(root);
-  const git = (...args) => {
-    const r = Bun.spawnSync(["git", "-C", root, ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" } });
-    expect(r.exitCode).toBe(0);
-  };
+  const git = (...args) => fixtureGit(root, ...args);
   git("init", "-q", "-b", "main");
-  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-q", "--allow-empty", "-m", "initial");
+  git("commit", "-q", "--allow-empty", "-m", "initial");
   return { base, root, git };
 }
 
@@ -72,9 +69,10 @@ test("the test preload isolates Git writes from the invoking checkout", () => {
   writeFileSync(join(root, "staged"), "fixture");
   git("add", "staged");
   const snapshot = () => ["show-ref", "ls-files --stage", "worktree list --porcelain"].map(command =>
-    Bun.spawnSync(["git", "-C", root, ...command.split(" ")]).stdout.toString());
+    git(...command.split(" ")));
   const before = snapshot();
-  for (const [file, title] of [["platform/git-checkout", "the checkout and linked"], ["teams/participants", "a planning lead"]]) {
+  for (const [file, title] of [["platform/git-checkout", "the checkout and linked"], ["teams/participants", "a planning lead"],
+    ["observability/traces", "a throwing cleanup trace hook"]]) {
     const child = Bun.spawnSync([process.execPath, "--no-env-file", "test", "test/" + file + ".test.mjs", "-t", title], {
       cwd: join(import.meta.dir, "../.."),
       env: { ...process.env, GIT_DIR: dir, GIT_WORK_TREE: root, GIT_INDEX_FILE: join(dir, "index") },
