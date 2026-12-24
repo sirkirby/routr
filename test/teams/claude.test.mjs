@@ -331,3 +331,60 @@ test("a wait and two idle hooks compete for a single presentation and leave the 
   expect(api.inbox(who)[0]).toMatchObject({ read: false, acknowledged: false });
   expect(api.read(who, mail.message_id).text).toBe("private request");
 });
+
+test("losing the listener before handoff restores a request to its owner's wait", async () => {
+  const { api, calls, request, who, cwd, ask } = setup();
+  const stop = { session_id: session, cwd, hook_event_name: "Stop", stop_hook_active: false };
+  for (const [id, lost] of [[request, () => false], [null, () => { throw Error("listener lost"); }]]) {
+    const current = id ?? ask();
+    let checks = 0;
+    expect(calls.claimWake(stop, () => ++checks === 1 || lost())).toBeUndefined();
+    expect(checks).toBe(2);
+    expect(api.status(alpha, current).recipients[0].wake).toBeUndefined();
+    expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([current]);
+    expect(api.read(who, current).text).toBe("question");
+  }
+});
+
+test("a possible handoff stays uncertain across a restart without a duplicate signal or implicit read", async () => {
+  const { api, calls, request, who, cwd, open, peer, clock, file } = setup();
+  const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+  expect(calls.claimWake(stop, () => true)).toBe(request);
+  const saved = open(peer).status(alpha, request);
+  expect(saved.recipients[0]).toMatchObject({ wake: "uncertain", read: false, acknowledged: false });
+  const restored = { ...who, instance: "restored" };
+  api.join(restored, who.instance);
+  expect(claudeCalls(cwd, restored, "routr", clock).claimWake(stop, () => true)).toBeUndefined();
+  expect((await api.wait(restored)).messages).toEqual([]);
+  expect(api.inbox(restored)[0]).toMatchObject({ message_id: request, wake: "uncertain" });
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const claim = state.messages[0].recipients[0].presented;
+  expect(typeof claim).toBe("string");
+  expect(JSON.stringify([saved, api.inbox(restored)])).not.toContain(claim);
+  expect(api.read(restored, request).text).toBe("question");
+  expect(api.status(alpha, request).recipients[0].read).toBe(true);
+});
+
+test("a wake is private to its recipient and damaged attempts cannot become fresh mail", async () => {
+  const { api, file, clock, cwd } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "original" };
+  api.join(alpha);
+  const target = api.join(who).participant;
+  api.join(beta);
+  const action = { to: "project", request: true, key: messageKey(clock()), text: "question" };
+  const id = api.message(alpha, action).message_id;
+  const calls = claudeCalls(cwd, who, "routr", clock);
+  const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+  expect(calls.claimWake(stop, () => true)).toBe(id);
+  const replay = api.message(alpha, action);
+  expect(replay.recipients.filter(r => r.wake).map(r => r.participant)).toEqual([target]);
+  expect((await api.wait(beta)).messages.map(m => m.message_id)).toEqual([id]);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const r = state.messages[0].recipients.find(entry => entry.participant === target);
+  r.presented = "invalid";
+  const broken = JSON.stringify(state);
+  writeFileSync(file, broken);
+  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  await expect(api.wait(who)).rejects.toThrow("unavailable");
+  expect(readFileSync(file, "utf8")).toBe(broken);
+});
