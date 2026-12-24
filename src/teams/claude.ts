@@ -83,7 +83,8 @@ function operation(server: string, name: unknown, input: unknown) {
 // Internal bridge for verified leads. The adapter chooses the server and outstanding
 // request. No caller-supplied destination, run or role. A tool still performs the
 // normal inbox or reply transaction with its own current-address checks.
-export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
+export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+  const who = { ...caller };
   if (who.role !== "lead" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   return {
@@ -155,7 +156,8 @@ function workerOperation(server: string, name: unknown, value: unknown) {
   if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
     return { name, server, question: args.question, text: null } as const;
 }
-export function claudeWorkerCalls(cwd: string, who: Caller, server = "routr", clock = Date.now) {
+export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+  const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   function checked(members: Member[], now: number) {

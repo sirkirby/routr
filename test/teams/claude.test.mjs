@@ -463,7 +463,7 @@ test("a busy guard delays enrollment and direct calls without duplicating a perm
 });
 
 test("a suppressed wake restores only its own claim and never repeats the handoff", async () => {
-  for (const change of ["quiet", "replaced", "other attempt", "throw", "cancel"]) {
+  for (const change of ["quiet", "replaced", "other attempt", "unknown", "throw", "cancel"]) {
     const { api, file, calls, request, who, cwd } = setup();
     const next = { ...who, instance: "next" };
     const stop = { session_id: session, cwd, hook_event_name: "Stop" };
@@ -472,6 +472,7 @@ test("a suppressed wake restores only its own claim and never repeats the handof
       count++;
       saved = api.status(alpha, request).recipients[0].wake;
       if (change === "throw") throw Error("signal might have left");
+      if (change === "unknown") return "unknown";
       if (change === "cancel") api.cancel(alpha, request);
       if (change === "replaced") api.join(next, who.instance);
       if (change === "other attempt") {
@@ -484,7 +485,7 @@ test("a suppressed wake restores only its own claim and never repeats the handof
     expect(await offer()).toBeUndefined();
     expect(count).toBe(1);
     expect(saved).toBe("uncertain");
-    const retained = ["replaced", "other attempt", "throw"].includes(change);
+    const retained = ["replaced", "other attempt", "unknown", "throw"].includes(change);
     expect(api.status(alpha, request).recipients[0].wake).toBe(retained ? "uncertain" : undefined);
     const caller = change === "replaced" ? next : who;
     expect((await api.wait(caller)).messages.map(m => m.message_id)).toEqual(retained || change === "cancel" ? [] : [request]);
@@ -494,7 +495,7 @@ test("a suppressed wake restores only its own claim and never repeats the handof
 });
 
 test("a busy release retries only the suppressed presentation and rechecks the instance", async () => {
-  for (const replace of [false, true]) {
+  for (const change of ["released", "replace", "mutate", "exhausted"]) {
     const { api, file, calls, request, who, cwd } = setup();
     const guard = file + ".takeover", next = { ...who, instance: "successor" };
     let offers = 0;
@@ -504,13 +505,32 @@ test("a busy release retries only the suppressed presentation and rechecks the i
       return "suppressed";
     });
     expect(offers).toBe(1);
-    rmSync(guard);
+    const replace = change === "replace" || change === "mutate";
+    if (change !== "exhausted") rmSync(guard);
     if (replace) api.join(next, who.instance);
+    if (change === "mutate") who.instance = next.instance;
     expect(await pending).toBeUndefined();
+    if (change === "exhausted") rmSync(guard);
     expect(offers).toBe(1);
-    const caller = replace ? next : who;
-    expect(api.status(alpha, request).recipients[0].wake).toBe(replace ? "uncertain" : undefined);
-    expect((await api.wait(caller)).messages.map(m => m.message_id)).toEqual(replace ? [] : [request]);
+    const caller = replace ? next : who, released = change === "released";
+    expect(api.status(alpha, request).recipients[0].wake).toBe(released ? undefined : "uncertain");
+    expect((await api.wait(caller)).messages.map(m => m.message_id)).toEqual(released ? [request] : []);
     expect(api.inbox(caller)[0].read).toBe(false);
   }
+});
+
+test("a missing handoff cannot claim a request", async () => {
+  const { api, calls, request, who, cwd } = setup();
+  expect(await calls.signalWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => true)).toBeUndefined();
+  expect(api.status(alpha, request).recipients[0].wake).toBeUndefined();
+  expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
+});
+
+test("an existing worker bridge cannot follow a mutable caller into a resumed instance", async () => {
+  const { api, tools, who, event, ask, peer, clock } = workerSetup();
+  const previous = who.instance, input = event("question", ask());
+  who.instance = "resumed";
+  expect(api.join(who, previous).state).toBe("joined");
+  expect(await tools.approve(input)).toBeUndefined();
+  expect(await claudeWorkerCalls(peer, who, "routr", clock).approve(input)).toBeString();
 });
