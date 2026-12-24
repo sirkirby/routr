@@ -327,7 +327,7 @@ test("a wait and two idle hooks compete for a single presentation and leave the 
     import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
     const who = ${JSON.stringify(who)}, clock = () => ${clock()};
     const id = process.argv[1] === "wait"
-      ? (await team(process.cwd(), { clock }).wait(who)).messages[0]?.message_id
+      ? (await team(process.cwd(), { clock }).wait(who, { timeout: 500 })).messages[0]?.message_id
       : claudeCalls(process.cwd(), who, "routr", clock).claimWake(${JSON.stringify(stop)}, () => true);
     console.log(JSON.stringify(id ?? null));`;
   const claims = await Promise.all(["wake", "wait", "wake"].map(async (kind) => {

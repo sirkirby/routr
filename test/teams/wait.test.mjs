@@ -211,7 +211,7 @@ test("concurrent scoped observers present a completion and question once without
   const { cwd, home, clock, ask, api, dir } = setup(), id = ask().message_id;
   const script = `import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
     const api = team(process.cwd(), { clock: () => ${clock()} });
-    const r = await api.wait(${JSON.stringify(alpha)});
+    const r = await api.wait(${JSON.stringify(alpha)}, { timeout: 500 });
     console.log(JSON.stringify([r.workers[0].turns.length, r.messages.length]));`;
   const observed = await Promise.all([1, 2].map(async () => {
     const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
