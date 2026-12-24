@@ -687,6 +687,11 @@ never goes on with two panes in a worktree's workspace, where `routr cleanup --p
 leave the worktree. `--copy` copies as a headless launch does: never through a link and never over a file the
 worktree has. A copy it refuses fails the launch before the split, and `error` gives the same cleanup command.
 
+A headless start, a herdr-core terminal worker and a new pane split get `ROUTR_WORKER=1`.
+`start.env` shows `"ROUTR_WORKER": "1"` and a split shows `--env ROUTR_WORKER=1` in `ran` or `would_run`.
+This fixed worker marker needs no lead ID or trace export and takes no space in `BAGGAGE`.
+A launch into an existing pane, including adoption, passes no marker and leaves its environment alone.
+
 With export off, the `TRACEPARENT`, `TRACESTATE` and `BAGGAGE` in launch's own environment (any case, on
 Windows; an empty one is absent) go to every pane launch splits (beside the caller, or in a new worktree), as
 `--env NAME=VALUE` on that `herdr pane split`. Each is passed only within routr's limits: printable ASCII or tab, at
@@ -866,7 +871,7 @@ plans the pane launch as before: it does not check the environment.
   `start.argv` is the harness's headless command line (Codex: `app-server` with its update check at startup off; its
   model and effort go in the protocol, subagent defaults in TOML string config overrides; Antigravity: with the worker's folder in `--add-dir`; Kiro: `acp` with `--trust-tools=*`, its model and effort; Grok Build: `-p --output-format stream-json` with the pane's flags, its effort in its environment as in a pane, and `--resume <session>` on each later turn); it is set once the worker's folder is known: a launch
   refused before that shows the pane command planned first, not the headless one. `ran` displays it. `start.env`
-  lists each trace-context carrier passed, as `"<forwarded>"`, plus any Claude Code subagent defaults given. The carriers within
+  lists the worker marker, each trace-context carrier passed as `"<forwarded>"`, plus any Claude Code subagent defaults given. The carriers within
   routr's limits (as for a pane launch, with the same warning for one withheld) are saved with the worker and given to
   every turn of it, whoever starts its next holder: a `send` from another environment does not change them. `steps`: `reserve`, `holder`, `prompt` (Kiro: `model` first, when its list was read). When no holder could have started, launch removes the run folder
   it made and `worker` is null; when the holder is starting or does not answer, it keeps the folder and `worker`, and
@@ -908,7 +913,7 @@ launch as before.
   A harness with a flag that trusts a folder for one run, saving nothing, gets it for the worker's folder, in a pane too:
   Codex `-c "projects={'<folder>'={trust_level=\"trusted\"}}"` (a TOML literal string; a basic string when the path has a `'`), Kiro V3 `--trust-workspace` (Grok Build's `--trust` as before);
   a headless start never had the question. `start.env` lists
-  each trace-context carrier and config location passed, as `"<forwarded>"`, plus any Claude Code subagent defaults. `ran` displays that
+  the worker marker, each trace-context carrier and config location passed as `"<forwarded>"`, plus any Claude Code subagent defaults. `ran` displays that
   command and the `hc run`, with the lead's space as `<lead's space>` and routr's own program as `routr`. `hc run` also carries the label
   `routr.worker=<record id>`, and its program is told the run folder's path and that id.
 - `state`: `prompted`, `needs_input` or `failed`.

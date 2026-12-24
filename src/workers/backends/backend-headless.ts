@@ -19,7 +19,7 @@ import { startEnv } from "../../harnesses/start-plan.ts";
 import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.ts";
-import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
+import { WORKER_MARKER, accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
 import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.ts";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
@@ -178,7 +178,7 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
     // An extra account is saved with the worker too (savedAccount), and its variable shown: every turn runs on it.
     const found = launchCarriers(env, o), launchTrace = currentLaunch(config, env);
     out.warnings.push(...launchCarrierWarnings(found));
-    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
+    out.start = { executable: HARNESSES[o.kind].executable, argv, env: { ...WORKER_MARKER, ...accountShownEnv(o.account?.env), ...startEnv({ ...defaults, effort: o.effort }), ...Object.fromEntries(Object.keys(found.carriers).map((k) => [k, FORWARDED])) } };
     out.ran.push(displayCommand([HARNESSES[o.kind].executable, ...argv]));
     const record = newRecord({ name: o.name, kind: o.kind, model: o.model, effort: o.effort, cwd: out.cwd, carriers: found.carriers, ...savedAccount(o.account),
       subagent_model: o["subagent-model"] || undefined, subagent_effort: o["subagent-effort"] || undefined, launch: launchTrace, worktree: worktreeRecord(wt).worktree }, { backend: "headless" });

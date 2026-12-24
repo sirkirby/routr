@@ -459,6 +459,7 @@ test("a terminal worker's harness starts with BAGGAGE naming its lead and itself
   const running = runWorker("w1", { env: { ...CORE, BAGGAGE: "core=1" }, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
   await new Promise((ok) => setTimeout(ok, 0));
   expect(started[0][2].env.BAGGAGE).toBe(named);
+  expect([r.start.env.ROUTR_WORKER, started[0][2].env.ROUTR_WORKER]).toEqual(["1", "1"]);
   child.emit("exit", 0, null); await running;
 });
 

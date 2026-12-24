@@ -262,7 +262,7 @@ function world(over = {}) {
   for (const d of [bin, work, inputs]) mkdirSync(d, { recursive: true });
   // The child's own entries, by the names it has them under: on Windows process.env[k] finds a variable under any case,
   // so looking each name up would record one variable under both its spellings.
-  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : []), "GROK_CONFIG"])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
+  const recordEnv = `if (process.env.FAKE_ENV) { const names = new Set(${JSON.stringify([...Object.keys(LEAD_ENV), ...Object.keys(LEAD_ENV).map((k) => k.toLowerCase()), ...Object.keys(CONFIG_ENV), ...CARRIERS, ...CARRIERS.map((k) => k.toLowerCase()), ...(over.FAKE_SUBAGENT_ENV ? ["CLAUDE_CODE_SUBAGENT_MODEL", "CLAUDE_CODE_SUBAGENT_EFFORT"] : []), "ROUTR_WORKER", "GROK_CONFIG"])}); require("node:fs").appendFileSync(process.env.FAKE_ENV, JSON.stringify({ argv: process.argv.slice(2), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => names.has(k))) }) + "\\n"); }\n`;
   fakeExecutable(bin, "claude", recordEnv + FAKE_CLAUDE);
   fakeExecutable(bin, "codex", recordEnv + FAKE_CODEX);
   fakeExecutable(bin, "agy", recordEnv + FAKE_AGY);
@@ -385,7 +385,7 @@ test("headless subagent defaults reach fixture harnesses unchanged, independentl
         expect([kind, flags, l.state, l.error]).toEqual([kind, flags, "prompted", undefined]);
         const hasModel = flags.includes("--subagent-model"), hasEffort = flags.includes("--subagent-effort");
         const expected = kind === "claude" ? { ...(hasModel ? { CLAUDE_CODE_SUBAGENT_MODEL: child } : {}), ...(hasEffort ? { CLAUDE_CODE_SUBAGENT_EFFORT: child } : {}) } : {};
-        expect(l.start.env).toEqual({ ...expected, BAGGAGE: "<forwarded>" }); // BAGGAGE names every worker launch starts
+        expect(l.start.env).toEqual({ ...expected, BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }); // BAGGAGE names every worker launch starts
         const record = JSON.parse(readFileSync(join(w.runDir("defaults"), "worker.json"), "utf8"));
         expect(record.subagent_model).toBe(hasModel ? child : undefined); expect(record.subagent_effort).toBe(hasEffort ? child : undefined);
         expect(w.run(["wait", "--name", "defaults", "--timeout", "20000ms"]).state).toBe("finished");
@@ -1558,7 +1558,7 @@ test("every headless adapter removes every lead session name on its initial and 
         const { env } = row;
         for (const k of Object.keys(LEAD_ENV)) { expect(env).not.toHaveProperty(k); expect(env).not.toHaveProperty(k.toLowerCase()); }
         // A turn's BAGGAGE names its worker: none of the lead's session variables above is a session id routr takes.
-        const config = { ...CONFIG_ENV, ...(turns.includes(row) ? { BAGGAGE: nameIn("env") } : {}) };
+        const config = { ...CONFIG_ENV, ...(turns.includes(row) ? { ROUTR_WORKER: "1", BAGGAGE: nameIn("env") } : {}) };
         // Grok deliberately replaces the config location for its worker, while every other setting passes intact.
         expect(env).toEqual(config);
       }
@@ -1653,7 +1653,7 @@ test("every headless adapter's turns get the launch's carriers, a process per tu
       // same process; Grok's a new process of its own).
       const l = w.launch("tc", w.task(`${BRIEF} HOLD`), [], undefined, kind);
       expect([kind, l.state, l.error]).toEqual([kind, "prompted", undefined]);
-      expect([kind, l.start.env]).toEqual([kind, { TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" }]);
+      expect([kind, l.start.env]).toEqual([kind, { TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }]);
       const saved = { ...LAUNCHED, BAGGAGE: nameIn("tc", LAUNCHED.BAGGAGE) };
       expect(JSON.parse(readFileSync(join(w.runDir("tc"), "worker.json"), "utf8")).carriers).toEqual(saved);
       expect(w.run(["send", "--name", "tc", "--kind", "other", "--task", SENT], { BAGGAGE: "sender=mid-turn" }).ok).toBe(true);
@@ -1694,7 +1694,7 @@ test("a headless worker's turns get BAGGAGE naming its lead and itself, kept wit
   Object.assign(w.env, { FAKE_ENV: log, CLAUDE_CODE_SESSION_ID: LEAD });
   try {
     const l = w.launch("bl", w.task(BRIEF));
-    expect([l.state, l.start.env]).toEqual(["prompted", { BAGGAGE: "<forwarded>" }]);
+    expect([l.state, l.start.env]).toEqual(["prompted", { BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }]);
     const named = `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=bl,a=1;p=2`;
     expect(JSON.parse(readFileSync(join(w.runDir("bl"), "worker.json"), "utf8")).carriers).toEqual({ BAGGAGE: named });
     w.run(["wait", "--name", "bl", "--timeout", "20000ms"]); expect(await w.settled("bl")).toBe(true);
@@ -1716,7 +1716,7 @@ test("a headless worker's saved carriers are checked on every load: a bad one is
   try {
     const l = w.launch("tb", w.task(BRIEF));
     // Launch replaces the BAGGAGE outside routr's limits by one naming the worker alone, and says so, never with a value.
-    expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>" }]);
+    expect([l.state, l.start.env]).toEqual(["prompted", { TRACEPARENT: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" }]);
     expect(l.warnings.filter((x) => /BAGGAGE|TRACE/.test(x))).toEqual(["The inherited BAGGAGE exceeded routr's forwarding limits and was not passed to the worker; routr's members are set alone: gen_ai.agent.name, and gen_ai.conversation.id when routr knows its lead's session"]);
     expect(l.warnings.join("\n")).not.toContain("\x1b");
     expect(JSON.parse(readFileSync(join(w.runDir("tb"), "worker.json"), "utf8")).carriers).toEqual({ TRACEPARENT: LAUNCHED.TRACEPARENT, BAGGAGE: nameIn("tb") });

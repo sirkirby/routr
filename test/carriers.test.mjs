@@ -64,12 +64,12 @@ test("a harness read gets no carrier, in any case; a worker start gets the check
   const env = { PATH: "/bin", TRACEPARENT: TP, TRACESTATE: "k=v", BAGGAGE: "b=1", traceparent: TP, Baggage: "b=2", OTEL_SERVICE_NAME: "kept" };
   expect(harnessEnv(env)).toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept" });
   // Sets the present carriers, leaves absent ones out, and starts from the harness environment (the caller's own dropped).
-  expect(workerEnv({ TRACEPARENT: TP }, {}, env)).toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP });
-  expect(workerEnv(undefined, {}, env)).toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept" });
+  expect(workerEnv({ TRACEPARENT: TP }, {}, env)).toEqual({ ROUTR_WORKER: "1", PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP });
+  expect(workerEnv(undefined, {}, env)).toEqual({ ROUTR_WORKER: "1", PATH: "/bin", OTEL_SERVICE_NAME: "kept" });
   expect(workerEnv({ TRACEPARENT: TP, BAGGAGE: "b=3" }, { CLAUDE_CODE_SUBAGENT_MODEL: "child", BAGGAGE: "adapter" }, env))
-    .toEqual({ PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP, BAGGAGE: "adapter", CLAUDE_CODE_SUBAGENT_MODEL: "child" });
+    .toEqual({ ROUTR_WORKER: "1", PATH: "/bin", OTEL_SERVICE_NAME: "kept", TRACEPARENT: TP, BAGGAGE: "adapter", CLAUDE_CODE_SUBAGENT_MODEL: "child" });
   // What it is given goes through the same limits again: an unchecked object is never spread into a child's environment.
-  expect(workerEnv({ TRACEPARENT: "a\nb", TRACESTATE: 7, BAGGAGE: "k=v", LD_PRELOAD: "/evil.so" }, {}, { PATH: "/bin" })).toEqual({ PATH: "/bin", BAGGAGE: "k=v" });
+  expect(workerEnv({ TRACEPARENT: "a\nb", TRACESTATE: 7, BAGGAGE: "k=v", LD_PRELOAD: "/evil.so" }, {}, { PATH: "/bin" })).toEqual({ ROUTR_WORKER: "1", PATH: "/bin", BAGGAGE: "k=v" });
 });
 
 test("carriers saved with a worker are checked again on every load: unknown keys ignored, a non-string or out-of-limit value withheld", () => {
@@ -81,7 +81,7 @@ test("carriers saved with a worker are checked again on every load: unknown keys
   expect(savedCarriers({ TRACEPARENT: { toString: () => TP }, TRACESTATE: "a\x1bb", BAGGAGE: "" })).toEqual({ carriers: {}, withheld: ["TRACEPARENT", "TRACESTATE", "BAGGAGE"] });
   // Only an absent key is absent: one present that is not a non-empty string (null, empty, a number) is withheld and named.
   for (const v of [null, "", 0, false, undefined]) expect([v, savedCarriers({ BAGGAGE: v, TRACEPARENT: TP })]).toEqual([v, { carriers: { TRACEPARENT: TP }, withheld: ["BAGGAGE"] }]);
-  expect(workerEnv({ BAGGAGE: null, TRACEPARENT: TP }, {}, { PATH: "/bin" })).toEqual({ PATH: "/bin", TRACEPARENT: TP });
+  expect(workerEnv({ BAGGAGE: null, TRACEPARENT: TP }, {}, { PATH: "/bin" })).toEqual({ ROUTR_WORKER: "1", PATH: "/bin", TRACEPARENT: TP });
 });
 
 
@@ -151,11 +151,11 @@ const PANE_PLAN = { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT
 test("a pane routr splits gets the checked carriers and the plan's subagent fallbacks; output shows each carrier as FORWARDED", () => {
   const out = answer(), found = carriersFrom({ TRACEPARENT: TP, TRACESTATE: "a\nb", BAGGAGE: "k=v" });
   const got = paneEnv({ pane: undefined, found, plan: PANE_PLAN }, out);
-  expect(got).toEqual({ carried: { TRACEPARENT: TP, BAGGAGE: "k=v" }, extraEnv: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" }, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" } });
-  expect(out.start.env).toEqual({ CLAUDE_CODE_SUBAGENT_MODEL: "s", TRACEPARENT: FORWARDED, BAGGAGE: FORWARDED });
+  expect(got).toEqual({ carried: { TRACEPARENT: TP, BAGGAGE: "k=v" }, extraEnv: { ROUTR_WORKER: "1", CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" }, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s", CLAUDE_CODE_SUBAGENT_EFFORT: "low" } });
+  expect(out.start.env).toEqual({ ROUTR_WORKER: "1", CLAUDE_CODE_SUBAGENT_MODEL: "s", TRACEPARENT: FORWARDED, BAGGAGE: FORWARDED });
   expect(out.warnings).toEqual([carrierWithheld("TRACESTATE")]);
   expect(JSON.stringify(out)).not.toContain("k=v"); // a carrier value never reaches the answer
-  expect(paneEnv({ found: carriersFrom({}), plan: { A: "1" } }, answer()).extraEnv).toEqual({ A: "1" });
+  expect(paneEnv({ found: carriersFrom({}), plan: { A: "1" } }, answer()).extraEnv).toEqual({ ROUTR_WORKER: "1", A: "1" });
 });
 
 test("an existing pane gets no carrier and no fallback, each said once without a value; a retry keeps what its split supplied", () => {
@@ -190,7 +190,7 @@ test("the runner's environment: the core's, without a lead's identity, its own t
   const saved = { carriers: { TRACEPARENT: TERMINAL_CALLER.TRACEPARENT }, config: configLocations(TERMINAL_CALLER) };
   expect(saved.config).toEqual({ CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg" });
   const env = terminalEnv({ ...saved, fallbacks: { CLAUDE_CODE_SUBAGENT_MODEL: "s" } }, TERMINAL_CORE);
-  expect(env).toEqual({ PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", OPENAI_API_KEY: "core-key", HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope",
+  expect(env).toEqual({ ROUTR_WORKER: "1", PATH: "/core/bin", HOME: "/core/home", HC_SESSION: "s1", OPENAI_API_KEY: "core-key", HC_TERMINAL_ID: "t9", HC_TERMINAL_SOCKET: "/core/t9.sock", HC_SCOPE: "worker-scope",
     TRACEPARENT: TERMINAL_CALLER.TRACEPARENT, CODEX_HOME: "/lead/codex", CLAUDE_CONFIG_DIR: "/lead/claude", XDG_CONFIG_HOME: "/lead/xdg", CLAUDE_CODE_SUBAGENT_MODEL: "s" });
   // If the caller supplied no config location, keep the core's. Its carriers are removed unless the caller supplied them.
   const bare = terminalEnv({ carriers: {}, config: {} }, TERMINAL_CORE);
@@ -198,10 +198,10 @@ test("the runner's environment: the core's, without a lead's identity, its own t
   expect(bare).not.toHaveProperty("TRACEPARENT");
   // Exact names, checked again: anything else saved is ignored, and so is a value that is no path.
   expect(savedConfigLocations({ CODEX_HOME: "/a", ANTHROPIC_API_KEY: "k", CLAUDE_CONFIG_DIR: 3, XDG_DATA_HOME: "bad\nvalue", XDG_STATE_HOME: "" })).toEqual({ CODEX_HOME: "/a" });
-  expect(terminalEnv({ carriers: { TRACEPARENT: "x\ny", OTHER: "z" }, config: "not an object" }, { PATH: "/p" })).toEqual({ PATH: "/p" });
+  expect(terminalEnv({ carriers: { TRACEPARENT: "x\ny", OTHER: "z" }, config: "not an object" }, { PATH: "/p" })).toEqual({ ROUTR_WORKER: "1", PATH: "/p" });
   // Windows names differ by case only: one variable, the later layer's.
   const win = terminalEnv({ carriers: {}, config: { CODEX_HOME: "/a" } }, { codex_home: "/core", hc_terminal_id: "t9" }, { platform: "win32" });
-  expect(win).toEqual({ HC_TERMINAL_ID: "t9", CODEX_HOME: "/a" });
+  expect(win).toEqual({ ROUTR_WORKER: "1", HC_TERMINAL_ID: "t9", CODEX_HOME: "/a" });
 });
 
 // ---- harness reads and routr's own jobs ----------------------------------------------------
@@ -406,6 +406,7 @@ test("smoke:carriers' worktree half runs routr's worktree steps in a throwaway r
     const at = (pred) => calls.findIndex(pred);
     expect(calls[at((a) => a[0] === "worktree")].slice(0, 4)).toEqual(["worktree", "create", "--cwd", repo]);
     expect(at((a) => a[2] === "w5:p1" && a[1] === "split")).toBeLessThan(at((a) => a[1] === "close" && a[2] === "w5:p1"));
+    expect(envs.ROUTR_WORKER).toBe("1");
     expect(envs.TRACESTATE).toBe("");
     expect(envs.TRACEPARENT.length).toBe(512);
     // Torn down: the worktree with its workspace, never its pane alone; the repository with the temporary folder.
@@ -547,4 +548,19 @@ test("smoke:carriers' teardown keeps the repository, and names it and the worktr
     expect(existsSync(unknown.repo)).toBe(true);
     expect(unknown.text).toContain(unknown.repo);
   } finally { unknown.done(); }
+});
+
+test("the worker marker survives full baggage and mixed-case Windows inheritance without changing existing panes", () => {
+  const BAGGAGE = Array.from({ length: 180 }, (_, i) => "k" + i + "=v").join(",");
+  const found = launchFound({ BAGGAGE }, { name: "writer", lead: LEAD });
+  expect(found.baggage).toBe("full");
+  const env = { routr_worker: "old" }, win = { platform: "win32" };
+  const expected = { ROUTR_WORKER: "1", BAGGAGE };
+  expect(workerEnv(found.carriers, {}, env, null, win)).toEqual(expected);
+  expect(terminalEnv({ carriers: found.carriers }, env, win)).toEqual(expected);
+  const fresh = paneEnv({ found, plan: {}, env, ...win }, answer());
+  expect({ ...fresh.carried, ...fresh.extraEnv }).toEqual(expected);
+  const existing = paneEnv({ pane: "w1:p2", found, plan: {}, env, ...win }, answer());
+  expect(existing.extraEnv).toEqual({});
+  expect(harnessEnv({})).toEqual({});
 });

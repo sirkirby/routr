@@ -123,10 +123,13 @@ export function redactCarriers(text: string, values?: string[]) {
   return text;
 }
 export const harnessEnv = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !LEAD_SESSION.test(k) && !CARRIER.test(k)));
-// A worker's environment: the harness environment, the carriers it was given (checked again here, so nothing unchecked
-// is ever spread into it), then the subagent fallbacks, which win for their keys.
-// `account`: an extra account's variables, over all of that (accountEnv).
-export const workerEnv = (carriers: unknown, extra: Env = {}, env = process.env, account: Overlay | null = null) => accountEnv({ ...harnessEnv(env), ...savedCarriers(carriers).carriers, ...extra }, account);
+// A hint for cooperating tools, never identity or permission. Keep it outside
+// trace context so a full BAGGAGE or missing lead id cannot crowd it out.
+export const WORKER_MARKER = Object.freeze({ ROUTR_WORKER: "1" });
+// Every headless start, including a resumed holder. Apply the fixed marker
+// last with the same case rules as terminal workers.
+export const workerEnv = (carriers: unknown, extra: Env = {}, env = process.env, account: Overlay | null = null, { platform = process.platform } = {}) =>
+  layered(platform, harnessEnv(env), savedCarriers(carriers).carriers, extra, account ?? {}, WORKER_MARKER);
 
 // Where a harness finds its sign-in and settings. A worker in a herdr-core terminal starts from the core's environment,
 // not its lead's (measured 2026-11-03, hc 0.1.17: variables set on the `hc run` client did not arrive), so a lead on a
@@ -167,7 +170,7 @@ export const accountShownEnv = (account?: Overlay | null) => Object.fromEntries(
 const TERMINAL_OWN = ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"];
 export const terminalEnv = ({ carriers, config, fallbacks = {}, account = {} }: { carriers?: unknown; config?: unknown; fallbacks?: Env; account?: Overlay }, env = process.env, { platform = process.platform } = {}) => {
   const mine = Object.fromEntries(TERMINAL_OWN.map((n) => [n, envOn(env, n, platform)]).filter(([, v]) => typeof v === "string" && v !== ""));
-  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config, { platform }), account, fallbacks);
+  return layered(platform, harnessEnv(env), mine, savedCarriers(carriers).carriers, savedConfigLocations(config, { platform }), account, fallbacks, WORKER_MARKER);
 };
 
 // The warnings for carriers a launch could not hand on: each withheld carrier by name and limit, never its value. A
@@ -221,5 +224,12 @@ const paneOwnFolders = (pane: Pane, out: Output, env: Env, platform: Platform) =
 // lead's ROUTR_HOME. Both are empty for an existing pane (launch --pane), while `fallbacks` is always what the plan had
 // to give. Updates the answer's warnings and marks carriers and ROUTR_HOME shown in `out.start.env` as FORWARDED.
 export const paneEnv = ({ pane, found, plan, env = process.env, platform = process.platform }: { pane?: Pane; found: Found; plan: Env; env?: Env; platform?: Platform }, out: Output) => {
-  return { carried: paneCarriers(pane, out, found), extraEnv: { ...paneFallbacks(pane, out, plan), ...paneOwnFolders(pane, out, env, platform) }, fallbacks: plan };
+  const carried = paneCarriers(pane, out, found);
+  const extraEnv = { ...paneFallbacks(pane, out, plan), ...paneOwnFolders(pane, out, env, platform) };
+  // A split sets the marker on its shell. Never type it into an existing pane.
+  if (!pane) {
+    Object.assign(out.start.env, WORKER_MARKER);
+    Object.assign(extraEnv, WORKER_MARKER);
+  }
+  return { carried, extraEnv, fallbacks: plan };
 };

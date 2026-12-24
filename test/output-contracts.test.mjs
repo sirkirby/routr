@@ -469,9 +469,9 @@ else if (a.join(' ') === 'usage --json') {
   // A pane launch splits: the real split argv carries the carriers, exactly; the output shows only their names.
   // (The fake pane never shows a shell, so the launch then stops at its timeout: the split is what is checked.)
   const splitLaunch = invoke("launch", [...base, "--cwd", f.dir, "--direction", "right", "--timeout", "1500ms"]).r;
-  expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>" });
+  expect(splitLaunch.start.env).toEqual({ TRACEPARENT: "<forwarded>", TRACESTATE: "<forwarded>", BAGGAGE: "<forwarded>", ROUTR_WORKER: "1" });
   const named = { ...CARRIED, BAGGAGE: `gen_ai.conversation.id=${LEAD},gen_ai.agent.name=worker,${CARRIED.BAGGAGE}` };
-  expect(JSON.parse(readFileSync(split, "utf8")).slice(-6)).toEqual(Object.entries(named).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
+  expect(JSON.parse(readFileSync(split, "utf8")).slice(-8)).toEqual(Object.entries({ ...named, ROUTR_WORKER: "1" }).flatMap(([k, v]) => ["--env", `${k}=${v}`]));
   const rows = read(f.ledger);
   for (const value of [readFileSync(f.ledger, "utf8"), JSON.stringify(telemetryRows(rows, "local-test"))]) { expect(value).not.toContain(MARK); expect(value).not.toContain(CARRIER_MARK); expect(value).not.toMatch(MEMBER); }
   // The worker commands, with no worker of that name: what they say about one that is not there.
