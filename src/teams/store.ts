@@ -9,7 +9,7 @@ import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } f
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { digest, exact, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { digest, exact, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
@@ -123,7 +123,7 @@ function openProject(cwd: string, clock: () => number) {
         const after = JSON.stringify(state);
         verify();
         if (before !== after) {
-          if (Buffer.byteLength(after) + 1 + mailReserve(state.messages) > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          if (Buffer.byteLength(after) + 1 + memberReserve(state.members) + mailReserve(state.messages) > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
           if (batch) {
             const path = join(dir, state.archive + ".retired");
             if (stat(path)) {

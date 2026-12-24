@@ -52,6 +52,28 @@ export function validMembers(value: unknown): value is Member[] {
     value.every((m) => !m.worker || leads.has(m.worker.owner));
 }
 
+// Once admitted, a reservation can still join, change launch state and
+// report its final turn. Account for growth relative to the current values
+// so publishing those changes spends the reserved bytes only once.
+const digits = String(Number.MAX_SAFE_INTEGER).length;
+const noticeSize = JSON.stringify(Number.MAX_SAFE_INTEGER + ":stopped").length;
+export function memberReserve(members: Member[]) {
+  let bytes = 0;
+  for (const m of members) {
+    if (m.status !== "ended") {
+      bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+      if (m.instance === null) bytes += JSON.stringify("0".repeat(64)).length - "null".length;
+    }
+    const w = m.worker;
+    if (!w || w.drained || m.status === "ended" && w.launch !== "accepted") continue;
+    bytes += "uncertain".length - w.launch.length + digits - String(w.turn).length;
+    bytes += Math.max(0, noticeSize - JSON.stringify(w.notice).length);
+    if (!w.stale) bytes += ',"stale":true'.length;
+    bytes += ',"drained":true'.length;
+  }
+  return bytes;
+}
+
 function find(members: Member[], who: Caller) {
   if (!exact(fields(who), ["session", "instance", "role", "harness", ...(who.role === "worker" ? ["run"] : [])])) throw new Error("invalid caller");
   const key = session(who), m = members.find((p) => p.session === key);

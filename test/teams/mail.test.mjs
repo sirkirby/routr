@@ -1,5 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { recordStore } from "../../src/workers/worker-record.ts";
+import { memberReserve } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { finish, publish } from "../../src/teams/continuation.ts";
 import { messageKey, submit, wakeRequest } from "../../src/teams/mail.ts";
@@ -206,6 +209,11 @@ test("departed requests free inbox capacity without a read or answer", () => {
   expect(api.inbox(beta).map(m => m.message_id)).toEqual([id]);
 });
 
+function occupied(file) {
+  const raw = readFileSync(file);
+  return raw.length + memberReserve(JSON.parse(raw.toString()).members);
+}
+
 // Already presented requests need no wake space and remain through day seven.
 // Batch submission in one edit and trim the last two bodies for an exact fit.
 function capacity() {
@@ -214,7 +222,7 @@ function capacity() {
   function fill(free) {
     project.edit((s, now) => {
       let size = Buffer.byteLength(JSON.stringify(s)) + 1;
-      const target = 8 * 1024 * 1024 - free;
+      const target = 8 * 1024 * 1024 - free - memberReserve(s.members);
       for (let i = 0; size < target; i++) {
         const to = recipients[i % recipients.length];
         submit(s, s.members[0], now, { key: key(), to, text: "x".repeat(4096), request: true }, () => true);
@@ -236,7 +244,7 @@ test("a bounded snapshot must still fit after short bodies expire", () => {
   expect(() => fill(25)).toThrow();
   expect(readFileSync(file)).toEqual(before);
   fill(256);
-  expect(readFileSync(file).length).toBe(8 * 1024 * 1024 - 256);
+  expect(occupied(file)).toBe(8 * 1024 * 1024 - 256);
   expect(api.inbox(beta)).toHaveLength(1);
   advance(7 * day);
   expect(api.inbox(beta)).toEqual([]);
@@ -252,7 +260,7 @@ test("a full snapshot still admits a wake claim for each recipient", () => {
     for (const r of recipients)
       expect(wakeRequest(s, s.members.find(m => m.id === r.participant), message_id)).toBe(message_id);
   });
-  expect(readFileSync(file).length).toBe(8 * 1024 * 1024);
+  expect(occupied(file)).toBe(8 * 1024 * 1024);
   expect(api.status(alpha, message_id).recipients.every(r => r.wake === "uncertain")).toBe(true);
 });
 
@@ -267,7 +275,7 @@ test("a full snapshot still allows cancellation of a refused continuation", () =
   expect(() => fill(1)).toThrow();
   fill(2);
   expect(api.cancel(alpha, result.message_id).continuation).toBe("cancelled");
-  expect(readFileSync(file).length).toBe(8 * 1024 * 1024);
+  expect(occupied(file)).toBe(8 * 1024 * 1024);
 });
 
 test("withdrawing a short request can move its expiry inside the retry window", () => {
@@ -281,4 +289,30 @@ test("withdrawing a short request can move its expiry inside the retry window", 
   expect(api.cancel(alpha, message_id).recipients[0].withdrawn).toBe(true);
   advance(7 * day);
   expect(api.message(alpha, request)).toMatchObject({ message_id, recipients: [{ expired: true }] });
+});
+
+test("a full snapshot admits the reserved worker and a conflicting instance still suspends delivery", () => {
+  const { api, reserve, fill, file } = capacity(), w = spec("worker", "a");
+  const participant = reserve(alpha, w);
+  fill(0);
+  expect(api.join(worker(w))).toEqual({ participant, state: "pending" });
+  api.launch(alpha, w.run, "uncertain");
+  expect(api.join({ ...alpha, instance: "other" }).state).toBe("conflict");
+  expect(() => api.inbox(alpha)).toThrow();
+  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
+});
+
+test("a full snapshot can record a failed worker turn and its final drain", async () => {
+  const { api, start, fill, file } = capacity(), w = spec("writer", "b");
+  start(alpha, w);
+  fill(0);
+  writeFileSync(join(recordStore().runDir(w.name), "state.json"), JSON.stringify({
+    format: 1, state: "failed", session_id: w.session, gen: Number.MAX_SAFE_INTEGER,
+    turn: 1, turns: [{ turn: 1, outcome: "failed" }],
+  }));
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ notice: true, turns: [{ turn: 1, outcome: "failed" }] });
+  api.leave(worker(w));
+  expect((await api.wait(alpha)).workers[0].turns).toEqual([]);
+  expect((await api.wait(alpha)).workers).toEqual([]);
+  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
 });
