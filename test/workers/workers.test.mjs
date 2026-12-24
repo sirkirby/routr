@@ -289,6 +289,31 @@ function world(over = {}) {
       process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../../src/workers/worker-record.ts", import.meta.url).href)});
+      if (process.env.FAKE_BUSY_SETTLEMENT) {
+        // A known outcome must survive more than the ordinary five project
+        // attempts without issuing the channel write or observation again.
+        const { mock } = await import("bun:test");
+        const { TeamError } = await import(${JSON.stringify(new URL("../../src/teams/store.ts", import.meta.url).href)});
+        const url = ${JSON.stringify(new URL("../../src/teams/continuation.ts", import.meta.url).href)};
+        const { accept, finish } = await import(url);
+        const connect = ADAPTERS.claude.connect;
+        ADAPTERS.claude.connect = (c, o) => {
+          const h = connect(c, o);
+          let refused = false;
+          return { ...h, send: async text => {
+            appendFileSync(join(process.env.HOME, "attempts"), "1");
+            if (!refused) { refused = true; return null; }
+            return h.send(text);
+          } };
+        };
+        const counts = new Map();
+        mock.module(url, () => ({ accept, finish(...args) {
+          const calls = (counts.get(args[1]) ?? 0) + 1;
+          counts.set(args[1], calls);
+          if (calls <= 5) throw new TeamError("busy");
+          return finish(...args);
+        } }));
+      }
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
         ADAPTERS.agy.connect = (c, o) => {
@@ -442,6 +467,44 @@ test("a worker state routr cannot read is unknown to every command, never absent
 
 // Drive the internal launch integration from a separate process with fixture-only
 // harnesses. The setup callback runs before spawn, when a direct hook can first join.
+teamTest("a bound session arriving before the initial write cannot acknowledge a failed task", async () => {
+  const session = "33333333-4444-4333-8444-555555555555", name = "writer";
+  for (const submitted of [false, true]) {
+    const w = world(), dir = w.runDir(name);
+    process.env.ROUTR_HOME = w.env.ROUTR_HOME = w.home;
+    mkdirSync(dir, { recursive: true });
+    recordStore().write(dir, newRecord({ name, kind: "claude", model: "haiku", cwd: w.work }, { backend: "headless" }));
+    writeSecret(dir);
+    // Exercise the real holder channel. The adapter supplies the session first
+    // in both cases, then resolves the initial write without a live harness.
+    const script = join(w.home, "early.ts");
+    writeFileSync(script, `
+      import { hold, ADAPTERS } from ${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)};
+      const connect = ADAPTERS.claude.connect;
+      ADAPTERS.claude.connect = (c, o) => {
+        const h = connect(c, o);
+        return { ...h, begin: async text => { o.emit({ session: "${session}" }); return ${submitted} && h.begin(text); } };
+      };
+      await hold("writer", { noTaskMs: 5000 });
+    `);
+    const child = Bun.spawn([process.execPath, script], { cwd: w.work, env: w.env, stdin: "ignore", stderr: "inherit" });
+    try {
+      expect(await until(() => existsSync(join(dir, "gen-1.ready")) || child.exitCode != null)).toBe(true);
+      const p = await probe(dir);
+      expect(p.state).toBe("alive");
+      const channel = await connect(dir, p.gen, p.ready.endpoint);
+      try {
+        const reply = await channel.request("start_bound", { session, text: BRIEF }, 5000);
+        expect(reply).toMatchObject(submitted ? { code: "prompted", session } : { code: "failed", why: "task_not_written" });
+      } finally { channel.close(); }
+    } finally {
+      w.release();
+      w.run(["stop", "--name", name]);
+      await child.exited;
+    }
+  }
+});
+
 test("enrolled launch confirms the reserved session only after submission and keeps failures separate", () => {
   for (const mode of ["normal", "wrong", "crash", "refused", "unavailable"]) {
     const w = world(mode === "wrong" ? { FAKE_WRONG_SESSION: "1" } : {});
@@ -504,7 +567,7 @@ test("enrolled launch confirms the reserved session only after submission and ke
 }, 60000);
 
 teamTest("a linked answer signals the exact running holder once, never a stopped or replaced worker", async () => {
-  const w = world(), name = "writer";
+  const w = world({ FAKE_TRACE_WRITES: "1", FAKE_BUSY_SETTLEMENT: "1" }), name = "writer";
   repo(w);
   process.env.ROUTR_HOME = w.home;
   const api = team(w.work), project = projectStore(w.work), store = recordStore(), to = api.join(alpha).participant;
@@ -534,7 +597,15 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     expect(api.inbox(agent).map((m) => m.message_id)).toEqual([pending.result.message_id]);
     writeFileSync(path, "{}");
     expect((await api.answerAndContinue(alpha, answer)).continuation).toBe("refused");
-    const result = await api.answerAndContinue(alpha, { ...answer, key: messageKey(), retry: true });
+    // The holder refuses the first write and takes the second. Each
+    // settlement encounters five busy transactions after the write.
+    const retry = () => api.answerAndContinue(alpha, { ...answer, key: messageKey(), retry: true });
+    const attempts = () => readFileSync(join(w.home, "attempts"), "utf8").length;
+    expect((await retry()).continuation).toBe("refused");
+    expect(attempts()).toBe(1);
+    expect(w.state(name).turns[0].delivered).toBe(0);
+    const result = await retry();
+    expect(attempts()).toBe(2);
     expect(result.message_id).toBe(pending.result.message_id);
     expect(result.continuation).toBe("written");
     expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(result);

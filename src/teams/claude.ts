@@ -54,7 +54,9 @@ export async function workerStart(cwd: string, input: unknown, instance: string)
     const project = projectStore(cwd);
     return await retryBusy(() => project.edit((s, now) => {
       const member = s.members.find((m) => sameSession(m, origin)), w = member?.worker;
-      if (!w || member.status !== "open" || w.launch !== "reserved" && w.launch !== "accepted") return;
+      // A timeout may precede the only startup hook. Keep the instance
+      // pending until the owner reconciles the original launch.
+      if (!w || member.status !== "open" || !["reserved", "uncertain", "accepted"].includes(w.launch)) return;
       const matching = recordStore(project.root).tryRead(w.name, (_, record) => holderRecord(record) &&
         record.id === w.run && record.kind === origin.harness && realPath(record.cwd) === realPath(cwd));
       if (matching === null) throw new TeamError("busy");

@@ -32,6 +32,20 @@ test("a direct startup in the reserved checkout finds its worker without a run a
   expect(() => api.inbox(caller)).toThrow();
 });
 
+test("a startup after an uncertain launch stays pending until the lead reconciles it", async () => {
+  const { api, reserve, confirm, peer } = fixture();
+  const bound = { ...spec("writer", "b"), session }, caller = worker(bound);
+  api.join(alpha);
+  reserve(alpha, bound);
+  api.launch(alpha, bound.run, "uncertain");
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("pending");
+  expect(() => team(peer).inbox(caller)).toThrow();
+  confirm(alpha, bound);
+  expect(() => api.launch(alpha, bound.run, "accepted")).toThrow();
+  api.launch(alpha, bound.run, "accepted", true);
+  expect(team(peer).inbox(caller)).toEqual([]);
+});
+
 test("a withdrawn or replaced launch cannot use a late hook to become a lead", async () => {
   const { api, reserve, peer } = fixture();
   api.join(alpha);

@@ -3,7 +3,7 @@
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fields } from "../platform/fields.ts";
-import { localProject } from "../platform/git-checkout.ts";
+import { localProject, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
@@ -58,7 +58,7 @@ function openProject(cwd: string, clock: () => number) {
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
-      localProject(path) !== project) throw new Error("project changed");
+      !stillInProject(path, project)) throw new Error("project changed");
   }
   function edit<T>(fn: (state: State, now: number) => T): T {
     let result!: T;
@@ -97,11 +97,11 @@ export class TeamError extends Error {}
 // A worker can open its inbox while its holder records the write. Retry only a
 // synchronous transaction refused before publication, never a channel operation.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
-export async function retryBusy<T>(transaction: () => T) {
+export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 = 4) {
   for (let i = 0; ; i++) {
     try { return transaction(); }
     catch (error) {
-      if (!(error instanceof TeamError) || error.message !== "busy" || i === 4) throw error;
+      if (!(error instanceof TeamError) || error.message !== "busy" || i === retries) throw error;
       await new Promise<void>((resolve) => setTimeout(resolve, 5 * (2 ** i)));
     }
   }

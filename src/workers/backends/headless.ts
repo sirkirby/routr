@@ -622,7 +622,12 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       const onEvent = (ev: Event | null) => {
         if (!ev || finished) return;
         if (ev.turn && !inTurn) beginTurn(); // a turn the harness started itself
-        if (ev.session) { save({ session_id: ev.session }); answer({ code: "prompted", session: ev.session }); }
+        if (ev.session) {
+          save({ session_id: ev.session });
+          // A reserved session can exist before the task write completes.
+          // Whichever arrives second acknowledges the bound start.
+          if (!initialSession || taskIn) answer({ code: "prompted", session: ev.session });
+        }
         if (ev.tasks != null) save({ tasks: ev.tasks });
         if (ev.tool) save({ last_tool: ev.tool, last_event_at: new Date().toISOString() }, { quiet: true });
         if (ev.activity) save({ last_event_at: new Date().toISOString() }, { quiet: true });
@@ -683,8 +688,10 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       // A harness that answered no (a model or session it does not have) ends that turn failed, and is let go.
       h.begin(text).then((r) => {
         if (finished) return; // it ended first: finish has answered
-        if (r === true) taskIn = true;
-        else if (r === "refused") { endTurn("failed", null); answer({ code: "failed", why: "harness_refused" }); if (h.open()) h.done(); }
+        if (r === true) {
+          taskIn = true;
+          if (initialSession && st.session_id) answer({ code: "prompted", session: st.session_id });
+        } else if (r === "refused") { endTurn("failed", null); answer({ code: "failed", why: "harness_refused" }); if (h.open()) h.done(); }
         else { stop(c, { group: true }); answer({ code: "failed", why: "task_not_written" }); }
       });
       // Not named its session in time: "prompted" only once the task is in (Claude: written; Codex: its turn
@@ -759,12 +766,14 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     });
     if (!started) return refused;
     const reply = await started.reply;
+    // The holder alone knows this result. Spend up to 1,275 ms in backoff
+    // on the final state write, never repeating delivery or its observation.
     if (reply.code === "handed_to_harness") {
       const recorded = await recordNotice(store, name, recordHash);
-      await retryBusy(() => finish(project, attempt, "written", { recorded }));
+      await retryBusy(() => finish(project, attempt, "written", { recorded }), 8);
     } else if (reply.code === "refused" && reply.why === "not_written") {
       // Only the holder saw the input refusal. A channel timeout cannot prove it.
-      await retryBusy(() => finish(project, attempt, "not_written"));
+      await retryBusy(() => finish(project, attempt, "not_written"), 8);
     }
     return reply;
   };

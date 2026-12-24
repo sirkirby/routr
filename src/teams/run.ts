@@ -1,6 +1,6 @@
 // Check the stored address against the actual run, including the harness session. No
 // control-channel I/O while checking. Only a new, linked continuation contacts a holder.
-import { localProject } from "../platform/git-checkout.ts";
+import { stillInProject } from "../platform/git-checkout.ts";
 import { notifyRunning, retainedProgress } from "../workers/backends/backend-headless.ts";
 import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
@@ -10,7 +10,7 @@ import { retryBusy, TeamError, type Project } from "./store.ts";
 
 export function checkReservation(project: Project, spec: Reservation) {
   const record = recordStore(project.root).reserved(spec.name);
-  if (!holderRecord(record) || record.id !== spec.run || record.kind !== spec.harness || localProject(record.cwd) !== project.project)
+  if (!holderRecord(record) || record.id !== spec.run || record.kind !== spec.harness || !stillInProject(record.cwd, project.project))
     throw new Error("wrong reservation");
 }
 
@@ -30,7 +30,7 @@ export function withRun<T>(project: Project, m: Member, fn: (view: History) => T
     if (!sameSession(m, { session: view.session, harness: record.kind })) return { ok: false, reason: "stale" };
     // A matching unusable session cannot receive mail, even if its checkout
     // has gone. Never expose progress from an unverified project.
-    if (localProject(record.cwd) !== project.project) return { ok: false, reason: "stale", unusable: !view.usable };
+    if (!stillInProject(record.cwd, project.project)) return { ok: false, reason: "stale", unusable: !view.usable };
     return { ok: true, value: fn(view) };
   }) ?? { ok: false, reason: "busy" };
 }

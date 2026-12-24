@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
-import { chmodSync, linkSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { projectStore } from "../../src/teams/store.ts";
 import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
 
 test("a planning lead joins immediately across worktrees, with only its shareable description", () => {
@@ -184,4 +185,41 @@ test("unsafe state ancestors are diagnosed without modifying their permissions",
   expect(statSync(parent).mode & 0o777).toBe(0o775);
   chmodSync(parent, 0o755);
   expect(open().roster(alpha)).toHaveLength(1);
+});
+
+test("an open team can observe a linked worker without running Git under the project guard", async () => {
+  const { api, start, home, peer } = fixture(), s = spec("review", "7");
+  api.join(alpha);
+  const id = start(alpha, s);
+  const old = process.env.PATH;
+  try {
+    process.env.PATH = home;
+    expect(api.roster(alpha).some(m => m.participant === id)).toBe(true);
+    expect((await api.wait(alpha)).workers[0].state).toBe("working");
+    renameSync(join(peer, ".git"), join(peer, "moved"));
+    expect((await api.wait(alpha)).workers[0].state).toBe("stale");
+  } finally { process.env.PATH = old; }
+});
+
+test("a redirected worktree during an edit cannot publish a change", () => {
+  const { peer, file, clock } = fixture();
+  const project = projectStore(peer, clock);
+  expect(() => project.edit((s) => {
+    s.prunedThrough = 10;
+    writeFileSync(join(peer, ".git"), "gitdir: invalid\n");
+  })).toThrow();
+  expect(statSync(file, { throwIfNoEntry: false })).toBeUndefined();
+});
+
+test("an open project rejects a nearer checkout and a changed common directory", () => {
+  const { peer, clock } = fixture(), sub = join(peer, "nested");
+  mkdirSync(sub);
+  const project = projectStore(sub, clock);
+  project.edit(() => {});
+  mkdirSync(join(sub, ".git"));
+  expect(() => project.edit(() => {})).toThrow();
+  const linked = projectStore(peer, clock);
+  const gitdir = resolve(peer, readFileSync(join(peer, ".git"), "utf8").trimEnd().slice("gitdir: ".length));
+  writeFileSync(join(gitdir, "commondir"), ".\n");
+  expect(() => linked.edit(() => {})).toThrow();
 });
