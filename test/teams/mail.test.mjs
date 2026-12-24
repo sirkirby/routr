@@ -204,3 +204,32 @@ test("departed requests free inbox capacity without a read or answer", () => {
   const id = api.message(third, fresh).message_id;
   expect(api.inbox(beta).map(m => m.message_id)).toEqual([id]);
 });
+
+test("a bounded snapshot must still fit after short bodies expire", () => {
+  const { api, cwd, clock, ask, key, advance, file } = setup();
+  const recipients = Array.from({ length: 10 }, (_, i) => api.join(lead("extra" + i)).participant);
+  // Use production submission and validation, batching the writes in one edit.
+  // One short ordinary body will outlive the available bytes when it becomes a digest.
+  function fill(free) {
+    projectStore(cwd, clock).edit((s, now) => {
+      const put = (to, text, request) => submit(s, s.members[0], now, { key: key(), to, text, request }, () => true);
+      put(ask.to, "x", false);
+      let size = Buffer.byteLength(JSON.stringify(s)) + 1;
+      const target = 8 * 1024 * 1024 - free;
+      for (let i = 0; size < target; i++) {
+        put(recipients[i % recipients.length], "x".repeat(4096), true);
+        size += JSON.stringify(s.messages.at(-1)).length + 1;
+      }
+      const excess = size - target;
+      s.messages[1].text = "x".repeat(4096 - Math.floor(excess / 2));
+      s.messages[2].text = "x".repeat(4096 - Math.ceil(excess / 2));
+    });
+  }
+  expect(() => fill(25)).toThrow();
+  expect(api.inbox(beta)).toEqual([]);
+  fill(256);
+  expect(Buffer.byteLength(readFileSync(file))).toBe(8 * 1024 * 1024 - 256);
+  expect(api.inbox(beta)).toHaveLength(1);
+  advance(7 * day);
+  expect(api.inbox(beta)).toEqual([]);
+});

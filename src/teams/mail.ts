@@ -90,6 +90,21 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
 // original text during the remaining window, without keeping it readable.
 const retryDigest = (id: string, text: string) => createHash("sha256").update(JSON.stringify([id, text])).digest("hex");
 
+// Expiration must be publishable even when the inbox is full. For a short
+// body the retained retry proof can be larger than the original JSON. Also
+// reserve the holder's largest receipt before the first possible write.
+const proofSize = Buffer.byteLength(JSON.stringify({ text: null, retryDigest: "0".repeat(64) }));
+export function mailReserve(messages: Message[]) {
+  let bytes = 0;
+  for (const m of messages) {
+    if (m.text !== null && m.text.length < proofSize && m.keys.some((k) => keyDay(k) + 8 * day > m.expires))
+      bytes += Math.max(0, proofSize - Buffer.byteLength(JSON.stringify({ text: m.text })));
+    const phase = m.continuation?.phase;
+    if (phase === "pending" || phase === "uncertain") bytes += Buffer.byteLength(',"send_recorded":false') + "uncertain".length - phase.length;
+  }
+  return bytes;
+}
+
 const sameText = (m: Message, text: string) => m.text === null ? m.retryDigest === retryDigest(m.id, text) : m.text === text;
 
 // Bodies expire separately from references. Keep a linked request and its replies until

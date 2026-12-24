@@ -173,3 +173,15 @@ test("a verified replacement retires the old accepted name but never an unresolv
   api.launch(alpha, waiting.run, "uncertain");
   expect(() => reserve(beta, spec("reader", "d"))).toThrow();
 });
+
+test("unsafe state ancestors are diagnosed without modifying their permissions", () => {
+  if (process.platform === "win32") return;
+  const { api, open, file } = fixture(), parent = dirname(dirname(file));
+  api.join(alpha);
+  chmodSync(parent, 0o775);
+  expect(() => open()).toThrow("group or other write access");
+  expect(() => api.roster(alpha)).toThrow("group or other write access");
+  expect(statSync(parent).mode & 0o777).toBe(0o775);
+  chmodSync(parent, 0o755);
+  expect(open().roster(alpha)).toHaveLength(1);
+});

@@ -7,7 +7,7 @@ import { localProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
-import { expire, validMail, type Message } from "./mail.ts";
+import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { exact, timestamp, validMembers, type Member } from "./participants.ts";
 
 type State = { format: 1; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
@@ -15,8 +15,10 @@ const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
   const s = stat(path);
+  if (!privateOnly && process.platform !== "win32" && s?.isDirectory() && s.uid === process.getuid?.() && (s.mode & 0o022))
+    throw new TeamError("Team state unavailable. Check for group or other write access on the parent state folders.");
   if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit) ||
-    process.platform !== "win32" && (s.uid !== process.getuid?.() || s.mode & (privateOnly ? 0o077 : 0o022)))
+    process.platform !== "win32" && (s.uid !== process.getuid?.() || privateOnly && s.mode & 0o077))
     throw new Error("unsafe team state");
 }
 function directory(home: string, root: string) {
@@ -45,7 +47,10 @@ function valid(value: unknown, project: string): value is State {
 }
 export type Project = ReturnType<typeof projectStore>;
 export function projectStore(cwd: string, clock = Date.now) {
-  try { return openProject(cwd, clock); } catch { throw new TeamError("unavailable"); }
+  try { return openProject(cwd, clock); } catch (error) {
+    if (error instanceof TeamError) throw error;
+    throw new TeamError("unavailable");
+  }
 }
 function openProject(cwd: string, clock: () => number) {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
@@ -73,7 +78,7 @@ function openProject(cwd: string, clock: () => number) {
         const after = JSON.stringify(state);
         verify();
         if (before !== after) {
-          if (Buffer.byteLength(after) + 1 > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          if (Buffer.byteLength(after) + 1 + mailReserve(state.messages) > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
           writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
         }
         return true;
