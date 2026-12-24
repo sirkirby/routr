@@ -28,7 +28,7 @@ function validContinuation(v: unknown) {
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
   created: number; expires: number; text: string | null; retryDigest?: string; continuation: Continuation | null; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
-type State = { members: Member[]; messages: Message[]; pairs: Pair[] };
+type State = { prunedThrough?: number; members: Member[]; messages: Message[]; pairs: Pair[] };
 export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
 const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
 const validReceipt = (value: unknown): value is Receipt => {
@@ -109,7 +109,13 @@ export function expire(s: State, now: number) {
     if (phase === "pending" || phase === "uncertain" || m.text !== null || retryable)
       keep.add(m.reply_to ?? m.id);
   }
-  s.messages = s.messages.filter((m) => keep.has(m.reply_to ?? m.id));
+  // The next sender may have an older clock than the participant pruning the
+  // snapshot. Never reopen a UTC key day whose operations we can no longer identify.
+  s.messages = s.messages.filter((m) => {
+    if (keep.has(m.reply_to ?? m.id)) return true;
+    for (const k of m.keys) s.prunedThrough = Math.max(s.prunedThrough ?? 0, keyDay(k));
+    return false;
+  });
 }
 const open = (m: Message, r: Receipt) => !r.withdrawn && (m.request ? !r.answer : !r.read && !r.acknowledged);
 // A claim can survive a crash on either side of the external notification.
@@ -133,7 +139,7 @@ function resolved(m: Message, now: number) {
 export function submit(s: State, me: Member, now: number, action: Outgoing, check: (member: Member) => void) {
   const { key, text } = action, reply = "reply_to" in action;
   if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
-    !validKey(key) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !validBody(text) ||
+    !validKey(key) || keyDay(key) <= (s.prunedThrough ?? -1) || keyDay(key) > now || now >= keyDay(key) + 8 * day || !validBody(text) ||
     (reply ? !identifier(action.reply_to) : !audience(action.to) || typeof action.request !== "boolean")) throw new Error("invalid message");
   const parent = reply ? s.messages.find((m) => m.id === action.reply_to && m.request) : undefined;
   const target = reply ? parent?.sender : action.to, request = !reply && action.request;

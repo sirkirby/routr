@@ -10,7 +10,7 @@ import { validPairs, type Pair } from "./peers.ts";
 import { expire, validMail, type Message } from "./mail.ts";
 import { exact, timestamp, validMembers, type Member } from "./participants.ts";
 
-type State = { format: 1; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+type State = { format: 1; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -32,6 +32,10 @@ function directory(home: string, root: string) {
 function valid(value: unknown, project: string): value is State {
   const s = fields(value);
   const keys = ["format", "project", "members", "messages", "pairs"];
+  if (Object.hasOwn(s, "prunedThrough")) {
+    if (!timestamp(s.prunedThrough)) return false;
+    keys.push("prunedThrough");
+  }
   if (Object.hasOwn(s, "permits")) {
     if (!validPermits(s.permits)) return false;
     keys.push("permits");

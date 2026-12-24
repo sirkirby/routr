@@ -178,3 +178,16 @@ test("a late resolution survives expiry of its question without permitting a new
   expect(api.inbox(alpha).map(m => m.message_id)).toEqual([saved.message_id]);
   expect(readFileSync(file, "utf8")).not.toContain(text);
 });
+
+test("a different participant pruning mail closes its retry window even after clock rollback", () => {
+  const { api, open, ask, advance, key } = setup(), late = lead("late");
+  const broadcast = { ...ask, to: "project", request: false };
+  expect(api.message(alpha, broadcast).recipients).toHaveLength(1);
+  api.join(late);
+  advance(7.5 * day + 1); // fixture starts at UTC noon
+  api.roster(beta);
+  advance(-2);
+  expect(() => open().message(alpha, broadcast)).toThrow();
+  expect(api.inbox(late)).toEqual([]);
+  expect(api.message(alpha, { ...broadcast, key: key() }).recipients).toHaveLength(2);
+});
