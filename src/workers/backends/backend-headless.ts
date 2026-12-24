@@ -11,8 +11,8 @@ import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
-import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.ts";
-import { FORMAT, newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
+import { groupAlive, HEADLESS_KINDS, headlessArgv, holderRecordHash } from "./headless.ts";
+import { newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
 import { startEnv } from "../../harnesses/start-plan.ts";
@@ -20,7 +20,6 @@ import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesse
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.ts";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
-import { processAlive, readJsonFile } from "../../platform/state-files.ts";
 import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.ts";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
@@ -30,7 +29,7 @@ import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
-import { holderRecord, holderRecordHash, savedHistory, type State } from "./headless.ts";
+import { HOLDER_ENDS, holderRecord, stateAt } from "./headless-state.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
 type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { enroll?: Enrollment; prompt: string | null; checkListed(): Promise<void> };
@@ -41,21 +40,6 @@ const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than 
 
 const ago = (iso?: string) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 1000)) : null; };
 const size = (text: string) => Buffer.byteLength(JSON.stringify(text));
-// What the holder wrote last (headless.ts is its only writer), as readJsonFile reads it, from the run folder it was given.
-const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } => {
-  const r = readJsonFile(join(dir, "state.json"));
-  if (r.unreadable || r.absent) return { unreadable: r.unreadable };
-  const data = fields(r.value);
-  // A partial history can turn an earlier usage reading into a false final total.
-  const turns = savedHistory(data);
-  if (!turns) return { unreadable: "invalid" };
-  const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
-  return { value: { format: number("format"), state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
-    holder_pid: number("holder_pid"), harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
-    updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
-    turns: data.turns == null ? undefined : turns,
-    carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
-};
 // A refusal: its words, and what a person does next. The worker module carries both to the command's answer.
 const refusal = (message: string, next: Step[] = []) => Object.assign(new Error(message), { next });
 
@@ -266,38 +250,6 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
 // Each operation takes `me`, the worker as the worker module found it: { name, dir, record, unreadable, still, damaged },
 // and `ctx`, what the commands gave the module: { env, ready, spawn, store }. `record` is null only where `unreadable` is set.
 
-const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
-// Complete retained history only. A scoped reader never probes the harness, reports raw
-// output or charges a turn. The holder remains the sole source of observed headless usage.
-export function retainedProgress(dir: string, alive = processAlive) {
-  let st = stateAt(dir).value;
-  const pid = st?.holder_pid;
-  const dead = st?.state && RUNNING.has(st.state) && pid != null && Number.isSafeInteger(pid) && pid > 0 && !alive(pid);
-  if (dead) {
-    // The holder can publish its final turn between the read and the PID check.
-    // Revalidate its last snapshot before recording progress for the owner.
-    const latest = stateAt(dir).value;
-    if (!latest || latest.gen !== st?.gen || latest.session_id !== st?.session_id ||
-      latest.state && RUNNING.has(latest.state) && latest.holder_pid !== pid) return null;
-    st = latest;
-  }
-  if (st?.format !== FORMAT || !st.turns || !st.session_id || !st.gen || !Number.isSafeInteger(st.gen) || st.gen < 1 ||
-    st.turn !== st.turns.length || !st.state || !["idle", "failed", "stopped", "no_task"].includes(st.state) && !RUNNING.has(st.state)) return null;
-  const turns: { turn: number; outcome: string }[] = [];
-  for (const t of st.turns) {
-    if (t.turn !== turns.length + 1) return null;
-    if (t.outcome == null && t.turn === st.turn && RUNNING.has(st.state)) break;
-    if (!t.outcome || !(HOLDER_ENDS.has(t.outcome) || t.outcome === "no_finish" || t.outcome === "not_started")) return null;
-    turns.push({ turn: t.turn, outcome: t.outcome });
-  }
-  // A dead PID disproves a running holder. A live one never authorizes a
-  // send (it may have been reused). Only the channel can do that.
-  const running = RUNNING.has(st.state);
-  const lost = running && !!dead;
-  const state = lost ? "lost" : st.state;
-  return { gen: st.gen, state, session: st.session_id, turns, running: running && !lost,
-    usable: !lost && (running || state === "idle") };
-}
 // What a stop found, said: { state, ok, said, warnings, next }. `p` is the probe; `read`, what its state file says (an
 // unreadable record is read as unreadable too); `left`, whether the harness's recorded group still has members; `reply`,
 // what a holder that answered said to being asked to stop.

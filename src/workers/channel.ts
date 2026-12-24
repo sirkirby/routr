@@ -15,6 +15,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { fields } from "../platform/fields.ts";
 import net from "node:net";
+import { channelId } from "./worker-record.ts";
 import { basename, dirname, join } from "node:path";
 import { readJsonFile, STATE_DIR, writeJsonAtomic } from "../platform/state-files.ts";
 
@@ -53,8 +54,6 @@ const SUN_MAX = () => (process.platform === "darwin" ? 103 : 107);
 // Whether this home's socket paths fit, checked by launch before it starts anything (the longest name a generation
 // below a million can take).
 export const socketPathFits = () => WIN() || Buffer.byteLength(join(SOCKET_DIR(), "x".repeat(8) + ".999999." + "x".repeat(6))) <= SUN_MAX();
-// Only a literal name component may be used in a socket path, pipe name or ownership pattern.
-export const channelId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
 export function endpointFor(id: string, gen: number) {
   if (!channelId(id)) throw fail("invalid_worker_id");
   const r = randomBytes(8).toString("hex");

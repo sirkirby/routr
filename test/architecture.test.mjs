@@ -65,3 +65,12 @@ test("making a worktree does not eagerly load worker cleanup", () => {
   const { files } = staticReach(join(root, "platform/worktree.ts"));
   expect(files.has(join(root, "workers/cleanup.ts"))).toBe(false);
 });
+
+test("team hooks and scoped observations load retained state without a holder, launch or channel", () => {
+  for (const entry of ["claude", "team", "wait"]) {
+    const { files } = staticReach(join(root, "teams", entry + ".ts"));
+    for (const path of ["workers/backends/headless.ts", "workers/backends/backend-headless.ts",
+      "workers/worker-start.ts", "workers/channel.ts", "observability/traces.ts", "ledger/observed.ts"])
+      expect(files.has(join(root, path)), entry + " loads " + path).toBe(false);
+  }
+});

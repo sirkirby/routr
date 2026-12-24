@@ -13,6 +13,8 @@ import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
 export const NAME_RULE = "[a-z][a-z0-9_-]{0,31}", WORKER_NAME = new RegExp(`^${NAME_RULE}$`);
+// Only a literal name component may be used in a socket path, pipe name or ownership pattern.
+export const channelId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
 export const FORMAT = 1;
 // Set at hc run with the record's id, and read back before routr ends a terminal: an address lasts on one core only, and
 // another core can have the same address under the same name. An id made for this worker cannot be another's.

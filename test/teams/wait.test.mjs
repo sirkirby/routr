@@ -378,7 +378,7 @@ test("a dead holder cannot advertise an open turn as deliverable or completed", 
 });
 
 test("a holder can finish between the retained read and the liveness check", async () => {
-  const { retainedProgress } = await import("../../src/workers/backends/backend-headless.ts");
+  const { retainedProgress } = await import("../../src/workers/backends/headless-state.ts");
   const { dir, save } = setup();
   save({ holder_pid: process.pid, state: "working", turns: [{ turn: 1 }] });
   const view = retainedProgress(dir, () => { save(); return false; });

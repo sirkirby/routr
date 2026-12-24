@@ -2347,7 +2347,7 @@ for (const connection of [0, 1, 2]) for (const malformed of connection ? [true, 
 });
 
 test("a holder and its channel accept only literal worker identifiers", async () => {
-  const { holderRecord } = await import("../../src/workers/backends/headless.ts");
+  const { holderRecord } = await import("../../src/workers/backends/headless-state.ts");
   const record = { backend: "headless", kind: "claude", model: "m", cwd: process.cwd() };
   expect(holderRecord({ ...record, id: "legacy-id" })).toBe(true);
   for (const id of ["", "a/b", "a\\b", "a\0b", "a.b"]) {

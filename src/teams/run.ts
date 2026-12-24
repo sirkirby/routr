@@ -1,8 +1,7 @@
 // Check the stored address against the actual run, including the harness session. No
 // control-channel I/O while checking. Only a new, linked continuation contacts a holder.
 import { stillInProject } from "../platform/git-checkout.ts";
-import { notifyRunning, retainedProgress } from "../workers/backends/backend-headless.ts";
-import { holderRecord } from "../workers/backends/headless.ts";
+import { holderRecord, retainedProgress } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { identifier, sameSession, type Caller, type Member, type Reservation } from "./participants.ts";
 import { finish, publish } from "./continuation.ts";
@@ -44,8 +43,10 @@ export async function answerAndContinue(project: Project, who: Caller, action: P
     return run.value;
   }));
   if (!notice) return result;
-  try { await notifyRunning(recordStore(project.root), notice); }
-  catch { /* only the durable claim can distinguish a refusal from a lost response */ }
+  try {
+    const { notifyRunning } = await import("../workers/backends/backend-headless.ts");
+    await notifyRunning(recordStore(project.root), notice);
+  } catch { /* only the durable claim can distinguish a refusal from a lost response */ }
   return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }));
 }
 const usable = (view: History) => view.usable;

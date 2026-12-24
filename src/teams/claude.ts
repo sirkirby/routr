@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
-import { holderRecord } from "../workers/backends/headless.ts";
+import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";

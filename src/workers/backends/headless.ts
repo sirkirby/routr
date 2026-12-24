@@ -47,9 +47,9 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { channelId, claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
-import type { ManagedRecord, Stored } from "../worker-record.ts";
-import { FORMAT, recordStore, readWorker, runDir, usableRecord } from "../worker-record.ts";
+import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
+import { holderRecord, savedHistory, type State, type Turn } from "./headless-state.ts";
+import { channelId, FORMAT, recordStore, readWorker, runDir } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
@@ -446,26 +446,8 @@ export const groupGone = async (pgid: unknown, { ms = 2000, every = 100 } = {}) 
 
 // The holder: `routr workers --hold <name>`, started detached by launch or send. Exits on its own; never prints.
 // `run` starts the harness (the processes module's start); a test passes a fake.
-type Turn = { turn: number; started_at?: string; ended_at?: string; outcome?: string; delivered?: number; report?: string | null;
-  used?: { session: string | null; count: NonNullable<ReturnType<typeof agyCount>> } | null };
-export type State = { format: number; turn: number; turns: Turn[]; gen: number; holder_pid: number | null; harness_pid: number | null;
-  harness_pgid: number | null; tasks: number; queued: number; carriers_withheld?: string[]; state?: string; updated_at?: string;
-  last_tool?: string; last_event_at?: string; session_id?: string | null };
 type Trace = ReturnType<ReturnType<typeof workerTracing>>;
 type Hold = { run?: typeof start; noTaskMs?: number; startMs?: number; otel?: NonNullable<Parameters<typeof workerTracing>[1]>["otel"] };
-const savedTurn = (t: unknown): t is Turn => {
-  const row = fields(t);
-  return typeof row.turn === "number" && (row.outcome == null || typeof row.outcome === "string")
-    && (row.delivered == null || typeof row.delivered === "number") && (row.report == null || typeof row.report === "string");
-};
-
-// Readers and the holder must agree on whether this session can be resumed.
-export function savedHistory(data: Record<string, unknown>): Turn[] | undefined {
-  if ((data.turn != null && typeof data.turn !== "number") || (data.session_id != null && typeof data.session_id !== "string")) return;
-  const turns: unknown = data.turns ?? [];
-  if (Array.isArray(turns) && turns.every(savedTurn)) return turns;
-}
-
 // The launcher must know which record the holder loaded, even if the file changed and changed back.
 // Only a digest travels over the local worker channel.
 export function holderRecordHash(record: object) {
@@ -490,10 +472,6 @@ export async function recordNotice(store: ReturnType<typeof recordStore>, name: 
       return recorded;
     });
   } catch { return false; }
-}
-
-export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
-  return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
 }
 
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
