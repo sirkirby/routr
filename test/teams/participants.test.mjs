@@ -158,3 +158,18 @@ test("a duplicate start or resume cannot move presence backwards after a clock c
   advance(1);
   expect(api.join(next, alpha.instance)).toEqual(joined);
 });
+
+test("a verified replacement retires the old accepted name but never an unresolved launch", () => {
+  const { api, start, reserve } = fixture(), first = spec("writer", "a"), next = spec("writer", "b");
+  api.join(alpha);
+  api.join(beta);
+  start(alpha, first);
+  start(beta, next);
+  expect(api.roster(alpha).some(m => m.run === first.run)).toBe(false);
+  expect(() => api.join(worker(first))).toThrow();
+  expect(api.roster(worker(next)).map(m => m.role)).toEqual(["lead", "worker"]);
+  const waiting = spec("reader", "c");
+  reserve(alpha, waiting);
+  api.launch(alpha, waiting.run, "uncertain");
+  expect(() => reserve(beta, spec("reader", "d"))).toThrow();
+});

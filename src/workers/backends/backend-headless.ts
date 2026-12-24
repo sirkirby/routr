@@ -20,7 +20,7 @@ import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesse
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.ts";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
-import { readJsonFile } from "../../platform/state-files.ts";
+import { processAlive, readJsonFile } from "../../platform/state-files.ts";
 import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.ts";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
@@ -51,7 +51,7 @@ const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } =
   if (!turns) return { unreadable: "invalid" };
   const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
   return { value: { format: number("format"), state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
-    harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
+    holder_pid: number("holder_pid"), harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
     updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
     turns: data.turns == null ? undefined : turns,
     carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
@@ -279,7 +279,14 @@ export function retainedProgress(dir: string) {
     if (!t.outcome || !(HOLDER_ENDS.has(t.outcome) || t.outcome === "no_finish" || t.outcome === "not_started")) return null;
     turns.push({ turn: t.turn, outcome: t.outcome });
   }
-  return { gen: st.gen, state: st.state, session: st.session_id, turns };
+  // A dead PID disproves a running holder. A live one never authorizes a
+  // send (it may have been reused). Only the channel can do that.
+  const running = RUNNING.has(st.state);
+  const pid = st.holder_pid;
+  const lost = running && pid != null && Number.isSafeInteger(pid) && pid > 0 && !processAlive(pid);
+  const state = lost ? "lost" : st.state;
+  return { gen: st.gen, state, session: st.session_id, turns, running: running && !lost,
+    usable: !lost && (running || state === "idle") };
 }
 // What a stop found, said: { state, ok, said, warnings, next }. `p` is the probe; `read`, what its state file says (an
 // unreadable record is read as unreadable too); `left`, whether the harness's recorded group still has members; `reply`,

@@ -8,7 +8,7 @@ type Origin = { harness: string; session: string };
 export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role: "worker"; run: string });
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
-type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; notice: string | null };
+type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
 export type Member = { id: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
@@ -37,8 +37,9 @@ function validMember(value: unknown): value is Member {
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
-    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice"]) && identifier(w.run) && name(w.name) &&
-      identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task)$/.test(w.notice)) &&
+    (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice",
+      ...(w.stale === true ? ["stale"] : []), ...(w.drained === true && m.status === "ended" ? ["drained"] : [])]) && identifier(w.run) && name(w.name) &&
+      identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task|lost)$/.test(w.notice)) &&
       typeof w.isolated === "boolean" && typeof w.launch === "string" &&
       ["reserved", "blocked", "uncertain", "accepted", "refused"].includes(w.launch) && (w.launch !== "refused" || m.status === "ended"));
 }
@@ -114,6 +115,10 @@ export function reserve(members: Member[], me: Member, spec: Reservation) {
   const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
   if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
     prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
+  // The caller has verified this new record under the name lock. Only an
+  // accepted predecessor can be superseded without launch reconciliation.
+  const previous = members.find((m) => m.status !== "ended" && m.worker?.name === spec.name);
+  if (previous?.worker?.launch === "accepted" && previous.worker.run !== spec.run) end(members, previous);
   if (members.some((m) => m.session === key || m.worker?.run === spec.run || m.status !== "ended" && m.worker?.name === spec.name))
     throw new Error("already reserved");
   const m = fresh(key, { owner: me.id, run: spec.run, name: spec.name, isolated: spec.isolated, launch: "reserved", turn: 0, notice: null });

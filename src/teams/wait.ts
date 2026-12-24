@@ -12,16 +12,30 @@ type Progress = { run: string; state: string; notice: boolean; turns: { turn: nu
 const unavailable = (run: string, state: string): Progress => ({ run, state, notice: false, turns: [] });
 function observe(project: Project, m: Member, run: string): Progress {
   const w = m.worker;
-  if (!w || m.status !== "open" || w.launch !== "accepted" || w.run !== run) return unavailable(run, "stale");
+  if (!w || w.run !== run || w.drained) return unavailable(run, "stale");
+  const stale = () => {
+    const notice = !w.stale;
+    w.stale = true;
+    return { ...unavailable(run, "stale"), notice };
+  };
+  if (m.status === "open" && w.launch === "reserved") return unavailable(run, "pending");
+  if (m.status === "conflict" || w.launch !== "accepted") return stale();
   const result = withRun(project, m, (view) => {
     const turns = view.turns.slice(w.turn);
-    const issue = ["failed", "stopped", "no_task"].includes(view.state) ? view.gen + ":" + view.state : null;
+    delete w.stale;
+    // Membership can end before the owner observes the final turn. Drain
+    // only this run's retained progress, never restore the worker address.
+    if (m.status === "ended" && !view.running) w.drained = true;
+    const issue = view.usable ? null : view.gen + ":" + view.state;
     const notice = issue !== null && issue !== w.notice;
     w.turn = view.turns.length;
     if (notice) w.notice = issue;
     return { run, state: view.state, notice, turns };
   });
-  return result.ok ? result.value : unavailable(run, result.reason);
+  if (result.ok) return result.value;
+  if (result.reason !== "stale") return unavailable(run, result.reason);
+  if (m.status === "ended") w.drained = true;
+  return stale();
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
@@ -39,13 +53,13 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
     const result = await retryBusy(() => project.edit((s, now) => {
       const me = current(s.members, who, now);
       if (me.worker) throw new TeamError("lead required");
-      const owned = s.members.filter((m) => m.worker?.owner === me.id && m.status !== "ended");
+      const owned = s.members.filter((m) => m.worker?.owner === me.id && (m.status !== "ended" || m.worker.launch === "accepted" && !m.worker.drained));
       const byRun = new Map(owned.map((m) => [m.worker!.run, m]));
       const missing: string[] = [];
       if (names && !selected) {
         selected = [];
         for (const name of new Set(names)) {
-          const binding = owned.find((m) => m.worker?.name === name)?.worker;
+          const binding = owned.find((m) => m.status !== "ended" && m.worker?.name === name)?.worker;
           if (binding) selected.push(binding.run);
           else missing.push(name);
         }
@@ -63,7 +77,7 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
     }));
     const left = deadline - performance.now();
     if (left <= 0 || result.leads !== undefined || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
-      ["unavailable", "busy", "unsupported", "stale"].includes(w.state))) return result;
+      ["unavailable", "busy", "unsupported"].includes(w.state))) return result;
     await pause(Math.min(500, left));
   }
 }

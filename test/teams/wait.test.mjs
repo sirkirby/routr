@@ -269,3 +269,43 @@ test("team broadcast excludes stopped workers but a busy run cannot silently shr
   expect(api.message(alpha, action).recipients.map(r => r.participant)).toEqual([id]);
   expect(api.inbox(worker(s))).toEqual([]);
 });
+
+test("a reserved launch or a previously reported stale run does not interrupt other work", async () => {
+  const { api, reserve, record, ask, s } = setup();
+  await api.wait(alpha);
+  reserve(alpha, spec("reader", "b"));
+  const during = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
+  expect(during.workers.map(w => w.state)).toEqual(["idle", "pending"]);
+  expect(during.messages).toHaveLength(1);
+  record("c".repeat(32));
+  const first = await api.wait(alpha, { runs: [s.run] });
+  expect(first.workers[0]).toMatchObject({ state: "stale", notice: true });
+  const again = await api.wait(alpha, { ...first.selection, timeout: 2000, pause: async () => { ask(); } });
+  expect(again.workers[0]).toMatchObject({ state: "stale", notice: false });
+  expect(again.messages).toHaveLength(1);
+});
+
+test("only the owner can drain a departed worker's last retained turn once", async () => {
+  const { api, s } = setup();
+  api.leave(worker(s));
+  expect((await api.wait(beta, { runs: [s.run] })).workers[0].turns).toEqual([]);
+  expect((await api.wait(alpha)).workers[0].turns).toEqual([{ turn: 1, outcome: "finished" }]);
+  expect((await api.wait(alpha)).workers).toEqual([]);
+  expect((await api.wait(alpha, { runs: [s.run] })).workers[0].turns).toEqual([]);
+  expect(() => api.join(worker(s))).toThrow();
+});
+
+test("a dead holder cannot advertise an open turn as deliverable or completed", async () => {
+  const { api, save, s } = setup();
+  const holder = Bun.spawn([process.execPath, "--no-env-file", "-e", "process.exit(0)"]);
+  await holder.exited;
+  const lost = { state: "working", holder_pid: holder.pid, turns: [{ turn: 1 }] };
+  save(lost);
+  expect(api.roster(alpha).find(m => m.run === s.run).delivery).toBe("unavailable");
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "lost", turns: [], notice: true });
+  expect((await api.wait(alpha)).workers[0].notice).toBe(false);
+  save({ ...lost, gen: 2 });
+  expect((await api.wait(alpha)).workers[0].notice).toBe(true);
+  save({ gen: 3 });
+  expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
+});
