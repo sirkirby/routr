@@ -4,7 +4,7 @@ import { localProject } from "../platform/git-checkout.ts";
 import { notifyRunning, retainedProgress } from "../workers/backends/backend-headless.ts";
 import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { sameSession, type Caller, type Member, type Reservation } from "./participants.ts";
+import { identifier, sameSession, type Caller, type Member, type Reservation } from "./participants.ts";
 import { finish, publish } from "./continuation.ts";
 import { retryBusy, TeamError, type Project } from "./store.ts";
 
@@ -14,19 +14,23 @@ export function checkReservation(project: Project, spec: Reservation) {
     throw new Error("wrong reservation");
 }
 
-type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "replaced" | "stale" | "unavailable" | "busy" };
+type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "replaced" | "unavailable" | "busy" } | { ok: false; reason: "stale"; stopped?: boolean };
 type History = NonNullable<ReturnType<typeof retainedProgress>>;
 export function withRun<T>(project: Project, m: Member, fn: (view: History) => T): Result<T> {
   const w = m.worker;
   if (!w) return { ok: false, reason: "stale" };
   return recordStore(project.root).tryRead<Result<T>>(w.name, (dir, record, removed) => {
-    if (!record && !removed) return { ok: false, reason: "unavailable" };
-    if (record?.id !== w.run) return { ok: false, reason: "replaced" };
+    if (removed) return { ok: false, reason: "replaced" };
+    if (!record || !identifier(record.id)) return { ok: false, reason: "unavailable" };
+    if (record.id !== w.run) return { ok: false, reason: "replaced" };
     if (record.backend !== "headless") return { ok: false, reason: "unsupported" };
-    if (!holderRecord(record) || localProject(record.cwd) !== project.project) return { ok: false, reason: "stale" };
+    if (!holderRecord(record)) return { ok: false, reason: "unavailable" };
     const view = retainedProgress(dir);
     if (!view || view.turns.length < w.turn) return { ok: false, reason: "unavailable" };
     if (!sameSession(m, { session: view.session, harness: record.kind })) return { ok: false, reason: "stale" };
+    // A matching stopped session cannot receive mail, even if its checkout
+    // has gone. Never expose progress from an unverified project.
+    if (localProject(record.cwd) !== project.project) return { ok: false, reason: "stale", stopped: view.state === "stopped" };
     return { ok: true, value: fn(view) };
   }) ?? { ok: false, reason: "busy" };
 }
@@ -54,9 +58,9 @@ export function confirmedRun(project: Project, m: Member) {
 export function available(project: Project, m: Member, strict = false) {
   if (!m.worker) return true;
   const result = withRun(project, m, usable);
-  // Only known dead or stale addresses can be left out of a broadcast.
-  if (strict && !result.ok && result.reason !== "replaced") throw new TeamError(result.reason);
-  return result.ok && result.value;
+  if (result.ok) return result.value;
+  if (!strict || result.reason === "replaced" || result.reason === "stale" && result.stopped) return false;
+  throw new TeamError(result.reason);
 }
 export function checkAddress(project: Project, m: Member) {
   if (!available(project, m, true)) throw new Error("unavailable worker");

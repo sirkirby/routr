@@ -275,7 +275,7 @@ export function retainedProgress(dir: string, alive = processAlive) {
   const dead = st?.state && RUNNING.has(st.state) && pid != null && Number.isSafeInteger(pid) && pid > 0 && !alive(pid);
   if (dead) {
     // The holder can publish its final turn between the read and the PID check.
-    // Revalidate its last snapshot before advancing any owner cursor.
+    // Revalidate its last snapshot before recording progress for the owner.
     const latest = stateAt(dir).value;
     if (!latest || latest.gen !== st?.gen || latest.session_id !== st?.session_id ||
       latest.state && RUNNING.has(latest.state) && latest.holder_pid !== pid) return null;

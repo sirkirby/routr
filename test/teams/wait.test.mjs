@@ -327,6 +327,10 @@ test("unreadable records cannot narrow a broadcast or permanently consume an end
   expect(api.inbox(worker(other))).toEqual([]);
   api.leave(worker(s));
   expect((await api.wait(alpha)).workers[0].state).toBe("unavailable");
+  for (const id of [undefined, null, "short", 12]) {
+    writeFileSync(path, JSON.stringify({ ...JSON.parse(original), id }));
+    expect((await api.wait(alpha)).workers[0].state).toBe("unavailable");
+  }
   unlinkSync(path);
   expect((await api.wait(alpha)).workers[0].state).toBe("unavailable");
   writeFileSync(path, original);
@@ -367,4 +371,27 @@ test("an unreadable launch needs reconciliation, and an unreadable departure wak
   writeFileSync(join(store.runDir(next.name), "state.json"), "{");
   expect(await settle("accepted")).toBe("uncertain");
   expect(() => api.launch(alpha, next.run, "accepted")).toThrow();
+});
+
+test("a busy departure does not consume a later cleanup notice", async () => {
+  const { api, store, s, dir } = setup();
+  api.leave(worker(s));
+  await store.lock(s.name, async () => {
+    expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "busy", notice: true });
+  });
+  const { renameSync } = await import("node:fs");
+  renameSync(dir, dir + "-removed");
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "stale", notice: true });
+  expect((await api.wait(alpha)).workers).toEqual([]);
+});
+
+test("a stopped worker with a removed checkout cannot veto a healthy sibling's mail", () => {
+  const { api, start, store, save, dir, s, clock } = setup();
+  const other = spec("reader", "b"), id = start(alpha, other);
+  const record = newRecord({ id: s.run, name: s.name, cwd: join(dir, "removed"), kind: s.harness, model: "fixture" }, { backend: "headless" });
+  store.write(dir, record);
+  const action = { key: messageKey(clock()), to: "team", text: "status", request: false };
+  expect(() => api.message(alpha, action)).toThrow();
+  save({ state: "stopped" });
+  expect(api.message(alpha, action).recipients.map(r => r.participant)).toEqual([id]);
 });

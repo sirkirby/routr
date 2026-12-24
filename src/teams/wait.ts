@@ -34,10 +34,12 @@ function observe(project: Project, m: Member, run: string): Progress {
   });
   if (result.ok) return result.value;
   if (result.reason === "replaced") {
-    if (m.status === "ended") w.drained = true;
-    return stale();
+    if (m.status !== "ended") return stale();
+    // Cleanup is conclusive even if the last observation was inconclusive.
+    w.drained = true;
+    return { ...unavailable(run, "stale"), notice: true };
   }
-  if (result.reason === "stale" || m.status === "ended") return stale(result.reason);
+  if (result.reason === "stale" || m.status === "ended" && result.reason !== "busy") return stale(result.reason);
   return { ...unavailable(run, result.reason), notice: true };
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
