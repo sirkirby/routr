@@ -9,7 +9,7 @@ import { validLocations } from "../platform/config-locations.ts";
 import { isAddress, terminalId } from "../platform/herdr-ids.ts";
 import { readAccountFields, type AccountRegistry } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
-import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
+import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, tryWithFileLock, writeJsonAtomic } from "../platform/state-files.ts";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
 export const NAME_RULE = "[a-z][a-z0-9_-]{0,31}", WORKER_NAME = new RegExp(`^${NAME_RULE}$`);
@@ -156,9 +156,7 @@ export function recordStore(root = STATE_DIR()) {
     tryRead: <T>(name: string, fn: (dir: string, record: Stored | null, removed: boolean) => T): T | null => {
       if (!WORKER_NAME.test(name)) return null;
       const file = join(dir, name + ".lock");
-      if (!takeLock(file, lockIsStale)) return null;
-      const token = lockToken(file);
-      try {
+      return tryWithFileLock(file, token => {
         if (!lockOwned(file, token)) return null;
         const saved = read(name), folder = runDir(name);
         // A missing worker.json in an existing folder is not proof of cleanup.
@@ -166,7 +164,7 @@ export function recordStore(root = STATE_DIR()) {
         const value = fn(folder, saved.worker ?? null, removed);
         if (!lockOwned(file, token)) throw new Error("worker lock lost");
         return value;
-      } finally { releaseFileLock(file, token); }
+      });
     },
     // Starting a holder and removing a run folder go through one lock per worker, so cleanup can never delete a folder
     // a send is starting a new holder in. Taken over only when its taker has gone (the state files' lock). `fn` gets

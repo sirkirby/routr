@@ -273,27 +273,48 @@ export function underGuard(file: string, fn: () => boolean, { wait = false, ...o
 export const releaseFileLock = (file: string, token = lockToken(file), { alive }: GuardOptions = {}) => underGuard(file, () => dropOwn(file, token), { alive });
 // `fn` only while this process owns the lock, and with no takeover possible until it returns: true once it has run.
 export const whileLockOwned = (file: string, token: string | undefined, fn: () => void, { wait = false } = {}) => underGuard(file, () => { if (!lockOwned(file, token)) return false; fn(); return true; }, { wait });
-export function takeLock(file: string, stale: (file: string) => boolean, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive }: GuardOptions & { token?: string; write?: typeof writeFileSync } = {}) {
-  const make = () => { publishLock(file, token, { write }); locksHere.set(realOr(file), token); };
-  // Published only when nothing is there: a retry on a live lock writes nothing, not even a temporary file.
-  try { if (!existsSync(file)) { make(); return true; } } catch (e) { if (fileCode(e) !== "EEXIST") return false; }
+type LockOptions = GuardOptions & { token?: string; write?: typeof writeFileSync };
+// A missing lock may be between the previous owner's unlink and guard
+// release. Publish under the same guard used for replacement and removal.
+function acquire(file: string, stale: (file: string) => boolean, { token = randomUUID(), rename = renameSync, write = writeFileSync, alive }: LockOptions,
+  use?: (token: string) => void) {
   // A live (or never-stale) lock needs no writes, especially while uninstall removes its state folder.
-  try { if (!stale(file)) return false; } catch { return false; }
+  try { if (existsSync(file) && !stale(file)) return false; } catch { return false; }
   const guard = holdGuard(file, { alive, rename });
   if (!guard || guard === "busy") return false;
   try {
-    // Checked again under the guard, which nothing else moves or removes the lock without.
-    const observed = readFileSync(file, "utf8");
-    if (!stale(file) || !guard.held()) return false;
-    const aside = `${file}.stale.${randomUUID()}`;
-    rename(file, aside);
-    // An unexpected replacement is somebody else's file, including on filesystems without hard links: leave it.
-    if (readFileSync(aside, "utf8") !== observed) return false;
-    unlinkSync(aside);
-    if (!guard.held()) return false;
-    make(); return true;
-  } catch { return false; }
-  finally { guard.release(); }
+    try {
+      if (existsSync(file)) {
+        const observed = readFileSync(file, "utf8");
+        if (!stale(file) || !guard.held()) return false;
+        const aside = `${file}.stale.${randomUUID()}`;
+        rename(file, aside);
+        // An unexpected replacement is somebody else's file, including on filesystems without hard links: leave it.
+        if (readFileSync(aside, "utf8") !== observed) return false;
+        unlinkSync(aside);
+      }
+      if (!guard.held()) return false;
+      publishLock(file, token, { write });
+      locksHere.set(realOr(file), token);
+    } catch { return false; }
+    if (use) {
+      try { use(token); }
+      finally { if (!guard.held() || !dropOwn(file, token)) throw new Error("file lock lost"); }
+    }
+    return true;
+  } finally { guard.release(); }
+}
+export function takeLock(file: string, stale: (file: string) => boolean, opts: LockOptions = {}) {
+  return acquire(file, stale, opts);
+}
+// A short synchronous read can keep the guard through its token-checked
+// release. Never await or retry while the caller holds another lock.
+export function tryWithFileLock<T>(file: string, fn: (token: string) => T): T | null {
+  let result!: T;
+  return acquire(file, lockIsStale, {}, token => {
+    result = fn(token);
+    if (result instanceof Promise) throw new Error("file lock requires synchronous work");
+  }) ? result : null;
 }
 // The updater's lock is only taken over when its owner is gone: age alone would let a slow download be overlapped by a
 // second swap. A lock with no readable pid (written by an older routr) falls back to age.

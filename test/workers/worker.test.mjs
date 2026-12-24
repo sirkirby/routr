@@ -15,7 +15,7 @@ import { warningCode } from "../../src/cli/warnings.ts";
 import { amend, newRecord, recordStore } from "../../src/workers/worker-record.ts";
 import { leadPlace, samePlace } from "../../src/launch/backends.ts";
 import { CLOSING } from "../../src/cli/wording.ts";
-import { takeLock, releaseFileLock, lockIsStale } from "../../src/platform/state-files.ts";
+import { takeLock, releaseFileLock, lockIsStale, underGuard } from "../../src/platform/state-files.ts";
 import { cfg, cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
 const MARK = "PRIVATE-FAKE-TEXT-5e1d";
@@ -221,6 +221,33 @@ test("finish removes a worker's run folder only after its backend says nothing o
   expect(removed.warnings).toEqual(["w1 worked in /work: its changes there are yours to check and keep"]);
   const absent = await ws.finish("w1", {}, cleanupOut());
   expect([absent.ok, absent.state]).toEqual([true, "absent"]);
+});
+
+test("a worker read during the previous release cannot strand a live lock", async () => {
+  const { store } = worker(scratch("worker-release")), file = join(store.dir, "w1.lock");
+  // Old owner has unlinked its lock but has not yet dropped the guard.
+  let observed = false;
+  expect(underGuard(file, () => {
+    store.tryRead("w1", () => { observed = true; });
+    return true;
+  })).toBe(true);
+  expect(existsSync(file)).toBe(false);
+  expect(observed).toBe(false);
+  expect(store.tryRead("w1", (_, record) => record.name)).toBe("w1");
+  await store.lock("w1", assertOwned => assertOwned());
+  expect(existsSync(file)).toBe(false);
+});
+
+test("a short worker read keeps its guard until release, even on an exception", () => {
+  const { store } = worker(scratch("worker-read-release")), file = join(store.dir, "w1.lock");
+  writeFileSync(file, "999999999");
+  expect(() => store.tryRead("w1", () => {
+    expect(underGuard(file, () => true)).toBe(false);
+    expect(store.tryRead("w1", () => true)).toBeNull();
+    throw new Error("reader stopped");
+  })).toThrow("reader stopped");
+  expect(existsSync(file)).toBe(false);
+  expect(existsSync(file + ".takeover")).toBe(false);
 });
 
 test("finish binds the worker it looked at: one launched again under its name while cleanup waited for the lock is kept", async () => {
