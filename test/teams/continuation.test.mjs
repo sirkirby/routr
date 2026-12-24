@@ -233,8 +233,8 @@ test("an explicit retry replaces only an unclaimed notice and fences a delayed h
   expect(api.inbox(agent)).toHaveLength(1);
 });
 
-test("unsettled handoffs have their own bound and cannot crowd out ordinary work indefinitely", () => {
-  const { api, agent, project, prepare, action, key, advance, file, holder } = setup();
+function fillHandoffs() {
+  const f = setup(), { project, prepare, action, key, holder } = f;
   const { notice, result } = prepare();
   expect(accept(project, notice.attempt, holder)).toBe(true);
   const duplicate = { ...action, key: key() };
@@ -255,6 +255,11 @@ test("unsettled handoffs have their own bound and cannot crowd out ordinary work
       s.messages.push(q, a);
     }
   });
+  return { ...f, notice, duplicate };
+}
+
+test("unsettled handoffs have their own bound and cannot crowd out ordinary work indefinitely", () => {
+  const { api, agent, project, prepare, action, key, advance, file, notice, duplicate } = fillHandoffs();
   advance(32 * 86400000);
   const next = api.message(agent, { key: key(), text: "Next", to: api.roster(alpha)[0].participant, request: true });
   api.read(alpha, next.message_id);
@@ -265,4 +270,56 @@ test("unsettled handoffs have their own bound and cannot crowd out ordinary work
   expect(readFileSync(file, "utf8")).not.toContain(duplicate.key);
   expect(finish(project, notice.attempt, "written").continuation).toBe("written");
   expect(prepare(fresh).result.continuation).toBe("pending");
+});
+
+test("a lost holder cannot monopolize project handoffs or reauthorize an uncertain write", async () => {
+  const { api, action, key, start, w, project, notice, holder, advance, open, file } = fillHandoffs();
+  const owner = api.join(beta).participant, fresh = spec("reader", "b");
+  start(beta, fresh);
+  const request = api.message(worker(fresh), { to: owner, key: key(), text: "Ready?", request: true });
+  api.read(beta, request.message_id);
+  const send = () => api.answerAndContinue(beta, { ...action, run: fresh.run, key: key(), reply_to: request.message_id });
+  const id = api.status(worker(w), action.reply_to).recipients[0].answer;
+  const record = join(recordStore().runDir(w.name), "state.json"), saved = readFileSync(record, "utf8");
+  writeFileSync(record, "broken");
+  await expect(send()).rejects.toThrow();
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(saved), holder_pid: process.pid }));
+  await expect(send()).rejects.toThrow();
+  await recordStore().lock(w.name, async () => {
+    await expect(send()).rejects.toThrow();
+  });
+  const child = Bun.spawn([process.execPath, "-e", "process.exit(0)"]);
+  await child.exited;
+  writeFileSync(record, JSON.stringify({ ...JSON.parse(saved), holder_pid: child.pid }));
+  // The new fixture has no live channel. Its accepted mail proves admission.
+  expect((await send()).continuation).toBe("refused");
+  expect(api.inbox(worker(fresh))).toHaveLength(1);
+  expect(open().status(alpha, id).continuation).toBe("uncertain");
+  expect(api.cancel(alpha, id).recall).toBe("too_late");
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  writeFileSync(record, saved);
+  expect((await api.answerAndContinue(alpha, { ...action, retry: true, key: key() })).continuation).toBe("uncertain");
+  advance(32 * 86400000);
+  expect(api.inbox(worker(w))).toEqual([]);
+  expect(readFileSync(file, "utf8")).not.toContain(id);
+  advance(-32 * 86400000);
+  await expect(api.answerAndContinue(alpha, action)).rejects.toThrow();
+});
+
+test("a final snapshot allows settlement before expiry and frees lost handoffs after it", async () => {
+  const { api, action, key, start, w, advance } = fillHandoffs();
+  const owner = api.join(beta).participant, fresh = spec("reader", "b");
+  start(beta, fresh);
+  const ask = () => {
+    const q = api.message(worker(fresh), { to: owner, key: key(), text: "Ready?", request: true });
+    api.read(beta, q.message_id);
+    return api.answerAndContinue(beta, { ...action, run: fresh.run, key: key(), reply_to: q.message_id });
+  };
+  writeFileSync(join(recordStore().runDir(w.name), "state.json"), JSON.stringify({
+    format: 1, session_id: w.session, gen: 1, state: "idle", turn: 1, turns: [{ turn: 1, outcome: "finished" }],
+  }));
+  await expect(ask()).rejects.toThrow();
+  advance(32 * 86400000);
+  expect((await ask()).continuation).toBe("refused");
+  expect(api.inbox(worker(fresh))).toHaveLength(1);
 });

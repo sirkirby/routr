@@ -13,7 +13,7 @@ export const messageKey = (now = Date.now()) => new Date(now).toISOString().slic
 // False is available, true is a wait or a legacy presentation. A wake
 // attempt has a private id and may already have reached the listener.
 type Receipt = { participant: string; presented: boolean | string; read: boolean; acknowledged: boolean; withdrawn: boolean; answer: string | null };
-const phases = ["pending", "cancelled", "refused", "uncertain", "written"] as const;
+const phases = ["pending", "cancelled", "refused", "uncertain", "orphaned", "written"] as const;
 type Continuation = { send_recorded?: false; attempt: string; owner: string; worker: string; gen: number; phase: typeof phases[number] };
 function validContinuation(v: unknown) {
   const c = fields(v);
@@ -157,8 +157,10 @@ const summary = (m: Message, r: Receipt) => ({
   message_id: m.id, sender: m.sender, request: m.request, reply_to: m.reply_to, created: m.created, expires: m.expires,
   read: r.read, acknowledged: r.acknowledged, answered: !!r.answer, withdrawn: r.withdrawn, expired: m.text === null,
 });
+// A retired claim frees a slot, but still cannot prove whether input arrived.
+const visiblePhase = (c: Continuation) => c.phase === "orphaned" ? "uncertain" : c.phase;
 export function status(m: Message) {
-  return { message_id: m.id, ...(m.continuation && { continuation: m.continuation.phase }),
+  return { message_id: m.id, ...(m.continuation && { continuation: visiblePhase(m.continuation) }),
     ...(m.continuation?.send_recorded === false && { send_recorded: false }), recipients: m.recipients.map((r) => ({
     ...wake(r), participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
     expired: m.text === null, delivery: "inbox" as const,
@@ -214,7 +216,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
 function cancelNotice(m: Message) {
   const c = m.continuation;
   if (c && (c.phase === "pending" || c.phase === "refused")) c.phase = "cancelled";
-  return { continuation: c?.phase, recall: c?.phase === "cancelled" ? "cancelled" : "too_late" };
+  return { continuation: c && visiblePhase(c), recall: c?.phase === "cancelled" ? "cancelled" : "too_late" };
 }
 export function sent(s: State, me: Member, now: number, id: string, cancel: boolean) {
   const m = s.messages.find((m) => m.sender === me.id && m.id === id);

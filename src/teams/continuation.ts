@@ -1,12 +1,13 @@
 // A linked answer and its notice have different lifetimes. The holder durably claims
 // the notice before the first possible write. Losing either response never repeats it.
 import { fields } from "../platform/fields.ts";
-import { status, submit } from "./mail.ts";
+import { expire, status, submit } from "./mail.ts";
 import { current, exact, identifier, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
 import type { Project } from "./store.ts";
 
 type Answer = { key: string; reply_to: string; text: string; run: string; kind: "other"; retry?: boolean };
-export function publish(project: Project, who: Caller, action: Answer, generation: (m: Member) => number) {
+export function publish(project: Project, who: Caller, action: Answer, generation: (m: Member) => number,
+  gone?: (m: Member, gen: number, expired: boolean) => boolean) {
   return project.edit((s, now) => {
     const me = current(s.members, who, now);
     const { key, reply_to, text, run, kind, retry } = action;
@@ -33,9 +34,23 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     // Unsettled notices retain both references beyond body expiry. Bound
     // new notices independently so a lost holder cannot fill the project.
     // Replacing a pending notice takes no additional slot.
-    if (phase !== "pending" && s.messages.filter(m =>
-      m.continuation?.phase === "pending" || m.continuation?.phase === "uncertain").length >= 256)
-      throw new Error("too many unresolved handoffs");
+    if (phase !== "pending") {
+      const outstanding = s.messages.filter(m => m.continuation?.phase === "pending" || m.continuation?.phase === "uncertain");
+      if (outstanding.length >= 256) {
+        // Only reconcile under pressure. A lost claim is never a refusal.
+        // Preserve the original answer and normal expiry and replay fences.
+        const people = new Map(s.members.map(m => [m.id, m]));
+        let remaining = outstanding.length;
+        for (const m of outstanding) {
+          const c = m.continuation!, member = people.get(m.to);
+          if (!member || !gone?.(member, c.gen, m.text === null)) continue;
+          c.phase = c.phase === "pending" ? "refused" : "orphaned";
+          remaining--;
+        }
+        if (remaining >= 256) throw new Error("too many unresolved handoffs");
+        expire(s, now);
+      }
+    }
     const gen = checked ?? generation(target), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
     return { result: status(answer), notice: { name: target.worker.name, run, gen, attempt } };

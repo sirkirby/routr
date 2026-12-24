@@ -33,6 +33,20 @@ export function withRun<T>(project: Project, m: Member, fn: (view: History) => T
     return { ok: true, value: fn(view) };
   }) ?? { ok: false, reason: "busy" };
 }
+// Observe each worker once per publication attempt, even if many notices
+// belong to it. A busy lock, stale session or unreadable history proves nothing.
+function lostGeneration(project: Project) {
+  const views = new Map<string, Result<History>>();
+  return (member: Member, gen: number, expired: boolean) => {
+    const result = views.get(member.id) ?? withRun(project, member, view => view);
+    views.set(member.id, result);
+    if (!result.ok) return result.reason === "replaced";
+    // A final state can precede the holder's last settlement. Keep that
+    // window open until body expiry unless the generation is provably lost.
+    const view = result.value;
+    return view.gen > gen || view.gen === gen && (view.state === "lost" || expired && !view.running);
+  };
+}
 export async function answerAndContinue(project: Project, who: Caller, action: Parameters<typeof publish>[2]) {
   // A concurrent reader can hold the project guard. Only retry publication
   // before it commits. The holder handoff below is attempted once.
@@ -41,7 +55,7 @@ export async function answerAndContinue(project: Project, who: Caller, action: P
     if (!run.ok && run.reason === "busy") throw new TeamError("busy");
     if (!run.ok || !run.value) throw new Error("unavailable worker");
     return run.value;
-  }));
+  }, lostGeneration(project)));
   if (!notice) return result;
   try {
     const { notifyRunning } = await import("../workers/backends/backend-headless.ts");
