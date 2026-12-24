@@ -385,13 +385,18 @@ test("a busy departure does not consume a later cleanup notice", async () => {
   expect((await api.wait(alpha)).workers).toEqual([]);
 });
 
-test("a stopped worker with a removed checkout cannot veto a healthy sibling's mail", () => {
+test("an unusable worker with a removed checkout cannot veto a healthy sibling's mail", async () => {
   const { api, start, store, save, dir, s, clock } = setup();
   const other = spec("reader", "b"), id = start(alpha, other);
   const record = newRecord({ id: s.run, name: s.name, cwd: join(dir, "removed"), kind: s.harness, model: "fixture" }, { backend: "headless" });
   store.write(dir, record);
   const action = { key: messageKey(clock()), to: "team", text: "status", request: false };
   expect(() => api.message(alpha, action)).toThrow();
-  save({ state: "stopped" });
-  expect(api.message(alpha, action).recipients.map(r => r.participant)).toEqual([id]);
+  const holder = Bun.spawn([process.execPath, "--no-env-file", "-e", "process.exit(0)"]);
+  await holder.exited;
+  for (const state of ["stopped", "failed", "no_task", "working"]) {
+    save(state === "working" ? { state, holder_pid: holder.pid, turns: [{ turn: 1 }] } : { state });
+    const sent = api.message(alpha, { ...action, key: messageKey(clock()) });
+    expect(sent.recipients.map(r => r.participant)).toEqual([id]);
+  }
 });

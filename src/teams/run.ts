@@ -14,7 +14,7 @@ export function checkReservation(project: Project, spec: Reservation) {
     throw new Error("wrong reservation");
 }
 
-type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "replaced" | "unavailable" | "busy" } | { ok: false; reason: "stale"; stopped?: boolean };
+type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "replaced" | "unavailable" | "busy" } | { ok: false; reason: "stale"; unusable?: boolean };
 type History = NonNullable<ReturnType<typeof retainedProgress>>;
 export function withRun<T>(project: Project, m: Member, fn: (view: History) => T): Result<T> {
   const w = m.worker;
@@ -28,9 +28,9 @@ export function withRun<T>(project: Project, m: Member, fn: (view: History) => T
     const view = retainedProgress(dir);
     if (!view || view.turns.length < w.turn) return { ok: false, reason: "unavailable" };
     if (!sameSession(m, { session: view.session, harness: record.kind })) return { ok: false, reason: "stale" };
-    // A matching stopped session cannot receive mail, even if its checkout
+    // A matching unusable session cannot receive mail, even if its checkout
     // has gone. Never expose progress from an unverified project.
-    if (localProject(record.cwd) !== project.project) return { ok: false, reason: "stale", stopped: view.state === "stopped" };
+    if (localProject(record.cwd) !== project.project) return { ok: false, reason: "stale", unusable: !view.usable };
     return { ok: true, value: fn(view) };
   }) ?? { ok: false, reason: "busy" };
 }
@@ -59,7 +59,7 @@ export function available(project: Project, m: Member, strict = false) {
   if (!m.worker) return true;
   const result = withRun(project, m, usable);
   if (result.ok) return result.value;
-  if (!strict || result.reason === "replaced" || result.reason === "stale" && result.stopped) return false;
+  if (!strict || result.reason === "replaced" || result.reason === "stale" && result.unusable) return false;
   throw new TeamError(result.reason);
 }
 export function checkAddress(project: Project, m: Member) {
