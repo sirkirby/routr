@@ -1,7 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { projectStore } from "../../src/teams/store.ts";
-import { messageKey, submit } from "../../src/teams/mail.ts";
+import { finish, publish } from "../../src/teams/continuation.ts";
+import { messageKey, submit, wakeRequest } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
 
 const text = "Private question fixture", day = 86400000;
@@ -205,31 +206,79 @@ test("departed requests free inbox capacity without a read or answer", () => {
   expect(api.inbox(beta).map(m => m.message_id)).toEqual([id]);
 });
 
-test("a bounded snapshot must still fit after short bodies expire", () => {
-  const { api, cwd, clock, ask, key, advance, file } = setup();
+// Already presented requests need no wake space and remain through day seven.
+// Batch submission in one edit and trim the last two bodies for an exact fit.
+function capacity() {
+  const f = setup(), { api, cwd, clock, key } = f, project = projectStore(cwd, clock);
   const recipients = Array.from({ length: 10 }, (_, i) => api.join(lead("extra" + i)).participant);
-  // Use production submission and validation, batching the writes in one edit.
-  // One short ordinary body will outlive the available bytes when it becomes a digest.
   function fill(free) {
-    projectStore(cwd, clock).edit((s, now) => {
-      const put = (to, text, request) => submit(s, s.members[0], now, { key: key(), to, text, request }, () => true);
-      put(ask.to, "x", false);
+    project.edit((s, now) => {
       let size = Buffer.byteLength(JSON.stringify(s)) + 1;
       const target = 8 * 1024 * 1024 - free;
       for (let i = 0; size < target; i++) {
-        put(recipients[i % recipients.length], "x".repeat(4096), true);
+        const to = recipients[i % recipients.length];
+        submit(s, s.members[0], now, { key: key(), to, text: "x".repeat(4096), request: true }, () => true);
+        s.messages.at(-1).recipients[0].presented = true;
         size += JSON.stringify(s.messages.at(-1)).length + 1;
       }
       const excess = size - target;
-      s.messages[1].text = "x".repeat(4096 - Math.floor(excess / 2));
-      s.messages[2].text = "x".repeat(4096 - Math.ceil(excess / 2));
+      s.messages.at(-2).text = "x".repeat(4096 - Math.floor(excess / 2));
+      s.messages.at(-1).text = "x".repeat(4096 - Math.ceil(excess / 2));
     });
   }
+  return { ...f, project, fill };
+}
+
+test("a bounded snapshot must still fit after short bodies expire", () => {
+  const { api, ask, advance, file, fill } = capacity();
+  api.message(alpha, { ...ask, text: "x", request: false });
+  const before = readFileSync(file);
   expect(() => fill(25)).toThrow();
-  expect(api.inbox(beta)).toEqual([]);
+  expect(readFileSync(file)).toEqual(before);
   fill(256);
-  expect(Buffer.byteLength(readFileSync(file))).toBe(8 * 1024 * 1024 - 256);
+  expect(readFileSync(file).length).toBe(8 * 1024 * 1024 - 256);
   expect(api.inbox(beta)).toHaveLength(1);
   advance(7 * day);
   expect(api.inbox(beta)).toEqual([]);
+});
+
+test("a full snapshot still admits a wake claim for each recipient", () => {
+  const { api, ask, file, project, fill } = capacity();
+  const { message_id, recipients } = api.message(alpha, { ...ask, text: "x".repeat(128), to: "project" });
+  const growth = recipients.length * (JSON.stringify(message_id).length - "false".length);
+  expect(() => fill(growth - 1)).toThrow();
+  fill(growth);
+  project.edit((s) => {
+    for (const r of recipients)
+      expect(wakeRequest(s, s.members.find(m => m.id === r.participant), message_id)).toBe(message_id);
+  });
+  expect(readFileSync(file).length).toBe(8 * 1024 * 1024);
+  expect(api.status(alpha, message_id).recipients.every(r => r.wake === "uncertain")).toBe(true);
+});
+
+test("a full snapshot still allows cancellation of a refused continuation", () => {
+  const { api, start, a, key, file, project, fill } = capacity(), w = spec("writer", "a");
+  start(alpha, w);
+  const text = "x".repeat(128);
+  const reply_to = api.message(worker(w), { key: key(), to: a, text, request: true }).message_id;
+  api.read(alpha, reply_to);
+  const { result, notice } = publish(project, alpha, { key: key(), reply_to, text, run: w.run, kind: "other" }, () => 1);
+  expect(finish(project, notice.attempt, "unclaimed").continuation).toBe("refused");
+  expect(() => fill(1)).toThrow();
+  fill(2);
+  expect(api.cancel(alpha, result.message_id).continuation).toBe("cancelled");
+  expect(readFileSync(file).length).toBe(8 * 1024 * 1024);
+});
+
+test("withdrawing a short request can move its expiry inside the retry window", () => {
+  const { api, ask, advance, project, fill } = capacity();
+  const request = { ...ask, text: "x" };
+  const { message_id } = api.message(alpha, request);
+  // Enough for the wake alone. Cancellation can also require a digest at day seven.
+  expect(() => fill(35)).toThrow();
+  fill(128);
+  project.edit(s => expect(wakeRequest(s, s.members.find(m => m.id === ask.to), message_id)).toBe(message_id));
+  expect(api.cancel(alpha, message_id).recipients[0].withdrawn).toBe(true);
+  advance(7 * day);
+  expect(api.message(alpha, request)).toMatchObject({ message_id, recipients: [{ expired: true }] });
 });

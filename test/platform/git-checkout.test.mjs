@@ -82,3 +82,16 @@ test("the test preload isolates Git writes from the invoking checkout", () => {
     expect(child.stderr.toString()).toContain("1 pass");
   }
 });
+
+test("fixture Git ignores the caller's XDG global configuration", () => {
+  const { base, git } = repository(), previous = process.env.XDG_CONFIG_HOME;
+  mkdirSync(join(base, "git"));
+  writeFileSync(join(base, "git", "config"), "[routr]\n  source = inherited\n");
+  try {
+    process.env.XDG_CONFIG_HOME = base;
+    expect(git("config", "--default", "isolated", "--get", "routr.source")).toBe("isolated");
+  } finally {
+    if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previous;
+  }
+});

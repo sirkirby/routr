@@ -3,7 +3,7 @@
 import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
-import { current, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
+import { active, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
 import { retryBusy, TeamError, type Project } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
@@ -39,8 +39,9 @@ function observe(project: Project, m: Member, run: string): Progress {
     w.drained = true;
     return { ...unavailable(run, "stale"), notice: true };
   }
-  if (result.reason === "stale" || m.status === "ended" && result.reason !== "busy") return stale(result.reason);
-  return { ...unavailable(run, result.reason), notice: true };
+  // Contention says nothing about the run. Report an inconclusive read
+  // only once until a verified observation clears the stale marker.
+  return result.reason === "busy" ? unavailable(run, result.reason) : stale(result.reason);
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
@@ -53,11 +54,13 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
   // Resolve names only on the first successful observation. A missing name is stale even
   // if it becomes available later. An unselected wait follows all direct workers.
   let selected = runs ? [...new Set(runs)] : undefined;
-  const deadline = performance.now() + timeout;
+  const deadline = performance.now() + timeout, renew = Math.ceil(lease / 2);
   for (;;) {
     const result = await retryBusy(() => project.edit((s, now) => {
-      const me = current(s.members, who, now);
+      const me = active(s.members, who, now);
       if (me.worker) throw new TeamError("lead required");
+      // An idle poll should not rewrite the project snapshot just for presence.
+      if (now - me.seen >= renew) me.seen = now;
       const owned = s.members.filter((m) => m.worker?.owner === me.id && (m.status !== "ended" || m.worker.launch === "accepted" && !m.worker.drained));
       const byRun = new Map(owned.map((m) => [m.worker!.run, m]));
       const missing: string[] = [];
@@ -79,9 +82,17 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
       const view = roster_key === undefined ? undefined : projectLeads(s.members, me, now, lease);
       const selection = { ...(selected && { runs: selected }), ...(view && { roster_key: view.roster_key }) };
       return { workers, messages, missing, selection, ...(view && view.roster_key !== roster_key && { leads: view.leads }) };
-    }));
+    })).catch(async (error: unknown) => {
+      // A long wait can outlast the short retries used by one transaction.
+      const left = deadline - performance.now();
+      if (!(error instanceof TeamError) || error.message !== "busy" || left <= 0) throw error;
+      // Even a short wait should have time for another observation.
+      await pause(Math.min(40, renew, left / 2));
+      if (performance.now() >= deadline) throw error;
+    });
+    if (!result) continue;
     const left = deadline - performance.now();
     if (left <= 0 || result.leads !== undefined || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length)) return result;
-    await pause(Math.min(500, left));
+    await pause(Math.min(500, renew, left));
   }
 }

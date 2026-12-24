@@ -92,14 +92,20 @@ const retryDigest = (id: string, text: string) => createHash("sha256").update(JS
 
 // Expiration must be publishable even when the inbox is full. For a short
 // body the retained retry proof can be larger than the original JSON. Also
-// reserve the holder's largest receipt before the first possible write.
+// reserve each possible wake claim and the largest remaining notice outcome.
 const proofSize = Buffer.byteLength(JSON.stringify({ text: null, retryDigest: "0".repeat(64) }));
+const unpresented = (r: Receipt) => !r.presented && !r.read && !r.acknowledged && !r.withdrawn;
+const wakeGrowth = JSON.stringify("0".repeat(32)).length - "false".length;
 export function mailReserve(messages: Message[]) {
   let bytes = 0;
   for (const m of messages) {
-    if (m.text !== null && m.text.length < proofSize && m.keys.some((k) => keyDay(k) + 8 * day > m.expires))
+    // Resolving a request can shorten its lifetime from thirty days to seven.
+    if (m.text !== null && m.text.length < proofSize && (m.request || m.keys.some((k) => keyDay(k) + 8 * day > m.expires)))
       bytes += Math.max(0, proofSize - Buffer.byteLength(JSON.stringify({ text: m.text })));
+    if (m.request && m.text) for (const r of m.recipients)
+      if (unpresented(r)) bytes += wakeGrowth;
     const phase = m.continuation?.phase;
+    if (phase === "refused") bytes += "cancelled".length - phase.length;
     if (phase === "pending" || phase === "uncertain") bytes += Buffer.byteLength(',"send_recorded":false') + "uncertain".length - phase.length;
   }
   return bytes;
@@ -226,7 +232,7 @@ export function wakeRequest(s: State, me: Member, claim?: string) {
   for (const m of s.messages) {
     if (!m.request || !m.text || claim !== undefined && claim !== m.id) continue;
     const r = receipt(m, me.id);
-    if (r && open(s, m, r) && !r.read && !r.acknowledged && !r.presented) {
+    if (r && unpresented(r) && open(s, m, r)) {
       if (claim !== undefined) r.presented = newId();
       return m.id;
     }

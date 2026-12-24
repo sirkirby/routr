@@ -5,6 +5,8 @@ import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
 import { underGuard } from "../../src/platform/state-files.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
+import { wait } from "../../src/teams/wait.ts";
+import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
 
@@ -113,6 +115,71 @@ test("a busy lock, unverified session, unsupported backend or incomplete history
   expect(await view()).toMatchObject({ turns: [], notice: false });
   save({ gen: 2, state: "failed" });
   expect(await view()).toMatchObject({ turns: [], notice: true });
+});
+
+test("a busy worker keeps the wait open and leaves the next persistent failure reportable", async () => {
+  const { api, store, s, save, ask } = setup();
+  await store.lock(s.name, async () => {
+    const result = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
+    expect(result.workers[0]).toMatchObject({ state: "busy", notice: false, turns: [] });
+    expect(result.messages).toHaveLength(1);
+  });
+  save({ format: 2 });
+  expect((await api.wait(alpha)).workers[0].notice).toBe(true);
+});
+
+for (const state of ["unavailable", "unsupported"]) test("an open " + state + " run wakes once until verified again", async () => {
+  const { api, dir, s, record, save, ask } = setup();
+  const breakRun = () => state === "unavailable" ? save({ format: 2 })
+    : writeFileSync(join(dir, "worker.json"), JSON.stringify({ format: 1, name: s.name, id: s.run, backend: "terminal" }));
+  breakRun();
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state, notice: true, turns: [] });
+  const again = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
+  expect(again.workers[0]).toMatchObject({ state, notice: false, turns: [] });
+  expect(again.messages).toHaveLength(1);
+  record();
+  save();
+  expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
+  breakRun();
+  expect((await api.wait(alpha)).workers[0].notice).toBe(true);
+});
+
+test("an idle wait validates every poll without renewing presence before half the lease", async () => {
+  const { api, file, advance, clock } = fixture();
+  const id = api.join(alpha).participant;
+  api.join(beta);
+  const before = readFileSync(file, "utf8");
+  advance(499);
+  await api.wait(alpha);
+  expect(readFileSync(file, "utf8")).toBe(before);
+  advance(1);
+  await api.wait(alpha);
+  const renewed = clock();
+  advance(501);
+  expect(api.roster(beta).find(m => m.participant === id)).toMatchObject({ presence: "active", last_seen: renewed });
+  api.leave(alpha);
+  await expect(api.wait(alpha)).rejects.toThrow();
+});
+
+test("a wait can outlast busy project retries but never retries other errors or waits past a busy deadline", async () => {
+  const { cwd, clock, ask, s } = setup(), project = projectStore(cwd, clock);
+  const id = ask().message_id;
+  let failure = new TeamError("busy"), pauses = 0;
+  const guarded = { ...project, edit(fn) {
+    if (failure) throw failure;
+    return project.edit(fn);
+  } };
+  const pause = async () => { pauses++; failure = null; };
+  await expect(wait(guarded, alpha, { timeout: 0, pause })).rejects.toThrow("busy");
+  failure = new TeamError("unavailable");
+  await expect(wait(guarded, alpha, { timeout: 2000, pause })).rejects.toThrow("unavailable");
+  expect(pauses).toBe(0);
+  failure = new TeamError("busy");
+  const result = await wait(guarded, alpha, { names: [s.name], timeout: 2000, pause });
+  expect(pauses).toBe(1);
+  expect(result.selection).toEqual({ runs: [s.run] });
+  expect(result.messages.map(m => m.message_id)).toEqual([id]);
+  expect(result.workers[0].turns.map(t => t.turn)).toEqual([1]);
 });
 
 test("a replaced run cannot use its prior address to read, acknowledge or send mail", () => {
@@ -377,7 +444,7 @@ test("a busy departure does not consume a later cleanup notice", async () => {
   const { api, store, s, dir } = setup();
   api.leave(worker(s));
   await store.lock(s.name, async () => {
-    expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "busy", notice: true });
+    expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "busy", notice: false });
   });
   const { renameSync } = await import("node:fs");
   renameSync(dir, dir + "-removed");
