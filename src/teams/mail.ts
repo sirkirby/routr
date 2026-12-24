@@ -1,5 +1,6 @@
 // One operation owns the original audience. A request has one resolution per recipient,
 // independent of retry keys. No operation in this module starts or resumes a harness.
+import { createHash } from "node:crypto";
 import { pair, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
 import { digest, exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
@@ -20,7 +21,7 @@ function validContinuation(v: unknown) {
     timestamp(c.gen) && c.gen > 0 && phases.some((phase) => phase === c.phase);
 }
 export type Message = { id: string; sender: string; keys: string[]; to: string; request: boolean; reply_to: string | null;
-  created: number; expires: number; text: string | null; continuation: Continuation | null; recipients: Receipt[] };
+  created: number; expires: number; text: string | null; retryDigest?: string; continuation: Continuation | null; recipients: Receipt[] };
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
 type State = { members: Member[]; messages: Message[]; pairs: Pair[] };
 export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
@@ -33,7 +34,12 @@ const validReceipt = (value: unknown): value is Receipt => {
 };
 function validMessage(value: unknown): value is Message {
   const m = fields(value);
-  return exact(m, ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients", "continuation"]) &&
+  const keys = ["id", "sender", "keys", "to", "request", "reply_to", "created", "expires", "text", "recipients", "continuation"];
+  if (Object.hasOwn(m, "retryDigest")) {
+    if (m.text !== null || !digest(m.retryDigest)) return false;
+    keys.push("retryDigest");
+  }
+  return exact(m, keys) &&
     (m.continuation === null || identifier(m.reply_to) && validContinuation(m.continuation)) &&
     identifier(m.id) && identifier(m.sender) && Array.isArray(m.keys) && m.keys.length > 0 && m.keys.every(validKey) && audience(m.to) &&
     typeof m.request === "boolean" && (m.reply_to === null || identifier(m.reply_to) && !m.request && identifier(m.to)) &&
@@ -75,16 +81,25 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
   });
 }
 
+// A UTC-dated retry key can outlast the body. Compare only that message's
+// original text during the remaining window, without keeping it readable.
+const retryDigest = (id: string, text: string) => createHash("sha256").update(JSON.stringify([id, text])).digest("hex");
+
 // Bodies expire separately from references. Keep a linked request and its replies until
 // all have expired. An old operation key cannot create a new delivery after pruning.
 export function expire(s: State, now: number) {
   const keep = new Set<string>();
   for (const m of s.messages) {
-    if (m.expires <= now) m.text = null;
+    const retryable = m.keys.some((k) => keyDay(k) + 8 * day > now);
+    if (m.expires <= now && m.text !== null) {
+      if (retryable) m.retryDigest = retryDigest(m.id, m.text);
+      m.text = null;
+    }
+    if (!retryable) delete m.retryDigest;
     // Expired content cannot cause a late dispatch. Keep the resolution
     // until the holder or sender settles a potentially lost handoff.
     const phase = m.continuation?.phase;
-    if (phase === "pending" || phase === "uncertain" || m.text !== null || m.keys.some((k) => keyDay(k) + 8 * day > now))
+    if (phase === "pending" || phase === "uncertain" || m.text !== null || retryable)
       keep.add(m.reply_to ?? m.id);
   }
   s.messages = s.messages.filter((m) => keep.has(m.reply_to ?? m.id));
@@ -116,19 +131,21 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
   const target = reply ? parent?.sender : action.to, request = !reply && action.request;
   const prior = s.messages.find((m) => m.sender === me.id && m.keys.includes(key));
   if (prior) {
-    if (prior.text !== text || prior.request !== request || prior.to !== target ||
+    const same = prior.text === null ? prior.retryDigest === retryDigest(prior.id, text) : prior.text === text;
+    if (!same || prior.request !== request || prior.to !== target ||
       prior.reply_to !== (reply ? action.reply_to : null)) throw new Error("different operation");
     return status(prior);
   }
   const responding = parent && receipt(parent, me.id);
   if (reply) {
-    if (!parent?.text || !responding?.read || responding.withdrawn) throw new Error("cannot answer");
+    if (!responding?.read || responding.withdrawn) throw new Error("cannot answer");
     if (responding.answer) {
       const answer = s.messages.find((m) => m.id === responding.answer);
       if (!answer || answer.text !== text) throw new Error("already answered");
       answer.keys.push(key);
       return status(answer);
     }
+    if (!parent?.text) throw new Error("expired question");
   }
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;

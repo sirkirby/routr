@@ -149,3 +149,32 @@ test("a writer exiting before publication leaves no partial delivery and a lost 
   const retry = open().message(alpha, ask);
   expect(api.inbox(beta).map((m) => m.message_id)).toEqual([retry.message_id]);
 });
+
+test("a valid retry key still identifies expired mail without retaining the body or redelivering", () => {
+  const { api, file, ask, open, advance } = setup();
+  const ordinary = { ...ask, request: false };
+  const id = api.message(alpha, ordinary).message_id;
+  advance(7 * day + 1);
+  expect(open().message(alpha, ordinary)).toMatchObject({ message_id: id, recipients: [{ expired: true }] });
+  expect(() => api.message(alpha, { ...ordinary, text: "different" })).toThrow();
+  expect(api.inbox(beta)).toEqual([]);
+  expect(readFileSync(file, "utf8")).not.toContain(text);
+  advance(day);
+  expect(() => api.message(alpha, ordinary)).toThrow();
+  expect(api.inbox(beta)).toEqual([]); // prune on the next committed transaction
+  expect(readFileSync(file, "utf8")).not.toContain(id);
+});
+
+test("a late resolution survives expiry of its question without permitting a new answer", () => {
+  const { api, key, ask, file, advance } = setup();
+  const reply_to = api.message(alpha, ask).message_id;
+  advance(29 * day);
+  api.read(beta, reply_to);
+  const answer = { reply_to, key: key(), text: "only answer" };
+  const saved = api.message(beta, answer);
+  advance(2 * day);
+  expect(api.message(beta, { ...answer, key: key() })).toEqual(saved);
+  expect(() => api.message(beta, { ...answer, key: key(), text: "replacement" })).toThrow();
+  expect(api.inbox(alpha).map(m => m.message_id)).toEqual([saved.message_id]);
+  expect(readFileSync(file, "utf8")).not.toContain(text);
+});
