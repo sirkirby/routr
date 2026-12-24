@@ -163,6 +163,18 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
   }
   return status(m);
 }
+// A hook and a wait share the presentation mark. A signal never reads mail
+// and another question stays available for its own notification.
+export function claimRequest(s: State, me: Member) {
+  for (const m of s.messages) {
+    if (!m.request || !m.text) continue;
+    const r = receipt(m, me.id);
+    if (r && open(m, r) && !r.read && !r.acknowledged && !r.presented) {
+      r.presented = true;
+      return m.id;
+    }
+  }
+}
 export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
   return s.messages.flatMap((m) => {
     const r = receipt(m, me.id);

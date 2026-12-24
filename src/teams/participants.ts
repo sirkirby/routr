@@ -83,11 +83,15 @@ export function join(members: Member[], who: Caller, now: number, previous?: str
   return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
 }
 
-export function current(members: Member[], who: Caller, now: number) {
+export function active(members: Member[], who: Caller, now: number) {
   const m = find(members, who);
   if (!m || m.status !== "open" || m.instance !== instance(who.instance) || (m.worker && m.worker.launch !== "accepted"))
     throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
+  return m;
+}
+export function current(members: Member[], who: Caller, now: number) {
+  const m = active(members, who, now);
   m.seen = now;
   return m;
 }

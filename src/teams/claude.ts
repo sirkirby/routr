@@ -7,8 +7,8 @@ import { holderRecord } from "../workers/backends/headless.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";
-import { inbox, receive, submit, validBody, validKey, type Message } from "./mail.ts";
-import { current, exact, identifier, join, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
+import { claimRequest, inbox, receive, submit, validBody, validKey, type Message } from "./mail.ts";
+import { active, current, exact, identifier, join, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
@@ -22,17 +22,20 @@ function direct(cwd: string, input: unknown) {
 
 // An integration must first identify an independently started instance and
 // its project outside the event. Never use this as a fallback for workerStart.
-export async function leadStart(cwd: string, input: unknown, verified: { caller: Caller; project: string }, clock = Date.now) {
+export async function leadStart(cwd: string, input: unknown, verified: { caller: Caller; project: string; previous?: string }, clock = Date.now) {
   try {
-    const event = fields(input), who = verified.caller;
-    if (event.hook_event_name !== "SessionStart" || event.source !== "startup" ||
+    const event = fields(input), who = { ...verified.caller }, previous = verified.previous;
+    // Only the integration can attest to succession. An event cannot
+    // promote a fork, a fresh launch or an unknown session to a resume.
+    const resume = previous !== undefined;
+    if (event.hook_event_name !== "SessionStart" || event.source !== (resume ? "resume" : "startup") ||
       who.role !== "lead" || who.harness !== "claude") return;
     const origin = direct(cwd, input);
     if (!origin || origin.session !== who.session) return;
     const project = projectStore(cwd, clock);
     if (project.project !== verified.project) return;
     return await retryBusy(() => project.edit((s, now) => {
-      const result = join(s.members, who, now);
+      const result = join(s.members, who, now, previous);
       if (result.state !== "joined") return;
       const me = current(s.members, who, now);
       return { participant: me.id, ...projectLeads(s.members, me, now) };
@@ -82,6 +85,19 @@ export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = 
   if (who.role !== "lead" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   return {
+    // Call at the point of handoff. The adapter owns the bounded listener,
+    // permission state and turn lifetime. Polling must not renew presence.
+    claimWake(input: unknown, ready: () => boolean) {
+      try {
+        const event = fields(input);
+        if (event.hook_event_name !== "Stop" || direct(cwd, input)?.session !== who.session ||
+          "stop_hook_active" in event && event.stop_hook_active !== false) return;
+        return project.edit((s, now) => {
+          const me = active(s.members, who, now);
+          if (ready() === true) return claimRequest(s, me);
+        });
+      } catch { return; }
+    },
     approve(input: unknown, request: string) {
       try {
         const tool = directTool(cwd, input, who, prefix);
