@@ -69,9 +69,12 @@ export function join(members: Member[], who: Caller, now: number, previous?: str
     members.push(m);
   }
   if (m.status === "ended" || m.retired.includes(next)) throw new Error("retired");
+  if (now < m.seen) throw new Error("clock changed");
   if (previous !== undefined) {
-    if (m.instance !== instance(previous)) throw new Error("stale resume");
-    if (next !== m.instance) m.retired.push(m.instance);
+    // A duplicate start can refresh presence, but resolving competing
+    // claims requires a different instance and retires the old one.
+    if (next === m.instance || m.instance !== instance(previous)) throw new Error("stale resume");
+    m.retired.push(m.instance);
     m.status = "open";
   } else if (m.status === "conflict" || m.instance !== null && m.instance !== next) {
     // Commit the ambiguity even though neither claimant may receive mail.

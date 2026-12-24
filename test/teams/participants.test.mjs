@@ -125,3 +125,36 @@ test("two verified replacements of one lost instance cannot both win", async () 
   expect((await Promise.all(attempts)).sort()).toEqual(["denied", joined.participant].sort());
   expect(() => api.roster(alpha)).toThrow();
 });
+
+test("an instance cannot name itself as its predecessor to resolve conflicting claims", () => {
+  const { api, file, start } = fixture();
+  api.join(alpha);
+  api.join(beta);
+  const work = spec("reader", "d");
+  start(alpha, work);
+  for (const original of [worker(work), alpha]) {
+    const replacement = { ...original, instance: "successor" };
+    expect(api.join(replacement)).toEqual({ state: "conflict" });
+    const before = readFileSync(file, "utf8");
+    expect(() => api.join(original, original.instance)).toThrow();
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(() => api.inbox(original)).toThrow();
+    const resumed = api.join(replacement, original.instance);
+    expect(resumed.state).toBe("joined");
+    expect(api.join(replacement)).toEqual(resumed);
+    expect(() => api.join(original)).toThrow();
+  }
+});
+
+test("a duplicate start or resume cannot move presence backwards after a clock change", () => {
+  const { api, file, advance } = fixture();
+  const joined = api.join(alpha);
+  const next = { ...alpha, instance: "new" };
+  const before = readFileSync(file, "utf8");
+  advance(-1);
+  expect(() => api.join(alpha)).toThrow();
+  expect(() => api.join(next, alpha.instance)).toThrow();
+  expect(readFileSync(file, "utf8")).toBe(before);
+  advance(1);
+  expect(api.join(next, alpha.instance)).toEqual(joined);
+});
