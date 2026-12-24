@@ -232,3 +232,37 @@ test("an explicit retry replaces only an unclaimed notice and fences a delayed h
   expect(finish(project, last.notice.attempt, "not_written").continuation).toBe("written");
   expect(api.inbox(agent)).toHaveLength(1);
 });
+
+test("unsettled handoffs have their own bound and cannot crowd out ordinary work indefinitely", () => {
+  const { api, agent, project, prepare, action, key, advance, file, holder } = setup();
+  const { notice, result } = prepare();
+  expect(accept(project, notice.attempt, holder)).toBe(true);
+  const duplicate = { ...action, key: key() };
+  expect(prepare(duplicate).result.message_id).toBe(result.message_id);
+  // Fill the same project in a single transaction with valid independent
+  // copies of the pending question and answer. Keep the first outcome live.
+  project.edit(s => {
+    const [question, answer] = s.messages;
+    for (let i = 1; i < 256; i++) {
+      const id = () => crypto.randomUUID().replaceAll("-", "");
+      const q = structuredClone(question), a = structuredClone(answer);
+      q.id = a.reply_to = id();
+      a.id = q.recipients[0].answer = id();
+      q.keys = [key()];
+      a.keys = [key()];
+      a.continuation.attempt = id();
+      a.continuation.phase = "pending";
+      s.messages.push(q, a);
+    }
+  });
+  advance(32 * 86400000);
+  const next = api.message(agent, { key: key(), text: "Next", to: api.roster(alpha)[0].participant, request: true });
+  api.read(alpha, next.message_id);
+  const fresh = { ...action, reply_to: next.message_id, key: key() };
+  expect(() => prepare(fresh)).toThrow();
+  expect(api.inbox(agent)).toEqual([]);
+  expect(api.join(beta).state).toBe("joined");
+  expect(readFileSync(file, "utf8")).not.toContain(duplicate.key);
+  expect(finish(project, notice.attempt, "written").continuation).toBe("written");
+  expect(prepare(fresh).result.continuation).toBe("pending");
+});

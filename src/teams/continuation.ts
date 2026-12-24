@@ -30,6 +30,12 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     const phase = answer.continuation?.phase;
     if (prior && (!answer.text || replay || !retry || phase !== "refused" && phase !== "pending")) return { result };
     if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
+    // Unsettled notices retain both references beyond body expiry. Bound
+    // new notices independently so a lost holder cannot fill the project.
+    // Replacing a pending notice takes no additional slot.
+    if (phase !== "pending" && s.messages.filter(m =>
+      m.continuation?.phase === "pending" || m.continuation?.phase === "uncertain").length >= 256)
+      throw new Error("too many unresolved handoffs");
     const gen = checked ?? generation(target), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
     return { result: status(answer), notice: { name: target.worker.name, run, gen, attempt } };

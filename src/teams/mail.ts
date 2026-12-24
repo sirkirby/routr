@@ -123,7 +123,13 @@ export function expire(s: State, now: number) {
       if (retryable) m.retryDigest = retryDigest(m.id, m.text);
       m.text = null;
     }
-    if (!retryable) delete m.retryDigest;
+    if (!retryable) {
+      delete m.retryDigest;
+      // An unsettled handoff can keep expired references alive. Keep the
+      // original key and fence later retries against a clock rollback.
+      if (m.text === null && m.keys.length > 1)
+        for (const key of m.keys.splice(1)) s.prunedThrough = Math.max(s.prunedThrough ?? 0, keyDay(key));
+    }
     // Expired content cannot cause a late dispatch. Keep the resolution
     // until the holder or sender settles a potentially lost handoff.
     const phase = m.continuation?.phase;

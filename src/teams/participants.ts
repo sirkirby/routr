@@ -62,15 +62,46 @@ function find(members: Member[], who: Caller) {
 const fresh = (key: string, worker: Worker | null): Member => ({
   id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
 });
-export function join(members: Member[], who: Caller, now: number, previous?: string) {
+export type Archived = (...keys: string[]) => boolean;
+const retiredInstance = (m: Member, value: string) => fingerprint("instance", m.session, value);
+const retiredRun = (run: string) => fingerprint("run", run);
+
+// Batch old identities. Never remove an owner still needed by a retained
+// worker, a participant referenced by mail or progress that can still drain.
+export function takeRetired(s: { members: Member[] }, referenced: Set<string>) {
+  const ended = new Set(s.members.filter(m => m.status === "ended").map(m => m.id));
+  const remove = new Set<string>();
+  for (const m of s.members) {
+    const w = m.worker;
+    if (!w) continue;
+    if (ended.has(m.id) && !referenced.has(m.id) && (ended.has(w.owner) || w.launch === "refused" || w.drained)) remove.add(m.id);
+    else referenced.add(w.owner);
+  }
+  for (const m of s.members) if (!m.worker && ended.has(m.id) && !referenced.has(m.id)) remove.add(m.id);
+  if (remove.size + s.members.reduce((n, m) => n + m.retired.length, 0) < 256) return;
+  const keys: string[] = [];
+  s.members = s.members.filter(m => {
+    if (remove.has(m.id)) {
+      keys.push(m.session);
+      if (m.worker) keys.push(retiredRun(m.worker.run));
+      return false;
+    }
+    for (const id of m.retired) keys.push(retiredInstance(m, id));
+    m.retired = [];
+    return true;
+  });
+  return keys;
+}
+
+export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {
   const next = instance(who.instance);
   let m = find(members, who);
   if (!m) {
-    if (previous !== undefined) throw new Error("unknown session");
+    if (previous !== undefined || archived(session(who))) throw new Error("unknown session");
     m = fresh(session(who), null);
     members.push(m);
   }
-  if (m.status === "ended" || m.retired.includes(next)) throw new Error("retired");
+  if (m.status === "ended" || m.retired.includes(next) || m.instance !== null && next !== m.instance && archived(retiredInstance(m, next))) throw new Error("retired");
   if (now < m.seen) throw new Error("clock changed");
   if (previous !== undefined) {
     // A duplicate start can refresh presence, but resolving competing
@@ -110,11 +141,12 @@ export function end(members: Member[], me: Member) {
     m.description = "";
   }
 }
-export function reserve(members: Member[], me: Member, spec: Reservation) {
+export function reserve(members: Member[], me: Member, spec: Reservation, archived: Archived) {
   if (me.worker || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
   const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
   if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
     prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
+  if (archived(key, retiredRun(spec.run))) throw new Error("retired");
   // The caller has verified this new record under the name lock. Only an
   // accepted predecessor can be superseded without launch reconciliation.
   const previous = members.find((m) => m.status !== "ended" && m.worker?.name === spec.name);

@@ -15,9 +15,9 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     checkAddress(project, me);
     return me;
   };
-  const bind = (who: Caller, worker: Reservation) => project.edit((s, now) => {
+  const bind = (who: Caller, worker: Reservation) => project.edit((s, now, archived) => {
     checkReservation(project, worker);
-    return reserve(s.members, actor(s.members, who, now), worker);
+    return reserve(s.members, actor(s.members, who, now), worker, archived);
   });
   const enrollment = (who: Caller, isolated: boolean): Enrollment => async (worker) => {
     const participant = await retryBusy(() => bind(who, { ...worker, isolated }));
@@ -32,7 +32,7 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
   return {
     enrollment,
     wait: (who: Caller, options?: Parameters<typeof wait>[2]) => wait(project, who, options, lease),
-    join: (who: Caller, previous?: string) => project.edit((s, now) => join(s.members, who, now, previous)),
+    join: (who: Caller, previous?: string) => project.edit((s, now, archived) => join(s.members, who, now, previous, archived)),
     roster: (who: Caller) => project.edit((s, now) => {
       const me = actor(s.members, who, now);
       return roster(s.members, me, now, lease, (m) => available(project, m), (m) => !!pair(s.pairs, me.id, m.id)?.active);

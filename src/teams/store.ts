@@ -1,5 +1,6 @@
 // One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
 // one rename. A crash leaves either version usable. Never wait for a harness under this guard.
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fields } from "../platform/fields.ts";
@@ -8,9 +9,9 @@ import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } f
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { exact, timestamp, validMembers, type Member } from "./participants.ts";
+import { digest, exact, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-type State = { format: 1; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -34,6 +35,10 @@ function directory(home: string, root: string) {
 function valid(value: unknown, project: string): value is State {
   const s = fields(value);
   const keys = ["format", "project", "members", "messages", "pairs"];
+  if (Object.hasOwn(s, "archive")) {
+    if (!digest(s.archive)) return false;
+    keys.push("archive");
+  }
   if (Object.hasOwn(s, "prunedThrough")) {
     if (!timestamp(s.prunedThrough)) return false;
     keys.push("prunedThrough");
@@ -45,6 +50,45 @@ function valid(value: unknown, project: string): value is State {
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
+// The snapshot points at immutable batches of replay digests. Write the
+// batch first so a crash leaves the old snapshot authoritative. Only a new
+// identity needs to consult history. Missing or damaged history denies entry.
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+function retired(dir: string, project: string, head: string | undefined): Archived {
+  return (...keys) => {
+    let id = head;
+    while (id) {
+      const path = join(dir, id + ".retired");
+      check(path, false);
+      const text = readFileSync(path, "utf8");
+      if (hash(text) !== id) throw new Error("retired identities unavailable");
+      const batch = fields(JSON.parse(text));
+      if (!exact(batch, ["project", "previous", "keys"]) || batch.project !== project ||
+        !(batch.previous === null || digest(batch.previous)) || !Array.isArray(batch.keys) || !batch.keys.every(digest))
+        throw new Error("invalid retired identities");
+      if (batch.keys.some(key => keys.includes(key))) return true;
+      id = batch.previous ?? undefined;
+    }
+    return false;
+  };
+}
+function compact(s: State) {
+  const referenced = new Set<string>(), links = new Set<string>();
+  for (const m of s.messages) {
+    referenced.add(m.sender);
+    for (const r of m.recipients) referenced.add(r.participant);
+    links.add(m.sender + m.to);
+  }
+  const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
+  s.pairs = s.pairs.filter(p => p.active && live.has(p.left) && live.has(p.right) ||
+    links.has(p.left + p.right) || links.has(p.right + p.left));
+  const keys = takeRetired(s, referenced);
+  if (!keys) return;
+  const batch = { project: s.project, previous: s.archive ?? null, keys };
+  s.archive = hash(JSON.stringify(batch) + "\n");
+  return batch;
+}
+
 export type Project = ReturnType<typeof projectStore>;
 export function projectStore(cwd: string, clock = Date.now) {
   try { return openProject(cwd, clock); } catch (error) {
@@ -60,7 +104,7 @@ function openProject(cwd: string, clock: () => number) {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
   }
-  function edit<T>(fn: (state: State, now: number) => T): T {
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T): T {
     let result!: T;
     try {
       verify();
@@ -73,12 +117,23 @@ function openProject(cwd: string, clock: () => number) {
         const before = JSON.stringify(state);
         expire(state, now);
         if (state.permits) state.permits = activePermits(state.permits, now);
-        result = fn(state, now);
+        result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        const batch = compact(state);
         const after = JSON.stringify(state);
         verify();
         if (before !== after) {
           if (Buffer.byteLength(after) + 1 + mailReserve(state.messages) > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          if (batch) {
+            const path = join(dir, state.archive + ".retired");
+            if (stat(path)) {
+              check(path, false);
+              if (hash(readFileSync(path, "utf8")) !== state.archive) throw new Error("archive changed");
+            } else {
+              if (stat(path + ".tmp." + process.pid)) throw new Error("cannot archive");
+              writeJsonAtomic(path, batch, { mkdir: false, preserveOnError: true, mode: 0o600 });
+            }
+          }
           writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
         }
         return true;

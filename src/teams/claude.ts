@@ -34,8 +34,8 @@ export async function leadStart(cwd: string, input: unknown, verified: { caller:
     if (!origin || origin.session !== who.session) return;
     const project = projectStore(cwd, clock);
     if (project.project !== verified.project) return;
-    return await retryBusy(() => project.edit((s, now) => {
-      const result = join(s.members, who, now, previous);
+    return await retryBusy(() => project.edit((s, now, archived) => {
+      const result = join(s.members, who, now, previous, archived);
       if (result.state !== "joined") return;
       const me = current(s.members, who, now);
       return { participant: me.id, ...projectLeads(s.members, me, now) };
@@ -52,7 +52,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string)
     const origin = direct(cwd, input);
     if (!origin) return;
     const project = projectStore(cwd);
-    return await retryBusy(() => project.edit((s, now) => {
+    return await retryBusy(() => project.edit((s, now, archived) => {
       const member = s.members.find((m) => sameSession(m, origin)), w = member?.worker;
       // A timeout may precede the only startup hook. Keep the instance
       // pending until the owner reconciles the original launch.
@@ -61,7 +61,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string)
         record.id === w.run && record.kind === origin.harness && realPath(record.cwd) === realPath(cwd));
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
-      return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now).state;
+      return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now, undefined, archived).state;
     }));
   } catch { return; } // a lifecycle hook must never stop the harness
 }
