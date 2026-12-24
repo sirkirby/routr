@@ -104,31 +104,31 @@ export function claudeCalls(cwd: string, who: Caller, server = "routr", clock = 
         });
       } catch { return; }
     },
-    approve(input: unknown, request: string) {
+    async approve(input: unknown, request: string) {
       try {
         const tool = directTool(cwd, input, who, prefix);
         if (!tool || !identifier(request)) return;
         const call = operation(server, tool.name, tool.input);
         if (!call) return;
-        return project.edit((s, now) => {
+        return await retryBusy(() => project.edit((s, now) => {
           const me = current(s.members, who, now);
           if (!inbox(s, me, "open").some((m) => m.request && m.message_id === request)) return;
           return issue(s.permits ??= [], me, request, call, now);
-        });
+        }));
       } catch { return; }
     },
-    take(name: unknown, input: unknown) {
+    async take(name: unknown, input: unknown) {
       try {
         const { callId, ...args } = fields(input), call = operation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
-        return project.edit((s, now) => {
+        return await retryBusy(() => project.edit((s, now) => {
           const me = current(s.members, who, now);
           const request = consume(s.permits ?? [], me, callId, call);
           if (!request) return;
           const item = inbox(s, me, "open").find((m) => m.request && m.message_id === request);
           if (!item || call.name !== "inbox" && !item.read) return;
           return { request, args: call.text === null ? {} : { text: call.text } };
-        });
+        }));
       } catch { return; }
     },
   };

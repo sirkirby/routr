@@ -456,9 +456,9 @@ test("enrolled launch confirms the reserved session only after submission and ke
       api.join(lead);
       let early, worker, outcome;
       const result = await launch(process.argv.slice(3), {
-        enroll(spec) {
+        async enroll(spec) {
           if (mode === "unavailable") throw new Error("private-error");
-          const settle = api.enrollment(lead, false)(spec);
+          const settle = await api.enrollment(lead, false)(spec);
           worker = { role: "worker", session: spec.session, instance: "private-worker", harness: spec.harness, run: spec.run };
           early = api.join(worker).state;
           return async (state) => outcome = await settle(state);
@@ -479,6 +479,8 @@ test("enrolled launch confirms the reserved session only after submission and ke
       if (mode === "normal") {
         expect([result.ok, outcome, late, roster]).toEqual([true, "accepted", "joined", ["inbox", "inbox"]]);
         const argv = JSON.parse(readFileSync(join(w.home, "argv.jsonl"), "utf8").trim());
+        expect(result.start.argv).toEqual(argv);
+        expect(result.ran.some(line => line.includes("--session-id " + result.worker.session))).toBe(true);
         expect(argv.filter((v) => v === "--session-id")).toHaveLength(1);
         expect(argv[argv.indexOf("--session-id") + 1]).toBe(result.worker.session);
         expect(argv).not.toContain("--resume");

@@ -58,59 +58,59 @@ function setup() {
   return { ...f, who, calls, ask, request, event };
 }
 
-test("a direct Claude invocation grants only the exact operation, arguments, instance and request", () => {
+test("a direct Claude invocation grants only the exact operation, arguments, instance and request", async () => {
   const { api, file, who, calls, event, request, peer } = setup();
   for (const change of [{ agent_id: null }, { parent_thread_id: "child" }, { agent_type: "native" }, { cwd: peer },
     { hook_event_name: "PostToolUse" }, { session_id: crypto.randomUUID() }, { tool_input: { callId: "mine" } },
     { tool_name: "mcp__another__inbox" }, { tool_name: "mcp__routr__unknown" }, { tool_input: null }])
-    expect(calls.approve({ ...event(), ...change }, request)).toBeUndefined();
+    expect(await calls.approve({ ...event(), ...change }, request)).toBeUndefined();
   const text = "Private proposed answer", args = { text };
   const approval = () => calls.approve(event("answer", args), request);
-  const premature = approval();
-  expect(calls.take("answer", { callId: premature, text })).toBeUndefined();
-  const readId = calls.approve(event(), request);
-  expect(calls.take("inbox", { callId: readId })).toEqual({ request, args: {} });
-  expect(calls.take("inbox", { callId: readId })).toBeUndefined();
+  const premature = await approval();
+  expect(await calls.take("answer", { callId: premature, text })).toBeUndefined();
+  const readId = await calls.approve(event(), request);
+  expect(await calls.take("inbox", { callId: readId })).toEqual({ request, args: {} });
+  expect(await calls.take("inbox", { callId: readId })).toBeUndefined();
   expect(api.status(alpha, request).recipients[0].read).toBe(false);
   api.read(who, request);
-  expect(calls.take("answer", { callId: premature, text })).toBeUndefined();
-  expect(calls.take("continue", { callId: approval(), text })).toBeUndefined();
-  const altered = approval();
-  expect(calls.take("answer", { callId: altered, text: "different" })).toBeUndefined();
-  expect(calls.take("answer", { callId: altered, text })).toBeUndefined();
-  const callId = approval(), disk = readFileSync(file, "utf8");
+  expect(await calls.take("answer", { callId: premature, text })).toBeUndefined();
+  expect(await calls.take("continue", { callId: await approval(), text })).toBeUndefined();
+  const altered = await approval();
+  expect(await calls.take("answer", { callId: altered, text: "different" })).toBeUndefined();
+  expect(await calls.take("answer", { callId: altered, text })).toBeUndefined();
+  const callId = await approval(), disk = readFileSync(file, "utf8");
   for (const sentinel of [callId, session, who.instance, text]) expect(disk).not.toContain(sentinel);
-  expect(calls.take("answer", { callId, text })).toEqual({ request, args });
-  expect(calls.take("answer", { callId, text })).toBeUndefined();
+  expect(await calls.take("answer", { callId, text })).toEqual({ request, args });
+  expect(await calls.take("answer", { callId, text })).toBeUndefined();
   expect(api.status(alpha, request).recipients[0].answer).toBeNull();
 });
 
-test("a delayed MCP call cannot follow a replacement request, a resumed session or a different server", () => {
+test("a delayed MCP call cannot follow a replacement request, a resumed session or a different server", async () => {
   const { api, calls, cwd, who, clock, event, request, ask, advance } = setup();
-  const issue = (id) => ({ callId: calls.approve(event(), id) });
-  const saved = issue(request);
+  const issue = async (id) => ({ callId: await calls.approve(event(), id) });
+  const saved = await issue(request);
   api.cancel(alpha, request);
   const next = ask();
-  expect(calls.take("inbox", saved)).toBeUndefined();
-  expect(calls.approve(event(), request)).toBeUndefined();
-  const expired = issue(next);
+  expect(await calls.take("inbox", saved)).toBeUndefined();
+  expect(await calls.approve(event(), request)).toBeUndefined();
+  const expired = await issue(next);
   advance(10000);
-  expect(calls.take("inbox", expired)).toBeUndefined();
-  expect(claudeCalls(cwd, who, "other", clock).take("inbox", issue(next))).toBeUndefined();
-  const late = issue(next), resumed = { ...who, instance: "replacement" };
+  expect(await calls.take("inbox", expired)).toBeUndefined();
+  expect(await claudeCalls(cwd, who, "other", clock).take("inbox", await issue(next))).toBeUndefined();
+  const late = await issue(next), resumed = { ...who, instance: "replacement" };
   api.join(resumed, who.instance);
-  expect(calls.take("inbox", late)).toBeUndefined();
-  expect(claudeCalls(cwd, resumed, "routr", clock).take("inbox", late)).toBeUndefined();
+  expect(await calls.take("inbox", late)).toBeUndefined();
+  expect(await claudeCalls(cwd, resumed, "routr", clock).take("inbox", late)).toBeUndefined();
   expect(api.status(alpha, next).recipients[0].read).toBe(false);
 });
 
 test("two processes sharing a server proof cannot both take one call", async () => {
   const { home, cwd, calls, request, who, event, clock } = setup();
-  const callId = calls.approve(event(), request);
+  const callId = await calls.approve(event(), request);
   const code = `import { claudeCalls } from ${JSON.stringify(new URL("../../src/teams/claude.ts", import.meta.url).href)};
     const { who, callId } = JSON.parse(await Bun.stdin.text());
     const bridge = claudeCalls(process.cwd(), who, "routr", () => ${clock()});
-    console.log(bridge.take("inbox", { callId }) ? "allowed" : "denied");`;
+    console.log(await bridge.take("inbox", { callId }) ? "allowed" : "denied");`;
   async function take() {
     const child = Bun.spawn([process.execPath, "--no-env-file", "-e", code], {
       cwd, env: { HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
@@ -123,15 +123,15 @@ test("two processes sharing a server proof cannot both take one call", async () 
   expect((await Promise.all([take(), take()])).sort()).toEqual(["allowed", "denied"]);
 });
 
-test("malformed or duplicated proofs prevent reading and preserve the original file", () => {
+test("malformed or duplicated proofs prevent reading and preserve the original file", async () => {
   const { file, calls, event, request } = setup();
-  const callId = calls.approve(event(), request);
+  const callId = await calls.approve(event(), request);
   const original = JSON.parse(readFileSync(file, "utf8"));
   const [p] = original.permits;
   for (const permits of [[p, p], [{ ...p, extra: "unknown" }], [{ ...p, proof: "bad" }], null]) {
     const malformed = JSON.stringify({ ...original, permits });
     writeFileSync(file, malformed);
-    expect(calls.take("inbox", { callId })).toBeUndefined();
+    expect(await calls.take("inbox", { callId })).toBeUndefined();
     expect(readFileSync(file, "utf8")).toBe(malformed);
   }
 });
@@ -426,4 +426,24 @@ test("a permanent departure closes obligations without hiding the original quest
   expect((await api.wait(who)).messages).toEqual([]);
   expect(api.inbox(who, true)).toEqual([]);
   expect(api.read(who, request).text).toBe("question");
+});
+
+test("a busy guard delays enrollment and direct calls without duplicating a permit", async () => {
+  const { api, file, calls, request, event, reserve } = setup();
+  const { underGuard } = await import("../../src/platform/state-files.ts");
+  async function delayed(run) {
+    let pending;
+    expect(underGuard(file, () => { pending = run(); return true; })).toBe(true);
+    return await pending;
+  }
+  const callId = await delayed(() => calls.approve(event(), request));
+  expect(typeof callId).toBe("string");
+  expect(await delayed(() => calls.take("inbox", { callId }))).toEqual({ request, args: {} });
+  expect(await calls.take("inbox", { callId })).toBeUndefined();
+  const s = spec("writer", "a");
+  reserve(alpha, s);
+  await recordStore().lock(s.name, async () => {
+    const settle = await delayed(() => api.enrollment(alpha, false)(s));
+    expect(typeof settle).toBe("function");
+  });
 });

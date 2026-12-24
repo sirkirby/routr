@@ -126,7 +126,7 @@ type Ranked = { subscription: string; usable: number | null; use: string; metere
 // Internal only. Supplied by a verified integration, never inferred from --lead-session
 // or an environment variable. The reservation runs before the holder is started.
 export type Enrollment = (worker: { name: string; run: string; session: string; harness: string }) =>
-  (result: "refused" | "uncertain" | "accepted") => Promise<"refused" | "uncertain" | "accepted">;
+  Promise<(result: "refused" | "uncertain" | "accepted") => Promise<"refused" | "uncertain" | "accepted">>;
 export type Options = { enroll?: Enrollment; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };

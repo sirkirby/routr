@@ -19,8 +19,8 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     checkReservation(project, worker);
     return reserve(s.members, actor(s.members, who, now), worker);
   });
-  const enrollment = (who: Caller, isolated: boolean): Enrollment => (worker) => {
-    const participant = bind(who, { ...worker, isolated });
+  const enrollment = (who: Caller, isolated: boolean): Enrollment => async (worker) => {
+    const participant = await retryBusy(() => bind(who, { ...worker, isolated }));
     return (result) => retryBusy(() => project.edit((s, now) => {
       const owner = actor(s.members, who, now), member = s.members.find((m) => m.id === participant);
       // A prompt receipt alone cannot bind the wrong or unreadable retained session.

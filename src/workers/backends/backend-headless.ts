@@ -62,6 +62,7 @@ const refusal = (message: string, next: Step[] = []) => Object.assign(new Error(
 // Why a holder did not come up, in routr's words (the holder records a fixed code when it cannot open its channel).
 const NOT_STARTED = (p: Probe) => p.state === "unreadable" ? p.why : fields(p.released).why === "path_too_long" ? "the worker's socket path would be longer than this system allows (your home folder's path is too long); headless workers cannot run from this home"
   : fields(p.released).why === "channel_not_bound" ? "the worker's process could not open its channel"
+  : p.state === "enrollment_failed" ? "The local team reservation failed before worker startup."
   : p.state === "starting" ? "the worker's process is still starting and has not answered on its channel yet"
   : p.state === "unreachable" ? "the worker's process does not answer on its channel"
   : `the worker's process did not start (${p.state})`;
@@ -145,7 +146,7 @@ const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")
 // Called by launch once the arguments, task and advice are checked. Every refusal comes before anything is written or
 // started; then it reserves the name, starts the holder and hands it the prompt over the channel, all within --timeout.
 // `out` is launch's answer, filled in place. Its failures end here, as a pane's do, and it answers what the launch did.
-type Binding = { session: string; settle?: ReturnType<Enrollment>; result: "refused" | "uncertain" | "accepted" };
+type Binding = { session: string; settle?: Awaited<ReturnType<Enrollment>>; result: "refused" | "uncertain" | "accepted" };
 export async function launchHeadless(o: LaunchArgs, out: LaunchResult, ctx: Launch): Promise<Outcome> {
   const submitted = () => out.steps.some((s) => s.step === "prompt");
   let binding: Binding | undefined;
@@ -169,7 +170,7 @@ export async function launchHeadless(o: LaunchArgs, out: LaunchResult, ctx: Laun
 }
 async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, enroll, checkListed = async () => {} }: Launch, binding?: Binding) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
-  const defaults = { kind: o.kind, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
+  const defaults = { kind: o.kind, initialSession: binding?.session, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
   if (!HEADLESS_KINDS.includes(o.kind)) throw new Error(`outside herdr, routr launch starts ${andList(HEADLESS_KINDS.map((k) => HARNESSES[k].label))} workers only; run the lead inside herdr for a ${HARNESSES[o.kind].label} worker`);
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (!prompt || !o.model) throw new Error("Missing headless launch details");
@@ -204,11 +205,11 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
-  const store = recordStore(), p: Probe = await store.lock(o.name, (assertOwned) => {
+  const store = recordStore(), p: Probe = await store.lock(o.name, async (assertOwned) => {
     if (enroll && binding) {
       const record = store.reserved(o.name);
       if (!holderRecord(record) || !isDeepStrictEqual(record, expected)) return { state: "replaced_before_start" };
-      try { binding.settle = enroll({ name: o.name, run: record.id, session: binding.session, harness: o.kind }); }
+      try { binding.settle = await enroll({ name: o.name, run: record.id, session: binding.session, harness: o.kind }); }
       catch { return { state: "enrollment_failed" }; }
     }
     return becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned });
