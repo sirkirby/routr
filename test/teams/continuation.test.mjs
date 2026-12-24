@@ -196,3 +196,19 @@ test("a busy worker record delays only the send observation and never credits an
   expect(observedIn(folder).sends).toHaveLength(1);
   expect(accept(project, notice.attempt, holder)).toBe(false);
 });
+
+test("a new retry key cannot revive an expired answer even after a refused notice", () => {
+  const { api, agent, action, reply, prepare, project, key, advance, file } = setup();
+  const { result, notice } = prepare();
+  finish(project, notice.attempt, false);
+  advance(7 * 86400000 + 1);
+  const retry = { ...action, retry: true, key: key() };
+  const saved = prepare(retry);
+  expect(saved.notice).toBeUndefined();
+  expect(saved.result).toMatchObject({ message_id: result.message_id, continuation: "refused", recipients: [{ expired: true }] });
+  expect(prepare(retry)).toEqual(saved);
+  expect(api.message(alpha, { ...reply, key: key() })).toEqual(saved.result);
+  expect(() => prepare({ ...retry, key: key(), text: "different" })).toThrow();
+  expect(api.inbox(agent)).toEqual([]);
+  expect(readFileSync(file, "utf8")).not.toContain(reply.text);
+});

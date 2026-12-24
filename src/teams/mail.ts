@@ -90,6 +90,8 @@ export function validMail(value: unknown, members: Member[], pairs: Pair[]): val
 // original text during the remaining window, without keeping it readable.
 const retryDigest = (id: string, text: string) => createHash("sha256").update(JSON.stringify([id, text])).digest("hex");
 
+const sameText = (m: Message, text: string) => m.text === null ? m.retryDigest === retryDigest(m.id, text) : m.text === text;
+
 // Bodies expire separately from references. Keep a linked request and its replies until
 // all have expired. An old operation key cannot create a new delivery after pruning.
 export function expire(s: State, now: number) {
@@ -137,8 +139,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
   const target = reply ? parent?.sender : action.to, request = !reply && action.request;
   const prior = s.messages.find((m) => m.sender === me.id && m.keys.includes(key));
   if (prior) {
-    const same = prior.text === null ? prior.retryDigest === retryDigest(prior.id, text) : prior.text === text;
-    if (!same || prior.request !== request || prior.to !== target ||
+    if (!sameText(prior, text) || prior.request !== request || prior.to !== target ||
       prior.reply_to !== (reply ? action.reply_to : null)) throw new Error("different operation");
     return status(prior);
   }
@@ -147,7 +148,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, chec
     if (!responding?.read || responding.withdrawn) throw new Error("cannot answer");
     if (responding.answer) {
       const answer = s.messages.find((m) => m.id === responding.answer);
-      if (!answer || answer.text !== text) throw new Error("already answered");
+      if (!answer || !sameText(answer, text)) throw new Error("already answered");
       answer.keys.push(key);
       return status(answer);
     }

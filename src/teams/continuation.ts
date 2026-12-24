@@ -25,7 +25,7 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     let checked: number | undefined;
     const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); });
     const answer = s.messages.find((m) => m.id === result.message_id)!;
-    if (prior && (replay || !retry || answer.continuation?.phase !== "refused")) return { result };
+    if (prior && (!answer.text || replay || !retry || answer.continuation?.phase !== "refused")) return { result };
     if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
     const gen = checked ?? generation(target), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
