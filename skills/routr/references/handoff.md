@@ -40,6 +40,12 @@ a leading tilde, adjacent backslashes or a trailing backslash. Spaces, backslash
 `=`, `command` is null. History (`ran`, `would_run`) is display only, with prompt lengths in place of prompt
 text; only follow-up steps go in `next`.
 
+## Worker marker
+
+routr sets `ROUTR_WORKER=1` on headless and terminal workers and on new pane shells. Existing panes keep
+their environment. Descendants can inherit the marker, including later commands in a reused shell. Never
+use it to identify a lead or decide who can read a message.
+
 ## Trace context
 
 routr gives headless workers, terminal workers, and workers in a pane it makes (a split or a new worktree), the OpenTelemetry context

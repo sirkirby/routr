@@ -40,7 +40,7 @@ import { HARNESSES } from "../src/harnesses/harnesses.ts";
 import { worktreesFromGit } from "../src/workers/cleanup.ts";
 import { displayCommand } from "../src/cli/next.ts";
 import { processError } from "../src/platform/process-boundary.ts";
-import { CARRIERS, carriersFrom } from "../src/platform/worker-env.ts";
+import { CARRIERS, carriersFrom, WORKER_MARKER } from "../src/platform/worker-env.ts";
 import { installedAt, probe } from "../src/platform/processes.ts";
 import { realOr } from "../src/platform/state-files.ts";
 
@@ -116,7 +116,7 @@ export async function smokeCarriers({ herdr = runHerdr, git = gitIn, env = proce
   // The panes whose shell is fish, which has its own word for unset (the herdr module's SHELLS).
   const fishPanes = new Set();
   let failed = 0;
-  const say = (what, missing) => { if (missing.length) failed++; log(`${what}: ${missing.length ? `FAILED (${missing.join(", ")} did not arrive exactly)` : `ok (${CARRIERS.join(", ")} arrived exactly)`}`); };
+  const say = (what, missing) => { if (missing.length) failed++; log(`${what}: ${missing.length ? `FAILED (${missing.join(", ")} did not arrive exactly)` : `ok (${CARRIERS.join(", ")} and ROUTR_WORKER arrived exactly)`}`); };
   // `pane`'s shell at a prompt in `cwd`: its family.
   const shellOf = async (pane, cwd, what = "the pane's shell") => {
     let shell = "posix";
@@ -157,9 +157,9 @@ export async function smokeCarriers({ herdr = runHerdr, git = gitIn, env = proce
   try {
     if (carriersFrom(sent).withheld.length) throw new Error("the smoke's own carriers are outside routr's limits");
     {
-      const { pane, shell } = await split(sent);
+      const { pane, shell } = await split(sent, WORKER_MARKER);
       const got = await envIn(pane, shell, "split");
-      say(`split pane, ${shell} shell`, got ? missingIn(got, sent) : CARRIERS);
+      say(`split pane, ${shell} shell`, got ? missingIn(got, { ...sent, ...WORKER_MARKER }) : CARRIERS);
     }
     {
       const v = HARNESSES.claude.folder.variable, folder = join(dir, "account");
@@ -176,13 +176,13 @@ export async function smokeCarriers({ herdr = runHerdr, git = gitIn, env = proce
     if (process.platform === "win32") log("agent: not checked on Windows (another process's environment cannot be read there)");
     else {
       const markers = agentCarriers();
-      const { pane } = await split(markers);
+      const { pane } = await split(markers, WORKER_MARKER);
       const started = await herdr(["agent", "start", "routr-smoke-carriers", "--kind", "claude", "--pane", pane, "--timeout", "20000"], 25000);
       if (!started.ok && !["agent_not_ready", "timeout"].includes(started.data?.error?.code)) throw processError(started);
       const pid = await harnessIn(pane);
       if (!pid) throw new Error("no process in the pane is Claude Code itself (by its argv0, or the file `claude` on PATH resolves to): its environment was not read");
       const text = process.platform === "linux" ? readFileSync(`/proc/${pid}/environ`, "utf8") : (await probe("/bin/ps", ["eww", "-o", "command=", "-p", String(pid)], { separate: true }))?.out ?? "";
-      say(`agent (claude, pid ${pid})`, missingInText(text, markers));
+      say(`agent (claude, pid ${pid})`, missingInText(text, { ...markers, ...WORKER_MARKER }));
     }
   } catch (e) { failed++; log(`FAILED: ${e?.message ?? e}`); }
   finally {
@@ -207,13 +207,13 @@ export async function smokeCarriers({ herdr = runHerdr, git = gitIn, env = proce
     workspace = made?.workspace?.workspace_id ?? null; tree = made?.worktree?.path ?? null;
     if (typeof made?.root_pane?.pane_id !== "string" || !workspace || !tree) throw new Error("herdr worktree create returned an answer this check cannot read");
     const { passed, expected } = leftOut(sent);
-    const { pane, closed } = await worktreePane((a, _shown, tolerate) => (tolerate ? herdr(a, 15000) : call(a)), made.root_pane.pane_id, tree, passed);
+    const { pane, closed } = await worktreePane((a, _shown, tolerate) => (tolerate ? herdr(a, 15000) : call(a)), made.root_pane.pane_id, tree, passed, { env: WORKER_MARKER });
     if (!closed) { failed++; log(`FAILED: could not close the worktree's root pane ${made.root_pane.pane_id}`); }
     const left = ((await call(["pane", "list", "--workspace", workspace])).data?.result?.panes ?? []).map((p) => p.pane_id);
     if (left.length !== 1 || left[0] !== pane) { failed++; log(`FAILED: the worktree's workspace holds ${left.length} panes, not only the new one`); }
     const shell = await shellOf(pane, tree, "the worktree pane's shell");
     const got = await envIn(pane, shell, "worktree");
-    say(`worktree pane, ${shell} shell, one carrier empty`, got ? missingIn(got, expected) : CARRIERS);
+    say(`worktree pane, ${shell} shell, one carrier empty`, got ? missingIn(got, { ...expected, ...WORKER_MARKER }) : CARRIERS);
   } catch (e) { failed++; log(`FAILED: worktree: ${e?.message ?? e}`); }
   finally {
     // The folder goes only once nothing in it is still in use: the worktree removed (its git metadata is in the

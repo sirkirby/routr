@@ -175,16 +175,20 @@ test("a worker routr starts gets its lead's ROUTR_HOME: a headless worker inheri
   // Pane: the split that makes the pane carries it, shown as forwarded, never as its path.
   const answer = () => ({ warnings: [], start: { env: {} } }), found = { carriers: {}, withheld: [] };
   const split = answer(), got = paneEnv({ pane: undefined, found, plan: { A: "1" }, env: lead }, split);
-  expect(got.extraEnv).toEqual({ A: "1", ROUTR_HOME: own });
-  expect([split.start.env, split.warnings]).toEqual([{ ROUTR_HOME: FORWARDED }, []]);
-  expect(splitArgs("right", "/w", {}, { env: got.extraEnv }).slice(-4)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${own}`]);
-  expect(splitArgs("right", "/w", {}, { env: got.extraEnv, shown: true }).slice(-4)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${FORWARDED}`]);
+  expect(got.extraEnv).toEqual({ A: "1", ROUTR_HOME: own, ROUTR_WORKER: "1" });
+  expect([split.start.env, split.warnings]).toEqual([{ ROUTR_HOME: FORWARDED, ROUTR_WORKER: "1" }, []]);
+  expect(splitArgs("right", "/w", {}, { env: got.extraEnv }).slice(-6)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${own}`, "--env", "ROUTR_WORKER=1"]);
+  expect(splitArgs("right", "/w", {}, { env: got.extraEnv, shown: true }).slice(-6)).toEqual(["--env", "A=1", "--env", `ROUTR_HOME=${FORWARDED}`, "--env", "ROUTR_WORKER=1"]);
   // An existing pane keeps its shell's: nothing is passed, and the launch says so once.
   const kept = answer(), existing = paneEnv({ pane: "w1:p2", found, plan: {}, env: lead }, kept);
   expect([existing.extraEnv, kept.start.env, kept.warnings.map(warningCode)]).toEqual([{}, {}, ["routr_home_not_passed"]]);
   expect(JSON.stringify(kept)).not.toContain(own);
-  // A lead without it: nothing passed, nothing said, in a new pane or an existing one.
-  for (const pane of [undefined, "w1:p2"]) { const none = answer(); expect([paneEnv({ pane, found, plan: {}, env: { PATH: "/bin" } }, none).extraEnv, none]).toEqual([{}, answer()]); }
+  // No ROUTR_HOME to pass or warn about. Only a fresh split gets the marker.
+  for (const pane of [undefined, "w1:p2"]) {
+    const none = answer(), marker = pane ? {} : { ROUTR_WORKER: "1" };
+    expect(paneEnv({ pane, found, plan: {}, env: { PATH: "/bin" } }, none).extraEnv).toEqual(marker);
+    expect(none).toEqual({ warnings: [], start: { env: marker } });
+  }
 });
 
 test("an update under ROUTR_HOME: the daily job's stamp, lock and result are that folder's and need nothing made first, and the swap waits on the home folder's lock, which every setup shares", async () => {

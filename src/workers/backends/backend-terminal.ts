@@ -23,7 +23,7 @@ import { displayCommand, doNext, runNext, sendTemplate, templateCommand } from "
 import { launchFailed, STARTUP_INPUT } from "../../launch/launch-answer.ts";
 import { actHc, client, getTerminal, isAddress, isFinished, statusKind, statusWord, turnOf } from "../../platform/hc.ts";
 import { leadTerminal, openTerminal, placedWith } from "../../platform/core-tab.ts";
-import { accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";
+import { WORKER_MARKER, accountShownEnv, configLocations, FORWARDED, launchCarrierWarnings, savedOwnFoldersUnusable, terminalEnv } from "../../platform/worker-env.ts";
 import { processAlive, readJsonFile, writeJsonAtomic } from "../../platform/state-files.ts";
 import { start } from "../../platform/processes.ts";
 
@@ -190,7 +190,7 @@ async function startTerminal(o: LaunchArgs, out: LaunchResult, { prompt, env, se
     // An id its runner assigns as the harness starts (worker-session.ts) shows as a placeholder.
     shown = terminalPlan({ ...planOf({ kind: o.kind, model: o.model, effort: o.effort ?? null, cwd: out.cwd, subagent_model: o["subagent-model"], subagent_effort: o["subagent-effort"] }),
       session: sessionSource(o.kind)?.assign ? "<session id>" : undefined }, firstMessage(file));
-    out.start = { executable: h.executable, argv: shown.argv, env: { ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
+    out.start = { executable: h.executable, argv: shown.argv, env: { ...WORKER_MARKER, ...shown.env, ...Object.fromEntries([...Object.keys(found.carriers), ...Object.keys(locations)].map((k) => [k, FORWARDED])), ...accountShownEnv(o.account?.env) } };
     out.ran.push(displayCommand([h.executable, ...shown.argv]));
     out.prompt_chars = prompt.length;
     writeFileSync(file, prompt, { flag: "wx", mode: 0o600 });

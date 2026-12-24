@@ -549,7 +549,7 @@ the console on Windows (but a terminal worker's own, which is the one you see) a
 Harness reads and headless turns use the shared environment filter, which removes
 herdr's pane variables, herdr-core's terminal variables, the harness lead session names in the
 [harness record](harnesses.md#rules-that-hold-for-every-harness) and the trace-context
-carriers, preserving sign-in, provider and configuration settings; a headless turn then gets back only the carriers
+carriers, preserving sign-in, provider and configuration settings; a headless turn gets the worker marker and the carriers
 saved at launch ("Trace context", below) and, for an extra account, its folder variable ("More than one account of a harness", above). A terminal worker's runner supplies the same filter first. A test inventories process starts: each supplies that filter or names an exact
 exception for a non-harness process. Herdr clients and routr's `hc` and `herdr-app` calls keep their environment to find
 their session.
@@ -813,7 +813,7 @@ Windows is not measured. What that means on your machine:
   (`gen_ai.conversation.id`); no message text is printed, logged or sent.
 - **Its environment.** The base is the terminal's own, which is the core server's, not your lead's, through the same
   filter as every harness start, so a lead's identity a core picked up from the shell it started in is removed. Then the
-  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so an `hc` command the harness runs names its own terminal. Then only what
+  terminal's own `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and `HC_SCOPE`, so an `hc` command the harness runs names its own terminal. Then the worker marker and what
   launch saved: the checked trace-context carriers; exactly `CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
   `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and `ROUTR_HOME` when your lead has them set (the first six choose which
   sign-in a harness uses, and the last where a routr command the worker runs finds routr's folders; each is checked again on load, and shown as `<forwarded>` in `start.env`, never its path there, though a path inside the `ROUTR_HOME` folder, such as the run folder's, is printed as it is); an extra account's folder variable, in place of your lead's ("More than one account of a harness", above); and the subagent defaults. Nothing else of your lead's reaches it, and no
@@ -834,6 +834,16 @@ Windows is not measured. What that means on your machine:
   notes the end on success. Cleanup closes the linked row when it removes the folder. `watch` points to hc,
   and `workers` lists the worker.
 - **Sandboxes and sign-in.** As headless: launch refuses from a lead's sandbox it can see, and checks the harness's sign-in first.
+
+## Worker marker
+
+routr sets `ROUTR_WORKER=1` on each headless harness start, including a resumed worker, on the harness in
+a herdr-core terminal and on the shell of a pane it splits. The marker contains no name or session ID. It works
+even when the lead ID is unknown or the trace carrier is full. It grants no access and enables no integration.
+routr starts interactive Codex workers with `--no-daemon` so their hooks run outside the shared server.
+routr leaves existing panes alone. A split shell can keep the marker after the worker exits, and later processes
+can inherit it. A harness may also start hooks from another environment. Neither presence nor absence proves
+who started a session.
 
 ## Trace context
 

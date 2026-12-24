@@ -73,9 +73,9 @@ test("each harness's differences in a core terminal are data: its flags, and how
   expect(argv("grok")).toEqual(["--yolo", "--trust", "--model", "m", "the pointer"]);
   expect(argv("agy")).toEqual(["--dangerously-skip-permissions", "--add-dir", "/w", "--model", "m", "-i", "the pointer"]);
   expect(argv("kiro")).toEqual(["--v3", "chat", "--trust-all-tools", "--trust-workspace", "--model", "m", "the pointer"]);
-  // What differs in a core terminal is data: a pane starts Codex without its flag, and Kiro on V2, and only Kiro's headless
-  // start is neither (below). Every other harness starts the same in both.
-  expect(plan({ kind: "codex", model: "m" }).argv).not.toContain("--no-daemon");
+  // Both interactive Codex starts must keep hooks in the worker environment, even without a config override.
+  expect(plan({ kind: "codex", model: "m", cwd: "/w" }).argv).toEqual(argv("codex").slice(0, -1));
+  expect(plan({ kind: "codex", model: "m", interactive: false }).argv).not.toContain("--no-daemon");
   expect(plan({ kind: "kiro", model: "m" }).argv).toEqual(["--v2", "chat", "--trust-tools=*", "--model", "m"]);
   for (const kind of ["claude", "grok"]) expect(argv(kind).slice(0, -1)).toEqual(plan({ kind, model: "m" }).argv);
   // Its V3 screen ignores --trust-tools (kiro-cli 3.0.0). Folder trust for this run only goes to a start with a screen
@@ -459,6 +459,7 @@ test("a terminal worker's harness starts with BAGGAGE naming its lead and itself
   const running = runWorker("w1", { env: { ...CORE, BAGGAGE: "core=1" }, begin: (...a) => { started.push(a); return child; }, on: () => {}, say: () => {} });
   await new Promise((ok) => setTimeout(ok, 0));
   expect(started[0][2].env.BAGGAGE).toBe(named);
+  expect([r.start.env.ROUTR_WORKER, started[0][2].env.ROUTR_WORKER]).toEqual(["1", "1"]);
   child.emit("exit", 0, null); await running;
 });
 
