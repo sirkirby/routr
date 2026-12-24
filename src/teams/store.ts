@@ -72,7 +72,7 @@ function retired(dir: string, project: string, head: string | undefined): Archiv
     return false;
   };
 }
-function compact(s: State) {
+function compact(s: State, minimum = 256) {
   const referenced = new Set<string>(), links = new Set<string>();
   for (const m of s.messages) {
     referenced.add(m.sender);
@@ -82,7 +82,7 @@ function compact(s: State) {
   const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
   s.pairs = s.pairs.filter(p => p.active && live.has(p.left) && live.has(p.right) ||
     links.has(p.left + p.right) || links.has(p.right + p.left));
-  const keys = takeRetired(s, referenced);
+  const keys = takeRetired(s, referenced, minimum);
   if (!keys) return;
   const batch = { project: s.project, previous: s.archive ?? null, keys };
   s.archive = hash(JSON.stringify(batch) + "\n");
@@ -119,11 +119,20 @@ function openProject(cwd: string, clock: () => number) {
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
-        const batch = compact(state);
-        const after = JSON.stringify(state);
+        let batch = compact(state), after = JSON.stringify(state);
+        const fits = () => Buffer.byteLength(after) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages) <= limit;
+        // At capacity even one predecessor may need to move out of line.
+        // Keep a single batch per edit so its predecessor is always durable.
+        if (before !== after && !fits()) {
+          if (batch) throw new Error("cannot publish");
+          batch = compact(state, 1);
+          if (!batch) throw new Error("cannot publish");
+          after = JSON.stringify(state);
+          if (!fits()) throw new Error("cannot publish");
+        }
         verify();
         if (before !== after) {
-          if (Buffer.byteLength(after) + 1 + memberReserve(state.members) + mailReserve(state.messages) > limit || stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          if (stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
           if (batch) {
             const path = join(dir, state.archive + ".retired");
             if (stat(path)) {

@@ -57,8 +57,11 @@ export function validMembers(value: unknown): value is Member[] {
 // so publishing those changes spends the reserved bytes only once.
 const digits = String(Number.MAX_SAFE_INTEGER).length;
 const noticeSize = JSON.stringify(Number.MAX_SAFE_INTEGER + ":stopped").length;
-export function memberReserve(members: Member[]) {
-  let bytes = 0;
+// Even the first verified replacement may need to archive its predecessor
+// immediately. Later batches replace that fixed-size pointer in place.
+const archiveSize = Buffer.byteLength(',"archive":"' + "0".repeat(64) + '"');
+export function memberReserve(members: Member[], archive?: string) {
+  let bytes = archive ? 0 : archiveSize;
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
@@ -90,7 +93,7 @@ const retiredRun = (run: string) => fingerprint("run", run);
 
 // Batch old identities. Never remove an owner still needed by a retained
 // worker, a participant referenced by mail or progress that can still drain.
-export function takeRetired(s: { members: Member[] }, referenced: Set<string>) {
+export function takeRetired(s: { members: Member[] }, referenced: Set<string>, minimum: number) {
   const ended = new Set(s.members.filter(m => m.status === "ended").map(m => m.id));
   const remove = new Set<string>();
   for (const m of s.members) {
@@ -100,7 +103,7 @@ export function takeRetired(s: { members: Member[] }, referenced: Set<string>) {
     else referenced.add(w.owner);
   }
   for (const m of s.members) if (!m.worker && ended.has(m.id) && !referenced.has(m.id)) remove.add(m.id);
-  if (remove.size + s.members.reduce((n, m) => n + m.retired.length, 0) < 256) return;
+  if (remove.size + s.members.reduce((n, m) => n + m.retired.length, 0) < minimum) return;
   const keys: string[] = [];
   s.members = s.members.filter(m => {
     if (remove.has(m.id)) {

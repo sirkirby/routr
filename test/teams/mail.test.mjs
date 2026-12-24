@@ -211,7 +211,8 @@ test("departed requests free inbox capacity without a read or answer", () => {
 
 function occupied(file) {
   const raw = readFileSync(file);
-  return raw.length + memberReserve(JSON.parse(raw.toString()).members);
+  const { members, archive } = JSON.parse(raw.toString());
+  return raw.length + memberReserve(members, archive);
 }
 
 // Already presented requests need no wake space and remain through day seven.
@@ -222,7 +223,7 @@ function capacity() {
   function fill(free) {
     project.edit((s, now) => {
       let size = Buffer.byteLength(JSON.stringify(s)) + 1;
-      const target = 8 * 1024 * 1024 - free - memberReserve(s.members);
+      const target = 8 * 1024 * 1024 - free - memberReserve(s.members, s.archive);
       for (let i = 0; size < target; i++) {
         const to = recipients[i % recipients.length];
         submit(s, s.members[0], now, { key: key(), to, text: "x".repeat(4096), request: true }, () => true);
@@ -300,6 +301,24 @@ test("a full snapshot admits the reserved worker and a conflicting instance stil
   expect(api.join({ ...alpha, instance: "other" }).state).toBe("conflict");
   expect(() => api.inbox(alpha)).toThrow();
   expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
+});
+
+test("a full project can resolve repeated conflicts and still reject each predecessor after reopening", () => {
+  const { api, open, fill, file } = capacity();
+  fill(0);
+  let current = alpha;
+  for (const instance of ["second", "third"]) {
+    const next = { ...alpha, instance };
+    expect(api.join(next).state).toBe("conflict");
+    expect(() => api.inbox(current)).toThrow();
+    expect(() => api.inbox(next)).toThrow();
+    expect(open().join(next, current.instance).state).toBe("joined");
+    expect(() => open().join(current)).toThrow();
+    expect(open().inbox(next)).toEqual([]);
+    expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
+    current = next;
+  }
+  expect(() => open().join(alpha)).toThrow();
 });
 
 test("a full snapshot can record a failed worker turn and its final drain", async () => {
