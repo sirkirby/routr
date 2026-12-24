@@ -269,8 +269,18 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
 const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // Complete retained history only. A scoped reader never probes the harness, reports raw
 // output or charges a turn. The holder remains the sole source of observed headless usage.
-export function retainedProgress(dir: string) {
-  const st = stateAt(dir).value;
+export function retainedProgress(dir: string, alive = processAlive) {
+  let st = stateAt(dir).value;
+  const pid = st?.holder_pid;
+  const dead = st?.state && RUNNING.has(st.state) && pid != null && Number.isSafeInteger(pid) && pid > 0 && !alive(pid);
+  if (dead) {
+    // The holder can publish its final turn between the read and the PID check.
+    // Revalidate its last snapshot before advancing any owner cursor.
+    const latest = stateAt(dir).value;
+    if (!latest || latest.gen !== st?.gen || latest.session_id !== st?.session_id ||
+      latest.state && RUNNING.has(latest.state) && latest.holder_pid !== pid) return null;
+    st = latest;
+  }
   if (st?.format !== FORMAT || !st.turns || !st.session_id || !st.gen || !Number.isSafeInteger(st.gen) || st.gen < 1 ||
     st.turn !== st.turns.length || !st.state || !["idle", "failed", "stopped", "no_task"].includes(st.state) && !RUNNING.has(st.state)) return null;
   const turns: { turn: number; outcome: string }[] = [];
@@ -283,8 +293,7 @@ export function retainedProgress(dir: string) {
   // A dead PID disproves a running holder. A live one never authorizes a
   // send (it may have been reused). Only the channel can do that.
   const running = RUNNING.has(st.state);
-  const pid = st.holder_pid;
-  const lost = running && pid != null && Number.isSafeInteger(pid) && pid > 0 && !processAlive(pid);
+  const lost = running && !!dead;
   const state = lost ? "lost" : st.state;
   return { gen: st.gen, state, session: st.session_id, turns, running: running && !lost,
     usable: !lost && (running || state === "idle") };

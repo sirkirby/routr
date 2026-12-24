@@ -1,5 +1,5 @@
 // Internal entry for verified integrations. No automatic registration or environment-based role inference.
-import { answerAndContinue, available, checkAddress, checkReservation } from "./run.ts";
+import { answerAndContinue, available, checkAddress, checkReservation, confirmedRun } from "./run.ts";
 import { wait } from "./wait.ts";
 import type { Enrollment } from "../launch/launch.ts";
 import { projectStore, retryBusy } from "./store.ts";
@@ -24,7 +24,7 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     return (result) => retryBusy(() => project.edit((s, now) => {
       const owner = actor(s.members, who, now), member = s.members.find((m) => m.id === participant);
       // A prompt receipt alone cannot bind the wrong or unreadable retained session.
-      const confirmed = result === "accepted" && (!member || !available(project, member, true)) ? "uncertain" : result;
+      const confirmed = result === "accepted" && (!member || !confirmedRun(project, member)) ? "uncertain" : result;
       reportLaunch(s.members, owner, worker.run, confirmed);
       return confirmed;
     }));

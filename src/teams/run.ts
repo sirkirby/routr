@@ -14,13 +14,14 @@ export function checkReservation(project: Project, spec: Reservation) {
     throw new Error("wrong reservation");
 }
 
-type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "stale" | "unavailable" | "busy" };
+type Result<T> = { ok: true; value: T } | { ok: false; reason: "unsupported" | "replaced" | "stale" | "unavailable" | "busy" };
 type History = NonNullable<ReturnType<typeof retainedProgress>>;
 export function withRun<T>(project: Project, m: Member, fn: (view: History) => T): Result<T> {
   const w = m.worker;
   if (!w) return { ok: false, reason: "stale" };
-  return recordStore(project.root).tryRead<Result<T>>(w.name, (dir, record) => {
-    if (record?.id !== w.run) return { ok: false, reason: "stale" };
+  return recordStore(project.root).tryRead<Result<T>>(w.name, (dir, record, removed) => {
+    if (!record && !removed) return { ok: false, reason: "unavailable" };
+    if (record?.id !== w.run) return { ok: false, reason: "replaced" };
     if (record.backend !== "headless") return { ok: false, reason: "unsupported" };
     if (!holderRecord(record) || localProject(record.cwd) !== project.project) return { ok: false, reason: "stale" };
     const view = retainedProgress(dir);
@@ -44,11 +45,17 @@ export async function answerAndContinue(project: Project, who: Caller, action: P
   return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }));
 }
 const usable = (view: History) => view.usable;
+// A failed run can still prove its identity and have a result for its owner.
+export function confirmedRun(project: Project, m: Member) {
+  const result = withRun(project, m, () => true);
+  if (!result.ok && result.reason === "busy") throw new TeamError("busy");
+  return result.ok;
+}
 export function available(project: Project, m: Member, strict = false) {
   if (!m.worker) return true;
   const result = withRun(project, m, usable);
   // Only known dead or stale addresses can be left out of a broadcast.
-  if (strict && !result.ok && result.reason !== "stale") throw new TeamError(result.reason);
+  if (strict && !result.ok && result.reason !== "replaced") throw new TeamError(result.reason);
   return result.ok && result.value;
 }
 export function checkAddress(project: Project, m: Member) {

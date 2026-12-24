@@ -13,10 +13,10 @@ const unavailable = (run: string, state: string): Progress => ({ run, state, not
 function observe(project: Project, m: Member, run: string): Progress {
   const w = m.worker;
   if (!w || w.run !== run || w.drained) return unavailable(run, "stale");
-  const stale = () => {
+  const stale = (state = "stale") => {
     const notice = !w.stale;
     w.stale = true;
-    return { ...unavailable(run, "stale"), notice };
+    return { ...unavailable(run, state), notice };
   };
   if (m.status === "open" && w.launch === "reserved") return unavailable(run, "pending");
   if (m.status === "conflict" || w.launch !== "accepted") return stale();
@@ -33,9 +33,12 @@ function observe(project: Project, m: Member, run: string): Progress {
     return { run, state: view.state, notice, turns };
   });
   if (result.ok) return result.value;
-  if (result.reason !== "stale") return unavailable(run, result.reason);
-  if (m.status === "ended") w.drained = true;
-  return stale();
+  if (result.reason === "replaced") {
+    if (m.status === "ended") w.drained = true;
+    return stale();
+  }
+  if (result.reason === "stale" || m.status === "ended") return stale(result.reason);
+  return { ...unavailable(run, result.reason), notice: true };
 }
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
@@ -76,8 +79,7 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
       return { workers, messages, missing, selection, ...(view && view.roster_key !== roster_key && { leads: view.leads }) };
     }));
     const left = deadline - performance.now();
-    if (left <= 0 || result.leads !== undefined || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length ||
-      ["unavailable", "busy", "unsupported"].includes(w.state))) return result;
+    if (left <= 0 || result.leads !== undefined || result.messages.length || result.missing.length || result.workers.some((w) => w.notice || w.turns.length)) return result;
     await pause(Math.min(500, left));
   }
 }

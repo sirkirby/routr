@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
 import { underGuard } from "../../src/platform/state-files.ts";
@@ -308,4 +308,63 @@ test("a dead holder cannot advertise an open turn as deliverable or completed", 
   expect((await api.wait(alpha)).workers[0].notice).toBe(true);
   save({ gen: 3 });
   expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
+});
+
+test("a holder can finish between the retained read and the liveness check", async () => {
+  const { retainedProgress } = await import("../../src/workers/backends/backend-headless.ts");
+  const { dir, save } = setup();
+  save({ holder_pid: process.pid, state: "working", turns: [{ turn: 1 }] });
+  const view = retainedProgress(dir, () => { save(); return false; });
+  expect(view).toMatchObject({ state: "idle", turns: [{ turn: 1, outcome: "finished" }] });
+});
+
+test("unreadable records cannot narrow a broadcast or permanently consume an ended run", async () => {
+  const { api, dir, s, start, clock } = setup(), other = spec("reader", "b");
+  const path = join(dir, "worker.json"), original = readFileSync(path);
+  start(alpha, other);
+  writeFileSync(path, "{");
+  expect(() => api.message(alpha, { key: messageKey(clock()), to: "team", text: "status", request: false })).toThrow();
+  expect(api.inbox(worker(other))).toEqual([]);
+  api.leave(worker(s));
+  expect((await api.wait(alpha)).workers[0].state).toBe("unavailable");
+  unlinkSync(path);
+  expect((await api.wait(alpha)).workers[0].state).toBe("unavailable");
+  writeFileSync(path, original);
+  expect((await api.wait(alpha)).workers[0].turns).toEqual([{ turn: 1, outcome: "finished" }]);
+});
+
+test("a confirmed session that failed before enrollment settled still reports its turn", async () => {
+  const { api, reserve, confirm } = fixture(), s = spec("writer", "a");
+  api.join(alpha);
+  reserve(alpha, s);
+  const store = recordStore();
+  const settle = await store.lock(s.name, () => api.enrollment(alpha, false)(s));
+  confirm(alpha, s);
+  api.join(worker(s));
+  const path = join(store.runDir(s.name), "state.json"), st = JSON.parse(readFileSync(path));
+  st.state = "failed";
+  st.turns[0].outcome = "failed";
+  writeFileSync(path, JSON.stringify(st));
+  expect(await settle("accepted")).toBe("accepted");
+  expect(api.roster(alpha).find(m => m.run === s.run).delivery).toBe("unavailable");
+  expect((await api.wait(alpha)).workers[0].turns).toEqual([{ turn: 1, outcome: "failed" }]);
+});
+
+test("an unreadable launch needs reconciliation, and an unreadable departure wakes only once", async () => {
+  const { api, s, dir, save, ask, reserve, store } = setup();
+  api.leave(worker(s));
+  writeFileSync(join(dir, "state.json"), "{");
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "unavailable", notice: true });
+  const again = await api.wait(alpha, { timeout: 2000, pause: async () => { ask(); } });
+  expect(again.workers[0].notice).toBe(false);
+  expect(again.messages).toHaveLength(1);
+  save();
+  expect((await api.wait(alpha)).workers[0].turns).toHaveLength(1);
+
+  const next = spec("other", "c");
+  reserve(alpha, next);
+  const settle = await store.lock(next.name, () => api.enrollment(alpha, false)(next));
+  writeFileSync(join(store.runDir(next.name), "state.json"), "{");
+  expect(await settle("accepted")).toBe("uncertain");
+  expect(() => api.launch(alpha, next.run, "accepted")).toThrow();
 });
