@@ -1535,7 +1535,8 @@ test("a worker is lost only when its channel and its state are of one generation
 
 test("every headless adapter removes every lead session name on its initial and resumed turns, keeping sign-in and config", async () => {
   for (const kind of Object.keys(ADAPTERS)) {
-    const w = world({ FAKE_HOLDER_ENV: JSON.stringify({ CODEX_SANDBOX: "lead-session", codex_sandbox: "lead-session" }) }), log = join(w.home, "env.jsonl");
+    // Give reads a distinct inherited value, even when the test itself runs inside a worker.
+    const w = world({ ROUTR_WORKER: "inherited", FAKE_HOLDER_ENV: JSON.stringify({ CODEX_SANDBOX: "lead-session", codex_sandbox: "lead-session" }) }), log = join(w.home, "env.jsonl");
     Object.assign(w.env, LEAD_ENV, Object.fromEntries(Object.entries(LEAD_ENV).map(([k, v]) => [k.toLowerCase(), v])), CONFIG_ENV, { FAKE_ENV: log });
     delete w.env.CODEX_SANDBOX; delete w.env.codex_sandbox;
     // In a core terminal launch goes to the terminal backend: headless begins outside one. The send below, which starts
@@ -1558,7 +1559,7 @@ test("every headless adapter removes every lead session name on its initial and 
         const { env } = row;
         for (const k of Object.keys(LEAD_ENV)) { expect(env).not.toHaveProperty(k); expect(env).not.toHaveProperty(k.toLowerCase()); }
         // A turn's BAGGAGE names its worker: none of the lead's session variables above is a session id routr takes.
-        const config = { ...CONFIG_ENV, ...(turns.includes(row) ? { ROUTR_WORKER: "1", BAGGAGE: nameIn("env") } : {}) };
+        const config = { ...CONFIG_ENV, ...(turns.includes(row) ? { ROUTR_WORKER: "1", BAGGAGE: nameIn("env") } : { ROUTR_WORKER: "inherited" }) };
         // Grok deliberately replaces the config location for its worker, while every other setting passes intact.
         expect(env).toEqual(config);
       }
