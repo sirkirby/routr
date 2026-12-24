@@ -9,6 +9,12 @@ import { claim, connect, endpointFor, generations, ownEndpoint, probe, serve, SO
 import { prepareOtel } from "../../src/observability/otel.ts";
 import { TRACE_ATTRIBUTES } from "../../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
+import { test as teamTest, alpha, worker as teamWorker } from "../teams/fixture.mjs";
+import { team } from "../../src/teams/team.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { finish, publish } from "../../src/teams/continuation.ts";
+import { projectStore } from "../../src/teams/store.ts";
+import { notifyRunning } from "../../src/workers/backends/backend-headless.ts";
 import { workers } from "../../src/workers/worker.ts";
 import { sendCommand } from "../../src/workers/workers.ts";
 import { newRecord, recordStore } from "../../src/workers/worker-record.ts";
@@ -48,7 +54,8 @@ const a = process.argv.slice(2);
 if (a[0] === "auth") { console.log('{"loggedIn": true, "authMethod": "claude.ai"}'); process.exit(0); }
 if (!a.includes("--input-format")) process.exit(0); // any other read (usage) finds nothing
 if (process.env.FAKE_ARGV) fs.appendFileSync(process.env.FAKE_ARGV, JSON.stringify(a) + "\\n");
-const sid = a.includes("--resume") ? a[a.indexOf("--resume") + 1] : "11111111-2222-3333-4444-555555555555";
+const sid = a.includes("--resume") ? a[a.indexOf("--resume") + 1] :
+  a.includes("--session-id") && !process.env.FAKE_WRONG_SESSION ? a[a.indexOf("--session-id") + 1] : "11111111-2222-3333-4444-555555555555";
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
 let buf = "", busy = false, tasks = 0, ended = false, mcp = false; const mid = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -282,6 +289,35 @@ function world(over = {}) {
       process.on("exit", () => writeFileSync(join(process.env.HOME, "holder-exited"), ""));
       const { hold, ADAPTERS } = await import(${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)});
       const { runDir } = await import(${JSON.stringify(new URL("../../src/workers/worker-record.ts", import.meta.url).href)});
+      if (process.env.FAKE_NO_WRITE) {
+        const connect = ADAPTERS.claude.connect;
+        ADAPTERS.claude.connect = (c, o) => ({ ...connect(c, o), begin: async () => false });
+      }
+      if (process.env.FAKE_BUSY_SETTLEMENT) {
+        // A known outcome must survive more than the ordinary five project
+        // attempts without issuing the channel write or observation again.
+        const { mock } = await import("bun:test");
+        const { TeamError } = await import(${JSON.stringify(new URL("../../src/teams/store.ts", import.meta.url).href)});
+        const url = ${JSON.stringify(new URL("../../src/teams/continuation.ts", import.meta.url).href)};
+        const { accept, finish } = await import(url);
+        const connect = ADAPTERS.claude.connect;
+        ADAPTERS.claude.connect = (c, o) => {
+          const h = connect(c, o);
+          let refused = false;
+          return { ...h, send: async text => {
+            appendFileSync(join(process.env.HOME, "attempts"), "1");
+            if (!refused) { refused = true; return null; }
+            return h.send(text);
+          } };
+        };
+        const counts = new Map();
+        mock.module(url, () => ({ accept, finish(...args) {
+          const calls = (counts.get(args[1]) ?? 0) + 1;
+          counts.set(args[1], calls);
+          if (calls <= 5) throw new TeamError("busy");
+          return finish(...args);
+        } }));
+      }
       if (process.env.FAKE_REJECT_HANDOVER) {
         const connect = ADAPTERS.agy.connect;
         ADAPTERS.agy.connect = (c, o) => {
@@ -432,6 +468,184 @@ test("a worker state routr cannot read is unknown to every command, never absent
   put("gen-1.ready", ready);
   expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
 }, 90000);
+
+// Drive the internal launch integration from a separate process with fixture-only
+// harnesses. The setup callback runs before spawn, when a direct hook can first join.
+teamTest("a bound session arriving before the initial write cannot acknowledge a failed task", async () => {
+  const session = "33333333-4444-4333-8444-555555555555", name = "writer";
+  for (const submitted of [false, true]) {
+    const w = world(), dir = w.runDir(name);
+    process.env.ROUTR_HOME = w.env.ROUTR_HOME = w.home;
+    mkdirSync(dir, { recursive: true });
+    recordStore().write(dir, newRecord({ name, kind: "claude", model: "haiku", cwd: w.work }, { backend: "headless" }));
+    writeSecret(dir);
+    // Exercise the real holder channel. The adapter supplies the session first
+    // in both cases, then resolves the initial write without a live harness.
+    const script = join(w.home, "early.ts");
+    writeFileSync(script, `
+      import { hold, ADAPTERS } from ${JSON.stringify(new URL("../../src/workers/backends/headless.ts", import.meta.url).href)};
+      const connect = ADAPTERS.claude.connect;
+      ADAPTERS.claude.connect = (c, o) => {
+        const h = connect(c, o);
+        return { ...h, begin: async text => { o.emit({ session: "${session}" }); return ${submitted} && h.begin(text); } };
+      };
+      await hold("writer", { noTaskMs: 5000 });
+    `);
+    const child = Bun.spawn([process.execPath, script], { cwd: w.work, env: w.env, stdin: "ignore", stderr: "inherit" });
+    try {
+      expect(await until(() => existsSync(join(dir, "gen-1.ready")) || child.exitCode != null)).toBe(true);
+      const p = await probe(dir);
+      expect(p.state).toBe("alive");
+      const channel = await connect(dir, p.gen, p.ready.endpoint);
+      try {
+        const reply = await channel.request("start_bound", { session, text: BRIEF }, 5000);
+        expect(reply).toMatchObject(submitted ? { code: "prompted", session } : { code: "failed", why: "task_not_written" });
+      } finally { channel.close(); }
+    } finally {
+      w.release();
+      w.run(["stop", "--name", name]);
+      await child.exited;
+    }
+  }
+});
+
+test("enrolled launch confirms the reserved session only after submission and keeps failures separate", () => {
+  for (const mode of ["no-write", "normal", "wrong", "crash", "refused", "unavailable"]) {
+    const w = world(mode === "wrong" ? { FAKE_WRONG_SESSION: "1" } : mode === "no-write" ? { FAKE_NO_WRITE: "1", FAKE_TRACE_WRITES: "1" } : {});
+    repo(w);
+    const file = w.task(BRIEF + (mode === "crash" ? " CRASH" : " HOLD"));
+    const script = join(w.home, "enroll.ts");
+    writeFileSync(script, `
+      import { launch } from ${JSON.stringify(new URL("../../src/launch/launch.ts", import.meta.url).href)};
+      import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
+      const api = team(process.cwd()), lead = { role: "lead", session: "private-parent", harness: "fixture", instance: "private-instance" };
+      const mode = process.argv[2];
+      api.join(lead);
+      let early, worker, outcome;
+      const result = await launch(process.argv.slice(3), {
+        async enroll(spec) {
+          if (mode === "unavailable") throw new Error("private-error");
+          const settle = await api.enrollment(lead, false)(spec);
+          worker = { role: "worker", session: spec.session, instance: "private-worker", harness: spec.harness, run: spec.run };
+          early = api.join(worker).state;
+          return async (state) => outcome = await settle(state);
+        },
+        ...(mode === "refused" && { spawn: () => false }),
+        ...(mode === "no-write" && { spawn(args) {
+          const child = Bun.spawn([process.execPath, ${JSON.stringify(join(w.home, "routr.ts"))}, ...args],
+            { stdin: "ignore", stdout: "ignore", stderr: "inherit" });
+          child.unref();
+          return true;
+        } }),
+      });
+      let late = "denied";
+      if (worker) try { late = api.join(worker).state; } catch {}
+      console.log(JSON.stringify({ early, late, result, outcome, roster: api.roster(lead).map((p) => p.delivery) }));
+    `);
+    try {
+      const r = Bun.spawnSync([process.execPath, script, mode, "--subscription", "claude", "--name", "writer", "--model", "haiku",
+        "--task-file", file, "--advice", w.advise(file)], { cwd: w.work, env: w.env, stdin: "ignore" });
+      expect(r.exitCode).toBe(0);
+      const { result, early, late, outcome, roster } = JSON.parse(r.stdout.toString());
+      expect(JSON.stringify(result) + r.stderr.toString()).not.toContain("private-");
+      if (mode !== "unavailable") expect(early).toBe("pending");
+      if (mode === "normal") {
+        expect([result.ok, outcome, late, roster]).toEqual([true, "accepted", "joined", ["inbox", "inbox"]]);
+        const argv = JSON.parse(readFileSync(join(w.home, "argv.jsonl"), "utf8").trim());
+        expect(result.start.argv).toEqual(argv);
+        expect(result.ran.some(line => line.includes("--session-id " + result.worker.session))).toBe(true);
+        expect(argv.filter((v) => v === "--session-id")).toHaveLength(1);
+        expect(argv[argv.indexOf("--session-id") + 1]).toBe(result.worker.session);
+        expect(argv).not.toContain("--resume");
+      } else if (mode === "no-write") {
+        expect([result.ok, outcome, late, roster]).toEqual([false, "refused", "denied", ["inbox"]]);
+      } else if (mode === "wrong" || mode === "crash") {
+        expect(result.ok).toBe(mode === "wrong");
+        expect([outcome, late, roster]).toEqual(["uncertain", "pending", ["inbox", "unavailable"]]);
+        expect(result.unavailable.some((u) => u.code === "unconfirmed")).toBe(true);
+      } else {
+        expect([result.ok, outcome, late, roster]).toEqual([false, mode === "refused" ? "refused" : undefined, "denied", ["inbox"]]);
+        expect(existsSync(join(w.home, "argv.jsonl"))).toBe(false);
+        expect(existsSync(w.runDir("writer"))).toBe(false);
+      }
+    } finally {
+      w.release();
+      if (existsSync(w.runDir("writer"))) {
+        w.run(["stop", "--name", "writer"]);
+        w.run(["cleanup", "--worker", "writer"]);
+      }
+    }
+  }
+}, 60000);
+
+teamTest("a linked answer signals the exact running holder once, never a stopped or replaced worker", async () => {
+  const w = world({ FAKE_TRACE_WRITES: "1", FAKE_BUSY_SETTLEMENT: "1" }), name = "writer";
+  repo(w);
+  process.env.ROUTR_HOME = w.home;
+  const api = team(w.work), project = projectStore(w.work), store = recordStore(), to = api.join(alpha).participant;
+  const task = w.task(BRIEF + " HOLD");
+  try {
+    const start = w.launch(name, task);
+    expect(start.state).toBe("prompted");
+    const binding = { run: store.read(name).worker.id, name, harness: "claude", session: start.worker.session, isolated: false };
+    const agent = teamWorker(binding);
+    store.tryRead(name, () => api.reserve(alpha, binding));
+    api.launch(alpha, binding.run, "accepted");
+    api.join(agent);
+    const ask = () => {
+      const request = api.message(agent, { to, request: true, key: messageKey(), text: "Private question" });
+      api.read(alpha, request.message_id);
+      return { run: binding.run, kind: "other", key: messageKey(), text: SENT, reply_to: request.message_id };
+    };
+    // The answer was published while enabled. Disable this subscription before
+    // the holder can accept its notice. A later explicit retry reuses the answer.
+    const answer = ask(), pending = publish(project, alpha, answer, () => w.state(name).gen);
+    const path = join(w.home, ".config/routr/config.json");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ subscriptions: { claude: { enabled: false } } }));
+    await notifyRunning(store, pending.notice);
+    expect(finish(project, pending.notice.attempt, "unclaimed").continuation).toBe("refused");
+    expect(w.state(name).turns[0].delivered).toBe(0);
+    expect(api.inbox(agent).map((m) => m.message_id)).toEqual([pending.result.message_id]);
+    writeFileSync(path, "{}");
+    expect((await api.answerAndContinue(alpha, answer)).continuation).toBe("refused");
+    // The holder refuses the first write and takes the second. Each
+    // settlement encounters five busy transactions after the write.
+    const retry = () => api.answerAndContinue(alpha, { ...answer, key: messageKey(), retry: true });
+    const attempts = () => readFileSync(join(w.home, "attempts"), "utf8").length;
+    expect((await retry()).continuation).toBe("refused");
+    expect(attempts()).toBe(1);
+    expect(w.state(name).turns[0].delivered).toBe(0);
+    const result = await retry();
+    expect(attempts()).toBe(2);
+    expect(result.message_id).toBe(pending.result.message_id);
+    expect(result.continuation).toBe("written");
+    expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(result);
+    expect(api.read(agent, result.message_id).text).toBe(SENT);
+    const late = publish(project, alpha, ask(), () => w.state(name).gen);
+    const cancelled = publish(project, alpha, ask(), () => w.state(name).gen);
+    api.cancel(alpha, cancelled.result.message_id);
+    await notifyRunning(store, cancelled.notice);
+    expect(w.state(name).turns[0].delivered).toBe(1);
+    const log = readFileSync(join(w.runDir(name), OBSERVED_FILE), "utf8");
+    const sends = log.trim().split("\n").map((line) => JSON.parse(line)).filter((e) => e.kind === "sent");
+    expect(sends.map((e) => e.as)).toEqual(["other"]);
+    const retained = log + JSON.stringify(w.state(name)) + readFileSync(join(w.home, "argv.jsonl"), "utf8");
+    for (const secret of [SENT, "Private question", answer.reply_to, result.message_id, late.notice.attempt]) expect(retained).not.toContain(secret);
+    expect(w.run(["stop", "--name", name]).state).toBe("stopped");
+    await notifyRunning(store, late.notice);
+    expect(w.state(name)).toMatchObject({ gen: 1, state: "stopped" });
+    expect(w.run(["cleanup", "--worker", name]).state).toBe("removed");
+    expect(w.launch(name, task).state).toBe("prompted");
+    await notifyRunning(store, late.notice);
+    expect(finish(project, late.notice.attempt, "unclaimed").continuation).toBe("refused");
+    expect(w.state(name).turns[0].delivered).toBe(0);
+  } finally {
+    w.release();
+    w.run(["stop", "--name", name]);
+    w.run(["cleanup", "--worker", name]);
+  }
+});
 
 test("a headless Claude worker: launch, a message mid-turn, wait, a follow-up that resumes its session, stop and cleanup", async () => {
   const w = world(), file = w.task(`${BRIEF} HOLD`), ledger = join(w.home, "trial.jsonl");
@@ -2145,7 +2359,7 @@ for (const connection of [0, 1, 2]) for (const malformed of connection ? [true, 
 });
 
 test("a holder and its channel accept only literal worker identifiers", async () => {
-  const { holderRecord } = await import("../../src/workers/backends/headless.ts");
+  const { holderRecord } = await import("../../src/workers/backends/headless-state.ts");
   const record = { backend: "headless", kind: "claude", model: "m", cwd: process.cwd() };
   expect(holderRecord({ ...record, id: "legacy-id" })).toBe(true);
   for (const id of ["", "a/b", "a\\b", "a\0b", "a.b"]) {

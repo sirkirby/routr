@@ -3,6 +3,7 @@
 // Each talks to a worker's holder only through its channel (channel.ts) and reads what the holder wrote; none stops a
 // process by a saved id. Shared worker replies classify send results and channel codes.
 // Answers carry report paths, never worker text.
+import { assignSession } from "../worker-session.ts";
 import { note } from "../../ledger/observed.ts";
 import { warning } from "../../cli/warnings.ts";
 import { launchCarriers, currentLaunch } from "../../observability/traces.ts";
@@ -10,7 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, generations, MESSAGE_MAX, probe, removeEndpoint, socketPathFits, writeSecret } from "../channel.ts";
-import { groupAlive, HEADLESS_KINDS, headlessArgv } from "./headless.ts";
+import { groupAlive, HEADLESS_KINDS, headlessArgv, holderRecordHash } from "./headless.ts";
 import { newRecord, recordStore, skippedStop, unreadableWhy } from "../worker-record.ts";
 import { planWorktree } from "../../platform/worktree.ts";
 import { refuseInputs, refuseSandbox, refuseSettings, refuseTaken, takeRun, worktreeRecord } from "../worker-start.ts";
@@ -19,20 +20,19 @@ import { HARNESSES, savedAccount, workerAccount } from "../../harnesses/harnesse
 import { displayCommand, doNext, runNext } from "../../cli/next.ts";
 import { launchFailed } from "../../launch/launch-answer.ts";
 import { accountShownEnv, CARRIERS, carrierWithheld, FORWARDED, launchCarrierWarnings, savedCarriers } from "../../platform/worker-env.ts";
-import { readJsonFile } from "../../platform/state-files.ts";
 import { count } from "../../cli/wording.ts";
 import { spawnSelf } from "../../platform/processes.ts";
 import { lookAt, RUNNING, sentAs } from "../replies.ts";
 import type { Worker, Context, Stop, Look } from "../adapters.ts";
-import type { LaunchArgs, Options } from "../../launch/launch.ts";
+import type { Enrollment, LaunchArgs, Options } from "../../launch/launch.ts";
 import type { LaunchResult, Outcome } from "../../launch/launch-answer.ts";
 import type { Step } from "../../cli/next.ts";
 import { fields } from "../../platform/fields.ts";
 import { textOf } from "../../platform/process-boundary.ts";
-import { holderRecord, holderRecordHash, savedHistory, type State } from "./headless.ts";
+import { HOLDER_ENDS, holderRecord, stateAt } from "./headless-state.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
-type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { prompt: string | null; checkListed(): Promise<void> };
+type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { enroll?: Enrollment; prompt: string | null; checkListed(): Promise<void> };
 type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -40,27 +40,13 @@ const TOO_BIG = `the message is over ${MESSAGE_MAX / 1024 / 1024} MB, more than 
 
 const ago = (iso?: string) => { const t = Date.parse(iso ?? ""); return Number.isFinite(t) ? Math.max(0, Math.round((Date.now() - t) / 1000)) : null; };
 const size = (text: string) => Buffer.byteLength(JSON.stringify(text));
-// What the holder wrote last (headless.ts is its only writer), as readJsonFile reads it, from the run folder it was given.
-const stateAt = (dir: string): { unreadable?: string; value?: Partial<State> } => {
-  const r = readJsonFile(join(dir, "state.json"));
-  if (r.unreadable || r.absent) return { unreadable: r.unreadable };
-  const data = fields(r.value);
-  // A partial history can turn an earlier usage reading into a false final total.
-  const turns = savedHistory(data);
-  if (!turns) return { unreadable: "invalid" };
-  const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
-  return { value: { state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
-    harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
-    updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
-    turns: data.turns == null ? undefined : turns,
-    carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
-};
 // A refusal: its words, and what a person does next. The worker module carries both to the command's answer.
 const refusal = (message: string, next: Step[] = []) => Object.assign(new Error(message), { next });
 
 // Why a holder did not come up, in routr's words (the holder records a fixed code when it cannot open its channel).
 const NOT_STARTED = (p: Probe) => p.state === "unreadable" ? p.why : fields(p.released).why === "path_too_long" ? "the worker's socket path would be longer than this system allows (your home folder's path is too long); headless workers cannot run from this home"
   : fields(p.released).why === "channel_not_bound" ? "the worker's process could not open its channel"
+  : p.state === "enrollment_failed" ? "The local team reservation failed before worker startup."
   : p.state === "starting" ? "the worker's process is still starting and has not answered on its channel yet"
   : p.state === "unreachable" ? "the worker's process does not answer on its channel"
   : `the worker's process did not start (${p.state})`;
@@ -107,7 +93,10 @@ function snapshotProblem(store: Context["store"], name: string, snapshot: object
 }
 
 class HandoffRefused extends Error {}
-type Request = { op: "stop" } | { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
+type Request = { op: "stop" } |
+  { op: "start_bound"; session: string; text: string; store: Context["store"]; name: string } |
+  { op: "notice"; attempt: string; store: Context["store"]; name: string; snapshot: object } |
+  { op: "start" | "send"; text: string; store: Context["store"]; name: string; snapshot?: object };
 const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   const endpoint = fields(p.ready).endpoint;
   if (p.gen == null || typeof endpoint !== "string") throw new Error("Worker channel unavailable");
@@ -115,15 +104,25 @@ const ask = async (dir: string, p: Probe, request: Request, ms: number) => {
   try {
     if (request.op === "stop") return await c.request("stop", {}, ms);
     // The task uses a separate connection from the ping. No await between this check and writing the request.
-    const { name, store, text, op } = request;
-    const snapshot = request.snapshot ?? p.snapshot;
+    const { name, store, op } = request;
+    const snapshot = request.op === "start_bound" ? p.snapshot : request.snapshot ?? p.snapshot;
     const problem = snapshot && snapshotProblem(store, name, snapshot, p.snapshot !== undefined);
     // A holder started before an upgrade may omit the digest. Every new holder must supply it.
     const digest = fields(p.ping).recordHash;
-    if (!snapshot || problem || ((p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
-    return await c.request(op, { text }, ms);
+    if (!snapshot || problem || ((op === "notice" || p.snapshot !== undefined || digest !== undefined) && digest !== holderRecordHash(snapshot))) throw new HandoffRefused(problem?.why ?? (op === "start" || op === "start_bound" ? changedDuringStartup(name) : `${name}'s worker record changed; nothing was sent`));
+    if (request.op === "start_bound") return await c.request(op, { text: request.text, session: request.session }, ms);
+    return await c.request(op, request.op === "notice" ? { attempt: request.attempt } : { text: request.text }, ms);
   } finally { c.close(); }
 };
+
+// No launch, restart or ordinary send fallback. A legacy holder refuses this operation.
+export async function notifyRunning(store: Context["store"], notice: { name: string; run: string; gen: number; attempt: string }) {
+  const { name, run, gen, attempt } = notice, snapshot = store.read(name).worker;
+  if (!holderRecord(snapshot) || snapshot.id !== run || snapshot.kind !== "claude") return;
+  const dir = store.runDir(name), p = await probe(dir);
+  if (p.state !== "alive" || p.gen !== gen) return;
+  await ask(dir, p, { op: "notice", attempt, store, name, snapshot }, 5000);
+}
 
 const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
 
@@ -131,16 +130,31 @@ const andList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")
 // Called by launch once the arguments, task and advice are checked. Every refusal comes before anything is written or
 // started; then it reserves the name, starts the holder and hands it the prompt over the channel, all within --timeout.
 // `out` is launch's answer, filled in place. Its failures end here, as a pane's do, and it answers what the launch did.
+type Binding = { session: string; settle?: Awaited<ReturnType<Enrollment>>; result: "refused" | "uncertain" | "accepted" };
 export async function launchHeadless(o: LaunchArgs, out: LaunchResult, ctx: Launch): Promise<Outcome> {
   const submitted = () => out.steps.some((s) => s.step === "prompt");
-  try { await startWorker(o, out, ctx); }
+  let binding: Binding | undefined;
+  try {
+    if (ctx.enroll) {
+      const assigned = o.kind === "claude" && await assignSession(o.kind);
+      if (!assigned) throw new Error("This headless worker cannot reserve its session.");
+      binding = { ...assigned, result: "refused" };
+    }
+    await startWorker(o, out, ctx, binding);
+  }
   catch (e) { launchFailed(out, e, submitted()); }
+  if (binding?.settle) {
+    // Never turn a submitted launch into a retry merely because enrollment failed.
+    let uncertain = true;
+    try { uncertain = await binding.settle(binding.result) === "uncertain"; } catch { /* remains pending */ }
+    if (uncertain) out.unavailable.push({ part: "worker enrollment", code: "unconfirmed", why: "Local worker identity is unconfirmed. Inspect the original run before retrying." });
+  }
   if (submitted() && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(runNext("Look at the worker before retrying.", ["routr", "workers", "--name", o.name])); }
   return { attempted: out.steps.some((s) => s.step === "holder") || submitted(), submitted: submitted(), adopted: false, cleanup: out.worker ? ["routr", "cleanup", "--worker", o.name] : null };
 }
-async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, checkListed = async () => {} }: Launch) {
+async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, enroll, checkListed = async () => {} }: Launch, binding?: Binding) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
-  const defaults = { kind: o.kind, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
+  const defaults = { kind: o.kind, initialSession: binding?.session, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
   if (!HEADLESS_KINDS.includes(o.kind)) throw new Error(`outside herdr, routr launch starts ${andList(HEADLESS_KINDS.map((k) => HARNESSES[k].label))} workers only; run the lead inside herdr for a ${HARNESSES[o.kind].label} worker`);
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (!prompt || !o.model) throw new Error("Missing headless launch details");
@@ -175,7 +189,15 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   } catch (e) { await unreserve(); throw e; }
   out.worker = { name: o.name, backend: "headless", run: dir, session: null };
   step("reserve", true, `Made ${dir} for ${o.name}`);
-  const store = recordStore(), p = await store.lock(o.name, (assertOwned) => becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned }));
+  const store = recordStore(), p: Probe = await store.lock(o.name, async (assertOwned) => {
+    if (enroll && binding) {
+      const record = store.reserved(o.name);
+      if (!holderRecord(record) || !isDeepStrictEqual(record, expected)) return { state: "replaced_before_start" };
+      try { binding.settle = await enroll({ name: o.name, run: record.id, session: binding.session, harness: o.kind }); }
+      catch { return { state: "enrollment_failed" }; }
+    }
+    return becomeHolder(store, o.name, expected, { spawn, timeoutMs: Math.min(15000, left()), assertOwned });
+  });
   if (p.state !== "alive") {
     if (p.state === "replaced" || p.state === "replaced_before_start") {
       out.worker = null;
@@ -190,14 +212,28 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
   step("holder", true, `The worker's process answers on its channel (generation ${p.gen})`);
   let r;
   // Never less than the holder's own 30 seconds for Claude to name its session, whatever --timeout leaves.
-  try { r = await ask(dir, p, { op: "start", text: prompt, name: o.name, store }, Math.max(35000, Math.min(45000, left()))); }
+  if (binding) binding.result = "uncertain";
+  try {
+    const request: Request = binding
+      ? { op: "start_bound", session: binding.session, text: prompt, name: o.name, store }
+      : { op: "start", text: prompt, name: o.name, store };
+    r = await ask(dir, p, request, Math.max(35000, Math.min(45000, left())));
+  }
   catch (e) {
     if (e instanceof HandoffRefused) {
+      if (binding) binding.result = "refused";
       out.worker = null;
       out.next.push(inspectCurrent(o.name));
       throw e;
     }
     r = { code: "unknown", why: textOf(fields(e).code) ?? "no_answer" };
+  }
+  if (binding) {
+    if (r.code === "prompted" && r.session === binding.session) binding.result = "accepted";
+    // Only an explicit pre-submission failure releases the reservation.
+    // The harness ending, a timeout or a missing reply cannot prove that.
+    else if (r.code === "refused" || r.code === "failed" &&
+      (r.why === "harness_not_started" || r.why === "task_not_written" || r.why === "state_not_written")) binding.result = "refused";
   }
   out.prompt_chars = prompt.length;
   if (r.code === "prompted") {
@@ -217,7 +253,6 @@ async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, sett
 // Each operation takes `me`, the worker as the worker module found it: { name, dir, record, unreadable, still, damaged },
 // and `ctx`, what the commands gave the module: { env, ready, spawn, store }. `record` is null only where `unreadable` is set.
 
-const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // What a stop found, said: { state, ok, said, warnings, next }. `p` is the probe; `read`, what its state file says (an
 // unreadable record is read as unreadable too); `left`, whether the harness's recorded group still has members; `reply`,
 // what a holder that answered said to being asked to stop.

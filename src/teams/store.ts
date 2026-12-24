@@ -1,0 +1,172 @@
+// One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
+// one rename. A crash leaves either version usable. Never wait for a harness under this guard.
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fields } from "../platform/fields.ts";
+import { localProject, stillInProject } from "../platform/git-checkout.ts";
+import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { activePermits, validPermits, type Permit } from "./permits.ts";
+import { validPairs, type Pair } from "./peers.ts";
+import { expire, mailReserve, validMail, type Message } from "./mail.ts";
+import { digest, exact, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+
+type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+const limit = 8 * 1024 * 1024;
+const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+function check(path: string, folder: boolean, privateOnly = true) {
+  const s = stat(path);
+  if (!privateOnly && process.platform !== "win32" && s?.isDirectory() && s.uid === process.getuid?.() && (s.mode & 0o022))
+    throw new TeamError("Team state unavailable. Check for group or other write access on the parent state folders.");
+  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit) ||
+    process.platform !== "win32" && (s.uid !== process.getuid?.() || privateOnly && s.mode & 0o077))
+    throw new Error("unsafe team state");
+}
+function directory(home: string, root: string) {
+  let dir = realPath(home);
+  for (const part of [".local", "state", "routr", "teams"]) {
+    dir = join(dir, part);
+    if (!stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
+    check(dir, true, part === "teams");
+  }
+  if (realPath(root) !== dirname(dir)) throw new Error("state moved");
+  return dir;
+}
+function valid(value: unknown, project: string): value is State {
+  const s = fields(value);
+  const keys = ["format", "project", "members", "messages", "pairs"];
+  if (Object.hasOwn(s, "archive")) {
+    if (!digest(s.archive)) return false;
+    keys.push("archive");
+  }
+  if (Object.hasOwn(s, "prunedThrough")) {
+    if (!timestamp(s.prunedThrough)) return false;
+    keys.push("prunedThrough");
+  }
+  if (Object.hasOwn(s, "permits")) {
+    if (!validPermits(s.permits)) return false;
+    keys.push("permits");
+  }
+  return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
+    validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
+}
+// The snapshot points at immutable batches of replay digests. Write the
+// batch first so a crash leaves the old snapshot authoritative. Only a new
+// identity needs to consult history. Missing or damaged history denies entry.
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+function retired(dir: string, project: string, head: string | undefined): Archived {
+  return (...keys) => {
+    let id = head;
+    while (id) {
+      const path = join(dir, id + ".retired");
+      check(path, false);
+      const text = readFileSync(path, "utf8");
+      if (hash(text) !== id) throw new Error("retired identities unavailable");
+      const batch = fields(JSON.parse(text));
+      if (!exact(batch, ["project", "previous", "keys"]) || batch.project !== project ||
+        !(batch.previous === null || digest(batch.previous)) || !Array.isArray(batch.keys) || !batch.keys.every(digest))
+        throw new Error("invalid retired identities");
+      if (batch.keys.some(key => keys.includes(key))) return true;
+      id = batch.previous ?? undefined;
+    }
+    return false;
+  };
+}
+function compact(s: State, minimum = 256) {
+  const referenced = new Set<string>(), links = new Set<string>();
+  for (const m of s.messages) {
+    referenced.add(m.sender);
+    for (const r of m.recipients) referenced.add(r.participant);
+    links.add(m.sender + m.to);
+  }
+  const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
+  s.pairs = s.pairs.filter(p => p.active && live.has(p.left) && live.has(p.right) ||
+    links.has(p.left + p.right) || links.has(p.right + p.left));
+  const keys = takeRetired(s, referenced, minimum);
+  if (!keys) return;
+  const batch = { project: s.project, previous: s.archive ?? null, keys };
+  s.archive = hash(JSON.stringify(batch) + "\n");
+  return batch;
+}
+
+export type Project = ReturnType<typeof projectStore>;
+export function projectStore(cwd: string, clock = Date.now) {
+  try { return openProject(cwd, clock); } catch (error) {
+    if (error instanceof TeamError) throw error;
+    throw new TeamError("unavailable");
+  }
+}
+function openProject(cwd: string, clock: () => number) {
+  const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
+  if (!found) throw new Error("project unavailable");
+  const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+  function verify() {
+    if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
+      !stillInProject(path, project)) throw new Error("project changed");
+  }
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T): T {
+    let result!: T;
+    try {
+      verify();
+      if (!underGuard(file, () => {
+        const present = stat(file);
+        if (present) check(file, false);
+        const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
+        const now = clock();
+        if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
+        const before = JSON.stringify(state);
+        expire(state, now);
+        if (state.permits) state.permits = activePermits(state.permits, now);
+        result = fn(state, now, retired(dir, project, state.archive));
+        if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        let batch = compact(state), after = JSON.stringify(state);
+        const fits = () => Buffer.byteLength(after) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages) <= limit;
+        // At capacity even one predecessor may need to move out of line.
+        // Keep a single batch per edit so its predecessor is always durable.
+        if (before !== after && !fits()) {
+          if (batch) throw new Error("cannot publish");
+          batch = compact(state, 1);
+          if (!batch) throw new Error("cannot publish");
+          after = JSON.stringify(state);
+          if (!fits()) throw new Error("cannot publish");
+        }
+        verify();
+        if (before !== after) {
+          if (stat(file + ".tmp." + process.pid)) throw new Error("cannot publish");
+          if (batch) {
+            const path = join(dir, state.archive + ".retired");
+            if (stat(path)) {
+              check(path, false);
+              if (hash(readFileSync(path, "utf8")) !== state.archive) throw new Error("archive changed");
+            } else {
+              if (stat(path + ".tmp." + process.pid)) throw new Error("cannot archive");
+              writeJsonAtomic(path, batch, { mkdir: false, preserveOnError: true, mode: 0o600 });
+            }
+          }
+          writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
+        }
+        return true;
+      })) throw new TeamError("busy");
+    } catch (error) {
+      // Never include a path, JSON fragment or a caller-supplied value in a failure.
+      if (error instanceof TeamError) throw error;
+      throw new TeamError("unavailable");
+    }
+    return result;
+  }
+  return { edit, root, project };
+}
+export class TeamError extends Error {}
+
+// A worker can open its inbox while its holder records the write. Retry only a
+// synchronous transaction refused before publication, never a channel operation.
+// No lock survives the delay. Repeat all caller and address checks on each attempt.
+export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 = 4) {
+  for (let i = 0; ; i++) {
+    try { return transaction(); }
+    catch (error) {
+      if (!(error instanceof TeamError) || error.message !== "busy" || i === retries) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, 5 * (2 ** i)));
+    }
+  }
+}

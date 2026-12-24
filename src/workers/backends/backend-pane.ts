@@ -18,7 +18,7 @@ import { warning } from "../../cli/warnings.ts";
 import { handingOver, inputNeeded, launchCarriers } from "../../observability/traces.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { configOf } from "../../setup/config.ts";
+import { configOf, workerDisabled } from "../../setup/config.ts";
 import { HARNESSES } from "../../harnesses/harnesses.ts";
 import { displayCommand, doNext, runNext, templateCommand } from "../../cli/next.ts";
 import { OFF } from "../../cli/wording.ts";
@@ -137,7 +137,7 @@ export async function launchPane(args: string[], o: LaunchArgs, out: LaunchResul
     // The user turned this subscription off: it gets no work, launched by hand or not.
     const loaded = settings(), config = configOf(loaded);
     out.warnings.push(...("notes" in loaded ? loaded.notes : []));
-    if (config.subscriptions[o.subscription ?? o.kind]?.enabled === false) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
+    if (workerDisabled(config, o)) throw new Error(OFF.launch(o.account ? o.subscription : HARNESSES[o.kind].label, o.subscription ?? o.kind));
     // A harness that is not signed in would wait at its own sign-in in a pane nobody watches: refuse before any pane.
     const signedOut = await ready(o.account ?? o.kind);
     if (signedOut) throw new Error(`${HARNESSES[o.kind].label} cannot take work: ${signedOut}`);

@@ -47,9 +47,9 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { channelId, claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
-import type { ManagedRecord, Stored } from "../worker-record.ts";
-import { FORMAT, readWorker, runDir, usableRecord } from "../worker-record.ts";
+import { claim, endpointFor, markReady, markReleased, probe, removeEndpoint, serve } from "../channel.ts";
+import { holderRecord, savedHistory, type State, type Turn } from "./headless-state.ts";
+import { channelId, FORMAT, recordStore, readWorker, runDir } from "../worker-record.ts";
 import { plan, startEnv, subagentDefaults } from "../../harnesses/start-plan.ts";
 import { HARNESSES, workerAccount } from "../../harnesses/harnesses.ts";
 import { CARRIERS, savedCarriers, workerEnv } from "../../platform/worker-env.ts";
@@ -69,7 +69,7 @@ type Read = (line: string) => Event | null;
 type Started = boolean | "refused";
 type Send = { code: "handed_to_harness" | "accepted" | "unknown" | "refused"; next?: boolean | null; why?: string };
 type Connection = { queues?: boolean; begin(text: string): Promise<Started>; send(text: string): Promise<Send | null>; line: Read; open(): boolean; done(): void };
-type Args = { kind?: string; cwd?: string; model?: string; effort?: string | null; session?: string | null; subagentModel?: string; subagentEffort?: string };
+type Args = { initialSession?: string; kind?: string; cwd?: string; model?: string; effort?: string | null; session?: string | null; subagentModel?: string; subagentEffort?: string };
 type Carriers = Record<string, string>;
 type Adapter = { argv(args: Args): string[]; processPerTurn?: boolean;
   connect(child: Piped, options: Args & { emit(e: Event): void; turnCarriers?(): Carriers; processCarriers?: Carriers }): Connection };
@@ -269,7 +269,7 @@ const readyWithin = (ready: Promise<Started> | null) => Promise.race([ready, new
 // with its own turn's trace context, never the launch's saved one.
 export const ADAPTERS: Record<string, Adapter> = {
   claude: {
-    argv: ({ model, effort, session }) => [...STREAM, ...plan({ kind: "claude", model, effort }).argv, ...(session ? ["--resume", session] : [])],
+    argv: ({ model, effort, session, initialSession }) => [...STREAM, ...plan({ kind: "claude", model, effort, session: initialSession }).argv, ...(session ? ["--resume", session] : [])],
     connect: (c) => {
       const put = (text: string) => writeLine(c, message(text));
       // Claude decides whether a message joins the running turn or starts the next: the holder counts it either way.
@@ -421,9 +421,9 @@ export const ADAPTERS: Record<string, Adapter> = {
 };
 // The harnesses that can run headless.
 export const HEADLESS_KINDS = Object.keys(ADAPTERS);
-export const headlessArgv = ({ kind = "claude", model, effort, session, cwd, subagentModel, subagentEffort }: Args) => {
+export const headlessArgv = ({ kind = "claude", model, effort, session, initialSession, cwd, subagentModel, subagentEffort }: Args) => {
   const defaults = subagentDefaults({ kind, subagentModel, subagentEffort });
-  return [...ADAPTERS[kind].argv({ model, effort, session, cwd }), ...defaults.argv];
+  return [...ADAPTERS[kind].argv({ model, effort, session, initialSession, cwd }), ...defaults.argv];
 };
 
 // Whether a process group still has members, every one counted (POSIX). Windows: never known here (the holder's job
@@ -446,26 +446,8 @@ export const groupGone = async (pgid: unknown, { ms = 2000, every = 100 } = {}) 
 
 // The holder: `routr workers --hold <name>`, started detached by launch or send. Exits on its own; never prints.
 // `run` starts the harness (the processes module's start); a test passes a fake.
-type Turn = { turn: number; started_at?: string; ended_at?: string; outcome?: string; delivered?: number; report?: string | null;
-  used?: { session: string | null; count: NonNullable<ReturnType<typeof agyCount>> } | null };
-export type State = { format: number; turn: number; turns: Turn[]; gen: number; holder_pid: number | null; harness_pid: number | null;
-  harness_pgid: number | null; tasks: number; queued: number; carriers_withheld?: string[]; state?: string; updated_at?: string;
-  last_tool?: string; last_event_at?: string; session_id?: string | null };
 type Trace = ReturnType<ReturnType<typeof workerTracing>>;
 type Hold = { run?: typeof start; noTaskMs?: number; startMs?: number; otel?: NonNullable<Parameters<typeof workerTracing>[1]>["otel"] };
-const savedTurn = (t: unknown): t is Turn => {
-  const row = fields(t);
-  return typeof row.turn === "number" && (row.outcome == null || typeof row.outcome === "string")
-    && (row.delivered == null || typeof row.delivered === "number") && (row.report == null || typeof row.report === "string");
-};
-
-// Readers and the holder must agree on whether this session can be resumed.
-export function savedHistory(data: Record<string, unknown>): Turn[] | undefined {
-  if ((data.turn != null && typeof data.turn !== "number") || (data.session_id != null && typeof data.session_id !== "string")) return;
-  const turns: unknown = data.turns ?? [];
-  if (Array.isArray(turns) && turns.every(savedTurn)) return turns;
-}
-
 // The launcher must know which record the holder loaded, even if the file changed and changed back.
 // Only a digest travels over the local worker channel.
 export function holderRecordHash(record: object) {
@@ -476,8 +458,20 @@ export function holderRecordHash(record: object) {
   return createHash("sha256").update(ordered).digest("hex");
 }
 
-export function holderRecord(w: Stored | null | undefined): w is ManagedRecord & { id: string; backend: "headless" } {
-  return w?.backend === "headless" && channelId(w.id) && usableRecord(w, HARNESSES) && Object.hasOwn(ADAPTERS, w.kind);
+export async function recordNotice(store: ReturnType<typeof recordStore>, name: string, recordHash: string) {
+  const at = Date.now();
+  const { note } = await import("../../ledger/observed.ts");
+  const { retryBusy, TeamError } = await import("../../teams/store.ts");
+  try {
+    return await retryBusy(() => {
+      const recorded = store.tryRead(name, (folder, record) =>
+        !!record && holderRecordHash(record) === recordHash && note(folder, "sent", { as: "other", at }));
+      // Only a missed lock can be retried. An append may already have
+      // happened on any other failure, and the stream write is final.
+      if (recorded === null) throw new TeamError("busy");
+      return recorded;
+    });
+  } catch { return false; }
 }
 
 export async function hold(name: string, { run = start, noTaskMs = 30000, startMs = 30000, otel = {} }: Hold = {}) {
@@ -585,7 +579,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   // One harness process: the turn is counted before it starts, so a start that fails still gives that message an
   // outcome. Everything it reports is bound to that process, and it is finished on `close`, once its output is read.
   // `carried`: how many lead messages `text` holds (a resume of queued ones), counted on its turn.
-  const runHarness = (text: string, session?: string | null, { carried = 0 } = {}) => {
+  const runHarness = (text: string, session?: string | null, { carried = 0, initialSession }: { carried?: number; initialSession?: string } = {}) => {
     started = new Promise<Data>((resolve) => {
       let answered = false, finished = false, taskIn = false;
       const answer = (r: Data) => { if (!answered) { answered = true; resolve(r); } };
@@ -596,7 +590,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       try {
         const defaults = { kind: w.kind, subagentModel: w.subagent_model, subagentEffort: w.subagent_effort };
         // Its extra account, as launch saved it: the same on every turn, whoever sends it.
-        const spawned = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, cwd: w.cwd }),
+        const spawned = run(HARNESSES[w.kind].executable, headlessArgv({ ...defaults, model: w.model, effort: w.effort, session, initialSession, cwd: w.cwd }),
           { cwd: w.cwd, env: workerEnv(processCarriers, startEnv({ ...defaults, effort: w.effort }), process.env, workerAccount(w)?.env), stdio: ["pipe", "pipe", "ignore"], detached: process.platform !== "win32" });
         if (!piped(spawned)) { stop(spawned, { group: true }); throw new Error("Harness pipes unavailable"); }
         c = spawned;
@@ -606,7 +600,12 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       const onEvent = (ev: Event | null) => {
         if (!ev || finished) return;
         if (ev.turn && !inTurn) beginTurn(); // a turn the harness started itself
-        if (ev.session) { save({ session_id: ev.session }); answer({ code: "prompted", session: ev.session }); }
+        if (ev.session) {
+          save({ session_id: ev.session });
+          // A reserved session can exist before the task write completes.
+          // Whichever arrives second acknowledges the bound start.
+          if (!initialSession || taskIn) answer({ code: "prompted", session: ev.session });
+        }
         if (ev.tasks != null) save({ tasks: ev.tasks });
         if (ev.tool) save({ last_tool: ev.tool, last_event_at: new Date().toISOString() }, { quiet: true });
         if (ev.activity) save({ last_event_at: new Date().toISOString() }, { quiet: true });
@@ -667,8 +666,10 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       // A harness that answered no (a model or session it does not have) ends that turn failed, and is let go.
       h.begin(text).then((r) => {
         if (finished) return; // it ended first: finish has answered
-        if (r === true) taskIn = true;
-        else if (r === "refused") { endTurn("failed", null); answer({ code: "failed", why: "harness_refused" }); if (h.open()) h.done(); }
+        if (r === true) {
+          taskIn = true;
+          if (initialSession && st.session_id) answer({ code: "prompted", session: st.session_id });
+        } else if (r === "refused") { endTurn("failed", null); answer({ code: "failed", why: "harness_refused" }); if (h.open()) h.done(); }
         else { stop(c, { group: true }); answer({ code: "failed", why: "task_not_written" }); }
       });
       // Not named its session in time: "prompted" only once the task is in (Claude: written; Codex: its turn
@@ -723,13 +724,52 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
   };
 
   const handle = async (op: string, m: Data): Promise<Data> => { answering++; try { return await answerOp(op, m); } finally { answering--; } };
-  const answerOp = async (op: string, m: Data): Promise<Data> => {
+  // Pin the claim to this live stream. Stop sets stopAsked synchronously. Once the
+  // claim is durable, start the write in this same tick, releasing the name lock before
+  // awaiting it. Never put a failed notice on the queue that can resume a session.
+  const notice = async (attempt: unknown): Promise<Data> => {
+    const refused = { code: "refused" };
+    if (w.kind !== "claude" || !channelId(attempt)) return refused;
+    const { accept, finish } = await import("../../teams/continuation.ts");
+    const { projectStore, retryBusy } = await import("../../teams/store.ts");
+    const { loadConfig, workerDisabled } = await import("../../setup/config.ts");
+    const project = projectStore(w.cwd), store = recordStore();
+    const started = store.tryRead(name, (_, record) => {
+      if (!record || holderRecordHash(record) !== recordHash || stopAsked || refusing || settled || !child ||
+        !conn?.open() || conn.queues || !st.session_id || !inTurn || st.state !== "working" || sending || queue.length) return null;
+      // The user may have turned this worker off since the lead saved the answer.
+      if (workerDisabled(loadConfig().config, w)) return null;
+      if (!accept(project, attempt, { name, run: w.id, gen: n, session: st.session_id, harness: w.kind })) return null;
+      return { reply: answerOp("send", { text: "Your lead answered a question. Check your routr inbox." }, true) };
+    });
+    if (!started) return refused;
+    const reply = await started.reply;
+    // The holder alone knows this result. Spend up to 1,275 ms in backoff
+    // on the final state write, never repeating delivery or its observation.
+    if (reply.code === "handed_to_harness") {
+      const recorded = await recordNotice(store, name, recordHash);
+      await retryBusy(() => finish(project, attempt, "written", { recorded }), 8);
+    } else if (reply.code === "refused" && reply.why === "not_written") {
+      // Only the holder saw the input refusal. A channel timeout cannot prove it.
+      await retryBusy(() => finish(project, attempt, "not_written"), 8);
+    }
+    return reply;
+  };
+  const answerOp = async (op: string, m: Data, linked = false): Promise<Data> => {
+    if (op === "notice") return notice(m.attempt);
     if (op === "ping") return { code: "ok", recordHash, gen: n, state: st.state ?? null, queued: queue.length };
     if (op === "stop") return stopAll();
-    if (op !== "start" && op !== "send") return { code: "refused", why: "unknown_op" };
+    if (op !== "start" && op !== "start_bound" && op !== "send") return { code: "refused", why: "unknown_op" };
     if (typeof m.text !== "string" || !m.text.trim()) return { code: "refused", why: "empty" };
     if (stopAsked || refusing) return { code: "refused", why: refusing ?? "stopping" };
     if (settled) return { code: "refused", why: "ended" }; // the sender starts the next generation
+    if (op === "start_bound") {
+      // This operation can only start a fresh process. A delayed or repeated start
+      // must never be interpreted as an ordinary follow-up.
+      if (child || started || st.turn || n !== 1 || w.kind !== "claude" || typeof m.session !== "string" || !UUID.test(m.session))
+        return { code: "refused", why: "unknown_op" };
+      return runHarness(m.text, null, { initialSession: m.session });
+    }
     if (!child && !started) {
       if (op === "send" && !st.session_id) return { code: "refused", why: "no_session" }; // a follow-up is not a task
       return runHarness(m.text, op === "send" ? st.session_id : null);
@@ -767,7 +807,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
       }
       maybeClose();
       // Never got it, yet its input is open: nothing would drain a queue before it exits, so it is refused.
-      if (conn === c && c.open()) return { code: "refused", why: "not_written" };
+      if (linked || conn === c && c.open()) return { code: "refused", why: "not_written" };
     }
     // Its input has closed (it is finishing): the next turn, on the same session, once it has exited. Asked again
     // after the write: the holder may have ended or been told to stop meanwhile.

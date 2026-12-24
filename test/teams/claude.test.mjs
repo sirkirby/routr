@@ -1,0 +1,463 @@
+import { expect } from "bun:test";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { recordStore } from "../../src/workers/worker-record.ts";
+import { team } from "../../src/teams/team.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { localProject } from "../../src/platform/git-checkout.ts";
+import { leadStart, claudeCalls, claudeWorkerCalls, workerStart } from "../../src/teams/claude.ts";
+import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
+
+const session = "33333333-4444-4333-8444-555555555555";
+const hook = (cwd) => ({ session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
+
+test("a direct startup in the reserved checkout finds its worker without a run argument", async () => {
+  const { api, reserve, confirm, cwd, peer } = fixture();
+  const bound = { ...spec("writer", "b"), session }, caller = worker(bound);
+  api.join(alpha);
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBeUndefined();
+  reserve(alpha, bound);
+  expect(await workerStart(cwd, hook(cwd), caller.instance)).toBeUndefined();
+  expect(await workerStart(cwd, hook(peer), caller.instance)).toBeUndefined();
+  for (const extra of [{ agent_id: null }, { agent_type: "native" }, { parent_thread_id: "" }, { team_name: "peer" },
+    { forked_from_id: "fork" }, { source: "resume" }, { session_id: "bad" }, { hook_event_name: "Stop" }])
+    expect(await workerStart(peer, { ...hook(peer), ...extra }, "different")).toBeUndefined();
+  expect(api.roster(alpha)[1].last_seen).toBeNull();
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("pending");
+  expect(() => api.inbox(caller)).toThrow();
+  confirm(alpha, bound);
+  api.launch(alpha, bound.run, "accepted");
+  expect(team(peer).roster(caller)[0].role).toBe("lead");
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("joined");
+  expect(await workerStart(peer, hook(peer), "different")).toBe("conflict");
+  expect(() => api.inbox(caller)).toThrow();
+});
+
+test("a startup after an uncertain launch stays pending until the lead reconciles it", async () => {
+  const { api, reserve, confirm, peer } = fixture();
+  const bound = { ...spec("writer", "b"), session }, caller = worker(bound);
+  api.join(alpha);
+  reserve(alpha, bound);
+  api.launch(alpha, bound.run, "uncertain");
+  expect(await workerStart(peer, hook(peer), caller.instance)).toBe("pending");
+  expect(() => team(peer).inbox(caller)).toThrow();
+  confirm(alpha, bound);
+  expect(() => api.launch(alpha, bound.run, "accepted")).toThrow();
+  api.launch(alpha, bound.run, "accepted", true);
+  expect(team(peer).inbox(caller)).toEqual([]);
+});
+
+test("a withdrawn or replaced launch cannot use a late hook to become a lead", async () => {
+  const { api, reserve, peer } = fixture();
+  api.join(alpha);
+  const first = { ...spec("writer", "a"), session };
+  reserve(alpha, first);
+  rmSync(recordStore().runDir(first.name), { recursive: true });
+  expect(await workerStart(peer, hook(peer), "new")).toBeUndefined();
+  api.launch(alpha, first.run, "refused");
+  reserve(alpha, spec("writer", "b"));
+  expect(await workerStart(peer, hook(peer), "new")).toBeUndefined();
+  expect(api.roster(alpha).map((m) => m.role)).toEqual(["lead", "worker"]);
+});
+
+function setup() {
+  const f = fixture(), { cwd, api, clock } = f;
+  const who = { role: "lead", harness: "claude", session, instance: "private-live-instance" };
+  api.join(alpha);
+  const to = api.join(who).participant;
+  const ask = () => api.message(alpha, { key: messageKey(clock()), text: "question", request: true, to }).message_id;
+  const request = ask(), calls = claudeCalls(cwd, who, "routr", clock);
+  const event = (name = "inbox", args = {}) => ({
+    session_id: session, cwd, hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args,
+  });
+  return { ...f, who, calls, ask, request, event };
+}
+
+test("a direct Claude invocation grants only the exact operation, arguments, instance and request", async () => {
+  const { api, file, who, calls, event, request, peer } = setup();
+  for (const change of [{ agent_id: null }, { parent_thread_id: "child" }, { agent_type: "native" }, { cwd: peer },
+    { hook_event_name: "PostToolUse" }, { session_id: crypto.randomUUID() }, { tool_input: { callId: "mine" } },
+    { tool_name: "mcp__another__inbox" }, { tool_name: "mcp__routr__unknown" }, { tool_input: null }])
+    expect(await calls.approve({ ...event(), ...change }, request)).toBeUndefined();
+  const text = "Private proposed answer", args = { text };
+  const approval = () => calls.approve(event("answer", args), request);
+  const premature = await approval();
+  expect(await calls.take("answer", { callId: premature, text })).toBeUndefined();
+  const readId = await calls.approve(event(), request);
+  expect(await calls.take("inbox", { callId: readId })).toEqual({ request, args: {} });
+  expect(await calls.take("inbox", { callId: readId })).toBeUndefined();
+  expect(api.status(alpha, request).recipients[0].read).toBe(false);
+  api.read(who, request);
+  expect(await calls.take("answer", { callId: premature, text })).toBeUndefined();
+  expect(await calls.take("continue", { callId: await approval(), text })).toBeUndefined();
+  const altered = await approval();
+  expect(await calls.take("answer", { callId: altered, text: "different" })).toBeUndefined();
+  expect(await calls.take("answer", { callId: altered, text })).toBeUndefined();
+  const callId = await approval(), disk = readFileSync(file, "utf8");
+  for (const sentinel of [callId, session, who.instance, text]) expect(disk).not.toContain(sentinel);
+  expect(await calls.take("answer", { callId, text })).toEqual({ request, args });
+  expect(await calls.take("answer", { callId, text })).toBeUndefined();
+  expect(api.status(alpha, request).recipients[0].answer).toBeNull();
+});
+
+test("a delayed MCP call cannot follow a replacement request, a resumed session or a different server", async () => {
+  const { api, calls, cwd, who, clock, event, request, ask, advance } = setup();
+  const issue = async (id) => ({ callId: await calls.approve(event(), id) });
+  const saved = await issue(request);
+  api.cancel(alpha, request);
+  const next = ask();
+  expect(await calls.take("inbox", saved)).toBeUndefined();
+  expect(await calls.approve(event(), request)).toBeUndefined();
+  const expired = await issue(next);
+  advance(10000);
+  expect(await calls.take("inbox", expired)).toBeUndefined();
+  expect(await claudeCalls(cwd, who, "other", clock).take("inbox", await issue(next))).toBeUndefined();
+  const late = await issue(next), resumed = { ...who, instance: "replacement" };
+  api.join(resumed, who.instance);
+  expect(await calls.take("inbox", late)).toBeUndefined();
+  expect(await claudeCalls(cwd, resumed, "routr", clock).take("inbox", late)).toBeUndefined();
+  expect(api.status(alpha, next).recipients[0].read).toBe(false);
+});
+
+test("two processes sharing a server proof cannot both take one call", async () => {
+  const { home, cwd, calls, request, who, event, clock } = setup();
+  const callId = await calls.approve(event(), request);
+  const code = `import { claudeCalls } from ${JSON.stringify(new URL("../../src/teams/claude.ts", import.meta.url).href)};
+    const { who, callId } = JSON.parse(await Bun.stdin.text());
+    const bridge = claudeCalls(process.cwd(), who, "routr", () => ${clock()});
+    console.log(await bridge.take("inbox", { callId }) ? "allowed" : "denied");`;
+  async function take() {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", code], {
+      cwd, env: { HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      stdin: Buffer.from(JSON.stringify({ who, callId })), stdout: "pipe", stderr: "inherit",
+    });
+    const result = (await new Response(child.stdout).text()).trim();
+    expect(await child.exited).toBe(0);
+    return result;
+  }
+  expect((await Promise.all([take(), take()])).sort()).toEqual(["allowed", "denied"]);
+});
+
+test("malformed or duplicated proofs prevent reading and preserve the original file", async () => {
+  const { file, calls, event, request } = setup();
+  const callId = await calls.approve(event(), request);
+  const original = JSON.parse(readFileSync(file, "utf8"));
+  const [p] = original.permits;
+  for (const permits of [[p, p], [{ ...p, extra: "unknown" }], [{ ...p, proof: "bad" }], null]) {
+    const malformed = JSON.stringify({ ...original, permits });
+    writeFileSync(file, malformed);
+    expect(await calls.take("inbox", { callId })).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toBe(malformed);
+  }
+});
+
+function workerSetup() {
+  const f = fixture(), { api, clock, peer, start } = f;
+  const owner = api.join(alpha).participant;
+  api.join(beta);
+  const bound = { ...spec("writer", "a"), session };
+  start(alpha, bound);
+  const who = worker(bound);
+  const tools = claudeWorkerCalls(peer, who, "routr", clock);
+  const event = (name, args) => ({ session_id: session, cwd: peer, hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args });
+  const invoke = async (name, args) => tools.invoke(name, { ...args, callId: await tools.approve(event(name, args)) });
+  const ask = () => ({ key: messageKey(clock()), text: "Is the tenant part of the key?" });
+  return { ...f, owner, tools, event, invoke, ask, who };
+}
+
+test("direct worker tools address the owner only and read only an answer to the original question", async () => {
+  const { api, owner, tools, event, invoke, ask, clock, who } = workerSetup();
+  const args = ask(), e = event("question", args);
+  expect(await tools.approve({ ...e, agent_id: "native" })).toBeUndefined();
+  expect(await invoke("question", { ...args, to: owner })).toBeUndefined();
+  expect(await invoke("continue", args)).toBeUndefined();
+  const callId = await tools.approve(e);
+  const saved = await tools.invoke("question", { callId, ...args });
+  expect(saved.question).toHaveLength(32);
+  expect(await tools.invoke("question", { callId, ...args })).toBeUndefined();
+  expect(await invoke("question", args)).toEqual(saved);
+  expect(api.inbox(alpha)).toHaveLength(1);
+  expect(api.inbox(beta)).toHaveLength(0);
+  expect(await invoke("reply", saved)).toBeUndefined();
+  expect(api.read(alpha, saved.question).text).toBe(args.text);
+  const sent = api.message(alpha, { key: messageKey(clock()), reply_to: saved.question, text: "Yes" });
+  const approved = await tools.approve(event("reply", saved));
+  expect(await tools.invoke("reply", { callId: approved, question: sent.message_id })).toBeUndefined();
+  expect(await tools.invoke("reply", { callId: approved, ...saved })).toBeUndefined();
+  expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(false);
+  expect(await invoke("reply", saved)).toEqual({ ...saved, sender: owner, text: "Yes" });
+  expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(true);
+  expect(api.inbox(who)).toHaveLength(0);
+});
+
+test("the worker cannot change its approved key or act after replacement", async () => {
+  const { api, tools, ask, event, who, start } = workerSetup();
+  const args = ask(), issue = () => tools.approve(event("question", args));
+  expect(await tools.invoke("question", { callId: await issue(), ...ask() })).toBeUndefined();
+  const callId = await issue();
+  api.retire(alpha, who.run);
+  start(alpha, spec("writer", "b"));
+  expect(await tools.invoke("question", { callId, ...args })).toBeUndefined();
+  expect(await issue()).toBeUndefined();
+  expect(api.inbox(alpha)).toHaveLength(0);
+});
+
+test("a verified independent start sees just the other leads and never registers a worker or child", async () => {
+  const { api, peer, cwd, file, clock, reserve } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "fresh" }, event = hook(peer);
+  const proof = { caller: who, project: localProject(cwd) };
+  const start = (e = event, p = proof) => leadStart(peer, e, p, clock);
+  const id = api.join(alpha).participant;
+  api.describe(alpha, "Storage reads");
+  const initial = readFileSync(file, "utf8");
+  for (const change of [{ agent_id: null }, { agent_type: "worker" }, { parent_session_id: session }, { team_name: "" },
+    { parent_thread_id: "child" }, { forked_from_id: "fork" }, { source: "resume" }, { source: "compact" },
+    { hook_event_name: "UserPromptSubmit" }, { cwd }, { session_id: crypto.randomUUID() }])
+    expect(await start({ ...event, ...change })).toBeUndefined();
+  expect(await start(event, { ...proof, project: "f".repeat(64) })).toBeUndefined();
+  expect(await start(event, { ...proof, caller: { ...who, harness: "codex" } })).toBeUndefined();
+  expect(await start(event, { ...proof, caller: worker(spec("writer", "a")) })).toBeUndefined();
+  expect(readFileSync(file, "utf8")).toBe(initial);
+  const joined = await start({ ...event, prompt: "private task", transcript_path: "private transcript" });
+  expect(joined.leads).toEqual([{ participant: id, description: "Storage reads", presence: "active", delivery: "inbox" }]);
+  expect((await start()).participant).toBe(joined.participant);
+  expect(api.roster(alpha).map((m) => m.description)).toEqual(["Storage reads", ""]);
+  expect(readFileSync(file, "utf8")).not.toContain("private");
+  expect(await start(event, { ...proof, caller: { ...who, instance: "concurrent" } })).toBeUndefined();
+  expect(() => api.roster(who)).toThrow();
+  const other = { ...spec("writer", "c"), session: crypto.randomUUID() };
+  reserve(alpha, other);
+  const reserved = () => start({ ...event, session_id: other.session }, { ...proof, caller: { ...who, session: other.session } });
+  expect(await reserved()).toBeUndefined();
+  api.launch(alpha, other.run, "refused");
+  expect(await reserved()).toBeUndefined();
+  expect(api.roster(alpha).filter((m) => m.role === "lead")).toHaveLength(2);
+});
+
+test("the startup roster hands off to a quiet wait without reading mail or reviving an ended session", async () => {
+  const { api, peer, cwd, clock } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "first" };
+  const verified = { caller: who, project: localProject(cwd) };
+  const initial = await leadStart(peer, hook(peer), verified, clock);
+  expect(initial.leads).toEqual([]);
+  expect((await api.wait(who, { roster_key: initial.roster_key })).leads).toBeUndefined();
+  api.join(alpha);
+  const letter = api.message(alpha, { to: initial.participant, request: true, text: "Private question", key: messageKey(clock()) });
+  const news = await api.wait(who, { roster_key: initial.roster_key });
+  expect(news.leads).toHaveLength(1);
+  expect(news.messages.map((m) => m.message_id)).toEqual([letter.message_id]);
+  expect(JSON.stringify(news)).not.toContain("Private question");
+  expect(api.inbox(who)[0].read).toBe(false);
+  const resumed = { ...who, instance: "resumed" };
+  api.join(resumed, who.instance);
+  expect(await leadStart(peer, hook(peer), verified, clock)).toBeUndefined();
+  await expect(api.wait(who, news.selection)).rejects.toThrow("unavailable");
+  expect(api.read(resumed, letter.message_id).text).toBe("Private question");
+  api.leave(resumed);
+  expect(await leadStart(peer, hook(peer), { ...verified, caller: resumed }, clock)).toBeUndefined();
+  expect(api.roster(alpha)).toHaveLength(1);
+});
+
+test("only a verified predecessor can carry the inbox across a Claude resume", async () => {
+  const { api, peer, cwd, clock } = fixture();
+  const caller = { role: "lead", harness: "claude", session, instance: "original" };
+  const proof = { caller, project: localProject(cwd) };
+  const initial = await leadStart(peer, hook(peer), proof, clock);
+  api.join(beta);
+  const message = api.message(beta, { to: initial.participant, request: true, text: "Pending", key: messageKey(clock()) });
+  const resume = { ...hook(peer), source: "resume" };
+  const next = { ...proof, caller: { ...caller, instance: "new" } };
+  const verified = { ...next, previous: caller.instance };
+  expect(await leadStart(peer, { ...resume, previous: caller.instance }, next, clock)).toBeUndefined();
+  expect(await leadStart(peer, hook(peer), verified, clock)).toBeUndefined();
+  expect(await leadStart(peer, resume, { ...next, previous: "wrong" }, clock)).toBeUndefined();
+  expect(await leadStart(peer, { ...resume, agent_id: "native" }, verified, clock)).toBeUndefined();
+  expect(await leadStart(peer, { ...resume, source: "fork" }, verified, clock)).toBeUndefined();
+  expect(api.inbox(caller)[0].read).toBe(false);
+  expect((await leadStart(peer, resume, verified, clock)).participant).toBe(initial.participant);
+  expect(() => api.inbox(caller)).toThrow();
+  expect(await leadStart(peer, resume, verified, clock)).toBeUndefined();
+  expect(api.read(next.caller, message.message_id).text).toBe("Pending");
+  api.leave(next.caller);
+  expect(await leadStart(peer, resume, { ...verified, previous: next.caller.instance }, clock)).toBeUndefined();
+});
+
+test("a live Stop handler can claim one fresh request without consuming ordinary mail or a second question", async () => {
+  const { peer, api, clock, advance } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "active" };
+  const to = api.join(who).participant;
+  api.join(beta);
+  const send = (request = true) => api.message(beta, { to, request, text: "private body", key: messageKey(clock()) }).message_id;
+  const ordinary = send(false), read = send(), cancelled = send(), acknowledged = send();
+  api.read(who, read);
+  api.cancel(beta, cancelled);
+  api.ack(who, acknowledged);
+  const calls = claudeCalls(peer, who, "routr", clock);
+  const stop = { session_id: session, cwd: peer, hook_event_name: "Stop" };
+  const claim = (extra = {}, ready = () => true) => calls.claimWake({ ...stop, ...extra }, ready);
+  advance(1001);
+  expect(claim()).toBeUndefined();
+  expect(api.roster(beta).find(m => m.participant === to).presence).toBe("stale");
+  const first = send(), second = send();
+  for (const change of [{ agent_id: "child" }, { session_id: crypto.randomUUID() }, { hook_event_name: "SubagentStop" },
+    { hook_event_name: "UserPromptSubmit" }, { stop_hook_active: true }, { stop_hook_active: "false" }])
+    expect(claim(change)).toBeUndefined();
+  for (const ready of [() => false, () => { throw Error("lost"); }, () => "yes", async () => true])
+    expect(claim({}, ready)).toBeUndefined();
+  expect(claim({ stop_hook_active: false })).toBe(first);
+  expect(api.inbox(who).find(m => m.message_id === first).read).toBe(false);
+  const wait = await api.wait(who);
+  expect(wait.messages.map(m => m.message_id)).toEqual([ordinary, acknowledged, second]);
+  expect(claim()).toBeUndefined();
+  expect(api.read(who, first).text).toBe("private body");
+  const third = send();
+  const replacement = { ...who, instance: "new" };
+  api.join(replacement, who.instance);
+  expect(claim()).toBeUndefined();
+  expect((await api.wait(replacement)).messages.map(m => m.message_id)).toEqual([third]);
+});
+
+test("a wait and two idle hooks compete for a single presentation and leave the request recoverable", async () => {
+  const { home, peer, api, clock } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "original" };
+  const to = api.join(who).participant;
+  api.join(beta);
+  const mail = api.message(beta, { to, request: true, key: messageKey(clock()), text: "private request" });
+  const stop = { session_id: session, cwd: peer, hook_event_name: "Stop", stop_hook_active: false };
+  const script = `import { claudeCalls } from ${JSON.stringify(new URL("../../src/teams/claude.ts", import.meta.url).href)};
+    import { team } from ${JSON.stringify(new URL("../../src/teams/team.ts", import.meta.url).href)};
+    const who = ${JSON.stringify(who)}, clock = () => ${clock()};
+    const id = process.argv[1] === "wait"
+      ? (await team(process.cwd(), { clock }).wait(who, { timeout: 500 })).messages[0]?.message_id
+      : claudeCalls(process.cwd(), who, "routr", clock).claimWake(${JSON.stringify(stop)}, () => true);
+    console.log(JSON.stringify(id ?? null));`;
+  const claims = await Promise.all(["wake", "wait", "wake"].map(async (kind) => {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script, kind], {
+      cwd: peer, env: { HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      stdout: "pipe", stderr: "inherit",
+    });
+    const result = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(0);
+    return JSON.parse(result);
+  }));
+  expect(claims.filter(Boolean)).toEqual([mail.message_id]);
+  expect((await api.wait(who)).messages).toEqual([]);
+  expect(claudeCalls(peer, who, "routr", clock).claimWake(stop, () => true)).toBeUndefined();
+  expect(api.inbox(who)[0]).toMatchObject({ read: false, acknowledged: false });
+  expect(api.read(who, mail.message_id).text).toBe("private request");
+});
+
+test("losing the listener before handoff restores a request to its owner's wait", async () => {
+  const { api, calls, request, who, cwd, ask } = setup();
+  const stop = { session_id: session, cwd, hook_event_name: "Stop", stop_hook_active: false };
+  for (const [id, lost] of [[request, () => false], [null, () => { throw Error("listener lost"); }]]) {
+    const current = id ?? ask();
+    let checks = 0;
+    expect(calls.claimWake(stop, () => ++checks === 1 || lost())).toBeUndefined();
+    expect(checks).toBe(2);
+    expect(api.status(alpha, current).recipients[0].wake).toBeUndefined();
+    expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([current]);
+    expect(api.read(who, current).text).toBe("question");
+  }
+});
+
+test("a possible handoff stays uncertain across a restart without a duplicate signal or implicit read", async () => {
+  const { api, calls, request, who, cwd, open, peer, clock, file } = setup();
+  const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+  expect(calls.claimWake(stop, () => true)).toBe(request);
+  const saved = open(peer).status(alpha, request);
+  expect(saved.recipients[0]).toMatchObject({ wake: "uncertain", read: false, acknowledged: false });
+  const restored = { ...who, instance: "restored" };
+  api.join(restored, who.instance);
+  expect(claudeCalls(cwd, restored, "routr", clock).claimWake(stop, () => true)).toBeUndefined();
+  expect((await api.wait(restored)).messages).toEqual([]);
+  expect(api.inbox(restored)[0]).toMatchObject({ message_id: request, wake: "uncertain" });
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const claim = state.messages[0].recipients[0].presented;
+  expect(typeof claim).toBe("string");
+  expect(JSON.stringify([saved, api.inbox(restored)])).not.toContain(claim);
+  expect(api.read(restored, request).text).toBe("question");
+  expect(api.status(alpha, request).recipients[0].read).toBe(true);
+});
+
+test("a wake is private to its recipient and damaged attempts cannot become fresh mail", async () => {
+  const { api, file, clock, cwd } = fixture();
+  const who = { role: "lead", harness: "claude", session, instance: "original" };
+  api.join(alpha);
+  const target = api.join(who).participant;
+  api.join(beta);
+  const action = { to: "project", request: true, key: messageKey(clock()), text: "question" };
+  const id = api.message(alpha, action).message_id;
+  const calls = claudeCalls(cwd, who, "routr", clock);
+  const stop = { session_id: session, cwd, hook_event_name: "Stop" };
+  expect(calls.claimWake(stop, () => true)).toBe(id);
+  const replay = api.message(alpha, action);
+  expect(replay.recipients.filter(r => r.wake).map(r => r.participant)).toEqual([target]);
+  expect((await api.wait(beta)).messages.map(m => m.message_id)).toEqual([id]);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const r = state.messages[0].recipients.find(entry => entry.participant === target);
+  r.presented = "invalid";
+  const broken = JSON.stringify(state);
+  writeFileSync(file, broken);
+  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  await expect(api.wait(who)).rejects.toThrow("unavailable");
+  expect(readFileSync(file, "utf8")).toBe(broken);
+});
+
+test("a lead replacement or cancellation during listener checks leaves no stale wake", async () => {
+  for (const change of ["replace", "lost", "cancel", "read"]) {
+    const { api, calls, request, who, cwd, ask } = setup();
+    const next = { ...who, instance: "successor" }, other = ask();
+    let checks = 0;
+    const result = calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => {
+      if (++checks === 1) return true;
+      if (change === "cancel") api.cancel(alpha, request);
+      else if (change === "read") api.read(who, request);
+      else api.join(next, who.instance);
+      return change !== "lost";
+    });
+    expect(result).toBeUndefined();
+    expect(api.status(alpha, request).recipients[0].wake).toBeUndefined();
+    const replaced = change === "replace" || change === "lost";
+    expect((await api.wait(replaced ? next : who)).messages.map(m => m.message_id)).toEqual(replaced ? [request, other] : [other]);
+  }
+});
+
+test("a listener expiring inside the final claim leaves the wait eligible", async () => {
+  const { api, calls, request, who, cwd } = setup();
+  let checks = 0;
+  expect(calls.claimWake({ session_id: session, cwd, hook_event_name: "Stop" }, () => ++checks < 3)).toBeUndefined();
+  expect(checks).toBe(3);
+  expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([request]);
+});
+
+test("a permanent departure closes obligations without hiding the original question", async () => {
+  const { api, who, request, cwd, calls, advance } = setup();
+  const stop = { ...hook(cwd), hook_event_name: "Stop", stop_hook_active: false };
+  advance(2000);
+  expect(api.inbox(who, true)).toHaveLength(1); // a stale sender can return
+  api.leave(alpha);
+  expect(calls.claimWake(stop, () => true)).toBeUndefined();
+  expect((await api.wait(who)).messages).toEqual([]);
+  expect(api.inbox(who, true)).toEqual([]);
+  expect(api.read(who, request).text).toBe("question");
+});
+
+test("a busy guard delays enrollment and direct calls without duplicating a permit", async () => {
+  const { api, file, calls, request, event, reserve } = setup();
+  const { underGuard } = await import("../../src/platform/state-files.ts");
+  async function delayed(run) {
+    let pending;
+    expect(underGuard(file, () => { pending = run(); return true; })).toBe(true);
+    return await pending;
+  }
+  const callId = await delayed(() => calls.approve(event(), request));
+  expect(typeof callId).toBe("string");
+  expect(await delayed(() => calls.take("inbox", { callId }))).toEqual({ request, args: {} });
+  expect(await calls.take("inbox", { callId })).toBeUndefined();
+  const s = spec("writer", "a");
+  reserve(alpha, s);
+  await recordStore().lock(s.name, async () => {
+    const settle = await delayed(() => api.enrollment(alpha, false)(s));
+    expect(typeof settle).toBe("function");
+  });
+});

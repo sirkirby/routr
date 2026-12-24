@@ -1,0 +1,76 @@
+// Bounded reads of the checkout at cwd. The common directory is shared by linked worktrees.
+// Keep remote and branch reads separate so callers needing only folders never read either.
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { folderId, realPath } from "./state-files.ts";
+import { startSync } from "./processes.ts";
+import { harnessEnv } from "./worker-env.ts";
+
+function read(cwd: string, args: string[], env = process.env) {
+  try {
+    const r = startSync("git", ["-C", cwd, ...args], { env: harnessEnv(env), encoding: "utf8", timeout: 1000, maxBuffer: 16384, stdio: ["ignore", "pipe", "ignore"] });
+    return r.status === 0 ? String(r.stdout).replace(/\r?\n$/, "") : null;
+  } catch { return null; }
+}
+
+export function gitDirectories(cwd: string, env = process.env) {
+  const dirs = read(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], env)?.split(/\r?\n/);
+  return dirs?.length === 2 ? { root: dirs[0], common: dirs[1] } : null;
+}
+export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
+export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+
+// A local address must follow the checkout on disk even inside a Git hook. Trace metadata still
+// describes Git as invoked by the user. Neither the remote nor the path alone identifies a local project.
+export function localProject(cwd: string): string | null {
+  try {
+    const here = realPath(cwd), env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+    const dirs = gitDirectories(here, env);
+    if (!dirs || ![dirs.root, dirs.common].every((s) => isAbsolute(s) && !/[\x00-\x1f\x7f\ufffd]/.test(s))) return null;
+    const root = realPath(dirs.root), common = realPath(dirs.common), rel = relative(root, here);
+    if (isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`) || lstatSync(join(root, ".git")).isSymbolicLink()) return null;
+    if (resolve(dirs.common) !== common || !lstatSync(common).isDirectory()) return null;
+    const id = projectId(common);
+    return id && stillInProject(here, id) ? id : null;
+  } catch { return null; }
+}
+
+function projectId(common: string) {
+  const id = folderId(common, { link: true });
+  return id && createHash("sha256").update(JSON.stringify([common, id])).digest("hex");
+}
+
+// Git establishes the project before a transaction. Inside the guard check
+// just the checkout links and the common directory's identity, without a
+// subprocess. A nearer checkout or an unrecognized layout fails closed.
+function pointer(file: string, prefix: string) {
+  const st = lstatSync(file);
+  if (!st.isFile() || st.size > 16384) throw new Error("invalid checkout link");
+  const line = readFileSync(file, "utf8").replace(/\r?\n$/, "");
+  if (!line.startsWith(prefix) || line.length === prefix.length || /[\x00-\x1f\x7f\ufffd]/.test(line))
+    throw new Error("invalid checkout link");
+  const path = resolve(dirname(file), line.slice(prefix.length));
+  if (realPath(path) !== path) throw new Error("redirected checkout link");
+  return path;
+}
+export function stillInProject(cwd: string, project: string) {
+  try {
+    let root = realPath(cwd);
+    if (!lstatSync(root).isDirectory()) return false;
+    while (true) {
+      const marker = join(root, ".git");
+      const st = lstatSync(marker, { throwIfNoEntry: false });
+      if (st) {
+        const dir = st.isDirectory() ? marker : pointer(marker, "gitdir: ");
+        const link = join(dir, "commondir");
+        const common = lstatSync(link, { throwIfNoEntry: false }) ? pointer(link, "") : dir;
+        return projectId(common) === project && lstatSync(join(dir, "HEAD")).isFile() &&
+          lstatSync(join(common, "objects")).isDirectory() && lstatSync(join(common, "refs")).isDirectory();
+      }
+      const parent = dirname(root);
+      if (parent === root) return false;
+      root = parent;
+    }
+  } catch { return false; }
+}

@@ -3,16 +3,18 @@
 // backend's own state stays with that backend. Imports only node:, the state files, field checks and the former harness ids (which
 // import nothing): help reads NAME_RULE while it loads, and nothing else may come with it.
 import { randomUUID } from "node:crypto";
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { validLocations } from "../platform/config-locations.ts";
 import { isAddress, terminalId } from "../platform/herdr-ids.ts";
 import { readAccountFields, type AccountRegistry } from "../harnesses/account-fields.ts";
 import { currentHarnessId } from "../harnesses/harness-ids.ts";
-import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, writeJsonAtomic } from "../platform/state-files.ts";
+import { lockIsStale, lockOwned, lockToken, readJsonFile, releaseFileLock, STATE_DIR, takeLock, tryWithFileLock, writeJsonAtomic } from "../platform/state-files.ts";
 
 // A worker's name (launch --name), which cleanup --worker, the worker commands and a span's agent name take.
 export const NAME_RULE = "[a-z][a-z0-9_-]{0,31}", WORKER_NAME = new RegExp(`^${NAME_RULE}$`);
+// Only a literal name component may be used in a socket path, pipe name or ownership pattern.
+export const channelId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id);
 export const FORMAT = 1;
 // Set at hc run with the record's id, and read back before routr ends a terminal: an address lasts on one core only, and
 // another core can have the same address under the same name. An id made for this worker cannot be another's.
@@ -130,22 +132,40 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 // Where records are kept: `<root>/workers/<name>/worker.json`, root defaulting to this home's state folder.
 export function recordStore(root = STATE_DIR()) {
   const dir = join(root, "workers"), runDir = (name: string) => join(dir, name);
+  // As readJsonFile reads it: { worker } for one routr's launch wrote, { absent: true }, { foreign: true } (another
+  // shape: not routr's), or { unreadable } (there, and not read: what it is is not known, so nothing acts on it).
+  // Never throws, and changes nothing.
+  const read = (name: string): { absent?: boolean; foreign?: boolean; unreadable?: string; worker?: Stored } => {
+    const r = readJsonFile(join(runDir(name), "worker.json"));
+    if (r.absent || r.unreadable) return r;
+    const worker = checkRecord(r.value, name);
+    return worker ? { worker } : { foreign: true };
+  };
   return {
     root, dir, runDir,
     // Every name a worker can be given, the folders that exist: the holder writes state, launch the worker file.
     names: () => { try { return readdirSync(dir).filter((n) => WORKER_NAME.test(n)).sort(); } catch { return []; } },
-    // As readJsonFile reads it: { worker } for one routr's launch wrote, { absent: true }, { foreign: true } (another
-    // shape: not routr's), or { unreadable } (there, and not read: what it is is not known, so nothing acts on it).
-    // Never throws, and changes nothing.
-    read: (name: string): { absent?: boolean; foreign?: boolean; unreadable?: string; worker?: Stored } => {
-      const r = readJsonFile(join(runDir(name), "worker.json"));
-      if (r.absent || r.unreadable) return r;
-      const worker = checkRecord(r.value, name);
-      return worker ? { worker } : { foreign: true };
-    },
+    read,
     readAt: readRecordAt,
     // Whole, owner-only, into a folder that exists: a reader never sees it half written. Only what newRecord or amend built.
     write: (folder: string, record: BuiltRecord) => writeJsonAtomic(join(folder, "worker.json"), built(record), { mkdir: false, mode: 0o600 }),
+    // Only the process holding the launch lock can bind a worker before its first hook.
+    reserved: (name: string) => WORKER_NAME.test(name) && lockOwned(join(dir, name + ".lock")) ? readRecordAt(runDir(name)) : null,
+    // A short synchronous observation. Never wait behind a launch while holding a project
+    // guard. Use the same name lock as cleanup and replacement, and never look up another name.
+    tryRead: <T>(name: string, fn: (dir: string, record: Stored | null, removed: boolean) => T): T | null => {
+      if (!WORKER_NAME.test(name)) return null;
+      const file = join(dir, name + ".lock");
+      return tryWithFileLock(file, token => {
+        if (!lockOwned(file, token)) return null;
+        const saved = read(name), folder = runDir(name);
+        // A missing worker.json in an existing folder is not proof of cleanup.
+        const removed = !!saved.absent && !lstatSync(folder, { throwIfNoEntry: false });
+        const value = fn(folder, saved.worker ?? null, removed);
+        if (!lockOwned(file, token)) throw new Error("worker lock lost");
+        return value;
+      });
+    },
     // Starting a holder and removing a run folder go through one lock per worker, so cleanup can never delete a folder
     // a send is starting a new holder in. Taken over only when its taker has gone (the state files' lock). `fn` gets
     // `assertOwned`, which throws once the lock is no longer this call's: checks await channels and git, so a lock at

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { scratch } from "../helpers.mjs";
+import { fixtureGit, scratch } from "../helpers.mjs";
 import { canonicalRepository, traceIdentity, pathHash } from "../../src/observability/trace-identity.ts";
 
 test("VCS URLs canonicalize known SSH forms without credentials, suffixes or endpoint text", () => {
@@ -13,9 +13,9 @@ test("VCS URLs canonicalize known SSH forms without credentials, suffixes or end
 
 test("identity uses git's real paths through a symlinked cwd, relative folders and branch, with no native paths", () => {
   const root = scratch("identity"), repo = join(root, "repo"), linked = join(root, "linked"); mkdirSync(repo);
-  const git = (...args) => { const r = Bun.spawnSync(["git", "-C", repo, ...args], { env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1" } }); expect(r.exitCode).toBe(0); };
+  const git = (...args) => fixtureGit(repo, ...args);
   git("init", "-b", "main"); git("remote", "add", "origin", "git@github.com:acme/repo.git");
-  git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "fixture");
+  git("commit", "--allow-empty", "-m", "fixture");
   git("worktree", "add", "-b", "worker", linked); mkdirSync(join(linked, "src"));
   const alias = join(root, "alias"); symlinkSync(linked, alias, process.platform === "win32" ? "junction" : "dir");
   const a = traceIdentity(join(alias, "src")), b = traceIdentity(repo);

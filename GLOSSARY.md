@@ -18,6 +18,17 @@ it. Launch usually starts it; in a pane it can instead take over an idle agent a
 _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside its own harness: it runs on that
 session's subscription and has no ledger row)
 
+**Local project**
+A Git checkout and the linked worktrees sharing its common Git directory, under one user's routr state folder.
+A separate clone is a different project even when it has the same origin.
+
+**Participant**
+A lead or direct worker in a local project. Its address belongs to one logical session. A worker's address also
+belongs to one lead and one run. A harness's own subagents stay inside that harness.
+
+**Instance**
+The current connection of a participant. A verified resume can replace a lost connection while keeping the address.
+
 **Harness**:
 A coding agent CLI the user already has installed and signed in: Claude Code, Codex, Grok Build, Antigravity or Kiro.
 _Avoid_: tool, provider (a provider is where a decision model runs)

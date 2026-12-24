@@ -57,6 +57,17 @@ test("a failed initial lock write removes only its own incomplete lock and allow
   expect(readFileSync(file, "utf8")).toBe(before);
 });
 
+test("an empty lock name stays unavailable until its previous owner releases the guard", () => {
+  const file = join(scratch("releasing-lock"), "job.lock");
+  expect(files.underGuard(file, () => {
+    expect(files.takeLock(file, files.lockIsStale)).toBe(false);
+    expect(existsSync(file)).toBe(false);
+    return true;
+  })).toBe(true);
+  expect(files.takeLock(file, files.lockIsStale)).toBe(true);
+  expect(files.releaseFileLock(file)).toBe(true);
+});
+
 test("retries for non-stale uninstall and worker locks write no takeover guard", () => {
   for (const name of ["uninstalling", "worker.lock"]) {
     const dir = scratch("live-lock-retry"), file = join(dir, name), guard = `${file}.takeover`;
