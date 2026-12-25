@@ -8,7 +8,7 @@ import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { WORKER_LABEL } from "../workers/worker-record.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, end, endRoute, join, newId, projectLeads, reconnect, sameSession, type Caller } from "./participants.ts";
+import { active, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, type State } from "./store.ts";
@@ -41,8 +41,10 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
 export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}) {
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
   const socket = env.HC_TERMINAL_SOCKET;
-  const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1" &&
-    !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
+  const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
+  // Claude marks direct hooks as children too. Check that marker on the
+  // server only. The hook must instead pass the direct event checks.
+  const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
     parent <= 1 || !independent()) return;
   const project = projectStore(cwd, clock), { path } = project;
@@ -71,11 +73,11 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
           const start = { route, issued: clock() };
-          return await retryBusy(() => project.edit((s, now) => {
+          return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
             if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
               choice.starts.some(e => e.route === route) ||
-              s.members.some(m => sameSession(m, origin))) return;
+              s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
           }), 4, live);
         }
@@ -92,10 +94,11 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
 
     async connect() {
       try {
+        if (!server()) return;
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
-          if (!choice) return;
+          if (!choice || !server()) return;
           const prior = s.members.find(m => sameSession(m, origin));
           if (prior) {
             if (!reconnect(prior, route, who, now, archived)) return;
@@ -112,7 +115,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         if (!joined) return;
         let closed = false;
         function member(s: State, now: number) {
-          if (closed || !chosen(s)) return;
+          if (closed || !server() || !chosen(s)) return;
           const me = active(s.members, who, now);
           if (me.route === route) return me;
         }
