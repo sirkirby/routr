@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fill, fixture, spec, test } from "./fixture.mjs";
@@ -79,6 +79,7 @@ test("an end during verification, expiry and an unresolved worker reservation ca
   paused.resolve();
   await pending;
   expect(await (await open()).connect()).toBeUndefined();
+  advance(10_000);
   await hook(start);
   advance(10_000);
   expect(await (await open()).connect()).toBeUndefined();
@@ -145,7 +146,7 @@ test("corrupt or duplicated startup evidence is refused without rewriting the sn
   const { hook, start, file, open } = await setup();
   await hook(start);
   const original = JSON.parse(readFileSync(file, "utf8")), p = original.participation;
-  for (const bad of [null, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
+  for (const bad of [null, { ...p, ends: p.starts }, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
     { ...p, starts: [{ ...p.starts[0], ready: 1 }] }]) {
     const raw = JSON.stringify({ ...original, participation: bad });
     writeFileSync(file, raw);
@@ -260,4 +261,99 @@ test("a suspended foreground check cannot extend a spent permission or act acros
     expect(await server.invoke("read", { callId, message_id })).toBeUndefined();
     expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   }
+});
+
+test("a late startup cannot reverse an end before attachment", async () => {
+  for (const pending of [false, true]) {
+    const { open, hook, start, end, api } = await setup();
+    const delayed = await open();
+    if (pending) await hook(start);
+    await hook(end);
+    await delayed.hook(start);
+    expect(await (await open()).connect()).toBeUndefined();
+    expect(api.roster(alpha)).toHaveLength(2);
+  }
+});
+
+test("a broken foreground path cannot reserve a startup, and missing projects hide paths", async () => {
+  const { cwd, open, hook, start, env, terminal, file } = await setup();
+  await expect(claudeSession(cwd + "/absent", { env })).rejects.toThrow(/^unavailable$/);
+  terminal.foreground.cwd = cwd + "/absent";
+  await hook(start);
+  expect(JSON.parse(readFileSync(file, "utf8")).participation.starts).toEqual([]);
+  terminal.foreground.cwd = cwd;
+  await hook(start);
+  expect(await (await open()).connect()).toBeDefined();
+});
+
+test("a detached worker label and native child marker exclude a terminal without a parent", async () => {
+  const { terminal, env, open, hook, start } = await setup();
+  expect(await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } })).toBeUndefined();
+  for (const labels of [{ "routr.worker": "worker" }, [], "bad"]) {
+    terminal.labels = labels;
+    await hook(start);
+    delete terminal.labels;
+    expect(await (await open()).connect()).toBeUndefined();
+  }
+  terminal.labels = { unrelated: "ok" };
+  await hook(start);
+  const endpoint = await open();
+  env.CLAUDE_CODE_CHILD_SESSION = "yes";
+  expect(await endpoint.connect()).toBeUndefined();
+  delete env.CLAUDE_CODE_CHILD_SESSION;
+  expect(await endpoint.connect()).toBeDefined();
+});
+
+function hold(file, ms) {
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  return new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, ms));
+}
+
+test("a session end waits out a busy project even at initial lookup", async () => {
+  const { file, hook, end, connect, api } = await setup();
+  await connect();
+  await Promise.all([hold(file, 120), hook(end)]);
+  expect(api.roster(alpha)).toHaveLength(2);
+});
+
+test("foreground verification is repeated after a busy publication", async () => {
+  const { file, open, run, hook, start, terminal, event } = await setup();
+  await hook(start);
+  let pause = false, held;
+  const endpoint = await open({ run: async () => {
+    const reply = await run();
+    if (pause) {
+      pause = false;
+      held = hold(file, 2);
+      terminal.status.state = "blocked";
+    }
+    return reply;
+  } });
+  const server = await endpoint.connect();
+  const callId = await hook(event("requests"));
+  expect(callId).toBeString();
+  pause = true;
+  expect(await server.invoke("requests", { callId })).toBeUndefined();
+  await held;
+  terminal.status.state = "idle";
+  expect(await server.invoke("requests", { callId })).toBeUndefined();
+});
+
+test("an end burst cannot admit an evicted route and cannot permanently disable startup", async () => {
+  const { file, open, hook, start, end, clock, advance, env } = await setup();
+  await hook(end);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const { ends } = state.participation;
+  advance(1);
+  for (let i = 1; i < 256; i++) ends.push({ route: i.toString(16).padStart(64, "0"), issued: clock() });
+  writeFileSync(file, JSON.stringify(state));
+  const session = crypto.randomUUID();
+  const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+  await other.hook({ ...end, session_id: session });
+  await hook(start);
+  expect(await (await open()).connect()).toBeUndefined();
+  advance(10_000);
+  await hook(start);
+  expect(await (await open()).connect()).toBeDefined();
 });

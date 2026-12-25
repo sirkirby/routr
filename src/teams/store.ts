@@ -122,7 +122,10 @@ function openProject(cwd: string, clock: () => number) {
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state);
         expire(state, now);
-        if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
+        if (state.participation) {
+          state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
+          state.participation.ends = state.participation.ends.filter(s => validStart(s, now));
+        }
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
@@ -161,15 +164,16 @@ function openProject(cwd: string, clock: () => number) {
     }
     return result;
   }
-  return { edit, root, project };
+  return { edit, root, project, path };
 }
 export class TeamError extends Error {}
 
 // A worker can open its inbox while its holder records the write. Retry only a
 // synchronous transaction refused before publication, never a channel operation.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
-export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 = 4) {
+export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 = 4, verify?: () => Promise<boolean>) {
   for (let i = 0; ; i++) {
+    if (verify && !await verify()) throw new TeamError("unavailable");
     try { return transaction(); }
     catch (error) {
       if (!(error instanceof TeamError) || error.message !== "busy" || i === retries) throw error;
