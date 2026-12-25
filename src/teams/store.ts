@@ -122,10 +122,7 @@ function openProject(cwd: string, clock: () => number) {
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state);
         expire(state, now);
-        if (state.participation) {
-          state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
-          state.participation.ends = state.participation.ends.filter(s => validStart(s, now));
-        }
+        if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");

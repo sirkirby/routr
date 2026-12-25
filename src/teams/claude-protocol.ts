@@ -37,10 +37,11 @@ export function claudeProtocol(endpoint: Endpoint) {
   const controller = new AbortController();
   let phase: "new" | "starting" | "ready" = "new";
   let pending: ReturnType<NonNullable<Endpoint>["connect"]> | undefined;
+  let closing: Promise<void> | undefined;
   return {
     close() {
       controller.abort();
-      void pending?.then(connection => connection?.disconnect());
+      return closing ??= Promise.resolve(pending).then(connection => connection?.disconnect());
     },
     async respond(input: unknown) {
       if (controller.signal.aborted) return;

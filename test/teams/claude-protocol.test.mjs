@@ -53,7 +53,7 @@ async function setup() {
   const server = claudeProtocol(await open());
   await server.respond(start);
   await server.respond(ready);
-  return { cwd, clock, hook, server, api };
+  return { cwd, clock, hook, server, api, open };
 }
 
 test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
@@ -120,4 +120,22 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   for (const data of ["{malformed", "a".repeat(65537), "null", JSON.stringify({ hook_event_name: "SessionStart" })])
     await claudeHook(cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
   expect(rows).toHaveLength(5);
+});
+
+test("closing stdio retires that connection before a fresh server reattaches", async () => {
+  const { api, server, open, hook } = await setup();
+  await hook({ hook_event_name: "SessionStart", source: "startup" });
+  expect((await server.respond(list)).result.tools).toHaveLength(3);
+  const lead = () => api.roster(alpha)[1];
+  const id = lead().participant;
+  await Promise.all([server.close(), server.close()]);
+  expect(lead().delivery).toBe("unavailable");
+  const replacement = claudeProtocol(await open());
+  await replacement.respond(start);
+  await replacement.respond(ready);
+  expect((await replacement.respond(list)).result.tools).toHaveLength(3);
+  expect(lead()).toMatchObject({ participant: id, delivery: "inbox" });
+  await server.close();
+  expect(lead().delivery).toBe("inbox");
+  await replacement.close();
 });

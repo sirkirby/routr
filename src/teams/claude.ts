@@ -6,7 +6,7 @@ import { realPath } from "../platform/state-files.ts";
 import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { spend } from "./requests.ts";
-import { issue, consume, validAt } from "./permits.ts";
+import { issue, validAt } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
 import { active, current, exact, identifier, join, newId, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
@@ -136,10 +136,11 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
       try {
         const { callId, ...args } = fields(input), call = operation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
+        const permit = await spend(project, (s, now) => active(s.members, who, now), callId, call);
+        if (!permit) return;
         return await retryBusy(() => project.edit((s, now) => {
-          const me = current(s.members, who, now);
-          const request = consume(s.permits ?? [], me, callId, call)?.request;
-          if (!request) return;
+          if (!validAt(permit, now)) return;
+          const me = current(s.members, who, now), request = permit.request;
           const item = inbox(s, me, "open").find((m) => m.request && m.message_id === request);
           if (!item || call.name !== "inbox" && !item.read) return;
           return { request, args: call.text === null ? {} : { text: call.text } };

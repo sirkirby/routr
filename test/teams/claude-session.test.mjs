@@ -61,7 +61,7 @@ test("a session needs both endpoints, one verified terminal and a single fresh s
     expect(readFileSync(file, "utf8")).not.toContain(text);
   await hook({ ...end, agent_id: "native" });
   expect(api.roster(alpha)).toHaveLength(3);
-  joined[0].disconnect();
+  await joined[0].disconnect();
   expect(api.roster(alpha)).toHaveLength(3);
   await hook(end);
   await hook(end);
@@ -71,7 +71,7 @@ test("a session needs both endpoints, one verified terminal and a single fresh s
 });
 
 test("an end during verification, expiry and an unresolved worker reservation cannot leave a lead", async () => {
-  const { open, run, hook, start, end, api, advance, reserve, session } = await setup();
+  const { open, run, hook, start, end } = await setup();
   const paused = Promise.withResolvers(), checking = Promise.withResolvers();
   const pending = (await open({ run: async () => { checking.resolve(); await paused.promise; return run(); } })).hook(start);
   await checking.promise;
@@ -79,7 +79,10 @@ test("an end during verification, expiry and an unresolved worker reservation ca
   paused.resolve();
   await pending;
   expect(await (await open()).connect()).toBeUndefined();
-  advance(10_000);
+});
+
+test("an expired start and a worker reservation cannot admit a lead", async () => {
+  const { open, hook, start, api, advance, reserve, session } = await setup();
   await hook(start);
   advance(10_000);
   expect(await (await open()).connect()).toBeUndefined();
@@ -94,7 +97,7 @@ test("only an independent foreground session may approve or use a call", async (
   const { server, approve } = await connect();
   const fg = terminal.foreground;
   for (const override of [{ parent: "t2" }, { state: "finished" }, { address: "t8" }, { status: "blocked" },
-    { foreground: null }, ...[{ pid: process.ppid + 1 }, { name: "other" }, { cwd: "/" }, { argv: [] },
+    { foreground: null }, ...[{ pid: process.ppid + 1 }, { name: "other" }, { name: "claude.exe.old" }, { cwd: "/" }, { argv: [] },
       { argv: ["claude", "-p"] }, { argv: ["claude", "--output-format=json"] }, { argv: ["claude", "--input-format"] }]
       .map(change => ({ foreground: { ...fg, ...change } }))]) {
     const prior = { ...terminal }, grant = await approve("requests");
@@ -146,7 +149,7 @@ test("corrupt or duplicated startup evidence is refused without rewriting the sn
   const { hook, start, file, open } = await setup();
   await hook(start);
   const original = JSON.parse(readFileSync(file, "utf8")), p = original.participation;
-  for (const bad of [null, { ...p, ends: p.starts }, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
+  for (const bad of [null, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
     { ...p, starts: [{ ...p.starts[0], ready: 1 }] }]) {
     const raw = JSON.stringify({ ...original, participation: bad });
     writeFileSync(file, raw);
@@ -340,20 +343,65 @@ test("foreground verification is repeated after a busy publication", async () =>
   expect(await server.invoke("requests", { callId })).toBeUndefined();
 });
 
-test("an end burst cannot admit an evicted route and cannot permanently disable startup", async () => {
-  const { file, open, hook, start, end, clock, advance, env } = await setup();
+test("unattached session ends survive archival and cannot block a fresh session", async () => {
+  const { file, open, hook, start, end, advance, env } = await setup();
   await hook(end);
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  const { ends } = state.participation;
-  advance(1);
-  for (let i = 1; i < 256; i++) ends.push({ route: i.toString(16).padStart(64, "0"), issued: clock() });
-  writeFileSync(file, JSON.stringify(state));
-  const session = crypto.randomUUID();
-  const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
-  await other.hook({ ...end, session_id: session });
-  await hook(start);
-  expect(await (await open()).connect()).toBeUndefined();
+  for (let i = 0; i < 255; i++) {
+    const session = crypto.randomUUID();
+    const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+    await other.hook({ ...end, session_id: session });
+  }
   advance(10_000);
   await hook(start);
-  expect(await (await open()).connect()).toBeDefined();
+  expect(await (await open()).connect()).toBeUndefined();
+  expect(JSON.parse(readFileSync(file, "utf8")).archive).toBeString();
+  const session = crypto.randomUUID();
+  const next = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+  await next.hook({ ...start, session_id: session });
+  expect(await next.connect()).toBeDefined();
+});
+
+test("a detached lead reconnects on its own terminal with its inbox and fresh permissions", async () => {
+  const { open, connect, env, api, event, hook, terminal } = await setup();
+  terminal.foreground.name = "claude.exe";
+  const { server, ask, approve } = await connect();
+  const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
+  const delivery = () => api.roster(alpha).find(m => m.participant === id).delivery;
+  const grant = await approve("read", args);
+  await server.disconnect();
+  expect(delivery()).toBe("unavailable");
+  expect(await hook(event("requests"))).toBeUndefined();
+  expect(await (await open({ env: { ...env, HC_TERMINAL_SOCKET: "other" } })).connect()).toBeUndefined();
+  const candidates = await Promise.all([(await open()).connect(), (await open()).connect()]);
+  expect(candidates.filter(Boolean)).toHaveLength(1);
+  const next = candidates.find(Boolean);
+  expect(next.joined.participant).toBe(id);
+  expect(delivery()).toBe("inbox");
+  expect(await next.invoke("read", grant)).toBeUndefined();
+  expect((await next.invoke("read", await approve("read", args))).correspondence).toBe("kept");
+});
+
+test("a fresh approval recovers a lost reply receipt without changing or duplicating the answer", async () => {
+  const { connect, file } = await setup();
+  const { ask, use, approve } = await connect();
+  const reply_to = ask(alpha, "retry"), args = { reply_to, text: "original" };
+  await use("read", { message_id: reply_to });
+  const saved = await use("reply", args);
+  expect(saved).toHaveProperty("message_id");
+  expect((await approve("reply", { ...args, text: "replacement" })).callId).toBeUndefined();
+  expect(await use("reply", args)).toEqual(saved);
+  const answers = JSON.parse(readFileSync(file, "utf8")).messages.filter(m => m.reply_to === reply_to);
+  expect(answers).toHaveLength(1);
+  expect(answers[0].keys).toHaveLength(1);
+});
+
+test("a busy spend cannot leave an approval reusable after the refusal", async () => {
+  const { file, connect } = await setup();
+  const { server, approve } = await connect();
+  const grant = await approve("requests");
+  expect(grant.callId).toBeString();
+  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  expect(result).toBeUndefined();
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+  expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
 });

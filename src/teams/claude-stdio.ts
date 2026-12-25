@@ -56,7 +56,7 @@ export async function claudeStdio(cwd: string, input: Readable, write: Write, op
     }
   } catch { /* A failed stream cannot be retried as a second call. */ }
   finally {
-    close();
+    await close();
     input.off("end", close);
     input.off("close", close);
   }
