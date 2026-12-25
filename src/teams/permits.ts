@@ -14,7 +14,8 @@ export function validPermits(value: unknown): value is Permit[] {
     return exact(p, ["key", "proof", "request", "issued"]) && digest(p.key) && digest(p.proof) && identifier(p.request) && timestamp(p.issued);
   }) && new Set(value.map((p) => p.key)).size === value.length;
 }
-export const activePermits = (list: Permit[], now: number) => list.filter((p) => now >= p.issued && now - p.issued < 10_000);
+export const validAt = (p: Permit, now: number) => now >= p.issued && now - p.issued < 10_000;
+export const activePermits = (list: Permit[], now: number) => list.filter(p => validAt(p, now));
 
 export type Call = { server: string; name: string; key?: string; text: string | null };
 const proof = (id: string, me: Member, request: string, call: Call) =>
@@ -29,5 +30,5 @@ export function consume(list: Permit[], me: Member, id: string, call: Call) {
   const key = fingerprint(id), index = list.findIndex((p) => p.key === key);
   if (index < 0) return;
   const [p] = list.splice(index, 1);
-  if (p && p.proof === proof(id, me, p.request, call)) return p.request;
+  if (p && p.proof === proof(id, me, p.request, call)) return p;
 }

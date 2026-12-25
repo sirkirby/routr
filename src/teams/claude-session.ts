@@ -34,13 +34,13 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
     args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a));
 }
 
-export function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}) {
+export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}) {
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
   const socket = env.HC_TERMINAL_SOCKET;
   if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
     parent <= 1 || env.CLAUDE_CODE_ENTRYPOINT !== "cli" || env.ROUTR_WORKER === "1") return;
   const path = realPath(cwd), project = projectStore(path, clock);
-  const generation = project.edit(s => s.participation?.generation);
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation));
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
@@ -123,8 +123,8 @@ export function claudeSession(cwd: string, { env = process.env, run = client, cl
           disconnect() { closed = true; },
           async invoke(name: unknown, input: unknown) {
             try {
-              if (closed || !await live()) return;
-              return await invokeRequest(project, member, name, input);
+              if (closed) return;
+              return await invokeRequest(project, member, live, name, input);
             } catch { return; }
           },
         };

@@ -6,7 +6,7 @@ import { realPath } from "../platform/state-files.ts";
 import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { spend } from "./requests.ts";
-import { issue, consume } from "./permits.ts";
+import { issue, consume, validAt } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
 import { active, current, exact, identifier, join, newId, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
@@ -138,7 +138,7 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
         if (!identifier(callId) || !call || Array.isArray(input)) return;
         return await retryBusy(() => project.edit((s, now) => {
           const me = current(s.members, who, now);
-          const request = consume(s.permits ?? [], me, callId, call);
+          const request = consume(s.permits ?? [], me, callId, call)?.request;
           if (!request) return;
           const item = inbox(s, me, "open").find((m) => m.request && m.message_id === request);
           if (!item || call.name !== "inbox" && !item.read) return;
@@ -188,9 +188,11 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
       try {
         const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
-        const subject = await spend(project, (s, now) => checked(s.members, now).me, callId, call);
-        if (!subject) return;
+        const permit = await spend(project, (s, now) => checked(s.members, now).me, callId, call);
+        if (!permit) return;
         return await retryBusy(() => project.edit((s, now) => {
+          if (!validAt(permit, now)) return;
+          const subject = permit.request;
           const { me, owner } = checked(s.members, now);
           if (call.name === "question") {
             if (subject !== owner) return;

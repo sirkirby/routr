@@ -4,7 +4,7 @@ import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fill, fixture, spec, test } from "./fixture.mjs";
 
-function setup() {
+async function setup() {
   const f = fixture(), { cwd, clock, api } = f;
   const session = crypto.randomUUID();
   const env = { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local-socket", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
@@ -18,12 +18,12 @@ function setup() {
     tool_name: "mcp__routr__" + name, tool_input: args });
   const owner = api.join(alpha).participant;
   api.join(beta);
-  expect(open()).toBeUndefined();
+  expect(await open()).toBeUndefined();
   participate(cwd, true, clock);
-  const hook = (event) => open().hook(event);
+  const hook = async (event) => (await open()).hook(event);
   async function connect() {
     await hook(start);
-    const server = await open().connect();
+    const server = await (await open()).connect();
     expect(server).toBeDefined();
     const ask = (sender, text) => api.message(sender, {
       key: messageKey(clock()), to: server.joined.participant, request: true, text,
@@ -36,26 +36,26 @@ function setup() {
 }
 
 test("a session needs both endpoints, one verified terminal and a single fresh startup", async () => {
-  const { open, hook, start, end, env, terminal, api, peer, clock, file, session } = setup();
-  const early = open();
+  const { open, hook, start, end, env, terminal, api, peer, clock, file, session } = await setup();
+  const early = await open();
   expect(await early.connect()).toBeUndefined();
   for (const extra of [{ agent_id: "native" }, { team_name: "" }, { source: "resume" }, { cwd: peer }, { session_id: crypto.randomUUID() }])
     await hook({ ...start, ...extra });
   expect(await early.connect()).toBeUndefined();
   for (const extra of [{ ROUTR_WORKER: "1" }, { HC_TERMINAL_ID: "remote/t7" }, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }])
-    expect(open({ env: { ...env, ...extra } })).toBeUndefined();
+    expect(await open({ env: { ...env, ...extra } })).toBeUndefined();
   await hook(start);
   expect(api.roster(alpha)).toHaveLength(2);
-  expect(await open({ env: { ...env, HC_TERMINAL_SOCKET: "other" } }).connect()).toBeUndefined();
-  const other = claudeSession(peer, { clock, env, run: async () => ({ code: 0, out: JSON.stringify({
+  expect(await (await open({ env: { ...env, HC_TERMINAL_SOCKET: "other" } })).connect()).toBeUndefined();
+  const other = await claudeSession(peer, { clock, env, run: async () => ({ code: 0, out: JSON.stringify({
     ...terminal, foreground: { ...terminal.foreground, cwd: peer },
   }) }) });
   expect(await other.connect()).toBeUndefined();
-  const joined = (await Promise.all([early.connect(), open().connect()])).filter(Boolean);
+  const joined = (await Promise.all([early.connect(), (await open()).connect()])).filter(Boolean);
   expect(joined).toHaveLength(1);
   expect(joined[0].joined.leads).toHaveLength(2);
   await hook(start);
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
   expect(api.roster(alpha)).toHaveLength(3);
   for (const text of [session, env.HC_TERMINAL_SOCKET, "private argument", start.cwd])
     expect(readFileSync(file, "utf8")).not.toContain(text);
@@ -67,29 +67,29 @@ test("a session needs both endpoints, one verified terminal and a single fresh s
   await hook(end);
   expect(api.roster(alpha)).toHaveLength(2);
   await hook(start);
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
 });
 
 test("an end during verification, expiry and an unresolved worker reservation cannot leave a lead", async () => {
-  const { open, run, hook, start, end, api, advance, reserve, session } = setup();
+  const { open, run, hook, start, end, api, advance, reserve, session } = await setup();
   const paused = Promise.withResolvers(), checking = Promise.withResolvers();
-  const pending = open({ run: async () => { checking.resolve(); await paused.promise; return run(); } }).hook(start);
+  const pending = (await open({ run: async () => { checking.resolve(); await paused.promise; return run(); } })).hook(start);
   await checking.promise;
   await hook(end);
   paused.resolve();
   await pending;
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
   await hook(start);
   advance(10_000);
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
   await hook(start);
   reserve(alpha, { ...spec("writer", "b"), session });
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
   expect(api.roster(alpha).map(m => m.role)).toEqual(["lead", "lead", "worker"]);
 });
 
 test("only an independent foreground session may approve or use a call", async () => {
-  const { open, terminal, hook, event, connect, env } = setup();
+  const { open, terminal, hook, event, connect, env } = await setup();
   const { server, approve } = await connect();
   const fg = terminal.foreground;
   for (const override of [{ parent: "t2" }, { state: "finished" }, { address: "t8" }, { status: "blocked" },
@@ -104,12 +104,12 @@ test("only an independent foreground session may approve or use a call", async (
   }
   const grant = await approve("requests");
   env.ROUTR_WORKER = "1";
-  expect(open()).toBeUndefined();
+  expect(await open()).toBeUndefined();
   expect(await server.invoke("requests", grant)).toBeUndefined();
 });
 
 test("an explicit reply reaches only the selected sender and no approval survives withdrawal", async () => {
-  const { connect, hook, event, api, cwd, file, open, start, session, clock } = setup();
+  const { connect, hook, event, api, cwd, file, open, start, session, clock } = await setup();
   const { server, ask, approve, use } = await connect();
   const a = ask(alpha, "first private ticket"), b = ask(beta, "selected ticket");
   const args = { message_id: b }, reply = { reply_to: b, text: "private answer" };
@@ -130,32 +130,32 @@ test("an explicit reply reaches only the selected sender and no approval survive
   expect(await server.invoke("reply", grant)).toBeUndefined();
   expect(api.read(beta, answer.message_id).text).toBe(reply.text);
   expect(api.status(alpha, a).recipients[0]).toMatchObject({ read: false, answer: null });
-  const pending = await approve("read", { message_id: a }), old = open();
+  const pending = await approve("read", { message_id: a }), old = await open();
   participate(cwd, false, clock);
-  expect(open()).toBeUndefined();
+  expect(await open()).toBeUndefined();
   participate(cwd, true, clock);
   await old.hook(start);
-  expect(await open().connect()).toBeUndefined();
+  expect(await (await open()).connect()).toBeUndefined();
   expect(await server.invoke("read", pending)).toBeUndefined();
   expect(api.status(alpha, a).recipients[0].read).toBe(false);
   expect(api.roster(alpha)).toHaveLength(2);
 });
 
 test("corrupt or duplicated startup evidence is refused without rewriting the snapshot", async () => {
-  const { hook, start, file, open } = setup();
+  const { hook, start, file, open } = await setup();
   await hook(start);
   const original = JSON.parse(readFileSync(file, "utf8")), p = original.participation;
   for (const bad of [null, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
     { ...p, starts: [{ ...p.starts[0], ready: 1 }] }]) {
     const raw = JSON.stringify({ ...original, participation: bad });
     writeFileSync(file, raw);
-    expect(open).toThrow("unavailable");
+    await expect(open()).rejects.toThrow("unavailable");
     expect(readFileSync(file, "utf8")).toBe(raw);
   }
 });
 
 test("a failed reply spends its approval even when the inbox has room on replay", async () => {
-  const { connect, owner, api, cwd, clock } = setup();
+  const { connect, owner, api, cwd, clock } = await setup();
   const { server, ask, approve, use } = await connect();
   const reply_to = ask(alpha, "question");
   await use("read", { message_id: reply_to });
@@ -166,4 +166,98 @@ test("a failed reply spends its approval even when the inbox has room on replay"
   expect(await server.invoke("reply", grant)).toBeUndefined();
   expect(api.status(alpha, reply_to).recipients[0].answer).toBeNull();
   expect(await use("reply", { reply_to, text: "message" })).toHaveProperty("message_id");
+});
+
+test("a startup and approval in separate processes reach exactly one server and end with the harness", async () => {
+  const { cwd, home, env, clock, api, start, end, event } = await setup();
+  const script = `import { claudeSession } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
+    const run = async () => ({ code: 0, out: JSON.stringify({ address: "t7", parent: null, state: "live", status: "idle",
+      foreground: { name: "claude", pid: process.ppid, cwd: process.cwd(), argv: ["claude"] } }) });
+    const endpoint = await claudeSession(process.cwd(), { run, clock: () => ${clock()} });
+    const send = x => console.log(JSON.stringify(x ?? null));
+    let server;
+    for await (const line of console) {
+      if (!line.trim()) continue;
+      const input = JSON.parse(line);
+      if (input === "connect") {
+        server = await endpoint.connect();
+        send(server?.joined.participant);
+      } else if (input.hook_event_name) send(await endpoint.hook(input));
+      else send(await server.invoke("requests", input));
+    }`;
+  const children = [];
+  function spawn() {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+      cwd, env: { ...env, HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      stdin: "pipe", stdout: "pipe", stderr: "inherit", timeout: 10000,
+    });
+    children.push(child);
+    const reader = child.stdout.getReader(), decoder = new TextDecoder();
+    return async (input) => {
+      child.stdin.write(JSON.stringify(input) + "\n");
+      child.stdin.flush();
+      let line = "";
+      while (!line.endsWith("\n")) {
+        const { done, value } = await reader.read();
+        if (done) throw Error("No endpoint reply");
+        line += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(line);
+    };
+  }
+  try {
+    const left = spawn(), right = spawn();
+    await spawn()(start);
+    const attempts = await Promise.all([left("connect"), right("connect")]);
+    expect(attempts.filter(Boolean)).toHaveLength(1);
+    const selected = attempts[0] ? left : right;
+    const sent = api.message(alpha, { key: messageKey(clock()), request: true, text: "hidden", to: attempts.find(Boolean) });
+    const callId = await spawn()(event("requests"));
+    expect((await selected({ callId })).map(m => m.message_id)).toEqual([sent.message_id]);
+    expect(await selected({ callId })).toBeNull();
+    const late = await spawn()(event("requests"));
+    await spawn()(end);
+    expect(await selected({ callId: late })).toBeNull();
+    expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(false);
+    expect(api.roster(alpha)).toHaveLength(2);
+  } finally {
+    for (const child of children) child.stdin.end();
+    expect(await Promise.all(children.map(c => c.exited))).toEqual(children.map(() => 0));
+  }
+});
+
+test("denied foreground at use burns the call even if Claude becomes active again", async () => {
+  const { connect, terminal, api } = await setup();
+  const { server, ask, approve, use } = await connect();
+  const message_id = ask(alpha, "unread"), args = { message_id };
+  const grant = await approve("read", args);
+  expect(grant.callId).toBeString();
+  terminal.status.state = "blocked";
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  terminal.status.state = "idle";
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
+  expect((await use("read", args)).correspondence).toBe("unread");
+});
+
+test("a suspended foreground check cannot extend a spent permission or act across opt-out", async () => {
+  for (const change of ["expiry", "opt-out"]) {
+    const { hook, start, run, open, api, cwd, clock, advance, event } = await setup();
+    await hook(start);
+    let verify = false;
+    const session = await open({ run: async () => {
+      if (verify) {
+        if (change === "expiry") advance(10_000);
+        else { participate(cwd, false, clock); participate(cwd, true, clock); }
+      }
+      return run();
+    } });
+    const server = await session.connect();
+    const { message_id } = api.message(alpha, { key: messageKey(clock()), text: "question", to: server.joined.participant, request: true });
+    const callId = await hook(event("read", { message_id }));
+    expect(callId).toBeString();
+    verify = true;
+    expect(await server.invoke("read", { callId, message_id })).toBeUndefined();
+    expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
+  }
 });

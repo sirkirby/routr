@@ -3,7 +3,7 @@
 import { fields } from "../platform/fields.ts";
 import { inbox, messageKey, receive, submit, validBody } from "./mail.ts";
 import { exact, identifier, type Member } from "./participants.ts";
-import { consume, issue, type Call } from "./permits.ts";
+import { consume, issue, validAt, type Call } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { retryBusy, type Project, type State } from "./store.ts";
 
@@ -37,15 +37,17 @@ export function spend(project: Project, member: Verify, callId: string, call: Ca
   }));
 }
 
-export async function invokeRequest(project: Project, member: Verify,
+export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
   name: unknown, input: unknown) {
   const { callId, ...args } = fields(input), call = operation(name, args);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
-  const subject = await spend(project, member, callId, call);
-  if (!subject) return;
+  const permit = await spend(project, member, callId, call);
+  // A foreground refusal spends the call as well. Do not wait on Core
+  // under the mailbox guard or extend the grant while waiting.
+  if (!permit || !await live()) return;
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
-    if (!me || subject !== (call.key ?? me.id) || !eligible(s, me, call)) return;
+    if (!me || !validAt(permit, now) || permit.request !== (call.key ?? me.id) || !eligible(s, me, call)) return;
     me.seen = now;
     if (!call.key) return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
       ({ message_id, sender, created, expires, read }));
