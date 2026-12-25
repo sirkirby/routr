@@ -122,7 +122,7 @@ test("an explicit reply reaches only the selected sender and no approval survive
   const list = await use("requests");
   expect(list.map(m => m.message_id)).toEqual([a,b]);
   expect(JSON.stringify(list)).not.toContain("ticket");
-  for (const e of [event("reply", reply), event("inbox"), event("answer", { text: "x" }), event("requests", null),
+  for (const e of [event("reply", reply), event("inbox", { participant: session }), event("unknown"), event("answer", { text: "x" }), event("requests", null),
     event("read", { ...args, callId: "injected" }), { ...event("read", args), parent_thread_id: session }])
     expect(await hook(e)).toBeUndefined();
   const wrong = await approve("read", args);

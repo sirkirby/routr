@@ -30,7 +30,7 @@ export type Message = { id: string; sender: string; keys: string[]; to: string; 
 type Outgoing = { key: string; text: string } & ({ to: string; request: boolean } | { reply_to: string });
 type State = { prunedThrough?: number; members: Member[]; messages: Message[]; pairs: Pair[] };
 export const validBody = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !v.includes("\0") && Buffer.byteLength(v) <= 4096;
-const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
+export const audience = (v: unknown): v is string => identifier(v) || v === "project" || v === "team";
 const validReceipt = (value: unknown): value is Receipt => {
   const r = fields(value);
   return exact(r, ["participant", "presented", "read", "acknowledged", "withdrawn", "answer"]) && identifier(r.participant) &&

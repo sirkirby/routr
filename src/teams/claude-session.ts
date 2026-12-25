@@ -80,6 +80,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               choice.starts.some(e => e.route === route) ||
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
+            return "startup" as const;
           }), 4, live);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");

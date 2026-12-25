@@ -1,30 +1,42 @@
 // A direct lead chooses a question explicitly. Never infer a destination
 // from the last read, the last signal or the number of remaining questions.
 import { fields } from "../platform/fields.ts";
-import { inbox, messageKey, receive, savedReply, submit, validBody } from "./mail.ts";
-import { exact, identifier, type Member } from "./participants.ts";
+import { audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
+import { defaultLease, describe, description, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
-import { checkAddress } from "./run.ts";
+import { available, checkAddress } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>) {
   const server = "routr";
-  if (name === "requests" && exact(args, [])) return { server, name, text: null };
-  if (name === "read" && exact(args, ["message_id"]) && identifier(args.message_id))
-    return { server, name, key: args.message_id, text: null };
+  if ((name === "requests" || name === "roster" || name === "inbox") && exact(args, []))
+    return { server, name, text: null } as const;
+  if (name === "describe" && exact(args, ["description"]) && description(args.description))
+    return { server, name, text: args.description } as const;
+  if (name === "message" && exact(args, ["key", "to", "text", "request"]) && validKey(args.key) &&
+    audience(args.to) && validBody(args.text) && typeof args.request === "boolean")
+    return { server, name, key: args.key, to: args.to, text: args.text, request: args.request } as const;
+  if ((name === "read" || name === "ack" || name === "status" || name === "cancel") &&
+    exact(args, ["message_id"]) && identifier(args.message_id))
+    return { server, name, key: args.message_id, text: null } as const;
   if (name === "reply" && exact(args, ["reply_to", "text"]) && identifier(args.reply_to) && validBody(args.text))
-    return { server, name, key: args.reply_to, text: args.text };
+    return { server, name, key: args.reply_to, text: args.text } as const;
 }
+type Operation = NonNullable<ReturnType<typeof operation>>;
+const subject = (me: Member, call: Operation) => call.name === "message" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
-function eligible(s: State, me: Member, call: NonNullable<ReturnType<typeof operation>>) {
-  if (call.key && call.text !== null && savedReply(s, me, call.key, call.text)) return true;
-  return !call.key || questions(s, me).some(m => m.message_id === call.key && (call.name !== "reply" || m.read));
+function eligible(s: State, me: Member, call: Operation) {
+  if (call.name === "message" || !call.key) return true;
+  if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);
+  if (call.name === "reply") return !!savedReply(s, me, call.key, call.text) ||
+    questions(s, me).some(m => m.message_id === call.key && m.read);
+  return s.messages.some(m => m.id === call.key && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn));
 }
 
 export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const call = operation(name, fields(input));
-  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, call.key ?? me.id, call, now);
+  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(me, call), call, now);
 }
 
 type Verify = (s: State, now: number) => Member | undefined;
@@ -60,18 +72,39 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   if (!permit) return;
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
-    if (!me || !validAt(permit, now) || permit.request !== (call.key ?? me.id) || !eligible(s, me, call)) return;
+    if (!me || !validAt(permit, now) || permit.request !== subject(me, call) || !eligible(s, me, call)) return;
     me.seen = now;
-    if (!call.key) return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
-      ({ message_id, sender, created, expires, read }));
-    if (call.text === null) {
-      const letter = receive(s, me, call.key, "read");
-      if ("text" in letter) return { message_id: call.key, sender: letter.sender, correspondence: letter.text };
-      return;
+    switch (call.name) {
+      case "roster":
+        return { participant: me.id, key: messageKey(now),
+          members: roster(s.members, me, now, defaultLease, m => available(project, m), () => false) };
+      case "describe":
+        describe(me, call.text);
+        return { described: true };
+      case "message": {
+        const { key, text, to, request } = call;
+        return submit(s, me, now, { key, text, to, request }, m => available(project, m, true));
+      }
+      case "status": case "cancel":
+        return sent(s, me, now, call.key, call.name === "cancel");
+      case "requests":
+        return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
+          ({ message_id, sender, created, expires, read }));
+      case "inbox":
+        return inbox(s, me, "unread");
+      case "ack":
+        return receive(s, me, call.key, "ack");
+      case "read": {
+        const letter = receive(s, me, call.key, "read");
+        if ("text" in letter) return { message_id: call.key, sender: letter.sender, correspondence: letter.text };
+        return;
+      }
+      case "reply": {
+        const prior = savedReply(s, me, call.key, call.text);
+        if (prior) return prior;
+        const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, m => checkAddress(project, m));
+        return { message_id: saved.message_id, reply_to: call.key };
+      }
     }
-    const prior = savedReply(s, me, call.key, call.text);
-    if (prior) return prior;
-    const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, m => checkAddress(project, m));
-    return { message_id: saved.message_id, reply_to: call.key };
   }), 4, live);
 }

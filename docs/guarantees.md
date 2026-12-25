@@ -996,8 +996,7 @@ Linked worktrees share a project. Separate clones do not. A worker label or a ch
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
-exchange. A question expires after 30 days, shortened to at most seven more days on resolution. An answer
-expires after seven days. Expired text is cleared on the next successful transaction, with identifiers and
+exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and
 retry records retained as needed to prevent replay. No background timer removes files while the project is idle.
 The endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
 retain what it reads, including tool results, under its own policies.
@@ -1005,3 +1004,9 @@ retain what it reads, including tool results, under its own policies.
 An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
 can reopen it with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
 A session end retires the address. Reading a question or saving an answer never starts another turn.
+
+
+A lead chooses the description that other local leads and its own workers can see. The startup reminder
+contains no roster or mail. A message addresses a participant or an explicit group. The first successful
+submission freezes its audience. A retry cannot reach later arrivals. Acknowledging a notice, reading its
+contents and sending an answer are separate operations. A message grants no permission to merge or release.

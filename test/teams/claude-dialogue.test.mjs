@@ -1,0 +1,92 @@
+import { expect } from "bun:test";
+import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
+import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { fixture, test } from "./fixture.mjs";
+
+async function project() {
+  const { cwd, peer, clock } = fixture();
+  participate(cwd, true, clock);
+  let n = 0;
+  return async function lead(path = cwd) {
+    const session = crypto.randomUUID(), address = "t" + (++n);
+    const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "local" };
+    const run = async () => ({ code: 0, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
+      foreground: { pid: process.ppid, name: "claude", cwd: path === "linked" ? peer : path, argv: ["claude"] } }) });
+    const dir = path === "linked" ? peer : path;
+    const open = () => claudeSession(dir, { env, run, clock });
+    const hook = async data => hookResponse(await open(), { session_id: session, cwd: dir, ...data });
+    const startup = await hook({ hook_event_name: "SessionStart", source: "startup" });
+    const server = claudeProtocol(await open());
+    const rpc = (method, params) => server.respond({ id: n++, jsonrpc: "2.0", method, params });
+    await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "test", version: "1" }, capabilities: {} });
+    await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
+    const tools = (await rpc("tools/list", {})).result.tools.map(t => t.name);
+    async function approve(name, args = {}, extra = {}) {
+      const r = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args, ...extra });
+      return r?.hookSpecificOutput.updatedInput;
+    }
+    async function invoke(name, args) {
+      const r = await rpc("tools/call", { name, arguments: args });
+      if (r.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
+    }
+    const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
+    return { use, approve, invoke, tools, startup, close: server.close };
+  };
+}
+
+test("independent leads can find each other, coordinate a change and privately read the answer", async () => {
+  const lead = await project(), a = await lead(), b = await lead("linked"), c = await lead();
+  expect(a.tools).toContain("roster");
+  expect(a.startup.hookSpecificOutput.additionalContext).toContain("roster");
+  expect(await b.use("describe", { description: "Landing schema" })).toEqual({ described: true });
+  expect(await b.use("describe", { description: "bad\nline" })).toBeUndefined();
+  const { participant, members, key } = await a.use("roster");
+  expect(members).toHaveLength(3);
+  const to = members.find(m => m.description === "Landing schema").participant;
+  const args = { key, to, text: "Wait for the migration?", request: true };
+  const sent = await a.use("message", args);
+  expect(sent.recipients.map(r => r.participant)).toEqual([to]);
+  const id = { message_id: sent.message_id };
+  expect(await a.use("read", id)).toBeUndefined();
+  expect(await c.use("read", id)).toBeUndefined();
+  expect(await c.use("status", id)).toBeUndefined();
+  expect(await c.use("cancel", id)).toBeUndefined();
+  expect(await c.use("inbox")).toEqual([]);
+  expect(JSON.stringify(await b.use("inbox"))).not.toContain(args.text);
+  expect((await b.use("read", id)).correspondence).toBe(args.text);
+  const answer = await b.use("reply", { reply_to: id.message_id, text: "Ready now" });
+  expect((await a.use("status", id)).recipients[0].answer).toBe(answer.message_id);
+  const [letter] = await a.use("inbox");
+  expect(letter).toMatchObject({ sender: to, reply_to: id.message_id, request: false });
+  expect((await a.use("read", { message_id: letter.message_id })).correspondence).toBe("Ready now");
+  expect((await b.use("status", { message_id: answer.message_id })).recipients[0].participant).toBe(participant);
+  expect(await a.use("inbox")).toEqual([]);
+});
+
+test("a hook binds the exact audience, body, request and retry key, and retries never expand a broadcast", async () => {
+  const lead = await project(), a = await lead(), b = await lead("linked");
+  const { key } = await a.use("roster");
+  const { participant, key: other } = await b.use("roster");
+  const args = { key, to: "project", text: "Tag pending", request: false };
+  expect(await a.approve("message", args, { agent_id: "child" })).toBeUndefined();
+  for (const change of [{ key: other }, { request: true }, { to: participant }, { text: "override" }]) {
+    const grant = await a.approve("message", args);
+    expect(grant.callId).toBeString();
+    expect(await a.invoke("message", { ...grant, ...change })).toBeUndefined();
+    expect(await a.invoke("message", grant)).toBeUndefined();
+  }
+  expect(await b.use("inbox")).toEqual([]);
+  const saved = await a.use("message", args);
+  const c = await lead();
+  expect(await a.use("message", args)).toEqual(saved);
+  expect(await c.use("inbox")).toEqual([]);
+  expect(await a.use("message", { ...args, to: participant })).toBeUndefined();
+  const id = { message_id: saved.message_id };
+  expect((await b.use("ack", id)).acknowledged).toBe(true);
+  expect((await a.use("status", id)).recipients[0]).toMatchObject({ read: false, acknowledged: true });
+  const pending = await a.use("message", { ...args, key: other, request: true, to: participant });
+  const question = { message_id: pending.message_id };
+  const before = await b.approve("read", question);
+  expect((await a.use("cancel", question)).recipients[0].withdrawn).toBe(true);
+  expect(await b.invoke("read", before)).toBeUndefined();
+});
