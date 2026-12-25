@@ -4,7 +4,7 @@ import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
 import { active, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
-import { TeamError, type Project } from "./store.ts";
+import { TeamError, type Project, type State } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
@@ -43,6 +43,22 @@ function observe(project: Project, m: Member, run: string): Progress {
   // only once until a verified observation clears the stale marker.
   return result.reason === "busy" ? unavailable(run, result.reason) : stale(result.reason);
 }
+function directWorkers(s: State, me: Member) {
+  if (me.worker) throw new TeamError("lead required");
+  return s.members.filter(m => m.worker?.owner === me.id &&
+    (m.status !== "ended" || m.worker.launch === "accepted" && !m.worker.drained));
+}
+
+export function progress(project: Project, s: State, me: Member, selected?: string[]) {
+  const owned = directWorkers(s, me);
+  const byRun = new Map(owned.map(m => [m.worker!.run, m]));
+  const workers = (selected ?? [...byRun.keys()]).map(run => {
+    const m = byRun.get(run);
+    return m ? observe(project, m, run) : unavailable(run, "stale");
+  });
+  return { workers, messages: inbox(s, me, "present") };
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
   // A saved selection with zero matches is mail-only. Only an omitted
@@ -60,10 +76,9 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
     if (me.worker) throw new TeamError("lead required");
     // An idle poll should not rewrite the project snapshot just for presence.
     if (now - me.seen >= renew) me.seen = now;
-    const owned = s.members.filter((m) => m.worker?.owner === me.id && (m.status !== "ended" || m.worker.launch === "accepted" && !m.worker.drained));
-    const byRun = new Map(owned.map((m) => [m.worker!.run, m]));
     const missing: string[] = [];
     if (names && !selected) {
+      const owned = directWorkers(s, me);
       selected = [];
       for (const name of new Set(names)) {
         const binding = owned.find((m) => m.status !== "ended" && m.worker?.name === name)?.worker;
@@ -71,11 +86,7 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
         else missing.push(name);
       }
     }
-    const workers = (selected ?? [...byRun.keys()]).map((run) => {
-      const m = byRun.get(run);
-      return m ? observe(project, m, run) : unavailable(run, "stale");
-    });
-    const messages = inbox(s, me, "present");
+    const { workers, messages } = progress(project, s, me, selected);
     // Omitted leaves ordinary waits unchanged. Null asks for an initial roster,
     // including an empty one. Keep the new roster key with the selected runs.
     const view = roster_key === undefined ? undefined : projectLeads(s.members, me, now, lease);

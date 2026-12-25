@@ -2405,3 +2405,75 @@ test("the holder record digest ignores key order and preserves array order", asy
   expect(holderRecordHash({ nested: [{ a: 1, b: 2 }, "other"], kind: "claude" })).toBe(before);
   expect(holderRecordHash({ nested: ["other", { a: 1, b: 2 }], kind: "claude" })).not.toBe(before);
 });
+
+test("a lead's launch_worker call binds one headless worker through normal advice and worktree checks", () => {
+  const w = world(), git = repo(w);
+  const file = w.task(BRIEF + " HOLD"), advice = w.advise(file);
+  const savedAdvice = JSON.parse(readFileSync(advice, "utf8"));
+  savedAdvice.subscriptions = { ranked: [{ subscription: "claude", usable: 0.75 }] };
+  writeFileSync(advice, JSON.stringify(savedAdvice));
+  delete w.env.ROUTR_WORKER;
+  delete w.env.CLAUDE_CODE_CHILD_SESSION;
+  const script = join(w.home, "lead.ts");
+  writeFileSync(script, `
+    import { claudeSession, participate } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
+    import { claudeProtocol, hookResponse } from ${JSON.stringify(new URL("../../src/teams/claude-protocol.ts", import.meta.url).href)};
+    const cwd = process.cwd(), session = crypto.randomUUID(), address = "t01";
+    const env = { ...process.env, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "fixture" };
+    const run = async () => ({ code: 0, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
+      foreground: { name: "claude", pid: process.ppid, cwd, argv: ["claude"] } }) });
+    participate(cwd, true);
+    const open = () => claudeSession(cwd, { env, run });
+    const hook = async data => (await hookResponse(await open(), { session_id: session, cwd, ...data }))?.hookSpecificOutput;
+    await hook({ hook_event_name: "SessionStart", source: "startup" });
+    const server = claudeProtocol(await open());
+    let id = 0;
+    const rpc = (method, params) => server.respond({ jsonrpc: "2.0", method, params, id: ++id });
+    await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } });
+    await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
+    await rpc("tools/list");
+    const args = JSON.parse(process.argv[2]);
+    const authorize = async input => (await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__launch_worker", tool_input: input }))?.updatedInput;
+    const use = async input => (await rpc("tools/call", { name: "launch_worker", arguments: input })).result;
+    const fake = await authorize({ ...args, lead_session: "untrusted" });
+    const first = await authorize(args);
+    const changed = await use({ ...first, worktree: "wrong" });
+    const replay = await use(first);
+    process.env.CLAUDE_CONFIG_DIR = "";
+    const override = await use(await authorize(args));
+    delete process.env.CLAUDE_CONFIG_DIR;
+    const fresh = await authorize(args);
+    const accepted = await use(fresh);
+    const again = await use(fresh);
+    const taken = await use(await authorize(args));
+    await server.close();
+    console.log(JSON.stringify({ fake, changed, replay, accepted, again, taken, override }));
+  `);
+  const input = { name: "teamworker", task_file: file, advice, model: "haiku", effort: "low", worktree: "owned/work", base: git("rev-parse", "HEAD") };
+  try {
+    const r = Bun.spawnSync([process.execPath, script, JSON.stringify(input)], { cwd: w.work,
+      env: { ...w.env, HC_TERMINAL_ID: "t01", HC_TERMINAL_SOCKET: "fixture" }, stdin: "ignore", timeout: 30000 });
+    expect(r.exitCode).toBe(0);
+    const output = r.stdout.toString();
+    expect(output + r.stderr.toString()).not.toContain(BRIEF);
+    expect(output).not.toContain(file);
+    const reply = JSON.parse(output);
+    expect(reply.fake).toBeUndefined();
+    for (const result of [reply.changed, reply.replay, reply.again]) expect(result.isError).toBe(true);
+    expect(JSON.parse(reply.override.content[0].text)).toMatchObject({ state: "refused", stage: "route" });
+    const saved = JSON.parse(reply.accepted.content[0].text);
+    expect(saved).toMatchObject({ name: "teamworker", state: "prompted", enrollment: "confirmed" });
+    expect(JSON.parse(reply.taken.content[0].text)).toMatchObject({ state: "refused", stage: "name", enrollment: "none" });
+    expect(isLaunchId(saved.launch_id)).toBe(true);
+    expect(saved.run).toHaveLength(32);
+    expect(git("branch", "--list", "wrong")).toBe("");
+    expect(git("branch", "--list", "owned/work")).toContain("owned/work");
+    expect(w.state("teamworker").state).toBe("working");
+  } finally {
+    w.release();
+    if (existsSync(w.runDir("teamworker"))) {
+      w.run(["stop", "--name", "teamworker"]);
+      w.run(["cleanup", "--worker", "teamworker", "--delete-branch"]);
+    }
+  }
+}, 45000);

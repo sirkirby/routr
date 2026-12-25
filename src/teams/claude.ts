@@ -3,9 +3,9 @@
 import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
-import { holderRecord } from "../workers/backends/headless-state.ts";
+import { directHarness, holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { spend } from "./requests.ts";
+import { approveRequest, invokeRequest, spend } from "./requests.ts";
 import { issue, validAt } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
@@ -46,20 +46,28 @@ export async function leadStart(cwd: string, input: unknown, verified: { caller:
 
 // No run or role on the command line. Only a preallocated worker can enter here.
 // A missing, late or ambiguous event cannot fall back to registering a lead.
-export async function workerStart(cwd: string, input: unknown, instance: string) {
+export async function workerStart(cwd: string, input: unknown, instance: string, parent?: number, clock = Date.now) {
   try {
     const event = fields(input);
     if (event.hook_event_name !== "SessionStart" || event.source !== "startup") return;
     const origin = direct(cwd, input);
     if (!origin) return;
-    const project = projectStore(cwd);
+    const project = projectStore(cwd, clock);
     return await retryBusy(() => project.edit((s, now, archived) => {
       const member = s.members.find((m) => sameSession(m, origin)), w = member?.worker;
       // A timeout may precede the only startup hook. Keep the instance
       // pending until the owner reconciles the original launch.
       if (!w || member.status !== "open" || !["reserved", "uncertain", "accepted"].includes(w.launch)) return;
-      const matching = recordStore(project.root).tryRead(w.name, (_, record) => holderRecord(record) &&
-        record.id === w.run && record.kind === origin.harness && realPath(record.cwd) === realPath(cwd));
+      const matching = recordStore(project.root).tryRead(w.name, (dir, record) => {
+        if (!holderRecord(record) || record.id !== w.run || record.kind !== origin.harness ||
+          realPath(record.cwd) !== realPath(cwd)) return false;
+        if (parent === undefined) return true;
+        if (parent !== process.ppid) return false;
+        // The child can start before its holder publishes the PID. Retry
+        // the whole observation outside both guards, with the normal bound.
+        if (!directHarness(dir, parent, origin.session, true)) throw new TeamError("busy");
+        return true;
+      });
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
       return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now, undefined, archived).state;
@@ -150,8 +158,13 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
   };
 }
 
-// Only the primary worker can ask its owner or read an answer to its own
-// question. A native child on the same transport has no independent grant.
+// Workers have no free choice of destination. A reply lookup retrieves
+// the answer to their own question. Answering the owner's question uses
+// the common selected-message checks with a distinct worker tool name.
+function workerMail(name: unknown) {
+  if (name === "answer") return "reply";
+  if (name === "inbox" || name === "requests" || name === "read" || name === "ack") return name;
+}
 function workerOperation(server: string, name: unknown, value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
   const args = fields(value);
@@ -160,13 +173,13 @@ function workerOperation(server: string, name: unknown, value: unknown) {
   if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
     return { name, server, question: args.question, text: null } as const;
 }
-export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now, verify?: (me: Member) => boolean) {
   const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   function checked(members: Member[], now: number) {
     const me = current(members, who, now);
-    if (!me.worker) throw new TeamError("unavailable");
+    if (!me.worker || verify && !verify(me)) throw new TeamError("unavailable");
     checkAddress(project, me);
     return { me, owner: me.worker.owner };
   }
@@ -175,6 +188,11 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
       try {
         const tool = directTool(cwd, input, who, prefix);
         if (!tool) return;
+        const mail = workerMail(tool.name);
+        if (mail) return await retryBusy(() => project.edit((s, now) => {
+          const { me } = checked(s.members, now);
+          return approveRequest(s, me, now, mail, tool.input, server);
+        }));
         const call = workerOperation(server, tool.name, tool.input);
         if (!call) return;
         return await retryBusy(() => project.edit((s, now) => {
@@ -187,6 +205,10 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
     },
     async invoke(name: unknown, input: unknown) {
       try {
+        const mail = workerMail(name);
+        // checked verifies the actual worker run inside both transactions.
+        if (mail) return await invokeRequest(project, (s, now) => checked(s.members, now).me,
+          async () => true, mail, input, { server });
         const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
         const permit = await spend(project, (s, now) => checked(s.members, now).me, callId, call);

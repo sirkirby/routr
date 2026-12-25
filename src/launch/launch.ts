@@ -29,7 +29,7 @@ import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.ts";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
-import { accountShownEnv } from "../platform/worker-env.ts";
+import { accountShownEnv, envOn } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files
@@ -127,7 +127,8 @@ type Ranked = { subscription: string; usable: number | null; use: string; metere
 // or an environment variable. The reservation runs before the holder is started.
 export type Enrollment = (worker: { name: string; run: string; session: string; harness: string }) =>
   Promise<(result: "refused" | "uncertain" | "accepted") => Promise<"refused" | "uncertain" | "accepted">>;
-export type Options = { enroll?: Enrollment; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
+export type LaunchStage = "inputs" | "route" | "environment" | "name" | "channel" | "worktree" | "account" | "start";
+export type Options = { enroll?: Enrollment; stage?: (step: LaunchStage) => void; run?: typeof runHerdr; sleep?: (ms: number) => Promise<void>; now?: () => number; env?: NodeJS.ProcessEnv;
   ready?: typeof notReady; settings?: () => Config | ReturnType<typeof loadConfig>; models?(kind: string): Promise<string[] | null>;
   spawn?: typeof spawnSelf; hc?: typeof client; self?: typeof selfCommand };
 function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, stale, again }:
@@ -159,13 +160,13 @@ function checkAccount(o: LaunchArgs, rows: Ranked[], { named, config, env, out, 
 
 // Inject transport and time for tests; no test needs a live pane.
 // `ready(kind)`: null when the harness is signed in, or why not (harnesses.ts). `settings()`: the user's config.
-async function launchBody(args: string[], { enroll, run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
+async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep = delay, now = () => performance.now(), env = process.env, ready = notReady, settings = () => loadConfig(),
   models = (kind) => HARNESSES[kind].models?.(), spawn = spawnSelf, hc = client, self = selfCommand }: Options = {}) {
   const out: LaunchResult = { ok: false, state: "failed", kind: null, subscription: null, name: null, pane: null, cwd: resolve("."), model: null, effort: null,
     ran: [], next: [], start: { executable: null, argv: [], env: {} }, steps: [], warnings: [], prompt_chars: null, unavailable: [] };
   const step = (step: string, ok: boolean, detail: string) => out.steps.push({ step, ok, detail });
   // Where this launch runs (backends.ts): what the trace says, whatever becomes of the launch, a refusal of its arguments too.
-  let backend = executionFor(env), outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
+  let backend = executionFor(env, !!enroll), outcome: Outcome = { attempted: false, submitted: false, adopted: false, cleanup: null }, recordOptions: Parameters<typeof launchNext>[1]["record"] = null, planned = false, advised: Advice | null = null, subscription: string | null = null;
   // `next` is built once the launch has its identity (launch, below): its record template carries it.
   // `row`: whether the launch's ledger row was written. Without one, record needs the full form (next.ts).
   const finish = (launchId: string | null, row = false) => {
@@ -321,8 +322,9 @@ async function launchBody(args: string[], { enroll, run = runHerdr, sleep = dela
     // instead of reading a pane. Kiro's ACP mode takes an id it does not list too (session/new reports it as its model;
     // p40): checked once the subscription is on and signed in (asking a signed-out harness anything can open its sign-in),
     // before anything is written.
-    if (enroll && (backend !== "headless" || o.kind !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
-    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { enroll, prompt, env, settings, ready, spawn, checkListed });
+    stage?.("route");
+    if (enroll && (envOn(env, "CLAUDE_CONFIG_DIR") !== undefined || backend !== "headless" || o.kind !== "claude" || o.subscription !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
+    if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { enroll, stage, prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
     else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });
     else {
@@ -364,7 +366,7 @@ async function launchBody(args: string[], { enroll, run = runHerdr, sleep = dela
       : `routr: launch failed: ${out.error}`;
     if (out.account && !out.error) out.headline += `; on ${out.account.chosen}, where the advice gives ${out.account.advised}`;
     // Return paths share this finally block: put the envelope first even for early refusals and planned launches.
-    out.where = whereOf(env);
+    out.where = whereOf(env, !!enroll);
     const { error, ...rest } = out;
     const ordered = error === undefined ? answer(rest) : answer({ ...rest, ok: false, error }); for (const key of Object.keys(out)) Reflect.deleteProperty(out, key); Object.assign(out, ordered);
   }

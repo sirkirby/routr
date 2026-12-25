@@ -43,11 +43,20 @@ export const stateAt = (dir: string): { unreadable?: string; value?: Partial<Sta
   if (!turns) return { unreadable: "invalid" };
   const number = (key: string) => typeof data[key] === "number" ? data[key] : undefined;
   return { value: { format: number("format"), state: textOf(data.state), gen: number("gen"), turn: number("turn"), session_id: textOf(data.session_id),
-    holder_pid: number("holder_pid"), harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
+    holder_pid: number("holder_pid"), harness_pid: number("harness_pid"), harness_pgid: number("harness_pgid"), tasks: number("tasks"), queued: number("queued"),
     updated_at: textOf(data.updated_at), last_event_at: textOf(data.last_event_at), last_tool: textOf(data.last_tool),
     turns: data.turns == null ? undefined : turns,
     carriers_withheld: Array.isArray(data.carriers_withheld) ? data.carriers_withheld.filter((v): v is string => typeof v === "string") : undefined } };
 };
+
+// A direct Claude child must match the live harness of this exact
+// generation. Its SessionStart can precede the first stream event.
+export function directHarness(dir: string, parent: number, session: string, starting = false) {
+  const st = stateAt(dir).value;
+  return parent > 1 && st?.format === FORMAT && st.gen === 1 && st.state === "working" && st.harness_pid === parent &&
+    !!st.holder_pid && Number.isSafeInteger(st.holder_pid) && st.holder_pid > 1 && processAlive(st.holder_pid) &&
+    (st.session_id === session || starting && st.session_id == null);
+}
 
 export const HOLDER_ENDS = new Set(["finished", "failed", "stopped"]);
 // Complete retained history only. A scoped reader never probes the harness, reports raw
@@ -79,5 +88,7 @@ export function retainedProgress(dir: string, alive = processAlive) {
   const lost = running && !!dead;
   const state = lost ? "lost" : st.state;
   return { gen: st.gen, state, session: st.session_id, turns, running: running && !lost,
+    direct: !lost && st.gen === 1 && state === "working" && pid != null && Number.isSafeInteger(pid) && pid > 1 &&
+      st.harness_pid != null && Number.isSafeInteger(st.harness_pid) && st.harness_pid > 1 && alive(st.harness_pid),
     usable: !lost && (running || state === "idle") };
 }

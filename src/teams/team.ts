@@ -55,7 +55,7 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
       end(s.members, m);
     }),
     answerAndContinue: (who: Caller, action: Parameters<typeof answerAndContinue>[2]) => answerAndContinue(project, who, action),
-    message: (who: Caller, action: Parameters<typeof submit>[3]) => project.edit((s, now) => submit(s, actor(s.members, who, now), now, action, (m) => available(project, m, true), m => available(project, m))),
+    message: (who: Caller, action: Parameters<typeof submit>[3]) => project.edit((s, now) => submit(s, actor(s.members, who, now), now, action, (m) => available(project, m, { strict: true }), m => available(project, m))),
     status: (who: Caller, id: string) => project.edit((s, now) => sent(s, actor(s.members, who, now), now, id, false, m => available(project, m))),
     cancel: (who: Caller, id: string) => project.edit((s, now) => sent(s, actor(s.members, who, now), now, id, true, m => available(project, m))),
     inbox: (who: Caller, open = false) => project.edit((s, now) => inbox(s, actor(s.members, who, now), open ? "open" : "unread")),

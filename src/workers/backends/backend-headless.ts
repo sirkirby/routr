@@ -32,7 +32,7 @@ import { textOf } from "../../platform/process-boundary.ts";
 import { HOLDER_ENDS, holderRecord, stateAt } from "./headless-state.ts";
 
 type Here = Worker & { record: NonNullable<Worker["record"]> & { carriers?: unknown } };
-type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { enroll?: Enrollment; prompt: string | null; checkListed(): Promise<void> };
+type Launch = Required<Pick<Options, "env" | "ready" | "settings" | "spawn">> & { enroll?: Enrollment; stage?: Options["stage"]; prompt: string | null; checkListed(): Promise<void> };
 type Probe = { state: string; ping?: unknown; snapshot?: object; gen?: number; unreadable?: {file: string; code: string}; why?: string; ready?: unknown; released?: unknown };
 type Reply = Record<string, unknown>;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -152,24 +152,31 @@ export async function launchHeadless(o: LaunchArgs, out: LaunchResult, ctx: Laun
   if (submitted() && out.state !== "prompted") { out.warnings.push(warning("prompt_uncertain", "Prompt may have been submitted")); out.next.push(runNext("Look at the worker before retrying.", ["routr", "workers", "--name", o.name])); }
   return { attempted: out.steps.some((s) => s.step === "holder") || submitted(), submitted: submitted(), adopted: false, cleanup: out.worker ? ["routr", "cleanup", "--worker", o.name] : null };
 }
-async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, enroll, checkListed = async () => {} }: Launch, binding?: Binding) {
+async function startWorker(o: LaunchArgs, out: LaunchResult, { prompt, env, settings, ready, spawn, enroll, stage, checkListed = async () => {} }: Launch, binding?: Binding) {
   const step = (s: string, ok: boolean, detail: string) => out.steps.push({ step: s, ok, detail });
   const defaults = { kind: o.kind, initialSession: binding?.session, subagentModel: o["subagent-model"], subagentEffort: o["subagent-effort"] };
   if (!HEADLESS_KINDS.includes(o.kind)) throw new Error(`outside herdr, routr launch starts ${andList(HEADLESS_KINDS.map((k) => HARNESSES[k].label))} workers only; run the lead inside herdr for a ${HARNESSES[o.kind].label} worker`);
   refuseInputs(o, prompt, { where: "outside herdr", runs: "runs headless" });
   if (!prompt || !o.model) throw new Error("Missing headless launch details");
   if (size(prompt) > MESSAGE_MAX) throw new Error(TOO_BIG);
+  stage?.("environment");
   refuseSandbox(env);
+  stage?.("name");
   refuseTaken(o.name);
+  stage?.("channel");
   if (!socketPathFits()) throw new Error(PATH_TOO_LONG);
+  stage?.("worktree");
   const plannedTree = o.worktree ? await planWorktree({ ...o, worktree: o.worktree }, out.cwd) : null;
+  stage?.("account");
   const config = await refuseSettings(o, out, { settings, ready, checkListed });
   const until = Date.now() + o.timeout, left = () => Math.max(1000, until - Date.now());
   // Checked now, so a flag the harness would refuse is refused before anything is written; shown once the worker's
   // folder is known (Antigravity's --add-dir names it).
   headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: plannedTree?.path ?? out.cwd });
   // What this launch wrote, and nothing started: removed again if launch stops before a holder answers.
+  stage?.("worktree");
   const { dir, wt, unreserve } = await takeRun(o, out, plannedTree);
+  stage?.("start");
   let expected: object;
   try {
     const argv = headlessArgv({ ...defaults, model: o.model, effort: o.effort, cwd: out.cwd });

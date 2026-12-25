@@ -6,6 +6,22 @@ Read this when you launch a worker, and when a launch comes back `needs_input` o
 Contents: every worker gets its own worktree; the launch command and its flags; reading its answer; `needs_input`;
 the sequence launch performs.
 
+**Optional team dialogue.** For a task that needs two-way clarification, a lead with `launch_worker`
+can use it for the default Claude account when dispatch selects that account. It runs headless even in
+a Core terminal. Use ordinary launch for blind reviews, other accounts, other harnesses or untracked inputs.
+Give the tool the same `name`, `worktree` branch, `base`, `model` and `effort` you chose. Pass absolute
+`task_file` and `advice` paths and, when needed, `rules_file`, `subagent_model` and `subagent_effort`.
+Use the verified session's current checkout. Do not pass a lead ID.
+
+Keep the `launch_id` for recording. After `prompted`, check `roster` for delivery and use `progress`
+for new mail and completed turns. Use named wait for reports. If the tool failed, returned `inspect`
+or lost its response, inspect `routr workers --name <name>` before retrying. Check `stage` for where
+launch stopped. Check `warnings` for a leftover worktree or branch and uncertain prompt delivery.
+If enrollment is unconfirmed, inspect the original worker and finish normal cleanup first. Then use
+`retire_worker` with the original `run` from the receipt or roster to release the name.
+Enrollment does not guarantee a connected inbox. Only the original running worker can read it. Once it finishes, use
+ordinary follow-up for further work. A worker without tools follows the ordinary report workflow.
+
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
 workers, routr creates it directly. Read its path in `worktree.path`. The worker keeps the harness's permissions,

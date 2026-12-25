@@ -33,7 +33,7 @@ const instance = (value: string) => {
 const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
-  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.worker !== null || m.status === "ended")) return false;
+  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
   return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
@@ -66,6 +66,7 @@ export function memberReserve(members: Member[], archive?: string) {
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+      if (m.worker && !m.route) bytes += ',"route":""'.length + 64;
       if (m.instance === null) bytes += JSON.stringify("0".repeat(64)).length - "null".length;
     }
     const w = m.worker;
@@ -172,11 +173,16 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
 }
 
-export function active(members: Member[], who: Caller, now: number) {
+export function boundInstance(members: Member[], who: Caller, now: number) {
   const m = find(members, who);
-  if (!m || m.status !== "open" || m.instance !== instance(who.instance) || (m.worker && m.worker.launch !== "accepted"))
+  if (!m || m.status !== "open" || m.instance !== instance(who.instance))
     throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
+  return m;
+}
+export function active(members: Member[], who: Caller, now: number) {
+  const m = boundInstance(members, who, now);
+  if (m.worker && m.worker.launch !== "accepted") throw new Error("inactive");
   return m;
 }
 export function current(members: Member[], who: Caller, now: number) {

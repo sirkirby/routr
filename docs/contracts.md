@@ -2083,9 +2083,12 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 | Tool | Inputs supplied by the lead | Result |
 |---|---|---|
+| `launch_worker` | See below | Starts one headless Claude worker and returns a launch receipt. |
+| `retire_worker` | Immutable worker `run` | Returns `retired: true` only for your pending or uncertain reservation after cleanup. Never stops a worker. |
+| `progress` | None | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
-| `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use a lead address or the explicit audience `project`. |
+| `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address, `project` for other leads, or `team` for your enrolled workers. |
 | `status` | `message_id` | Sender only. The original delivery record with current receipts. |
 | `cancel` | `message_id` | Sender only. Withdraws unanswered deliveries and returns the updated record. Published answers stand. |
 | `inbox` | None | Unread items including replies. Returns metadata only and leaves receipts unchanged. |
@@ -2097,10 +2100,10 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 Messages and replies must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
 the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
 
-The roster includes local leads in this Git project. Each entry has
+The roster includes local leads in this Git project and your enrolled workers. Worker entries add `name` and `run`. Each entry has
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
 Presence can be active, stale or unknown. Delivery can be inbox or unavailable. The project audience reaches
-other eligible leads. This endpoint does not enroll workers or offer worker delivery.
+other eligible leads. The team audience excludes isolated reviewers.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
@@ -2109,3 +2112,40 @@ state and the answer ID or null. Delivery changes to `unavailable` when a partic
 An uncertain wake attempt is reported separately. A delivery record
 establishes storage only. Inbox metadata adds `request`, `reply_to`, `acknowledged`, `answered`, `withdrawn`
 and `expired` to the fields of a listed question.
+
+### Enrolled workers
+
+`launch_worker` is a Routr tool on the lead's existing MCP connection. The server accepts the strings
+`name`, `model`, `effort`, `worktree` (new branch), `base`, `task_file` and `advice`. Optional strings are
+`rules_file`, `subagent_model` and `subagent_effort`. Use absolute file paths. The lead and checkout come
+from the verified session. The tool uses the normal launcher with `--harness claude`. Only the default
+Claude account is supported. Setting `CLAUDE_CONFIG_DIR`, even to an empty string, refuses this route. If advice selects another account, use ordinary launch. The tool never accepts
+arbitrary flags, an owner ID, branch adoption or an inline task.
+
+The result includes `name`, `launch_id`, `run_id` (nullable as in launch), `state` (`prompted`, `inspect`
+or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). A reservation also returns the
+immutable worker `run`, even if unconfirmed. Only confirmed enrollment establishes a launch binding. Check the roster separately for delivery.
+Discovery can precede the launch receipt. Calls require confirmation and the matching live session.
+Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
+The approval must be current when launch begins. Routr rechecks the owner after worktree creation.
+When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
+(including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
+The `warnings` array contains only applicable codes `worktree_left`, `branch_changed`, `branch_unowned`
+and `prompt_uncertain`. Inspect any remaining worktree or branch before taking action.
+For an unresolved reservation find the original run in `roster` or the receipt. After normal cleanup,
+`retire_worker` verifies that the run folder is absent before releasing the name. An unreadable folder,
+a replacement or an accepted launch cannot be retired this way.
+After a lost response or `inspect`, look up the original worker before any retry. Launch has no automatic
+retry. The standard launch record and cleanup rules apply.
+
+`progress` consumes this lead's new observations only. Each worker entry gives its `run`, `state`, a
+`notice` flag and newly observed `turns` with turn number and outcome. Use ordinary named wait for reports.
+Presenting a message leaves it unread. A worker sees only its own inbox and the following tools.
+
+| Worker tool | Input and result |
+|---|---|
+| `inbox` | No inputs. Returns unread `messages` metadata and a new `key`. |
+| `question` | `key` and `text`. Returns the `question` ID. Only the owner receives it. |
+| `reply` | `question`. Returns the linked answer's `sender`, `question` and `text` if present. |
+| `read`, `requests`, `ack` | Same inputs and results as for a lead, limited to this worker. |
+| `answer` | `reply_to` and `text`. Same as a lead's reply to a question it has read. |
