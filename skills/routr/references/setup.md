@@ -162,3 +162,7 @@ If they say yes, run `routr telemetry on`; if no, `routr telemetry off`, which r
 Run doctor again, then one real call, and show the user the result:
 
     routr dispatch "Rename getUsr to getUser in src/api/users.ts and update its call sites"
+
+The `routr team claude-hook` and `routr team claude-mcp` commands are for the harness. They do not enable a
+project or install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
+approval into a prompt to try to enable access.

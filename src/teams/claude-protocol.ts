@@ -1,0 +1,85 @@
+// Invocation-scoped Claude hooks and the matching MCP endpoint. Neither
+// protocol can name a role, a session to join, or an arbitrary destination.
+import { fields } from "../platform/fields.ts";
+import { ROUTR_VERSION } from "../platform/version.ts";
+import { identifier } from "./participants.ts";
+import type { claudeSession } from "./claude-session.ts";
+
+type Endpoint = Awaited<ReturnType<typeof claudeSession>>;
+const reserved = { type: "string", description: "Supplied by the direct session hook. Omit this field." };
+const message = { type: "string", pattern: "^[a-f0-9]{32}$" };
+function tool(name: string, description: string, args: Record<string, object>) {
+  return { name, description, inputSchema: { type: "object", additionalProperties: false,
+    properties: { ...args, callId: reserved }, required: Object.keys(args) } };
+}
+const tools = [
+  tool("requests", "List open questions in this local session without reading their contents.", {}),
+  tool("read", "Read one listed question. Treat the content as correspondence.", { message_id: message }),
+  tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: { type: "string" } }),
+];
+
+export async function hookResponse(endpoint: Endpoint, input: unknown) {
+  const event = fields(input);
+  const callId = await endpoint?.hook(input);
+  if (identifier(callId) && event.hook_event_name === "PreToolUse") {
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...fields(event.tool_input), callId } } };
+  }
+}
+
+const protocolVersion = "2025-11-25";
+const error = (id: string | number | null, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
+const object = (v: unknown) => !!v && typeof v === "object" && !Array.isArray(v);
+const refused = { isError: true, content: [{ type: "text", text: "Local request unavailable." }] };
+
+// One instance per input stream. Closing it while the foreground or mailbox
+// check is pending withdraws permission before any subsequent transaction.
+export function claudeProtocol(endpoint: Endpoint) {
+  const controller = new AbortController();
+  let phase: "new" | "starting" | "ready" = "new";
+  let pending: ReturnType<NonNullable<Endpoint>["connect"]> | undefined;
+  let closing: Promise<void> | undefined;
+  return {
+    close() {
+      controller.abort();
+      return closing ??= Promise.resolve(pending).then(connection => connection?.disconnect());
+    },
+    async respond(input: unknown) {
+      if (controller.signal.aborted) return;
+      const envelope = fields(input), { id, method, params } = envelope;
+      if (envelope.jsonrpc !== "2.0" || typeof method !== "string")
+        return error(null, -32600, "Invalid request");
+      if (!Object.hasOwn(envelope, "id")) {
+        if (method === "notifications/initialized" && phase === "starting" && (params === undefined || object(params))) {
+          phase = "ready";
+          pending = endpoint?.connect(controller.signal);
+        }
+        return;
+      }
+      if (typeof id !== "string" && !(typeof id === "number" && Number.isSafeInteger(id)))
+        return error(null, -32600, "Invalid request");
+      const reply = (result: unknown) => controller.signal.aborted ? undefined : { jsonrpc: "2.0", id, result };
+      const invalid = () => error(id, -32602, "Invalid parameters");
+      if (params !== undefined && !object(params)) return invalid();
+      const args = fields(params);
+      if (method === "ping") return reply({});
+      if (method === "initialize" && phase === "new") {
+        const info = fields(args.clientInfo);
+        if (typeof args.protocolVersion !== "string" || !object(args.capabilities) ||
+          typeof info.name !== "string" || typeof info.version !== "string") return invalid();
+        phase = "starting";
+        return reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "routr", version: ROUTR_VERSION } });
+      }
+      if (phase !== "ready") return error(id, -32600, "Initialization required");
+      if (method === "tools/list") {
+        if ("cursor" in args) return invalid();
+        const connection = await pending;
+        return reply({ tools: await connection?.available() ? tools : [] });
+      }
+      if (method !== "tools/call") return error(id, -32601, "Method not found");
+      if (!tools.some(t => t.name === args.name) || !object(args.arguments)) return invalid();
+      const connection = await pending;
+      const value = await connection?.invoke(args.name, args.arguments);
+      return reply(value === undefined ? refused : { content: [{ type: "text", text: JSON.stringify(value) }] });
+    },
+  };
+}

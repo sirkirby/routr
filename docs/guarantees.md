@@ -987,3 +987,21 @@ A missing herdr executable says so and supplies an installation/PATH step; a fai
 unreadable, not as a commit no ref holds. Arbitrary process text appears only in `screen`
 before the task was sent; after submission `screen` is a fixed withheld sentence. Process names are counted, never
 printed. These diagnostics never enter the ledger or telemetry.
+
+## Local team connections
+
+The Claude Code team endpoints do not change harness settings. Setup does not enable them. They require
+participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
+Linked worktrees share a project. Separate clones do not. A worker label or a child marker on the server rules out lead
+access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
+
+Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
+exchange. A question expires after 30 days, shortened to at most seven more days on resolution. An answer
+expires after seven days. Expired text is cleared on the next successful transaction, with identifiers and
+retry records retained as needed to prevent replay. No background timer removes files while the project is idle.
+The endpoints send no team records to the decision model, ledger, telemetry or OpenTelemetry. A harness can
+retain what it reads, including tool results, under its own policies.
+
+An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
+can reopen it with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
+A session end retires the address. Reading a question or saving an answer never starts another turn.

@@ -12,6 +12,10 @@ The skill's guide for this role is the orchestrator guide, the loop in the skill
 steps name, and it calls the lead the orchestrator.
 _Avoid_: main agent
 
+**Local team**:
+Sessions working in the same Git project on one host for one user. A participant has a project address for
+correspondence. The address identifies a recipient. Access also requires a verified session.
+
 **Worker**:
 One harness session doing one piece of the lead's work under the name launch gave it, until `routr cleanup` finishes
 it. Launch usually starts it; in a pane it can instead take over an idle agent already there.

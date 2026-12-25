@@ -2041,3 +2041,30 @@ The launch index contains entries only for workers that actually started (`ready
 Dry runs and failed or refused launches create no entry. Cleanup links exclude finished entries; record can still
 link to a finished launch. Detached jobs inherit no trace carriers; headless holders emit completed turn spans
 when export permits them. Tracing setup failures run the command untraced, without changing its result.
+
+## Claude Code team endpoints
+
+These two harness processes speak their own protocols on standard input and output. Neither enables a project.
+Both take exactly one word after `routr team`, accept no flags and skip tracing, updates and advice.
+Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP line is limited to 64 KiB of UTF-8.
+
+- `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
+  short-lived startup record. `SessionEnd` retires the session even if its server has yet to join. A matching
+  `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
+  `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
+- `routr team claude-mcp` reads newline-delimited JSON-RPC. After initialization, `tools/list` advertises tools
+  only to a verified session. An empty list is normal elsewhere. A call uses the hook's approval for at most
+  ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
+  fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
+  A refused operation returns a tool error without the rejected text. Tool results contain JSON
+  in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
+  buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.
+
+| Tool | Inputs supplied by the lead | Result |
+|---|---|---|
+| `requests` | None | An array of open questions with `message_id`, `sender`, `created`, `expires` and `read`. Times are Unix milliseconds. |
+| `read` | `message_id` | The selected question's `message_id`, `sender` and `correspondence`. Marks it read. |
+| `reply` | `reply_to` and `text` | The answer's `message_id` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
+
+A reply must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
+the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
