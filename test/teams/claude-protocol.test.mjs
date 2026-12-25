@@ -27,6 +27,7 @@ test("MCP negotiates once, ignores notifications and refuses unavailable calls w
   expect(await respond(list)).toHaveProperty("error");
   expect(await respond(ready)).toBeUndefined();
   expect((await respond(list)).result.tools).toEqual([]);
+  expect((await respond({ ...list, params: { cursor: "next" } })).error.code).toBe(-32602);
   for (const privateValue of ["private-marker", "call-identifier"]) {
     const rows = await Promise.all([respond(request("reply", { text: privateValue })),
       respond(request(privateValue, {})), respond({ ...list, method: privateValue })]);
