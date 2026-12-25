@@ -2070,17 +2070,19 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
-  During startup only, the hook can recheck missing Core status or foreground information within a
+  During startup only, the hook can recheck a missing Core response, status or foreground within a
   three-second budget from entry. A conflicting identity or a blocked terminal ends the check immediately.
   Only a verified foreground can register. The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
-  only to a verified session. An empty list is normal elsewhere. A call uses the hook's approval for at most
+  only to a verified session. The lead server allows up to seven seconds for startup, including its own
+  check of the foreground. An empty list is normal elsewhere. A call uses the hook's approval for at most
   ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
   fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
-  A refused operation returns a tool error without the rejected text. Tool results contain JSON
+  A refused operation returns a tool error without the rejected text. A refused lead `reply` suggests
+  recovery based only on whether the submitted `callId` has the expected form. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.
 

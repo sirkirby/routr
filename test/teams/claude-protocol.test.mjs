@@ -81,9 +81,17 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   const read = request("read", await approve("read", { message_id }));
   expect((await server.respond(read)).result.content[0].text).toContain("private question");
   expect((await server.respond(read)).result.isError).toBe(true);
+  const missing = (await server.respond(request("reply", { reply_to: message_id, text: "held" }))).result;
+  expect(missing.isError).toBe(true);
+  expect(missing.content[0].text).toContain("Omit callId");
+  expect(JSON.stringify(missing)).not.toContain(message_id);
   const reply = request("reply", await approve("reply", { reply_to: message_id, text: "held" }));
   participate(cwd, false, clock);
-  expect((await server.respond(reply)).result.isError).toBe(true);
+  const denied = (await server.respond(reply)).result;
+  expect(denied.isError).toBe(true);
+  expect(denied.content[0].text).toContain("fresh approval");
+  for (const privateValue of ["held", message_id, reply.params.arguments.callId])
+    expect(JSON.stringify(denied)).not.toContain(privateValue);
   expect((await server.respond(list)).result.tools).toEqual([]);
   expect(api.status(alpha, message_id).recipients[0].answer).toBeNull();
   server.close();

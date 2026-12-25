@@ -471,6 +471,40 @@ test("Core can publish status and foreground after the startup hook begins", asy
   expect(api.roster(alpha)).toHaveLength(3);
 });
 
+test("a missing Core response may recover at startup but a refusal is final", async () => {
+  const { open, run, start } = await setup();
+  for (const first of [{ code: 1, out: "", err: "refused" }, null]) {
+    let calls = 0;
+    const hook = await open({ run: async () => ++calls === 1 ? first : run() });
+    expect(await hook.hook(start)).toBe(first ? undefined : "startup");
+    expect(calls).toBe(first ? 1 : 2);
+  }
+});
+
+test("an early server allows for a later hook and delayed Core status", async () => {
+  const { open, terminal, start, run } = await setup();
+  const joining = (await open()).connect(new AbortController().signal);
+  await Bun.sleep(2100);
+  let samples = 0;
+  const hook = await open({ run: async () => {
+    if (++samples > 2) return run();
+    await Bun.sleep(950);
+    return { code: 0, err: "", out: JSON.stringify({ ...terminal, status: null }) };
+  } });
+  expect(await hook.hook(start)).toBe("startup");
+  expect((await joining)?.joined.participant).toBeString();
+});
+
+test("a conflicting observation ends the wait even after a missing sample", async () => {
+  const { open, terminal, start } = await setup();
+  const samples = [{ status: null }, { parent: "t1" }, {}];
+  const hook = await open({ run: async () => ({
+    code: 0, err: "", out: JSON.stringify({ ...terminal, ...samples.shift() }),
+  }) });
+  expect(await hook.hook(start)).toBeUndefined();
+  expect(samples).toHaveLength(1);
+});
+
 test("startup cannot wait past contradictory Core evidence or accept a later terminal replacement", async () => {
   const { open, terminal, start } = await setup();
   const fg = terminal.foreground;

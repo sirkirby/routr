@@ -221,8 +221,8 @@ async function cleanupBody(args: string[], { run = runHerdr, git = gitIn, env = 
   const busyIn = async (workspace: string) => busy(await paneList(["--workspace", workspace]));
   // In herdr-core: a live terminal of this machine that started in the folder, or whose program is in it now. hc's list
   // gives where each started; `get` gives where its program is and its labels. Not knowing is not knowing it is safe:
-  // a `get` that fails, or that does not say where a live terminal's program is (core's schema: `foreground` is null only
-  // once it has finished), keeps the worktree. `ownWorker`: the id of the worker `cleanup --worker` is finishing, whose
+  // a `get` that fails, or that does not say where a live terminal's program is (including during startup),
+  // keeps the worktree. `ownWorker`: the id of the worker `cleanup --worker` is finishing, whose
   // terminal it has ended (or, in a dry run, would end) itself.
   const terminalIn = async (path: string) => {
     const ls = await callHc(["ls", "--json"], hcRun);

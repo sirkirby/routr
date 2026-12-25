@@ -23,9 +23,13 @@ export function participate(cwd: string, enable: boolean, clock = Date.now) {
   });
 }
 
+// The server can open first. Allow two seconds of skew, three for
+// the hook and two for observing its record and checking Core again.
+const serverBudget = 7000;
+
 async function foreground(address: string, cwd: string, parent: number, run: typeof client, timeout = 1500) {
   const reply = await getTerminal(address, run, timeout);
-  if (!reply.ok) return false;
+  if (!reply.ok) return reply.code === "not_available" ? undefined : false;
   const t = fields(reply.data), fg = fields(t.foreground), args = fg.argv, status = statusWord(t);
   if (t.labels !== undefined && (!t.labels || typeof t.labels !== "object" || Array.isArray(t.labels) ||
     Object.hasOwn(t.labels, WORKER_LABEL))) return false;
@@ -42,7 +46,7 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
 }
 
 export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}, opening?: AbortSignal) {
-  const opened = performance.now(), deadline = opened + 4000;
+  const opened = performance.now(), deadline = opened + serverBudget;
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
   const socket = env.HC_TERMINAL_SOCKET;
   const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
@@ -76,8 +80,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
-          // Share one budget across Core reads and mailbox retries. Leave time
-          // for the server to attach before its own four-second deadline.
+          // Share one budget across Core reads and mailbox retries.
           const start = { route, issued: clock() }, until = opened + 3000;
           const ready = async () => {
             while (bound()) {
@@ -116,7 +119,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         // A stdio server may start before the hook. Only wait for an
         // outstanding startup on this route. Never poll the terminal.
-        const until = opening ? deadline : performance.now() + 4000;
+        const until = opening ? deadline : performance.now() + serverBudget;
         if (signal) {
           for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
             if (signal.aborted || performance.now() >= until) return;
