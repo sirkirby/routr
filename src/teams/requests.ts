@@ -3,12 +3,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { pair } from "./peers.ts";
-import { pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
+import { awaitingReminder, pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, digest, end, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress, waitForMember } from "./wait.ts";
 import { workerLaunch } from "./worker-launch.ts";
-import { available, removedRun } from "./run.ts";
+import { answerAndContinue, available, removedRun } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
@@ -20,6 +20,13 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
       runs !== undefined && (!Array.isArray(runs) || runs.length > 256 || !runs.every(identifier) || new Set(runs).size !== runs.length)) return;
     const options = { runs: runs?.slice(), roster_key, timeout };
     return { server, name, text: JSON.stringify(options), options } as const;
+  }
+  if (name === "reply_and_notify" && exact(args, ["key", "reply_to", "text", "run",
+    ...(Object.hasOwn(args, "retry") ? ["retry"] : [])]) && identifier(args.reply_to) && validBody(args.text) &&
+    validKey(args.key) && identifier(args.run) && (args.retry === undefined || typeof args.retry === "boolean")) {
+    const action = { key: args.key, run: args.run, reply_to: args.reply_to, text: args.text,
+      kind: "other" as const, ...(args.retry !== undefined && { retry: args.retry }) };
+    return { server, name, key: args.reply_to, text: JSON.stringify(action), action } as const;
   }
   if (name === "peers" && exact(args, ["left", "right", "allow"]) &&
     identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")
@@ -55,6 +62,19 @@ function eligible(s: State, me: Member, call: Operation) {
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
+  if (call.name === "reply_and_notify") {
+    const target = s.members.find(m => m.worker?.run === call.action.run);
+    if (!me.route || !target?.worker || target.worker.isolated || target.worker.owner !== me.id) return false;
+    if (!s.messages.some(m => m.id === call.key && m.sender === target.id)) return false;
+    const saved = savedReply(s, me, call.key, call.action.text);
+    if (!saved) return !call.action.retry && questions(s, me).some(m => m.message_id === call.key && m.read);
+    const answer = s.messages.find(m => m.id === saved.message_id)!;
+    // Replaying a lost receipt never repeats the send. A different key may
+    // replace an unclaimed attempt or retry a confirmed refusal.
+    return answer.keys.includes(call.action.key) || !call.action.retry ||
+      (answer.continuation?.phase === "refused" || answer.continuation?.phase === "pending") &&
+        awaitingReminder(answer);
+  }
   if (call.name === "retire_worker") return !me.worker && !!me.route &&
     s.members.some(m => m.worker?.run === call.key && m.worker.owner === me.id && !m.worker.isolated &&
       m.status !== "ended" && ["reserved", "uncertain"].includes(m.worker.launch));
@@ -82,7 +102,7 @@ export async function spend(project: Project, member: Verify, callId: string, ca
     const me = member(s, now);
     if (me) return consume(s.permits ?? [], me, callId, call);
   });
-  try { return await retryBusy(take); }
+  try { return await retryBusy(take, "mail", undefined, signal); }
   catch (error) {
     if (!(error instanceof TeamError) || error.message !== "busy") throw error;
   }
@@ -106,6 +126,14 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
+  if (call.name === "reply_and_notify") {
+    const { recipients, ...result } = await answerAndContinue(project, (s, now) => {
+      const me = member(s, now);
+      if (me && !me.worker && permit.request === call.key && validAt(permit, now) && eligible(s, me, call)) return me;
+    }, call.action, live);
+    // Delivery can change during the handoff. Only status checks the current run.
+    return result;
+  }
   if (call.name === "progress" && "options" in call) {
     return waitForMember(project, (s, now) => {
       const me = member(s, now);
@@ -117,10 +145,12 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
       return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
-    }), 4, live);
+    }), "mail", live, signal);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
   }
+  // Concurrent inbox polls can occupy the guard across several foreground
+  // checks. Retry this transaction only, with the original spent grant.
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
     if (!me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
@@ -181,5 +211,5 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
         return { message_id: saved.message_id, reply_to: call.key };
       }
     }
-  }), 4, live);
+  }), "mail", live, signal);
 }

@@ -47,7 +47,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
     parent <= 1 || !independent()) return;
   const project = projectStore(cwd, clock), { path } = project;
-  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : 8);
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
@@ -68,7 +68,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
             if (!choice) return;
             choice.starts = choice.starts.filter(start => start.route !== route);
             endRoute(s.members, origin, route, archived);
-          }), 8);
+          }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
           const start = { route, issued: clock() };
@@ -79,7 +79,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
             return "startup" as const;
-          }), 4, live);
+          }), "mail", live);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
@@ -88,7 +88,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           const me = s.members.find(m => m.route === route && sameSession(m, origin));
           if (!me || me.status !== "open" || me.seen > now) return;
           return approveRequest(s, me, now, tool.name, tool.input);
-        }), 4, live);
+        }), "mail", live);
       } catch { return; }
     },
 
@@ -152,7 +152,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           joined,
           async available() {
             try {
-              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), 4, connected);
+              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), "mail", connected, signal);
             } catch { return false; }
           },
           async disconnect() {
@@ -163,7 +163,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
                 if (!chosen(s)) return;
                 const me = active(s.members, who, now);
                 if (me.route === route) me.status = "detached";
-              }), 8);
+              }), "mail");
             } catch { /* Already retired, or no safe snapshot to update. */ }
           },
           async invoke(name: unknown, input: unknown) {

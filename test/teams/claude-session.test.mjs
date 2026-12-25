@@ -401,13 +401,58 @@ test("a fresh approval recovers a lost reply receipt without changing or duplica
   expect(answers[0].keys).toHaveLength(1);
 });
 
+test("a single-use grant survives short contention while both workers poll", async () => {
+  const { file, connect } = await setup();
+  const { server, approve } = await connect();
+  const grant = await approve("requests");
+  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  expect(result).toEqual([]);
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+});
+
 test("a busy spend cannot leave an approval reusable after the refusal", async () => {
   const { file, connect } = await setup();
   const { server, approve } = await connect();
   const grant = await approve("requests");
   expect(grant.callId).toBeString();
-  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  const [, result] = await Promise.all([hold(file, 3000), server.invoke("requests", grant)]);
   expect(result).toBeUndefined();
   expect(await server.invoke("requests", grant)).toBeUndefined();
   expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
+});
+
+test("a lead can still approve an inspection through successive worker polls", async () => {
+  const { file, run, open, connect, event } = await setup();
+  const { server } = await connect();
+  let checks = 0, held;
+  const endpoint = await open({ run: async () => {
+    await held;
+    if (++checks <= 5) held = hold(file, 2);
+    return run();
+  } });
+  const callId = await endpoint.hook(event("peer_history"));
+  await held;
+  expect(callId).toBeString();
+  expect(await server.invoke("peer_history", { callId })).toEqual([]);
+  expect(await server.invoke("peer_history", { callId })).toBeUndefined();
+});
+
+test("initial discovery and scoped progress tolerate the same worker polling as tool calls", async () => {
+  const { file, open, hook, run, start, event } = await setup();
+  await hook(start);
+  let collisions = 0, held;
+  const endpoint = await open({ run: async () => {
+    await held;
+    if (collisions > 0) { collisions--; held = hold(file, 2); }
+    return run();
+  } });
+  const server = await endpoint.connect();
+  collisions = 5;
+  expect(await server.available()).toBe(true);
+  const args = { runs: [] };
+  const callId = await hook(event("progress", args));
+  collisions = 5;
+  const result = await server.invoke("progress", { ...args, callId });
+  await held;
+  expect(result).toMatchObject({ workers: [], selection: { runs: [] } });
 });

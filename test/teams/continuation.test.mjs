@@ -323,3 +323,22 @@ test("a final snapshot allows settlement before expiry and frees lost handoffs a
   expect((await ask()).continuation).toBe("refused");
   expect(api.inbox(worker(fresh))).toHaveLength(1);
 });
+
+test("a worker reconnect after publication cannot inherit an outstanding notice", () => {
+  const { project, prepare, holder, w } = setup();
+  project.edit(s => { s.participation = { generation: "a".repeat(32), starts: [] }; });
+  const route = value => project.edit(s => { s.members.find(m => m.worker?.run === w.run).route = value; });
+  route("a".repeat(64));
+  const { notice } = prepare();
+  route("b".repeat(64));
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+});
+
+test("acknowledging an unread answer dismisses both pending delivery and further attempts", async () => {
+  const { project, api, agent, prepare, holder, action, key } = setup();
+  const { result, notice } = prepare();
+  api.ack(agent, result.message_id);
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  finish(project, notice.attempt, "unclaimed");
+  await expect(api.answerAndContinue(alpha, { ...action, key: key(), retry: true })).rejects.toThrow();
+});

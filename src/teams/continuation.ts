@@ -1,15 +1,18 @@
 // A linked answer and its notice have different lifetimes. The holder durably claims
 // the notice before the first possible write. Losing either response never repeats it.
 import { fields } from "../platform/fields.ts";
-import { expire, status, submit } from "./mail.ts";
+import { awaitingReminder, expire, status, submit } from "./mail.ts";
 import { current, exact, identifier, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
-import type { Project } from "./store.ts";
+import type { Project, State } from "./store.ts";
 
 type Answer = { key: string; reply_to: string; text: string; run: string; kind: "other"; retry?: boolean };
-export function publish(project: Project, who: Caller, action: Answer, generation: (m: Member) => number,
+export type Sender = Caller | ((s: State, now: number) => Member | undefined);
+export function publish(project: Project, who: Sender, action: Answer, generation: (m: Member) => number,
   gone?: (m: Member, gen: number, expired: boolean) => boolean) {
   return project.edit((s, now) => {
-    const me = current(s.members, who, now);
+    const me = typeof who === "function" ? who(s, now) : current(s.members, who, now);
+    if (!me) throw new Error("unavailable");
+    me.seen = now;
     const { key, reply_to, text, run, kind, retry } = action;
     if (!exact(fields(action), ["key", "text", "reply_to", "run", "kind", ...(retry === undefined ? [] : ["retry"])]) ||
       kind !== "other" || retry !== undefined && typeof retry !== "boolean" || me.worker || !me.instance || !identifier(run))
@@ -30,7 +33,7 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     // holder claimed first, uncertainty is durable and no replacement may run.
     const phase = answer.continuation?.phase;
     if (prior && (!answer.text || replay || !retry || phase !== "refused" && phase !== "pending")) return { result };
-    if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
+    if (!reachable(target) || !target.instance || !awaitingReminder(answer)) throw new Error("unavailable");
     // Unsettled notices retain both references beyond body expiry. Bound
     // new notices independently so a lost holder cannot fill the project.
     // Replacing a pending notice takes no additional slot.
@@ -52,7 +55,7 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
       }
     }
     const gen = checked ?? generation(target), attempt = newId();
-    answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
+    answer.continuation = { attempt, gen, owner: me.instance, worker: target.route ?? target.instance, phase: "pending" };
     return { result: status(s, answer), notice: { name: target.worker.name, run, gen, attempt } };
   });
 }
@@ -61,10 +64,10 @@ type Holder = { name: string; run: string; gen: number; session: string; harness
 export function accept(project: Project, attempt: string, holder: Holder) {
   return project.edit((s) => {
     const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
-    if (!answer?.text || !c || c.phase !== "pending" || c.gen !== holder.gen || answer.recipients[0]?.read) return false;
+    if (!answer || !c || c.phase !== "pending" || c.gen !== holder.gen || !awaitingReminder(answer)) return false;
     const owner = s.members.find((m) => m.id === answer.sender), target = s.members.find((m) => m.id === answer.to);
     if (!owner || !reachable(owner) || owner.instance !== c.owner || !target?.worker || !reachable(target) ||
-      target.instance !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||
+      (target.route ?? target.instance) !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||
       target.worker.owner !== owner.id || !sameSession(target, holder)) return false;
     c.phase = "uncertain";
     return true;

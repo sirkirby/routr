@@ -2073,7 +2073,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
-- `routr team claude-mcp` reads newline-delimited JSON-RPC. After initialization, `tools/list` advertises tools
+- `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
+  Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. An empty list is normal elsewhere. A call uses the hook's approval for at most
   ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
   fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
@@ -2086,6 +2087,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `launch_worker` | See below | Starts one headless Claude worker and returns a launch receipt. |
 | `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
 | `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
+| `reply_and_notify` | `reply_to`, worker `run`, `text`, fresh `key` and optional boolean `retry` | Saves your answer and requests a fixed reminder on the current worker stream. See below. |
 | `retire_worker` | Immutable worker `run` | Returns `retired: true` only for your pending or uncertain reservation after cleanup. Never stops a worker. |
 | `progress` | Optional `runs`, `timeout_ms` and `roster_key` | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
@@ -2178,3 +2180,32 @@ only for two of its own reachable workers. The workers cannot request an answer 
 Revoking the pair withdraws its deliveries and invalidates outstanding approvals for both notes and grants. Granting the pair
 again does not restore access to old notes. The owner can still inspect retained notes without marking
 them read or acknowledged.
+
+### Answering a running worker
+
+After reading a worker's question, the owner may use `reply_and_notify`. Use the question ID in
+`reply_to`, the worker's `run` from the roster and a new `key` from `roster`. This operation is for
+clarifications. Corrections still go through `routr send --kind fix`. A plain `reply` remains silent.
+
+The result gives the answer's `message_id`. Use `status` for delivery. If a reminder was requested,
+`continuation` tracks its outcome separately. A reminder cannot resume an idle or stopped worker.
+A prior plain reply wins even if the same answer is later submitted with a notification request.
+A different answer is refused.
+
+| Continuation | Meaning |
+|---|---|
+| `pending` | Saved, awaiting handoff. |
+| `written` | The holder wrote the fixed reminder. Check read status separately. `send_recorded: false` means the send observation could not be recorded. |
+| `refused` | No handoff. The worker may still read the answer. |
+| `uncertain` | Handoff might have happened. Do not send another reminder. |
+| `cancelled` | A cancellation prevented the handoff. |
+
+Check `status` on the answer. If the tool response is lost, repeat the exact call including its original
+key to recover the receipt. For a refused reminder or one still pending after interruption, use `retry: true` and a
+fresh key with the same run, question and answer. A retry replaces only an unclaimed attempt.
+Reading or acknowledging the answer prevents a new reminder. The holder rechecks the worker, active stream and cancellation before accepting. For a linked reminder, `cancel` also returns `continuation` and `recall`.
+A `cancelled` recall prevents handoff and further attempts. A `too_late` recall cannot stop an accepted handoff.
+The published answer remains available in either case.
+
+The harness can process a reminder in the current turn or the next turn of the same process.
+A recorded reminder counts as an `other` send and an additional round. It never counts as a fix.

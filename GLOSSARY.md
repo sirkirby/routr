@@ -26,6 +26,10 @@ session's subscription and has no ledger row)
 A headless worker bound to its lead's local team for one launch run. A verified session is also required
 to read or send team messages.
 
+**Worker reminder**
+A fixed prompt that asks a running enrolled worker to check its inbox when its lead answers a question.
+The answer stays in the inbox. The reminder can take another turn.
+
 **Peer note**
 A short message between two enrolled workers whose lead has allowed them to contact each other.
 Their lead can inspect the exchange. Questions that need a decision still go to the lead.

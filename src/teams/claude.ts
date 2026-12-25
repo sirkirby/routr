@@ -71,7 +71,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string,
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
       return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now, undefined, archived).state;
-    }));
+    }), "mail");
   } catch { return; } // a lifecycle hook must never stop the harness
 }
 
@@ -173,7 +173,8 @@ function workerOperation(server: string, name: unknown, value: unknown) {
   if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
     return { name, server, question: args.question, text: null } as const;
 }
-export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now, verify?: (me: Member) => boolean) {
+export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now,
+  verify?: (me: Member) => boolean, signal?: AbortSignal) {
   const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
@@ -192,7 +193,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
         if (mail) return await retryBusy(() => project.edit((s, now) => {
           const { me } = checked(s.members, now);
           return approveRequest(s, me, now, mail, tool.input, server);
-        }));
+        }), "mail", undefined, signal);
         const call = workerOperation(server, tool.name, tool.input);
         if (!call) return;
         return await retryBusy(() => project.edit((s, now) => {
@@ -200,7 +201,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
           const subject = call.name === "question" ? owner : call.question;
           if (call.name === "reply" && !answerFor(s.messages, me, owner, subject)) return;
           return issue(s.permits ??= [], me, subject, call, now);
-        }));
+        }), "mail", undefined, signal);
       } catch { return; }
     },
     async invoke(name: unknown, input: unknown) {
@@ -208,10 +209,10 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
         const mail = workerMail(name);
         // checked verifies the actual worker run inside both transactions.
         if (mail) return await invokeRequest(project, (s, now) => checked(s.members, now).me,
-          async () => true, mail, input, { server });
+          async () => true, mail, input, { server, signal });
         const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
-        const permit = await spend(project, (s, now) => checked(s.members, now).me, callId, call);
+        const permit = await spend(project, (s, now) => checked(s.members, now).me, callId, call, signal);
         if (!permit) return;
         return await retryBusy(() => project.edit((s, now) => {
           if (!validAt(permit, now)) return;
@@ -227,7 +228,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
           if (!answer) return;
           const letter = receive(s, me, answer.id, "read");
           if ("text" in letter) return { question: subject, sender: owner, text: letter.text };
-        }));
+        }), "mail", undefined, signal);
       } catch { return; }
     },
   };

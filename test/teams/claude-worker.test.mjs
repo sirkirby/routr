@@ -5,9 +5,10 @@ import { recordStore } from "../../src/workers/worker-record.ts";
 import { workerEndpoint } from "../../src/teams/claude-worker.ts";
 import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
 import { participate } from "../../src/teams/claude-session.ts";
-import { projectStore } from "../../src/teams/store.ts";
+import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
+import { accept, finish, publish } from "../../src/teams/continuation.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 
 function setup(isolated = false, f = fixture(), name = "writer", digit = "a") {
@@ -167,6 +168,17 @@ test("direct workers can share a notice only while their lead grants that exact 
   expect(listing).toHaveLength(1);
   expect(JSON.stringify(listing)).not.toContain(note.text);
   expect(await use("peer_history", id)).toMatchObject({ ...id, correspondence: note.text });
+  // The two workers can be polling while the lead inspects their exchange.
+  // Only the transaction after the single approval spend may be retried.
+  const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peer_history", id));
+  let checks = 0;
+  const busy = { ...project, edit(fn) {
+    if (checks > 0 && checks <= 10) throw new TeamError("busy");
+    return project.edit(fn);
+  } };
+  const inspect = () => invokeRequest(busy, owner, async () => { checks++; return true; }, "peer_history", { ...id, callId });
+  expect(await inspect()).toMatchObject({ ...id, correspondence: note.text });
+  expect(await inspect()).toBeUndefined();
   expect(await use("inbox")).toEqual([]);
   expect(await use("ack", id)).toBeUndefined();
   expect((await other.invoke("inbox")).messages[0]).toMatchObject({ ...id, request: false, acknowledged: false });
@@ -230,4 +242,170 @@ test("only a cleaned up pending run can be retired and its old session stays ret
   expect(await f.open()).toBeUndefined();
   expect(() => f.reserve(alpha, f.worker)).toThrow();
   expect(f.reserve(alpha, spec(f.worker.name, "b"))).not.toBe(f.target);
+});
+
+test("a linked answer is private and a refused notice needs an explicit new approval to retry", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const invoke = async (name, args) => channel.invoke(name, await f.grant(name, args));
+  const { question } = await invoke("question", { key: messageKey(f.clock()), text: "Which values?" });
+  const args = { run: f.worker.run, reply_to: question, key: messageKey(f.clock()), text: "Both" };
+  const me = s => s.members.find(m => m.id === f.owner);
+  const grant = () => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", args));
+  expect(grant()).toBeUndefined();
+  await use("read", { message_id: question });
+  expect(await use("reply_and_notify", { ...args, run: "b".repeat(32) })).toBeUndefined();
+  expect(await use("reply_and_notify", { ...args, kind: "fix" })).toBeUndefined();
+  const callId = grant();
+  expect(callId).toBeString();
+  const attempt = input => invokeRequest(project, me, async () => true, "reply_and_notify", { ...input, callId });
+  expect(await attempt({ ...args, retry: true })).toBeUndefined();
+  expect(await attempt(args)).toBeUndefined();
+  const result = await use("reply_and_notify", args);
+  expect(result).toEqual({ message_id: expect.any(String), continuation: "refused" });
+  expect(await use("reply_and_notify", { ...args, text: "One" })).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain("Both");
+  expect(await use("reply_and_notify", args)).toEqual(result);
+  const fresh = { ...args, key: messageKey(f.clock()), retry: true };
+  expect(await use("reply_and_notify", fresh)).toEqual(result);
+  expect((await invoke("reply", { question })).text).toBe("Both");
+  expect(await use("reply_and_notify", fresh)).toEqual(result);
+  expect(await use("reply_and_notify", { ...fresh, key: messageKey(f.clock()) })).toBeUndefined();
+  expect(await f.grant("reply_and_notify", args)).toBeUndefined();
+  await channel.disconnect();
+});
+
+test("a new approval can fence a stranded reminder but cannot repeat a claimed one", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const key = () => messageKey(f.clock());
+  const { question } = await channel.invoke("question", await f.grant("question", { key: key(), text: "Path?" }));
+  await use("read", { message_id: question });
+  const args = { run: f.worker.run, reply_to: question, key: key(), text: "Both" };
+  const me = s => s.members.find(m => m.id === f.owner);
+  // The sender exited immediately after publication.
+  const { notice } = publish(project, me, { ...args, kind: "other" }, () => 1);
+  expect((await use("reply_and_notify", args)).continuation).toBe("pending");
+  const retry = { ...args, retry: true, key: key() };
+  const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
+  const callId = grant(retry);
+  expect(callId).toBeString();
+  const holder = { ...f.worker, gen: 1 };
+  let checks = 0, claimed;
+  const live = async () => {
+    if (++checks === 1) return true;
+    claimed = project.edit(s => s.messages.find(m => m.reply_to === question).continuation.attempt);
+    // The holder has claimed before the sender disconnects.
+    accept(project, claimed, holder);
+    return false;
+  };
+  const result = await invokeRequest(project, me, live, "reply_and_notify", { ...retry, callId });
+  expect(result.continuation).toBe("uncertain");
+  expect(claimed).not.toBe(notice.attempt);
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  expect(grant({ ...retry, key: key() })).toBeUndefined();
+  finish(project, claimed, "written");
+  expect(await use("reply_and_notify", retry)).toEqual({ ...result, continuation: "written" });
+  expect((await use("cancel", { message_id: result.message_id })).recall).toBe("too_late");
+  await channel.disconnect();
+});
+
+test("a fresh worker hook tolerates brief contention before it can identify the worker", async () => {
+  const f = setup();
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const guard = f.file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const release = setTimeout(() => rmSync(guard), 180);
+  try {
+    const approved = await f.grant("roster", {});
+    expect(await channel.invoke("roster", approved)).toHaveProperty("members");
+  } finally {
+    clearTimeout(release);
+    rmSync(guard, { force: true });
+    await channel.disconnect();
+  }
+});
+
+test("closing worker input interrupts both approval spends while the project stays busy", async () => {
+  const f = setup();
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const controller = new AbortController();
+  const channel = await (await f.open()).connect(controller.signal);
+  expect(await channel.available()).toBe(true);
+  const roster = await f.grant("roster", {});
+  const question = await f.grant("question", { key: messageKey(f.clock()), text: "Which path?" });
+  const guard = f.file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const both = Promise.all([channel.invoke("roster", roster), channel.invoke("question", question)]);
+  await Bun.sleep(140);
+  controller.abort();
+  try {
+    expect(await Promise.race([both, Bun.sleep(400).then(() => "timeout")])).toEqual([undefined, undefined]);
+  } finally {
+    rmSync(guard);
+    await both;
+    await channel.disconnect();
+  }
+  const replacement = await (await f.open()).connect();
+  expect(await replacement.available()).toBe(true);
+  expect(await replacement.invoke("roster", roster)).toBeUndefined();
+  expect(await replacement.invoke("question", question)).toBeUndefined();
+  await replacement.disconnect();
+});
+
+test("a reminder never publishes to an idle, resumed or disconnected worker", async () => {
+  const f = setup(), use = leadCalls(f);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const { question } = await channel.invoke("question", await f.grant("question", { key: messageKey(f.clock()), text: "Which?" }));
+  await use("read", { message_id: question });
+  const args = { key: messageKey(f.clock()), run: f.worker.run, reply_to: question, text: "Both" };
+  for (const state of [{ state: "idle" }, { gen: 2 }, {}]) {
+    f.state(state);
+    if (!Object.keys(state).length) await channel.disconnect();
+    await expect(use("reply_and_notify", args)).rejects.toThrow("unavailable");
+    expect(await use("requests")).toMatchObject([{ message_id: question, read: true }]);
+    expect(projectStore(f.cwd, f.clock).edit(s => s.messages.length)).toBe(1);
+  }
+});
+
+test("foreground loss spends approval and fences handoff on both sides of publication", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const { question } = await channel.invoke("question", await f.grant("question", { key: messageKey(f.clock()), text: "Which?" }));
+  await use("read", { message_id: question });
+  const args = { key: messageKey(f.clock()), run: f.worker.run, reply_to: question, text: "Both" };
+  const me = s => s.members.find(m => m.id === f.owner);
+  const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
+  const first = grant(args);
+  const attempt = (callId, live = async () => true) => invokeRequest(project, me, live, "reply_and_notify", { ...args, callId });
+  await expect(attempt(first, async () => false)).rejects.toThrow("unavailable");
+  expect(await attempt(first)).toBeUndefined();
+  expect(project.edit(s => s.messages.length)).toBe(1);
+  const second = grant(args);
+  let checks = 0;
+  const result = await attempt(second, async () => ++checks === 1);
+  expect(result.continuation).toBe("refused");
+  expect(checks).toBe(2);
+  expect(await attempt(second)).toBeUndefined();
+  expect((await channel.invoke("inbox", await f.grant("inbox", {}))).messages[0].message_id).toBe(result.message_id);
+  await channel.invoke("ack", await f.grant("ack", { message_id: result.message_id }));
+  expect(grant({ ...args, retry: true, key: messageKey(f.clock()) })).toBeUndefined();
+  expect(await use("reply_and_notify", args)).toEqual(result);
+  await channel.disconnect();
 });

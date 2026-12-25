@@ -23,7 +23,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
     if (!s.participation || !w || w.isolated || target?.status !== "open" ||
       !s.members.some(m => m.id === w.owner && m.route && m.status === "open")) return;
     return { generation: s.participation.generation, run: w.run, name: w.name };
-  }));
+  }), "mail");
   if (!entry) return;
   const { generation, run, name } = entry;
   const instance = createHash("sha256").update(JSON.stringify([project.project, generation, run, session, parent])).digest("hex");
@@ -54,7 +54,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
       let listed = false;
       let closed = false;
       const here = () => !closed && !signal?.aborted && !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && m.route === route && primary(m));
+      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && m.route === route && primary(m), signal);
       return {
         role: "worker" as const,
         async available() {
@@ -90,7 +90,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
             await retryBusy(() => project.edit(s => {
               const m = s.members.find(m => m.worker?.run === run && m.route === route);
               if (m) delete m.route;
-            }), 8);
+            }), "mail");
           } catch { /* Retained holder state also bounds delivery. */ }
         },
         async invoke(tool: unknown, args: unknown) {

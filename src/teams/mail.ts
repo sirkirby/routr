@@ -146,6 +146,11 @@ export function expire(s: State, now: number) {
 }
 // A permanent departure closes the obligation, without withdrawing the text
 // from the recipient. Stale presence alone says nothing about a future reply.
+// A reminder can only point at an answer the worker still sees in its inbox.
+export function awaitingReminder(answer: Message) {
+  const r = answer.recipients[0];
+  return !!answer.text && !!r && !r.withdrawn && !r.read && !r.acknowledged;
+}
 const open = (s: State, m: Message, r: Receipt) => !r.withdrawn && (m.request
   ? !r.answer && !s.members.some((p) => p.id === m.sender && p.status === "ended")
   : !r.read && !r.acknowledged);

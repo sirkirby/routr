@@ -1021,7 +1021,7 @@ retain what it reads, including tool results, under its own policies.
 
 An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
 can reopen it with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
-A session end retires the address. Reading a question or saving an answer never starts another turn.
+A session end retires the address. Reading a question or using plain `reply` never starts another turn.
 
 
 A lead chooses the description that other local leads and its own workers can see. The startup reminder
@@ -1042,8 +1042,14 @@ Only one connection can serve the worker at a time. Closing that connection with
 A new connection requires fresh approvals. An unresolved reservation can be retired by its owner
 after the worker folder is verifiably gone. That action never deletes files or resubmits work.
 An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
-account leaves the ordinary worker workflow available. A team message never starts a new turn or counts as a fix.
+account leaves the ordinary worker workflow available. Ordinary inbox delivery never starts a new turn or counts as a fix.
 
 An enrolled worker can send a peer note only to another worker on the same team with its lead's explicit
 permission for that pair. The lead can inspect the notes without receiving them. Other leads cannot.
 A replacement worker with the same name needs a new grant. Revocation cannot erase what a worker already saw.
+
+A lead may explicitly request a reminder when answering its running worker. The worker receives a fixed
+prompt to check its inbox. The answer stays in the inbox until retrieved or expired. The reminder carries
+no question identifier or message text. Claude may handle it on the existing stream
+as another turn, which can use subscription capacity. Routr never restarts the worker for a reminder.
+A refused reminder leaves the answer available. An uncertain handoff is never repeated automatically.
