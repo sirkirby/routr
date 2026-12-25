@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Let two enrolled workers exchange short notes with their lead’s permission. The lead can inspect the notes without marking them read. (#331)
 - Claude Code leads can launch a headless team worker, exchange questions and check progress through Routr’s MCP tools. (#330)
 - Enable local Claude Code teams with `routr team enable`, exclude individual Git projects and disable participation before uninstalling. (#329)
 - Local leads can discover each other, exchange questions and coordinate project announcements through the Claude Code team tools. (#328)
