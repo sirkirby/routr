@@ -1,0 +1,145 @@
+// The hook and stdio server are independent children of the same Claude
+// process. Core must corroborate both. Only the server holds the live instance.
+import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
+import { fields } from "../platform/fields.ts";
+import { client, getTerminal, statusWord } from "../platform/hc.ts";
+import { realPath } from "../platform/state-files.ts";
+import { envOn } from "../platform/worker-env.ts";
+import { WORKER_LABEL } from "../workers/worker-record.ts";
+import { direct, directTool } from "./claude.ts";
+import { active, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
+import { startLimit, validStart } from "./participation.ts";
+import { approveRequest, invokeRequest } from "./requests.ts";
+import { projectStore, retryBusy, type State } from "./store.ts";
+
+// Changing the choice and closing the associated addresses share the
+// publication guard with delivery. A repeat enable preserves open sessions.
+export function participate(cwd: string, enable: boolean, clock = Date.now) {
+  projectStore(cwd, clock).edit((s) => {
+    if (enable === true) s.participation ??= { generation: newId(), starts: [] };
+    else if (enable === false) {
+      for (const m of s.members) if (m.route) end(s.members, m);
+      delete s.participation;
+    }
+  });
+}
+
+async function foreground(address: string, cwd: string, parent: number, run: typeof client) {
+  const reply = await getTerminal(address, run, 1500);
+  if (!reply.ok) return false;
+  const t = fields(reply.data), fg = fields(t.foreground), args = fg.argv, status = statusWord(t);
+  if (t.labels !== undefined && (!t.labels || typeof t.labels !== "object" || Array.isArray(t.labels) ||
+    Object.hasOwn(t.labels, WORKER_LABEL))) return false;
+  return t.address === address && t.parent === null && t.state === "live" &&
+    (status === "idle" || status === "working" || status === "done") &&
+    typeof fg.name === "string" && /^claude(?:\.exe)?$/i.test(fg.name) && fg.pid === parent && typeof fg.cwd === "string" && isAbsolute(fg.cwd) &&
+    realPath(fg.cwd) === cwd && Array.isArray(args) && args.length > 0 &&
+    args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a));
+}
+
+export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}) {
+  const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
+  const socket = env.HC_TERMINAL_SOCKET;
+  const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
+  // Claude marks direct hooks as children too. Check that marker on the
+  // server only. The hook must instead pass the direct event checks.
+  const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
+  if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
+    parent <= 1 || !independent()) return;
+  const project = projectStore(cwd, clock), { path } = project;
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), 8);
+  if (!generation) return;
+  const origin = { harness: "claude", session };
+  const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
+  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
+    env.HC_TERMINAL_SOCKET === socket && independent();
+  const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
+  const live = async () => bound() && await foreground(address, path, parent, run) && bound();
+
+  return {
+    async hook(input: unknown) {
+      try {
+        const event = fields(input);
+        if (!bound() || direct(path, input)?.session !== session) return;
+        if (event.hook_event_name === "SessionEnd") {
+          // Core can already have lost the foreground. Closing grants nothing.
+          return await retryBusy(() => project.edit((s, _now, archived) => {
+            const choice = chosen(s);
+            if (!choice) return;
+            choice.starts = choice.starts.filter(start => start.route !== route);
+            endRoute(s.members, origin, route, archived);
+          }), 8);
+        }
+        if (event.hook_event_name === "SessionStart" && event.source === "startup") {
+          const start = { route, issued: clock() };
+          return await retryBusy(() => project.edit((s, now, archived) => {
+            const choice = chosen(s);
+            if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
+              choice.starts.some(e => e.route === route) ||
+              s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
+            choice.starts.push(start);
+          }), 4, live);
+        }
+        const tool = directTool(path, input, origin, "mcp__routr__");
+        if (!tool) return;
+        return await retryBusy(() => project.edit((s, now) => {
+          if (!chosen(s)) return;
+          const me = s.members.find(m => m.route === route && sameSession(m, origin));
+          if (!me || me.status !== "open" || me.seen > now) return;
+          return approveRequest(s, me, now, tool.name, tool.input);
+        }), 4, live);
+      } catch { return; }
+    },
+
+    async connect() {
+      try {
+        if (!server()) return;
+        const who: Caller = { ...origin, role: "lead", instance: newId() };
+        const joined = await retryBusy(() => project.edit((s, now, archived) => {
+          const choice = chosen(s);
+          if (!choice || !server()) return;
+          const prior = s.members.find(m => sameSession(m, origin));
+          if (prior) {
+            if (!reconnect(prior, route, who, now, archived)) return;
+          } else {
+            if (!choice.starts.some(a => a.route === route)) return;
+            const result = join(s.members, who, now, undefined, archived);
+            if (result.state !== "joined") return;
+          }
+          choice.starts = choice.starts.filter(a => a.route !== route);
+          const me = active(s.members, who, now);
+          me.route = route;
+          return { participant: me.id, ...projectLeads(s.members, me, now) };
+        }), 4, live);
+        if (!joined) return;
+        let closed = false;
+        function member(s: State, now: number) {
+          if (closed || !server() || !chosen(s)) return;
+          const me = active(s.members, who, now);
+          if (me.route === route) return me;
+        }
+        return {
+          joined,
+          async disconnect() {
+            if (closed) return;
+            closed = true;
+            try {
+              await retryBusy(() => project.edit((s, now) => {
+                if (!chosen(s)) return;
+                const me = active(s.members, who, now);
+                if (me.route === route) me.status = "detached";
+              }), 8);
+            } catch { /* Already retired, or no safe snapshot to update. */ }
+          },
+          async invoke(name: unknown, input: unknown) {
+            try {
+              if (closed) return;
+              return await invokeRequest(project, member, live, name, input);
+            } catch { return; }
+          },
+        };
+      } catch { return; }
+    },
+  };
+}

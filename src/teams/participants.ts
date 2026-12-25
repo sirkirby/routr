@@ -9,8 +9,8 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; session: string; instance: string | null; retired: string[]; seen: number;
-  description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
+export type Member = { id: string; route?: string; session: string; instance: string | null; retired: string[]; seen: number;
+  description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
 export const timestamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -33,10 +33,11 @@ const instance = (value: string) => {
 const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
-  return exact(m, ["id", "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.worker !== null || m.status === "ended")) return false;
+  return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
-    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
+    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
     (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice",
       ...(w.stale === true ? ["stale"] : []), ...(w.drained === true && m.status === "ended" ? ["drained"] : [])]) && identifier(w.run) && name(w.name) &&
       identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task|lost)$/.test(w.notice)) &&
@@ -46,7 +47,7 @@ function validMember(value: unknown): value is Member {
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
   const leads = new Set(value.filter((m) => !m.worker).map((m) => m.id));
-  return unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
+  return unique(value.flatMap(m => m.route ? [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
     value.every((m) => !m.worker || leads.has(m.worker.owner));
@@ -88,6 +89,7 @@ const fresh = (key: string, worker: Worker | null): Member => ({
   id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
 });
 export type Archived = (...keys: string[]) => boolean;
+export const retiredSession = (origin: Origin, archived: Archived) => archived(session(origin));
 const retiredInstance = (m: Member, value: string) => fingerprint("instance", m.session, value);
 const retiredRun = (run: string) => fingerprint("run", run);
 
@@ -118,11 +120,36 @@ export function takeRetired(s: { members: Member[] }, referenced: Set<string>, m
   return keys;
 }
 
+// An end may precede both children. Retain that session in the same
+// retirement history as a joined lead, without disturbing another binding.
+export function endRoute(members: Member[], origin: Origin, route: string, archived: Archived) {
+  const key = session(origin), prior = members.find(m => m.session === key);
+  if (prior) {
+    if (prior.route === route) end(members, prior);
+  } else if (!archived(key)) {
+    members.push({ ...fresh(key, null), status: "ended", instance: instance(newId()) });
+  }
+}
+
+// Only a verified replacement on the original route may reopen the inbox.
+// Retire the old instance so its in-flight calls and grants cannot follow.
+export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
+  if (m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+    !m.instance || now < m.seen) return false;
+  const next = instance(who.instance);
+  if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
+  m.retired.push(m.instance);
+  m.instance = next;
+  m.seen = now;
+  m.status = "open";
+  return true;
+}
+
 export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {
   const next = instance(who.instance);
   let m = find(members, who);
   if (!m) {
-    if (previous !== undefined || archived(session(who))) throw new Error("unknown session");
+    if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
     m = fresh(session(who), null);
     members.push(m);
   }
@@ -132,6 +159,7 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
     // A duplicate start can refresh presence, but resolving competing
     // claims requires a different instance and retires the old one.
     if (next === m.instance || m.instance !== instance(previous)) throw new Error("stale resume");
+    delete m.route;
     m.retired.push(m.instance);
     m.status = "open";
   } else if (m.status === "conflict" || m.instance !== null && m.instance !== next) {
@@ -162,6 +190,7 @@ export function describe(me: Member, value: string) {
 }
 export function end(members: Member[], me: Member) {
   for (const m of members) if (m === me || m.worker?.owner === me.id) {
+    delete m.route;
     m.status = "ended";
     m.description = "";
   }

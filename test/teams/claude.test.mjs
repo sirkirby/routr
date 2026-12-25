@@ -5,7 +5,7 @@ import { team } from "../../src/teams/team.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { localProject } from "../../src/platform/git-checkout.ts";
 import { leadStart, claudeCalls, claudeWorkerCalls, workerStart } from "../../src/teams/claude.ts";
-import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
+import { test, alpha, beta, fill, fixture, spec, worker } from "./fixture.mjs";
 
 const session = "33333333-4444-4333-8444-555555555555";
 const hook = (cwd) => ({ session_id: session, cwd, hook_event_name: "SessionStart", source: "startup" });
@@ -550,4 +550,27 @@ test("the adapter can bind an immediate approval to the selected request before 
   expect(await calls.take("inbox", { callId: await approval })).toEqual({ request: selected, args: {} });
   expect((await api.wait(who)).messages.map(m => m.message_id)).toEqual([later]);
   expect(api.inbox(who).map(m => m.message_id)).toEqual([request, selected, later]);
+});
+
+test("a worker question refused at publication needs a fresh grant after a slot opens", async () => {
+  const { api, owner, cwd, clock, event, tools, ask, invoke } = workerSetup();
+  const args = ask(), callId = await tools.approve(event("question", args));
+  const first = fill(cwd, clock, owner);
+  expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
+  api.cancel(beta, first);
+  expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
+  expect(await invoke("question", args)).toHaveProperty("question");
+});
+
+test("a worker cannot reuse an approval after the spend timed out", async () => {
+  const { file, tools, event, ask, invoke } = workerSetup();
+  const args = ask(), callId = await tools.approve(event("question", args));
+  expect(callId).toBeString();
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const release = new Promise(resolve => setTimeout(() => { rmSync(guard); resolve(); }, 180));
+  const [, result] = await Promise.all([release, tools.invoke("question", { ...args, callId })]);
+  expect(result).toBeUndefined();
+  expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
+  expect(await invoke("question", args)).toHaveProperty("question");
 });

@@ -1,0 +1,413 @@
+import { expect } from "bun:test";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { endRoute } from "../../src/teams/participants.ts";
+import { projectStore } from "../../src/teams/store.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { alpha, beta, fill, fixture, spec, test } from "./fixture.mjs";
+
+async function setup() {
+  const f = fixture(), { cwd, clock, api } = f;
+  const session = crypto.randomUUID();
+  const env = { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local-socket", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
+  const terminal = { address: "t7", state: "live", parent: null, status: { state: "idle" },
+    foreground: { cwd, pid: process.ppid, name: "claude", argv: ["claude", "private argument"] } };
+  const run = async () => ({ code: 0, out: JSON.stringify(terminal), err: "" });
+  const open = (options = {}) => claudeSession(cwd, { clock, env, run, ...options });
+  const start = { cwd, session_id: session, hook_event_name: "SessionStart", source: "startup" };
+  const end = { cwd, session_id: session, hook_event_name: "SessionEnd" };
+  const event = (name, args = {}) => ({ cwd, session_id: session, hook_event_name: "PreToolUse",
+    tool_name: "mcp__routr__" + name, tool_input: args });
+  const owner = api.join(alpha).participant;
+  api.join(beta);
+  expect(await open()).toBeUndefined();
+  participate(cwd, true, clock);
+  const hook = async (event) => (await open()).hook(event);
+  async function connect() {
+    await hook(start);
+    const server = await (await open()).connect();
+    expect(server).toBeDefined();
+    const ask = (sender, text) => api.message(sender, {
+      key: messageKey(clock()), to: server.joined.participant, request: true, text,
+    }).message_id;
+    const approve = async (name, args = {}) => ({ ...args, callId: await hook(event(name, args)) });
+    const use = async (name, args) => server.invoke(name, await approve(name, args));
+    return { server, ask, approve, use };
+  }
+  return { ...f, env, terminal, owner, open, run, start, end, session, event, hook, connect };
+}
+
+test("a session needs both endpoints, one verified terminal and a single fresh startup", async () => {
+  const { open, hook, start, end, env, terminal, api, peer, clock, file, session } = await setup();
+  const early = await open();
+  expect(await early.connect()).toBeUndefined();
+  for (const extra of [{ agent_id: "native" }, { team_name: "" }, { source: "resume" }, { cwd: peer }, { session_id: crypto.randomUUID() }])
+    await hook({ ...start, ...extra });
+  expect(await early.connect()).toBeUndefined();
+  for (const extra of [{ ROUTR_WORKER: "1" }, { HC_TERMINAL_ID: "remote/t7" }, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }])
+    expect(await open({ env: { ...env, ...extra } })).toBeUndefined();
+  await hook(start);
+  expect(api.roster(alpha)).toHaveLength(2);
+  expect(await (await open({ env: { ...env, HC_TERMINAL_SOCKET: "other" } })).connect()).toBeUndefined();
+  const other = await claudeSession(peer, { clock, env, run: async () => ({ code: 0, out: JSON.stringify({
+    ...terminal, foreground: { ...terminal.foreground, cwd: peer },
+  }) }) });
+  expect(await other.connect()).toBeUndefined();
+  const joined = (await Promise.all([early.connect(), (await open()).connect()])).filter(Boolean);
+  expect(joined).toHaveLength(1);
+  expect(joined[0].joined.leads).toHaveLength(2);
+  await hook(start);
+  expect(await (await open()).connect()).toBeUndefined();
+  expect(api.roster(alpha)).toHaveLength(3);
+  for (const text of [session, env.HC_TERMINAL_SOCKET, "private argument", start.cwd])
+    expect(readFileSync(file, "utf8")).not.toContain(text);
+  await hook({ ...end, agent_id: "native" });
+  expect(api.roster(alpha)).toHaveLength(3);
+  await joined[0].disconnect();
+  expect(api.roster(alpha)).toHaveLength(3);
+  await hook(end);
+  await hook(end);
+  expect(api.roster(alpha)).toHaveLength(2);
+  await hook(start);
+  expect(await (await open()).connect()).toBeUndefined();
+});
+
+test("an end during verification, expiry and an unresolved worker reservation cannot leave a lead", async () => {
+  const { open, run, hook, start, end } = await setup();
+  const paused = Promise.withResolvers(), checking = Promise.withResolvers();
+  const pending = (await open({ run: async () => { checking.resolve(); await paused.promise; return run(); } })).hook(start);
+  await checking.promise;
+  await hook(end);
+  paused.resolve();
+  await pending;
+  expect(await (await open()).connect()).toBeUndefined();
+});
+
+test("an expired start and a worker reservation cannot admit a lead", async () => {
+  const { open, hook, start, api, advance, reserve, session } = await setup();
+  await hook(start);
+  advance(10_000);
+  expect(await (await open()).connect()).toBeUndefined();
+  await hook(start);
+  reserve(alpha, { ...spec("writer", "b"), session });
+  expect(await (await open()).connect()).toBeUndefined();
+  expect(api.roster(alpha).map(m => m.role)).toEqual(["lead", "lead", "worker"]);
+});
+
+test("only an independent foreground session may approve or use a call", async () => {
+  const { open, terminal, hook, event, connect, env } = await setup();
+  const { server, approve } = await connect();
+  const fg = terminal.foreground;
+  for (const override of [{ parent: "t2" }, { state: "finished" }, { address: "t8" }, { status: "blocked" },
+    { foreground: null }, ...[{ pid: process.ppid + 1 }, { name: "other" }, { name: "claude.exe.old" }, { cwd: "/" }, { argv: [] },
+      { argv: ["claude", "-p"] }, { argv: ["claude", "--output-format=json"] }, { argv: ["claude", "--input-format"] }]
+      .map(change => ({ foreground: { ...fg, ...change } }))]) {
+    const prior = { ...terminal }, grant = await approve("requests");
+    Object.assign(terminal, override);
+    expect(await hook(event("requests"))).toBeUndefined();
+    expect(await server.invoke("requests", grant)).toBeUndefined();
+    Object.assign(terminal, prior);
+  }
+  const grant = await approve("requests");
+  env.ROUTR_WORKER = "1";
+  expect(await open()).toBeUndefined();
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+});
+
+test("an explicit reply reaches only the selected sender and no approval survives withdrawal", async () => {
+  const { connect, hook, event, api, cwd, file, open, start, session, clock } = await setup();
+  const { server, ask, approve, use } = await connect();
+  const a = ask(alpha, "first private ticket"), b = ask(beta, "selected ticket");
+  const args = { message_id: b }, reply = { reply_to: b, text: "private answer" };
+  const list = await use("requests");
+  expect(list.map(m => m.message_id)).toEqual([a,b]);
+  expect(JSON.stringify(list)).not.toContain("ticket");
+  for (const e of [event("reply", reply), event("inbox"), event("answer", { text: "x" }), event("requests", null),
+    event("read", { ...args, callId: "injected" }), { ...event("read", args), parent_thread_id: session }])
+    expect(await hook(e)).toBeUndefined();
+  const wrong = await approve("read", args);
+  expect(await server.invoke("read", { ...wrong, message_id: a })).toBeUndefined();
+  expect(await server.invoke("read", wrong)).toBeUndefined();
+  expect((await use("read", args)).correspondence).toBe("selected ticket");
+  const grant = await approve("reply", reply);
+  for (const secret of [grant.callId, reply.text]) expect(readFileSync(file, "utf8")).not.toContain(secret);
+  participate(cwd, true, clock);
+  const answer = await server.invoke("reply", grant);
+  expect(await server.invoke("reply", grant)).toBeUndefined();
+  expect(api.read(beta, answer.message_id).text).toBe(reply.text);
+  expect(api.status(alpha, a).recipients[0]).toMatchObject({ read: false, answer: null });
+  const pending = await approve("read", { message_id: a }), old = await open();
+  participate(cwd, false, clock);
+  expect(await open()).toBeUndefined();
+  participate(cwd, true, clock);
+  await old.hook(start);
+  expect(await (await open()).connect()).toBeUndefined();
+  expect(await server.invoke("read", pending)).toBeUndefined();
+  expect(api.status(alpha, a).recipients[0].read).toBe(false);
+  expect(api.roster(alpha)).toHaveLength(2);
+});
+
+test("corrupt or duplicated startup evidence is refused without rewriting the snapshot", async () => {
+  const { hook, start, file, open } = await setup();
+  await hook(start);
+  const original = JSON.parse(readFileSync(file, "utf8")), p = original.participation;
+  for (const bad of [null, { ...p, generation: "" }, { ...p, starts: [...p.starts, ...p.starts] },
+    { ...p, starts: [{ ...p.starts[0], ready: 1 }] }]) {
+    const raw = JSON.stringify({ ...original, participation: bad });
+    writeFileSync(file, raw);
+    await expect(open()).rejects.toThrow("unavailable");
+    expect(readFileSync(file, "utf8")).toBe(raw);
+  }
+});
+
+test("a failed reply spends its approval even when the inbox has room on replay", async () => {
+  const { connect, owner, api, cwd, clock } = await setup();
+  const { server, ask, approve, use } = await connect();
+  const reply_to = ask(alpha, "question");
+  await use("read", { message_id: reply_to });
+  const grant = await approve("reply", { reply_to, text: "message" });
+  const first = fill(cwd, clock, owner);
+  expect(await server.invoke("reply", grant)).toBeUndefined();
+  api.cancel(beta, first);
+  expect(await server.invoke("reply", grant)).toBeUndefined();
+  expect(api.status(alpha, reply_to).recipients[0].answer).toBeNull();
+  expect(await use("reply", { reply_to, text: "message" })).toHaveProperty("message_id");
+});
+
+test("a startup and approval in separate processes reach exactly one server and end with the harness", async () => {
+  const { cwd, home, env, clock, api, start, end, event } = await setup();
+  const script = `import { claudeSession } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
+    const run = async () => ({ code: 0, out: JSON.stringify({ address: "t7", parent: null, state: "live", status: "idle",
+      foreground: { name: "claude", pid: process.ppid, cwd: process.cwd(), argv: ["claude"] } }) });
+    const endpoint = await claudeSession(process.cwd(), { run, clock: () => ${clock()} });
+    const send = x => console.log(JSON.stringify(x ?? null));
+    let server;
+    for await (const line of console) {
+      if (!line.trim()) continue;
+      const input = JSON.parse(line);
+      if (input === "connect") {
+        server = await endpoint.connect();
+        send(server?.joined.participant);
+      } else if (input.hook_event_name) send(await endpoint.hook(input));
+      else send(await server.invoke("requests", input));
+    }`;
+  const children = [];
+  function spawn() {
+    const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
+      cwd, env: { ...env, HOME: home, USERPROFILE: home, ROUTR_HOME: home, PATH: process.env.PATH },
+      stdin: "pipe", stdout: "pipe", stderr: "inherit", timeout: 10000,
+    });
+    children.push(child);
+    const reader = child.stdout.getReader(), decoder = new TextDecoder();
+    return async (input) => {
+      child.stdin.write(JSON.stringify(input) + "\n");
+      child.stdin.flush();
+      let line = "";
+      while (!line.endsWith("\n")) {
+        const { done, value } = await reader.read();
+        if (done) throw Error("No endpoint reply");
+        line += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(line);
+    };
+  }
+  try {
+    const left = spawn(), right = spawn();
+    await spawn()(start);
+    const attempts = await Promise.all([left("connect"), right("connect")]);
+    expect(attempts.filter(Boolean)).toHaveLength(1);
+    const selected = attempts[0] ? left : right;
+    const sent = api.message(alpha, { key: messageKey(clock()), request: true, text: "hidden", to: attempts.find(Boolean) });
+    const callId = await spawn()(event("requests"));
+    expect((await selected({ callId })).map(m => m.message_id)).toEqual([sent.message_id]);
+    expect(await selected({ callId })).toBeNull();
+    const late = await spawn()(event("requests"));
+    await spawn()(end);
+    expect(await selected({ callId: late })).toBeNull();
+    expect(api.status(alpha, sent.message_id).recipients[0].read).toBe(false);
+    expect(api.roster(alpha)).toHaveLength(2);
+  } finally {
+    for (const child of children) child.stdin.end();
+    expect(await Promise.all(children.map(c => c.exited))).toEqual(children.map(() => 0));
+  }
+});
+
+test("denied foreground at use burns the call even if Claude becomes active again", async () => {
+  const { connect, terminal, api } = await setup();
+  const { server, ask, approve, use } = await connect();
+  const message_id = ask(alpha, "unread"), args = { message_id };
+  const grant = await approve("read", args);
+  expect(grant.callId).toBeString();
+  terminal.status.state = "blocked";
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  terminal.status.state = "idle";
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
+  expect((await use("read", args)).correspondence).toBe("unread");
+});
+
+test("a suspended foreground check cannot extend a spent permission or act across opt-out", async () => {
+  for (const change of ["expiry", "opt-out"]) {
+    const { hook, start, run, open, api, cwd, clock, advance, event } = await setup();
+    await hook(start);
+    let verify = false;
+    const session = await open({ run: async () => {
+      if (verify) {
+        if (change === "expiry") advance(10_000);
+        else { participate(cwd, false, clock); participate(cwd, true, clock); }
+      }
+      return run();
+    } });
+    const server = await session.connect();
+    const { message_id } = api.message(alpha, { key: messageKey(clock()), text: "question", to: server.joined.participant, request: true });
+    const callId = await hook(event("read", { message_id }));
+    expect(callId).toBeString();
+    verify = true;
+    expect(await server.invoke("read", { callId, message_id })).toBeUndefined();
+    expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
+  }
+});
+
+test("a late startup cannot reverse an end before attachment", async () => {
+  for (const pending of [false, true]) {
+    const { open, hook, start, end, api } = await setup();
+    const delayed = await open();
+    if (pending) await hook(start);
+    await hook(end);
+    await delayed.hook(start);
+    expect(await (await open()).connect()).toBeUndefined();
+    expect(api.roster(alpha)).toHaveLength(2);
+  }
+});
+
+test("a broken foreground path cannot reserve a startup, and missing projects hide paths", async () => {
+  const { cwd, open, hook, start, env, terminal, file } = await setup();
+  await expect(claudeSession(cwd + "/absent", { env })).rejects.toThrow(/^unavailable$/);
+  terminal.foreground.cwd = cwd + "/absent";
+  await hook(start);
+  expect(JSON.parse(readFileSync(file, "utf8")).participation.starts).toEqual([]);
+  terminal.foreground.cwd = cwd;
+  await hook(start);
+  expect(await (await open()).connect()).toBeDefined();
+});
+
+test("a detached worker label and native child marker exclude a terminal without a parent", async () => {
+  const { terminal, env, open, hook, start } = await setup();
+  const hookProcess = await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } });
+  for (const labels of [{ "routr.worker": "worker" }, [], "bad"]) {
+    terminal.labels = labels;
+    await hook(start);
+    delete terminal.labels;
+    expect(await (await open()).connect()).toBeUndefined();
+  }
+  terminal.labels = { unrelated: "ok" };
+  await hookProcess.hook({ ...start, agent_id: "subordinate" });
+  expect(await (await open()).connect()).toBeUndefined();
+  await hookProcess.hook(start);
+  expect(await hookProcess.connect()).toBeUndefined();
+  const endpoint = await open();
+  env.CLAUDE_CODE_CHILD_SESSION = "yes";
+  expect(await endpoint.connect()).toBeUndefined();
+  delete env.CLAUDE_CODE_CHILD_SESSION;
+  expect(await endpoint.connect()).toBeDefined();
+});
+
+function hold(file, ms) {
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  return new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, ms));
+}
+
+test("a session end waits out a busy project even at initial lookup", async () => {
+  const { file, hook, end, connect, api } = await setup();
+  await connect();
+  await Promise.all([hold(file, 120), hook(end)]);
+  expect(api.roster(alpha)).toHaveLength(2);
+});
+
+test("foreground verification is repeated after a busy publication", async () => {
+  const { file, open, run, hook, start, terminal, event } = await setup();
+  await hook(start);
+  let pause = false, held;
+  const endpoint = await open({ run: async () => {
+    const reply = await run();
+    if (pause) {
+      pause = false;
+      held = hold(file, 2);
+      terminal.status.state = "blocked";
+    }
+    return reply;
+  } });
+  const server = await endpoint.connect();
+  const callId = await hook(event("requests"));
+  expect(callId).toBeString();
+  pause = true;
+  expect(await server.invoke("requests", { callId })).toBeUndefined();
+  await held;
+  terminal.status.state = "idle";
+  expect(await server.invoke("requests", { callId })).toBeUndefined();
+});
+
+test("unattached session ends survive archival and cannot block a fresh session", async () => {
+  const { file, open, hook, start, end, advance, env, cwd, clock } = await setup();
+  await hook(end);
+  projectStore(cwd, clock).edit((s, _now, archived) => {
+    for (let i = 0; i < 255; i++)
+      endRoute(s.members, { harness: "claude", session: crypto.randomUUID() }, "0".repeat(64), archived);
+  });
+  advance(10_000);
+  await hook(start);
+  expect(await (await open()).connect()).toBeUndefined();
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  expect(state.archive).toBeString();
+  expect(state.participation.starts).toEqual([]);
+  const session = crypto.randomUUID();
+  const next = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+  await next.hook({ ...start, session_id: session });
+  expect(await next.connect()).toBeDefined();
+});
+
+test("a detached lead reconnects on its own terminal with its inbox and fresh permissions", async () => {
+  const { open, connect, env, api, event, hook, terminal } = await setup();
+  terminal.foreground.name = "claude.exe";
+  const { server, ask, approve } = await connect();
+  const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
+  const delivery = () => api.roster(alpha).find(m => m.participant === id).delivery;
+  const grant = await approve("read", args);
+  await server.disconnect();
+  expect(delivery()).toBe("unavailable");
+  expect(await hook(event("requests"))).toBeUndefined();
+  expect(await (await open({ env: { ...env, HC_TERMINAL_SOCKET: "other" } })).connect()).toBeUndefined();
+  const candidates = await Promise.all([(await open()).connect(), (await open()).connect()]);
+  expect(candidates.filter(Boolean)).toHaveLength(1);
+  const next = candidates.find(Boolean);
+  expect(next.joined.participant).toBe(id);
+  expect(delivery()).toBe("inbox");
+  expect(await next.invoke("read", grant)).toBeUndefined();
+  expect((await next.invoke("read", await approve("read", args))).correspondence).toBe("kept");
+});
+
+test("a fresh approval recovers a lost reply receipt without changing or duplicating the answer", async () => {
+  const { connect, file } = await setup();
+  const { ask, use, approve } = await connect();
+  const reply_to = ask(alpha, "retry"), args = { reply_to, text: "original" };
+  await use("read", { message_id: reply_to });
+  const saved = await use("reply", args);
+  expect(saved).toHaveProperty("message_id");
+  expect((await approve("reply", { ...args, text: "replacement" })).callId).toBeUndefined();
+  expect(await use("reply", args)).toEqual(saved);
+  const answers = JSON.parse(readFileSync(file, "utf8")).messages.filter(m => m.reply_to === reply_to);
+  expect(answers).toHaveLength(1);
+  expect(answers[0].keys).toHaveLength(1);
+});
+
+test("a busy spend cannot leave an approval reusable after the refusal", async () => {
+  const { file, connect } = await setup();
+  const { server, approve } = await connect();
+  const grant = await approve("requests");
+  expect(grant.callId).toBeString();
+  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  expect(result).toBeUndefined();
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+  expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
+});

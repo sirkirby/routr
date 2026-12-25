@@ -169,6 +169,15 @@ export function status(m: Message) {
 function resolved(m: Message, now: number) {
   if (m.recipients.every((r) => r.withdrawn || r.answer)) m.expires = Math.min(m.expires, now + 7 * day);
 }
+// A lost reply receipt may be requested again with identical text. This
+// lookup never adds a retry key or exposes another recipient's answer.
+export function savedReply(s: State, me: Member, request: string, text: string) {
+  const parent = s.messages.find(m => m.id === request && m.request);
+  const r = parent && receipt(parent, me.id);
+  if (!r?.read || r.withdrawn || !r.answer) return;
+  const answer = s.messages.find(m => m.id === r.answer);
+  if (answer && sameText(answer, text)) return { message_id: answer.id, reply_to: request };
+}
 export function submit(s: State, me: Member, now: number, action: Outgoing, eligible: (member: Member) => boolean) {
   const { key, text } = action, reply = "reply_to" in action;
   if (!exact(fields(action), reply ? ["key", "text", "reply_to"] : ["key", "text", "to", "request"]) ||
