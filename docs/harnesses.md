@@ -1172,3 +1172,16 @@ In a separate temporary invocation in a parentless herdr-core terminal, command 
 absolute executable and separate arguments registered and retired one session. Two neighboring
 hooks each ran at start and at end. The client requested its tools before a prompt. This check
 did not exercise tool calls, a persistent installation, Windows or Linux.
+
+### Team inbox and running worker reminder
+
+On 2026-12-25 on macOS with Claude Code 2.1.358, one interactive session in a parentless herdr-core
+terminal joined before the first prompt, left a message unread and retired on exit. A separate trial used
+a scripted lead and a restricted headless Claude Code worker in a temporary worktree. The worker transcript
+showed one question and one lookup of its answer. These trials used earlier development builds with
+temporary settings. The worker trial replaced the usual child arguments and limited the available tools.
+
+A separate compiled build with scripted clients exercised a reminder on a running worker's input stream.
+The worker received the fixed prompt and retrieved the answer from the inbox. This checks what routr wrote.
+It does not establish when Claude Code would process the reminder, how often a worker will check its
+inbox, or whether an idle lead will wake. Routr registers no end-of-turn listener.

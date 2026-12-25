@@ -70,9 +70,10 @@ function eligible(s: State, me: Member, call: Operation) {
     if (!saved) return !call.action.retry && questions(s, me).some(m => m.message_id === call.key && m.read);
     const answer = s.messages.find(m => m.id === saved.message_id)!;
     // Replaying a lost receipt never repeats the send. A different key may
-    // request another attempt only after the holder definitely declined.
+    // replace an unclaimed attempt or retry a confirmed refusal.
     return answer.keys.includes(call.action.key) || !call.action.retry ||
-      answer.continuation?.phase === "refused" && !answer.recipients[0]?.read;
+      (answer.continuation?.phase === "refused" || answer.continuation?.phase === "pending") &&
+        !answer.recipients[0]?.read;
   }
   if (call.name === "retire_worker") return !me.worker && !!me.route &&
     s.members.some(m => m.worker?.run === call.key && m.worker.owner === me.id && !m.worker.isolated &&

@@ -8,6 +8,7 @@ import { participate } from "../../src/teams/claude-session.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
+import { accept, finish, publish } from "../../src/teams/continuation.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 
 function setup(isolated = false, f = fixture(), name = "writer", digit = "a") {
@@ -263,5 +264,43 @@ test("a linked answer is private and a refused notice needs an explicit new appr
   expect(await use("reply_and_notify", fresh)).toEqual(result);
   expect(await use("reply_and_notify", { ...fresh, key: messageKey(f.clock()) })).toBeUndefined();
   expect(await f.grant("reply_and_notify", args)).toBeUndefined();
+  await channel.disconnect();
+});
+
+test("a new approval can fence a stranded reminder but cannot repeat a claimed one", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const key = () => messageKey(f.clock());
+  const { question } = await channel.invoke("question", await f.grant("question", { key: key(), text: "Path?" }));
+  await use("read", { message_id: question });
+  const args = { run: f.worker.run, reply_to: question, key: key(), text: "Both" };
+  const me = s => s.members.find(m => m.id === f.owner);
+  // The sender exited immediately after publication.
+  const { notice } = publish(project, me, { ...args, kind: "other" }, () => 1);
+  expect((await use("reply_and_notify", args)).continuation).toBe("pending");
+  const retry = { ...args, retry: true, key: key() };
+  const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
+  const callId = grant(retry);
+  expect(callId).toBeString();
+  const holder = { ...f.worker, gen: 1 };
+  let checks = 0, claimed;
+  const live = async () => {
+    if (++checks === 1) return true;
+    claimed = project.edit(s => s.messages.find(m => m.reply_to === question).continuation.attempt);
+    // The holder has claimed before the sender disconnects.
+    accept(project, claimed, holder);
+    return false;
+  };
+  const result = await invokeRequest(project, me, live, "reply_and_notify", { ...retry, callId });
+  expect(result.continuation).toBe("uncertain");
+  expect(claimed).not.toBe(notice.attempt);
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  expect(grant({ ...retry, key: key() })).toBeUndefined();
+  finish(project, claimed, "written");
+  expect(await use("reply_and_notify", retry)).toEqual({ ...result, continuation: "written" });
+  expect((await use("cancel", { message_id: result.message_id })).recall).toBe("too_late");
   await channel.disconnect();
 });

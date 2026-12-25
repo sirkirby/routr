@@ -2073,7 +2073,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
-- `routr team claude-mcp` reads newline-delimited JSON-RPC. After initialization, `tools/list` advertises tools
+- `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
+  Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. An empty list is normal elsewhere. A call uses the hook's approval for at most
   ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
   fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
@@ -2200,6 +2201,11 @@ A different answer is refused.
 | `cancelled` | A cancellation prevented the handoff. |
 
 Check `status` on the answer. If the tool response is lost, repeat the exact call including its original
-key to recover the receipt. Only after a confirmed refusal use `retry: true` and a fresh key with the
-same run, question and answer. A read answer needs no reminder. The holder rechecks the worker, active
-stream and cancellation before accepting. A late cancellation cannot recall an accepted handoff.
+key to recover the receipt. For a refused reminder or one still pending after interruption, use `retry: true` and a
+fresh key with the same run, question and answer. A retry replaces only an unclaimed attempt.
+A read answer needs no reminder. The holder rechecks the worker, active stream and cancellation before accepting. For a linked reminder, `cancel` also returns `continuation` and `recall`.
+A `cancelled` recall prevents handoff and further attempts. A `too_late` recall cannot stop an accepted handoff.
+The published answer remains available in either case.
+
+The harness can process a reminder in the current turn or the next turn of the same process.
+A recorded reminder counts as an `other` send and an additional round. It never counts as a fix.

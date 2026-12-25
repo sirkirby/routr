@@ -23,7 +23,7 @@ const tools = [
     request: { type: "boolean", description: "True asks each recipient for one answer. False sends a notice." },
   }),
   tool("status", "Check delivery and answers for a message you sent.", { message_id: message }),
-  tool("cancel", "Withdraw unanswered deliveries of a message you sent.", { message_id: message }),
+  tool("cancel", "Withdraw unanswered deliveries or cancel an unclaimed reminder. Published answers stand.", { message_id: message }),
   tool("inbox", "List unread correspondence, including answers. Leaves receipts unchanged.", {}),
   tool("ack", "Acknowledge without reading. Dismisses notices and answers from inbox. Read first if needed.", { message_id: message }),
   tool("requests", "List open questions in this local session without reading their contents.", {}),
@@ -33,7 +33,7 @@ const tools = [
     "Use the worker run and a fresh key from roster. Reuse inputs for an uncertain response. Never use for fixes.",
     inputSchema: { type: "object", additionalProperties: false, required: ["key", "run", "reply_to", "text"],
       properties: { key: { type: "string" }, run: message, reply_to: message, text: body, callId: reserved,
-        retry: { type: "boolean", description: "Only after a confirmed refusal, with a new key and the identical answer." } } } },
+        retry: { type: "boolean", description: "Only for refused or still pending reminders. Use a new key and identical answer." } } } },
   tool("retire_worker", "Retire your unconfirmed reservation only after inspection and cleanup. Use the immutable run from roster or launch.", { run: message }),
   { name: "progress", description: "Check new worker outcomes and mail. For a short wait pass timeout_ms. " +
     "Omit runs for all workers, use [] for mail only, or pass run values from roster or launch_worker. The ledger run_id is separate. " +
