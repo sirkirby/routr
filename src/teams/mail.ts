@@ -297,11 +297,11 @@ export const pairSubject = (a: string, b: string) =>
 
 export function setPeers(s: State & { permits?: { request: string }[] }, me: Member, left: string, right: string,
   allow: boolean, check: (m: Member) => void) {
+  const prior = pair(s.pairs, left, right)?.grant;
   peers(s, me, left, right, allow, check);
   if (allow) return;
   const subject = pairSubject(left, right);
-  const grant = pair(s.pairs, left, right)?.grant;
-  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject && p.request !== grant);
+  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject && p.request !== prior);
   for (const m of s.messages) {
     if (m.sender === left && m.to === right || m.sender === right && m.to === left)
       for (const r of m.recipients) r.withdrawn = true;

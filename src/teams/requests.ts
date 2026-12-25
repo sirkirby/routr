@@ -48,7 +48,7 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
 type Operation = NonNullable<ReturnType<typeof operation>>;
 const subject = (s: State, me: Member, call: Operation) =>
   call.name === "peer_note" ? pair(s.pairs, me.id, call.to)?.grant ?? pairSubject(me.id, call.to) :
-  call.name === "peers" ? pairSubject(call.key, call.to) :
+  call.name === "peers" ? pair(s.pairs, call.key, call.to)?.grant ?? pairSubject(call.key, call.to) :
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 function eligible(s: State, me: Member, call: Operation) {
