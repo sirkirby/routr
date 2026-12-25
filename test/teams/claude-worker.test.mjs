@@ -5,7 +5,7 @@ import { recordStore } from "../../src/workers/worker-record.ts";
 import { workerEndpoint } from "../../src/teams/claude-worker.ts";
 import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
 import { participate } from "../../src/teams/claude-session.ts";
-import { projectStore } from "../../src/teams/store.ts";
+import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { accept, finish, publish } from "../../src/teams/continuation.ts";
@@ -168,6 +168,17 @@ test("direct workers can share a notice only while their lead grants that exact 
   expect(listing).toHaveLength(1);
   expect(JSON.stringify(listing)).not.toContain(note.text);
   expect(await use("peer_history", id)).toMatchObject({ ...id, correspondence: note.text });
+  // The two workers can be polling while the lead inspects their exchange.
+  // Only the transaction after the single approval spend may be retried.
+  const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peer_history", id));
+  let checks = 0;
+  const busy = { ...project, edit(fn) {
+    if (checks > 0 && checks <= 5) throw new TeamError("busy");
+    return project.edit(fn);
+  } };
+  const inspect = () => invokeRequest(busy, owner, async () => { checks++; return true; }, "peer_history", { ...id, callId });
+  expect(await inspect()).toMatchObject({ ...id, correspondence: note.text });
+  expect(await inspect()).toBeUndefined();
   expect(await use("inbox")).toEqual([]);
   expect(await use("ack", id)).toBeUndefined();
   expect((await other.invoke("inbox")).messages[0]).toMatchObject({ ...id, request: false, acknowledged: false });

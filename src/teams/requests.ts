@@ -145,10 +145,12 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
       return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
-    }), 4, live);
+    }), 8, live);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
   }
+  // Concurrent inbox polls can occupy the guard across several foreground
+  // checks. Retry this transaction only, with the original spent grant.
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
     if (!me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
@@ -209,5 +211,5 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
         return { message_id: saved.message_id, reply_to: call.key };
       }
     }
-  }), 4, live);
+  }), 8, live);
 }
