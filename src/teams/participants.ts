@@ -16,7 +16,7 @@ export const newId = () => randomUUID().replaceAll("-", "");
 export const timestamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 export const exact = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 export const digest = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
-const description = (v: unknown): v is string => typeof v === "string" && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v) && Buffer.byteLength(v) <= 200;
+export const description = (v: unknown): v is string => typeof v === "string" && !/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(v) && Buffer.byteLength(v) <= 200;
 const name = (v: unknown): v is string => typeof v === "string" && WORKER_NAME.test(v);
 const text = (v: unknown): v is string => typeof v === "string" && !!v.trim() && !/[\x00-\x1f\x7f]/.test(v) && Buffer.byteLength(v) <= 512;
 const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");

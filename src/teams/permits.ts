@@ -18,9 +18,9 @@ export const permitLifetime = 10_000;
 export const validAt = (p: Permit, now: number) => now >= p.issued && now - p.issued < permitLifetime;
 export const activePermits = (list: Permit[], now: number) => list.filter(p => validAt(p, now));
 
-export type Call = { server: string; name: string; key?: string; text: string | null };
+export type Call = { server: string; name: string; key?: string; to?: string; request?: boolean; text: string | null };
 const proof = (id: string, me: Member, request: string, call: Call) =>
-  fingerprint(id, me.id, me.instance, request, call.server, call.name, call.text, call.key ?? null);
+  fingerprint(id, me.id, me.instance, request, call.server, call.name, call.text, call.key ?? null, call.to ?? null, call.request ?? null);
 export function issue(list: Permit[], me: Member, request: string, call: Call, now: number) {
   if (list.length >= limit) return;
   const id = newId();

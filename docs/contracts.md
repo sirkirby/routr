@@ -2049,7 +2049,8 @@ Both take exactly one word after `routr team`, accept no flags and skip tracing,
 Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP line is limited to 64 KiB of UTF-8.
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
-  short-lived startup record. `SessionEnd` retires the session even if its server has yet to join. A matching
+  short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
+  The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - `routr team claude-mcp` reads newline-delimited JSON-RPC. After initialization, `tools/list` advertises tools
@@ -2062,9 +2063,29 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 | Tool | Inputs supplied by the lead | Result |
 |---|---|---|
+| `roster` | None | Your `participant`, visible `members` and one new message `key`. |
+| `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
+| `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use a lead address or the explicit audience `project`. |
+| `status` | `message_id` | Sender only. The original delivery record with current receipts. |
+| `cancel` | `message_id` | Sender only. Withdraws unanswered deliveries and returns the updated record. Published answers stand. |
+| `inbox` | None | Unread items including replies. Returns metadata only and leaves receipts unchanged. |
+| `ack` | `message_id` | Marks the delivery acknowledged and returns its metadata. It does not mark it read or answer it. Notices and answers leave the inbox. Questions remain until read or closed. |
 | `requests` | None | An array of open questions with `message_id`, `sender`, `created`, `expires` and `read`. Times are Unix milliseconds. |
-| `read` | `message_id` | The selected question's `message_id`, `sender` and `correspondence`. Marks it read. |
+| `read` | `message_id` | The selected message's `message_id`, `sender` and `correspondence`. Marks it read. |
 | `reply` | `reply_to` and `text` | The answer's `message_id` and the question's `reply_to`. Requires a prior read. Only the original sender receives the answer. |
 
-A reply must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
+Messages and replies must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
 the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
+
+The roster includes local leads in this Git project. Each entry has
+`participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
+Presence can be active, stale or unknown. Delivery can be inbox or unavailable. The project audience reaches
+other eligible leads. This endpoint does not enroll workers or offer worker delivery.
+
+Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
+audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
+the retry. A stored question can recover its receipt after the key is too old for new mail. Each recipient record gives its participant, delivery, read, acknowledged, withdrawn and expired
+state and the answer ID or null. Delivery changes to `unavailable` when a participant disconnects or retires.
+An uncertain wake attempt is reported separately. A delivery record
+establishes storage only. Inbox metadata adds `request`, `reply_to`, `acknowledged`, `answered`, `withdrawn`
+and `expired` to the fields of a listed question.

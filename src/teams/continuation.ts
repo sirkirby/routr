@@ -53,7 +53,7 @@ export function publish(project: Project, who: Caller, action: Answer, generatio
     }
     const gen = checked ?? generation(target), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.instance, phase: "pending" };
-    return { result: status(answer), notice: { name: target.worker.name, run, gen, attempt } };
+    return { result: status(s, answer), notice: { name: target.worker.name, run, gen, attempt } };
   });
 }
 
@@ -78,13 +78,13 @@ export function finish(project: Project, attempt: string, outcome: "unclaimed" |
     const answer = s.messages.find((m) => message ? m.id === message : m.continuation?.attempt === attempt), c = answer?.continuation;
     if (!answer || !c) throw new Error("unknown continuation");
     // A late response to a superseded send may observe, never settle, its replacement.
-    if (c.attempt !== attempt) return status(answer);
+    if (c.attempt !== attempt) return status(s, answer);
     if (outcome === "written" && c.phase === "uncertain") {
       c.phase = "written";
       if (!recorded) c.send_recorded = false;
     }
     if (outcome === "unclaimed" && c.phase === "pending" || outcome === "not_written" && c.phase === "uncertain")
       c.phase = "refused";
-    return status(answer);
+    return status(s, answer);
   });
 }
