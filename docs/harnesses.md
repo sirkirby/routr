@@ -1159,3 +1159,16 @@ terminal in a disposable linked worktree. With invocation-only command hooks and
 build recorded whether `CLAUDE_CODE_CHILD_SESSION` was nonempty in each process. It was set on the startup hook
 and absent from the server. There was no prompt. The marker alone cannot distinguish a native subagent event
 from a direct hook event. This observation covers one launch and one harness version.
+
+## Local team registration in Claude Code
+
+On macOS arm64 with Claude Code 2.1.358 on 2026-12-25, two trials in disposable homes used
+`claude mcp add --scope user --transport stdio routr -- <binary> team claude-mcp`.
+The entry under `mcpServers.routr` in `~/.claude.json` had type `stdio`, the absolute command,
+a two-item `args` array and an empty `env` object. A path with spaces worked. Duplicate add failed.
+An unrelated entry survived addition and `claude mcp remove --scope user routr`.
+
+In a separate temporary invocation in a parentless herdr-core terminal, command hooks with an
+absolute executable and separate arguments registered and retired one session. Two neighboring
+hooks each ran at start and at end. The client requested its tools before a prompt. This check
+did not exercise tool calls, a persistent installation, Windows or Linux.

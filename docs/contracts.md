@@ -2042,6 +2042,26 @@ Dry runs and failed or refused launches create no entry. Cleanup links exclude f
 link to a finished launch. Detached jobs inherit no trace carriers; headless holders emit completed turn spans
 when export permits them. Tracing setup failures run the command untraced, without changing its result.
 
+## Local team settings
+
+`routr team` takes one action and no flags. The settings actions below print a short confirmation on success
+(exit 0) or guidance on standard error on failure (exit 1). They skip tracing, updates and advice.
+
+- `routr team status` checks global participation and the recorded Claude Code registrations. It never starts
+  a harness and makes no claim about the current project, session or reachability.
+- `routr team enable` uses the installed executable and the default signed-in Claude Code account. It registers
+  one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
+  New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
+- `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
+  that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
+- `routr team disable` first withdraws automatic participation. It removes only verified registrations.
+  An interruption or ambiguous edit can leave participation off with settings still present. Restore edited
+  entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
+  or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
+
+Use the default home for these actions, without `ROUTR_HOME` or `CLAUDE_CONFIG_DIR`. Installation, updates
+and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
+
 ## Claude Code team endpoints
 
 These two harness processes speak their own protocols on standard input and output. Neither enables a project.
