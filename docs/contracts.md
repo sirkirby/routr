@@ -2053,11 +2053,11 @@ when export permits them. Tracing setup failures run the command untraced, witho
   one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
 - `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
-  that exclusion for future sessions. Neither changes the global setting.
+  that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
 - `routr team disable` first withdraws automatic participation. It removes only verified registrations.
   An interruption or ambiguous edit can leave participation off with settings still present. Restore edited
   entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
-  or setup is running. Disablement preserves local correspondence and project exclusions.
+  or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
 Use the default home for these actions, without `ROUTR_HOME` or `CLAUDE_CONFIG_DIR`. Installation, updates
 and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.

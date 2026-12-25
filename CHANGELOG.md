@@ -6,7 +6,6 @@ A short history of what changed in each routr release, one line per change. Each
 ## Unreleased
 
 - Enable local Claude Code teams with `routr team enable`, exclude individual Git projects and disable participation before uninstalling. (#329)
-
 - Local leads can discover each other, exchange questions and coordinate project announcements through the Claude Code team tools. (#328)
 - Added Claude Code hook and MCP endpoints for local team questions. Setup leaves them disabled. (#327)
 - Tools can recognize worker processes through `ROUTR_WORKER=1` even when the lead's session ID is unavailable. (#325)

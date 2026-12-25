@@ -8,12 +8,13 @@ import { signedIn } from "../harnesses/signin.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, excludeProject, teamDirectory } from "../teams/store.ts";
+import { automatic, excludeProject, retryBusy, teamDirectory } from "../teams/store.ts";
 import { serverPlan, teamSettings } from "./team-settings.ts";
 
 const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 const receipt = "claude-install.json", changing = "claude-install.lock";
-const stopped = "Team settings unavailable. Check the default Claude account, sign-in, hooks and user MCP entry named routr. Run routr team disable before retrying setup.";
+const stopped = "Check default Claude sign-in, user MCP entry routr and the three team hooks. Use regular JSON files owned by you, without group or other write access on files or the Claude folder.";
+const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
 const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
 function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
@@ -43,9 +44,9 @@ function snapshot(path: string, privateOnly = false) {
   return { raw, data: fields(data) };
 }
 
-function files(root: string) {
+function files(root: string, allowAbsent = false) {
   const dir = join(root, ".claude"), s = stat(dir);
-  requireSafe(s?.isDirectory() && (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & 0o022)));
+  requireSafe(!s && allowAbsent || s?.isDirectory() && (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & 0o022)));
   requireSafe(!stat(join(dir, ".claude.json")));
   const settings = join(dir, "settings.json"), doc = snapshot(settings);
   const registry = snapshot(join(root, ".claude.json")).data;
@@ -60,8 +61,9 @@ const change = async (args: string[]) => await run(HARNESSES.claude.executable, 
 
 export async function configureTeam(action: string, { binary = standalone() ? process.execPath : "", check = authenticated, mcp = change } = {}) {
   const root = home();
+  let withdrawn = false;
   try {
-    if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR)
+    if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
       const on = automatic(), proof = snapshot(join(STATE_DIR(), "teams", receipt), true);
@@ -72,8 +74,8 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       return { ok: true, text: "Automatic team participation is on for eligible Claude Code sessions outside excluded projects." };
     }
     if (action === "exclude" || action === "include") {
-      const excluded = excludeProject(process.cwd(), action === "exclude");
-      return { ok: true, text: excluded ? "Excluded this Git project and its worktrees." : "Cleared the project exclusion. The global setting still applies." };
+      const excluded = await retryBusy(() => excludeProject(process.cwd(), action === "exclude"));
+      return { ok: true, text: excluded ? "Excluded this Git project and its worktrees. Exclude again after moving or recloning it." : "Cleared the project exclusion. The global setting still applies." };
     }
     requireSafe(binary && (action === "enable" || action === "disable"));
     const dir = teamDirectory(), lock = join(dir, changing), proof = join(dir, receipt);
@@ -85,7 +87,10 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       }
       owned();
       const enable = action === "enable";
-      if (!enable) automatic(false);
+      if (!enable) {
+        await retryBusy(() => { owned(); automatic(false); });
+        withdrawn = true;
+      }
       const saved = snapshot(proof, true), prior = fields(saved.data);
       if (!enable && !saved.raw) return { ok: true, text: "Participation off. No recorded registration to remove." };
       const save = (stage: string, plan: unknown) => {
@@ -111,10 +116,10 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
         requireSafe(automatic());
         return { ok: true, text: "Team participation already enabled." };
       }
-      requireSafe(await check());
-      owned();
-      const before = files(root);
       if (enable) {
+        requireSafe(await check());
+        owned();
+        const before = files(root);
         requireSafe(!saved.raw && !automatic());
         const next = teamSettings({ binary, ...before, enabled: true });
         save("adding", next.receipt);
@@ -128,42 +133,50 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
         writeHooks(after, next.settings);
         teamSettings({ binary, ...files(root), receipt: next.receipt, enabled: true });
         save("ready", next.receipt);
-        automatic(true);
+        await retryBusy(() => { owned(); automatic(true); });
         return { ok: true, text: "Registered team hooks and the user MCP server. Start a new Claude Code session in herdr-core." };
+      }
+      const before = files(root, true);
+      if (before.server === undefined) {
+        // Absence is enough to forget a registration, even if Claude has
+        // been removed. No harness invocation or settings edit in this path.
+        teamSettings({ binary, settings: before.settings, enabled: false });
+        return remove();
       }
       requireSafe(prior.plan && Object.keys(prior).length === 2);
       if (prior.stage === "adding") {
-        // An ambiguous add (including a death before recording success)
-        // never proves ownership, even for an identical registration.
-        if (before.server !== undefined) return { ok: false, text: "Participation off. Could not verify who added the user MCP server routr. Inspect it before removing it yourself, then retry routr team disable." };
-        return remove();
+        return { ok: false, text: "Participation off. Could not verify who added the user MCP server routr. Inspect it before removing it yourself, then retry routr team disable." };
       }
       requireSafe(prior.stage === "ready" || prior.stage === "server" || prior.stage === "writing" || prior.stage === "removing");
-      if (prior.stage === "ready") {
-        const next = teamSettings({ binary, ...before, receipt: prior.plan, enabled: false });
-        save("removing", prior.plan);
-        writeHooks(before, next.settings);
+      serverPlan({ binary, server: before.server, receipt: prior.plan });
+      requireSafe(await check());
+      owned();
+      requireSafe(isDeepStrictEqual(before, files(root, true)));
+      // The person may have removed all our hooks already. Partial edits
+      // fail both checks. Never adopt a group seen before our write began.
+      let cleaned;
+      try { teamSettings({ binary, settings: before.settings, enabled: false }); }
+      catch {
+        requireSafe(prior.stage !== "server");
+        cleaned = teamSettings({ binary, ...before, receipt: prior.plan, enabled: false });
       }
-      const remaining = files(root);
-      // A crash can leave either side of the atomic hook edit. Only an
-      // exact owned group may be removed. Any partial edit stops removal.
-      if ((prior.stage === "writing" || prior.stage === "removing") && remaining.server !== undefined) {
-        let cleaned;
-        try { cleaned = teamSettings({ binary, ...remaining, receipt: prior.plan, enabled: false }); }
-        catch { teamSettings({ binary, settings: remaining.settings, enabled: false }); }
-        if (cleaned) writeHooks(remaining, cleaned.settings);
-      }
-      const last = files(root);
+      save("removing", prior.plan);
+      if (cleaned) writeHooks(before, cleaned.settings);
+      const last = files(root, true);
       teamSettings({ binary, settings: last.settings, enabled: false });
-      if (last.server !== undefined) {
-        // Validate the receipt and the named server independently of hooks.
-        serverPlan({ binary, server: last.server, receipt: prior.plan });
-        owned();
-        save("removing", prior.plan);
-        requireSafe(await mcp(["remove", "--scope", "user", "routr"]));
-        requireSafe(files(root).server === undefined);
-      }
+      serverPlan({ binary, server: last.server, receipt: prior.plan });
+      owned();
+      requireSafe(await mcp(["remove", "--scope", "user", "routr"]));
+      const after = files(root, true);
+      teamSettings({ binary, settings: after.settings, server: after.server, enabled: false });
       return remove();
     } finally { releaseFileLock(lock, token); }
-  } catch { return { ok: false, text: stopped }; }
+  } catch {
+    if (action === "exclude" || action === "include")
+      return { ok: false, text: "Project choice unconfirmed. Retry inside the Git project and check access to private Routr state. A session may still participate." };
+    if (action === "disable") return { ok: false, text: withdrawn
+      ? "Participation off. " + stopped + " " + repair
+      : "Withdrawal unconfirmed. Participation may still be on. Wait for other settings changes to finish and retry routr team disable." };
+    return { ok: false, text: "Team settings unconfirmed. " + stopped + " " + repair };
+  }
 }

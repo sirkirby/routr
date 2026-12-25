@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { configureTeam } from "../../src/setup/team-install.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
@@ -46,7 +46,7 @@ function scenario(title, body) {
         expect(result.text).not.toContain("personal-setting");
         return result.ok;
       };
-      await body({ root, settings, registry, calls, mcp, act, proof });
+      await body({ binary, root, settings, registry, calls, mcp, act, proof });
     } finally {
       for (const [k, v] of before) if (v === undefined) delete env[k]; else env[k] = v;
     }
@@ -133,4 +133,44 @@ scenario("a lost registration result cannot authorize removal of an identical se
   write(registry, { mcpServers: neighbor });
   expect(await act("disable")).toBe(true);
   expect(automatic()).toBe(false);
+});
+
+scenario("disabling after manual removal or sign-out can retire an empty receipt", async ({ act, settings, registry, calls, proof }) => {
+  expect(await act("enable")).toBe(true);
+  write(settings, original);
+  write(registry, { mcpServers: neighbor });
+  expect(await act("disable", { check: async () => false })).toBe(true);
+  expect(calls).toHaveLength(1);
+  expect(existsSync(proof)).toBe(false);
+  expect(automatic()).toBe(false);
+});
+
+scenario("when Claude has been removed, disable needs no CLI and preserves any remaining files", async ({ act, settings, registry, calls, proof }) => {
+  expect(await act("enable")).toBe(true);
+  unlinkSync(registry);
+  unlinkSync(settings);
+  rmdirSync(dirname(settings));
+  expect(await act("disable", { check: async () => false })).toBe(true);
+  expect(existsSync(proof)).toBe(false);
+  expect(calls).toHaveLength(1);
+});
+
+scenario("disable retries short publication contention and explains a failed withdrawal", async ({ act, proof, binary }) => {
+  expect(await act("enable")).toBe(true);
+  const guard = join(dirname(proof), "automatic.json.takeover");
+  writeFileSync(guard, String(process.pid));
+  const answer = await configureTeam("disable", { binary, check: async () => false });
+  expect(answer.ok).toBe(false);
+  expect(automatic()).toBe(true);
+  expect(answer.text).toContain("may still be on");
+  const pending = act("disable");
+  unlinkSync(guard);
+  expect(await pending).toBe(true);
+  expect(automatic()).toBe(false);
+});
+
+scenario("an empty Claude account override cannot direct registration into the wrong folder", async ({ act, calls }) => {
+  process.env.CLAUDE_CONFIG_DIR = "";
+  expect(await act("enable")).toBe(false);
+  expect(calls).toHaveLength(0);
 });
