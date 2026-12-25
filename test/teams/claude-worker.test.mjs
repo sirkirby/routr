@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { workerEndpoint } from "../../src/teams/claude-worker.ts";
@@ -75,6 +75,7 @@ test("worker startup requires matching holder, parent, checkout and direct event
   expect(await start()).toBeDefined();
   api.launch(alpha, worker.run, "accepted");
   const live = await (await open()).connect();
+  expect(await live.available()).toBe(true);
   const args = await grant("inbox", {});
   expect(args.callId).toBeString();
   state({ harness_pid: process.ppid + 1 });
@@ -100,6 +101,7 @@ test("an idle or resumed worker cannot receive new mail on the original connecti
   const f = setup(), use = leadCalls(f);
   await f.start();
   f.api.launch(alpha, f.worker.run, "accepted");
+  expect(await (await (await f.open()).connect()).available()).toBe(true);
   const send = () => use("message", { key: messageKey(f.clock()), to: f.target, text: "Still there?", request: true });
   const { message_id } = await send();
   for (const changed of [{ state: "idle", turns: [{ turn: 1, outcome: "finished" }] }, { gen: 2 }, { holder_pid: null }]) {
@@ -121,4 +123,45 @@ test("launch approval is spent on entry and slow checkout still rechecks the liv
     f.api.leave(alpha);
     expect(await current()).toBe(false);
   });
+});
+
+test("only one live worker connection receives calls and a reconnect retires old approvals", async () => {
+  const f = setup(), use = leadCalls(f);
+  f.state({ harness_pid: null, session_id: null });
+  const startup = f.start();
+  setTimeout(() => f.state({}), 30);
+  expect(await startup).toBeDefined();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const live = async () => (await f.open()).connect();
+  const first = await live(), other = await live();
+  expect(await first.available()).toBe(true);
+  expect(await other.available()).toBe(false);
+  const stale = await f.grant("inbox", {});
+  expect(stale.callId).toBeString();
+  await first.disconnect();
+  const worker = (await use("roster")).members.find(m => m.participant === f.target);
+  expect(worker.delivery).toBe("unavailable");
+  expect(await f.grant("inbox", {})).toBeUndefined();
+  const second = await live();
+  expect(await second.available()).toBe(true);
+  await first.disconnect();
+  expect(await second.invoke("inbox", stale)).toBeUndefined();
+  expect((await second.invoke("inbox", await f.grant("inbox", {}))).messages).toEqual([]);
+  await second.disconnect();
+  f.state({ state: "idle", turns: [{ turn: 1, outcome: "finished" }] });
+  expect((await use("progress")).workers[0].turns[0].outcome).toBe("finished");
+});
+
+test("only a cleaned up pending run can be retired and its old session stays retired", async () => {
+  const f = setup(), use = leadCalls(f), run = { run: f.worker.run };
+  f.api.launch(alpha, f.worker.run, "uncertain");
+  const dir = recordStore().runDir(f.worker.name);
+  await expect(use("retire_worker", run)).rejects.toThrow();
+  rmSync(join(dir, "worker.json"));
+  await expect(use("retire_worker", run)).rejects.toThrow();
+  rmSync(dir, { recursive: true });
+  expect(await use("retire_worker", run)).toEqual({ retired: true });
+  expect(await f.open()).toBeUndefined();
+  expect(() => f.reserve(alpha, f.worker)).toThrow();
+  expect(f.reserve(alpha, spec(f.worker.name, "b"))).not.toBe(f.target);
 });

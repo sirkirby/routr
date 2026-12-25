@@ -9,7 +9,7 @@ import { directHarness, holderRecord } from "../workers/backends/headless-state.
 import { recordStore } from "../workers/worker-record.ts";
 import { claudeWorkerCalls, direct, workerStart } from "./claude.ts";
 import { messageKey } from "./mail.ts";
-import { boundInstance, sameSession, type Caller, type Member } from "./participants.ts";
+import { boundInstance, newId, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 export async function workerEndpoint(cwd: string, { env = process.env, clock = Date.now } = {}) {
@@ -45,13 +45,16 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
         if (result === "joined" || result === "pending") return "worker" as const;
         return;
       }
-      return claudeWorkerCalls(cwd, who, "routr", clock, primary).approve(input);
+      return claudeWorkerCalls(cwd, who, "routr", clock, m => !!m.route && primary(m)).approve(input);
     },
     async connect(signal?: AbortSignal) {
+      // Bind grants to this server lifetime. Only discovery may attach
+      // a verified child, and a late close cannot detach its replacement.
+      const route = newId() + newId();
       let listed = false;
       let closed = false;
       const here = () => !closed && !signal?.aborted && !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && primary(m));
+      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && m.route === route && primary(m));
       return {
         role: "worker" as const,
         async available() {
@@ -68,7 +71,10 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
                 // Listing grants no access. Both approval and invocation still
                 // require acceptance and the session reported by the holder.
                 const pending = m.worker?.launch === "reserved";
-                return (pending || m.worker?.launch === "accepted") && primary(boundInstance(s.members, who, now), pending);
+                if (m.route && m.route !== route || !pending && m.worker?.launch !== "accepted" ||
+                  !primary(boundInstance(s.members, who, now), pending)) return false;
+                m.route = route;
+                return true;
               });
               if (ready !== undefined || listed) { listed = true; return !!ready; }
             } catch (error) {
@@ -78,7 +84,15 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
           }
           return false;
         },
-        async disconnect() { closed = true; },
+        async disconnect() {
+          closed = true;
+          try {
+            await retryBusy(() => project.edit(s => {
+              const m = s.members.find(m => m.worker?.run === run && m.route === route);
+              if (m) delete m.route;
+            }), 8);
+          } catch { /* Retained holder state also bounds delivery. */ }
+        },
         async invoke(tool: unknown, args: unknown) {
           if (!here()) return;
           const result = await calls.invoke(tool, args);

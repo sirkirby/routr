@@ -2084,6 +2084,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | Tool | Inputs supplied by the lead | Result |
 |---|---|---|
 | `launch_worker` | See below | Starts one headless Claude worker and returns a launch receipt. |
+| `retire_worker` | Immutable worker `run` | Returns `retired: true` only for your pending or uncertain reservation after cleanup. Never stops a worker. |
 | `progress` | None | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
@@ -2118,17 +2119,22 @@ and `expired` to the fields of a listed question.
 `name`, `model`, `effort`, `worktree` (new branch), `base`, `task_file` and `advice`. Optional strings are
 `rules_file`, `subagent_model` and `subagent_effort`. Use absolute file paths. The lead and checkout come
 from the verified session. The tool uses the normal launcher with `--harness claude`. Only the default
-Claude account is supported. If advice selects another account, use ordinary launch. The tool never accepts
+Claude account is supported. Setting `CLAUDE_CONFIG_DIR`, even to an empty string, refuses this route. If advice selects another account, use ordinary launch. The tool never accepts
 arbitrary flags, an owner ID, branch adoption or an inline task.
 
 The result includes `name`, `launch_id`, `run_id` (nullable as in launch), `state` (`prompted`, `inspect`
-or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). Confirmed enrollment also returns
-the immutable worker `run`. It confirms the launch binding. Check the roster separately for delivery.
+or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). A reservation also returns the
+immutable worker `run`, even if unconfirmed. Only confirmed enrollment establishes a launch binding. Check the roster separately for delivery.
 Discovery can precede the launch receipt. Calls require confirmation and the matching live session.
 Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
 The approval must be current when launch begins. Routr rechecks the owner after worktree creation.
 When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
 (including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
+The `warnings` array contains only applicable codes `worktree_left`, `branch_changed`, `branch_unowned`
+and `prompt_uncertain`. Inspect any remaining worktree or branch before taking action.
+For an unresolved reservation find the original run in `roster` or the receipt. After normal cleanup,
+`retire_worker` verifies that the run folder is absent before releasing the name. An unreadable folder,
+a replacement or an accepted launch cannot be retired this way.
 After a lost response or `inspect`, look up the original worker before any retry. Launch has no automatic
 retry. The standard launch record and cleanup rules apply.
 

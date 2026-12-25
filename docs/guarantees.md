@@ -1038,5 +1038,8 @@ Its tool arguments, approval and team correspondence stay out of those records.
 
 A worker marker selects a separate path. The initial headless Claude process must match the reserved
 run, project, checkout, harness parent PID and session. Only its direct calls can use the worker inbox.
+Only one connection can serve the worker at a time. Closing that connection withdraws delivery.
+A new connection requires fresh approvals. An unresolved reservation can be retired by its owner
+after the worker folder is verifiably gone. That action never deletes files or resubmits work.
 An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
 account leaves the ordinary worker workflow available. A team message never starts a new turn or counts as a fix.

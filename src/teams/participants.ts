@@ -33,7 +33,7 @@ const instance = (value: string) => {
 const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
-  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.worker !== null || m.status === "ended")) return false;
+  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
   return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
@@ -66,6 +66,7 @@ export function memberReserve(members: Member[], archive?: string) {
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+      if (m.worker && !m.route) bytes += ',"route":""'.length + 64;
       if (m.instance === null) bytes += JSON.stringify("0".repeat(64)).length - "null".length;
     }
     const w = m.worker;

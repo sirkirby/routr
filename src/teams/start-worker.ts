@@ -1,4 +1,5 @@
 // Loaded only for a verified lead's explicit launch request.
+import { warningCode } from "../cli/warnings.ts";
 import { launch, type LaunchStage } from "../launch/launch.ts";
 import type { Caller } from "./participants.ts";
 import { team } from "./team.ts";
@@ -23,6 +24,8 @@ export async function startWorker(path: string, who: Caller, args: string[], cur
       };
     },
   });
+  const warnings = result.warnings.map(warningCode).filter(code => code === "worktree_left" ||
+    code === "branch_changed" || code === "branch_unowned" || code === "prompt_uncertain");
   // Never copy command arguments, paths, task text, session ids or
   // diagnostics into the server reply. Enrollment and delivery differ.
   return {
@@ -30,6 +33,6 @@ export async function startWorker(path: string, who: Caller, args: string[], cur
     state: result.state === "prompted" ? "prompted" : result.worker || run ? "inspect" : "refused",
     enrollment: confirmed ? "confirmed" : run ? "unconfirmed" : "none",
     ...(result.state !== "prompted" ? { stage } : {}),
-    ...(confirmed ? { run } : {}),
+    ...(run ? { run } : {}), warnings,
   };
 }

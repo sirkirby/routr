@@ -29,6 +29,7 @@ const tools = [
   tool("requests", "List open questions in this local session without reading their contents.", {}),
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
   tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: body }),
+  tool("retire_worker", "Retire your unconfirmed reservation only after inspection and cleanup. Use the immutable run from roster or launch.", { run: message }),
   tool("progress", "Check new turn outcomes for your enrolled workers and newly presented mail. Use inbox for unread mail.", {}),
   { name: "launch_worker", description: "Launch one headless Claude worker in a new worktree on the default account. " +
     "Use absolute paths for task_file, advice from dispatch and optional rules_file. Inspect before retrying. Never use for isolated reviews.",

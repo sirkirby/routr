@@ -58,9 +58,16 @@ export async function workerStart(cwd: string, input: unknown, instance: string,
       // A timeout may precede the only startup hook. Keep the instance
       // pending until the owner reconciles the original launch.
       if (!w || member.status !== "open" || !["reserved", "uncertain", "accepted"].includes(w.launch)) return;
-      const matching = recordStore(project.root).tryRead(w.name, (dir, record) => holderRecord(record) &&
-        (parent === undefined || parent === process.ppid && directHarness(dir, parent, origin.session, true)) &&
-        record.id === w.run && record.kind === origin.harness && realPath(record.cwd) === realPath(cwd));
+      const matching = recordStore(project.root).tryRead(w.name, (dir, record) => {
+        if (!holderRecord(record) || record.id !== w.run || record.kind !== origin.harness ||
+          realPath(record.cwd) !== realPath(cwd)) return false;
+        if (parent === undefined) return true;
+        if (parent !== process.ppid) return false;
+        // The child can start before its holder publishes the PID. Retry
+        // the whole observation outside both guards, with the normal bound.
+        if (!directHarness(dir, parent, origin.session, true)) throw new TeamError("busy");
+        return true;
+      });
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
       return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now, undefined, archived).state;
