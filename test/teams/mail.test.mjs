@@ -335,3 +335,27 @@ test("a full snapshot can record a failed worker turn and its final drain", asyn
   expect((await api.wait(alpha)).workers).toEqual([]);
   expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
 });
+
+test("receipt recovery survives the new-key cutoff while the question remains open", () => {
+  const { api, ask, advance, key } = setup();
+  const other = key(), saved = api.message(alpha, ask);
+  api.message(alpha, { ...ask, key: key(), request: false });
+  advance(9 * day);
+  expect(api.message(alpha, ask)).toEqual(saved);
+  expect(() => api.message(alpha, { ...ask, key: other })).toThrow();
+  expect(() => api.message(alpha, { ...ask, text: "edited" })).toThrow();
+  expect(api.inbox(beta)).toHaveLength(1);
+  expect(api.cancel(alpha, saved.message_id).recipients[0].withdrawn).toBe(true);
+});
+
+test("a lost worker run is unavailable in the roster, sender receipts and exact retries", () => {
+  const { api, ask, start } = setup(), s = spec("writer", "1");
+  const to = start(alpha, s), action = { ...ask, to };
+  const saved = api.message(alpha, action);
+  expect(saved.recipients[0].delivery).toBe("inbox");
+  writeFileSync(join(recordStore().runDir(s.name), "state.json"), "{}");
+  expect(api.roster(alpha).find(m => m.participant === to).delivery).toBe("unavailable");
+  expect(api.status(alpha, saved.message_id).recipients[0].delivery).toBe("unavailable");
+  expect(api.message(alpha, action).recipients[0].delivery).toBe("unavailable");
+  expect(api.cancel(alpha, saved.message_id).recipients[0].delivery).toBe("unavailable");
+});
