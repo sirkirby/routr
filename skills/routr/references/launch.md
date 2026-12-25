@@ -22,6 +22,13 @@ If enrollment is unconfirmed, inspect the original worker and finish normal clea
 Enrollment does not guarantee a connected inbox. Only the original running worker can read it. Once it finishes, use
 ordinary follow-up for further work. A worker without tools follows the ordinary report workflow.
 
+Use plain `reply` for a quiet answer. To alert a running worker, read the question first and use
+`reply_and_notify` with its ID in `reply_to`, the worker's `run`, your `text` and a fresh `key` from
+`roster`. This can use subscription capacity. The worker receives a fixed reminder to check its inbox.
+If the response is lost, repeat exactly with the same key. Check `status` on the answer. Only after
+`continuation` is `refused` and the answer remains unread, retry with `retry` true, a new key and identical
+content. Never retry an uncertain handoff. Keep corrections on `routr send --kind fix`.
+
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless
 workers, routr creates it directly. Read its path in `worktree.path`. The worker keeps the harness's permissions,

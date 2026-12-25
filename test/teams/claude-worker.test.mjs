@@ -231,3 +231,37 @@ test("only a cleaned up pending run can be retired and its old session stays ret
   expect(() => f.reserve(alpha, f.worker)).toThrow();
   expect(f.reserve(alpha, spec(f.worker.name, "b"))).not.toBe(f.target);
 });
+
+test("a linked answer is private and a refused notice needs an explicit new approval to retry", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const invoke = async (name, args) => channel.invoke(name, await f.grant(name, args));
+  const { question } = await invoke("question", { key: messageKey(f.clock()), text: "Which values?" });
+  const args = { run: f.worker.run, reply_to: question, key: messageKey(f.clock()), text: "Both" };
+  const me = s => s.members.find(m => m.id === f.owner);
+  const grant = () => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", args));
+  expect(grant()).toBeUndefined();
+  await use("read", { message_id: question });
+  expect(await use("reply_and_notify", { ...args, run: "b".repeat(32) })).toBeUndefined();
+  expect(await use("reply_and_notify", { ...args, kind: "fix" })).toBeUndefined();
+  const callId = grant();
+  expect(callId).toBeString();
+  const attempt = input => invokeRequest(project, me, async () => true, "reply_and_notify", { ...input, callId });
+  expect(await attempt({ ...args, retry: true })).toBeUndefined();
+  expect(await attempt(args)).toBeUndefined();
+  const result = await use("reply_and_notify", args);
+  expect(result).toEqual({ message_id: expect.any(String), continuation: "refused" });
+  expect(await use("reply_and_notify", { ...args, text: "One" })).toBeUndefined();
+  expect(JSON.stringify(result)).not.toContain("Both");
+  expect(await use("reply_and_notify", args)).toEqual(result);
+  const fresh = { ...args, key: messageKey(f.clock()), retry: true };
+  expect(await use("reply_and_notify", fresh)).toEqual(result);
+  expect((await invoke("reply", { question })).text).toBe("Both");
+  expect(await use("reply_and_notify", fresh)).toEqual(result);
+  expect(await use("reply_and_notify", { ...fresh, key: messageKey(f.clock()) })).toBeUndefined();
+  expect(await f.grant("reply_and_notify", args)).toBeUndefined();
+  await channel.disconnect();
+});

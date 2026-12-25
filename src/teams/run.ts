@@ -3,8 +3,8 @@
 import { stillInProject } from "../platform/git-checkout.ts";
 import { holderRecord, retainedProgress } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { identifier, sameSession, type Caller, type Member, type Reservation } from "./participants.ts";
-import { finish, publish } from "./continuation.ts";
+import { identifier, sameSession, type Member, type Reservation } from "./participants.ts";
+import { finish, publish, type Sender } from "./continuation.ts";
 import { retryBusy, TeamError, type Project } from "./store.ts";
 
 export function checkReservation(project: Project, spec: Reservation) {
@@ -47,19 +47,23 @@ function lostGeneration(project: Project) {
     return view.gen > gen || view.gen === gen && (view.state === "lost" || expired && !view.running);
   };
 }
-export async function answerAndContinue(project: Project, who: Caller, action: Parameters<typeof publish>[2]) {
+export async function answerAndContinue(project: Project, who: Sender, action: Parameters<typeof publish>[2],
+  live?: () => Promise<boolean>) {
   // A concurrent reader can hold the project guard. Only retry publication
   // before it commits. The holder handoff below is attempted once.
   const { result, notice } = await retryBusy(() => publish(project, who, action, (target) => {
-    const run = withRun(project, target, (view) => usable(view) ? view.gen : null);
+    const run = withRun(project, target, view => {
+      const ready = typeof who === "function" ? target.route && view.direct : usable(view);
+      return ready ? view.gen : null;
+    });
     if (!run.ok && run.reason === "busy") throw new TeamError("busy");
     if (!run.ok || !run.value) throw new Error("unavailable worker");
     return run.value;
-  }, lostGeneration(project)));
+  }, lostGeneration(project)), 4, live);
   if (!notice) return result;
   try {
     const { notifyRunning } = await import("../workers/backends/backend-headless.ts");
-    await notifyRunning(recordStore(project.root), notice);
+    if (!live || await live()) await notifyRunning(recordStore(project.root), notice);
   } catch { /* only the durable claim can distinguish a refusal from a lost response */ }
   return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }));
 }

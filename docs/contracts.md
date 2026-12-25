@@ -2086,6 +2086,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `launch_worker` | See below | Starts one headless Claude worker and returns a launch receipt. |
 | `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
 | `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
+| `reply_and_notify` | `reply_to`, worker `run`, `text`, fresh `key` and optional boolean `retry` | Saves your answer and requests a fixed reminder on the current worker stream. See below. |
 | `retire_worker` | Immutable worker `run` | Returns `retired: true` only for your pending or uncertain reservation after cleanup. Never stops a worker. |
 | `progress` | Optional `runs`, `timeout_ms` and `roster_key` | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
@@ -2178,3 +2179,27 @@ only for two of its own reachable workers. The workers cannot request an answer 
 Revoking the pair withdraws its deliveries and invalidates outstanding approvals for both notes and grants. Granting the pair
 again does not restore access to old notes. The owner can still inspect retained notes without marking
 them read or acknowledged.
+
+### Answering a running worker
+
+After reading a worker's question, the owner may use `reply_and_notify`. Use the question ID in
+`reply_to`, the worker's `run` from the roster and a new `key` from `roster`. This operation is for
+clarifications. Corrections still go through `routr send --kind fix`. A plain `reply` remains silent.
+
+The result gives the answer's `message_id`. Use `status` for delivery. If a reminder was requested,
+`continuation` tracks its outcome separately. A reminder cannot resume an idle or stopped worker.
+A prior plain reply wins even if the same answer is later submitted with a notification request.
+A different answer is refused.
+
+| Continuation | Meaning |
+|---|---|
+| `pending` | Saved, awaiting handoff. |
+| `written` | The holder wrote the fixed reminder. Check read status separately. `send_recorded: false` means the send observation could not be recorded. |
+| `refused` | No handoff. The worker may still read the answer. |
+| `uncertain` | Handoff might have happened. Do not send another reminder. |
+| `cancelled` | A cancellation prevented the handoff. |
+
+Check `status` on the answer. If the tool response is lost, repeat the exact call including its original
+key to recover the receipt. Only after a confirmed refusal use `retry: true` and a fresh key with the
+same run, question and answer. A read answer needs no reminder. The holder rechecks the worker, active
+stream and cancellation before accepting. A late cancellation cannot recall an accepted handoff.

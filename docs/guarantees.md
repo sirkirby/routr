@@ -1047,3 +1047,8 @@ account leaves the ordinary worker workflow available. A team message never star
 An enrolled worker can send a peer note only to another worker on the same team with its lead's explicit
 permission for that pair. The lead can inspect the notes without receiving them. Other leads cannot.
 A replacement worker with the same name needs a new grant. Revocation cannot erase what a worker already saw.
+
+A lead may explicitly request a reminder when answering its running worker. The worker receives a fixed
+prompt to check its inbox. The answer stays in the inbox until retrieved or expired. The reminder carries
+no question identifier or message text. It can consume subscription usage on the existing stream.
+A refused reminder leaves the answer available. An uncertain handoff is never repeated automatically.

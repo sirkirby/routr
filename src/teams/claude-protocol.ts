@@ -29,6 +29,11 @@ const tools = [
   tool("requests", "List open questions in this local session without reading their contents.", {}),
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
   tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: body }),
+  { name: "reply_and_notify", description: "Answer a worker question you read and ask the running worker to check its inbox. " +
+    "Use the worker run and a fresh key from roster. Reuse inputs for an uncertain response. Never use for fixes.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["key", "run", "reply_to", "text"],
+      properties: { key: { type: "string" }, run: message, reply_to: message, text: body, callId: reserved,
+        retry: { type: "boolean", description: "Only after a confirmed refusal, with a new key and the identical answer." } } } },
   tool("retire_worker", "Retire your unconfirmed reservation only after inspection and cleanup. Use the immutable run from roster or launch.", { run: message }),
   { name: "progress", description: "Check new worker outcomes and mail. For a short wait pass timeout_ms. " +
     "Omit runs for all workers, use [] for mail only, or pass run values from roster or launch_worker. The ledger run_id is separate. " +

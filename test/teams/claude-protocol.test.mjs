@@ -63,7 +63,7 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   const { cwd, clock, hook, server, api } = await setup();
   const pending = server.respond(list);
   await hook({ hook_event_name: "SessionStart", source: "startup" });
-  expect((await pending).result.tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
+  expect((await pending).result.tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "reply_and_notify", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
   const target = api.roster(alpha)[1];
   const { message_id } = api.message(alpha, { to: target.participant, key: messageKey(clock()), request: true, text: "private question" });
   async function approve(name, args, extra = {}) {
@@ -128,7 +128,7 @@ test("stdio recovers at a line boundary and never emits rejected content", async
 test("closing stdio retires that connection before a fresh server reattaches", async () => {
   const { api, server, open, hook } = await setup();
   await hook({ hook_event_name: "SessionStart", source: "startup" });
-  expect((await server.respond(list)).result.tools).toHaveLength(15);
+  expect((await server.respond(list)).result.tools).toHaveLength(16);
   const lead = () => api.roster(alpha)[1];
   const id = lead().participant;
   await Promise.all([server.close(), server.close()]);
@@ -136,7 +136,7 @@ test("closing stdio retires that connection before a fresh server reattaches", a
   const replacement = claudeProtocol(await open());
   await replacement.respond(start);
   await replacement.respond(ready);
-  expect((await replacement.respond(list)).result.tools).toHaveLength(15);
+  expect((await replacement.respond(list)).result.tools).toHaveLength(16);
   expect(lead()).toMatchObject({ participant: id, delivery: "inbox" });
   await server.close();
   expect(lead().delivery).toBe("inbox");
@@ -154,7 +154,7 @@ test("a busy startup stays eligible until the server's startup deadline", async 
   const listing = server.respond(list);
   await Bun.sleep(150);
   unlinkSync(guard);
-  expect((await listing).result.tools).toHaveLength(15);
+  expect((await listing).result.tools).toHaveLength(16);
   await server.close();
 });
 

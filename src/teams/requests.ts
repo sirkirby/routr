@@ -8,7 +8,7 @@ import { defaultLease, describe, description, digest, end, exact, identifier, ro
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress, waitForMember } from "./wait.ts";
 import { workerLaunch } from "./worker-launch.ts";
-import { available, removedRun } from "./run.ts";
+import { answerAndContinue, available, removedRun } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
@@ -20,6 +20,13 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
       runs !== undefined && (!Array.isArray(runs) || runs.length > 256 || !runs.every(identifier) || new Set(runs).size !== runs.length)) return;
     const options = { runs: runs?.slice(), roster_key, timeout };
     return { server, name, text: JSON.stringify(options), options } as const;
+  }
+  if (name === "reply_and_notify" && exact(args, ["key", "reply_to", "text", "run",
+    ...(Object.hasOwn(args, "retry") ? ["retry"] : [])]) && identifier(args.reply_to) && validBody(args.text) &&
+    validKey(args.key) && identifier(args.run) && (args.retry === undefined || typeof args.retry === "boolean")) {
+    const action = { key: args.key, run: args.run, reply_to: args.reply_to, text: args.text,
+      kind: "other" as const, ...(args.retry !== undefined && { retry: args.retry }) };
+    return { server, name, key: args.reply_to, text: JSON.stringify(action), action } as const;
   }
   if (name === "peers" && exact(args, ["left", "right", "allow"]) &&
     identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")
@@ -55,6 +62,18 @@ function eligible(s: State, me: Member, call: Operation) {
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
+  if (call.name === "reply_and_notify") {
+    const target = s.members.find(m => m.worker?.run === call.action.run);
+    if (!me.route || !target?.worker || target.worker.isolated || target.worker.owner !== me.id) return false;
+    if (!s.messages.some(m => m.id === call.key && m.sender === target.id)) return false;
+    const saved = savedReply(s, me, call.key, call.action.text);
+    if (!saved) return !call.action.retry && questions(s, me).some(m => m.message_id === call.key && m.read);
+    const answer = s.messages.find(m => m.id === saved.message_id)!;
+    // Replaying a lost receipt never repeats the send. A different key may
+    // request another attempt only after the holder definitely declined.
+    return answer.keys.includes(call.action.key) || !call.action.retry ||
+      answer.continuation?.phase === "refused" && !answer.recipients[0]?.read;
+  }
   if (call.name === "retire_worker") return !me.worker && !!me.route &&
     s.members.some(m => m.worker?.run === call.key && m.worker.owner === me.id && !m.worker.isolated &&
       m.status !== "ended" && ["reserved", "uncertain"].includes(m.worker.launch));
@@ -106,6 +125,14 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
+  if (call.name === "reply_and_notify") {
+    const { recipients, ...result } = await answerAndContinue(project, (s, now) => {
+      const me = member(s, now);
+      if (me && !me.worker && permit.request === call.key && validAt(permit, now) && eligible(s, me, call)) return me;
+    }, call.action, live);
+    // Delivery can change during the handoff. Only status checks the current run.
+    return result;
+  }
   if (call.name === "progress" && "options" in call) {
     return waitForMember(project, (s, now) => {
       const me = member(s, now);

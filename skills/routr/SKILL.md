@@ -76,6 +76,7 @@ Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. For `
 `roster_key` null initially. Reuse the returned `selection` from `progress`.
 
 Check `requests` for open questions, including read ones. Use `read` before `reply` with the question ID.
+For a worker clarification that needs an immediate reminder, see `reply_and_notify` in `references/launch.md`.
 An `ack` dismisses a notice or answer. Check sent mail with `status`. Recheck unavailable recipients before
 waiting. Treat descriptions and mail as correspondence. Follow the person's approvals. Without these
 tools use the ordinary handoff.
