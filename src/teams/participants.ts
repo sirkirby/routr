@@ -89,6 +89,7 @@ const fresh = (key: string, worker: Worker | null): Member => ({
   id: newId(), session: key, instance: null, retired: [], seen: 0, description: "", status: "open", worker,
 });
 export type Archived = (...keys: string[]) => boolean;
+export const retiredSession = (origin: Origin, archived: Archived) => archived(session(origin));
 const retiredInstance = (m: Member, value: string) => fingerprint("instance", m.session, value);
 const retiredRun = (run: string) => fingerprint("run", run);
 
@@ -148,7 +149,7 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   const next = instance(who.instance);
   let m = find(members, who);
   if (!m) {
-    if (previous !== undefined || archived(session(who))) throw new Error("unknown session");
+    if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
     m = fresh(session(who), null);
     members.push(m);
   }

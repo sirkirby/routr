@@ -1,6 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { endRoute } from "../../src/teams/participants.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fill, fixture, spec, test } from "./fixture.mjs";
 
@@ -291,7 +293,7 @@ test("a broken foreground path cannot reserve a startup, and missing projects hi
 
 test("a detached worker label and native child marker exclude a terminal without a parent", async () => {
   const { terminal, env, open, hook, start } = await setup();
-  expect(await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } })).toBeUndefined();
+  const hookProcess = await open({ env: { ...env, CLAUDE_CODE_CHILD_SESSION: "1" } });
   for (const labels of [{ "routr.worker": "worker" }, [], "bad"]) {
     terminal.labels = labels;
     await hook(start);
@@ -299,7 +301,10 @@ test("a detached worker label and native child marker exclude a terminal without
     expect(await (await open()).connect()).toBeUndefined();
   }
   terminal.labels = { unrelated: "ok" };
-  await hook(start);
+  await hookProcess.hook({ ...start, agent_id: "subordinate" });
+  expect(await (await open()).connect()).toBeUndefined();
+  await hookProcess.hook(start);
+  expect(await hookProcess.connect()).toBeUndefined();
   const endpoint = await open();
   env.CLAUDE_CODE_CHILD_SESSION = "yes";
   expect(await endpoint.connect()).toBeUndefined();
@@ -344,17 +349,18 @@ test("foreground verification is repeated after a busy publication", async () =>
 });
 
 test("unattached session ends survive archival and cannot block a fresh session", async () => {
-  const { file, open, hook, start, end, advance, env } = await setup();
+  const { file, open, hook, start, end, advance, env, cwd, clock } = await setup();
   await hook(end);
-  for (let i = 0; i < 255; i++) {
-    const session = crypto.randomUUID();
-    const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
-    await other.hook({ ...end, session_id: session });
-  }
+  projectStore(cwd, clock).edit((s, _now, archived) => {
+    for (let i = 0; i < 255; i++)
+      endRoute(s.members, { harness: "claude", session: crypto.randomUUID() }, "0".repeat(64), archived);
+  });
   advance(10_000);
   await hook(start);
   expect(await (await open()).connect()).toBeUndefined();
-  expect(JSON.parse(readFileSync(file, "utf8")).archive).toBeString();
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  expect(state.archive).toBeString();
+  expect(state.participation.starts).toEqual([]);
   const session = crypto.randomUUID();
   const next = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
   await next.hook({ ...start, session_id: session });
