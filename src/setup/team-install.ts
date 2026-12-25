@@ -7,9 +7,9 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
-import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, STATE_DIR, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, excludeProject, retryBusy, teamDirectory } from "../teams/store.ts";
-import { serverPlan, teamSettings } from "./team-settings.ts";
+import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
+import { automatic, excludeProject, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
+import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
 const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 const receipt = "claude-install.json", changing = "claude-install.lock";
@@ -20,10 +20,11 @@ function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
 export function teamUninstallBlock(root: string) {
   try {
-    const dir = join(STATE_DIR(root), "teams");
-    if (!stat(join(dir, receipt)) && !stat(join(dir, changing))) {
-      const control = snapshot(join(dir, "automatic.json"), true);
-      if (!control.raw || fields(control.data).generation === null) return;
+    const { dir, enabled, recorded } = installationStatus(root);
+    if (!enabled && !stat(join(dir, receipt)) && !stat(join(dir, changing))) {
+      if (!recorded) return;
+      const current = files(root, true);
+      if (!referencesTeam(current.settings, current.server)) return;
     }
   } catch { /* cannot establish absence */ }
   return "routr uninstall removed nothing. Finish team setup and run routr team disable before removing the binary.";
@@ -66,7 +67,11 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
     if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
-      const on = automatic(), proof = snapshot(join(STATE_DIR(), "teams", receipt), true);
+      const { enabled: on, recorded, dir } = installationStatus(), proof = snapshot(join(dir, receipt), true);
+      if (!on && !proof.raw && recorded) {
+        const current = files(root, true);
+        requireSafe(!referencesTeam(current.settings, current.server));
+      }
       if (!on && !proof.raw) return { ok: true, text: "Automatic team participation is off." };
       const record = fields(proof.data);
       requireSafe(on && record.stage === "ready" && record.plan && Object.keys(record).length === 2);
@@ -92,7 +97,11 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
         withdrawn = true;
       }
       const saved = snapshot(proof, true), prior = fields(saved.data);
-      if (!enable && !saved.raw) return { ok: true, text: "Participation off. No recorded registration to remove." };
+      if (!enable && !saved.raw) {
+        const current = files(root, true);
+        requireSafe(!referencesTeam(current.settings, current.server));
+        return { ok: true, text: "Participation off. No recorded registration to remove." };
+      }
       const save = (stage: string, plan: unknown) => {
         owned();
         requireSafe(!stat(proof + ".tmp." + process.pid));

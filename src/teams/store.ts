@@ -111,12 +111,19 @@ function installation(file: string) {
 // Global installation changes never enumerate projects. The only shared
 // critical section with mail is the final check and atomic publication.
 export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
+// A read-only installation check, including for uninstall before it
+// creates a state folder. Use the same validation as delivery.
+export function installationStatus(root = ownRoot()) {
+  const dir = join(STATE_DIR(root), "teams"), file = join(dir, "automatic.json");
+  if (!stat(dir)) return { dir, recorded: false, enabled: false };
+  const checked = directory(root, STATE_DIR(root));
+  return { dir: checked, recorded: !!stat(file), enabled: !!installation(file) };
+}
 export function automatic(enable?: boolean) {
   try {
-    if (enable === undefined && !stat(join(STATE_DIR(), "teams"))) return false;
+    if (enable === undefined) return installationStatus().enabled;
     const file = join(teamDirectory(), "automatic.json");
-    let generation = installation(file);
-    if (enable === undefined) return !!generation;
+    let generation: string | null = null;
     if (typeof enable !== "boolean") throw new Error();
     if (!underGuard(file, () => {
       generation = installation(file);
@@ -207,7 +214,7 @@ function openProject(cwd: string, clock: () => number) {
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
-        return generation ? underGuard(control, publish) : publish();
+        return generation && before !== after ? underGuard(control, publish) : publish();
       })) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.

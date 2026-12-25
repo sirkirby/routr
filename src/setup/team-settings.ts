@@ -15,11 +15,29 @@ function group(binary: string, event: Event) {
   return { ...(event === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command: binary, args: ["team", "claude-hook"], timeout: 5 }] };
 }
-function related(h: Data, binary: string) {
+function related(h: Data) {
   if (h.type !== "command" || typeof h.command !== "string") return false;
-  if (h.command === binary || /\broutr(?:\.exe)?["']?\s+team\s+claude-hook\b/i.test(h.command)) return true;
+  if (/\broutr(?:\.exe)?["']?\s+team\s+claude-hook\b/i.test(h.command)) return true;
   return /(?:^|[/\\])routr(?:\.exe)?$/i.test(h.command) && Array.isArray(h.args) &&
     h.args[0] === "team" && h.args[1] === "claude-hook";
+}
+// Used after a receipt was lost. A reference is enough to stop
+// uninstall but never enough to claim ownership or remove anything.
+export function referencesTeam(settings: unknown, server: unknown) {
+  if (object(server) && Array.isArray(server.args) && server.args[0] === "team" && server.args[1] === "claude-mcp") return true;
+  if (!object(settings)) refuse();
+  if (!Object.hasOwn(settings, "hooks")) return false;
+  if (!object(settings.hooks)) refuse();
+  return !teamGroups(settings.hooks).next().done;
+}
+function* teamGroups(hooks: Data) {
+  for (const [name, groups] of Object.entries(hooks)) {
+    if (!Array.isArray(groups)) refuse();
+    for (const [index, item] of groups.entries()) {
+      if (!object(item) || !Array.isArray(item.hooks) || !item.hooks.every(object)) refuse();
+      if (item.hooks.some(related)) yield { name, index, item };
+    }
+  }
 }
 function proof(value: unknown, binary: string): Receipt {
   if (!object(value) || !Array.isArray(value.events) || typeof value.root !== "boolean") refuse();
@@ -50,15 +68,10 @@ export function teamSettings(input: Input) {
   const hooks = root ? {} : settings.hooks;
   if (!object(hooks)) refuse();
   const found = new Map<Event, number>();
-  for (const [name, groups] of Object.entries(hooks)) {
-    if (!Array.isArray(groups)) refuse();
-    for (const [index, item] of groups.entries()) {
-      if (!object(item) || !Array.isArray(item.hooks) || !item.hooks.every(object)) refuse();
-      if (!item.hooks.some(h => related(h, binary))) continue;
-      const event = events.find(e => e === name);
-      if (!prior || !event || found.has(event) || !isDeepStrictEqual(item, group(binary, event))) refuse();
-      found.set(event, index);
-    }
+  for (const { name, index, item } of teamGroups(hooks)) {
+    const event = events.find(e => e === name);
+    if (!prior || !event || found.has(event) || !isDeepStrictEqual(item, group(binary, event))) refuse();
+    found.set(event, index);
   }
   if (prior && found.size !== events.length) refuse();
   if (!enabled) {

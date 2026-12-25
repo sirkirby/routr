@@ -74,3 +74,14 @@ test("a concurrent installation change wins before publication and a damaged swi
   await expect(who.open()).rejects.toThrow(/^unavailable$/);
   expect(readFileSync(file, "utf8")).toBe('{"generation":"malformed secret"}');
 });
+
+test("a read in another project checks the generation without taking the publication guard", () => {
+  const f = fixture(), project = projectStore(f.cwd, f.clock);
+  automatic(true);
+  const current = () => project.edit(s => s.participation?.generation);
+  const value = current();
+  const guard = join(dirname(f.file), "automatic.json.takeover");
+  writeFileSync(guard, String(process.pid));
+  expect(current()).toBe(value);
+  expect(() => project.edit(s => { s.participation.starts = [{ route: "a".repeat(64), issued: f.clock() }]; })).toThrow("busy");
+});

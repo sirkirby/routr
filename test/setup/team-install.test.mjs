@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { scratch } from "../helpers.mjs";
+import { scratch, SCRIPT } from "../helpers.mjs";
 import { configureTeam } from "../../src/setup/team-install.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { automatic } from "../../src/teams/store.ts";
@@ -173,4 +173,41 @@ scenario("an empty Claude account override cannot direct registration into the w
   process.env.CLAUDE_CONFIG_DIR = "";
   expect(await act("enable")).toBe(false);
   expect(calls).toHaveLength(0);
+});
+
+scenario("a lost receipt cannot leave a false clean disable or let uninstall strand hooks", async ({ act, proof, settings, registry, root, calls }) => {
+  const dry = () => uninstall(["--dry-run", "--json"], { home: root, accounts: [], senderStatus: () => false });
+  expect(await act("enable")).toBe(true);
+  unlinkSync(proof);
+  expect(await act("disable")).toBe(false);
+  expect(automatic()).toBe(false);
+  expect(await act("status")).toBe(false);
+  expect((await dry()).ok).toBe(false);
+  write(settings, original);
+  expect((await dry()).ok).toBe(false);
+  expect(await act("disable")).toBe(false);
+  expect(calls).toHaveLength(1);
+  write(registry, { mcpServers: neighbor });
+  expect(await act("disable")).toBe(true);
+  expect((await dry()).ok).toBe(true);
+  write(join(dirname(proof), "automatic.json"), { generation: null, unknown: true });
+  expect((await dry()).ok).toBe(false);
+});
+
+scenario("interruption before add can be cleared offline", async ({ act, proof }) => {
+  expect(await act("enable", { mcp: async () => false })).toBe(false);
+  expect(read(proof).stage).toBe("adding");
+  expect(await act("disable", { check: async () => false })).toBe(true);
+  expect(existsSync(proof)).toBe(false);
+});
+
+scenario("project errors do not advise disabling unrelated projects", ({ root }) => {
+  for (const action of ["include", "exclude"]) {
+    const p = Bun.spawnSync([process.execPath, "--no-env-file", SCRIPT, "team", action], {
+      cwd: root, env: { HOME: root, USERPROFILE: root, PATH: process.env.PATH }, stdin: "ignore",
+    });
+    expect(p.exitCode).toBe(1);
+    expect(p.stderr.toString()).toContain("Git project");
+    expect(p.stderr.toString()).not.toContain("team disable");
+  }
 });

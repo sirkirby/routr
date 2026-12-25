@@ -70,6 +70,7 @@ test("invalid settings, disabled hooks and executable substitutions are refused 
 
 test("similar third-party commands and prompt text do not establish ownership or block registration", () => {
   const other = [
+    { hooks: [{ type: "command", command: binary, args: ["statusline"] }] },
     { hooks: [{ type: "command", command: "/path/my-claude-hooks", args: ["claude-hook"] }] },
     { hooks: [{ type: "prompt", prompt: "Does this look like a claude-hook or another task?" }] },
   ];
