@@ -223,6 +223,8 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
       const prior = receipt(m, r.participant);
       return m.text && prior && open(s, m, prior);
     });
+    // All peers together may use only a fraction of a worker's inbox.
+    if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
     if (outstanding.length >= 256) throw new Error("inbox full");
   }
   const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
@@ -298,7 +300,8 @@ export function setPeers(s: State & { permits?: { request: string }[] }, me: Mem
   peers(s, me, left, right, allow, check);
   if (allow) return;
   const subject = pairSubject(left, right);
-  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject);
+  const grant = pair(s.pairs, left, right)?.grant;
+  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject && p.request !== grant);
   for (const m of s.messages) {
     if (m.sender === left && m.to === right || m.sender === right && m.to === left)
       for (const r of m.recipients) r.withdrawn = true;

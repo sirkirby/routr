@@ -2154,7 +2154,8 @@ Presenting a message leaves it unread. A worker has the following tools.
 | `read`, `requests`, `ack` | Same inputs and results as for a lead, limited to this worker. |
 | `answer` | `reply_to` and `text`. Same as a lead's reply to a question it has read. |
 
-Peer notes use the same size limit, retry key and retention as other messages. A lead can enable a pair
+Peer notes use the same size limit, retry key and retention as other messages. A worker can have up to
+32 outstanding peer notes across all its peers, leaving room for the lead. A lead can enable a pair
 only for two of its own reachable workers. The workers cannot request an answer from a peer or broadcast.
 Revoking the pair withdraws its deliveries and invalidates outstanding note approvals. Granting the pair
 again does not restore access to old notes. The owner can still inspect retained notes without marking

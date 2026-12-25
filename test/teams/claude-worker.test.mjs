@@ -166,6 +166,17 @@ test("direct workers can share a notice only while their lead grants that exact 
   await use("peers", grant);
   expect(await channel.invoke("peer_note", pending)).toBeUndefined();
   expect(await use("peer_history")).toEqual(listing);
+  // The foreground check happens between consumption and publication.
+  const delayed = await a.grant("peer_note", { ...note, key: messageKey(a.clock()) });
+  const reset = async () => {
+    await use("peers", { ...grant, allow: false });
+    await use("peers", grant);
+    return true;
+  };
+  const project = projectStore(a.cwd, a.clock);
+  expect(await invokeRequest(project, s => s.members.find(m => m.id === a.target),
+    reset, "peer_note", delayed)).toBeUndefined();
+  expect(await use("peer_history")).toEqual(listing);
 });
 
 test("only one live worker connection receives calls and a reconnect retires old approvals", async () => {

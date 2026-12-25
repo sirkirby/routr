@@ -44,7 +44,7 @@ const tools = [
 
 const workerTools = [
   tool("roster", "Find your lead and the workers your lead allows you to contact. Includes a fresh key.", {}),
-  tool("peer_note", "Share a short notice with one permitted worker. Your lead can read it. Use a fresh key for each note.", {
+  tool("peer_note", "Share a short notice with one permitted worker. Your lead can read it. Use a fresh roster key. For an uncertain result retry the identical note with the same key.", {
     key: { type: "string" }, to: message, text: body,
   }),
   tool("inbox", "Unread mail for this worker and a fresh key to ask your lead a question.", {}),

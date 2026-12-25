@@ -37,8 +37,8 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
     return { server, name, key: args.reply_to, text: args.text } as const;
 }
 type Operation = NonNullable<ReturnType<typeof operation>>;
-const subject = (me: Member, call: Operation) =>
-  call.name === "peer_note" ? pairSubject(me.id, call.to) :
+const subject = (s: State, me: Member, call: Operation) =>
+  call.name === "peer_note" ? pair(s.pairs, me.id, call.to)?.grant ?? pairSubject(me.id, call.to) :
   call.name === "peers" ? pairSubject(call.key, call.to) :
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
@@ -60,7 +60,7 @@ function eligible(s: State, me: Member, call: Operation) {
 export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr") {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const call = operation(name, fields(input), server);
-  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(me, call), call, now);
+  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(s, me, call), call, now);
 }
 
 type Verify = (s: State, now: number) => Member | undefined;
@@ -108,7 +108,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   }
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
-    if (!me || !validAt(permit, now) || permit.request !== subject(me, call) || !eligible(s, me, call)) return;
+    if (!me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
     me.seen = now;
     const delivery = (m: Member) => available(project, m, { direct: true });
     const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });
