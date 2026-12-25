@@ -23,7 +23,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
     if (!s.participation || !w || w.isolated || target?.status !== "open" ||
       !s.members.some(m => m.id === w.owner && m.route && m.status === "open")) return;
     return { generation: s.participation.generation, run: w.run, name: w.name };
-  }));
+  }), 8);
   if (!entry) return;
   const { generation, run, name } = entry;
   const instance = createHash("sha256").update(JSON.stringify([project.project, generation, run, session, parent])).digest("hex");

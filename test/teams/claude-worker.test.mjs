@@ -315,3 +315,22 @@ test("a new approval can fence a stranded reminder but cannot repeat a claimed o
   expect((await use("cancel", { message_id: result.message_id })).recall).toBe("too_late");
   await channel.disconnect();
 });
+
+test("a fresh worker hook tolerates brief contention before it can identify the worker", async () => {
+  const f = setup();
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const guard = f.file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const release = setTimeout(() => rmSync(guard), 180);
+  try {
+    const approved = await f.grant("roster", {});
+    expect(await channel.invoke("roster", approved)).toHaveProperty("members");
+  } finally {
+    clearTimeout(release);
+    rmSync(guard, { force: true });
+    await channel.disconnect();
+  }
+});
