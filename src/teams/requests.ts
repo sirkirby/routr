@@ -44,7 +44,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   const permit = await spend(project, member, callId, call);
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
-  if (!permit || !await live()) return;
+  if (!permit) return;
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
     if (!me || !validAt(permit, now) || permit.request !== (call.key ?? me.id) || !eligible(s, me, call)) return;
@@ -58,5 +58,5 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     }
     const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, m => checkAddress(project, m));
     return { message_id: saved.message_id, reply_to: call.key };
-  }));
+  }), 4, live);
 }
