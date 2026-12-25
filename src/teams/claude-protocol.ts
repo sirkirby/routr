@@ -31,7 +31,8 @@ const tools = [
   tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: body }),
   tool("retire_worker", "Retire your unconfirmed reservation only after inspection and cleanup. Use the immutable run from roster or launch.", { run: message }),
   { name: "progress", description: "Check new worker outcomes and mail. For a short wait pass timeout_ms. " +
-    "Omit runs for all your workers or use [] for mail only. Use roster_key null to watch leads, then reuse selection.",
+    "Omit runs for all workers, use [] for mail only, or pass run values from roster or launch_worker. The ledger run_id is separate. " +
+    "Use roster_key null to watch leads, then reuse selection from progress.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       runs: { type: "array", items: message, uniqueItems: true, maxItems: 256 },
       roster_key: { type: ["string", "null"], pattern: "^[a-f0-9]{64}$" },

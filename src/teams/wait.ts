@@ -4,7 +4,7 @@ import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
 import { active, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
-import { TeamError, type Project, type State } from "./store.ts";
+import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
@@ -101,8 +101,7 @@ export async function waitForMember(project: Project, member: (s: State, now: nu
   for (;;) {
     let result;
     // Never hold the mailbox guard while checking foreground ownership.
-    if (live && !await live()) throw new TeamError("unavailable");
-    try { result = poll(); }
+    try { result = live ? await retryBusy(poll, 4, live) : poll(); }
     catch (error) {
       // The wait owns its deadline. A zero-timeout observation tries once.
       const left = deadline - performance.now();

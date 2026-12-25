@@ -64,15 +64,16 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 If team tools are available, check `roster` and `inbox` at startup and before landing changes. Share your
 purpose with `describe` (200 UTF-8 bytes). Coordinate overlaps and integration order with other leads.
-Send `message` with a fresh roster key, an address and `request` true for questions. Retry with identical
+Send `message` with a fresh `key` from `roster`, an address and `request` true for questions. Retry with identical
 inputs. Limit mail to 4096 UTF-8 bytes. Reserve `project` for news other leads need, `team` for all your workers.
 Address changes directly. Corrections still use `routr send --kind fix`.
 
 Use `launch_worker` for enrolled Claude workers (see `references/launch.md`). Keep reviews isolated.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
 Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
-Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. Pass `runs` for selected IDs or
-`[]` for mail only. Track leads with `roster_key` null initially. Reuse the returned `selection`.
+Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. For `runs`, use the worker's `run` from
+`roster` or `launch_worker`. The ledger's `run_id` is separate. Use `[]` for mail only. To track leads, pass
+`roster_key` null initially. Reuse the returned `selection` from `progress`.
 
 Check `requests` for open questions, including read ones. Use `read` before `reply` with the question ID.
 An `ack` dismisses a notice or answer. Check sent mail with `status`. Recheck unavailable recipients before

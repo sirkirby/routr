@@ -2145,12 +2145,17 @@ retry. The standard launch record and cleanup rules apply.
 Presenting a message leaves it unread.
 
 With no arguments, `progress` checks all your workers immediately. Supply up to 256 distinct immutable
-run IDs in `runs` to narrow the selection. An empty array checks only mail and any requested roster
+worker `run` values from `launch_worker` or `roster` in `runs` to narrow the selection. The ledger's
+`run_id` is a different identifier. An empty array checks only mail and any requested roster
 changes. A missing or unrelated run reports `stale` without revealing another team's progress.
 Use `roster_key: null` to see the other local leads. Pass the returned key on later calls to receive
-`leads` only when that view changes. Descriptions are correspondence.
+`leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
+Descriptions are correspondence. Only `progress` returns `roster_key`. Use the separate `key` from `roster`
+to send a message.
 Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks the foreground.
-Those checks can take additional time. The call returns early on new mail, a turn outcome, a worker
+Those checks and brief lock retries can take additional time. Each poll must finish within the original
+ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
+Use fresh approval and the same selection to check again. The call returns early on new mail, a turn outcome, a worker
 notice or a requested roster change. With any options, the result adds `selection` (the supplied runs and
 current roster key, as applicable) and `missing` (always empty when selecting by run ID). Reuse the
 selection to check again. The timeout applies to one call only. No background listener stays behind.

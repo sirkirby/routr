@@ -27,7 +27,7 @@ async function project() {
     }
     async function invoke(name, args) {
       const r = await rpc("tools/call", { name, arguments: args });
-      if (r.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
+      if (r?.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
     const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
     return { use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
@@ -168,4 +168,20 @@ test("loss of foreground during a wait leaves the next presentation for the lead
   expect(count).toBe(2);
   expect(await owner.invoke("progress", approved)).toBeUndefined();
   expect((await owner.use("progress")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
+});
+
+test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
+  const lead = await project();
+  let started, checks = 0;
+  const owner = await lead("linked", () => { checks++; started?.(); return true; });
+  const idle = await owner.use("progress", { runs: [], timeout_ms: 20 });
+  expect(idle).toEqual({ workers: [], messages: [], missing: [], selection: { runs: [] } });
+  const approved = await owner.approve("progress", { timeout_ms: 4000 });
+  const first = new Promise(resolve => { started = resolve; });
+  const before = checks;
+  const wait = owner.invoke("progress", approved);
+  await first;
+  await owner.close();
+  expect(await wait).toBeUndefined();
+  expect(checks).toBe(before + 1);
 });
