@@ -1151,3 +1151,11 @@ first still runs (whether both then write one session, and what herdr names for 
 cleanup's look and its close; a harness the person quit and started again in the pane's shell;
 how long herdr's report can lag a change; a pane whose shell names another config folder than cleanup's (the
 harness is asked in cleanup's own, or the worker's account's); Codex and Antigravity panes; Windows and Linux.
+
+### Claude Code child marker in a direct hook
+
+On 2026-12-25, Claude Code 2.1.358 on macOS started a direct interactive session in a parentless herdr-core
+terminal in a disposable linked worktree. With invocation-only command hooks and an MCP server, a diagnostic
+build recorded whether `CLAUDE_CODE_CHILD_SESSION` was nonempty in each process. It was set on the startup hook
+and absent from the server. There was no prompt. The marker alone cannot distinguish a native subagent event
+from a direct hook event. This observation covers one launch and one harness version.
