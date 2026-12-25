@@ -992,8 +992,8 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 The Claude Code team endpoints do not change harness settings. Setup does not enable them. They require
 participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
-Linked worktrees share a project. Separate clones do not. A worker label or native child marker rules out lead
-access. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
+Linked worktrees share a project. Separate clones do not. A worker label or a child marker on the server rules out lead
+access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A question expires after 30 days, shortened to at most seven more days on resolution. An answer
