@@ -17,7 +17,7 @@ test("a separate registration preserves existing groups and ownership of empty k
     const { hooks } = added.settings;
     expect(hooks.SessionStart.at(-1).hooks[0]).toMatchObject({ type: "command", command: binary, args: ["team", "claude-hook"] });
     expect(hooks.PreToolUse.at(-1).matcher).toBe("^mcp__routr__");
-    expect(added.server).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"] });
+    expect(added.server).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} });
     expect(JSON.stringify(added.receipt)).not.toContain("private");
     expect(plan(added.settings, added.receipt, true, added.server)).toEqual(added);
     expect(plan(added.settings, added.receipt, false, added.server)).toEqual({ settings: original });

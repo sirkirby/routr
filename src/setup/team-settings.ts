@@ -35,7 +35,7 @@ export function teamSettings(input: Input) {
     basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr") || typeof enabled !== "boolean") refuse();
   const settings = structuredClone(input.settings);
   if (!object(settings) || enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse();
-  const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"] };
+  const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
   if (prior ? !isDeepStrictEqual(input.server, server) : input.server !== undefined) refuse();
 
