@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Optionally alert a running worker to check its inbox when you answer its question. (#333)
 - Check specific worker runs and wait briefly for local leads or new mail with the progress tool. (#332)
 - Let two enrolled workers exchange short notes with their lead’s permission. The lead can inspect the notes without marking them read. (#331)
 - Claude Code leads can launch a headless team worker, exchange questions and check progress through Routr’s MCP tools. (#330)
