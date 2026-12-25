@@ -6,7 +6,7 @@ import { claudeProtocol, hookResponse } from "./claude-protocol.ts";
 
 const limit = 64 * 1024;
 const decode = (raw: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
-type Write = (line: string) => Promise<void>;
+type Write = (line: string, signal?: AbortSignal) => Promise<void>;
 type Options = Parameters<typeof claudeSession>[1];
 
 export async function claudeHook(cwd: string, input: Readable, write: Write, options?: Options) {
@@ -27,10 +27,22 @@ export async function claudeHook(cwd: string, input: Readable, write: Write, opt
 export async function claudeStdio(cwd: string, input: Readable, write: Write, options?: Options) {
   // Keep reading while a request waits for startup or foreground evidence.
   // Pausing reads inside a request also delays EOF, which revokes authority.
-  const opening = claudeSession(cwd, options).catch(() => undefined).then(claudeProtocol);
+  const controller = new AbortController(), { signal } = controller;
+  const opening = claudeSession(cwd, options, signal).catch(() => undefined).then(claudeProtocol);
   let closed = false, count = 0, bytes = 0, pending = Promise.resolve();
+  // Only one write may be pending. Let EOF release the queue even when a
+  // client has stopped draining its output pipe.
+  let unblock: (() => void) | undefined;
+  async function send(line: string) {
+    if (closed) return;
+    const abandoned = new Promise<void>(resolve => { unblock = resolve; });
+    try { await Promise.race([write(line, signal), abandoned]); }
+    finally { unblock = undefined; }
+  }
   const close = () => {
     closed = true;
+    controller.abort();
+    unblock?.();
     return opening.then(server => server.close());
   };
   input.once("close", close);
@@ -58,11 +70,11 @@ export async function claudeStdio(cwd: string, input: Readable, write: Write, op
             if (!raw) throw new Error();
             request = decode(raw);
           } catch {
-            await write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n");
+            await send(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n");
             return;
           }
           const result = await server.respond(request);
-          if (!closed && result) await write(JSON.stringify(result) + "\n");
+          if (!closed && result) await send(JSON.stringify(result) + "\n");
         }).catch(() => {
           void close();
           input.destroy();
