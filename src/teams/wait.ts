@@ -4,7 +4,7 @@ import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
 import { active, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
-import { TeamError, type Project, type State } from "./store.ts";
+import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
@@ -60,7 +60,12 @@ export function progress(project: Project, s: State, me: Member, selected?: stri
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
+export async function wait(project: Project, who: Caller, options: Options = {}, lease = defaultLease) {
+  return waitForMember(project, (s, now) => active(s.members, who, now), options, lease);
+}
+
+export async function waitForMember(project: Project, member: (s: State, now: number) => Member | undefined,
+  { names, runs, roster_key, timeout = 0, pause = sleep }: Options, lease = defaultLease, live?: () => Promise<boolean>) {
   // A saved selection with zero matches is mail-only. Only an omitted
   // selection follows all direct workers, including those launched later.
   if (roster_key != null && !digest(roster_key) || !Number.isSafeInteger(timeout) || timeout < 0 ||
@@ -72,8 +77,8 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
   let selected = runs ? [...new Set(runs)] : undefined;
   const deadline = performance.now() + timeout, renew = Math.ceil(lease / 2);
   const poll = () => project.edit((s, now) => {
-    const me = active(s.members, who, now);
-    if (me.worker) throw new TeamError("lead required");
+    const me = member(s, now);
+    if (!me || me.worker) throw new TeamError("lead required");
     // An idle poll should not rewrite the project snapshot just for presence.
     if (now - me.seen >= renew) me.seen = now;
     const missing: string[] = [];
@@ -95,7 +100,8 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
   });
   for (;;) {
     let result;
-    try { result = poll(); }
+    // Never hold the mailbox guard while checking foreground ownership.
+    try { result = live ? await retryBusy(poll, 4, live) : poll(); }
     catch (error) {
       // The wait owns its deadline. A zero-timeout observation tries once.
       const left = deadline - performance.now();

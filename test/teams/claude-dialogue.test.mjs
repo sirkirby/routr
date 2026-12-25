@@ -7,10 +7,10 @@ async function project() {
   const { cwd, peer, clock } = fixture();
   participate(cwd, true, clock);
   let n = 0;
-  return async function lead(path = cwd) {
+  return async function lead(path = cwd, visible = () => true) {
     const session = crypto.randomUUID(), address = "t" + (++n);
     const env = { CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "local" };
-    const run = async () => ({ code: 0, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
+    const run = async () => ({ code: await visible() ? 0 : 1, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,
       foreground: { pid: process.ppid, name: "claude", cwd: path === "linked" ? peer : path, argv: ["claude"] } }) });
     const dir = path === "linked" ? peer : path;
     const open = () => claudeSession(dir, { env, run, clock });
@@ -27,7 +27,7 @@ async function project() {
     }
     async function invoke(name, args) {
       const r = await rpc("tools/call", { name, arguments: args });
-      if (r.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
+      if (r?.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
     const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
     return { use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
@@ -110,4 +110,78 @@ test("senders can distinguish an outstanding question from an unavailable recipi
   expect(await delivery()).toBe("unavailable");
   expect((await a.use("message", args)).recipients[0]).toMatchObject({ participant: to, delivery: "unavailable" });
   expect((await a.use("cancel", { message_id })).recipients[0].withdrawn).toBe(true);
+});
+
+test("a scoped progress check follows a lead joining and addresses mail even without selected workers", async () => {
+  const lead = await project(), a = await lead();
+  const first = await a.use("progress", { runs: [], roster_key: null });
+  expect(first.leads).toEqual([]);
+  expect(first.selection.runs).toEqual([]);
+  const b = await lead("linked");
+  await b.use("describe", { description: "Release coordination" });
+  const changed = await a.use("progress", first.selection);
+  expect(changed.leads.map(m => m.description)).toEqual(["Release coordination"]);
+  expect(changed.selection.roster_key).not.toBe(first.selection.roster_key);
+  const { participant } = await a.use("roster");
+  const watching = a.use("progress", { ...changed.selection, timeout_ms: 3000 });
+  const letter = await b.use("message", { to: participant, request: true, key: (await b.use("roster")).key, text: "Ready?" });
+  const next = await watching;
+  expect(next.selection).toEqual(changed.selection);
+  expect(next.messages.map(m => m.message_id)).toEqual([letter.message_id]);
+  expect(next.workers).toEqual([]);
+  expect(next.leads).toBeUndefined();
+  expect(JSON.stringify(next)).not.toContain("Ready?");
+  expect((await a.use("inbox"))[0].read).toBe(false);
+  expect((await a.use("progress", next.selection)).messages).toEqual([]);
+});
+
+test("scope and wait length are bound to the approval and a missing run stays stale", async () => {
+  const lead = await project(), a = await lead(), run = "1".repeat(32);
+  for (const args of [{ timeout_ms: -1 }, { timeout_ms: 5001 }, { timeout_ms: 0.5 }, { runs: null },
+    { runs: ["name"] }, { runs: [run, run] }, { roster_key: "wrong" }, { owner: run }])
+    expect(await a.approve("progress", args)).toBeUndefined();
+  const args = { runs: [run], timeout_ms: 1, roster_key: null };
+  const approved = await a.approve("progress", args);
+  expect(approved.callId).toBeString();
+  expect(await a.invoke("progress", { ...approved, runs: [] })).toBeUndefined();
+  expect(await a.invoke("progress", approved)).toBeUndefined();
+  const observed = await a.use("progress", args);
+  expect(observed.workers).toEqual([{ run, state: "stale", notice: false, turns: [] }]);
+  expect(observed.selection.runs).toEqual([run]);
+});
+
+test("loss of foreground during a wait leaves the next presentation for the lead", async () => {
+  const lead = await project(), sender = await lead();
+  let probe = () => true;
+  const owner = await lead("linked", () => probe());
+  const { participant } = await owner.use("roster");
+  const key = (await sender.use("roster")).key;
+  const approved = await owner.approve("progress", { timeout_ms: 3000 });
+  let count = 0, letter;
+  probe = async () => {
+    if (++count === 1) return true;
+    letter = await sender.use("message", { key, to: participant, request: true, text: "Can I merge?" });
+    return false;
+  };
+  expect(await owner.invoke("progress", approved)).toBeUndefined();
+  probe = () => true;
+  expect(count).toBe(2);
+  expect(await owner.invoke("progress", approved)).toBeUndefined();
+  expect((await owner.use("progress")).messages.map(m => m.message_id)).toEqual([letter.message_id]);
+});
+
+test("an idle check reaches its timeout and closing a connection withdraws a pending wait", async () => {
+  const lead = await project();
+  let started, checks = 0;
+  const owner = await lead("linked", () => { checks++; started?.(); return true; });
+  const idle = await owner.use("progress", { runs: [], timeout_ms: 20 });
+  expect(idle).toEqual({ workers: [], messages: [], missing: [], selection: { runs: [] } });
+  const approved = await owner.approve("progress", { timeout_ms: 4000 });
+  const first = new Promise(resolve => { started = resolve; });
+  const before = checks;
+  const wait = owner.invoke("progress", approved);
+  await first;
+  await owner.close();
+  expect(await wait).toBeUndefined();
+  expect(checks).toBe(before + 1);
 });

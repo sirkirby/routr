@@ -2087,7 +2087,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
 | `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
 | `retire_worker` | Immutable worker `run` | Returns `retired: true` only for your pending or uncertain reservation after cleanup. Never stops a worker. |
-| `progress` | None | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
+| `progress` | Optional `runs`, `timeout_ms` and `roster_key` | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
 | `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address, `project` for other leads, or `team` for your enrolled workers. |
@@ -2142,7 +2142,25 @@ retry. The standard launch record and cleanup rules apply.
 
 `progress` consumes this lead's new observations only. Each worker entry gives its `run`, `state`, a
 `notice` flag and newly observed `turns` with turn number and outcome. Use ordinary named wait for reports.
-Presenting a message leaves it unread. A worker has the following tools.
+Presenting a message leaves it unread.
+
+With no arguments, `progress` checks all your workers immediately. Supply up to 256 distinct immutable
+worker `run` values from `launch_worker` or `roster` in `runs` to narrow the selection. The ledger's
+`run_id` is a different identifier. An empty array checks only mail and any requested roster
+changes. A missing or unrelated run reports `stale` without revealing another team's progress.
+Use `roster_key: null` to see the other local leads. Pass the returned key on later calls to receive
+`leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
+Descriptions are correspondence. Only `progress` returns `roster_key`. Use the separate `key` from `roster`
+to send a message.
+Set `timeout_ms` to a whole number from 0 to 5000 for a short wait. Each poll rechecks the foreground.
+Those checks and brief lock retries can take additional time. Each poll must finish within the original
+ten-second approval lifetime. If a permission prompt used most of it, a wait can expire without a result.
+Use fresh approval and the same selection to check again. The call returns early on new mail, a turn outcome, a worker
+notice or a requested roster change. With any options, the result adds `selection` (the supplied runs and
+current roster key, as applicable) and `missing` (always empty when selecting by run ID). Reuse the
+selection to check again. The timeout applies to one call only. No background listener stays behind.
+
+A worker has the following tools.
 
 | Worker tool | Input and result |
 |---|---|

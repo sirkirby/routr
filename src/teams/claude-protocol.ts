@@ -30,7 +30,14 @@ const tools = [
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
   tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: body }),
   tool("retire_worker", "Retire your unconfirmed reservation only after inspection and cleanup. Use the immutable run from roster or launch.", { run: message }),
-  tool("progress", "Check new turn outcomes for your enrolled workers and newly presented mail. Use inbox for unread mail.", {}),
+  { name: "progress", description: "Check new worker outcomes and mail. For a short wait pass timeout_ms. " +
+    "Omit runs for all workers, use [] for mail only, or pass run values from roster or launch_worker. The ledger run_id is separate. " +
+    "Use roster_key null to watch leads, then reuse selection from progress.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      runs: { type: "array", items: message, uniqueItems: true, maxItems: 256 },
+      roster_key: { type: ["string", "null"], pattern: "^[a-f0-9]{64}$" },
+      timeout_ms: { type: "integer", minimum: 0, maximum: 5000 }, callId: reserved,
+    } } },
   { name: "launch_worker", description: "Launch one headless Claude worker in a new worktree on the default account. " +
     "Use absolute paths for task_file, advice from dispatch and optional rules_file. Inspect before retrying. Never use for isolated reviews.",
     inputSchema: { type: "object", additionalProperties: false, properties: { ...launchSchema.properties, callId: reserved },

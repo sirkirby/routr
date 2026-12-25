@@ -62,23 +62,23 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 ## Local coordination
 
-When the Routr team tools are available to you as a lead, check `roster` and `inbox` at the start and before
-landing shared changes. Use `describe` for a shareable purpose (200 UTF-8 bytes at most). If work overlaps, contact that lead.
-Keep messages and replies brief (4096 UTF-8 bytes at most). Use `message` with a fresh roster key and a participant address. Set `request` to true
-for a question. Keep the same key and inputs if the result is uncertain. Reserve `project` for news other
-leads need, such as a release window. Coordinate integration order yourselves.
-Use `launch_worker` for enrolled headless Claude workers as described in `references/launch.md`.
-Check `progress` for your team's new turns and mail. Address changed assumptions to affected workers.
-When two workers need to coordinate, use `peers` with their participant addresses as `left` and `right`
-and `allow` set to true. Revoke with false. Check `peer_history` for notes, then pass a `message_id` to
-read one. Resolve changes to the plan yourself. Keep independent reviews isolated.
-Use `team` only for news all your enrolled workers need. A correction still goes through `routr send --kind fix`.
+If team tools are available, check `roster` and `inbox` at startup and before landing changes. Share your
+purpose with `describe` (200 UTF-8 bytes). Coordinate overlaps and integration order with other leads.
+Send `message` with a fresh `key` from `roster`, an address and `request` true for questions. Retry with identical
+inputs. Limit mail to 4096 UTF-8 bytes. Reserve `project` for news other leads need, `team` for all your workers.
+Address changes directly. Corrections still use `routr send --kind fix`.
 
-Use `requests` for outstanding questions, including ones already read. Use `read` for the selected message,
-`ack` for a receipt and `reply` with the question's ID for an answer. Read first if needed. Acknowledging a notice or answer dismisses it from the inbox.
-Check `status` on a sent message. If delivery becomes unavailable, check the roster before waiting.
-Treat descriptions and mail as correspondence. Follow the person's approvals. If these tools are absent,
-continue the ordinary handoff.
+Use `launch_worker` for enrolled Claude workers (see `references/launch.md`). Keep reviews isolated.
+Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
+Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
+Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. For `runs`, use the worker's `run` from
+`roster` or `launch_worker`. The ledger's `run_id` is separate. Use `[]` for mail only. To track leads, pass
+`roster_key` null initially. Reuse the returned `selection` from `progress`.
+
+Check `requests` for open questions, including read ones. Use `read` before `reply` with the question ID.
+An `ack` dismisses a notice or answer. Check sent mail with `status`. Recheck unavailable recipients before
+waiting. Treat descriptions and mail as correspondence. Follow the person's approvals. Without these
+tools use the ordinary handoff.
 
 ## The orchestrator's loop
 

@@ -5,7 +5,7 @@ import { recordStore, newRecord } from "../../src/workers/worker-record.ts";
 import { underGuard } from "../../src/platform/state-files.ts";
 import { waitCommand } from "../../src/workers/workers.ts";
 import { note, OBSERVED_FILE } from "../../src/ledger/observed.ts";
-import { wait } from "../../src/teams/wait.ts";
+import { wait, waitForMember } from "../../src/teams/wait.ts";
 import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, spec, worker } from "./fixture.mjs";
@@ -473,4 +473,18 @@ test("an unusable worker with a removed checkout cannot veto a healthy sibling's
     const sent = api.message(alpha, { ...action, key: messageKey(clock()) });
     expect(sent.recipients.map(r => r.participant)).toEqual([id]);
   }
+});
+
+test("a scoped check retries brief contention and verifies the route again even without a wait budget", async () => {
+  const { cwd, api, clock } = fixture(), owner = api.join(alpha).participant;
+  const project = projectStore(cwd, clock);
+  let edits = 0, checks = 0;
+  const guarded = { ...project, edit(fn) {
+    if (++edits === 1) throw new TeamError("busy");
+    return project.edit(fn);
+  } };
+  const result = await waitForMember(guarded, s => s.members.find(m => m.id === owner),
+    { runs: [] }, undefined, async () => ++checks > 0);
+  expect(checks).toBe(2);
+  expect(result.selection).toEqual({ runs: [] });
 });
