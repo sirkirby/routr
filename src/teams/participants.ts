@@ -172,11 +172,16 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
 }
 
-export function active(members: Member[], who: Caller, now: number) {
+export function boundInstance(members: Member[], who: Caller, now: number) {
   const m = find(members, who);
-  if (!m || m.status !== "open" || m.instance !== instance(who.instance) || (m.worker && m.worker.launch !== "accepted"))
+  if (!m || m.status !== "open" || m.instance !== instance(who.instance))
     throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
+  return m;
+}
+export function active(members: Member[], who: Caller, now: number) {
+  const m = boundInstance(members, who, now);
+  if (m.worker && m.worker.launch !== "accepted") throw new Error("inactive");
   return m;
 }
 export function current(members: Member[], who: Caller, now: number) {

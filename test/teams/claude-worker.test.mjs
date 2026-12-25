@@ -6,6 +6,7 @@ import { workerEndpoint } from "../../src/teams/claude-worker.ts";
 import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
 import { participate } from "../../src/teams/claude-session.ts";
 import { projectStore } from "../../src/teams/store.ts";
+import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 
@@ -41,9 +42,9 @@ test("an early direct worker hook binds the reserved run and exposes only worker
   const waiting = rpc("tools/list");
   expect((await start()).hookSpecificOutput.additionalContext).toContain("question");
   expect(await grant("inbox", {})).toBeUndefined();
+  expect((await waiting).result.tools.map(t => t.name).sort()).toEqual(["ack", "answer", "inbox", "question", "read", "reply", "requests"]);
   state({});
   api.launch(alpha, worker.run, "accepted");
-  expect((await waiting).result.tools.map(t => t.name).sort()).toEqual(["ack", "answer", "inbox", "question", "read", "reply", "requests"]);
   expect(await grant("roster", {})).toBeUndefined();
   const call = async (name, args) => {
     const r = await rpc("tools/call", { name, arguments: await grant(name, args) });
@@ -84,4 +85,40 @@ test("worker startup requires matching holder, parent, checkout and direct event
 
 test("a blind reviewer receives no worker registration or discovery hint", async () => {
   expect(await setup(true).start()).toBeUndefined();
+});
+
+function leadCalls({ cwd, clock, owner }) {
+  const project = projectStore(cwd, clock);
+  const member = s => s.members.find(m => m.id === owner);
+  return (name, args = {}, start) => {
+    const callId = project.edit((s, now) => approveRequest(s, member(s), now, name, args));
+    return invokeRequest(project, member, async () => true, name, { ...args, callId }, { start });
+  };
+}
+
+test("an idle or resumed worker cannot receive new mail on the original connection", async () => {
+  const f = setup(), use = leadCalls(f);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const send = () => use("message", { key: messageKey(f.clock()), to: f.target, text: "Still there?", request: true });
+  const { message_id } = await send();
+  for (const changed of [{ state: "idle", turns: [{ turn: 1, outcome: "finished" }] }, { gen: 2 }, { holder_pid: null }]) {
+    f.state(changed);
+    expect((await use("roster")).members.find(m => m.participant === f.target).delivery).toBe("unavailable");
+    expect((await use("status", { message_id })).recipients[0].delivery).toBe("unavailable");
+    await expect(send()).rejects.toThrow("unavailable");
+  }
+});
+
+test("launch approval is spent on entry and slow checkout still rechecks the live owner", async () => {
+  const f = setup(), use = leadCalls(f);
+  const args = { name: "worker", model: "model", effort: "low", worktree: "branch", base: "HEAD",
+    task_file: join(f.cwd, "task"), advice: join(f.cwd, "advice") };
+  await use("launch_worker", args, async (_, current) => {
+    expect(await current()).toBe(true);
+    f.advance(15000);
+    expect(await current()).toBe(true);
+    f.api.leave(alpha);
+    expect(await current()).toBe(false);
+  });
 });

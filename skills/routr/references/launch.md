@@ -15,8 +15,11 @@ Use the verified session's current checkout. Do not pass a lead ID.
 
 Keep the `launch_id` for recording. After `prompted`, check `roster` for delivery and use `progress`
 for new mail and completed turns. Use named wait for reports. If the tool failed, returned `inspect`
-or lost its response, inspect `routr workers --name <name>` before retrying. Enrollment does not
-guarantee a connected inbox. A worker without tools follows the ordinary report workflow.
+or lost its response, inspect `routr workers --name <name>` before retrying. Check `stage` for where
+launch stopped. If enrollment is unconfirmed, keep the name reserved and use a fresh name for new work.
+Enrollment does not
+guarantee a connected inbox. Only the original running worker can read it. Once it finishes, use
+ordinary follow-up for further work. A worker without tools follows the ordinary report workflow.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even
 for read-only work. In herdr, the worktree opens as a workspace under the repository. For terminal and headless

@@ -9,8 +9,8 @@ import { directHarness, holderRecord } from "../workers/backends/headless-state.
 import { recordStore } from "../workers/worker-record.ts";
 import { claudeWorkerCalls, direct, workerStart } from "./claude.ts";
 import { messageKey } from "./mail.ts";
-import { active, sameSession, type Caller, type Member } from "./participants.ts";
-import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
+import { boundInstance, sameSession, type Caller, type Member } from "./participants.ts";
+import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 export async function workerEndpoint(cwd: string, { env = process.env, clock = Date.now } = {}) {
   const session = env.CLAUDE_CODE_SESSION_ID, parent = process.ppid;
@@ -28,15 +28,14 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
   const { generation, run, name } = entry;
   const instance = createHash("sha256").update(JSON.stringify([project.project, generation, run, session, parent])).digest("hex");
   const who: Caller = { ...origin, role: "worker", run, instance };
-  const primary = (me: Member) => {
+  const primary = (me: Member, starting = false) => {
     if (me.worker?.run !== run || me.worker.name !== name || me.worker.isolated || process.ppid !== parent ||
       envOn(env, "ROUTR_WORKER") !== "1" || env.CLAUDE_CODE_SESSION_ID !== session) return false;
     const matched = store.tryRead(name, (dir, record) => holderRecord(record) && record.id === run &&
-      record.kind === "claude" && realPath(record.cwd) === project.path && directHarness(dir, parent, session));
+      record.kind === "claude" && realPath(record.cwd) === project.path && directHarness(dir, parent, session, starting));
     if (matched === null) throw new TeamError("busy");
     return matched === true;
   };
-  const usable = (s: State, now: number) => s.participation?.generation === generation && primary(active(s.members, who, now));
   return {
     async hook(input: unknown) {
       const event = fields(input);
@@ -64,8 +63,12 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
               const ready = project.edit((s, now) => {
                 const m = s.members.find(m => m.worker?.run === run);
                 if (!m || m.status !== "open" || s.participation?.generation !== generation) return false;
-                if (!m.instance || m.worker?.launch === "reserved") return;
-                return usable(s, now);
+                if (!m.instance) return;
+                // Claude can wait for discovery before its first stream event.
+                // Listing grants no access. Both approval and invocation still
+                // require acceptance and the session reported by the holder.
+                const pending = m.worker?.launch === "reserved";
+                return (pending || m.worker?.launch === "accepted") && primary(boundInstance(s.members, who, now), pending);
               });
               if (ready !== undefined || listed) { listed = true; return !!ready; }
             } catch (error) {

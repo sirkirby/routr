@@ -1,6 +1,8 @@
 import { expect } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { recordStore } from "../../src/workers/worker-record.ts";
+import { projectStore, TeamError } from "../../src/teams/store.ts";
+import { spend } from "../../src/teams/requests.ts";
 import { team } from "../../src/teams/team.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { localProject } from "../../src/platform/git-checkout.ts";
@@ -563,13 +565,18 @@ test("a worker question refused at publication needs a fresh grant after a slot 
 });
 
 test("a worker cannot reuse an approval after the spend timed out", async () => {
-  const { file, tools, event, ask, invoke } = workerSetup();
+  const { peer, clock, tools, event, ask, invoke } = workerSetup();
   const args = ask(), callId = await tools.approve(event("question", args));
   expect(callId).toBeString();
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const release = new Promise(resolve => setTimeout(() => { rmSync(guard); resolve(); }, 180));
-  const [, result] = await Promise.all([release, tools.invoke("question", { ...args, callId })]);
+  // Hold the first attempt and four retries. Release only for discard,
+  // independent of how long a loaded machine takes to run each timer.
+  const project = projectStore(peer, clock);
+  let attempts = 0;
+  const busy = { ...project, edit(fn) {
+    if (++attempts <= 5) throw new TeamError("busy");
+    return project.edit(fn);
+  } };
+  const result = await spend(busy, s => s.members.find(m => m.worker), callId, { server: "routr", name: "question", ...args });
   expect(result).toBeUndefined();
   expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
   expect(await invoke("question", args)).toHaveProperty("question");

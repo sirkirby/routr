@@ -70,14 +70,14 @@ export function confirmedRun(project: Project, m: Member) {
   if (!result.ok && result.reason === "busy") throw new TeamError("busy");
   return result.ok;
 }
-export function available(project: Project, m: Member, strict = false) {
+export function available(project: Project, m: Member, { strict = false, direct = false } = {}) {
   if (!m.worker) return true;
-  const result = withRun(project, m, usable);
+  const result = withRun(project, m, view => direct ? view.direct : usable(view));
   if (result.ok) return result.value;
   if (!strict || result.reason === "replaced" || result.reason === "stale" && result.unusable) return false;
   throw new TeamError(result.reason);
 }
 export function checkAddress(project: Project, m: Member) {
-  if (!available(project, m, true)) throw new Error("unavailable worker");
+  if (!available(project, m, { strict: true })) throw new Error("unavailable worker");
   return true;
 }

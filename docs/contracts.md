@@ -2124,6 +2124,11 @@ arbitrary flags, an owner ID, branch adoption or an inline task.
 The result includes `name`, `launch_id`, `run_id` (nullable as in launch), `state` (`prompted`, `inspect`
 or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). Confirmed enrollment also returns
 the immutable worker `run`. It confirms the launch binding. Check the roster separately for delivery.
+Discovery can precede the launch receipt. Calls require confirmation and the matching live session.
+Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
+The approval must be current when launch begins. Routr rechecks the owner after worktree creation.
+When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
+(including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
 After a lost response or `inspect`, look up the original worker before any retry. Launch has no automatic
 retry. The standard launch record and cleanup rules apply.
 

@@ -2412,6 +2412,8 @@ test("a lead's launch_worker call binds one headless worker through normal advic
   const savedAdvice = JSON.parse(readFileSync(advice, "utf8"));
   savedAdvice.subscriptions = { ranked: [{ subscription: "claude", usable: 0.75 }] };
   writeFileSync(advice, JSON.stringify(savedAdvice));
+  delete w.env.ROUTR_WORKER;
+  delete w.env.CLAUDE_CODE_CHILD_SESSION;
   const script = join(w.home, "lead.ts");
   writeFileSync(script, `
     import { claudeSession, participate } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
@@ -2440,8 +2442,9 @@ test("a lead's launch_worker call binds one headless worker through normal advic
     const fresh = await authorize(args);
     const accepted = await use(fresh);
     const again = await use(fresh);
+    const taken = await use(await authorize(args));
     await server.close();
-    console.log(JSON.stringify({ fake, changed, replay, accepted, again }));
+    console.log(JSON.stringify({ fake, changed, replay, accepted, again, taken }));
   `);
   const input = { name: "teamworker", task_file: file, advice, model: "haiku", effort: "low", worktree: "owned/work", base: git("rev-parse", "HEAD") };
   try {
@@ -2456,6 +2459,7 @@ test("a lead's launch_worker call binds one headless worker through normal advic
     for (const result of [reply.changed, reply.replay, reply.again]) expect(result.isError).toBe(true);
     const saved = JSON.parse(reply.accepted.content[0].text);
     expect(saved).toMatchObject({ name: "teamworker", state: "prompted", enrollment: "confirmed" });
+    expect(JSON.parse(reply.taken.content[0].text)).toMatchObject({ state: "refused", stage: "name", enrollment: "none" });
     expect(isLaunchId(saved.launch_id)).toBe(true);
     expect(saved.run).toHaveLength(32);
     expect(git("branch", "--list", "wrong")).toBe("");

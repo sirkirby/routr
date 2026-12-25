@@ -88,5 +88,7 @@ export function retainedProgress(dir: string, alive = processAlive) {
   const lost = running && !!dead;
   const state = lost ? "lost" : st.state;
   return { gen: st.gen, state, session: st.session_id, turns, running: running && !lost,
+    direct: !lost && st.gen === 1 && state === "working" && pid != null && Number.isSafeInteger(pid) && pid > 1 &&
+      st.harness_pid != null && Number.isSafeInteger(st.harness_pid) && st.harness_pid > 1 && alive(st.harness_pid),
     usable: !lost && (running || state === "idle") };
 }

@@ -7,7 +7,7 @@ import { defaultLease, describe, description, exact, identifier, roster, type Me
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress } from "./wait.ts";
 import { workerLaunch } from "./worker-launch.ts";
-import { available, checkAddress } from "./run.ts";
+import { available } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
@@ -80,31 +80,34 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   if (!permit) return;
   if (call.name === "launch_worker") {
     if (!start) return;
-    const current = async () => !!await retryBusy(() => project.edit((s, now) => {
+    const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
-      return me && !me.worker && me.route && permit.request === me.id && validAt(permit, now);
+      return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
     }), 4, live);
-    return start(call.args, current);
+    if (!await current(true)) return;
+    return start(call.args, () => current(false));
   }
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
     if (!me || !validAt(permit, now) || permit.request !== subject(me, call) || !eligible(s, me, call)) return;
     me.seen = now;
+    const delivery = (m: Member) => available(project, m, { direct: true });
+    const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });
     switch (call.name) {
       case "progress":
         return progress(project, s, me);
       case "roster":
         return { participant: me.id, key: messageKey(now),
-          members: roster(s.members.filter(m => !m.worker?.isolated), me, now, defaultLease, m => available(project, m), () => false) };
+          members: roster(s.members.filter(m => !m.worker?.isolated), me, now, defaultLease, delivery, () => false) };
       case "describe":
         describe(me, call.text);
         return { described: true };
       case "message": {
         const { key, text, to, request } = call;
-        return submit(s, me, now, { key, text, to, request }, m => !m.worker?.isolated && available(project, m, true), m => available(project, m));
+        return submit(s, me, now, { key, text, to, request }, recipient, delivery);
       }
       case "status": case "cancel":
-        return sent(s, me, now, call.key, call.name === "cancel", m => available(project, m));
+        return sent(s, me, now, call.key, call.name === "cancel", delivery);
       case "requests":
         return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
           ({ message_id, sender, created, expires, read }));
@@ -120,7 +123,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
       case "reply": {
         const prior = savedReply(s, me, call.key, call.text);
         if (prior) return prior;
-        const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, m => checkAddress(project, m));
+        const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, recipient, delivery);
         return { message_id: saved.message_id, reply_to: call.key };
       }
     }
