@@ -1,4 +1,4 @@
-// A direct lead chooses a question explicitly. Never infer a destination
+// A direct participant chooses a question explicitly. Never infer a destination
 // from the last read, the last signal or the number of remaining questions.
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
@@ -8,8 +8,7 @@ import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts
 import { available, checkAddress } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
-function operation(name: unknown, args: Record<string, unknown>) {
-  const server = "routr";
+function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
   if ((name === "requests" || name === "roster" || name === "inbox") && exact(args, []))
     return { server, name, text: null } as const;
   if (name === "describe" && exact(args, ["description"]) && description(args.description))
@@ -27,6 +26,7 @@ type Operation = NonNullable<ReturnType<typeof operation>>;
 const subject = (me: Member, call: Operation) => call.name === "message" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 function eligible(s: State, me: Member, call: Operation) {
+  if (me.worker && !["requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
   if (call.name === "message" || !call.key) return true;
   if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);
   if (call.name === "reply") return !!savedReply(s, me, call.key, call.text) ||
@@ -34,9 +34,9 @@ function eligible(s: State, me: Member, call: Operation) {
   return s.messages.some(m => m.id === call.key && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn));
 }
 
-export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown) {
+export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr") {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
-  const call = operation(name, fields(input));
+  const call = operation(name, fields(input), server);
   if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(me, call), call, now);
 }
 
@@ -66,8 +66,8 @@ export async function spend(project: Project, member: Verify, callId: string, ca
 }
 
 export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
-  name: unknown, input: unknown, signal?: AbortSignal) {
-  const { callId, ...args } = fields(input), call = operation(name, args);
+  name: unknown, input: unknown, { signal, server }: { signal?: AbortSignal; server?: string } = {}) {
+  const { callId, ...args } = fields(input), call = operation(name, args, server);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
   const permit = await spend(project, member, callId, call, signal);
   // A foreground refusal spends the call as well. Do not wait on Core

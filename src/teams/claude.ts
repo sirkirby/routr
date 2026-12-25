@@ -5,7 +5,7 @@ import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
 import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { spend } from "./requests.ts";
+import { approveRequest, invokeRequest, spend } from "./requests.ts";
 import { issue, validAt } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
@@ -150,8 +150,13 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
   };
 }
 
-// Only the primary worker can ask its owner or read an answer to its own
-// question. A native child on the same transport has no independent grant.
+// Workers have no free choice of destination. A reply lookup retrieves
+// the answer to their own question. Answering the owner's question uses
+// the common selected-message checks with a distinct worker tool name.
+function workerMail(name: unknown) {
+  if (name === "answer") return "reply";
+  if (name === "inbox" || name === "requests" || name === "read" || name === "ack") return name;
+}
 function workerOperation(server: string, name: unknown, value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
   const args = fields(value);
@@ -175,6 +180,11 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
       try {
         const tool = directTool(cwd, input, who, prefix);
         if (!tool) return;
+        const mail = workerMail(tool.name);
+        if (mail) return await retryBusy(() => project.edit((s, now) => {
+          const { me } = checked(s.members, now);
+          return approveRequest(s, me, now, mail, tool.input, server);
+        }));
         const call = workerOperation(server, tool.name, tool.input);
         if (!call) return;
         return await retryBusy(() => project.edit((s, now) => {
@@ -187,6 +197,10 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
     },
     async invoke(name: unknown, input: unknown) {
       try {
+        const mail = workerMail(name);
+        // checked verifies the actual worker run inside both transactions.
+        if (mail) return await invokeRequest(project, (s, now) => checked(s.members, now).me,
+          async () => true, mail, input, { server });
         const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
         const permit = await spend(project, (s, now) => checked(s.members, now).me, callId, call);

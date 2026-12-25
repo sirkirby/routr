@@ -172,7 +172,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              return await invokeRequest(project, member, connected, name, input, signal);
+              return await invokeRequest(project, member, connected, name, input, { signal });
             } catch { return; }
           },
         };
