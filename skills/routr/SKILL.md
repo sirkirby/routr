@@ -68,7 +68,9 @@ Keep messages and replies brief (4096 UTF-8 bytes at most). Use `message` with a
 for a question. Keep the same key and inputs if the result is uncertain. Reserve `project` for news other
 leads need, such as a release window. Coordinate integration order yourselves.
 Use `launch_worker` for enrolled headless Claude workers as described in `references/launch.md`.
-Check `progress` for your team's new turns and mail. Address changed assumptions to affected workers.
+Check `progress` for your team's new turns and mail. To wait briefly, set `timeout_ms` up to 5000.
+Pass `runs` to follow specific run IDs or `[]` for mail only. To track other leads too, start with
+`roster_key` set to null. Keep the returned `selection` for the next check. Address changes to affected workers.
 When two workers need to coordinate, use `peers` with their participant addresses as `left` and `right`
 and `allow` set to true. Revoke with false. Check `peer_history` for notes, then pass a `message_id` to
 read one. Resolve changes to the plan yourself. Keep independent reviews isolated.

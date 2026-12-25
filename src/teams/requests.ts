@@ -4,14 +4,23 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { pair } from "./peers.ts";
 import { pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
-import { defaultLease, describe, description, end, exact, identifier, roster, type Member } from "./participants.ts";
+import { defaultLease, describe, description, digest, end, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
-import { progress } from "./wait.ts";
+import { progress, waitForMember } from "./wait.ts";
 import { workerLaunch } from "./worker-launch.ts";
 import { available, removedRun } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
+  if (name === "progress" && Object.keys(args).length) {
+    const { runs, roster_key, timeout_ms: timeout = 0 } = args;
+    if (Object.keys(args).some(k => !["runs", "roster_key", "timeout_ms"].includes(k)) ||
+      typeof timeout !== "number" || !Number.isSafeInteger(timeout) || timeout < 0 || timeout > 5000 ||
+      roster_key != null && !digest(roster_key) ||
+      runs !== undefined && (!Array.isArray(runs) || runs.length > 256 || !runs.every(identifier) || new Set(runs).size !== runs.length)) return;
+    const options = { runs: runs?.slice(), roster_key, timeout };
+    return { server, name, text: JSON.stringify(options), options } as const;
+  }
   if (name === "peers" && exact(args, ["left", "right", "allow"]) &&
     identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")
     return { server, name, key: args.left, to: args.right, request: args.allow, text: null } as const;
@@ -97,6 +106,12 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
+  if (call.name === "progress" && "options" in call) {
+    return waitForMember(project, (s, now) => {
+      const me = member(s, now);
+      if (me && !me.worker && permit.request === me.id && validAt(permit, now)) return me;
+    }, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
+  }
   if (call.name === "launch_worker") {
     if (!start) return;
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {

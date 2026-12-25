@@ -60,7 +60,12 @@ export function progress(project: Project, s: State, me: Member, selected?: stri
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-export async function wait(project: Project, who: Caller, { names, runs, roster_key, timeout = 0, pause = sleep }: Options = {}, lease = defaultLease) {
+export async function wait(project: Project, who: Caller, options: Options = {}, lease = defaultLease) {
+  return waitForMember(project, (s, now) => active(s.members, who, now), options, lease);
+}
+
+export async function waitForMember(project: Project, member: (s: State, now: number) => Member | undefined,
+  { names, runs, roster_key, timeout = 0, pause = sleep }: Options, lease = defaultLease, live?: () => Promise<boolean>) {
   // A saved selection with zero matches is mail-only. Only an omitted
   // selection follows all direct workers, including those launched later.
   if (roster_key != null && !digest(roster_key) || !Number.isSafeInteger(timeout) || timeout < 0 ||
@@ -72,8 +77,8 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
   let selected = runs ? [...new Set(runs)] : undefined;
   const deadline = performance.now() + timeout, renew = Math.ceil(lease / 2);
   const poll = () => project.edit((s, now) => {
-    const me = active(s.members, who, now);
-    if (me.worker) throw new TeamError("lead required");
+    const me = member(s, now);
+    if (!me || me.worker) throw new TeamError("lead required");
     // An idle poll should not rewrite the project snapshot just for presence.
     if (now - me.seen >= renew) me.seen = now;
     const missing: string[] = [];
@@ -95,6 +100,8 @@ export async function wait(project: Project, who: Caller, { names, runs, roster_
   });
   for (;;) {
     let result;
+    // Never hold the mailbox guard while checking foreground ownership.
+    if (live && !await live()) throw new TeamError("unavailable");
     try { result = poll(); }
     catch (error) {
       // The wait owns its deadline. A zero-timeout observation tries once.
