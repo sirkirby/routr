@@ -216,3 +216,77 @@ test("a broken input or an overfull queue closes the pipe without echoing reject
     expect(rows).toHaveLength(0);
   }
 });
+
+test("closing input releases an unanswered write even if the client no longer reads stdout", async () => {
+  const { cwd } = fixture(), pipe = new PassThrough(), writing = Promise.withResolvers(), stuck = Promise.withResolvers();
+  let signal;
+  const done = claudeStdio(cwd, pipe, (_, closing) => {
+    signal = closing;
+    writing.resolve();
+    return stuck.promise;
+  }, { env: {} });
+  pipe.write(frame(start));
+  await writing.promise;
+  pipe.end();
+  const outcome = await Promise.race([done.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
+  stuck.resolve();
+  await done;
+  expect(outcome).toBe("closed");
+  expect(signal.aborted).toBe(true);
+});
+
+test("a busy join after readiness retries the foreground check within the startup deadline", async () => {
+  const { hook, cwd, env, run, clock, file } = await setup(false);
+  await hook({ hook_event_name: "SessionStart", source: "startup" });
+  const guard = file + ".takeover";
+  let checks = 0, released;
+  const endpoint = await claudeSession(cwd, { env, clock, run: async () => {
+    if (++checks === 1) {
+      writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+      released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
+    }
+    return run();
+  } });
+  const server = await endpoint.connect(new AbortController().signal);
+  await released;
+  expect(server).toBeDefined();
+  expect(checks).toBeGreaterThan(1);
+  await server.disconnect();
+});
+
+test("closing a stream cancels initial project lookup without exhausting the guard budget", async () => {
+  const { file, cwd, env, clock, run } = await setup(false);
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const input = new PassThrough(), rows = [];
+  const done = claudeStdio(cwd, input, async line => { rows.push(line); }, { env, clock, run });
+  input.end(frame(start));
+  const outcome = await Promise.race([done.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
+  unlinkSync(guard);
+  await done;
+  expect(outcome).toBe("closed");
+  expect(rows).toHaveLength(0);
+});
+
+test("a closed connection abandons a busy spend and its old proof cannot follow a reconnect", async () => {
+  const { file, hook, server, open } = await setup();
+  await hook({ hook_event_name: "SessionStart", source: "startup" });
+  await server.respond(list);
+  const grant = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__requests", tool_input: {} });
+  const call = request("requests", grant.hookSpecificOutput.updatedInput);
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const response = server.respond(call);
+  await Bun.sleep(140);
+  const close = server.close();
+  const outcome = await Promise.race([response.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
+  unlinkSync(guard);
+  await close;
+  expect(await response).toBeUndefined();
+  const replacement = claudeProtocol(await open());
+  await replacement.respond(start);
+  await replacement.respond(ready);
+  expect((await replacement.respond(call)).result.isError).toBe(true);
+  await replacement.close();
+  expect(outcome).toBe("closed");
+});

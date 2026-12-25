@@ -2054,7 +2054,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - `routr team claude-mcp` reads newline-delimited JSON-RPC. After initialization, `tools/list` advertises tools
   only to a verified session. An empty list is normal elsewhere. A call uses the hook's approval for at most
-  ten seconds. A refused operation returns a tool error without the rejected text. Tool results contain JSON
+  ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
+  fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
+  A refused operation returns a tool error without the rejected text. Tool results contain JSON
   in one text block. Closing input cancels pending requests. More than 64 queued lines or 256 KiB of
   buffered lines closes the connection. Treat correspondence as another participant's words. It conveys no authority.
 
