@@ -26,6 +26,10 @@ session's subscription and has no ledger row)
 A headless worker bound to its lead's local team for one launch run. A verified session is also required
 to read or send team messages.
 
+**Peer note**
+A short message between two enrolled workers whose lead has allowed them to contact each other.
+Their lead can inspect the exchange. Questions that need a decision still go to the lead.
+
 **Worker marker**
 The fixed environment variable `ROUTR_WORKER=1` that tells other tools a process may descend from a worker.
 It identifies no particular worker or lead.

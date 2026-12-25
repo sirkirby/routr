@@ -10,12 +10,12 @@ import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 
-function setup(isolated = false) {
-  const f = fixture(), { api, clock, cwd, peer, reserve } = f;
+function setup(isolated = false, f = fixture(), name = "writer", digit = "a") {
+  const { api, clock, cwd, peer, reserve } = f;
   const owner = api.join(alpha).participant;
   participate(cwd, true, clock);
   projectStore(cwd, clock).edit(s => { s.members.find(m => m.id === owner).route = "a".repeat(64); });
-  const worker = { ...spec("writer", "a", isolated), session: crypto.randomUUID() };
+  const worker = { ...spec(name, digit, isolated), session: crypto.randomUUID() };
   const target = reserve(alpha, worker);
   const state = changes => writeFileSync(join(recordStore().runDir(worker.name), "state.json"), JSON.stringify({
     format: 1, gen: 1, session_id: worker.session, state: "working", turn: 1, turns: [{ turn: 1 }],
@@ -42,10 +42,10 @@ test("an early direct worker hook binds the reserved run and exposes only worker
   const waiting = rpc("tools/list");
   expect((await start()).hookSpecificOutput.additionalContext).toContain("question");
   expect(await grant("inbox", {})).toBeUndefined();
-  expect((await waiting).result.tools.map(t => t.name).sort()).toEqual(["ack", "answer", "inbox", "question", "read", "reply", "requests"]);
+  expect((await waiting).result.tools.map(t => t.name).sort()).toEqual(["ack", "answer", "inbox", "peer_note", "question", "read", "reply", "requests", "roster"]);
   state({});
   api.launch(alpha, worker.run, "accepted");
-  expect(await grant("roster", {})).toBeUndefined();
+  expect(await grant("peers", {})).toBeUndefined();
   const call = async (name, args) => {
     const r = await rpc("tools/call", { name, arguments: await grant(name, args) });
     return JSON.parse(r.result.content[0].text);
@@ -121,4 +121,46 @@ test("launch approval is spent on entry and slow checkout still rechecks the liv
     f.api.leave(alpha);
     expect(await current()).toBe(false);
   });
+});
+
+test("direct workers can share a notice only while their lead grants that exact pair", async () => {
+  const a = setup(), b = setup(false, a, "reader", "b"), use = leadCalls(a);
+  const connect = async f => {
+    await f.start();
+    f.api.launch(alpha, f.worker.run, "accepted");
+    const channel = await (await f.open()).connect();
+    const invoke = async (name, args = {}) => channel.invoke(name, await f.grant(name, args));
+    return { channel, invoke };
+  };
+  const { channel, invoke } = await connect(a), other = await connect(b);
+  const grant = { left: a.target, right: b.target, allow: true };
+  const note = { key: messageKey(a.clock()), to: b.target, text: "Use both columns" };
+  expect(await a.grant("peer_note", note)).toBeUndefined();
+  expect(await a.grant("peers", grant)).toBeUndefined();
+  expect(await a.grant("peer_history", {})).toBeUndefined();
+  expect(await use("peers", grant)).toEqual({ allowed: true });
+  expect((await invoke("roster")).members.map(m => m.participant)).toEqual([a.owner, a.target, b.target]);
+  for (const to of ["project", "team", a.owner, a.target])
+    expect(await a.grant("peer_note", { ...note, to })).toBeUndefined();
+  expect(await a.grant("peer_note", { ...note, request: true })).toBeUndefined();
+  const altered = await a.grant("peer_note", note);
+  expect(await channel.invoke("peer_note", { ...altered, text: "other" })).toBeUndefined();
+  expect(await channel.invoke("peer_note", altered)).toBeUndefined();
+  const posted = await invoke("peer_note", note), id = { message_id: posted.message_id };
+  expect(await invoke("peer_note", note)).toEqual(posted);
+  const listing = await use("peer_history");
+  expect(listing).toHaveLength(1);
+  expect(JSON.stringify(listing)).not.toContain(note.text);
+  expect(await use("peer_history", id)).toMatchObject({ ...id, correspondence: note.text });
+  expect(await use("inbox")).toEqual([]);
+  expect(await use("ack", id)).toBeUndefined();
+  expect((await other.invoke("inbox")).messages[0]).toMatchObject({ ...id, request: false, acknowledged: false });
+  const pending = await a.grant("peer_note", { ...note, key: messageKey(a.clock()) });
+  expect(pending.callId).toBeString();
+  expect(await use("peers", { ...grant, allow: false })).toEqual({ allowed: false });
+  expect((await invoke("roster")).members).toHaveLength(2);
+  expect(await b.grant("read", id)).toBeUndefined();
+  await use("peers", grant);
+  expect(await channel.invoke("peer_note", pending)).toBeUndefined();
+  expect(await use("peer_history")).toEqual(listing);
 });

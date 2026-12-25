@@ -34,9 +34,18 @@ const tools = [
     "Use absolute paths for task_file, advice from dispatch and optional rules_file. Inspect before retrying. Never use for isolated reviews.",
     inputSchema: { type: "object", additionalProperties: false, properties: { ...launchSchema.properties, callId: reserved },
       required: launchSchema.required } },
+  tool("peers", "Allow or revoke notices between two of your workers. Use their participant addresses.", {
+    left: message, right: message, allow: { type: "boolean" },
+  }),
+  { name: "peer_history", description: "List your workers' peer notes or inspect one by message_id without marking it read.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { message_id: message, callId: reserved } } },
 ];
 
 const workerTools = [
+  tool("roster", "Find your lead and the workers your lead allows you to contact. Includes a fresh key.", {}),
+  tool("peer_note", "Share a short notice with one permitted worker. Your lead can read it. Use a fresh key for each note.", {
+    key: { type: "string" }, to: message, text: body,
+  }),
   tool("inbox", "Unread mail for this worker and a fresh key to ask your lead a question.", {}),
   tool("question", "Ask your lead. Use a fresh inbox key, reusing it only to retry the same question.", { key: { type: "string" }, text: body }),
   tool("reply", "Read your lead's reply to your own question.", { question: message }),

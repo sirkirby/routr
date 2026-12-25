@@ -69,6 +69,9 @@ for a question. Keep the same key and inputs if the result is uncertain. Reserve
 leads need, such as a release window. Coordinate integration order yourselves.
 Use `launch_worker` for enrolled headless Claude workers as described in `references/launch.md`.
 Check `progress` for your team's new turns and mail. Address changed assumptions to affected workers.
+When two workers need to coordinate, use `peers` with their participant addresses as `left` and `right`
+and `allow` set to true. Revoke with false. Check `peer_history` for notes, then pass a `message_id` to
+read one. Resolve changes to the plan yourself. Keep independent reviews isolated.
 Use `team` only for news all your enrolled workers need. A correction still goes through `routr send --kind fix`.
 
 Use `requests` for outstanding questions, including ones already read. Use `read` for the selected message,

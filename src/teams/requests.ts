@@ -2,7 +2,8 @@
 // from the last read, the last signal or the number of remaining questions.
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
-import { audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
+import { pair } from "./peers.ts";
+import { pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress } from "./wait.ts";
@@ -11,6 +12,14 @@ import { available } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
+  if (name === "peers" && exact(args, ["left", "right", "allow"]) &&
+    identifier(args.left) && identifier(args.right) && typeof args.allow === "boolean")
+    return { server, name, key: args.left, to: args.right, request: args.allow, text: null } as const;
+  if (name === "peer_history" && (exact(args, []) || exact(args, ["message_id"]) && identifier(args.message_id)))
+    return { server, name, key: identifier(args.message_id) ? args.message_id : undefined, text: null } as const;
+  if (name === "peer_note" && exact(args, ["key", "to", "text"]) && validKey(args.key) &&
+    identifier(args.to) && validBody(args.text))
+    return { server, name, key: args.key, to: args.to, text: args.text } as const;
   if (name === "launch_worker" && server === "routr") return workerLaunch(args);
   if ((name === "requests" || name === "roster" || name === "progress" || name === "inbox") && exact(args, []))
     return { server, name, text: null } as const;
@@ -26,10 +35,15 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
     return { server, name, key: args.reply_to, text: args.text } as const;
 }
 type Operation = NonNullable<ReturnType<typeof operation>>;
-const subject = (me: Member, call: Operation) => call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
+const subject = (me: Member, call: Operation) =>
+  call.name === "peer_note" ? pairSubject(me.id, call.to) :
+  call.name === "peers" ? pairSubject(call.key, call.to) :
+  call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 function eligible(s: State, me: Member, call: Operation) {
-  if (me.worker && !["requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
+  if (call.name === "peers" || call.name === "peer_history") return !me.worker;
+  if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
+  if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
   if (call.name === "launch_worker") return !me.worker && !!me.route;
   if (call.name === "message" || !call.key) return true;
   if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);
@@ -94,11 +108,25 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const delivery = (m: Member) => available(project, m, { direct: true });
     const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });
     switch (call.name) {
+      case "peers":
+        setPeers(s, me, call.key, call.to, call.request, m => {
+          if (!recipient(m)) throw new TeamError("unavailable");
+        });
+        return { allowed: call.request };
+      case "peer_history": {
+        const item = peerHistory(s, me, call.key);
+        if (Array.isArray(item)) return item;
+        const { text, ...metadata } = item;
+        return { ...metadata, correspondence: text };
+      }
+      case "peer_note":
+        return submit(s, me, now, { key: call.key, to: call.to, text: call.text, request: false }, recipient, delivery);
       case "progress":
         return progress(project, s, me);
       case "roster":
         return { participant: me.id, key: messageKey(now),
-          members: roster(s.members.filter(m => !m.worker?.isolated), me, now, defaultLease, delivery, () => false) };
+          members: roster(s.members.filter(m => !m.worker?.isolated), me, now, defaultLease, delivery,
+            m => !!pair(s.pairs, me.id, m.id)?.active) };
       case "describe":
         describe(me, call.text);
         return { described: true };

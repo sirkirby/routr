@@ -1,7 +1,7 @@
 // One operation owns the original audience. A request has one resolution per recipient,
 // independent of retry keys. No operation in this module starts or resumes a harness.
 import { createHash } from "node:crypto";
-import { pair, type Pair } from "./peers.ts";
+import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
 import { digest, exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
 
@@ -287,6 +287,23 @@ export function receive(s: State, me: Member, id: string, action: "read" | "ack"
   return summary(m, r);
 }
 
+
+// Revocation closes outstanding deliveries and unspent grants in the same
+// edit. Reallowing the pair cannot revive previously approved notes.
+export const pairSubject = (a: string, b: string) =>
+  createHash("sha256").update(JSON.stringify(["peers", ...[a, b].sort()])).digest("hex").slice(0, 32);
+
+export function setPeers(s: State & { permits?: { request: string }[] }, me: Member, left: string, right: string,
+  allow: boolean, check: (m: Member) => void) {
+  peers(s, me, left, right, allow, check);
+  if (allow) return;
+  const subject = pairSubject(left, right);
+  if (s.permits) s.permits = s.permits.filter(p => p.request !== subject);
+  for (const m of s.messages) {
+    if (m.sender === left && m.to === right || m.sender === right && m.to === left)
+      for (const r of m.recipients) r.withdrawn = true;
+  }
+}
 
 // An owner's view is never a delivery. Inspection changes no recipient state.
 export function peerHistory(s: State, me: Member, id?: string) {

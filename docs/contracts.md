@@ -2084,6 +2084,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 | Tool | Inputs supplied by the lead | Result |
 |---|---|---|
 | `launch_worker` | See below | Starts one headless Claude worker and returns a launch receipt. |
+| `peers` | Worker participant addresses `left`, `right` and boolean `allow` | Returns `allowed`. Allows or revokes notes in both directions for this pair. |
+| `peer_history` | Optional `message_id` | Without an ID, lists `message_id`, `sender`, `to` and `created` for retained notes between your workers. With an ID, returns `message_id`, `sender`, `to` and `correspondence`. |
 | `progress` | None | Newly observed `workers` progress and newly presented `messages` metadata for this lead. |
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
@@ -2134,12 +2136,20 @@ retry. The standard launch record and cleanup rules apply.
 
 `progress` consumes this lead's new observations only. Each worker entry gives its `run`, `state`, a
 `notice` flag and newly observed `turns` with turn number and outcome. Use ordinary named wait for reports.
-Presenting a message leaves it unread. A worker sees only its own inbox and the following tools.
+Presenting a message leaves it unread. A worker has the following tools.
 
 | Worker tool | Input and result |
 |---|---|
+| `roster` | No inputs. Returns `participant`, a fresh `key` and `members` limited to this worker, its lead and permitted peers. |
+| `peer_note` | `key`, `to` and `text`. Sends a notice to one permitted worker. Returns the same receipt as `message`. |
 | `inbox` | No inputs. Returns unread `messages` metadata and a new `key`. |
 | `question` | `key` and `text`. Returns the `question` ID. Only the owner receives it. |
 | `reply` | `question`. Returns the linked answer's `sender`, `question` and `text` if present. |
 | `read`, `requests`, `ack` | Same inputs and results as for a lead, limited to this worker. |
 | `answer` | `reply_to` and `text`. Same as a lead's reply to a question it has read. |
+
+Peer notes use the same size limit, retry key and retention as other messages. A lead can enable a pair
+only for two of its own reachable workers. The workers cannot request an answer from a peer or broadcast.
+Revoking the pair withdraws its deliveries and invalidates outstanding note approvals. Granting the pair
+again does not restore access to old notes. The owner can still inspect retained notes without marking
+them read or acknowledged.
