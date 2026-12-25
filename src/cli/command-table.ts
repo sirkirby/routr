@@ -268,6 +268,25 @@ export const COMMANDS = {
       const r = await u.lockedUpdate({ checkOnly: args.includes("--check"), force: args.includes("--force") }); print(r); return okCode(r);
     },
   },
+  team: {
+    name: "team",
+    description: "local team protocol endpoints for Claude Code. The harness starts these. Neither enables participation",
+    args: [{ name: "claude-hook|claude-mcp", description: "one hook event or a local MCP connection on standard input", required: true }],
+    flags: [],
+    reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
+    run: async ({ args }: First) => {
+      if (args.length !== 1 || (args[0] !== "claude-hook" && args[0] !== "claude-mcp")) {
+        console.error("usage: routr team claude-hook|claude-mcp");
+        return 2;
+      }
+      const { claudeHook, claudeStdio } = await import("../teams/claude-stdio.ts");
+      const serve = args[0] === "claude-hook" ? claudeHook : claudeStdio;
+      await serve(process.cwd(), process.stdin, line => new Promise<void>((resolve, reject) => {
+        process.stdout.write(line, error => error ? reject(error) : resolve());
+      }));
+      return 0;
+    },
+  },
   statusline: {
     name: "statusline",
     description: "a statusline command for Claude Code, optional: prints model and usage, and saves a usage snapshot routr uses while it is under 5 minutes old (routr reads Claude's own /usage otherwise). Setup no longer sets it",
