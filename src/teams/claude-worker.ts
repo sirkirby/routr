@@ -1,0 +1,88 @@
+// Only a direct child of the recorded headless Claude process can use
+// the reserved session. A worker marker selects this path and grants nothing.
+import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fields } from "../platform/fields.ts";
+import { realPath } from "../platform/state-files.ts";
+import { envOn } from "../platform/worker-env.ts";
+import { directHarness, holderRecord } from "../workers/backends/headless-state.ts";
+import { recordStore } from "../workers/worker-record.ts";
+import { claudeWorkerCalls, direct, workerStart } from "./claude.ts";
+import { messageKey } from "./mail.ts";
+import { active, sameSession, type Caller, type Member } from "./participants.ts";
+import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
+
+export async function workerEndpoint(cwd: string, { env = process.env, clock = Date.now } = {}) {
+  const session = env.CLAUDE_CODE_SESSION_ID, parent = process.ppid;
+  if (!session || parent <= 1 || envOn(env, "ROUTR_WORKER") !== "1") return;
+  const origin = { session, harness: "claude" };
+  const project = projectStore(cwd, clock), store = recordStore(project.root);
+  const entry = await retryBusy(() => project.edit(s => {
+    const target = s.members.find(m => sameSession(m, origin));
+    const w = target?.worker;
+    if (!s.participation || !w || w.isolated || target?.status !== "open" ||
+      !s.members.some(m => m.id === w.owner && m.route && m.status === "open")) return;
+    return { generation: s.participation.generation, run: w.run, name: w.name };
+  }));
+  if (!entry) return;
+  const { generation, run, name } = entry;
+  const instance = createHash("sha256").update(JSON.stringify([project.project, generation, run, session, parent])).digest("hex");
+  const who: Caller = { ...origin, role: "worker", run, instance };
+  const primary = (me: Member) => {
+    if (me.worker?.run !== run || me.worker.name !== name || me.worker.isolated || process.ppid !== parent ||
+      envOn(env, "ROUTR_WORKER") !== "1" || env.CLAUDE_CODE_SESSION_ID !== session) return false;
+    const matched = store.tryRead(name, (dir, record) => holderRecord(record) && record.id === run &&
+      record.kind === "claude" && realPath(record.cwd) === project.path && directHarness(dir, parent, session));
+    if (matched === null) throw new TeamError("busy");
+    return matched === true;
+  };
+  const usable = (s: State, now: number) => s.participation?.generation === generation && primary(active(s.members, who, now));
+  return {
+    async hook(input: unknown) {
+      const event = fields(input);
+      if (direct(cwd, input)?.session !== session) return;
+      if (event.hook_event_name === "SessionStart") {
+        const result = await workerStart(cwd, input, instance, parent, clock);
+        if (result === "joined" || result === "pending") return "worker" as const;
+        return;
+      }
+      return claudeWorkerCalls(cwd, who, "routr", clock, primary).approve(input);
+    },
+    async connect(signal?: AbortSignal) {
+      let listed = false;
+      let closed = false;
+      const here = () => !closed && !signal?.aborted && !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
+      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && primary(m));
+      return {
+        role: "worker" as const,
+        async available() {
+          // The harness may ask for its tools before its session-start
+          // hook. Wait only for that reservation, and never for a prompt.
+          const until = performance.now() + 4000;
+          for (let delay = 10; here() && performance.now() < until; delay = Math.min(delay * 2, 200)) {
+            try {
+              const ready = project.edit((s, now) => {
+                const m = s.members.find(m => m.worker?.run === run);
+                if (!m || m.status !== "open" || s.participation?.generation !== generation) return false;
+                if (!m.instance || m.worker?.launch === "reserved") return;
+                return usable(s, now);
+              });
+              if (ready !== undefined || listed) { listed = true; return !!ready; }
+            } catch (error) {
+              if (!(error instanceof TeamError && error.message === "busy")) return false;
+            }
+            try { await sleep(delay, undefined, { signal }); } catch { return false; }
+          }
+          return false;
+        },
+        async disconnect() { closed = true; },
+        async invoke(tool: unknown, args: unknown) {
+          if (!here()) return;
+          const result = await calls.invoke(tool, args);
+          if (tool === "inbox" && Array.isArray(result)) return { messages: result, key: messageKey(clock()) };
+          return result;
+        },
+      };
+    },
+  };
+}

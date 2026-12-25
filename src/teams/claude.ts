@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
-import { holderRecord } from "../workers/backends/headless-state.ts";
+import { directHarness, holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
 import { approveRequest, invokeRequest, spend } from "./requests.ts";
 import { issue, validAt } from "./permits.ts";
@@ -46,19 +46,20 @@ export async function leadStart(cwd: string, input: unknown, verified: { caller:
 
 // No run or role on the command line. Only a preallocated worker can enter here.
 // A missing, late or ambiguous event cannot fall back to registering a lead.
-export async function workerStart(cwd: string, input: unknown, instance: string) {
+export async function workerStart(cwd: string, input: unknown, instance: string, parent?: number, clock = Date.now) {
   try {
     const event = fields(input);
     if (event.hook_event_name !== "SessionStart" || event.source !== "startup") return;
     const origin = direct(cwd, input);
     if (!origin) return;
-    const project = projectStore(cwd);
+    const project = projectStore(cwd, clock);
     return await retryBusy(() => project.edit((s, now, archived) => {
       const member = s.members.find((m) => sameSession(m, origin)), w = member?.worker;
       // A timeout may precede the only startup hook. Keep the instance
       // pending until the owner reconciles the original launch.
       if (!w || member.status !== "open" || !["reserved", "uncertain", "accepted"].includes(w.launch)) return;
-      const matching = recordStore(project.root).tryRead(w.name, (_, record) => holderRecord(record) &&
+      const matching = recordStore(project.root).tryRead(w.name, (dir, record) => holderRecord(record) &&
+        (parent === undefined || parent === process.ppid && directHarness(dir, parent, origin.session, true)) &&
         record.id === w.run && record.kind === origin.harness && realPath(record.cwd) === realPath(cwd));
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
@@ -165,13 +166,13 @@ function workerOperation(server: string, name: unknown, value: unknown) {
   if (name === "reply" && exact(args, ["question"]) && identifier(args.question))
     return { name, server, question: args.question, text: null } as const;
 }
-export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
+export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now, verify?: (me: Member) => boolean) {
   const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
   const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
   function checked(members: Member[], now: number) {
     const me = current(members, who, now);
-    if (!me.worker) throw new TeamError("unavailable");
+    if (!me.worker || verify && !verify(me)) throw new TeamError("unavailable");
     checkAddress(project, me);
     return { me, owner: me.worker.owner };
   }
