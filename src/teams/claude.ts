@@ -5,6 +5,7 @@ import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
 import { holderRecord } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
+import { spend } from "./requests.ts";
 import { issue, consume } from "./permits.ts";
 import { checkAddress } from "./run.ts";
 import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, type Message } from "./mail.ts";
@@ -12,7 +13,7 @@ import { active, current, exact, identifier, join, newId, projectLeads, sameSess
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
-function direct(cwd: string, input: unknown) {
+export function direct(cwd: string, input: unknown) {
   const e = fields(input);
   if (!isAbsolute(cwd) || typeof e.cwd !== "string" || !isAbsolute(e.cwd) ||
     typeof e.session_id !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(e.session_id) ||
@@ -67,7 +68,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string)
 }
 
 const serverName = (s: string) => typeof s === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(s);
-function directTool(cwd: string, input: unknown, who: Caller, prefix: string) {
+export function directTool(cwd: string, input: unknown, who: Pick<Caller, "session">, prefix: string) {
   const event = fields(input);
   if (event.hook_event_name !== "PreToolUse" || direct(cwd, input)?.session !== who.session ||
     typeof event.tool_name !== "string" || !event.tool_name.startsWith(prefix)) return;
@@ -187,10 +188,10 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
       try {
         const { callId, ...args } = fields(input), call = workerOperation(server, name, args);
         if (!identifier(callId) || !call || Array.isArray(input)) return;
+        const subject = await spend(project, (s, now) => checked(s.members, now).me, callId, call);
+        if (!subject) return;
         return await retryBusy(() => project.edit((s, now) => {
           const { me, owner } = checked(s.members, now);
-          const subject = consume(s.permits ?? [], me, callId, call);
-          if (!subject) return;
           if (call.name === "question") {
             if (subject !== owner) return;
             const saved = submit(s, me, now, { key: call.key, text: call.text, request: true, to: owner }, (m) => checkAddress(project, m));

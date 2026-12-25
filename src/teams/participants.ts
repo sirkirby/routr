@@ -9,7 +9,7 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { id: string; route?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -33,7 +33,8 @@ const instance = (value: string) => {
 const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
-  return exact(m, ["id", "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  if (Object.hasOwn(m, "route") && (!digest(m.route) || m.worker !== null || m.status === "ended")) return false;
+  return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
@@ -46,7 +47,7 @@ function validMember(value: unknown): value is Member {
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
   const leads = new Set(value.filter((m) => !m.worker).map((m) => m.id));
-  return unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
+  return unique(value.flatMap(m => m.route ? [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
     value.every((m) => !m.worker || leads.has(m.worker.owner));
@@ -132,6 +133,7 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
     // A duplicate start can refresh presence, but resolving competing
     // claims requires a different instance and retires the old one.
     if (next === m.instance || m.instance !== instance(previous)) throw new Error("stale resume");
+    delete m.route;
     m.retired.push(m.instance);
     m.status = "open";
   } else if (m.status === "conflict" || m.instance !== null && m.instance !== next) {
@@ -162,6 +164,7 @@ export function describe(me: Member, value: string) {
 }
 export function end(members: Member[], me: Member) {
   for (const m of members) if (m === me || m.worker?.owner === me.id) {
+    delete m.route;
     m.status = "ended";
     m.description = "";
   }

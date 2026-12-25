@@ -1,3 +1,5 @@
+import { messageKey, submit } from "../../src/teams/mail.ts";
+import { projectStore } from "../../src/teams/store.ts";
 import { expect, test as run } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,4 +51,14 @@ export function fixture() {
     return id;
   }
   return { home, cwd, peer, file, api, open, start, reserve, confirm, clock, advance(ms) { time += ms; } };
+}
+
+export function fill(cwd, clock, owner) {
+  return projectStore(cwd, clock).edit((s, now) => {
+    const sender = s.members.find(m => m.id !== owner && !m.worker);
+    const send = () => submit(s, sender, now, { key: messageKey(now), request: true, text: "pending", to: owner }, () => true);
+    const first = send();
+    for (let i = 1; i < 256; i++) send();
+    return first.message_id;
+  });
 }

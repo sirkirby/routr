@@ -6,12 +6,13 @@ import { dirname, join } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { localProject, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
+import { validParticipation, validStart, type Participation } from "./participation.ts";
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-type State = { format: 1; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+export type State = { format: 1; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -43,11 +44,16 @@ function valid(value: unknown, project: string): value is State {
     if (!timestamp(s.prunedThrough)) return false;
     keys.push("prunedThrough");
   }
+  if (Object.hasOwn(s, "participation")) {
+    if (!validParticipation(s.participation)) return false;
+    keys.push("participation");
+  }
   if (Object.hasOwn(s, "permits")) {
     if (!validPermits(s.permits)) return false;
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
+    (s.participation !== undefined || !s.members.some(m => m.route)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -116,6 +122,7 @@ function openProject(cwd: string, clock: () => number) {
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state);
         expire(state, now);
+        if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");

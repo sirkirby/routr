@@ -16,7 +16,7 @@ export function validPermits(value: unknown): value is Permit[] {
 }
 export const activePermits = (list: Permit[], now: number) => list.filter((p) => now >= p.issued && now - p.issued < 10_000);
 
-type Call = { server: string; name: string; key?: string; text: string | null };
+export type Call = { server: string; name: string; key?: string; text: string | null };
 const proof = (id: string, me: Member, request: string, call: Call) =>
   fingerprint(id, me.id, me.instance, request, call.server, call.name, call.text, call.key ?? null);
 export function issue(list: Permit[], me: Member, request: string, call: Call, now: number) {

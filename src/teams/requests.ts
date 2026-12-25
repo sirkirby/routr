@@ -1,0 +1,60 @@
+// A direct lead chooses a question explicitly. Never infer a destination
+// from the last read, the last signal or the number of remaining questions.
+import { fields } from "../platform/fields.ts";
+import { inbox, messageKey, receive, submit, validBody } from "./mail.ts";
+import { exact, identifier, type Member } from "./participants.ts";
+import { consume, issue, type Call } from "./permits.ts";
+import { checkAddress } from "./run.ts";
+import { retryBusy, type Project, type State } from "./store.ts";
+
+function operation(name: unknown, args: Record<string, unknown>) {
+  const server = "routr";
+  if (name === "requests" && exact(args, [])) return { server, name, text: null };
+  if (name === "read" && exact(args, ["message_id"]) && identifier(args.message_id))
+    return { server, name, key: args.message_id, text: null };
+  if (name === "reply" && exact(args, ["reply_to", "text"]) && identifier(args.reply_to) && validBody(args.text))
+    return { server, name, key: args.reply_to, text: args.text };
+}
+const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
+function eligible(s: State, me: Member, call: NonNullable<ReturnType<typeof operation>>) {
+  return !call.key || questions(s, me).some(m => m.message_id === call.key && (call.name !== "reply" || m.read));
+}
+
+export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return;
+  const call = operation(name, fields(input));
+  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, call.key ?? me.id, call, now);
+}
+
+type Verify = (s: State, now: number) => Member | undefined;
+
+// Commit consumption before attempting publication. A rejected write
+// (for example a full inbox) must never restore a single-use approval.
+export function spend(project: Project, member: Verify, callId: string, call: Call) {
+  return retryBusy(() => project.edit((s, now) => {
+    const me = member(s, now);
+    if (me) return consume(s.permits ?? [], me, callId, call);
+  }));
+}
+
+export async function invokeRequest(project: Project, member: Verify,
+  name: unknown, input: unknown) {
+  const { callId, ...args } = fields(input), call = operation(name, args);
+  if (!identifier(callId) || !call || Array.isArray(input)) return;
+  const subject = await spend(project, member, callId, call);
+  if (!subject) return;
+  return retryBusy(() => project.edit((s, now) => {
+    const me = member(s, now);
+    if (!me || subject !== (call.key ?? me.id) || !eligible(s, me, call)) return;
+    me.seen = now;
+    if (!call.key) return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
+      ({ message_id, sender, created, expires, read }));
+    if (call.text === null) {
+      const letter = receive(s, me, call.key, "read");
+      if ("text" in letter) return { message_id: call.key, sender: letter.sender, correspondence: letter.text };
+      return;
+    }
+    const saved = submit(s, me, now, { key: messageKey(now), reply_to: call.key, text: call.text }, m => checkAddress(project, m));
+    return { message_id: saved.message_id, reply_to: call.key };
+  }));
+}
