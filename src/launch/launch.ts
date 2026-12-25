@@ -29,7 +29,7 @@ import { home } from "../platform/state-files.ts";
 import { NAME_RULE, WORKER_NAME } from "../workers/worker-record.ts";
 import { claimPaneName, paneTerminal, recordPaneWorker, releasePaneName, sharePaneSession } from "../workers/backends/backend-pane-worker.ts";
 import { selfCommand, spawnSelf } from "../platform/processes.ts";
-import { accountShownEnv } from "../platform/worker-env.ts";
+import { accountShownEnv, envOn } from "../platform/worker-env.ts";
 import { warning } from "../cli/warnings.ts";
 
 // The worker guide a launch prompt points at. From source it sits beside this file; a compiled binary has no files
@@ -323,7 +323,7 @@ async function launchBody(args: string[], { enroll, stage, run = runHerdr, sleep
     // p40): checked once the subscription is on and signed in (asking a signed-out harness anything can open its sign-in),
     // before anything is written.
     stage?.("route");
-    if (enroll && (backend !== "headless" || o.kind !== "claude" || o.subscription !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
+    if (enroll && (envOn(env, "CLAUDE_CONFIG_DIR") !== undefined || backend !== "headless" || o.kind !== "claude" || o.subscription !== "claude")) throw new Error("This launch cannot bind a local worker on that route.");
     if (backend === "headless") outcome = await (await import("../workers/backends/backend-headless.ts")).launchHeadless(o, out, { enroll, stage, prompt, env, settings, ready, spawn, checkListed });
     // In a core terminal the harness runs for a person to see, in a tab of its own, and the lead follows it with hc.
     else if (backend === "terminal") outcome = await (await import("../workers/backends/backend-terminal.ts")).launchTerminal(o, out, { prompt, env, settings, ready, checkListed, hc, self, sleep, now });

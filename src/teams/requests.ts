@@ -4,11 +4,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { pair } from "./peers.ts";
 import { pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
-import { defaultLease, describe, description, exact, identifier, roster, type Member } from "./participants.ts";
+import { defaultLease, describe, description, end, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress } from "./wait.ts";
 import { workerLaunch } from "./worker-launch.ts";
-import { available } from "./run.ts";
+import { available, removedRun } from "./run.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 function operation(name: unknown, args: Record<string, unknown>, server = "routr") {
@@ -20,6 +20,8 @@ function operation(name: unknown, args: Record<string, unknown>, server = "routr
   if (name === "peer_note" && exact(args, ["key", "to", "text"]) && validKey(args.key) &&
     identifier(args.to) && validBody(args.text))
     return { server, name, key: args.key, to: args.to, text: args.text } as const;
+  if (name === "retire_worker" && exact(args, ["run"]) && identifier(args.run))
+    return { server, name, key: args.run, text: null } as const;
   if (name === "launch_worker" && server === "routr") return workerLaunch(args);
   if ((name === "requests" || name === "roster" || name === "progress" || name === "inbox") && exact(args, []))
     return { server, name, text: null } as const;
@@ -44,6 +46,9 @@ function eligible(s: State, me: Member, call: Operation) {
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
+  if (call.name === "retire_worker") return !me.worker && !!me.route &&
+    s.members.some(m => m.worker?.run === call.key && m.worker.owner === me.id && !m.worker.isolated &&
+      m.status !== "ended" && ["reserved", "uncertain"].includes(m.worker.launch));
   if (call.name === "launch_worker") return !me.worker && !!me.route;
   if (call.name === "message" || !call.key) return true;
   if (call.name === "status" || call.name === "cancel") return s.messages.some(m => m.id === call.key && m.sender === me.id);
@@ -121,6 +126,12 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
       }
       case "peer_note":
         return submit(s, me, now, { key: call.key, to: call.to, text: call.text, request: false }, recipient, delivery);
+      case "retire_worker": {
+        const target = s.members.find(m => m.worker?.run === call.key);
+        if (!target || !removedRun(project, target)) throw new TeamError("unavailable");
+        end(s.members, target);
+        return { retired: true };
+      }
       case "progress":
         return progress(project, s, me);
       case "roster":

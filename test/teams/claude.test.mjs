@@ -610,7 +610,8 @@ test("an enrolled worker can read its owner's notices and answer a specific ques
   expect(await invoke("requests", {})).toEqual([]);
   expect(api.inbox(beta)).toEqual([]);
   expect(api.inbox(who)).toEqual([]);
-  for (const name of ["roster", "describe", "status", "cancel", "message"])
+  expect((await invoke("roster", {})).members.map(m => m.participant)).toEqual([owner, api.join(who).participant]);
+  for (const name of ["peer_history", "describe", "status", "cancel", "message"])
     expect(await tools.approve(event(name, {}))).toBeUndefined();
 });
 

@@ -2439,12 +2439,15 @@ test("a lead's launch_worker call binds one headless worker through normal advic
     const first = await authorize(args);
     const changed = await use({ ...first, worktree: "wrong" });
     const replay = await use(first);
+    process.env.CLAUDE_CONFIG_DIR = "";
+    const override = await use(await authorize(args));
+    delete process.env.CLAUDE_CONFIG_DIR;
     const fresh = await authorize(args);
     const accepted = await use(fresh);
     const again = await use(fresh);
     const taken = await use(await authorize(args));
     await server.close();
-    console.log(JSON.stringify({ fake, changed, replay, accepted, again, taken }));
+    console.log(JSON.stringify({ fake, changed, replay, accepted, again, taken, override }));
   `);
   const input = { name: "teamworker", task_file: file, advice, model: "haiku", effort: "low", worktree: "owned/work", base: git("rev-parse", "HEAD") };
   try {
@@ -2457,6 +2460,7 @@ test("a lead's launch_worker call binds one headless worker through normal advic
     const reply = JSON.parse(output);
     expect(reply.fake).toBeUndefined();
     for (const result of [reply.changed, reply.replay, reply.again]) expect(result.isError).toBe(true);
+    expect(JSON.parse(reply.override.content[0].text)).toMatchObject({ state: "refused", stage: "route" });
     const saved = JSON.parse(reply.accepted.content[0].text);
     expect(saved).toMatchObject({ name: "teamworker", state: "prompted", enrollment: "confirmed" });
     expect(JSON.parse(reply.taken.content[0].text)).toMatchObject({ state: "refused", stage: "name", enrollment: "none" });
