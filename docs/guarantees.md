@@ -28,9 +28,9 @@ reading and its headline names the model that answered; only no answer starts wi
 `check` also names an unreadable brief or report. `decision_model` continues to mean the model that answered
 (null in a fallback ledger row); `unavailable` is output only, never stored in the ledger or sent in telemetry.
 
-`record`, `setup`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
+`record`, `setup`, `team`, `uninstall`, `key set`, `skill install`, `share`, `dash`, `update`, `telemetry on|off|send`, `feedback`,
 `launch`, `cleanup`, `send`, `stop`, and `usage kiro` act, and each says what it did. Their read-only forms
-(`telemetry status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
+(`telemetry status`, `team status`, `setup --show`) only read. `workers`, `wait` and `cleanup --dry-run` may
 queue records and start the detached OpenTelemetry sender when export is on; `wait` also records which turns it has reported in the worker's own run folder, and `workers` and `wait` keep there a terminal worker's session id once they find it, with export off too.
 
 Local file writes normally create parent folders from the file's absolute location, including when only a relative
@@ -455,11 +455,13 @@ writes only:
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
-One exception: `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
+With explicit team enablement, Routr also manages its own hook entries in `~/.claude/settings.json`
+and asks Claude Code to change its own user server registry. See Local team connections below.
+Separately, `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
 after a backup, and only when it runs `routr statusline` or the script routr shipped before that command. It writes the file whole, where a link to it points.
 
 `uninstall` removes the binary, routr's own skills (above), `~/.cache/routr` (including the default dash page) and `~/.local/state/routr` (sockets
-and locks, worker state and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
+and locks, worker state, team messages, project exclusions and the OpenTelemetry launch index). It reports a running OpenTelemetry sender. A request already in flight can finish within its 10 s
 timeout, under the consent in force when it started. The sender checks the uninstall lock before each request and
 state write and cannot recreate removed queue folders. A removal race can report FAILED with ENOTEMPTY: a second
 uninstall finishes it. On Windows the binary stays for removal after that sender exits, about a minute.
@@ -990,9 +992,25 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
-The Claude Code team endpoints do not change harness settings. Setup does not enable them. They require
+Automatic participation starts off. Only `routr team enable` registers a user MCP server through Claude Code
+and appends command hooks in `~/.claude/settings.json`. It adds no permission rules. A registration receipt
+under Routr's team state stores the executable path and which containers Routr added. Existing entries,
+even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
+
+Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
+and again before replacing the settings file. Another writer could still race the final check or the CLI.
+Settings and the registry must be ordinary unlinked JSON files if present. On Unix they and the
+Claude folder must belong to you and allow no group or other writes. Formatting can change. Modified or ambiguous
+registrations can require manual repair. If the add result is lost, inspect the user server before removing
+it yourself. Run `routr team disable` again to finish. An interrupted disable can leave settings installed.
+If the receipt goes missing, Routr still withdraws participation. When a recorded installation has
+unverified team references, disablement and uninstall report the problem and leave those entries intact.
+A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
+
+The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
-Linked worktrees share a project. Separate clones do not. A worker label or a child marker on the server rules out lead
+Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
+Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
