@@ -95,13 +95,29 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
       } catch { return; }
     },
 
-    async connect() {
+    async connect(signal?: AbortSignal) {
       try {
         const who: Caller = { ...origin, role: "lead", instance: newId() };
-        if (!await live()) return;
+        // A stdio server may start before the hook. Only wait for an
+        // outstanding startup on this route. Never poll the terminal.
+        if (signal) {
+          const until = performance.now() + 4000;
+          for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
+            if (signal.aborted || performance.now() >= until) return;
+            const state = await retryBusy(() => project.edit(s => {
+              const choice = chosen(s);
+              if (!choice || s.members.some(m => sameSession(m, origin))) return "closed";
+              return choice.starts.some(a => a.ready && a.route === route) ? "ready" : "pending";
+            }));
+            if (state === "closed") return;
+            if (state === "ready") break;
+            await new Promise<void>(resolve => setTimeout(resolve, delay));
+          }
+        }
+        if (signal?.aborted || !await live()) return;
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
-          if (!choice?.starts.some(a => a.ready && a.route === route) || s.members.some(m => sameSession(m, origin))) return;
+          if (signal?.aborted || !choice?.starts.some(a => a.ready && a.route === route) || s.members.some(m => sameSession(m, origin))) return;
           const result = join(s.members, who, now, undefined, archived);
           if (result.state !== "joined") return;
           choice.starts = choice.starts.filter(a => a.route !== route);
@@ -112,7 +128,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         if (!joined) return;
         let closed = false;
         function member(s: State, now: number) {
-          if (closed || !chosen(s)) return;
+          if (closed || signal?.aborted || !chosen(s)) return;
           const me = active(s.members, who, now);
           if (me.route === route) return me;
         }
@@ -121,6 +137,11 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           // Losing the pipe invalidates its calls. Only SessionEnd or a
           // change of project choice retires the logical address.
           disconnect() { closed = true; },
+          async available() {
+            try {
+              return !closed && await live() && await retryBusy(() => project.edit((s, now) => !!member(s, now)));
+            } catch { return false; }
+          },
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
