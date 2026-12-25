@@ -456,3 +456,107 @@ test("initial discovery and scoped progress tolerate the same worker polling as 
   await held;
   expect(result).toMatchObject({ workers: [], selection: { runs: [] } });
 });
+
+test("Core can publish status and foreground after the startup hook begins", async () => {
+  const { terminal, start, open, api } = await setup();
+  const replies = [{ status: null, foreground: undefined }, { status: null }, {}];
+  const endpoint = await open({ run: async () => ({
+    code: 0, err: "", out: JSON.stringify({ ...terminal, ...replies.shift() }),
+  }) });
+  const server = await open();
+  const connecting = server.connect(new AbortController().signal);
+  expect(await endpoint.hook(start)).toBe("startup");
+  expect(replies).toHaveLength(0);
+  expect((await connecting)?.joined.participant).toBeString();
+  expect(api.roster(alpha)).toHaveLength(3);
+});
+
+test("a missing Core response may recover at startup but a refusal is final", async () => {
+  const { open, run, start } = await setup();
+  for (const first of [{ code: 1, out: "", err: "refused" }, null]) {
+    let calls = 0;
+    const hook = await open({ run: async () => ++calls === 1 ? first : run() });
+    expect(await hook.hook(start)).toBe(first ? undefined : "startup");
+    expect(calls).toBe(first ? 1 : 2);
+  }
+});
+
+test("an early server allows for a later hook and delayed Core status", async () => {
+  const { open, terminal, start, run } = await setup();
+  const joining = (await open()).connect(new AbortController().signal);
+  await Bun.sleep(2100);
+  let samples = 0;
+  const hook = await open({ run: async () => {
+    if (++samples > 2) return run();
+    await Bun.sleep(950);
+    return { code: 0, err: "", out: JSON.stringify({ ...terminal, status: null }) };
+  } });
+  expect(await hook.hook(start)).toBe("startup");
+  expect((await joining)?.joined.participant).toBeString();
+});
+
+test("a conflicting observation ends the wait even after a missing sample", async () => {
+  const { open, terminal, start } = await setup();
+  const samples = [{ status: null }, { parent: "t1" }, {}];
+  const hook = await open({ run: async () => ({
+    code: 0, err: "", out: JSON.stringify({ ...terminal, ...samples.shift() }),
+  }) });
+  expect(await hook.hook(start)).toBeUndefined();
+  expect(samples).toHaveLength(1);
+});
+
+test("startup cannot wait past contradictory Core evidence or accept a later terminal replacement", async () => {
+  const { open, terminal, start } = await setup();
+  const fg = terminal.foreground;
+  for (const override of [{ status: "blocked" }, { status: "unknown" }, { status: {} },
+    { parent: "t1" }, { address: "t8" }, { state: "finished" }, { labels: { "routr.worker": "writer" } },
+    { foreground: { ...fg, pid: fg.pid + 1 } }, { foreground: { ...fg, argv: ["claude", "-p"] } }]) {
+    let calls = 0;
+    const endpoint = await open({ run: async () => ({ code: 0, err: "",
+      out: JSON.stringify(++calls === 1 ? { ...terminal, status: null, ...override } : terminal) }) });
+    expect(await endpoint.hook(start)).toBeUndefined();
+    expect(calls).toBe(1);
+  }
+});
+
+test("ending the session while Core is starting prevents a late registration", async () => {
+  const { terminal, start, end, hook, open, run } = await setup();
+  let calls = 0;
+  const endpoint = await open({ run: async () => {
+    if (++calls === 1) return { code: 0, err: "", out: JSON.stringify({ ...terminal, status: null }) };
+    await hook(end);
+    return run();
+  } });
+  expect(await endpoint.hook(start)).toBeUndefined();
+  expect(calls).toBe(2);
+  expect(await (await open()).connect()).toBeUndefined();
+});
+
+test("an incomplete Core observation times out without reserving a lead", async () => {
+  const { terminal, start, open, file } = await setup();
+  const limits = [];
+  const endpoint = await open({ run: async (_bin, _args, timeout) => {
+    limits.push(timeout);
+    return { code: 0, err: "", out: JSON.stringify({ ...terminal, status: null, foreground: null }) };
+  } });
+  expect(await endpoint.hook(start)).toBeUndefined();
+  expect(limits.length).toBeGreaterThan(1);
+  expect(limits.length).toBeLessThanOrEqual(31);
+  expect(limits.every(ms => ms > 0 && ms <= 1500)).toBe(true);
+  expect(limits.at(-1)).toBeLessThan(1500);
+  expect(JSON.parse(readFileSync(file, "utf8")).participation.starts).toEqual([]);
+});
+
+test("incomplete status never delays approval or preserves a spent call", async () => {
+  const { terminal, connect, open, run, event } = await setup();
+  const { server, approve } = await connect();
+  const grant = await approve("requests");
+  let calls = 0;
+  const endpoint = await open({ run: async () => { calls++; return run(); } });
+  terminal.status = null;
+  expect(await endpoint.hook(event("requests"))).toBeUndefined();
+  expect(calls).toBe(1);
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+  terminal.status = "idle";
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+});

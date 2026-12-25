@@ -1173,6 +1173,13 @@ absolute executable and separate arguments registered and retired one session. T
 hooks each ran at start and at end. The client requested its tools before a prompt. This check
 did not exercise tool calls, a persistent installation, Windows or Linux.
 
+On 2026-12-25 with herdr-core 0.1.23 and Claude Code 2.1.358 on macOS, a startup check in a
+live parentless terminal could see null status or no foreground process yet. With bounded rechecks,
+two fresh interactive sessions using temporary settings joined on the first start. When asked to use
+routr, one sent a question and the other replied. The first reply attempt was refused for an unknown
+reason. A later attempt succeeded. A question without a named channel went through another installed
+service. These checks did not establish how often either outcome occurs.
+
 ### Team inbox and running worker reminder
 
 On 2026-12-25 on macOS with Claude Code 2.1.358, one interactive session in a parentless herdr-core

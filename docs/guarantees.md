@@ -1009,7 +1009,8 @@ A successful withdrawal invalidates old session access at the next operation, ev
 
 The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
-Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
+A new session can wait briefly for Core to identify its foreground process. Missing evidence never
+authorizes a tool call. Linked worktrees share a project. A moved or recloned common Git directory has a new identity.
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 

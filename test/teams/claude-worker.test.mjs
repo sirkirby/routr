@@ -57,6 +57,9 @@ test("an early direct worker hook binds the reserved run and exposes only worker
   expect((await call("read", { message_id: sent.message_id })).correspondence).toBe("Revised");
   const asked = await call("question", { key, text: "What changed?" });
   expect(api.read(alpha, asked.question).text).toBe("What changed?");
+  const early = await rpc("tools/call", { name: "reply", arguments: asked });
+  expect(early.result.isError).toBe(true);
+  expect(early.result.content[0].text).toBe("Local request unavailable.");
   api.message(alpha, { reply_to: asked.question, key: messageKey(clock()), text: "Scope" });
   expect(await call("reply", asked)).toMatchObject({ sender: owner, text: "Scope" });
   await server.close();

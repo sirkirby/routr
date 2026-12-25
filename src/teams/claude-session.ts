@@ -23,21 +23,30 @@ export function participate(cwd: string, enable: boolean, clock = Date.now) {
   });
 }
 
+// The server can open first. Allow two seconds of skew, three for
+// the hook and two for observing its record and checking Core again.
+const serverBudget = 7000;
+
 async function foreground(address: string, cwd: string, parent: number, run: typeof client, timeout = 1500) {
   const reply = await getTerminal(address, run, timeout);
-  if (!reply.ok) return false;
+  if (!reply.ok) return reply.code === "not_available" ? undefined : false;
   const t = fields(reply.data), fg = fields(t.foreground), args = fg.argv, status = statusWord(t);
   if (t.labels !== undefined && (!t.labels || typeof t.labels !== "object" || Array.isArray(t.labels) ||
     Object.hasOwn(t.labels, WORKER_LABEL))) return false;
-  return t.address === address && t.parent === null && t.state === "live" &&
-    (status === "idle" || status === "working" || status === "done") &&
-    typeof fg.name === "string" && /^claude(?:\.exe)?$/i.test(fg.name) && fg.pid === parent && typeof fg.cwd === "string" && isAbsolute(fg.cwd) &&
-    realPath(fg.cwd) === cwd && Array.isArray(args) && args.length > 0 &&
-    args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a));
+  if (t.address !== address || t.parent !== null || t.state !== "live" ||
+    t.status !== null && status !== "idle" && status !== "working" && status !== "done") return false;
+  // Core may report a live terminal before it has sampled Claude. Missing
+  // evidence can be checked again at startup. Conflicting evidence is final.
+  if (t.foreground == null) return undefined;
+  if (typeof fg.name !== "string" || !/^claude(?:\.exe)?$/i.test(fg.name) || fg.pid !== parent ||
+    typeof fg.cwd !== "string" || !isAbsolute(fg.cwd) || realPath(fg.cwd) !== cwd ||
+    !Array.isArray(args) || !args.length ||
+    !args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a))) return false;
+  return t.status === null ? undefined : true;
 }
 
 export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}, opening?: AbortSignal) {
-  const deadline = performance.now() + 4000;
+  const opened = performance.now(), deadline = opened + serverBudget;
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
   const socket = env.HC_TERMINAL_SOCKET;
   const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
@@ -54,7 +63,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
     env.HC_TERMINAL_SOCKET === socket && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
-  const live = async () => bound() && await foreground(address, path, parent, run) && bound();
+  const live = async () => bound() && await foreground(address, path, parent, run) === true && bound();
 
   return {
     async hook(input: unknown) {
@@ -71,7 +80,19 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
-          const start = { route, issued: clock() };
+          // Share one budget across Core reads and mailbox retries.
+          const start = { route, issued: clock() }, until = opened + 3000;
+          const ready = async () => {
+            while (bound()) {
+              const left = Math.floor(until - performance.now());
+              if (left <= 0) return false;
+              const match = await foreground(address, path, parent, run, Math.min(left, 1500));
+              if (match !== undefined) return match && bound() && performance.now() < until;
+              if (performance.now() + 100 >= until) return false;
+              await sleep(100);
+            }
+            return false;
+          };
           return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
             if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
@@ -79,7 +100,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
             return "startup" as const;
-          }), "mail", live);
+          }), "mail", ready);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
@@ -98,7 +119,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         // A stdio server may start before the hook. Only wait for an
         // outstanding startup on this route. Never poll the terminal.
-        const until = opening ? deadline : performance.now() + 4000;
+        const until = opening ? deadline : performance.now() + serverBudget;
         if (signal) {
           for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
             if (signal.aborted || performance.now() >= until) return;
@@ -123,7 +144,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const verifyJoin = async () => {
           const remaining = Math.floor(until - performance.now());
           return !signal?.aborted && remaining > 0 && bound() &&
-            await foreground(address, path, parent, run, Math.min(remaining, 1500)) && performance.now() < until;
+            await foreground(address, path, parent, run, Math.min(remaining, 1500)) === true && performance.now() < until;
         };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
