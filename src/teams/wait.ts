@@ -101,7 +101,7 @@ export async function waitForMember(project: Project, member: (s: State, now: nu
   for (;;) {
     let result;
     // Never hold the mailbox guard while checking foreground ownership.
-    try { result = live ? await retryBusy(poll, 8, live) : poll(); }
+    try { result = live ? await retryBusy(poll, "mail", live) : poll(); }
     catch (error) {
       // The wait owns its deadline. Zero skips the next poll after contention retries.
       const left = deadline - performance.now();

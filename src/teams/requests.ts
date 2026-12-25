@@ -102,7 +102,7 @@ export async function spend(project: Project, member: Verify, callId: string, ca
     const me = member(s, now);
     if (me) return consume(s.permits ?? [], me, callId, call);
   });
-  try { return await retryBusy(take, 8, undefined, signal); }
+  try { return await retryBusy(take, "mail", undefined, signal); }
   catch (error) {
     if (!(error instanceof TeamError) || error.message !== "busy") throw error;
   }
@@ -145,7 +145,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
       return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
-    }), 8, live, signal);
+    }), "mail", live, signal);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
   }
@@ -211,5 +211,5 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
         return { message_id: saved.message_id, reply_to: call.key };
       }
     }
-  }), 8, live, signal);
+  }), "mail", live, signal);
 }

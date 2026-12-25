@@ -71,7 +71,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string,
       if (matching === null) throw new TeamError("busy");
       if (!matching) return;
       return join(s.members, { ...origin, role: "worker", run: w.run, instance }, now, undefined, archived).state;
-    }), 8);
+    }), "mail");
   } catch { return; } // a lifecycle hook must never stop the harness
 }
 
@@ -193,7 +193,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
         if (mail) return await retryBusy(() => project.edit((s, now) => {
           const { me } = checked(s.members, now);
           return approveRequest(s, me, now, mail, tool.input, server);
-        }), 8, undefined, signal);
+        }), "mail", undefined, signal);
         const call = workerOperation(server, tool.name, tool.input);
         if (!call) return;
         return await retryBusy(() => project.edit((s, now) => {
@@ -201,7 +201,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
           const subject = call.name === "question" ? owner : call.question;
           if (call.name === "reply" && !answerFor(s.messages, me, owner, subject)) return;
           return issue(s.permits ??= [], me, subject, call, now);
-        }), 8, undefined, signal);
+        }), "mail", undefined, signal);
       } catch { return; }
     },
     async invoke(name: unknown, input: unknown) {
@@ -228,7 +228,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
           if (!answer) return;
           const letter = receive(s, me, answer.id, "read");
           if ("text" in letter) return { question: subject, sender: owner, text: letter.text };
-        }), 8, undefined, signal);
+        }), "mail", undefined, signal);
       } catch { return; }
     },
   };

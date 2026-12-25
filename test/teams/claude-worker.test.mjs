@@ -173,7 +173,7 @@ test("direct workers can share a notice only while their lead grants that exact 
   const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peer_history", id));
   let checks = 0;
   const busy = { ...project, edit(fn) {
-    if (checks > 0 && checks <= 5) throw new TeamError("busy");
+    if (checks > 0 && checks <= 10) throw new TeamError("busy");
     return project.edit(fn);
   } };
   const inspect = () => invokeRequest(busy, owner, async () => { checks++; return true; }, "peer_history", { ...id, callId });

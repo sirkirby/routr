@@ -59,13 +59,13 @@ export async function answerAndContinue(project: Project, who: Sender, action: P
     if (!run.ok && run.reason === "busy") throw new TeamError("busy");
     if (!run.ok || !run.value) throw new Error("unavailable worker");
     return run.value;
-  }, lostGeneration(project)), 8, live);
+  }, lostGeneration(project)), "mail", live);
   if (!notice) return result;
   try {
     const { notifyRunning } = await import("../workers/backends/backend-headless.ts");
     if (!live || await live()) await notifyRunning(recordStore(project.root), notice);
   } catch { /* only the durable claim can distinguish a refusal from a lost response */ }
-  return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }), 8);
+  return retryBusy(() => finish(project, notice.attempt, "unclaimed", { message: result.message_id }), "mail");
 }
 const usable = (view: History) => view.usable;
 // A failed run can still prove its identity and have a result for its owner.
