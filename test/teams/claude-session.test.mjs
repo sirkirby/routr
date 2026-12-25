@@ -415,7 +415,7 @@ test("a busy spend cannot leave an approval reusable after the refusal", async (
   const { server, approve } = await connect();
   const grant = await approve("requests");
   expect(grant.callId).toBeString();
-  const [, result] = await Promise.all([hold(file, 1750), server.invoke("requests", grant)]);
+  const [, result] = await Promise.all([hold(file, 3000), server.invoke("requests", grant)]);
   expect(result).toBeUndefined();
   expect(await server.invoke("requests", grant)).toBeUndefined();
   expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
@@ -435,4 +435,24 @@ test("a lead can still approve an inspection through successive worker polls", a
   expect(callId).toBeString();
   expect(await server.invoke("peer_history", { callId })).toEqual([]);
   expect(await server.invoke("peer_history", { callId })).toBeUndefined();
+});
+
+test("initial discovery and scoped progress tolerate the same worker polling as tool calls", async () => {
+  const { file, open, hook, run, start, event } = await setup();
+  await hook(start);
+  let collisions = 0, held;
+  const endpoint = await open({ run: async () => {
+    await held;
+    if (collisions > 0) { collisions--; held = hold(file, 2); }
+    return run();
+  } });
+  const server = await endpoint.connect();
+  collisions = 5;
+  expect(await server.available()).toBe(true);
+  const args = { runs: [] };
+  const callId = await hook(event("progress", args));
+  collisions = 5;
+  const result = await server.invoke("progress", { ...args, callId });
+  await held;
+  expect(result).toMatchObject({ workers: [], selection: { runs: [] } });
 });

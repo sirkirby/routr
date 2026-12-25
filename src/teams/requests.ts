@@ -3,7 +3,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { pair } from "./peers.ts";
-import { pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
+import { awaitingReminder, pairSubject, peerHistory, setPeers, audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, digest, end, exact, identifier, roster, type Member } from "./participants.ts";
 import { consume, issue, permitLifetime, validAt, type Call } from "./permits.ts";
 import { progress, waitForMember } from "./wait.ts";
@@ -73,7 +73,7 @@ function eligible(s: State, me: Member, call: Operation) {
     // replace an unclaimed attempt or retry a confirmed refusal.
     return answer.keys.includes(call.action.key) || !call.action.retry ||
       (answer.continuation?.phase === "refused" || answer.continuation?.phase === "pending") &&
-        !answer.recipients[0]?.read;
+        awaitingReminder(answer);
   }
   if (call.name === "retire_worker") return !me.worker && !!me.route &&
     s.members.some(m => m.worker?.run === call.key && m.worker.owner === me.id && !m.worker.isolated &&
@@ -145,7 +145,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
       return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
-    }), 8, live);
+    }), 8, live, signal);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
   }
@@ -211,5 +211,5 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
         return { message_id: saved.message_id, reply_to: call.key };
       }
     }
-  }), 8, live);
+  }), 8, live, signal);
 }

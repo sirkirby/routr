@@ -2203,7 +2203,7 @@ A different answer is refused.
 Check `status` on the answer. If the tool response is lost, repeat the exact call including its original
 key to recover the receipt. For a refused reminder or one still pending after interruption, use `retry: true` and a
 fresh key with the same run, question and answer. A retry replaces only an unclaimed attempt.
-A read answer needs no reminder. The holder rechecks the worker, active stream and cancellation before accepting. For a linked reminder, `cancel` also returns `continuation` and `recall`.
+Reading or acknowledging the answer prevents a new reminder. The holder rechecks the worker, active stream and cancellation before accepting. For a linked reminder, `cancel` also returns `continuation` and `recall`.
 A `cancelled` recall prevents handoff and further attempts. A `too_late` recall cannot stop an accepted handoff.
 The published answer remains available in either case.
 

@@ -11,6 +11,8 @@ import { TRACE_ATTRIBUTES } from "../../src/observability/traces.ts";
 import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, kiroReader, readEvent } from "../../src/workers/backends/headless.ts";
 import { test as teamTest, alpha, worker as teamWorker } from "../teams/fixture.mjs";
 import { team } from "../../src/teams/team.ts";
+import { participate } from "../../src/teams/claude-session.ts";
+import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { finish, publish } from "../../src/teams/continuation.ts";
 import { projectStore } from "../../src/teams/store.ts";
@@ -307,6 +309,7 @@ function world(over = {}) {
           return { ...h, send: async text => {
             appendFileSync(join(process.env.HOME, "attempts"), "1");
             if (!refused) { refused = true; return null; }
+            appendFileSync(join(process.env.HOME, "reminders"), JSON.stringify(text));
             return h.send(text);
           } };
         };
@@ -616,11 +619,30 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     expect((await retry()).continuation).toBe("refused");
     expect(attempts()).toBe(1);
     expect(w.state(name).turns[0].delivered).toBe(0);
-    const result = await retry();
+    // Complete the retry through the production tool with a fresh grant.
+    participate(w.work, true);
+    const me = s => s.members.find(m => m.id === to);
+    project.edit(s => {
+      me(s).route = "a".repeat(64);
+      s.members.find(m => m.worker?.run === binding.run).route = "b".repeat(64);
+    });
+    const args = { run: answer.run, reply_to: answer.reply_to, text: answer.text, key: messageKey(), retry: true };
+    const notify = async (live = async () => true) => {
+      const callId = project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", args));
+      return invokeRequest(project, me, live, "reply_and_notify", { ...args, callId });
+    };
+    let checks = 0;
+    expect((await notify(async () => ++checks === 1)).continuation).toBe("refused");
+    expect(checks).toBe(2);
+    expect(attempts()).toBe(1);
+    args.key = messageKey();
+    const result = await notify();
+    expect(await notify()).toEqual(result);
+    expect(readFileSync(join(w.home, "reminders"), "utf8")).toBe(JSON.stringify("Your lead answered a question. Check your routr inbox."));
     expect(attempts()).toBe(2);
     expect(result.message_id).toBe(pending.result.message_id);
     expect(result.continuation).toBe("written");
-    expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(result);
+    expect(await api.answerAndContinue(alpha, { ...answer, key: messageKey() })).toEqual(api.status(alpha, result.message_id));
     expect(api.read(agent, result.message_id).text).toBe(SENT);
     const late = publish(project, alpha, ask(), () => w.state(name).gen);
     const cancelled = publish(project, alpha, ask(), () => w.state(name).gen);

@@ -26,7 +26,7 @@ Use plain `reply` for a quiet answer. To alert a running worker, read the questi
 `reply_and_notify` with its ID in `reply_to`, the worker's `run`, your `text` and a fresh `key` from
 `roster`. This may use another turn and subscription capacity. The worker receives a fixed reminder to check its inbox.
 If the response is lost, repeat exactly with the same key. Check `status` on the answer. If the reminder is `refused` or still
-`pending` after interruption and the answer remains unread, retry with `retry` true, a new key and
+`pending` after interruption and the answer is still in the inbox, retry with `retry` true, a new key and
 identical content. Never retry an uncertain handoff. Keep corrections on `routr send --kind fix`.
 
 **Every worker in a git repository gets its own worktree.** Pass `--worktree <branch>` to `routr launch`, even

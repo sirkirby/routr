@@ -79,7 +79,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
             return "startup" as const;
-          }), 4, live);
+          }), 8, live);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
@@ -152,7 +152,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           joined,
           async available() {
             try {
-              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), 4, connected);
+              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), 8, connected, signal);
             } catch { return false; }
           },
           async disconnect() {

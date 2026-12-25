@@ -54,7 +54,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
       let listed = false;
       let closed = false;
       const here = () => !closed && !signal?.aborted && !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && m.route === route && primary(m));
+      const calls = claudeWorkerCalls(cwd, who, "routr", clock, m => here() && m.route === route && primary(m), signal);
       return {
         role: "worker" as const,
         async available() {

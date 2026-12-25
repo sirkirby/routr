@@ -1,7 +1,7 @@
 // A linked answer and its notice have different lifetimes. The holder durably claims
 // the notice before the first possible write. Losing either response never repeats it.
 import { fields } from "../platform/fields.ts";
-import { expire, status, submit } from "./mail.ts";
+import { awaitingReminder, expire, status, submit } from "./mail.ts";
 import { current, exact, identifier, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
 import type { Project, State } from "./store.ts";
 
@@ -33,7 +33,7 @@ export function publish(project: Project, who: Sender, action: Answer, generatio
     // holder claimed first, uncertainty is durable and no replacement may run.
     const phase = answer.continuation?.phase;
     if (prior && (!answer.text || replay || !retry || phase !== "refused" && phase !== "pending")) return { result };
-    if (!reachable(target) || !target.instance || answer.recipients[0]?.read) throw new Error("unavailable");
+    if (!reachable(target) || !target.instance || !awaitingReminder(answer)) throw new Error("unavailable");
     // Unsettled notices retain both references beyond body expiry. Bound
     // new notices independently so a lost holder cannot fill the project.
     // Replacing a pending notice takes no additional slot.
@@ -64,7 +64,7 @@ type Holder = { name: string; run: string; gen: number; session: string; harness
 export function accept(project: Project, attempt: string, holder: Holder) {
   return project.edit((s) => {
     const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
-    if (!answer?.text || !c || c.phase !== "pending" || c.gen !== holder.gen || answer.recipients[0]?.read) return false;
+    if (!answer || !c || c.phase !== "pending" || c.gen !== holder.gen || !awaitingReminder(answer)) return false;
     const owner = s.members.find((m) => m.id === answer.sender), target = s.members.find((m) => m.id === answer.to);
     if (!owner || !reachable(owner) || owner.instance !== c.owner || !target?.worker || !reachable(target) ||
       (target.route ?? target.instance) !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||

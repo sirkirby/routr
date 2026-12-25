@@ -333,3 +333,12 @@ test("a worker reconnect after publication cannot inherit an outstanding notice"
   route("b".repeat(64));
   expect(accept(project, notice.attempt, holder)).toBe(false);
 });
+
+test("acknowledging an unread answer dismisses both pending delivery and further attempts", async () => {
+  const { project, api, agent, prepare, holder, action, key } = setup();
+  const { result, notice } = prepare();
+  api.ack(agent, result.message_id);
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  finish(project, notice.attempt, "unclaimed");
+  await expect(api.answerAndContinue(alpha, { ...action, key: key(), retry: true })).rejects.toThrow();
+});
