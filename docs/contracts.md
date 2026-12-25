@@ -2065,7 +2065,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 |---|---|---|
 | `roster` | None | Your `participant`, visible `members` and one new message `key`. |
 | `describe` | `description` | Publishes one line up to 200 UTF-8 bytes, empty to clear. Returns `described: true`. |
-| `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use an address or the explicit audience `project` or `team`. |
+| `message` | `key`, `to`, `text`, boolean `request` | Returns `message_id` and `recipients`. Use a lead address or the explicit audience `project`. |
 | `status` | `message_id` | Sender only. The original delivery record with current receipts. |
 | `cancel` | `message_id` | Sender only. Withdraws unanswered deliveries and returns the updated record. Published answers stand. |
 | `inbox` | None | Unread items including replies. Returns metadata only and leaves receipts unchanged. |
@@ -2077,14 +2077,14 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 Messages and replies must contain nonblank text of at most 4096 UTF-8 bytes without a NUL. If the response is lost, repeat
 the same reply with a new approval to recover its receipt while the record is available. Changing the text fails.
 
-The roster includes local leads in this Git project and the caller's own direct workers. Each entry has
-`participant`, `role`, `description`, `last_seen`, `presence` and `delivery`. Workers also have `run` and `name`.
+The roster includes local leads in this Git project. Each entry has
+`participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
 Presence can be active, stale or unknown. Delivery can be inbox or unavailable. The project audience reaches
-other eligible leads. The team audience reaches eligible direct workers outside review isolation.
+other eligible leads. This endpoint does not enroll workers or offer worker delivery.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive
-the retry. Each recipient record gives its participant, delivery, read, acknowledged, withdrawn and expired
+the retry. A stored question can recover its receipt after the key is too old for new mail. Each recipient record gives its participant, delivery, read, acknowledged, withdrawn and expired
 state and the answer ID or null. Delivery changes to `unavailable` when a participant disconnects or retires.
 An uncertain wake attempt is reported separately. A delivery record
 establishes storage only. Inbox metadata adds `request`, `reply_to`, `acknowledged`, `answered`, `withdrawn`

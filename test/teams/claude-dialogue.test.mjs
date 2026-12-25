@@ -68,6 +68,7 @@ test("a hook binds the exact audience, body, request and retry key, and retries 
   const { key } = await a.use("roster");
   const { participant, key: other } = await b.use("roster");
   const args = { key, to: "project", text: "Tag pending", request: false };
+  expect(await a.approve("message", { ...args, to: "team" })).toBeUndefined();
   expect(await a.approve("message", args, { agent_id: "child" })).toBeUndefined();
   for (const change of [{ key: other }, { request: true }, { to: participant }, { text: "override" }]) {
     const grant = await a.approve("message", args);

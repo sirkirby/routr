@@ -15,7 +15,7 @@ function operation(name: unknown, args: Record<string, unknown>) {
   if (name === "describe" && exact(args, ["description"]) && description(args.description))
     return { server, name, text: args.description } as const;
   if (name === "message" && exact(args, ["key", "to", "text", "request"]) && validKey(args.key) &&
-    audience(args.to) && validBody(args.text) && typeof args.request === "boolean")
+    audience(args.to) && args.to !== "team" && validBody(args.text) && typeof args.request === "boolean")
     return { server, name, key: args.key, to: args.to, text: args.text, request: args.request } as const;
   if ((name === "read" || name === "ack" || name === "status" || name === "cancel") &&
     exact(args, ["message_id"]) && identifier(args.message_id))
@@ -80,16 +80,16 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     switch (call.name) {
       case "roster":
         return { participant: me.id, key: messageKey(now),
-          members: roster(s.members, me, now, defaultLease, m => available(project, m), () => false) };
+          members: roster(s.members.filter(m => !m.worker), me, now, defaultLease, () => true, () => false) };
       case "describe":
         describe(me, call.text);
         return { described: true };
       case "message": {
         const { key, text, to, request } = call;
-        return submit(s, me, now, { key, text, to, request }, m => available(project, m, true));
+        return submit(s, me, now, { key, text, to, request }, m => !m.worker, m => available(project, m));
       }
       case "status": case "cancel":
-        return sent(s, me, now, call.key, call.name === "cancel");
+        return sent(s, me, now, call.key, call.name === "cancel", m => available(project, m));
       case "requests":
         return questions(s, me).map(({ message_id, sender, created, expires, read }) =>
           ({ message_id, sender, created, expires, read }));
