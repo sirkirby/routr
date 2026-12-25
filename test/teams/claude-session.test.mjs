@@ -411,3 +411,19 @@ test("a busy spend cannot leave an approval reusable after the refusal", async (
   expect(await server.invoke("requests", grant)).toBeUndefined();
   expect(await server.invoke("requests", await approve("requests"))).toEqual([]);
 });
+
+test("a lead can still approve an inspection through successive worker polls", async () => {
+  const { file, run, open, connect, event } = await setup();
+  const { server } = await connect();
+  let checks = 0, held;
+  const endpoint = await open({ run: async () => {
+    await held;
+    if (++checks <= 5) held = hold(file, 2);
+    return run();
+  } });
+  const callId = await endpoint.hook(event("peer_history"));
+  await held;
+  expect(callId).toBeString();
+  expect(await server.invoke("peer_history", { callId })).toEqual([]);
+  expect(await server.invoke("peer_history", { callId })).toBeUndefined();
+});

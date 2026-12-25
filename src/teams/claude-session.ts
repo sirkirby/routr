@@ -88,7 +88,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           const me = s.members.find(m => m.route === route && sameSession(m, origin));
           if (!me || me.status !== "open" || me.seen > now) return;
           return approveRequest(s, me, now, tool.name, tool.input);
-        }), 4, live);
+        }), 8, live);
       } catch { return; }
     },
 
