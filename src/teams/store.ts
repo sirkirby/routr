@@ -110,9 +110,11 @@ function installation(file: string) {
 
 // Global installation changes never enumerate projects. The only shared
 // critical section with mail is the final check and atomic publication.
+export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
 export function automatic(enable?: boolean) {
   try {
-    const file = join(directory(ownRoot(), STATE_DIR()), "automatic.json");
+    if (enable === undefined && !stat(join(STATE_DIR(), "teams"))) return false;
+    const file = join(teamDirectory(), "automatic.json");
     let generation = installation(file);
     if (enable === undefined) return !!generation;
     if (typeof enable !== "boolean") throw new Error();

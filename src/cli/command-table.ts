@@ -270,13 +270,19 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: "local team protocol endpoints for Claude Code. The harness starts these. Neither enables participation",
-    args: [{ name: "claude-hook|claude-mcp", description: "one hook event or a local MCP connection on standard input", required: true }],
+    description: "control local Claude Code teams. Enable registers user hooks and an MCP server for new eligible sessions. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
+    args: [{ name: "status|enable|disable|exclude|include|claude-hook|claude-mcp", description: "a participation setting or a harness endpoint on standard input", required: true }],
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
+      if (args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
+        const result = await (await import("../setup/team-install.ts")).configureTeam(args[0]!);
+        if (result.ok) console.log(result.text);
+        else console.error(result.text);
+        return result.ok ? 0 : 1;
+      }
       if (args.length !== 1 || (args[0] !== "claude-hook" && args[0] !== "claude-mcp")) {
-        console.error("usage: routr team claude-hook|claude-mcp");
+        console.error("usage: routr team status|enable|disable|exclude|include|claude-hook|claude-mcp");
         return 2;
       }
       const { claudeHook, claudeStdio } = await import("../teams/claude-stdio.ts");
@@ -360,7 +366,7 @@ export const COMMANDS = {
   },
   uninstall: {
     name: "uninstall",
-    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state. Keeps your config, key, and ledger unless you say otherwise. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
+    description: "remove routr from this machine: the binary, both skills (routr and routr-orchestrate) and their links, the cache, and a `routr statusline` entry in Claude Code's settings (an older routr's setup set one), and routr's own state. Keeps your config, key, and ledger unless you say otherwise. Run routr team disable first if registered. Removes nothing while a worker is still here (finish each with `routr cleanup --worker`), nor with --purge while a worktree a headless launch made is. Shows the plan and asks first",
     flags: [
       { name: "--purge", description: "also remove your config, your decision provider's key, and ledger (everything in ~/.local/share/routr)", required: false },
       { name: "--yes", description: "ask nothing (needed when there is no terminal)", required: false },

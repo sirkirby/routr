@@ -163,6 +163,17 @@ Run doctor again, then one real call, and show the user the result:
 
     routr dispatch "Rename getUsr to getUser in src/api/users.ts and update its call sites"
 
+## Optional local teams
+
+Leave teams off unless the person asks. Use `routr team status` to check the global setting. If requested,
+use the installed `routr team enable` with the default signed-in Claude Code account and no home overrides.
+Pause other settings edits. This registers a user MCP server and adds three hook groups. Start a fresh
+Claude Code session in a parentless herdr-core terminal. Other sessions may have no team tools.
+
+Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
+that exclusion for new sessions. Run `routr team disable` before uninstalling or moving the binary.
+If settings changed or setup was interrupted, keep unrelated entries intact and follow the repair guidance.
+
 The `routr team claude-hook` and `routr team claude-mcp` commands are for the harness. They do not enable a
 project or install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
 approval into a prompt to try to enable access.

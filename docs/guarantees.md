@@ -990,7 +990,19 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
-The Claude Code team endpoints do not change harness settings. Setup does not enable them. They require
+Automatic participation starts off. Only `routr team enable` registers a user MCP server through Claude Code
+and appends command hooks in `~/.claude/settings.json`. It adds no permission rules. A registration receipt
+under Routr's team state stores the executable path and which containers Routr added. Existing entries,
+even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
+
+Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
+and again before replacing the settings file. Another writer could still race the final check or the CLI.
+The file must be an ordinary unlinked JSON file if present. Formatting can change. Modified or ambiguous
+registrations can require manual repair. If the add result is lost, inspect the user server before removing
+it yourself. Run `routr team disable` again to finish. An interrupted disable can leave settings installed.
+A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
+
+The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
 Linked worktrees share a project. Separate clones do not. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.

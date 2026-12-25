@@ -29,16 +29,23 @@ function proof(value: unknown, binary: string): Receipt {
   return receipt;
 }
 
-export function teamSettings(input: Input) {
-  const { binary, enabled } = input;
+export function serverPlan(input: Pick<Input, "binary" | "server" | "receipt">) {
+  const { binary } = input;
   if (!isAbsolute(binary) || normalize(binary) !== binary || /[\x00-\x1f\x7f]|\$\{/.test(binary) ||
-    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr") || typeof enabled !== "boolean") refuse();
-  const settings = structuredClone(input.settings);
-  if (!object(settings) || enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse();
+    basename(binary) !== (process.platform === "win32" ? "routr.exe" : "routr")) refuse();
   const server = { type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} };
   const prior = input.receipt === undefined ? undefined : proof(input.receipt, binary);
   if (prior ? !isDeepStrictEqual(input.server, server) : input.server !== undefined) refuse();
 
+  return { server, prior };
+}
+
+export function teamSettings(input: Input) {
+  const { binary, enabled } = input;
+  if (typeof enabled !== "boolean") refuse();
+  const { server, prior } = serverPlan(input);
+  const settings = structuredClone(input.settings);
+  if (!object(settings) || enabled && settings.disableAllHooks !== undefined && settings.disableAllHooks !== false) refuse();
   const root = !Object.hasOwn(settings, "hooks");
   const hooks = root ? {} : settings.hooks;
   if (!object(hooks)) refuse();
