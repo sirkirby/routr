@@ -22,6 +22,10 @@ it. Launch usually starts it; in a pane it can instead take over an idle agent a
 _Avoid_: agent, subagent (a subagent is what a worker or a lead spawns inside its own harness: it runs on that
 session's subscription and has no ledger row)
 
+**Enrolled worker**:
+A headless worker bound to its lead's local team for one launch run. A verified session is also required
+to read or send team messages.
+
 **Worker marker**
 The fixed environment variable `ROUTR_WORKER=1` that tells other tools a process may descend from a worker.
 It identifies no particular worker or lead.

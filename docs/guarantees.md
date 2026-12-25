@@ -1028,3 +1028,15 @@ A lead chooses the description that other local leads and its own workers can se
 contains no roster or mail. A message addresses a participant or an explicit group. The first successful
 submission freezes its audience. A retry cannot reach later arrivals. Acknowledging a notice, reading its
 contents and sending an answer are separate operations. A message grants no permission to merge or release.
+
+### Worker participation
+
+Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI launches keep their usual
+backend and do not join. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
+and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
+Its tool arguments, approval and team correspondence stay out of those records.
+
+A worker marker selects a separate path. The initial headless Claude process must match the reserved
+run, project, checkout, harness parent PID and session. Only its direct calls can use the worker inbox.
+An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
+account leaves the ordinary worker workflow available. A team message never starts a new turn or counts as a fix.

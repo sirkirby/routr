@@ -67,6 +67,9 @@ landing shared changes. Use `describe` for a shareable purpose (200 UTF-8 bytes 
 Keep messages and replies brief (4096 UTF-8 bytes at most). Use `message` with a fresh roster key and a participant address. Set `request` to true
 for a question. Keep the same key and inputs if the result is uncertain. Reserve `project` for news other
 leads need, such as a release window. Coordinate integration order yourselves.
+Use `launch_worker` for enrolled headless Claude workers as described in `references/launch.md`.
+Check `progress` for your team's new turns and mail. Address changed assumptions to affected workers.
+Use `team` only for news all your enrolled workers need. A correction still goes through `routr send --kind fix`.
 
 Use `requests` for outstanding questions, including ones already read. Use `read` for the selected message,
 `ack` for a receipt and `reply` with the question's ID for an answer. Read first if needed. Acknowledging a notice or answer dismisses it from the inbox.
