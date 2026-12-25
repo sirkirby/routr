@@ -61,3 +61,11 @@ test("revocation closes access without losing the owner's history or enabling a 
   expect(() => api.peers(alpha, left, right, true)).toThrow();
   expect(api.peerHistory(alpha, id).text).toBe("shared fact");
 });
+
+test("peer traffic leaves room for an owner question", () => {
+  const { api, left, right, one, send } = pair();
+  api.peers(alpha, left, right, true);
+  for (let i = 0; i < 32; i++) send(one, right);
+  expect(() => send(one, right)).toThrow();
+  expect(send(alpha, right, true).recipients).toHaveLength(1);
+});

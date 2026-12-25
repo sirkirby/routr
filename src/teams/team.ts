@@ -3,8 +3,8 @@ import { answerAndContinue, available, checkAddress, checkReservation, confirmed
 import { wait } from "./wait.ts";
 import type { Enrollment } from "../launch/launch.ts";
 import { projectStore, retryBusy } from "./store.ts";
-import { pair, peers } from "./peers.ts";
-import { peerHistory, inbox, receive, sent, submit } from "./mail.ts";
+import { pair } from "./peers.ts";
+import { setPeers, peerHistory, inbox, receive, sent, submit } from "./mail.ts";
 import { current, defaultLease, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
 
 export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {}) {
@@ -39,11 +39,7 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     }),
     peers: (who: Caller, left: string, right: string, allow: boolean) => project.edit((s, now) => {
       const me = actor(s.members, who, now);
-      peers(s, me, left, right, allow, (m) => checkAddress(project, m));
-      if (!allow) for (const m of s.messages) {
-        if (m.sender === left && m.to === right || m.sender === right && m.to === left)
-          for (const r of m.recipients) r.withdrawn = true;
-      }
+      setPeers(s, me, left, right, allow, m => checkAddress(project, m));
     }),
     peerHistory: (who: Caller, id?: string) => project.edit((s, now) => peerHistory(s, actor(s.members, who, now), id)),
     describe: (who: Caller, text: string) => project.edit((s, now) => describe(actor(s.members, who, now), text)),

@@ -1043,3 +1043,7 @@ A new connection requires fresh approvals. An unresolved reservation can be reti
 after the worker folder is verifiably gone. That action never deletes files or resubmits work.
 An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
 account leaves the ordinary worker workflow available. A team message never starts a new turn or counts as a fix.
+
+An enrolled worker can send a peer note only to another worker on the same team with its lead's explicit
+permission for that pair. The lead can inspect the notes without receiving them. Other leads cannot.
+A replacement worker with the same name needs a new grant. Revocation cannot erase what a worker already saw.

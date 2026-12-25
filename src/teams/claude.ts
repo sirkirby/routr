@@ -158,12 +158,12 @@ export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock
   };
 }
 
-// Workers have no free choice of destination. A reply lookup retrieves
+// Peer notes need an active owner grant. A reply lookup retrieves
 // the answer to their own question. Answering the owner's question uses
 // the common selected-message checks with a distinct worker tool name.
 function workerMail(name: unknown) {
   if (name === "answer") return "reply";
-  if (name === "inbox" || name === "requests" || name === "read" || name === "ack") return name;
+  if (name === "roster" || name === "peer_note" || name === "inbox" || name === "requests" || name === "read" || name === "ack") return name;
 }
 function workerOperation(server: string, name: unknown, value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
