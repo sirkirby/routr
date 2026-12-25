@@ -281,8 +281,16 @@ export const COMMANDS = {
       }
       const { claudeHook, claudeStdio } = await import("../teams/claude-stdio.ts");
       const serve = args[0] === "claude-hook" ? claudeHook : claudeStdio;
-      await serve(process.cwd(), process.stdin, line => new Promise<void>((resolve, reject) => {
-        process.stdout.write(line, error => error ? reject(error) : resolve());
+      const stop = () => { process.stdin.destroy(); };
+      process.stdout.once("error", stop);
+      await serve(process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {
+        const close = () => { process.stdout.destroy(); };
+        signal?.addEventListener("abort", close, { once: true });
+        process.stdout.write(line, error => {
+          signal?.removeEventListener("abort", close);
+          if (error) reject(error);
+          else resolve();
+        });
       }));
       return 0;
     },

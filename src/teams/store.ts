@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { localProject, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
@@ -220,13 +221,16 @@ export class TeamError extends Error {}
 // A worker can open its inbox while its holder records the write. Retry only a
 // synchronous transaction refused before publication, never a channel operation.
 // No lock survives the delay. Repeat all caller and address checks on each attempt.
-export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 = 4, verify?: () => Promise<boolean>) {
+export async function retryBusy<T>(transaction: () => T, retries: 4 | 8 | { until: number; signal: AbortSignal } = 4, verify?: () => Promise<boolean>) {
   for (let i = 0; ; i++) {
+    if (typeof retries !== "number" && (retries.signal.aborted || performance.now() >= retries.until)) throw new TeamError("unavailable");
     if (verify && !await verify()) throw new TeamError("unavailable");
     try { return transaction(); }
     catch (error) {
       if (!(error instanceof TeamError) || error.message !== "busy" || i === retries) throw error;
-      await new Promise<void>((resolve) => setTimeout(resolve, 5 * (2 ** i)));
+      const delay = 5 * (2 ** i);
+      if (typeof retries === "number") await sleep(delay);
+      else await sleep(Math.min(200, delay, retries.until - performance.now()), undefined, { signal: retries.signal });
     }
   }
 }

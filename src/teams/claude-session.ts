@@ -23,8 +23,8 @@ export function participate(cwd: string, enable: boolean, clock = Date.now) {
   });
 }
 
-async function foreground(address: string, cwd: string, parent: number, run: typeof client) {
-  const reply = await getTerminal(address, run, 1500);
+async function foreground(address: string, cwd: string, parent: number, run: typeof client, timeout = 1500) {
+  const reply = await getTerminal(address, run, timeout);
   if (!reply.ok) return false;
   const t = fields(reply.data), fg = fields(t.foreground), args = fg.argv, status = statusWord(t);
   if (t.labels !== undefined && (!t.labels || typeof t.labels !== "object" || Array.isArray(t.labels) ||
@@ -36,7 +36,8 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
     args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a));
 }
 
-export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}) {
+export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}, opening?: AbortSignal) {
+  const deadline = performance.now() + 4000;
   const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
   const socket = env.HC_TERMINAL_SOCKET;
   const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
@@ -46,7 +47,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
     parent <= 1 || !independent()) return;
   const project = projectStore(cwd, clock), { path } = project;
-  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), 8);
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : 8);
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
@@ -97,8 +98,8 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         // A stdio server may start before the hook. Only wait for an
         // outstanding startup on this route. Never poll the terminal.
+        const until = opening ? deadline : performance.now() + 4000;
         if (signal) {
-          const until = performance.now() + 4000;
           for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
             if (signal.aborted || performance.now() >= until) return;
             try {
@@ -114,11 +115,16 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
             } catch (error) {
               if (!(error instanceof TeamError) || error.message !== "busy") throw error;
             }
-            await sleep(delay, undefined, { signal });
+            await sleep(Math.min(delay, until - performance.now()), undefined, { signal });
           }
         }
         const connected = async () => !signal?.aborted && await live();
         if (signal?.aborted) return;
+        const verifyJoin = async () => {
+          const remaining = Math.floor(until - performance.now());
+          return !signal?.aborted && remaining > 0 && bound() &&
+            await foreground(address, path, parent, run, Math.min(remaining, 1500)) && performance.now() < until;
+        };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
           if (signal?.aborted || !server() || !choice) return;
@@ -134,7 +140,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           const me = active(s.members, who, now);
           me.route = route;
           return { participant: me.id, ...projectLeads(s.members, me, now) };
-        }), 4, connected);
+        }), signal ? { until, signal } : 4, verifyJoin);
         if (!joined) return;
         let closed = false;
         function member(s: State, now: number) {
@@ -163,7 +169,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              return await invokeRequest(project, member, connected, name, input);
+              return await invokeRequest(project, member, connected, name, input, signal);
             } catch { return; }
           },
         };

@@ -1,5 +1,6 @@
 // A direct lead chooses a question explicitly. Never infer a destination
 // from the last read, the last signal or the number of remaining questions.
+import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { audience, inbox, messageKey, receive, savedReply, sent, submit, validBody, validKey } from "./mail.ts";
 import { defaultLease, describe, description, exact, identifier, roster, type Member } from "./participants.ts";
@@ -43,7 +44,7 @@ type Verify = (s: State, now: number) => Member | undefined;
 
 // Commit consumption before attempting publication. A rejected write
 // (for example a full inbox) must never restore a single-use approval.
-export async function spend(project: Project, member: Verify, callId: string, call: Call) {
+export async function spend(project: Project, member: Verify, callId: string, call: Call, signal?: AbortSignal) {
   const until = performance.now() + permitLifetime;
   const take = () => project.edit((s, now) => {
     const me = member(s, now);
@@ -55,18 +56,20 @@ export async function spend(project: Project, member: Verify, callId: string, ca
   }
   // The ordinary retry budget expired. The call has failed. Discard only,
   // so a later retry cannot use the same approval after seeing a refusal.
-  while (performance.now() < until) {
-    await new Promise<void>(resolve => setTimeout(resolve, 50));
+  // A closed server has retired its instance. A replacement cannot use
+  // that proof, even if contention prevented removing it from the snapshot.
+  while (!signal?.aborted && performance.now() < until) {
+    await sleep(50, undefined, { signal });
     try { take(); return; }
     catch (error) { if (!(error instanceof TeamError) || error.message !== "busy") throw error; }
   }
 }
 
 export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
-  name: unknown, input: unknown) {
+  name: unknown, input: unknown, signal?: AbortSignal) {
   const { callId, ...args } = fields(input), call = operation(name, args);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
-  const permit = await spend(project, member, callId, call);
+  const permit = await spend(project, member, callId, call, signal);
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
