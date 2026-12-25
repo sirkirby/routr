@@ -30,7 +30,7 @@ async function project() {
       if (r.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
     const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
-    return { use, approve, invoke, tools, startup, close: server.close };
+    return { use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
   };
 }
 
@@ -84,9 +84,26 @@ test("a hook binds the exact audience, body, request and retry key, and retries 
   const id = { message_id: saved.message_id };
   expect((await b.use("ack", id)).acknowledged).toBe(true);
   expect((await a.use("status", id)).recipients[0]).toMatchObject({ read: false, acknowledged: true });
+  expect(await b.use("inbox")).toEqual([]);
+  expect((await b.use("read", id)).correspondence).toBe("Tag pending");
   const pending = await a.use("message", { ...args, key: other, request: true, to: participant });
   const question = { message_id: pending.message_id };
   const before = await b.approve("read", question);
   expect((await a.use("cancel", question)).recipients[0].withdrawn).toBe(true);
   expect(await b.invoke("read", before)).toBeUndefined();
+});
+
+test("senders can distinguish an outstanding question from an unavailable recipient", async () => {
+  const lead = await project(), a = await lead(), b = await lead();
+  const { key } = await a.use("roster"), { participant: to } = await b.use("roster");
+  const args = { key, to, request: true, text: "Sequencing?" };
+  const { message_id } = await a.use("message", args);
+  const delivery = async () => (await a.use("status", { message_id })).recipients[0].delivery;
+  expect(await delivery()).toBe("inbox");
+  await b.close();
+  expect(await delivery()).toBe("unavailable");
+  await b.end();
+  expect(await delivery()).toBe("unavailable");
+  expect((await a.use("message", args)).recipients[0]).toMatchObject({ participant: to, delivery: "unavailable" });
+  expect((await a.use("cancel", { message_id })).recipients[0].withdrawn).toBe(true);
 });

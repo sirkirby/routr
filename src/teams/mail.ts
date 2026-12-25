@@ -159,11 +159,12 @@ const summary = (m: Message, r: Receipt) => ({
 });
 // A retired claim frees a slot, but still cannot prove whether input arrived.
 const visiblePhase = (c: Continuation) => c.phase === "orphaned" ? "uncertain" : c.phase;
-export function status(m: Message) {
+export function status(s: State, m: Message) {
+  const live = new Set(s.members.filter(reachable).map(p => p.id));
   return { message_id: m.id, ...(m.continuation && { continuation: visiblePhase(m.continuation) }),
     ...(m.continuation?.send_recorded === false && { send_recorded: false }), recipients: m.recipients.map((r) => ({
     ...wake(r), participant: r.participant, read: r.read, acknowledged: r.acknowledged, answer: r.answer, withdrawn: r.withdrawn,
-    expired: m.text === null, delivery: "inbox" as const,
+    expired: m.text === null, delivery: live.has(r.participant) ? "inbox" as const : "unavailable" as const,
   })) };
 }
 function resolved(m: Message, now: number) {
@@ -189,7 +190,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   if (prior) {
     if (!sameText(prior, text) || prior.request !== request || prior.to !== target ||
       prior.reply_to !== (reply ? action.reply_to : null)) throw new Error("different operation");
-    return status(prior);
+    return status(s, prior);
   }
   const responding = parent && receipt(parent, me.id);
   if (reply) {
@@ -198,7 +199,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
       const answer = s.messages.find((m) => m.id === responding.answer);
       if (!answer || !sameText(answer, text)) throw new Error("already answered");
       answer.keys.push(key);
-      return status(answer);
+      return status(s, answer);
     }
     if (!parent?.text) throw new Error("expired question");
   }
@@ -220,7 +221,7 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
     continuation: null, created: now, expires: now + (request ? 30 : 7) * day, recipients };
   if (responding && parent) { responding.answer = m.id; resolved(parent, now); }
   s.messages.push(m);
-  return status(m);
+  return status(s, m);
 }
 function cancelNotice(m: Message) {
   const c = m.continuation;
@@ -232,16 +233,16 @@ export function sent(s: State, me: Member, now: number, id: string, cancel: bool
   if (!m) throw new Error("unknown message");
   if (cancel && m.reply_to && !m.continuation) throw new Error("already answered");
   // Either party can withdraw a pending notice. The answer itself stays published.
-  if (cancel && m.continuation) return { ...status(m), ...cancelNotice(m) };
+  if (cancel && m.continuation) return { ...status(s, m), ...cancelNotice(m) };
   if (cancel && m.request && m.recipients.length === 1) {
     const answer = s.messages.find((a) => a.id === m.recipients[0]?.answer);
-    if (answer?.continuation) return { ...status(m), ...cancelNotice(answer) };
+    if (answer?.continuation) return { ...status(s, m), ...cancelNotice(answer) };
   }
   if (cancel && m.text) {
     for (const r of m.recipients) if (!r.answer) r.withdrawn = true;
     resolved(m, now);
   }
-  return status(m);
+  return status(s, m);
 }
 // A hook and a wait share the presentation mark. A signal never reads mail
 // and another question stays available for its own notification.
