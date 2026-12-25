@@ -561,3 +561,16 @@ test("a worker question refused at publication needs a fresh grant after a slot 
   expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
   expect(await invoke("question", args)).toHaveProperty("question");
 });
+
+test("a worker cannot reuse an approval after the spend timed out", async () => {
+  const { file, tools, event, ask, invoke } = workerSetup();
+  const args = ask(), callId = await tools.approve(event("question", args));
+  expect(callId).toBeString();
+  const guard = file + ".takeover";
+  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
+  const release = new Promise(resolve => setTimeout(() => { rmSync(guard); resolve(); }, 180));
+  const [, result] = await Promise.all([release, tools.invoke("question", { ...args, callId })]);
+  expect(result).toBeUndefined();
+  expect(await tools.invoke("question", { ...args, callId })).toBeUndefined();
+  expect(await invoke("question", args)).toHaveProperty("question");
+});

@@ -8,7 +8,7 @@ import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { WORKER_LABEL } from "../workers/worker-record.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, end, join, newId, projectLeads, sameSession, type Caller } from "./participants.ts";
+import { active, end, endRoute, join, newId, projectLeads, reconnect, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, type State } from "./store.ts";
@@ -17,7 +17,7 @@ import { projectStore, retryBusy, type State } from "./store.ts";
 // publication guard with delivery. A repeat enable preserves open sessions.
 export function participate(cwd: string, enable: boolean, clock = Date.now) {
   projectStore(cwd, clock).edit((s) => {
-    if (enable === true) s.participation ??= { generation: newId(), starts: [], ends: [] };
+    if (enable === true) s.participation ??= { generation: newId(), starts: [] };
     else if (enable === false) {
       for (const m of s.members) if (m.route) end(s.members, m);
       delete s.participation;
@@ -33,7 +33,7 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
     Object.hasOwn(t.labels, WORKER_LABEL))) return false;
   return t.address === address && t.parent === null && t.state === "live" &&
     (status === "idle" || status === "working" || status === "done") &&
-    fg.name === "claude" && fg.pid === parent && typeof fg.cwd === "string" && isAbsolute(fg.cwd) &&
+    typeof fg.name === "string" && /^claude(?:\.exe)?$/i.test(fg.name) && fg.pid === parent && typeof fg.cwd === "string" && isAbsolute(fg.cwd) &&
     realPath(fg.cwd) === cwd && Array.isArray(args) && args.length > 0 &&
     args.every(a => typeof a === "string" && a !== "-p" && !/^--(print|input-format|output-format)(=|$)/.test(a));
 }
@@ -62,29 +62,19 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         if (!bound() || direct(path, input)?.session !== session) return;
         if (event.hook_event_name === "SessionEnd") {
           // Core can already have lost the foreground. Closing grants nothing.
-          return await retryBusy(() => project.edit((s, now) => {
+          return await retryBusy(() => project.edit((s, _now, archived) => {
             const choice = chosen(s);
             if (!choice) return;
             choice.starts = choice.starts.filter(start => start.route !== route);
-            const me = s.members.find(m => m.route === route && sameSession(m, origin));
-            if (me) end(s.members, me);
-            else {
-              // End can arrive before the startup hook, even before it
-              // checks the terminal. Keep these apart from verified starts.
-              choice.ends = choice.ends.filter(e => e.route !== route);
-              // At saturation reject new starts until the next end expires.
-              // Evict only the earliest expiry, covered by that refusal.
-              if (choice.ends.length === startLimit) choice.ends.sort((a, b) => a.issued - b.issued).shift();
-              choice.ends.push({ route, issued: now });
-            }
+            endRoute(s.members, origin, route, archived);
           }), 8);
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
           const start = { route, issued: clock() };
           return await retryBusy(() => project.edit((s, now) => {
             const choice = chosen(s);
-            if (!choice || !validStart(start, now) || choice.starts.length >= startLimit || choice.ends.length === startLimit ||
-              choice.ends.some(e => e.route === route) || choice.starts.some(e => e.route === route) ||
+            if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
+              choice.starts.some(e => e.route === route) ||
               s.members.some(m => sameSession(m, origin))) return;
             choice.starts.push(start);
           }), 4, live);
@@ -105,9 +95,15 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const who: Caller = { ...origin, role: "lead", instance: newId() };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
-          if (!choice?.starts.some(a => a.route === route) || s.members.some(m => sameSession(m, origin))) return;
-          const result = join(s.members, who, now, undefined, archived);
-          if (result.state !== "joined") return;
+          if (!choice) return;
+          const prior = s.members.find(m => sameSession(m, origin));
+          if (prior) {
+            if (!reconnect(prior, route, who, now, archived)) return;
+          } else {
+            if (!choice.starts.some(a => a.route === route)) return;
+            const result = join(s.members, who, now, undefined, archived);
+            if (result.state !== "joined") return;
+          }
           choice.starts = choice.starts.filter(a => a.route !== route);
           const me = active(s.members, who, now);
           me.route = route;
@@ -122,9 +118,17 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         }
         return {
           joined,
-          // Losing the pipe invalidates its calls. Only SessionEnd or a
-          // change of project choice retires the logical address.
-          disconnect() { closed = true; },
+          async disconnect() {
+            if (closed) return;
+            closed = true;
+            try {
+              await retryBusy(() => project.edit((s, now) => {
+                if (!chosen(s)) return;
+                const me = active(s.members, who, now);
+                if (me.route === route) me.status = "detached";
+              }), 8);
+            } catch { /* Already retired, or no safe snapshot to update. */ }
+          },
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;

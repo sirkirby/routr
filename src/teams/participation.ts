@@ -3,12 +3,12 @@
 import { fields } from "../platform/fields.ts";
 import { digest, exact, identifier, timestamp } from "./participants.ts";
 
-type Event = { route: string; issued: number };
-export type Participation = { generation: string; starts: Event[]; ends: Event[] };
+type Start = { route: string; issued: number };
+export type Participation = { generation: string; starts: Start[] };
 export const startLimit = 256;
-export const validStart = (event: Event, now: number) => now >= event.issued && now - event.issued < 10_000;
+export const validStart = (event: Start, now: number) => now >= event.issued && now - event.issued < 10_000;
 
-function events(value: unknown): value is Event[] {
+function starts(value: unknown): value is Start[] {
   return Array.isArray(value) && value.length <= startLimit && value.every(item => {
     const e = fields(item);
     return exact(e, ["route", "issued"]) && digest(e.route) && timestamp(e.issued);
@@ -16,7 +16,6 @@ function events(value: unknown): value is Event[] {
 }
 export function validParticipation(value: unknown): value is Participation {
   const p = fields(value);
-  if (!exact(p, ["generation", "starts", "ends"]) || !identifier(p.generation) || !events(p.starts) || !events(p.ends)) return false;
-  const all = [...p.starts, ...p.ends];
-  return new Set(all.map(e => e.route)).size === all.length;
+  return exact(p, ["generation", "starts"]) && identifier(p.generation) && starts(p.starts) &&
+    new Set(p.starts.map(e => e.route)).size === p.starts.length;
 }

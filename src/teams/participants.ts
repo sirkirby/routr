@@ -10,7 +10,7 @@ export type Reservation = Origin & { run: string; name: string; isolated: boolea
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
 export type Member = { id: string; route?: string; session: string; instance: string | null; retired: string[]; seen: number;
-  description: string; status: "open" | "conflict" | "ended"; worker: Worker | null };
+  description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
 export const timestamp = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
@@ -37,7 +37,7 @@ function validMember(value: unknown): value is Member {
   return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
-    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "conflict" || m.status === "ended") &&
+    timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
     (m.worker === null || exact(w, ["run", "name", "owner", "isolated", "launch", "turn", "notice",
       ...(w.stale === true ? ["stale"] : []), ...(w.drained === true && m.status === "ended" ? ["drained"] : [])]) && identifier(w.run) && name(w.name) &&
       identifier(w.owner) && timestamp(w.turn) && (w.notice === null || typeof w.notice === "string" && /^\d+:(failed|stopped|no_task|lost)$/.test(w.notice)) &&
@@ -117,6 +117,31 @@ export function takeRetired(s: { members: Member[] }, referenced: Set<string>, m
     return true;
   });
   return keys;
+}
+
+// An end may precede both children. Retain that session in the same
+// retirement history as a joined lead, without disturbing another binding.
+export function endRoute(members: Member[], origin: Origin, route: string, archived: Archived) {
+  const key = session(origin), prior = members.find(m => m.session === key);
+  if (prior) {
+    if (prior.route === route) end(members, prior);
+  } else if (!archived(key)) {
+    members.push({ ...fresh(key, null), status: "ended", instance: instance(newId()) });
+  }
+}
+
+// Only a verified replacement on the original route may reopen the inbox.
+// Retire the old instance so its in-flight calls and grants cannot follow.
+export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
+  if (m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+    !m.instance || now < m.seen) return false;
+  const next = instance(who.instance);
+  if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
+  m.retired.push(m.instance);
+  m.instance = next;
+  m.seen = now;
+  m.status = "open";
+  return true;
 }
 
 export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {

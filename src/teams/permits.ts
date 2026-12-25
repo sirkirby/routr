@@ -14,7 +14,8 @@ export function validPermits(value: unknown): value is Permit[] {
     return exact(p, ["key", "proof", "request", "issued"]) && digest(p.key) && digest(p.proof) && identifier(p.request) && timestamp(p.issued);
   }) && new Set(value.map((p) => p.key)).size === value.length;
 }
-export const validAt = (p: Permit, now: number) => now >= p.issued && now - p.issued < 10_000;
+export const permitLifetime = 10_000;
+export const validAt = (p: Permit, now: number) => now >= p.issued && now - p.issued < permitLifetime;
 export const activePermits = (list: Permit[], now: number) => list.filter(p => validAt(p, now));
 
 export type Call = { server: string; name: string; key?: string; text: string | null };
