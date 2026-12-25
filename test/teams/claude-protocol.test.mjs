@@ -62,8 +62,12 @@ async function setup(initialize = true) {
 test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
   const { cwd, clock, hook, server, api } = await setup();
   const pending = server.respond(list);
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  expect((await pending).result.tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "reply_and_notify", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
+  const hint = await hook({ hook_event_name: "SessionStart", source: "startup" });
+  for (const name of ["roster", "inbox", "read", "reply"])
+    expect(hint.hookSpecificOutput.additionalContext).toContain("mcp__routr__" + name);
+  const tools = (await pending).result.tools;
+  expect(tools.find(t => t.name === "reply_and_notify").description).toContain("For another lead use reply");
+  expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "reply_and_notify", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
   const target = api.roster(alpha)[1];
   const { message_id } = api.message(alpha, { to: target.participant, key: messageKey(clock()), request: true, text: "private question" });
   async function approve(name, args, extra = {}) {

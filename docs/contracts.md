@@ -2070,7 +2070,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
 
 - `routr team claude-hook` reads one JSON document. A direct `SessionStart` with source `startup` offers a
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
-  The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
+  During startup only, the hook can recheck missing Core status or foreground information within a
+  three-second budget from entry. A conflicting identity or a blocked terminal ends the check immediately.
+  Only a verified foreground can register. The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
