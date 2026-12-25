@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 // TUI started from a core terminal); then a core terminal, where the harness runs for a person to see, in a terminal of
 // its own; anywhere else it runs headless. The harness plays no part: what differs between harnesses in a core terminal
 // is data in harnesses.ts.
-export const executionFor = (env: NodeJS.ProcessEnv) => (env.HERDR_ENV === "1" ? "pane" : env.HC_TERMINAL_ID ? "terminal" : "headless");
+// The dedicated team launch is headless even when the lead has a terminal.
+export const executionFor = (env: NodeJS.ProcessEnv, enrolled = false) => (enrolled ? "headless" : env.HERDR_ENV === "1" ? "pane" : env.HC_TERMINAL_ID ? "terminal" : "headless");
 // Whether the caller is in a core terminal (the Herdr app) by the same rule. A few questions ask it for themselves
 // rather than the backend a worker got: what `cleanup` can see of what runs in a folder, which core terminals finishing
 // a worker checks, whether `watch` reports program status to its terminal, and doctor's report.
@@ -37,7 +38,7 @@ const WHERE = {
   terminal: { lead: "a terminal of the Herdr app (herdr-core)", workers: "each worker runs in a tab of its own" },
   headless: { lead: "neither herdr nor the Herdr app", workers: "each worker runs headless, with no screen" },
 };
-export const whereOf = (env: NodeJS.ProcessEnv) => {
-  const execution = executionFor(env);
+export const whereOf = (env: NodeJS.ProcessEnv, enrolled = false) => {
+  const execution = executionFor(env, enrolled);
   return { execution, ...WHERE[execution], wait: "routr wait --name <worker>", send: "routr send --name <worker> --kind <fix|other> --task-file <file>" };
 };

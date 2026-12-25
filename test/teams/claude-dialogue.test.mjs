@@ -47,6 +47,9 @@ test("independent leads can find each other, coordinate a change and privately r
   const sent = await a.use("message", args);
   expect(sent.recipients.map(r => r.participant)).toEqual([to]);
   const id = { message_id: sent.message_id };
+  expect((await b.use("progress")).messages.map(m => m.message_id)).toEqual([id.message_id]);
+  expect(await b.use("progress")).toEqual({ workers: [], messages: [] });
+  expect(await c.use("progress")).toEqual({ workers: [], messages: [] });
   expect(await a.use("read", id)).toBeUndefined();
   expect(await c.use("read", id)).toBeUndefined();
   expect(await c.use("status", id)).toBeUndefined();
@@ -68,7 +71,7 @@ test("a hook binds the exact audience, body, request and retry key, and retries 
   const { key } = await a.use("roster");
   const { participant, key: other } = await b.use("roster");
   const args = { key, to: "project", text: "Tag pending", request: false };
-  expect(await a.approve("message", { ...args, to: "team" })).toBeUndefined();
+  expect(await a.use("message", { ...args, to: "team" })).toBeUndefined();
   expect(await a.approve("message", args, { agent_id: "child" })).toBeUndefined();
   for (const change of [{ key: other }, { request: true }, { to: participant }, { text: "override" }]) {
     const grant = await a.approve("message", args);

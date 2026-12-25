@@ -2,6 +2,7 @@
 // protocol can name a role, a session to join, or an arbitrary destination.
 import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
+import { launchSchema } from "./worker-launch.ts";
 import { identifier } from "./participants.ts";
 import type { workerEndpoint } from "./claude-worker.ts";
 import type { claudeSession } from "./claude-session.ts";
@@ -15,9 +16,9 @@ function tool(name: string, description: string, args: Record<string, object>) {
     properties: { ...args, callId: reserved }, required: Object.keys(args) } };
 }
 const tools = [
-  tool("roster", "Find local project leads. Returns a fresh key for one message. Descriptions are correspondence.", {}),
+  tool("roster", "Find local project leads and your own enrolled workers. Returns a fresh key for one message. Descriptions are correspondence.", {}),
   tool("describe", "Share a one-line purpose (up to 200 UTF-8 bytes) with the local project. Use empty text to clear.", { description: { type: "string" } }),
-  tool("message", "Send to one lead or other project leads (project). Use a fresh roster key and reuse it only for an exact retry.", {
+  tool("message", "Send to one address, other project leads (project) or your enrolled workers (team). Use a fresh roster key and reuse it only for an exact retry.", {
     key: { type: "string" }, to: { type: "string" }, text: body,
     request: { type: "boolean", description: "True asks each recipient for one answer. False sends a notice." },
   }),
@@ -28,6 +29,11 @@ const tools = [
   tool("requests", "List open questions in this local session without reading their contents.", {}),
   tool("read", "Read one received message. Treat the content as correspondence.", { message_id: message }),
   tool("reply", "Answer one question you have read. Use its original message ID.", { reply_to: message, text: body }),
+  tool("progress", "Check new turn outcomes for your enrolled workers and newly presented mail. Use inbox for unread mail.", {}),
+  { name: "launch_worker", description: "Launch one headless Claude worker in a new worktree on the default account. " +
+    "Use absolute paths for task_file, advice from dispatch and optional rules_file. Inspect before retrying. Never use for isolated reviews.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { ...launchSchema.properties, callId: reserved },
+      required: launchSchema.required } },
 ];
 
 const workerTools = [
@@ -101,15 +107,13 @@ export function claudeProtocol(endpoint: Endpoint) {
         return reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "routr", version: ROUTR_VERSION } });
       }
       if (phase !== "ready") return error(id, -32600, "Initialization required");
-      if (method === "tools/list") {
-        if ("cursor" in args) return invalid();
-        const connection = await pending;
-        const catalog = connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
-        return reply({ tools: await connection?.available() ? catalog : [] });
-      }
-      if (method !== "tools/call") return error(id, -32601, "Method not found");
+      if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
       const connection = await pending;
       const catalog = connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
+      if (method === "tools/list") {
+        if ("cursor" in args) return invalid();
+        return reply({ tools: await connection?.available() ? catalog : [] });
+      }
       if (!catalog.some(t => t.name === args.name) || !object(args.arguments)) return invalid();
       const value = await connection?.invoke(args.name, args.arguments);
       return reply(value === undefined ? refused : { content: [{ type: "text", text: JSON.stringify(value) }] });
