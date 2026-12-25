@@ -2,6 +2,7 @@
 // process. Core must corroborate both. Only the server holds the live instance.
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { client, getTerminal, statusWord } from "../platform/hc.ts";
 import { realPath } from "../platform/state-files.ts";
@@ -11,7 +12,7 @@ import { direct, directTool } from "./claude.ts";
 import { active, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
-import { projectStore, retryBusy, type State } from "./store.ts";
+import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 
 // Changing the choice and closing the associated addresses share the
 // publication guard with delivery. A repeat enable preserves open sessions.
@@ -102,18 +103,23 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           const until = performance.now() + 4000;
           for (let delay = 10; ; delay = Math.min(200, delay * 2)) {
             if (signal.aborted || performance.now() >= until) return;
-            const state = await retryBusy(() => project.edit(s => {
-              const choice = chosen(s);
-              if (!choice) return "closed";
-              const prior = s.members.find(m => sameSession(m, origin));
-              if (prior) return prior.status === "detached" && prior.route === route ? "ready" : "closed";
-              return choice.starts.some(a => a.route === route) ? "ready" : "pending";
-            }));
-            if (state === "closed") return;
-            if (state === "ready") break;
-            await new Promise<void>(resolve => setTimeout(resolve, delay));
+            try {
+              const state = project.edit(s => {
+                const choice = chosen(s);
+                if (!choice) return "closed";
+                const prior = s.members.find(m => sameSession(m, origin));
+                if (prior) return prior.status === "detached" && prior.route === route ? "ready" : "closed";
+                return choice.starts.some(a => a.route === route) ? "ready" : "pending";
+              });
+              if (state === "closed") return;
+              if (state === "ready") break;
+            } catch (error) {
+              if (!(error instanceof TeamError) || error.message !== "busy") throw error;
+            }
+            await sleep(delay, undefined, { signal });
           }
         }
+        const connected = async () => !signal?.aborted && await live();
         if (signal?.aborted) return;
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
@@ -130,7 +136,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           const me = active(s.members, who, now);
           me.route = route;
           return { participant: me.id, ...projectLeads(s.members, me, now) };
-        }), 4, live);
+        }), 4, connected);
         if (!joined) return;
         let closed = false;
         function member(s: State, now: number) {
@@ -142,7 +148,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           joined,
           async available() {
             try {
-              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), 4, live);
+              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), 4, connected);
             } catch { return false; }
           },
           async disconnect() {
@@ -159,7 +165,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              return await invokeRequest(project, member, live, name, input);
+              return await invokeRequest(project, member, connected, name, input);
             } catch { return; }
           },
         };

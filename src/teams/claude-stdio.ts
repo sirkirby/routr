@@ -25,10 +25,14 @@ export async function claudeHook(cwd: string, input: Readable, write: Write, opt
 }
 
 export async function claudeStdio(cwd: string, input: Readable, write: Write, options?: Options) {
-  const endpoint = await claudeSession(cwd, options).catch(() => undefined);
-  const server = claudeProtocol(endpoint);
-  const close = () => server.close();
-  input.once("end", close);
+  // Keep reading while a request waits for startup or foreground evidence.
+  // Pausing reads inside a request also delays EOF, which revokes authority.
+  const opening = claudeSession(cwd, options).catch(() => undefined).then(claudeProtocol);
+  let closed = false, count = 0, bytes = 0, pending = Promise.resolve();
+  const close = () => {
+    closed = true;
+    return opening.then(server => server.close());
+  };
   input.once("close", close);
   try {
     const frame = Buffer.alloc(limit);
@@ -40,24 +44,35 @@ export async function claudeStdio(cwd: string, input: Readable, write: Write, op
           size = Math.min(size + 1, limit + 1);
           continue;
         }
-        let request: unknown;
-        try {
-          if (size > limit) throw new Error();
-          request = decode(frame.subarray(0, size));
-        } catch {
-          size = 0;
-          await write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n");
-          continue;
-        }
+        // Bound the serialized queue as well as individual lines. If the
+        // client outruns the pipe, withdraw the connection and pending work.
+        const length = size;
+        if (++count > 64 || (bytes += length) > 4 * limit) { void close(); return; }
+        const raw = length > limit ? undefined : Buffer.from(frame.subarray(0, length));
         size = 0;
-        const result = await server.respond(request);
-        if (result) await write(JSON.stringify(result) + "\n");
+        pending = pending.then(async () => {
+          const server = await opening;
+          if (closed) return;
+          let request: unknown;
+          try {
+            if (!raw) throw new Error();
+            request = decode(raw);
+          } catch {
+            await write(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }) + "\n");
+            return;
+          }
+          const result = await server.respond(request);
+          if (!closed && result) await write(JSON.stringify(result) + "\n");
+        }).catch(() => {
+          void close();
+          input.destroy();
+        }).finally(() => { count--; bytes -= length; });
       }
     }
   } catch { /* A failed stream cannot be retried as a second call. */ }
   finally {
     await close();
-    input.off("end", close);
     input.off("close", close);
+    await pending;
   }
 }
