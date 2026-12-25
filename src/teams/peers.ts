@@ -37,10 +37,10 @@ export function peers(s: State, me: Member, first: string, second: string, allow
   }
   const existing = pair(s.pairs, first, second);
   if (existing) {
-    if (allow && !existing.active) existing.grant = newId();
+    if (!allow || !existing.active) existing.grant = newId();
     existing.active = allow;
-  } else if (allow) {
+  } else {
     const [left, right] = [first, second].sort();
-    s.pairs.push({ left, right, active: true, grant: newId() });
+    s.pairs.push({ left, right, active: allow, grant: newId() });
   }
 }

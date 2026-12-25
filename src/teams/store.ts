@@ -91,7 +91,9 @@ function compact(s: State, minimum = 256) {
     links.add(m.sender + m.to);
   }
   const live = new Set(s.members.filter(m => m.status !== "ended").map(m => m.id));
-  s.pairs = s.pairs.filter(p => p.active && live.has(p.left) && live.has(p.right) ||
+  // Even before the first note, a revocation fences an allow call
+  // already in flight. Keep that generation until either worker ends.
+  s.pairs = s.pairs.filter(p => live.has(p.left) && live.has(p.right) ||
     links.has(p.left + p.right) || links.has(p.right + p.left));
   const keys = takeRetired(s, referenced, minimum);
   if (!keys) return;

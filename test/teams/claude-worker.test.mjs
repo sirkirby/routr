@@ -138,6 +138,18 @@ test("direct workers can share a notice only while their lead grants that exact 
   const { channel, invoke } = await connect(a), other = await connect(b);
   const grant = { left: a.target, right: b.target, allow: true };
   const note = { key: messageKey(a.clock()), to: b.target, text: "Use both columns" };
+  const project = projectStore(a.cwd, a.clock);
+  const owner = s => s.members.find(m => m.id === a.owner);
+  const revokeBeforePublication = async () => {
+    const callId = project.edit((s, now) => approveRequest(s, owner(s), now, "peers", grant));
+    expect(callId).toBeString();
+    expect(await invokeRequest(project, owner, async () => {
+      await use("peers", { ...grant, allow: false });
+      return true;
+    }, "peers", { ...grant, callId })).toBeUndefined();
+    expect(await a.grant("peer_note", note)).toBeUndefined();
+  };
+  await revokeBeforePublication();
   expect(await a.grant("peer_note", note)).toBeUndefined();
   expect(await a.grant("peers", grant)).toBeUndefined();
   expect(await a.grant("peer_history", {})).toBeUndefined();
@@ -173,9 +185,9 @@ test("direct workers can share a notice only while their lead grants that exact 
     await use("peers", grant);
     return true;
   };
-  const project = projectStore(a.cwd, a.clock);
   expect(await invokeRequest(project, s => s.members.find(m => m.id === a.target),
     reset, "peer_note", delayed)).toBeUndefined();
+  await revokeBeforePublication();
   expect(await use("peer_history")).toEqual(listing);
 });
 
