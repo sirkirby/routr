@@ -401,12 +401,21 @@ test("a fresh approval recovers a lost reply receipt without changing or duplica
   expect(answers[0].keys).toHaveLength(1);
 });
 
+test("a single-use grant survives short contention while both workers poll", async () => {
+  const { file, connect } = await setup();
+  const { server, approve } = await connect();
+  const grant = await approve("requests");
+  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  expect(result).toEqual([]);
+  expect(await server.invoke("requests", grant)).toBeUndefined();
+});
+
 test("a busy spend cannot leave an approval reusable after the refusal", async () => {
   const { file, connect } = await setup();
   const { server, approve } = await connect();
   const grant = await approve("requests");
   expect(grant.callId).toBeString();
-  const [, result] = await Promise.all([hold(file, 180), server.invoke("requests", grant)]);
+  const [, result] = await Promise.all([hold(file, 1750), server.invoke("requests", grant)]);
   expect(result).toBeUndefined();
   expect(await server.invoke("requests", grant)).toBeUndefined();
   expect(await server.invoke("requests", await approve("requests"))).toEqual([]);

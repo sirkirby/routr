@@ -102,7 +102,7 @@ export async function spend(project: Project, member: Verify, callId: string, ca
     const me = member(s, now);
     if (me) return consume(s.permits ?? [], me, callId, call);
   });
-  try { return await retryBusy(take); }
+  try { return await retryBusy(take, 8, undefined, signal); }
   catch (error) {
     if (!(error instanceof TeamError) || error.message !== "busy") throw error;
   }

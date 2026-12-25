@@ -568,12 +568,12 @@ test("a worker cannot reuse an approval after the spend timed out", async () => 
   const { peer, clock, tools, event, ask, invoke } = workerSetup();
   const args = ask(), callId = await tools.approve(event("question", args));
   expect(callId).toBeString();
-  // Hold the first attempt and four retries. Release only for discard,
+  // Hold the first attempt and eight retries. Release only for discard,
   // independent of how long a loaded machine takes to run each timer.
   const project = projectStore(peer, clock);
   let attempts = 0;
   const busy = { ...project, edit(fn) {
-    if (++attempts <= 5) throw new TeamError("busy");
+    if (++attempts <= 9) throw new TeamError("busy");
     return project.edit(fn);
   } };
   const result = await spend(busy, s => s.members.find(m => m.worker), callId, { server: "routr", name: "question", ...args });
