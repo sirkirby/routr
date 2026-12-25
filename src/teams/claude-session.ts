@@ -9,8 +9,8 @@ import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { WORKER_LABEL } from "../workers/worker-record.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
-import { startLimit, validStart } from "./participation.ts";
+import { active, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
+import { startLimit, validStart, withdraw } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 
@@ -18,11 +18,8 @@ import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 // publication guard with delivery. A repeat enable preserves open sessions.
 export function participate(cwd: string, enable: boolean, clock = Date.now) {
   projectStore(cwd, clock).edit((s) => {
-    if (enable === true) s.participation ??= { generation: newId(), starts: [] };
-    else if (enable === false) {
-      for (const m of s.members) if (m.route) end(s.members, m);
-      delete s.participation;
-    }
+    if (enable === true && !s.excluded) s.participation ??= { generation: newId(), starts: [] };
+    else if (enable === false) withdraw(s);
   });
 }
 

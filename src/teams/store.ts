@@ -6,13 +6,13 @@ import { dirname, join } from "node:path";
 import { fields } from "../platform/fields.ts";
 import { localProject, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
-import { validParticipation, validStart, type Participation } from "./participation.ts";
+import { followInstallation, validParticipation, validStart, withdraw, type Participation } from "./participation.ts";
 import { activePermits, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { digest, exact, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-export type State = { format: 1; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+export type State = { format: 1; excluded?: true; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -43,6 +43,10 @@ function valid(value: unknown, project: string): value is State {
   if (Object.hasOwn(s, "prunedThrough")) {
     if (!timestamp(s.prunedThrough)) return false;
     keys.push("prunedThrough");
+  }
+  if (Object.hasOwn(s, "excluded")) {
+    if (s.excluded !== true || Object.hasOwn(s, "participation")) return false;
+    keys.push("excluded");
   }
   if (Object.hasOwn(s, "participation")) {
     if (!validParticipation(s.participation)) return false;
@@ -95,6 +99,48 @@ function compact(s: State, minimum = 256) {
   return batch;
 }
 
+function installation(file: string) {
+  if (!stat(file)) return null;
+  check(file, false);
+  const data = fields(JSON.parse(readFileSync(file, "utf8")));
+  if (!exact(data, ["generation"]) || data.generation !== null && !identifier(data.generation)) throw new Error();
+  return data.generation;
+}
+
+// Global installation changes never enumerate projects. The only shared
+// critical section with mail is the final check and atomic publication.
+export function automatic(enable?: boolean) {
+  try {
+    const file = join(directory(ownRoot(), STATE_DIR()), "automatic.json");
+    let generation = installation(file);
+    if (enable === undefined) return !!generation;
+    if (typeof enable !== "boolean") throw new Error();
+    if (!underGuard(file, () => {
+      generation = installation(file);
+      if (!!generation === enable) return true;
+      generation = enable ? newId() : null;
+      if (stat(file + ".tmp." + process.pid)) throw new Error();
+      writeJsonAtomic(file, { generation }, { mkdir: false, preserveOnError: true, mode: 0o600 });
+      return true;
+    })) throw new TeamError("busy");
+    return !!generation;
+  } catch (error) {
+    if (error instanceof TeamError) throw error;
+    throw new TeamError("unavailable");
+  }
+}
+
+export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) {
+  return projectStore(cwd, clock).edit(s => {
+    if (exclude === true) {
+      withdraw(s);
+      s.excluded = true;
+    } else if (exclude === false) delete s.excluded;
+    else throw new Error();
+    return !!s.excluded;
+  });
+}
+
 export type Project = ReturnType<typeof projectStore>;
 export function projectStore(cwd: string, clock = Date.now) {
   try { return openProject(cwd, clock); } catch (error) {
@@ -106,6 +152,7 @@ function openProject(cwd: string, clock: () => number) {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
   if (!found) throw new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
+  const control = join(dir, "automatic.json");
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
@@ -120,7 +167,8 @@ function openProject(cwd: string, clock: () => number) {
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state);
+        const before = JSON.stringify(state), generation = installation(control);
+        followInstallation(state, generation);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
@@ -150,9 +198,13 @@ function openProject(cwd: string, clock: () => number) {
               writeJsonAtomic(path, batch, { mkdir: false, preserveOnError: true, mode: 0o600 });
             }
           }
-          writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
         }
-        return true;
+        const publish = () => {
+          if (installation(control) !== generation) throw new Error("installation changed");
+          if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
+          return true;
+        };
+        return generation ? underGuard(control, publish) : publish();
       })) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.
