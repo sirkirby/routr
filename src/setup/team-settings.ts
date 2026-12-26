@@ -2,7 +2,7 @@
 // The caller supplies only the named MCP entry and the saved Routr receipt.
 // Even identical entries without a receipt belong to the person.
 import { basename, isAbsolute, normalize } from "node:path";
-import { literalCommand } from "./team-files.ts";
+import { referencesCommand } from "./team-files.ts";
 import { isDeepStrictEqual } from "node:util";
 
 const events = ["SessionStart", "PreToolUse", "SessionEnd"] as const;
@@ -18,7 +18,7 @@ function group(binary: string, event: Event) {
 }
 function related(h: Data) {
   if (h.type !== "command" || typeof h.command !== "string") return false;
-  if (/\broutr(?:\.exe)?\s+team\s+claude-hook\b/i.test(literalCommand(h.command))) return true;
+  if (referencesCommand(h.command, /\broutr(?:\.exe)?\s+team\s+claude-hook\b/i)) return true;
   return /(?:^|[/\\])routr(?:\.exe)?$/i.test(h.command) && Array.isArray(h.args) &&
     h.args[0] === "team" && h.args[1] === "claude-hook";
 }

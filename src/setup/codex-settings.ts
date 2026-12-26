@@ -7,7 +7,7 @@ import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
-import { literalCommand, object, requireSafe } from "./team-files.ts";
+import { referencesCommand, object, requireSafe } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -49,7 +49,7 @@ const related = (input: unknown) => {
   requireSafe(object(input) && typeof handler.type === "string" &&
     (handler.type !== "command" || typeof handler.command === "string"));
   return [handler.command, handler.commandWindows, handler.command_windows,
-    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && literalCommand(v).includes("codex-hook"));
+    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && referencesCommand(v, /codex-hook/i));
 };
 
 export function hasCodexHook(input: unknown) {

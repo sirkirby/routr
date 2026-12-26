@@ -3,7 +3,12 @@ import { lstatSync, readFileSync } from "node:fs";
 import { fields } from "../platform/fields.ts";
 
 // A possible shell reference stops removal. It never proves ownership.
-export const literalCommand = (text: string) => text.replace(/["'\x60\\]/g, "");
+export function referencesCommand(text: string, pattern: RegExp) {
+  // A backslash can be a Windows path separator or a shell escape.
+  // Check both interpretations so the basename keeps its boundary.
+  const unquoted = text.replace(/["'\x60]/g, "");
+  return pattern.test(unquoted) || pattern.test(unquoted.replaceAll("\\", ""));
+}
 export const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 export const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }

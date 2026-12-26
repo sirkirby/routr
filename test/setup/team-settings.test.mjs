@@ -81,6 +81,8 @@ test("similar third-party commands and prompt text do not establish ownership or
   expect(plan(added.settings, added.receipt, false, added.server)).toEqual({ settings: original });
   for (const hook of [
     { command: "routr team claude-hook" },
+    { command: '"C:\\User Files\\bin\\routr.exe" "team" "claude-hook"' },
+    { command: '/bin/routr "team" claude\\-hook' },
     { command: "/old/path/routr", args: ["team", "claude-hook"] },
     { command: binary, args: ["team", "claude-hook", "--modified"] },
   ]) expect(() => plan({ hooks: { SessionStart: [{ hooks: [{ type: "command", ...hook }] }] } })).toThrow();
