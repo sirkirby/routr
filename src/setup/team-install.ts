@@ -1,6 +1,6 @@
 // Claude owns its user server registry. Only its CLI modifies that file.
 // Keep a small receipt outside both files and enable participation last.
-import { lstatSync, readFileSync, unlinkSync } from "node:fs";
+import { unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { HARNESSES } from "../harnesses/harnesses.ts";
@@ -9,15 +9,12 @@ import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, excludeProject, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
+import { object, requireSafe, snapshot, stat } from "./team-files.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
-const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 const receipt = "claude-install.json", changing = "claude-install.lock";
 const stopped = "Check default Claude sign-in, user MCP entry routr and the three team hooks. Use regular JSON files owned by you, without group or other write access on files or the Claude folder.";
 const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
-const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
-function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
-
 export function teamUninstallBlock(root: string) {
   try {
     const { dir, enabled, recorded } = installationStatus(root);
@@ -28,21 +25,6 @@ export function teamUninstallBlock(root: string) {
     }
   } catch { /* cannot establish absence */ }
   return "routr uninstall removed nothing. Finish team setup and run routr team disable before removing the binary.";
-}
-
-// Reject duplicate keys (including escaped spellings), comments, lossy
-// numbers and invalid UTF-8 before serializing someone else's settings.
-function snapshot(path: string, privateOnly = false) {
-  const s = stat(path);
-  if (!s) return { raw: undefined, data: {} };
-  requireSafe(s.isFile() && s.nlink === 1 && s.size <= 8 * 1024 * 1024 &&
-    (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & (privateOnly ? 0o077 : 0o022))));
-  const raw = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
-  const data: unknown = JSON.parse(raw);
-  requireSafe(object(data));
-  const tokens = (text: string) => text.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\s/g, "");
-  requireSafe(tokens(raw) === tokens(JSON.stringify(data)));
-  return { raw, data: fields(data) };
 }
 
 function files(root: string, allowAbsent = false) {
