@@ -12,7 +12,7 @@ const launchArgs = path => ({ name: "mistake", model: "fixture", effort: "medium
 
 function setup() {
   const f = fixture(), { api, clock, peer } = f;
-  automatic(true);
+  automatic(true, "codex");
   const project = projectStore(peer, clock), edit = project.edit;
   const first = api.join(alpha).participant, second = api.join(beta).participant;
   const enroll = () => edit((s, now, archived) => joinAnnouncements(s, reader, route, now, archived));
@@ -65,7 +65,7 @@ test("exclusion and disable retire announcement recipients even with pending rea
   for (const global of [false, true]) {
     const { api, cwd, peer, send, address, enroll, clock } = setup();
     const receipt = send("project");
-    if (global) { automatic(false); automatic(true); }
+    if (global) { automatic(false, "codex"); automatic(true, "codex"); }
     else { excludeProject(cwd, true, clock); excludeProject(peer, false, clock); }
     expect(enroll()).toBeUndefined();
     expect(() => api.read(reader, receipt.message_id)).toThrow();
@@ -101,6 +101,7 @@ test("stored restrictions reject unsupported flags, worker ownership and widened
 for (const name of ["progress", "launch_worker"]) {
   test(`an earlier ${name} approval cannot override the current announcement restriction`, async () => {
     const { project, edit } = setup();
+    automatic(true);
     const member = (s, now) => active(s.members, alpha, now);
     const args = name === "progress" ? { runs: [] } : launchArgs(project.path);
     const callId = edit((s, now) => {
@@ -126,7 +127,7 @@ test("rejected announcement starts never change the project roster", () => {
   const state = edit(s => s);
   const fresh = lead("fresh"), next = newId() + newId();
   for (const [change, who, key, retired] of [
-    [{ participation: undefined }, fresh, next, false],
+    [{ codex: undefined }, fresh, next, false],
     [{ excluded: true }, fresh, next, false],
     [{}, fresh, "invalid", false],
     [{}, fresh, route, false],

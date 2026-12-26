@@ -19,7 +19,7 @@ import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 export function participate(cwd: string, enable: boolean, clock = Date.now) {
   projectStore(cwd, clock).edit((s) => {
     if (enable === true && !s.excluded) s.participation ??= { generation: newId(), starts: [] };
-    else if (enable === false) withdraw(s);
+    else if (enable === false) withdraw(s, "claude");
   });
 }
 

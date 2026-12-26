@@ -31,7 +31,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
     if (token(turn) && token(call)) return hash("codex", project.project, project.path, session, turn, call).slice(0, 32);
   }
   function binding(s: State, session: string) {
-    const generation = s.participation?.generation;
+    const generation = s.codex;
     if (!generation || worker()) return;
     const route = hash("codex", generation, project.project, project.path, session);
     const who: Caller = { harness: "codex", session, instance: route, role: "lead" };
@@ -39,7 +39,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
   }
   return {
     async available() {
-      try { return await retryBusy(() => project.edit(s => !!s.participation && !worker()), "mail"); }
+      try { return await retryBusy(() => project.edit(s => !!s.codex && !worker()), "mail"); }
       catch { return false; }
     },
     async hook(input: unknown) {

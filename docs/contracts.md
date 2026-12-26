@@ -2064,7 +2064,7 @@ and ordinary `routr setup` leave the choice alone. None of these actions starts 
 
 ## Codex project announcements
 
-The two Codex commands are harness endpoints. Neither registers a hook, trusts a command, starts
+The two Codex commands are harness endpoints. Claude Code enablement gives Codex no access. Neither registers a hook, trusts a command, starts
 a session or turns on participation. They share the Claude Code endpoints' standard streams,
 size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
 

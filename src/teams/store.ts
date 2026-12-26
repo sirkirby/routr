@@ -13,7 +13,7 @@ import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
-export type State = { format: 1; excluded?: true; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
+export type State = { format: 1; excluded?: true; codex?: string; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 function check(path: string, folder: boolean, privateOnly = true) {
@@ -49,6 +49,10 @@ function valid(value: unknown, project: string): value is State {
     if (s.excluded !== true || Object.hasOwn(s, "participation")) return false;
     keys.push("excluded");
   }
+  if (Object.hasOwn(s, "codex")) {
+    if (!identifier(s.codex) || s.excluded) return false;
+    keys.push("codex");
+  }
   if (Object.hasOwn(s, "participation")) {
     if (!validParticipation(s.participation)) return false;
     keys.push("participation");
@@ -58,7 +62,7 @@ function valid(value: unknown, project: string): value is State {
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    (s.participation !== undefined || !s.members.some(m => m.route)) &&
+    !s.members.some(m => m.route && !(m.announcements ? s.codex : s.participation)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -115,19 +119,21 @@ function installation(file: string) {
 export const teamDirectory = () => directory(ownRoot(), STATE_DIR());
 // A read-only installation check, including for uninstall before it
 // creates a state folder. Use the same validation as delivery.
-export function installationStatus(root = ownRoot()) {
-  const dir = join(STATE_DIR(root), "teams"), file = join(dir, "automatic.json");
+type Harness = "claude" | "codex";
+const setting = (dir: string, harness: Harness) => join(dir, harness === "codex" ? "codex-automatic.json" : "automatic.json");
+export function installationStatus(root = ownRoot(), harness: Harness = "claude") {
+  const dir = join(STATE_DIR(root), "teams"), file = setting(dir, harness);
   if (!stat(dir)) return { dir, recorded: false, enabled: false };
   const checked = directory(root, STATE_DIR(root));
   return { dir: checked, recorded: !!stat(file), enabled: !!installation(file) };
 }
-export function automatic(enable?: boolean) {
+export function automatic(enable?: boolean, harness: Harness = "claude") {
   try {
-    if (enable === undefined) return installationStatus().enabled;
-    const file = join(teamDirectory(), "automatic.json");
+    if (enable === undefined) return installationStatus(ownRoot(), harness).enabled;
+    const dir = teamDirectory(), file = setting(dir, harness);
     let generation: string | null = null;
     if (typeof enable !== "boolean") throw new Error();
-    if (!underGuard(file, () => {
+    if (!underGuard(setting(dir, "claude"), () => {
       generation = installation(file);
       if (!!generation === enable) return true;
       generation = enable ? newId() : null;
@@ -164,7 +170,8 @@ function openProject(cwd: string, clock: () => number) {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
   if (!found) throw new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
-  const control = join(dir, "automatic.json");
+  // Both choices serialize with project publication under the original guard.
+  const control = setting(dir, "claude"), announcements = setting(dir, "codex");
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
@@ -179,8 +186,8 @@ function openProject(cwd: string, clock: () => number) {
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state), generation = installation(control);
-        followInstallation(state, generation);
+        const before = JSON.stringify(state), generation = installation(control), codex = installation(announcements);
+        followInstallation(state, generation, codex);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
@@ -212,11 +219,11 @@ function openProject(cwd: string, clock: () => number) {
           }
         }
         const publish = () => {
-          if (installation(control) !== generation) throw new Error("installation changed");
+          if (installation(control) !== generation || installation(announcements) !== codex) throw new Error("installation changed");
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
-        return generation && before !== after ? underGuard(control, publish) : publish();
+        return (generation || codex) && before !== after ? underGuard(control, publish) : publish();
       })) throw new TeamError("busy");
     } catch (error) {
       // Never include a path, JSON fragment or a caller-supplied value in a failure.
