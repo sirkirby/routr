@@ -7,6 +7,9 @@ import { messageKey, validMail } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
 const reader = lead("other"), route = newId() + newId();
+const launchArgs = path => ({ name: "mistake", model: "fixture", effort: "medium", worktree: "topic", base: "main",
+  task_file: path, advice: path });
+
 function setup() {
   const f = fixture(), { api, clock, peer } = f;
   automatic(true);
@@ -47,9 +50,7 @@ test("announcement access cannot authorize worker operations or promote an exist
   expect(edit((s, now, archived) => joinAnnouncements(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
   expect(permit("message", { key: messageKey(clock()), to: "project", request: true, text: "ready?" })).toBeUndefined();
   expect(permit("peer_history")).toBeUndefined();
-  const launch = { name: "mistake", model: "fixture", effort: "medium", worktree: "topic", base: "main",
-    task_file: project.path, advice: project.path };
-  expect(edit((s, now) => approveRequest(s, { ...active(s.members, alpha, now), route }, now, "launch_worker", launch))).toBeString();
+  const launch = launchArgs(project.path);
   expect(permit("launch_worker", launch)).toBeUndefined();
   expect(() => reserve(reader, spec("mistake", "1"))).toThrow();
   const callId = permit("roster");
@@ -85,7 +86,37 @@ test("stored restrictions reject unsupported flags, worker ownership and widened
   for (const value of [false, "yes", null]) expect(validMembers([{ ...restricted, announcements: value }])).toBe(false);
   expect(validMembers([restricted, { ...worker, worker: { ...worker.worker, owner: address } }])).toBe(false);
   for (const m of messages) {
-    m.recipients[0].participant = address;
+    const recipient = m.recipients[0];
+    if (m.to !== "project") m.to = address;
+    recipient.participant = address;
+    expect(validMail([m], members, [])).toBe(false);
+    if (m.to !== "project") m.to = second;
+    recipient.participant = second;
+    expect(validMail([m], members, [])).toBe(true);
+    m.sender = address;
     expect(validMail([m], members, [])).toBe(false);
   }
 });
+
+for (const name of ["progress", "launch_worker"]) {
+  test(`an earlier ${name} approval cannot override the current announcement restriction`, async () => {
+    const { project, edit } = setup();
+    const member = (s, now) => active(s.members, alpha, now);
+    const args = name === "progress" ? { runs: [] } : launchArgs(project.path);
+    const callId = edit((s, now) => {
+      const me = member(s, now);
+      me.route = newId() + newId();
+      return approveRequest(s, me, now, name, args);
+    });
+    expect(callId).toBeString();
+    // A malformed snapshot can retain a grant issued before the scope changed.
+    edit((s, now) => { member(s, now).announcements = true; });
+    let started = false;
+    const use = () => invokeRequest(project, member, async () => true, name, { callId, ...args },
+      { start: async () => { started = true; } });
+    if (name === "progress") await expect(use()).rejects.toThrow("lead required");
+    else await use();
+    expect(started).toBe(false);
+    expect(await use()).toBeUndefined();
+  });
+}

@@ -141,14 +141,14 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   if (call.name === "progress" && "options" in call) {
     return waitForMember(project, (s, now) => {
       const me = member(s, now);
-      if (me && !me.worker && permit.request === me.id && validAt(permit, now)) return me;
+      if (me && !me.worker && permit.request === me.id && validAt(permit, now) && eligible(s, me, call)) return me;
     }, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
   }
   if (call.name === "launch_worker") {
     if (!start) return;
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
-      return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
+      return me && permit.request === me.id && (!starting || validAt(permit, now)) && eligible(s, me, call);
     }), "mail", live, signal);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
