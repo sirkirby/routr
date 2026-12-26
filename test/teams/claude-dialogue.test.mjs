@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
+import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { fixture, test } from "./fixture.mjs";
 

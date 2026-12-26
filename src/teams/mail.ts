@@ -219,20 +219,22 @@ export function submit(s: State, me: Member, now: number, action: Outgoing, elig
   }
   if (!target) throw new Error("unknown recipient");
   const peer = !request && !reply && pair(s.pairs, me.id, target)?.active;
-  const recipients = s.members.filter((p) =>
-    (permitted(me, p, target, request) || peer && p.id === target) && reachable(p) && eligible(p)).map((p) => ({
+  const recipients = s.members.filter((p) => {
+    if (!(permitted(me, p, target, request) || peer && p.id === target) || !reachable(p) || !eligible(p)) return false;
+    const outstanding = s.messages.filter((m) => {
+      const prior = receipt(m, p.id);
+      return m.text && prior && open(s, m, prior);
+    });
+    // A shared client can go away before a session ends. A full announcement
+    // address must not prevent delivery to every other project lead.
+    if (p.announcements && outstanding.length >= 256) return false;
+    if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
+    if (outstanding.length >= 256) throw new Error("inbox full");
+    return true;
+  }).map(p => ({
     participant: p.id, presented: false, read: false, acknowledged: false, withdrawn: false, answer: null,
   }));
   if (!recipients.length) throw new Error("no recipients");
-  for (const r of recipients) {
-    const outstanding = s.messages.filter((m) => {
-      const prior = receipt(m, r.participant);
-      return m.text && prior && open(s, m, prior);
-    });
-    // All peers together may use only a fraction of a worker's inbox.
-    if (peer && outstanding.filter(m => m.sender !== me.worker?.owner).length >= 32) throw new Error("peer inbox full");
-    if (outstanding.length >= 256) throw new Error("inbox full");
-  }
   const m: Message = { id: newId(), keys: [key], sender: me.id, to: target, request, text, reply_to: parent?.id ?? null,
     continuation: null, created: now, expires: now + (request ? 30 : 7) * day, recipients };
   if (responding && parent) { responding.answer = m.id; resolved(parent, now); }
@@ -279,10 +281,11 @@ export function releaseWake(s: State, me: Member, claim: WakeClaim) {
   const r = message && receipt(message, me.id);
   if (r?.presented === claim.attempt) r.presented = false;
 }
-export function inbox(s: State, me: Member, mode: "unread" | "open" | "present") {
+export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" | "pending", selected?: Set<string>) {
   return s.messages.flatMap((m) => {
     const r = receipt(m, me.id);
-    if (!r || !m.text || !open(s, m, r) || (mode !== "open" && r.read) || mode === "present" && r.presented) return [];
+    if (!r || !m.text || !open(s, m, r) || (mode !== "open" && r.read) ||
+      (mode === "present" || mode === "pending") && r.presented || selected && !selected.has(m.id)) return [];
     if (mode === "present") r.presented = true;
     return [summary(m, r)];
   });

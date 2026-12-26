@@ -4,7 +4,8 @@ import type { Readable } from "node:stream";
 import { envOn } from "../platform/worker-env.ts";
 import { workerEndpoint } from "./claude-worker.ts";
 import { claudeSession } from "./claude-session.ts";
-import { claudeProtocol, hookResponse } from "./claude-protocol.ts";
+import { codexSession } from "./codex-session.ts";
+import { claudeProtocol, codexProtocol, hookResponse } from "./protocol.ts";
 
 const limit = 64 * 1024;
 const decode = (raw: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
@@ -17,6 +18,15 @@ function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
 }
 
 export async function claudeHook(cwd: string, input: Readable, write: Write, options?: Options) {
+  return readHook(input, write, async (event, deliver) => {
+    const response = await hookResponse(await endpoint(cwd, options), event);
+    if (response) await deliver(response);
+  });
+}
+export async function codexHook(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {
+  return readHook(input, write, async (event, deliver) => codexSession(cwd, options)?.hook(event, deliver));
+}
+async function readHook(input: Readable, write: Write, respond: (event: unknown, deliver: (result: object) => Promise<void>) => Promise<unknown>) {
   try {
     const chunks: Buffer[] = [];
     let length = 0;
@@ -26,16 +36,24 @@ export async function claudeHook(cwd: string, input: Readable, write: Write, opt
       chunks.push(chunk);
     }
     const event = decode(Buffer.concat(chunks));
-    const result = await hookResponse(await endpoint(cwd, options), event);
-    if (result) await write(JSON.stringify(result) + "\n");
+    await respond(event, result => write(JSON.stringify(result) + "\n"));
   } catch { /* No hook response means no new authority. */ }
 }
 
 export async function claudeStdio(cwd: string, input: Readable, write: Write, options?: Options) {
+  return stdio(input, write, signal => endpoint(cwd, options, signal).catch(() => undefined).then(claudeProtocol));
+}
+export async function codexStdio(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {
+  return stdio(input, write, async () => {
+    try { return codexProtocol(codexSession(cwd, options)); }
+    catch { return codexProtocol(undefined); }
+  });
+}
+async function stdio(input: Readable, write: Write, open: (signal: AbortSignal) => Promise<ReturnType<typeof claudeProtocol>>) {
   // Keep reading while a request waits for startup or foreground evidence.
   // Pausing reads inside a request also delays EOF, which revokes authority.
   const controller = new AbortController(), { signal } = controller;
-  const opening = endpoint(cwd, options, signal).catch(() => undefined).then(claudeProtocol);
+  const opening = open(signal);
   let closed = false, count = 0, bytes = 0, pending = Promise.resolve();
   // Only one write may be pending. Let EOF release the queue even when a
   // client has stopped draining its output pipe.

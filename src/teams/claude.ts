@@ -1,6 +1,6 @@
 // An adapter supplies a verified live instance. A session id in a hook identifies
 // the intended conversation, never a permission for a later tool call.
-import { isAbsolute } from "node:path";
+import { directSession } from "./session-event.ts";
 import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
 import { directHarness, holderRecord } from "../workers/backends/headless-state.ts";
@@ -12,13 +12,9 @@ import { inbox, receive, releaseWake, wakeRequest, submit, validBody, validKey, 
 import { active, current, exact, identifier, join, newId, projectLeads, sameSession, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
-const subordinate = ["agent_id", "agent_type", "parent_thread_id", "forked_from_id", "parent_session_id", "team_name"];
 export function direct(cwd: string, input: unknown) {
-  const e = fields(input);
-  if (!isAbsolute(cwd) || typeof e.cwd !== "string" || !isAbsolute(e.cwd) ||
-    typeof e.session_id !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(e.session_id) ||
-    subordinate.some((k) => k in e) || realPath(cwd) !== realPath(e.cwd)) return;
-  return { harness: "claude", session: e.session_id };
+  const session = directSession(cwd, input);
+  if (session) return { harness: "claude", session };
 }
 
 // An integration must first identify an independently started instance and

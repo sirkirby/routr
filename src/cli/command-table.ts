@@ -285,7 +285,7 @@ export const COMMANDS = {
         console.error("usage: routr team status|enable|disable|exclude|include|claude-hook|claude-mcp");
         return 2;
       }
-      const { claudeHook, claudeStdio } = await import("../teams/claude-stdio.ts");
+      const { claudeHook, claudeStdio } = await import("../teams/stdio.ts");
       const serve = args[0] === "claude-hook" ? claudeHook : claudeStdio;
       const stop = () => { process.stdin.destroy(); };
       process.stdout.once("error", stop);

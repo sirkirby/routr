@@ -1,8 +1,8 @@
 import { unlinkSync, writeFileSync } from "node:fs";
 import { PassThrough, Readable } from "node:stream";
-import { claudeHook, claudeStdio } from "../../src/teams/claude-stdio.ts";
+import { claudeHook, claudeStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
-import { hookResponse, claudeProtocol } from "../../src/teams/claude-protocol.ts";
+import { hookResponse, claudeProtocol } from "../../src/teams/protocol.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";

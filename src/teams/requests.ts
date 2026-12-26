@@ -58,10 +58,11 @@ const subject = (s: State, me: Member, call: Operation) =>
   call.name === "peers" ? pair(s.pairs, call.key, call.to)?.grant ?? pairSubject(call.key, call.to) :
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
+export const announcementNames = ["roster", "describe", "status", "cancel", "inbox", "read", "ack", "message"];
 function eligible(s: State, me: Member, call: Operation) {
   if (me.announcements) {
     if (call.name === "message") return call.to === "project" && !call.request;
-    if (!["roster", "describe", "status", "cancel", "inbox", "read", "ack"].includes(call.name)) return false;
+    if (!announcementNames.includes(call.name)) return false;
   }
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
@@ -90,10 +91,10 @@ function eligible(s: State, me: Member, call: Operation) {
   return s.messages.some(m => m.id === call.key && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn));
 }
 
-export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr") {
+export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr", correlation?: string) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const call = operation(name, fields(input), server);
-  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(s, me, call), call, now);
+  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(s, me, call), call, now, correlation);
 }
 
 type Verify = (s: State, now: number) => Member | undefined;
@@ -122,11 +123,13 @@ export async function spend(project: Project, member: Verify, callId: string, ca
 }
 
 export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
-  name: unknown, input: unknown, { signal, server, start }: { signal?: AbortSignal; server?: string;
+  name: unknown, input: unknown, { signal, server, start, shared }: { signal?: AbortSignal; server?: string; shared?: boolean;
     start?: (args: string[], current: () => Promise<boolean>) => Promise<unknown> } = {}) {
   const { callId, ...args } = fields(input), call = operation(name, args, server);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
-  const permit = await spend(project, member, callId, call, signal);
+  // Closing a shared stream cannot retire the session. Finish spending
+  // its approval even after cancellation so another stream cannot reuse it.
+  const permit = await spend(project, member, callId, call, shared ? undefined : signal);
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
@@ -157,7 +160,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // checks. Retry this transaction only, with the original spent grant.
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
-    if (!me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
+    if (signal?.aborted || !me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
     me.seen = now;
     const delivery = (m: Member) => available(project, m, { direct: true });
     const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });
