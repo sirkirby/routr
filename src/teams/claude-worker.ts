@@ -1,6 +1,5 @@
 // Only a direct child of the recorded headless Claude process can use
 // the reserved session. A worker marker selects this path and grants nothing.
-import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
 import { realPath } from "../platform/state-files.ts";
@@ -9,7 +8,7 @@ import { directHarness, holderRecord } from "../workers/backends/headless-state.
 import { recordStore } from "../workers/worker-record.ts";
 import { claudeWorkerCalls, direct, workerStart } from "./claude.ts";
 import { messageKey } from "./mail.ts";
-import { boundInstance, newId, sameSession, type Caller, type Member } from "./participants.ts";
+import { boundInstance, newId, sameSession, workerInstance, type Caller, type Member } from "./participants.ts";
 import { projectStore, retryBusy, TeamError } from "./store.ts";
 
 export async function workerEndpoint(cwd: string, { env = process.env, clock = Date.now } = {}) {
@@ -20,13 +19,15 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
   const entry = await retryBusy(() => project.edit(s => {
     const target = s.members.find(m => sameSession(m, origin));
     const w = target?.worker;
-    if (!s.participation || !w || w.isolated || target?.status !== "open" ||
-      !s.members.some(m => m.id === w.owner && m.route && m.status === "open")) return;
-    return { generation: s.participation.generation, run: w.run, name: w.name };
+    if (!s.participation || !w || w.isolated || target?.status !== "open") return;
+    const owner = s.members.find(m => m.id === w.owner && m.route);
+    const detached = owner?.status === "detached";
+    if (owner?.status !== "open" && !(detached && target.route && w.launch === "accepted")) return;
+    return { generation: s.participation.generation, run: w.run, name: w.name, detached };
   }), "mail");
   if (!entry) return;
   const { generation, run, name } = entry;
-  const instance = createHash("sha256").update(JSON.stringify([project.project, generation, run, session, parent])).digest("hex");
+  const instance = workerInstance(project.project, generation, run, session, parent);
   const who: Caller = { ...origin, role: "worker", run, instance };
   const primary = (me: Member, starting = false) => {
     if (me.worker?.run !== run || me.worker.name !== name || me.worker.isolated || process.ppid !== parent ||
@@ -40,6 +41,9 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
     async hook(input: unknown) {
       const event = fields(input);
       if (direct(cwd, input)?.session !== session) return;
+      // Keep already delivered mail readable on the existing connection.
+      // A detached lead cannot sponsor a new worker, route or exchange.
+      if (entry.detached && !["inbox", "requests", "read", "ack", "reply"].some(name => event.tool_name === "mcp__routr__" + name)) return;
       if (event.hook_event_name === "SessionStart") {
         const result = await workerStart(cwd, input, instance, parent, clock);
         if (result === "joined" || result === "pending") return "worker" as const;
@@ -50,6 +54,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
     async connect(signal?: AbortSignal) {
       // Bind grants to this server lifetime. Only discovery may attach
       // a verified child, and a late close cannot detach its replacement.
+      if (entry.detached) return;
       const route = newId() + newId();
       let listed = false;
       let closed = false;
@@ -66,6 +71,10 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
               const ready = project.edit((s, now) => {
                 const m = s.members.find(m => m.worker?.run === run);
                 if (!m || m.status !== "open" || s.participation?.generation !== generation) return false;
+                // Discovery can follow connect by several seconds. Only an
+                // established connection may outlive the owner's connection.
+                if (m.route !== route && !s.members.some(owner =>
+                  owner.id === m.worker?.owner && owner.route && owner.status === "open")) return false;
                 if (!m.instance) return;
                 // Claude can wait for discovery before its first stream event.
                 // Listing grants no access. Both approval and invocation still

@@ -17,8 +17,9 @@ Keep the `launch_id` for recording. After `prompted`, check `roster` for deliver
 for new mail and completed turns. Use named wait for reports. If the tool failed, returned `inspect`
 or lost its response, inspect `routr workers --name <name>` before retrying. Check `stage` for where
 launch stopped. Check `warnings` for a leftover worktree or branch and uncertain prompt delivery.
-If enrollment is unconfirmed, inspect the original worker and finish normal cleanup first. Then use
-`retire_worker` with the original `run` from the receipt or roster to release the name.
+If enrollment is unconfirmed, inspect the original worker and finish normal cleanup first. Use
+`retire_worker` only if `roster` still lists that `run` and enrollment remains unresolved. A refusal
+already releases the reservation.
 Enrollment does not guarantee a connected inbox. Only the original running worker can read it. Once it finishes, use
 ordinary follow-up for further work. A worker without tools follows the ordinary report workflow.
 

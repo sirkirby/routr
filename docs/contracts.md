@@ -2226,6 +2226,10 @@ them read or acknowledged.
 
 ### Answering a running worker
 
+An already connected worker can read its inbox and retrieve a saved answer during a temporary lead
+disconnect. This grants no new connection. Direct delivery and reminder acceptance check the original
+worker process even if a later turn reuses the holder and session.
+
 After reading a worker's question, the owner may use `reply_and_notify`. Use the question ID in
 `reply_to`, the worker's `run` from the roster and a new `key` from `roster`. This operation is for
 clarifications. Corrections still go through `routr send --kind fix`. A plain `reply` remains silent.

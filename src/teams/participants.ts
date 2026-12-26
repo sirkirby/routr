@@ -32,6 +32,15 @@ const instance = (value: string) => {
   if (!text(value)) throw new Error("invalid instance");
   return fingerprint(value);
 };
+// A holder can replace a harness between turns without changing its own
+// generation. The startup hook and both delivery checks use the same proof.
+export function workerInstance(project: string, generation: string, run: string, session: string, pid: number) {
+  return createHash("sha256").update(JSON.stringify([project, generation, run, session, pid])).digest("hex");
+}
+export function matchesWorker(m: Member, project: string, generation: string | undefined, session: string, pid: number | null | undefined) {
+  return !!m.route && !!m.worker && !!generation && pid != null && Number.isSafeInteger(pid) && pid > 1 &&
+    m.instance === instance(workerInstance(project, generation, m.worker.run, session, pid));
+}
 const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);

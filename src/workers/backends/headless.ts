@@ -739,7 +739,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
         !conn?.open() || conn.queues || !st.session_id || !inTurn || st.state !== "working" || sending || queue.length) return null;
       // The user may have turned this worker off since the lead saved the answer.
       if (workerDisabled(loadConfig().config, w)) return null;
-      if (!accept(project, attempt, { name, run: w.id, gen: n, session: st.session_id, harness: w.kind })) return null;
+      if (!accept(project, attempt, { name, run: w.id, gen: n, session: st.session_id, harness: w.kind, pid: child.pid })) return null;
       return { reply: answerOp("send", { text: "Your lead answered a question. Check your routr inbox." }, true) };
     });
     if (!started) return refused;
