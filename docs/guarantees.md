@@ -1016,7 +1016,7 @@ the binary or uninstalling it. Routr keeps a record of an unfinished removal and
 until it can confirm the entries are gone. It never retries an uncertain deletion automatically.
 Codex can retain trust records and empty tables after removal.
 
-Enabling Claude Code leaves Codex participation off. Project exclusions cover both harnesses.
+Turning on Claude Code leaves the Codex setting unchanged. Project exclusions cover both harnesses.
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead. Its address accepts only
 project announcements. No terminal lookup or special Codex launch flag is needed. A shared server
 checks the matching hook approval for each call. An expired approval leaves the message unread.

@@ -2065,7 +2065,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
   Each harness keeps its own setting.
 - `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
   that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
-- `routr team disable` first withdraws automatic participation. It removes only verified registrations.
+- `routr team disable` first withdraws automatic Claude Code participation. It removes only verified registrations.
   An interruption or ambiguous edit can leave participation off with settings still present. Restore edited
   entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.

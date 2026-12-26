@@ -184,3 +184,18 @@ scenario("an uncertain removal cannot delete a registration restored by someone 
   expect(f.config).toEqual(restored);
   expect(f.updates).toHaveLength(2);
 });
+
+scenario("uninstall identifies a damaged Codex setting without pointing to Claude removal", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  writeFileSync(join(teamDirectory(), "codex-automatic.json"), "damaged");
+  expect(teamUninstallBlock(f.root)).toContain("Codex");
+  expect(teamUninstallBlock(f.root)).not.toContain("run routr team disable before");
+});
+
+scenario("disable without a record makes no claims about settings it never read", async f => {
+  f.config.mcp_servers.routr = { command: "unrelated" };
+  const result = await f.run("disable", { check: async () => false });
+  expect(result.ok).toBe(true);
+  expect(result.text).toContain("no recorded registration");
+  expect(f.config.mcp_servers.routr.command).toBe("unrelated");
+});

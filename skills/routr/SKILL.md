@@ -70,7 +70,7 @@ Codex leads have `delivery: project`. They exchange only `to: "project"` notices
 Direct sends fail and project questions skip them. Use `read` before `ack`.
 Corrections still use `routr send --kind fix`.
 
-Use `launch_worker` for enrolled Claude workers (see `references/launch.md`). Keep reviews isolated.
+In Claude Code, use `launch_worker` for enrolled workers (see `references/launch.md`). Keep reviews isolated.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.
 Inspect `peer_history`, then pass a `message_id` to read one note. You decide plan changes.
 Check `progress` for mail and turns. Wait up to 5000 ms with `timeout_ms`. For `runs`, use the worker's `run` from

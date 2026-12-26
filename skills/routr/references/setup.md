@@ -181,10 +181,11 @@ Pause other settings edits. This registers a user MCP server and adds three hook
 Claude Code session in a parentless herdr-core terminal. Other sessions may have no team tools.
 
 Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
-that exclusion for new sessions. Run `routr team disable` before uninstalling or moving the binary.
+that exclusion for new sessions. Before moving or uninstalling Routr, disable each registered harness.
+Use `routr team disable` for Claude Code and `routr team disable codex` for Codex.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 
-If disable fails, check whether withdrawal succeeded. Retry after other settings changes finish.
+If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in and its folder and JSON files are owned by the person
 and protected from group or other writes. The user MCP entry named `routr` runs the installed binary
 with arguments `team claude-mcp`. The separate SessionStart, PreToolUse and SessionEnd command groups

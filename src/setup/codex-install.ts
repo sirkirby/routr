@@ -72,7 +72,9 @@ export async function configureCodex(action: string, { binary = standalone() ? p
         if (last.raw) unlinkSync(proof);
         return { ok: true, text: "Codex participation off. No registered team entries remain." };
       };
-      if (withdrawn && ((!before.raw && !control.recorded) || emptyConfig(root))) return removed();
+      if (withdrawn && !before.raw && !control.recorded)
+        return { ok: true, text: "Codex participation off. Routr has no recorded registration." };
+      if (withdrawn && emptyConfig(root)) return removed();
       const file = userFile(root);
       requireSafe(await check());
       const plan = await codexPlan(call, file, binary);

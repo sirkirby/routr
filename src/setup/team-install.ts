@@ -19,6 +19,10 @@ const repair = "Restore the original entries or remove just your verified routr 
 export function teamUninstallBlock(root: string) {
   try {
     if (codexUninstallBlock(root)) return "routr uninstall removed nothing. Run routr team disable codex before removing the binary.";
+  } catch {
+    return "routr uninstall removed nothing. Check Codex team settings with routr team status codex. Repair the local registration before removing the binary.";
+  }
+  try {
     const { dir, enabled, recorded } = installationStatus(root);
     if (!enabled && !stat(join(dir, receipt)) && !stat(join(dir, changing))) {
       if (!recorded) return;
