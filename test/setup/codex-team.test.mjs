@@ -138,3 +138,49 @@ scenario("losing a receipt cannot authorize removal or leave a registered binary
   expect(f.updates).toHaveLength(1);
   expect(teamUninstallBlock(f.root)).toBeDefined();
 });
+
+scenario("quoted or malformed hook handlers never enter a replacement batch", async f => {
+  for (const handler of [null, {}, { type: "command", command: "unrelated", timeout: 2 ** 60 }, { type: "command", command: 'routr "team" "codex-hook"' },
+    { type: "command", command: "routr", args: ["team", "codex-hook"] }]) {
+    f.config.hooks.SessionEnd = [{ hooks: [handler] }];
+    expect((await f.run("enable")).ok).toBe(false);
+    expect(f.updates).toEqual([]);
+  }
+});
+
+scenario("the effective settings decide if an escaped server remains after losing the receipt", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  unlinkSync(f.proof);
+  writeFileSync(join(f.folder, "config.toml"), '[mcp_servers.routr]\nargs = ["team", "codex\\u002dmcp"]\n');
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(f.updates).toHaveLength(1);
+});
+
+scenario("offline removal of the whole registration does not require signing back in", async f => {
+  for (const missing of [false, true]) {
+    expect((await f.run("enable")).ok).toBe(true);
+    const path = join(f.folder, "config.toml");
+    if (missing) unlinkSync(path);
+    else writeFileSync(path, "# removed codex-hook and codex-mcp\n");
+    Object.assign(f.config, structuredClone(f.original));
+    expect((await f.run("disable", { check: async () => false })).ok).toBe(true);
+    expect(teamUninstallBlock(f.root)).toBeUndefined();
+    writeFileSync(path, "model='fixture'\n");
+  }
+});
+
+scenario("an uncertain removal cannot delete a registration restored by someone else", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const restored = structuredClone(f.config);
+  const answer = await f.run("disable", { call: async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/batchWrite") throw new Error("lost result");
+    return result;
+  } });
+  expect(answer.ok).toBe(false);
+  Object.assign(f.config, structuredClone(restored));
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(f.config).toEqual(restored);
+  expect(f.updates).toHaveLength(2);
+});

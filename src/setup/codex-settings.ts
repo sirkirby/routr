@@ -15,7 +15,7 @@ export const codexCall: CodexCall = async (method, params) => {
     { id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { method: "initialized", params: {} }, { id: 2, method, params },
   ].map(o => JSON.stringify(o)).join("\n") + "\n";
-  const response = await run("codex", ["app-server", "--stdio"], { input, cwd: home(), timeoutMs: 10000,
+  const response = await run("codex", ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 10000,
     until: out => /"id":\s*2[,}][^\n]*\n/.test(out) });
   for (const line of (response ?? "").split("\n")) {
     if (!line) continue;
@@ -41,8 +41,10 @@ function entries(binary: string) {
 
 const related = (input: unknown) => {
   const handler = fields(input);
-  return [handler.command, handler.commandWindows, handler.command_windows].some(v =>
-    typeof v === "string" && /\bteam\s+codex-hook\b/.test(v));
+  requireSafe(object(input) && typeof handler.type === "string" &&
+    (handler.type !== "command" || typeof handler.command === "string"));
+  return [handler.command, handler.commandWindows, handler.command_windows,
+    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && v.includes("codex-hook"));
 };
 
 export function hasCodexHook(input: unknown) {
@@ -52,6 +54,13 @@ export function hasCodexHook(input: unknown) {
     const hooks = fields(item).hooks;
     return Array.isArray(hooks) && hooks.some(related);
   }));
+}
+
+// Replacing a whole event list echoes neighboring groups back to Codex.
+// An integer outside the safe range may already have lost precision.
+function safeNumbers(value: unknown): boolean {
+  if (typeof value === "number") return Number.isSafeInteger(value);
+  return !value || typeof value !== "object" || Object.values(value).every(safeNumbers);
 }
 
 // Never interpret a matching entry as proof that we installed it. Only the
@@ -81,8 +90,8 @@ export async function codexPlan(call: CodexCall, file: string, binary: string) {
   for (const [event, value] of Object.entries(hooks))
     if (!events.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
   for (const { name, group } of groups) {
-    const list = hooks[name] ?? [];
-    requireSafe(Array.isArray(list) && list.every(item => object(item) && Array.isArray(fields(item).hooks)));
+    const list = hooks[name] === undefined ? [] : hooks[name];
+    requireSafe(Array.isArray(list) && safeNumbers(list) && list.every(item => object(item) && Array.isArray(fields(item).hooks)));
     const rest = list.filter(item => !isDeepStrictEqual(item, group));
     requireSafe(list.length === rest.length + Number(installed) && !hasCodexHook({ [name]: rest }));
     edits.push({ keyPath: "hooks." + name, value: installed ? (rest.length ? rest : null) : [...list, group], mergeStrategy: "replace" });

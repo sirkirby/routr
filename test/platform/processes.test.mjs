@@ -419,3 +419,11 @@ test("probe with a size limit gives no answer to more output than it, on either 
   const all = await probe(process.execPath, ["-e", `process.stdout.write("x".repeat(200000));`], { separate: true });
   expect([all.code, all.out.length]).toEqual([0, 200000]);
 });
+
+test("split UTF-8 stays intact while collecting harness output and settings reject malformed data", async () => {
+  const args = ["-e", "process.stdout.write(Buffer.from([0x63,0x61,0x66,0xc3])); setTimeout(()=>process.stdout.write(Buffer.from([0xa9,10])),100)"];
+  expect(await run(process.execPath, args, { strictUtf8: true, until: text => text.endsWith("\n") })).toBe("café\n");
+  expect((await probe(process.execPath, args)).out).toBe("café\n");
+  for (const bytes of ["0xc3", "0xff,10"])
+    expect(await run(process.execPath, ["-e", "process.stdout.write(Buffer.from([" + bytes + "]))"], { strictUtf8: true })).toBeNull();
+});

@@ -27,7 +27,7 @@ export const standalone = () => COMPILED;
 type Options = (SpawnOptions | SpawnSyncOptions) & { visible?: boolean; cwd?: string };
 type Start = { via?: typeof spawn; platform?: NodeJS.Platform; account?: Overlay | null };
 type Limits = { timeoutMs?: number; cwd?: string; account?: Overlay | null; maxBytes?: number };
-type Run = Limits & { input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean };
+type Run = Limits & { strictUtf8?: boolean; input?: string; until?: (text: string) => boolean; env?: NodeJS.ProcessEnv; status?: boolean; exitZero?: boolean };
 type Probe = Limits & { separate?: boolean };
 export type Result = { out: string; err?: string; code: number | null };
 export const startOptions = ({ visible = false, ...opts }: Options = {}) => ({ ...opts, windowsHide: !visible });
@@ -252,7 +252,7 @@ export const selfCommand = (args: string[]) => standalone() ? [process.execPath,
 // `account`: as start takes it. `maxBytes`: more output than this (bytes) is no answer: null, and the process stopped.
 export function run(cmd: string, args: string[], opts: Run & { status: true; until?: never }): Promise<number | null>;
 export function run(cmd: string, args: string[], opts?: Run & { status?: false }): Promise<string | null>;
-export function run(cmd: string, args: string[], { input, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 }: Run = {}): Promise<string | number | null> {
+export function run(cmd: string, args: string[], { input, strictUtf8 = false, timeoutMs = 8000, until, cwd, env, status = false, exitZero = false, account, maxBytes = 16 * 1024 * 1024 }: Run = {}): Promise<string | number | null> {
   return new Promise((resolve) => {
     let out = "", bytes = 0, done = false, exited = false;
     const finish = (v: string | number | null) => { if (done) return; done = true; clearTimeout(timer); if (!exited) stop(child); resolve(v); };
@@ -261,7 +261,20 @@ export function run(cmd: string, args: string[], { input, timeoutMs = 8000, unti
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
-    child.stdout!.on("data", (d) => { if (done) return; bytes += d.length; out += d; if (bytes > maxBytes) finish(null); else if (until?.(out)) finish(out); });
+    // Pipe chunks can split a character. Settings returned to a harness
+    // must also refuse invalid or truncated bytes instead of rewriting them.
+    const decoder = new TextDecoder("utf-8", { fatal: strictUtf8, ignoreBOM: true });
+    child.stdout!.on("data", d => {
+      if (done) return;
+      if ((bytes += d.length) > maxBytes) return finish(null);
+      try { out += decoder.decode(d, { stream: true }); }
+      catch { return finish(null); }
+      if (until?.(out)) finish(out);
+    });
+    child.stdout!.on("end", () => {
+      try { out += decoder.decode(); }
+      catch { finish(null); }
+    });
     child.on("close", (code) => finish(status ? code : exitZero && code !== 0 ? null : out || null));
     if (input) child.stdin!.write(input); else child.stdin!.end();
   });
@@ -282,8 +295,12 @@ export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, sep
     const timer = setTimeout(() => finish(null), timeoutMs);
     child.on("error", () => finish(null));
     child.on("exit", () => { exited = true; });
-    child.stdout!.on("data", (d) => { if (done || over(d)) return; out += d; });
-    child.stderr!.on("data", (d) => { if (done || over(d)) return; if (separate) err += d; else out += d; });
+    for (const stream of [child.stdout!, child.stderr!]) {
+      const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+      const append = (text: string) => { if (separate && stream === child.stderr) err += text; else out += text; };
+      stream.on("data", d => { if (!done && !over(d)) append(decoder.decode(d, { stream: true })); });
+      stream.on("end", () => append(decoder.decode()));
+    }
     child.on("close", (code) => finish(separate ? { out, err, code } : { out, code }));
   });
 }

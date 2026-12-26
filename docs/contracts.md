@@ -2060,7 +2060,9 @@ when export permits them. Tracing setup failures run the command untraced, witho
   It cannot confirm hook trust, session participation or tool permissions.
 - `routr team disable codex` withdraws Codex participation before removing verified entries. If a write
   was interrupted, check the registration and remove only entries you recognize before retrying.
-  Neither harness's settings command changes the other harness's choice.
+  Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one
+  containing only comments and whitespace allows local cleanup after sign-out.
+  Each harness keeps its own setting.
 - `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
   that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
 - `routr team disable` first withdraws automatic participation. It removes only verified registrations.

@@ -1,7 +1,7 @@
 // One bounded project snapshot. Publishing a delivery, a receipt or a membership change is
 // one rename. A crash leaves either version usable. Never wait for a harness under this guard.
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fields } from "../platform/fields.ts";
@@ -146,6 +146,17 @@ export function automatic(enable?: boolean, harness: Harness = "claude") {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable");
   }
+}
+
+// Keep a disabled switch as evidence of an unfinished removal until the
+// installer has confirmed that Codex no longer refers to this binary.
+export function finishCodexRemoval() {
+  const dir = teamDirectory(), file = setting(dir, "codex");
+  if (!underGuard(setting(dir, "claude"), () => {
+    if (installation(file)) throw new TeamError("unavailable");
+    if (stat(file)) unlinkSync(file);
+    return true;
+  })) throw new TeamError("busy");
 }
 
 export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) {

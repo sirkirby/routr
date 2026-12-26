@@ -1012,7 +1012,9 @@ Only `routr team enable codex` registers Codex announcements. The app server wri
 and four hook groups in the default user's `config.toml` with a version check. It can reformat the
 edited tables. An occupied server name, a conflicting hook or an unexpected registration stops setup.
 Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving
-the binary or uninstalling it. Codex can retain trust records and empty tables after removal.
+the binary or uninstalling it. Routr keeps a record of an unfinished removal and blocks uninstall
+until it can confirm the entries are gone. It never retries an uncertain deletion automatically.
+Codex can retain trust records and empty tables after removal.
 
 Enabling Claude Code leaves Codex participation off. Project exclusions cover both harnesses.
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead. Its address accepts only

@@ -7,7 +7,7 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, realPath, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
+import { automatic, finishCodexRemoval, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
 import { codexCall, codexPlan, hasCodexHook } from "./codex-settings.ts";
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
@@ -27,16 +27,18 @@ function userFile(root: string) {
 
 export function codexUninstallBlock(root: string) {
   const { dir, enabled, recorded } = installationStatus(root, "codex");
-  if (enabled || stat(join(dir, receipt)) || stat(join(dir, changing))) return true;
-  return recorded && hasRegistration(root);
+  return enabled || recorded || !!stat(join(dir, receipt)) || !!stat(join(dir, changing));
 }
 
-function hasRegistration(root: string) {
-  if (!stat(join(root, ".codex"))) return false;
-  // A lost receipt never lets us remove anything. Look for the command
-  // arguments only. Trust hashes retained by Codex do not run a command.
-  if (!stat(join(root, ".codex", "config.toml"))) return false;
-  return /codex-(?:hook|mcp)\b/.test(readFileSync(userFile(root), "utf8"));
+// A file containing only whitespace or comments has no executable entries.
+// All other TOML, including escaped names, must be interpreted by Codex.
+function emptyConfig(root: string) {
+  const folder = join(root, ".codex"), directory = stat(folder);
+  if (!directory) return true;
+  requireSafe(directory.isDirectory());
+  if (!stat(join(folder, "config.toml"))) return true;
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(userFile(root)));
+  return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
 export async function configureCodex(action: string, { binary = standalone() ? process.execPath : "", check = authenticated, call = codexCall } = {}) {
@@ -59,12 +61,21 @@ export async function configureCodex(action: string, { binary = standalone() ? p
         withdrawn = true;
       }
       const before = snapshot(proof, true);
-      if (withdrawn && !before.raw && !hasRegistration(root))
-        return { ok: true, text: "Codex participation off. No recorded registration to remove." };
+      const ready = { version: 1, binary, stage: "ready" };
+      const recognized = (stage: string) => isDeepStrictEqual(before.data, { ...ready, stage });
+      if (before.raw) requireSafe(["adding", "ready", "removing"].some(recognized));
+      const removed = () => {
+        owned();
+        const last = snapshot(proof, true);
+        requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
+        finishCodexRemoval();
+        if (last.raw) unlinkSync(proof);
+        return { ok: true, text: "Codex participation off. No registered team entries remain." };
+      };
+      if (withdrawn && ((!before.raw && !control.recorded) || emptyConfig(root))) return removed();
       const file = userFile(root);
       requireSafe(await check());
       const plan = await codexPlan(call, file, binary);
-      const ready = { version: 1, binary, stage: "ready" };
       const record = (stage: string) => {
         owned();
         requireSafe(!stat(proof + ".tmp." + process.pid));
@@ -90,16 +101,16 @@ export async function configureCodex(action: string, { binary = standalone() ? p
         await retryBusy(() => { owned(); automatic(true, "codex"); });
         return { ok: true, text: enabled };
       }
-      requireSafe(["adding", "ready", "removing"].some(stage => isDeepStrictEqual(before.data, { ...ready, stage })));
       if (plan.installed) {
-        requireSafe(before.data.stage !== "adding");
+        // A lost remove response could be followed by another owner adding
+        // identical entries. Never run a second delete on that evidence.
+        requireSafe(recognized("ready"));
         record("removing");
         await plan.apply();
         requireSafe(!(await codexPlan(call, file, binary)).installed);
         verify();
       }
-      unlinkSync(proof);
-      return { ok: true, text: "Codex participation off. Team registration removed." };
+      return removed();
     } finally { releaseFileLock(lock, token); }
   } catch {
     return { ok: false, text: (withdrawn ? "Codex participation off. " : "Codex settings unconfirmed. ") + repair };
