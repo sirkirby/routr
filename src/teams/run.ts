@@ -3,7 +3,7 @@
 import { stillInProject } from "../platform/git-checkout.ts";
 import { holderRecord, retainedProgress } from "../workers/backends/headless-state.ts";
 import { recordStore } from "../workers/worker-record.ts";
-import { identifier, sameSession, type Member, type Reservation } from "./participants.ts";
+import { identifier, matchesWorker, sameSession, type Member, type Reservation } from "./participants.ts";
 import { finish, publish, type Sender } from "./continuation.ts";
 import { retryBusy, TeamError, type Project } from "./store.ts";
 
@@ -51,9 +51,9 @@ export async function answerAndContinue(project: Project, who: Sender, action: P
   live?: () => Promise<boolean>) {
   // A concurrent reader can hold the project guard. Only retry publication
   // before it commits. The holder handoff below is attempted once.
-  const { result, notice } = await retryBusy(() => publish(project, who, action, (target) => {
+  const { result, notice } = await retryBusy(() => publish(project, who, action, (target, generation) => {
     const run = withRun(project, target, view => {
-      const ready = typeof who === "function" ? target.route && view.direct : usable(view);
+      const ready = typeof who === "function" ? matchesWorker(target, project.project, generation, view.session, view.directPid) : usable(view);
       return ready ? view.gen : null;
     });
     if (!run.ok && run.reason === "busy") throw new TeamError("busy");
@@ -74,10 +74,10 @@ export function confirmedRun(project: Project, m: Member) {
   if (!result.ok && result.reason === "busy") throw new TeamError("busy");
   return result.ok;
 }
-export function available(project: Project, m: Member, { strict = false, direct = false } = {}) {
+export function available(project: Project, m: Member, { strict = false, direct }: { strict?: boolean; direct?: string | null } = {}) {
   if (!m.worker) return true;
-  if (direct && !m.route) return false;
-  const result = withRun(project, m, view => direct ? view.direct : usable(view));
+  if (direct !== undefined && (!direct || !m.route)) return false;
+  const result = withRun(project, m, view => direct ? matchesWorker(m, project.project, direct, view.session, view.directPid) : usable(view));
   if (result.ok) return result.value;
   if (!strict || result.reason === "replaced" || result.reason === "stale" && result.unusable) return false;
   throw new TeamError(result.reason);
