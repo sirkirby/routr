@@ -3,7 +3,7 @@ import { alpha, beta, fixture, lead, spec, test } from "./fixture.mjs";
 import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
 import { active, newId, projectLeads, validMembers } from "../../src/teams/participants.ts";
 import { joinAnnouncements } from "../../src/teams/participation.ts";
-import { messageKey, validMail } from "../../src/teams/mail.ts";
+import { messageKey, submit, validMail } from "../../src/teams/mail.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 
 const reader = lead("other"), route = newId() + newId();
@@ -150,4 +150,17 @@ test("a generic join or resume cannot displace an announcement session with mail
     expect(() => api.inbox(replacement)).toThrow();
     expect(api.inbox(reader)).toMatchObject([{ message_id: pending.message_id, read: false }]);
   }
+});
+
+test("a full announcement address cannot block a project notice to other leads", () => {
+  const { edit, address, send, second, api } = setup();
+  edit((s, now) => {
+    const me = active(s.members, alpha, now);
+    for (let i = 0; i < 256; i++) submit(s, me, now, {
+      key: messageKey(now), to: "project", request: false, text: "queued",
+    }, target => target.id === address);
+  });
+  expect(send("project").recipients.map(r => r.participant)).toEqual([second]);
+  expect(api.inbox(reader)).toHaveLength(256);
+  expect(api.inbox(beta)).toHaveLength(1);
 });

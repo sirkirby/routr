@@ -18,12 +18,15 @@ function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
 }
 
 export async function claudeHook(cwd: string, input: Readable, write: Write, options?: Options) {
-  return readHook(input, write, async event => hookResponse(await endpoint(cwd, options), event));
+  return readHook(input, write, async (event, deliver) => {
+    const response = await hookResponse(await endpoint(cwd, options), event);
+    if (response) await deliver(response);
+  });
 }
 export async function codexHook(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {
-  return readHook(input, write, async event => codexSession(cwd, options)?.hook(event));
+  return readHook(input, write, async (event, deliver) => codexSession(cwd, options)?.hook(event, deliver));
 }
-async function readHook(input: Readable, write: Write, respond: (event: unknown) => Promise<unknown>) {
+async function readHook(input: Readable, write: Write, respond: (event: unknown, deliver: (result: object) => Promise<void>) => Promise<unknown>) {
   try {
     const chunks: Buffer[] = [];
     let length = 0;
@@ -33,8 +36,7 @@ async function readHook(input: Readable, write: Write, respond: (event: unknown)
       chunks.push(chunk);
     }
     const event = decode(Buffer.concat(chunks));
-    const result = await respond(event);
-    if (result) await write(JSON.stringify(result) + "\n");
+    await respond(event, result => write(JSON.stringify(result) + "\n"));
   } catch { /* No hook response means no new authority. */ }
 }
 
