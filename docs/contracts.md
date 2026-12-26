@@ -2112,6 +2112,7 @@ The roster includes local leads in this Git project and your enrolled workers. W
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
 Presence can be active, stale or unknown. Roster delivery can be `inbox`, `project` or `unavailable`.
 A participant with `project` delivery exchanges only project announcements (`to: "project"`, `request: false`).
+Only a fresh session can join with this restriction. Another session cannot resume its address.
 Questions to the project skip those participants. A direct send to one fails. A receipt for an announcement
 still reports `inbox` while that inbox is available. The team audience excludes isolated reviewers.
 

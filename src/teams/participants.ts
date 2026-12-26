@@ -137,7 +137,7 @@ export function endRoute(members: Member[], origin: Origin, route: string, archi
 // Only a verified replacement on the original route may reopen the inbox.
 // Retire the old instance so its in-flight calls and grants cannot follow.
 export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
-  if (m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+  if (m.announcements || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
     !m.instance || now < m.seen) return false;
   const next = instance(who.instance);
   if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
@@ -151,6 +151,9 @@ export function reconnect(m: Member, route: string, who: Caller, now: number, ar
 export function join(members: Member[], who: Caller, now: number, previous: string | undefined, archived: Archived) {
   const next = instance(who.instance);
   let m = find(members, who);
+  // Announcement routes admit fresh sessions only. A generic join has no
+  // proof of succession and must leave the current recipient reachable.
+  if (m?.announcements) throw new Error("announcement session");
   if (!m) {
     if (previous !== undefined || retiredSession(who, archived)) throw new Error("unknown session");
     m = fresh(session(who), null);

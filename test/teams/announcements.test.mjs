@@ -120,3 +120,34 @@ for (const name of ["progress", "launch_worker"]) {
     expect(await use()).toBeUndefined();
   });
 }
+
+test("rejected announcement starts never change the project roster", () => {
+  const { edit, clock } = setup();
+  const state = edit(s => s);
+  const fresh = lead("fresh"), next = newId() + newId();
+  for (const [change, who, key, retired] of [
+    [{ participation: undefined }, fresh, next, false],
+    [{ excluded: true }, fresh, next, false],
+    [{}, fresh, "invalid", false],
+    [{}, fresh, route, false],
+    [{}, fresh, next, true],
+    [{}, { ...fresh, role: "worker", run: newId() }, next, false],
+    [{}, { ...reader, instance: "replacement" }, next, false],
+  ]) {
+    const attempt = { ...structuredClone(state), ...change };
+    expect(joinAnnouncements(attempt, who, key, clock(), () => retired)).toBeUndefined();
+    expect(attempt.members).toEqual(state.members);
+  }
+});
+
+test("a generic join or resume cannot displace an announcement session with mail waiting", () => {
+  const { api, send, edit, member, address } = setup();
+  const pending = send("project");
+  const replacement = { ...reader, instance: "replacement" };
+  for (const previous of [undefined, reader.instance]) {
+    expect(() => api.join(replacement, previous)).toThrow();
+    expect(edit((s, now) => member(s, now))).toMatchObject({ id: address, route, announcements: true, status: "open" });
+    expect(() => api.inbox(replacement)).toThrow();
+    expect(api.inbox(reader)).toMatchObject([{ message_id: pending.message_id, read: false }]);
+  }
+});
