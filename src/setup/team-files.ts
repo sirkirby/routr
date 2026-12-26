@@ -8,7 +8,7 @@ export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(
 
 // Reject duplicate keys (including escaped spellings), comments, lossy
 // numbers and invalid UTF-8 before serializing someone else's settings.
-export function snapshot(path: string, privateOnly = false) {
+export function snapshot(path: string, privateOnly = false): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
   requireSafe(s.isFile() && s.nlink === 1 && s.size <= 8 * 1024 * 1024 &&

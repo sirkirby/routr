@@ -1,0 +1,97 @@
+// Ask Codex to edit only the named user keys. The version returned by
+// config/read guards the entire batch, including the worker marker.
+import { basename, isAbsolute, normalize } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { fields } from "../platform/fields.ts";
+import { quote } from "../platform/herdr.ts";
+import { run } from "../platform/processes.ts";
+import { home } from "../platform/state-files.ts";
+import { object, requireSafe } from "./team-files.ts";
+
+type Data = Record<string, unknown>;
+export type CodexCall = (method: string, params: Data) => Promise<unknown>;
+export const codexCall: CodexCall = async (method, params) => {
+  const input = [
+    { id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
+    { method: "initialized", params: {} }, { id: 2, method, params },
+  ].map(o => JSON.stringify(o)).join("\n") + "\n";
+  const response = await run("codex", ["app-server", "--stdio"], { input, cwd: home(), timeoutMs: 10000,
+    until: out => /"id":\s*2[,}][^\n]*\n/.test(out) });
+  for (const line of (response ?? "").split("\n")) {
+    if (!line) continue;
+    const item = fields(JSON.parse(line));
+    if (item.id === 2 && !item.method && !item.error && object(item.result)) return item.result;
+  }
+  throw new Error("Codex settings unavailable");
+};
+
+const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
+function entries(binary: string) {
+  const win = process.platform === "win32";
+  requireSafe(isAbsolute(binary) && normalize(binary) === binary && basename(binary) === (win ? "routr.exe" : "routr") &&
+    !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)));
+  const command = (win ? '"' + binary + '"' : quote(binary)) + " team codex-hook";
+  const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
+  const groups = events.map(name => ({ name, group: {
+    ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
+    hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }],
+  } }));
+  return { server, groups };
+}
+
+const related = (input: unknown) => {
+  const handler = fields(input);
+  return [handler.command, handler.commandWindows, handler.command_windows].some(v =>
+    typeof v === "string" && /\bteam\s+codex-hook\b/.test(v));
+};
+
+export function hasCodexHook(input: unknown) {
+  if (input === undefined) return false;
+  requireSafe(object(input));
+  return Object.values(fields(input)).some(list => Array.isArray(list) && list.some(item => {
+    const hooks = fields(item).hooks;
+    return Array.isArray(hooks) && hooks.some(related);
+  }));
+}
+
+// Never interpret a matching entry as proof that we installed it. Only the
+// caller holding a completed receipt may request removal.
+export async function codexPlan(call: CodexCall, file: string, binary: string) {
+  const { server, groups } = entries(binary);
+  const result = fields(await call("config/read", { includeLayers: true }));
+  requireSafe(Array.isArray(result.layers));
+  const layers = result.layers.map(fields);
+  const user = layers.filter(layer => fields(layer.name).type === "user");
+  const layer = user[0], name = fields(layer?.name);
+  requireSafe(user.length === 1 && layer && name.file === file && name.profile == null &&
+    typeof layer.version === "string" && layer.version.length && !layer.disabledReason && object(layer.config));
+  for (const other of layers) {
+    if (other === layer) continue;
+    const data = fields(other.config);
+    requireSafe(!Object.hasOwn(fields(data.mcp_servers), "routr") && !hasCodexHook(data.hooks));
+  }
+  const config = fields(layer.config), hooks = fields(config.hooks);
+  requireSafe((config.mcp_servers === undefined || object(config.mcp_servers)) && (config.hooks === undefined || object(config.hooks)));
+  const registered = fields(config.mcp_servers).routr;
+  const installed = registered !== undefined;
+  requireSafe(!installed || isDeepStrictEqual(registered, server));
+  const edits: { keyPath: string; value: unknown; mergeStrategy: "replace" }[] = [
+    { keyPath: "mcp_servers.routr", value: installed ? null : server, mergeStrategy: "replace" },
+  ];
+  for (const [event, value] of Object.entries(hooks))
+    if (!events.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
+  for (const { name, group } of groups) {
+    const list = hooks[name] ?? [];
+    requireSafe(Array.isArray(list) && list.every(item => object(item) && Array.isArray(fields(item).hooks)));
+    const rest = list.filter(item => !isDeepStrictEqual(item, group));
+    requireSafe(list.length === rest.length + Number(installed) && !hasCodexHook({ [name]: rest }));
+    edits.push({ keyPath: "hooks." + name, value: installed ? (rest.length ? rest : null) : [...list, group], mergeStrategy: "replace" });
+  }
+  return {
+    installed,
+    async apply() {
+      const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
+      requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);
+    },
+  };
+}

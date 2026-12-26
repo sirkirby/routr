@@ -39,7 +39,7 @@ type Help = { label: string; shortLabel: string; skills?: unknown; openList?: un
 const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
-const teamUsage = "status|enable|disable|exclude|include|claude-hook|claude-mcp|codex-hook|codex-mcp";
+const teamUsage = "status|enable|disable [codex]|exclude|include|claude-hook|claude-mcp|codex-hook|codex-mcp";
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -271,13 +271,15 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: "control local teams. Enable registers Claude Code user hooks and an MCP server for new eligible sessions. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
+    description: "control local teams. Use status, enable or disable for Claude Code, or add codex for Codex announcements. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
     args: [{ name: teamUsage, description: "a participation setting or a harness endpoint on standard input", required: true }],
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
-      if (args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
-        const result = await (await import("../setup/team-install.ts")).configureTeam(args[0]!);
+      const codex = args.length === 2 && args[1] === "codex" && ["status", "enable", "disable"].includes(args[0]!);
+      if (codex || args.length === 1 && ["status", "enable", "disable", "exclude", "include"].includes(args[0]!)) {
+        const configure = codex ? (await import("../setup/codex-install.ts")).configureCodex : (await import("../setup/team-install.ts")).configureTeam;
+        const result = await configure(args[0]!);
         if (result.ok) console.log(result.text);
         else console.error(result.text);
         return result.ok ? 0 : 1;

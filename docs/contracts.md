@@ -2044,7 +2044,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
 
 ## Local team settings
 
-`routr team` takes one action and no flags. The settings actions below print a short confirmation on success
+`routr team` takes an action and no flags. Add `codex` after `enable`, `status` or `disable` to select Codex. The settings actions below print a short confirmation on success
 (exit 0) or guidance on standard error on failure (exit 1). They skip tracing, updates and advice.
 
 - `routr team status` checks global participation and the recorded Claude Code registrations. It never starts
@@ -2052,6 +2052,15 @@ when export permits them. Tracing setup failures run the command untraced, witho
 - `routr team enable` uses the installed executable and the default signed-in Claude Code account. It registers
   one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
+- `routr team enable codex` registers the installed binary with the default signed-in Codex account.
+  Codex writes a user MCP entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`.
+  It adds command groups for SessionStart, UserPromptSubmit, PreToolUse and SessionEnd. Only PreToolUse has
+  a matcher, `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
+- `routr team status codex` checks local enablement and asks Codex to verify recorded entries.
+  It cannot confirm hook trust, session participation or tool permissions.
+- `routr team disable codex` withdraws Codex participation before removing verified entries. If a write
+  was interrupted, check the registration and remove only entries you recognize before retrying.
+  Neither harness's settings command changes the other harness's choice.
 - `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
   that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
 - `routr team disable` first withdraws automatic participation. It removes only verified registrations.
@@ -2059,7 +2068,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
   entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
-Use the default home for these actions, without `ROUTR_HOME` or `CLAUDE_CONFIG_DIR`. Installation, updates
+Use the default home without `ROUTR_HOME`. Claude Code needs `CLAUDE_CONFIG_DIR` unset. Codex needs its default `CODEX_HOME`. Installation, updates
 and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
 
 ## Codex project announcements

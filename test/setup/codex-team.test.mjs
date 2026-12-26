@@ -1,0 +1,140 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { scratch } from "../helpers.mjs";
+import { configureCodex } from "../../src/setup/codex-install.ts";
+import { teamUninstallBlock } from "../../src/setup/team-install.ts";
+import { automatic, teamDirectory } from "../../src/teams/store.ts";
+
+function scenario(title, body) {
+  test(title, async () => {
+    const env = process.env, keys = ["HOME", "USERPROFILE", "ROUTR_HOME", "CODEX_HOME"];
+    const prior = new Map(keys.map(k => [k, env[k]]));
+    try {
+      const root = scratch("codex team"), folder = join(root, ".codex"), file = join(folder, "config.toml");
+      const binary = join(root, "bin space", process.platform === "win32" ? "routr.exe" : "routr");
+      env.HOME = env.USERPROFILE = root;
+      delete env.ROUTR_HOME;
+      delete env.CODEX_HOME;
+      mkdirSync(folder, { mode: 0o700 });
+      writeFileSync(file, "model='fixture'\n", { mode: 0o600 });
+      const neighbor = { hooks: [{ type: "command", command: "another" }] };
+      const config = { mcp_servers: { neighbor: { command: "untouched" } },
+        hooks: { SessionStart: [neighbor], state: { private: { trusted_hash: "personal" } } } };
+      const original = structuredClone(config);
+      let version = 0;
+      const updates = [], layer = { name: { type: "user", file, profile: null }, config };
+      const call = async (method, params) => {
+        if (method === "config/read") return { layers: [structuredClone({ ...layer, version: String(version) })] };
+        expect(method).toBe("config/batchWrite");
+        expect(params).toMatchObject({ expectedVersion: String(version), reloadUserConfig: false });
+        updates.push(params);
+        for (const { keyPath, value, mergeStrategy } of params.edits) {
+          expect(mergeStrategy).toBe("replace");
+          const [table, name] = keyPath.split(".");
+          if (value === null) delete config[table][name];
+          else config[table][name] = structuredClone(value);
+        }
+        version++;
+        return { status: "ok", filePath: file };
+      };
+      const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, call, ...opts });
+      await body({ run, config, original, updates, call, root, folder, layer, binary,
+        proof: join(teamDirectory(), "codex-install.json"), on: () => automatic(undefined, "codex") });
+    } finally {
+      for (const [k, v] of prior) { if (v === undefined) delete env[k]; else env[k] = v; }
+    }
+  });
+}
+
+scenario("one versioned batch adds the Codex entries and leaves trust and the other harness alone", async f => {
+  expect((await f.run("status")).text).toContain("off");
+  expect((await f.run("enable")).text).toContain("/hooks");
+  expect(f.on()).toBe(true);
+  expect(automatic()).toBe(false);
+  expect(teamUninstallBlock(f.root)).toContain("disable codex");
+  expect(f.config.mcp_servers.routr).toEqual({ command: f.binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] });
+  expect(f.config.hooks.SessionStart[0]).toEqual(f.original.hooks.SessionStart[0]);
+  expect(f.config.hooks.PreToolUse[0].matcher).toBe("^mcp__routr__");
+  expect(f.config.hooks.SessionEnd[0].hooks[0].timeout).toBe(3);
+  expect(f.config.hooks.UserPromptSubmit[0].hooks[0].command).toContain("team codex-hook");
+  expect((await f.run("enable")).ok).toBe(true);
+  expect((await f.run("status")).ok).toBe(true);
+  expect(f.updates).toHaveLength(1);
+  expect(JSON.stringify(f.updates)).not.toContain("personal");
+  expect(readFileSync(f.proof, "utf8")).not.toContain("personal");
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(f.on()).toBe(false);
+  expect(f.config).toEqual(f.original);
+  expect(f.updates).toHaveLength(2);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("an existing entry, conflicting hook or different config layer prevents registration", async f => {
+  const check = async () => {
+    expect((await f.run("enable")).ok).toBe(false);
+    expect(f.on()).toBe(false);
+    expect(f.updates).toEqual([]);
+  };
+  await f.run("enable", { check: async () => false });
+  f.config.mcp_servers.routr = { command: "private", enabled: false };
+  await check();
+  delete f.config.mcp_servers.routr;
+  f.layer.name.file += "-elsewhere";
+  await check();
+  f.layer.name.file = join(f.folder, "config.toml");
+  const hook = { hooks: [{ type: "command", command: "routr team codex-hook" }] };
+  f.config.hooks.SessionEnd = [hook];
+  await check();
+  delete f.config.hooks.SessionEnd;
+  writeFileSync(join(f.folder, "hooks.json"), JSON.stringify({ hooks: { SessionStart: [hook] } }));
+  await check();
+});
+
+scenario("a failed or ambiguous add never grants permission to delete settings", async f => {
+  const attempt = await f.run("enable", { call: async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/batchWrite") throw new Error("private-value");
+    return result;
+  } });
+  expect(attempt.ok).toBe(false);
+  expect(JSON.stringify(attempt)).not.toContain("private-value");
+  expect(f.on()).toBe(false);
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(f.updates).toHaveLength(1);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+});
+
+scenario("a stale version prevents publication and disable clears the empty attempt", async f => {
+  const answer = await f.run("enable", { call: (method, params) => method === "config/batchWrite"
+    ? { error: "personal" } : f.call(method, params) });
+  expect(answer.ok).toBe(false);
+  expect(f.on()).toBe(false);
+  expect(f.config).toEqual(f.original);
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(f.updates).toHaveLength(0);
+});
+
+scenario("disable withdraws before inspecting edited entries and preserves neighboring hooks", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const group = f.config.hooks.SessionEnd[0];
+  group.hooks[0].timeout = 1;
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(f.on()).toBe(false);
+  expect(f.updates).toHaveLength(1);
+  group.hooks[0].timeout = 3;
+  const extra = { hooks: [{ type: "command", command: "keep" }] };
+  f.config.hooks.SessionEnd.push(extra);
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(f.config.hooks.SessionEnd).toEqual([extra]);
+});
+
+scenario("losing a receipt cannot authorize removal or leave a registered binary unprotected", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  unlinkSync(f.proof);
+  writeFileSync(join(f.folder, "config.toml"), '[mcp_servers.routr]\nargs = ["team", "codex-mcp"]\n');
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(f.on()).toBe(false);
+  expect(f.updates).toHaveLength(1);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+});

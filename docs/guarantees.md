@@ -456,7 +456,8 @@ writes only:
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
 With explicit team enablement, Routr also manages its own hook entries in `~/.claude/settings.json`
-and asks Claude Code to change its own user server registry. See Local team connections below.
+and asks Claude Code to change its own user server registry. Separate Codex enablement asks Codex to
+edit its own user settings. See Local team connections below.
 Separately, `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
 after a backup, and only when it runs `routr statusline` or the script routr shipped before that command. It writes the file whole, where a link to it points.
 
@@ -1006,6 +1007,12 @@ it yourself. Run `routr team disable` again to finish. An interrupted disable ca
 If the receipt goes missing, Routr still withdraws participation. When a recorded installation has
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
+
+Only `routr team enable codex` registers Codex announcements. The app server writes the named server
+and four hook groups in the default user's `config.toml` with a version check. It can reformat the
+edited tables. An occupied server name, a conflicting hook or an unexpected registration stops setup.
+Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving
+the binary or uninstalling it. Codex can retain trust records and empty tables after removal.
 
 Enabling Claude Code leaves Codex participation off. Project exclusions cover both harnesses.
 Codex project discovery skips marked workers and sessions with an explicit child identity. An unmarked session can appear as an extra lead. Its address accepts only

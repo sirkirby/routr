@@ -10,6 +10,7 @@ import { run, standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
 import { automatic, excludeProject, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
 import { object, requireSafe, snapshot, stat } from "./team-files.ts";
+import { codexUninstallBlock } from "./codex-install.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
@@ -17,6 +18,7 @@ const stopped = "Check default Claude sign-in, user MCP entry routr and the thre
 const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
 export function teamUninstallBlock(root: string) {
   try {
+    if (codexUninstallBlock(root)) return "routr uninstall removed nothing. Run routr team disable codex before removing the binary.";
     const { dir, enabled, recorded } = installationStatus(root);
     if (!enabled && !stat(join(dir, receipt)) && !stat(join(dir, changing))) {
       if (!recorded) return;
