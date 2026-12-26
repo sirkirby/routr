@@ -335,7 +335,7 @@ export const COMMANDS = {
   },
   setup: {
     name: "setup",
-    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. It leaves Claude Code's settings alone. At a terminal it is a guided screen (run again: a menu to change one thing; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
+    description: "do what doctor says is missing: write your settings for the harnesses found, and choose a first decision model and optional backup, and ask for their keys. Full setup registers local teams for supported signed-in harnesses unless previously disabled. At a terminal it is a guided screen (run again: a menu to change one thing; nothing is written until you review it); an agent passes --yes. Run it again with a flag to change one setting. Unknown flags are refused before any changes; saving removes obsolete account settings",
     flags: [
       { name: "--yes", description: "ask nothing: take the defaults and the flags given (the way an agent runs it)", required: false },
       { name: "--model", arg: "<subscription>=<model id>", description: `your everyday model on a subscription, from the harness's live list (${having((h) => h.openList).map((n) => `${registry[n].label} also ${registry[n].openList}`).join("; ")}); repeatable. Also changes it on an existing config`, required: false, repeatable: true },
@@ -354,6 +354,7 @@ export const COMMANDS = {
       { name: "--otel-off", description: "turn OpenTelemetry export off; the detached sender removes old batches. Cannot be combined with --otel-endpoint", required: false },
       { name: "--decision", arg: "<provider>[:<model>],...", description: "ordered decision models (for example typesafe,cloudflare:clef-flash); first answer wins. Local Ollama models run after all hosted entries because they may need to load. Hosted attempts have an 8 s cut within one overall deadline (10 s hosted-only, 30 s with local). Choices: typesafe (Jev, the default), cloudflare (Clef on your Cloudflare account; cloudflare:clef-flash is its smaller model), openai (GPT-6 Luna on your OpenAI account), or ollama (Clef Flash on this machine, free). Only models routr has measured (docs/evidence.md); the key is set apart, by the person, with routr key set", required: false },
       { name: "--show", arg: null, description: "print your settings and OpenTelemetry delivery status as routr reads them, and change nothing (asks no harness)", required: false },
+      { name: "--no-teams", description: "skip automatic local team registration for this setup run, keeping existing choices", required: false },
       { name: "--no-statusline", description: "does nothing: setup no longer sets Claude's statusline (accepted for older scripts)", required: false },
       { name: "--force", description: "rewrite an existing config (the old one is kept as config.json.bak)", required: false },
       { name: "--config", arg: "<path>", description: "path to config file", required: false, default: "~/.config/routr/config.json" },

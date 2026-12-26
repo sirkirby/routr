@@ -132,6 +132,7 @@ test("the harnesses and decision models in the guides are the ones routr has", (
 
 test("the defaults the settings guide states are the ones routr uses", () => {
   const s = guide("routr/references/settings.md");
+  expect(s).toContain("`--no-teams`");
   expect(s).toContain(`**\`risk_above\`** (${DEFAULTS.risk_above})`);
   expect(s).toContain(`**\`fallback_level\`** (\`${DEFAULTS.fallback_level}\`)`);
   expect(s).toContain(`**\`cause_repeat_days\`** (${DEFAULTS.cause_repeat_days})`);

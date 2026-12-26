@@ -15,7 +15,7 @@ import { inspect, paint, render, skillsIncomplete, skillsMissing, starterConfig 
 import { accountAt, accountName, accountSkillFolder, accountSkillFolders, effortInModel, HARNESSES, modelOffList, newAccountName, reportWhy, signIn, signInWhy } from "../harnesses/harnesses.ts";
 import { setKey } from "./key.ts";
 import { attended, standalone } from "../platform/processes.ts";
-import { configDirOf, realOr, writeJsonAtomic } from "../platform/state-files.ts";
+import { configDirOf, realOr, routrHomeSet, writeJsonAtomic } from "../platform/state-files.ts";
 import { updatesOff } from "./update.ts";
 import { installSkill } from "./skill-install.ts";
 import { askDecision, decisionLabel, guided } from "./setup-guided.ts";
@@ -39,6 +39,7 @@ type Options = {
   print?(text: string): void; efforts?(name: string, model?: string): Promise<string[] | null> | undefined;
   accountSignIn?(a: Account): ReturnType<typeof signIn>; accountLogin?(a: Account): ReturnType<typeof attended>;
   accountOpen?(a: Account): ReturnType<typeof attended>; ui?(): ReturnType<typeof createUI>; isStandalone?: typeof standalone;
+  registerTeam?(name: "claude" | "codex"): Promise<{ ok: boolean; text: string }>;
   otelStart?: typeof startOtelSender; otelHome?: string; writeConfig?: typeof writeJsonAtomic;
 };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -215,11 +216,16 @@ function saidInList(rebuild: { file: Row & { subscriptions: Row }; said: string[
   return { file: { ...Object.fromEntries(Object.entries(rebuild.file).filter(([k, v]) => !(k === "sure_at" && v === 0.8))), subscriptions }, said: rebuild.said.filter((line) => !baseline.renamed.includes(line)) };
 }
 
+async function registerLocalTeam(name: "claude" | "codex") {
+  const register = name === "claude" ? (await import("./team-install.ts")).configureTeam : (await import("./codex-install.ts")).configureCodex;
+  return register("enable", { fromSetup: true });
+}
+
 // `deps` are seams so a test can drive a whole run, questions and all, without a terminal, the machine's harnesses, the
 // network, or the user's own files: what is installed (`inspect`), the person's answers (`question`, read line by line
 // in the tui's accessible mode, or `ui`, a ready-made tui), each harness's effort levels (`efforts`), and each step that
 // writes outside the config (the skill, the telemetry state, the key), and whether a provider's key is saved (`hasKey`).
-export async function setup(args: string[], { inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
+export async function setup(args: string[], { registerTeam = registerLocalTeam, inspect: look = inspect, question, interactive: tty = Boolean(process.stdin.isTTY), env = process.env,
   install = installSkill, share: shareOn = setTelemetry, key = setKey, hasKey = (provider) => { try { secretsFor(provider, { env }); return true; } catch { return false; } }, print = console.log, efforts: levelsOf = (n, model) => HARNESSES[n].efforts?.(model), accountSignIn = (a) => signIn(a, { fresh: true }),
   // The harness's own sign-in, and the harness itself, in the person's terminal: for an account they add in guided setup.
   // The folder is made first: Codex refuses to sign in to one that does not exist (measured 2026-11-12, codex-cli 0.167.0).
@@ -256,7 +262,7 @@ export async function setup(args: string[], { inspect: look = inspect, question,
   // Whether any setting flag was given, read once here, before a guided run adds its choices to the same maps.
   const flagged = removes.length > 0 || Object.keys(adds).length > 0 || accountFlags.some(([, set]) => Object.keys(set).length) || channel !== undefined || decision !== undefined || otelSet || otelOff;
   // --show only reads: with a change flag beside it, an agent could take the settings printed for the change made.
-  if (args.includes("--show")) return flagged || args.includes("--force")
+  if (args.includes("--show")) return flagged || args.includes("--force") || args.includes("--no-teams")
     ? { ok: false, error: "--show only reads your settings: run the change without it, then --show again to see it" } : showSettings(path, { home: otelHome, env });
 
   // A harness's entry written as anything but an object holds no settings and takes none. A save over text or a
@@ -421,6 +427,18 @@ export async function setup(args: string[], { inspect: look = inspect, question,
   // nothing of an entry dropped, of a setting put back to the suggestion, or of what a flag given with --force changed.
   const forcedRun = Boolean(rebuild) && !guidedRun;
   const forced = forcedRun && rebuild && baseline ? rebuildChanges(saidInList(rebuild, baseline, renamed), baseline!.config, r) : [];
+  // Full setup covers default signed-in accounts. A targeted settings edit
+  // on an existing installation must not change a harness's configuration.
+  const teams: ("claude" | "codex")[] = [];
+  if ((!flagged || !r.config.exists) && !args.includes("--config") && !args.includes("--no-teams") &&
+    !routrHomeSet() && isStandalone()) {
+    const { registrationDue } = await import("./team-choice.ts");
+    for (const n of ["claude", "codex"] as const) {
+      if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
+      try { if (registrationDue(n)) teams.push(n); }
+      catch { skipped.push(`Could not check ${n} team settings. Run routr team status${n === "codex" ? " codex" : ""}.`); }
+    }
+  }
   let choices = null;
   // A provider's key, typed by the person (never passed by an agent), when the provider chosen has none yet; for a local
   // one, whether it is ready. Once per provider in a run: a model changed on the same provider asks nothing again.
@@ -451,7 +469,7 @@ export async function setup(args: string[], { inspect: look = inspect, question,
       if (d === CANCEL) { return stopped(); }
       if (Array.isArray(d)) { decision = d; for (const entry of d) await keyFor(entry); }
     }
-    choices = await guided({ ui, r, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
+    choices = await guided({ ui, r, teams, config: rebuild ? baseline!.config : config, rebuild, efforts: levelsOf, telemetry: !telemetryAsked && !envOff(env), decided: decision ?? null,
       accounts: {
         check: async (n, folder) => cannotAdd(n, { ...accountName(n)!, folder, dir: configDirOf(folder)! }, "add it again"),
         keep: (n, folder) => { pending[n] = { ...accountName(n)!, folder, dir: configDirOf(folder)! }; released.delete(n); },
@@ -623,6 +641,16 @@ export async function setup(args: string[], { inspect: look = inspect, question,
   }
   if (channelMoved) did.push(channelNote(channel!, ROUTR_VERSION, isStandalone(), updatesOff({ auto_update: config.auto_update !== false }, { isStandalone, env }))); // what happens next; setup itself updates nothing
   skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
+
+  for (const n of teams) {
+    if (!config.subscriptions[n] || config.subscriptions[n].enabled === false) continue;
+    if (skillFailures.length) {
+      skipped.push(`${HARNESSES[n].label} · team registration deferred. Repair the skills and run routr setup again.`);
+      continue;
+    }
+    const result = await registerTeam(n);
+    (result.ok ? did : skipped).push(HARNESSES[n].label + " · " + result.text);
+  }
 
   // 2. Telemetry: off unless a person says yes. Asked once, default no; an agent's run never turns it on.
   if (!telemetryAsked && !envOff(env)) {

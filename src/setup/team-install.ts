@@ -1,5 +1,6 @@
 // Claude owns its user server registry. Only its CLI modifies that file.
 // Keep a small receipt outside both files and enable participation last.
+import { registrationDue, rememberDisable } from "./team-choice.ts";
 import { unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -49,7 +50,7 @@ const authenticated = () => signedIn("claude", HARNESSES.claude, { fresh: true }
 const change = async (args: string[]) => await run(HARNESSES.claude.executable, ["mcp", ...args],
   { cwd: home(), status: true, timeoutMs: 15000 }) === 0;
 
-export async function configureTeam(action: string, { binary = standalone() ? process.execPath : "", check = authenticated, mcp = change } = {}) {
+export async function configureTeam(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, mcp = change } = {}) {
   const root = home();
   let withdrawn = false;
   try {
@@ -81,10 +82,12 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
         requireSafe(teamDirectory() === dir && lockOwned(lock, token) && !stat(UNINSTALL_LOCK(root)));
       }
       owned();
+      if (fromSetup && !registrationDue("claude")) return { ok: false, text: "Kept your existing claude team choice." };
       const enable = action === "enable";
       if (!enable) {
         await retryBusy(() => { owned(); automatic(false); });
         withdrawn = true;
+        rememberDisable(dir, "claude");
       }
       const saved = snapshot(proof, true), prior = fields(saved.data);
       if (!enable && !saved.raw) {

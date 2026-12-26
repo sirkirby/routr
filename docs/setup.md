@@ -135,7 +135,13 @@ Arrow keys choose, Esc goes back,
 Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setup says so). `ACCESSIBLE=1` asks the same
 questions as numbered lines, for a screen reader.
 
-It writes `~/.config/routr/config.json` for the harnesses found, and none of a harness's own settings (step 4). A subscription with no `--model` gets no default, and the orchestrator picks from the
+When you save, the installed binary registers local teams for the enabled, signed-in default Claude Code and
+Codex accounts. The review lists the user hooks and MCP server for each. In Codex, review the commands
+with `/hooks` and start a fresh session. To skip registration on this run, use `routr setup --no-teams`.
+Use `routr team disable` for Claude Code or `routr team disable codex` for Codex to stay out on later runs.
+See [local team settings](contracts.md#local-team-settings) for project exclusions and recovery.
+
+It writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default, and the orchestrator picks from the
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds
 harnesses found since, fills a missing `hardest_work` or `reserve`, and applies any flag given, leaving everything
 else alone. Unknown flags are refused before any changes. Saving removes `metered_rank` and `assumed_headroom`
@@ -317,7 +323,7 @@ repository names, relative paths and ids; never briefs, reports or secrets. See
 
 Nothing to set up. routr reads Claude's usage from Claude's own `/usage` in each call (`claude -p /usage`: no tokens,
 run in the system temp folder with your hooks and MCP servers off for that read and your other
-settings kept). It never needs Claude's statusline, and setup does not touch `~/.claude/settings.json`.
+settings kept). It never needs Claude's statusline. The local team hooks are separate.
 `routr statusline` still works as a statusline command if you want it (it prints the model and usage and
 saves a snapshot); routr uses that snapshot instead of starting Claude while it is under 5 minutes old and holds a usable number. Codex, Grok Build and Antigravity are also read directly in the call.
 Grok Build uses `grok usage --json`.

@@ -1,5 +1,6 @@
 // Only Codex writes its config. Routr owns a separate receipt and switch.
 // Withdraw first on disable. An interrupted add never proves ownership.
+import { registrationDue, rememberDisable } from "./team-choice.ts";
 import { readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -43,7 +44,7 @@ function emptyConfig(root: string) {
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
-export async function configureCodex(action: string, { binary = standalone() ? process.execPath : "", check = authenticated, call = codexCall } = {}) {
+export async function configureCodex(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, call = codexCall } = {}) {
   let withdrawn = false;
   try {
     const root = home(), config = join(root, ".codex");
@@ -58,9 +59,11 @@ export async function configureCodex(action: string, { binary = standalone() ? p
     try {
       const owned = () => requireSafe(teamDirectory() === dir && lockOwned(lock, token) && !stat(UNINSTALL_LOCK(root)));
       owned();
+      if (fromSetup && !registrationDue("codex")) return { ok: false, text: "Kept your existing codex team choice." };
       if (action === "disable") {
         await retryBusy(() => { owned(); automatic(false, "codex"); });
         withdrawn = true;
+        rememberDisable(dir, "codex");
       }
       const before = snapshot(proof, true);
       const saved = before.data.empty;

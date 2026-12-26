@@ -199,9 +199,13 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
+async function runSetup({ home, registerTeam, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
   const { setup } = await import("../../src/setup/setup.ts");
-  const dir = scratch("setup-run"), path = join(dir, "config.json");
+  const path = home ? join(home, ".config/routr/config.json") : join(scratch("setup-run"), "config.json");
+  if (home) {
+    expect(process.env.HOME).toBe(home);
+    mkdirSync(dirname(path), { recursive: true });
+  }
   if (config) writeFileSync(path, JSON.stringify(config));
   if (raw !== undefined) writeFileSync(path, raw); // a file as the person left it, valid JSON or not
   const asked = [], shared = [], installs = [], keys = [];
@@ -215,11 +219,61 @@ async function runSetup({ config, args = [], answers = [], skipLevelModels = tru
   // These scenarios keep export off; the exporter tests drive its new consent question separately. They add no extra
   // account either: the account tests drive that question.
   const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
-  const r = await setup(["--config", path, "--json", ...args], { inspect, question, interactive: true, env,
-    install: () => installs.push(1), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
+  const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { registerTeam, inspect, question, interactive: true, env,
+    install: install ?? (() => installs.push(1)), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
   return { r, asked, saved, shared, installs, keys, left: queue.length };
 }
+
+test("installed setup fills local team registrations only for selected signed-in defaults", async () => {
+  const env = process.env, before = new Map(["HOME", "USERPROFILE", "ROUTR_HOME"].map(k => [k, env[k]]));
+  const calls = [];
+  try {
+    const run = async (args, options = {}) => {
+      const home = scratch("setup-teams");
+      env.HOME = env.USERPROFILE = home;
+      delete env.ROUTR_HOME;
+      const registerTeam = async name => {
+        calls.push(name);
+        return { ok: name === "codex", text: name === "codex" ? "review /hooks" : "check settings" };
+      };
+      calls.length = 0;
+      return (await runSetup({ home, args, registerTeam, isStandalone: () => true, found: ["claude", "codex", "grok"], ...options })).r;
+    };
+    const first = await run(["--yes", "--reserve", "codex=20%"]);
+    expect(calls).toEqual(["claude", "codex"]);
+    expect(first.skipped.join(" ")).toContain("check settings");
+    expect(first.did.join(" ")).toContain("review /hooks");
+    await run(["--yes", "--no-teams"]);
+    expect(calls).toEqual([]);
+    await run(["--yes", "--disable", "claude"]);
+    expect(calls).toEqual(["codex"]);
+    await run(["--yes"], { found: ["claude"], signedOut: ["codex"] });
+    expect(calls).toEqual(["claude"]);
+    await run(["--yes"], { isStandalone: () => false });
+    expect(calls).toEqual([]);
+    const config = { telemetry: false, subscriptions: { claude: {}, codex: {} } };
+    await run(["--yes", "--reserve", "codex=20%"], { config });
+    expect(calls).toEqual([]);
+    await run(["--yes"], { config });
+    expect(calls).toEqual(["claude", "codex"]);
+    const said = [];
+    const rerun = { config, found: ["codex"], print: line => said.push(line) };
+    await run([], { ...rerun, answers: ["7", "3"] });
+    expect(calls).toEqual([]);
+    expect(reviewed(said)).toContain("register user hooks");
+    await run([], { ...rerun, answers: ["7", "1"] });
+    expect(calls).toEqual(["codex"]);
+    const failed = await run(["--yes"], { config, skill: [], install: () => ({ failed: [{ where: "fixture", error: "failed" }] }) });
+    expect(failed.ok).toBe(false);
+    expect(calls).toEqual([]);
+    expect(failed.skipped.filter(line => line.includes("routr setup again"))).toHaveLength(2);
+    expect((await run(["--show", "--no-teams"])).ok).toBe(false);
+    expect(calls).toEqual([]);
+  } finally {
+    for (const [k, v] of before) if (v === undefined) delete env[k]; else env[k] = v;
+  }
+});
 
 // The guided flow, answered line by line (the tui's accessible mode takes the same answers a screen reader user types).
 const q = (asked, start) => asked.filter((x) => x.startsWith(start)).length;

@@ -455,7 +455,7 @@ writes only:
   deletes again, the private folder each Claude `/usage` read runs in, with the empty `~/.claude/projects` folder
   Claude makes for it, removed after a normal exit (a timed-out read can leave that one empty folder).
 
-With explicit team enablement, Routr also manages its own hook entries in `~/.claude/settings.json`
+During full setup or explicit team enablement, Routr also manages its own hook entries in `~/.claude/settings.json`
 and asks Claude Code to change its own user server registry. Separate Codex enablement asks Codex to
 edit its own user settings. See Local team connections below.
 Separately, `uninstall` removes the `statusLine` entry an earlier routr's `setup` set in `~/.claude/settings.json`,
@@ -993,7 +993,12 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
-Automatic participation starts off. Only `routr team enable` registers a user MCP server through Claude Code
+Full setup registers enabled default accounts found signed in, unless you pass `--no-teams`.
+It leaves existing registrations alone. A disable records your choice in local team state so later setup
+runs leave that harness off. You can still enable it yourself. Uninstall removes the choice.
+See [local team settings](contracts.md#local-team-settings) for which setup runs participate.
+
+Setup or `routr team enable` registers a user MCP server through Claude Code
 and appends command hooks in `~/.claude/settings.json`. It adds no permission rules. A registration receipt
 under Routr's team state stores the executable path and which containers Routr added. Existing entries,
 even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
@@ -1010,7 +1015,7 @@ If the receipt goes missing, Routr still withdraws participation. When a recorde
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
 
-Only `routr team enable codex` registers Codex announcements. The app server writes the named server
+Setup or `routr team enable codex` registers Codex announcements. The app server writes the named server
 and four hook groups in the default user's `config.toml` with a version check. It can reformat the
 edited tables. An occupied server name, a conflicting hook or an unexpected registration stops setup.
 Routr never grants hook trust or changes tool permissions. Disable Codex participation before moving

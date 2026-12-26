@@ -40,6 +40,10 @@ can go in one run. A flag that names a subscription (`--model`, `--effort`, `--b
 | export OpenTelemetry to their endpoint, or stop | "OpenTelemetry export" below: only when the person asks |
 | add another Claude Code or Codex account, or remove one | "Another account of the same harness" below |
 
+Full setup, including `routr setup --yes` and `routr setup --force`, can register user hooks and an MCP server for
+Claude Code and Codex. Pass `--no-teams` when the person only wants to update routing settings. See "Optional
+local teams" in `setup.md` for opt-outs and the Codex hook review.
+
 When setup refuses a flag it says why: tell the user that, and do not work around a refused flag by editing the
 file. A subscription that is turned off keeps every setting and gets no work until it is on again.
 

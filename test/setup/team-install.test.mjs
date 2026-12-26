@@ -1,8 +1,9 @@
+import { registrationDue } from "../../src/setup/team-choice.ts";
 import { expect, test } from "bun:test";
 import { rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratch, SCRIPT } from "../helpers.mjs";
-import { configureTeam } from "../../src/setup/team-install.ts";
+import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
 import { uninstall } from "../../src/setup/uninstall.ts";
 import { automatic } from "../../src/teams/store.ts";
 import { STATE_DIR } from "../../src/platform/state-files.ts";
@@ -246,4 +247,24 @@ scenario("shared project controls work with a Claude account override", ({ root 
   const run = args => Bun.spawnSync(args, { cwd: root, env, stdin: "ignore" }).exitCode;
   expect(run(["git", "init", "-q"])).toBe(0);
   for (const action of ["exclude", "include"]) expect(run([process.execPath, "--no-env-file", SCRIPT, "team", action])).toBe(0);
+});
+
+scenario("setup respects a prior or concurrent disable, manual enable remains available", async f => {
+  const enabled = async (action, opts) => await f.act(action, opts);
+  expect(registrationDue("claude")).toBe(true);
+  expect(await enabled("disable")).toBe(true);
+  expect(registrationDue("claude")).toBe(false);
+  expect(await enabled("enable", { fromSetup: true })).toBe(false);
+  expect(await enabled("enable")).toBe(true);
+  expect(await enabled("disable")).toBe(true);
+  expect(registrationDue("claude")).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("full setup registers once and skips a second request under the lock", async f => {
+  const register = async (action = "enable", opts = { fromSetup: true }) => await f.act(action, opts);
+  expect(await register()).toBe(true);
+  expect(registrationDue("claude")).toBe(false);
+  expect(await register()).toBe(false);
+  expect(automatic(undefined, "claude")).toBe(true);
 });

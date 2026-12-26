@@ -2044,6 +2044,19 @@ when export permits them. Tracing setup failures run the command untraced, witho
 
 ## Local team settings
 
+The installed `routr setup` (also `doctor --fix`) registers the user hooks and MCP server below for each
+enabled default Claude Code and Codex account found signed in. This applies on first setup, including
+with flags, and on full setup runs, including `--yes`. The guided review lists registrations before saving.
+Setup reports successes in `did` and problems in `skipped`. A problem with one registration leaves the other
+eligible. Resolve the problem and run setup again or use the individual commands below.
+
+- `--no-teams` skips registration for this run. It leaves existing connections alone.
+- Reading settings, editing an existing config with setting flags, using `--config` or setting `ROUTR_HOME`
+  skips registration. Setup from source and background updates also skip it.
+- Setup leaves recorded registrations alone, including unfinished changes. After a successful withdrawal
+  the choice stays in local team state until uninstall. Use the matching `team enable` to turn it back on.
+  Changing a subscription's routing preferences does not disconnect an existing team.
+
 `routr team` takes an action and no flags. Add `codex` after `enable`, `status` or `disable` to select Codex. The settings actions below print a short confirmation on success
 (exit 0) or guidance on standard error on failure (exit 1). They skip tracing, updates and advice.
 
@@ -2073,8 +2086,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
   remove only entries you can verify before retrying. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
-Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. Installation, updates
-and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
+Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. None of these actions starts an idle session.
 
 ## Codex project announcements
 
