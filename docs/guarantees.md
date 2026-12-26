@@ -1007,6 +1007,12 @@ If the receipt goes missing, Routr still withdraws participation. When a recorde
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.
 
+The Codex endpoints use a marked worker or an explicit child identity to exclude a session from
+project discovery. An unmarked session can appear as an extra lead. Its address accepts only
+project announcements. No terminal lookup or special Codex launch flag is needed. A shared server
+checks the matching hook approval for each call. An expired approval leaves the message unread.
+A prompt can signal a change. An idle session may miss it until its next prompt.
+
 The Claude Code team endpoints themselves leave harness settings alone. They require
 participation for this Git project and a matching interactive session in a parentless herdr-core terminal.
 A new session can wait briefly for Core to identify its foreground process. Missing evidence never

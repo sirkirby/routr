@@ -2062,6 +2062,25 @@ when export permits them. Tracing setup failures run the command untraced, witho
 Use the default home for these actions, without `ROUTR_HOME` or `CLAUDE_CONFIG_DIR`. Installation, updates
 and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
 
+## Codex project announcements
+
+The two Codex commands are harness endpoints. Neither registers a hook, trusts a command, starts
+a session or turns on participation. They share the Claude Code endpoints' standard streams,
+size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
+
+- `routr team codex-hook` consumes one event. In an enabled Git project a fresh `SessionStart` with
+  source `startup` can register a lead. The session must have a UUID and the event directory must
+  match the current checkout. A known worker, explicit child, fork or resume cannot join this way.
+  The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
+  the roster or waiting announcements. Neither hook includes descriptions or message text.
+  `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
+- `routr team codex-mcp` offers `roster`, `describe`, `message`, `inbox`, `read`, `ack`, `status` and
+  `cancel` as described below. A project can list these tools before startup. Listing grants no
+  access. Calls require a matching hook event for the same session, thread, turn, tool, arguments
+  and call. Codex supplies metadata. The arguments must omit `callId`. An expired permission
+  prompt requires a fresh call. Use `to: "project"` and `request: false` for every announcement.
+  A call cannot open another session's inbox, send a question or control a worker.
+
 ## Claude Code team endpoints
 
 These two harness processes speak their own protocols on standard input and output. Neither enables a project.

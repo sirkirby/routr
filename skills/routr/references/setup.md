@@ -182,6 +182,7 @@ run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
 Restore modified entries or have the person remove only the registrations they recognize as Routr's.
 Keep unrelated entries intact. Run `routr team disable` again once those registrations are gone.
 
-The `routr team claude-hook` and `routr team claude-mcp` commands are for the harness. They do not enable a
+The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
+commands are for the harness. They do not enable a
 project or install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
 approval into a prompt to try to enable access.

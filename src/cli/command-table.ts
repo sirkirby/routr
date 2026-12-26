@@ -39,6 +39,7 @@ type Help = { label: string; shortLabel: string; skills?: unknown; openList?: un
 const registry: Record<string, Help> = HARNESSES;
 const having = (test: (h: Help) => unknown) => KINDS.filter((n) => test(registry[n]));
 const labels = (kinds: string[], key: "label" | "shortLabel" = "label") => kinds.map((n) => registry[n][key]);
+const teamUsage = "status|enable|disable|exclude|include|claude-hook|claude-mcp|codex-hook|codex-mcp";
 const FRESH = having((h) => h.usage.check);
 // The harnesses with a skills folder of their own, in the order help has always named them (a test holds it to the registry).
 export const OWN_SKILL_FOLDERS = "Claude Code, Kiro, Antigravity";
@@ -270,8 +271,8 @@ export const COMMANDS = {
   },
   team: {
     name: "team",
-    description: "control local Claude Code teams. Enable registers user hooks and an MCP server for new eligible sessions. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
-    args: [{ name: "status|enable|disable|exclude|include|claude-hook|claude-mcp", description: "a participation setting or a harness endpoint on standard input", required: true }],
+    description: "control local teams. Enable registers Claude Code user hooks and an MCP server for new eligible sessions. Disable removes checked entries. Exclude and include apply to one Git project and its worktrees",
+    args: [{ name: teamUsage, description: "a participation setting or a harness endpoint on standard input", required: true }],
     flags: [],
     reach: "first", exit: "own", trace: NOT_TRACED, autoUpdate: false, decisionModel: null, advice: false,
     run: async ({ args }: First) => {
@@ -281,12 +282,14 @@ export const COMMANDS = {
         else console.error(result.text);
         return result.ok ? 0 : 1;
       }
-      if (args.length !== 1 || (args[0] !== "claude-hook" && args[0] !== "claude-mcp")) {
-        console.error("usage: routr team status|enable|disable|exclude|include|claude-hook|claude-mcp");
+      const operation = args[0];
+      if (args.length !== 1 || (operation !== "claude-hook" && operation !== "claude-mcp" &&
+        operation !== "codex-hook" && operation !== "codex-mcp")) {
+        console.error("usage: routr team " + teamUsage);
         return 2;
       }
-      const { claudeHook, claudeStdio } = await import("../teams/stdio.ts");
-      const serve = args[0] === "claude-hook" ? claudeHook : claudeStdio;
+      const { claudeHook, claudeStdio, codexHook, codexStdio } = await import("../teams/stdio.ts");
+      const serve = { "claude-hook": claudeHook, "claude-mcp": claudeStdio, "codex-hook": codexHook, "codex-mcp": codexStdio }[operation];
       const stop = () => { process.stdin.destroy(); };
       process.stdout.once("error", stop);
       await serve(process.cwd(), process.stdin, (line, signal) => new Promise<void>((resolve, reject) => {

@@ -12,7 +12,8 @@ function entry(args, input = "") {
 
 test("team entry points accept only a protocol and never run updater, advice or tracing", () => {
   expect(COMMANDS.team).toMatchObject({ trace: false, autoUpdate: false, decisionModel: null, advice: false });
-  for (const args of [[], ["other"], ["claude-hook", "secret"], ["claude-mcp", "--config", "secret"]]) {
+  for (const args of [[], ["other"], ["claude-hook", "secret"], ["claude-mcp", "--config", "secret"],
+    ["codex-hook", "secret"], ["codex-mcp", "--config", "secret"]]) {
     const { code, err, out } = entry(args);
     expect(code).toBe(2);
     expect(err).toContain("routr team");
@@ -21,17 +22,19 @@ test("team entry points accept only a protocol and never run updater, advice or 
   }
 });
 
-test("outside a participating session hooks are silent and the MCP tool list is empty", () => {
-  for (const input of ["private text", JSON.stringify({ hook_event_name: "SessionStart", session_id: "private" })])
-    expect(entry(["claude-hook"], input)).toEqual({ code: 0, err: "", out: "" });
-  const lines = [
-    { id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } } },
-    { method: "notifications/initialized" }, { id: 2, method: "tools/list" },
-  ].map(value => JSON.stringify({ jsonrpc: "2.0", ...value }));
-  const { code, err, out } = entry(["claude-mcp"], lines.join("\n") + "\n");
-  expect(code).toBe(0);
-  expect(err).toBe("");
-  const replies = out.trim().split("\n").map(line => JSON.parse(line));
-  expect(replies.map(r => r.id)).toEqual([1, 2]);
-  expect(replies[1].result).toEqual({ tools: [] });
-});
+for (const harness of ["claude", "codex"]) {
+  test(`outside a participating session ${harness} hooks are silent and the MCP tool list is empty`, () => {
+    for (const input of ["private text", JSON.stringify({ hook_event_name: "SessionStart", session_id: "private" })])
+      expect(entry([harness + "-hook"], input)).toEqual({ code: 0, err: "", out: "" });
+    const lines = [
+      { id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "fixture", version: "1" } } },
+      { method: "notifications/initialized" }, { id: 2, method: "tools/list" },
+    ].map(value => JSON.stringify({ jsonrpc: "2.0", ...value }));
+    const { code, err, out } = entry([harness + "-mcp"], lines.join("\n") + "\n");
+    expect(code).toBe(0);
+    expect(err).toBe("");
+    const replies = out.trim().split("\n").map(line => JSON.parse(line));
+    expect(replies.map(r => r.id)).toEqual([1, 2]);
+    expect(replies[1].result).toEqual({ tools: [] });
+  });
+}
