@@ -1192,3 +1192,21 @@ A separate compiled build with scripted clients exercised a reminder on a runnin
 The worker received the fixed prompt and retrieved the answer from the inbox. This checks what routr wrote.
 It does not establish when Claude Code would process the reminder, how often a worker will check its
 inbox, or whether an idle lead will wake. Routr registers no end-of-turn listener.
+
+## Project announcements in Codex
+
+On 2026-12-26 on macOS arm64, Codex CLI 0.180.0 ran with its ordinary interactive startup in an
+isolated herdr-core terminal. The test used disposable settings, a scripted local model and compiled
+hook and MCP handlers. It supplied hook trust in the fixture. It did not test a signed-in model,
+automatic installation, session resume or waking an idle terminal.
+
+The first prompt in a linked worktree saw a fixed signal for a project announcement. Calling
+`inbox` returned the message ID and calling `read` returned the text. The sender saw a read without
+an acknowledgement. A separate clone and a private message to another lead produced no announcement.
+A marked worker, an excluded project and a disabled installation listed no project tools.
+
+The hook's `session_id`, `turn_id` and `tool_use_id` matched the session and thread IDs and turn ID
+in `_meta["x-codex-turn-metadata"]` and the call ID in `_meta.callId`. These fields are observations
+about this Codex client. MCP does not establish the identity of a Codex thread. The hook ran before
+the interactive tool permission prompt. Waiting eleven seconds before approving a read left the
+message unread. Excluding the project after the hook also prevented delivery.
