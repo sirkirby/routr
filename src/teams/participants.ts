@@ -2,6 +2,7 @@
 // inherited environment variables are evidence. Only the adapter can attest to a resume.
 import { createHash, randomUUID } from "node:crypto";
 import { fields } from "../platform/fields.ts";
+import { sessionId } from "./session-event.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 
 type Origin = { harness: string; session: string };
@@ -23,7 +24,8 @@ const fingerprint = (...parts: string[]) => createHash("sha256").update(JSON.str
 const validOrigin = (who: Origin) => text(who.harness) && text(who.session);
 const session = (who: Origin) => {
   if (!validOrigin(who)) throw new Error("invalid caller");
-  return fingerprint(who.harness, who.session);
+  const id = who.harness === "codex" && sessionId(who.session) ? who.session.toLowerCase() : who.session;
+  return fingerprint(who.harness, id);
 };
 export const sameSession = (member: Member, origin: Origin) => validOrigin(origin) && member.session === session(origin);
 const instance = (value: string) => {

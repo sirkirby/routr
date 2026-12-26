@@ -1,7 +1,7 @@
 import { PassThrough, Readable } from "node:stream";
 import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { permitLifetime } from "../../src/teams/permits.ts";
 import { automatic, excludeProject } from "../../src/teams/store.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
@@ -169,4 +169,48 @@ test("one MCP stream discovers project tools before startup and serves separate 
     input.end();
     await running;
   }
+});
+
+test("explicit child markers and conflicting thread IDs cannot authorize a call", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  await a.start();
+  const call = a.prepare("roster");
+  await call.approve({ thread_id: crypto.randomUUID() });
+  expect(await call.invoke()).toBeUndefined();
+  for (const k of ["agent_id", "agent_type", "team_name", "forked_from_id", "parent_session_id", "parent_thread_id"]) {
+    const next = a.prepare("roster");
+    await next.approve();
+    expect(await next.invoke({}, { ...next.metadata, "x-codex-turn-metadata": { ...next.turn, [k]: "child" } })).toBeUndefined();
+  }
+});
+
+test("a Codex UUID has one identity across reservations, starts and ends", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  f.api.join(alpha);
+  const session = "ace00000-0011-4433-8888-123456789abc";
+  f.reserve(alpha, { name: "assigned", run: "6".repeat(32), harness: "codex", session, isolated: true });
+  expect(await client(f, session.toUpperCase()).start()).toBeUndefined();
+  await a.start();
+  const call = a.prepare("roster");
+  await call.approve();
+  await a.hook("SessionEnd", { session_id: a.session.toUpperCase() });
+  expect(await call.invoke()).toBeUndefined();
+  expect(await client(f, a.session.toUpperCase()).start()).toBeUndefined();
+});
+
+test("a refused Codex call cannot spend its approval again after contention clears", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  await a.start();
+  const call = a.prepare("roster"), guard = f.file + ".takeover";
+  await call.approve();
+  writeFileSync(guard, String(process.pid));
+  const pending = call.invoke();
+  try { await Bun.sleep(2000); }
+  finally { unlinkSync(guard); }
+  expect(await pending).toBeUndefined();
+  expect(await call.invoke()).toBeUndefined();
+  expect(await a.use("roster")).toBeDefined();
 });

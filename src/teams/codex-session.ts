@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { fields } from "../platform/fields.ts";
-import { directSession, sessionId } from "./session-event.ts";
+import { childSession, directSession, sessionId } from "./session-event.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { inbox } from "./mail.ts";
 import { active, current, endRoute, projectLeads, sameSession, type Caller } from "./participants.ts";
@@ -20,14 +20,16 @@ const context = (hookEventName: string, additionalContext: string) => ({ hookSpe
 // Match the trusted PreToolUse event to one MCP call without inserting a
 // permission into model arguments or the session history. Metadata alone
 // cannot issue a permit. The normal permit check also binds tool and inputs.
-function correlation(route: string, turn: unknown, call: unknown) {
-  if (token(turn) && token(call)) return hash(route, turn, call).slice(0, 32);
-}
-
 export function codexSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
   const worker = () => envOn(env, "ROUTR_WORKER") === "1";
   if (worker() || !isAbsolute(cwd)) return;
   const project = projectStore(cwd, clock);
+  // Resolve the call without touching the mailbox. The first transaction
+  // must spend or discard it, even if the mailbox is busy. The permit proof
+  // still binds the exact member and current installation generation.
+  function correlation(session: string, turn: unknown, call: unknown) {
+    if (token(turn) && token(call)) return hash("codex", project.project, project.path, session, turn, call).slice(0, 32);
+  }
   function binding(s: State, session: string) {
     const generation = s.participation?.generation;
     if (!generation || worker()) return;
@@ -42,8 +44,8 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
     },
     async hook(input: unknown) {
       try {
-        const event = fields(input), name = event.hook_event_name, session = directSession(project.path, event);
-        if (!session) return;
+        const event = fields(input), name = event.hook_event_name, session = directSession(project.path, event)?.toLowerCase();
+        if (!session || "thread_id" in event && (!sessionId(event.thread_id) || event.thread_id.toLowerCase() !== session)) return;
         if (name === "PreToolUse" && (typeof event.tool_name !== "string" || !event.tool_name.startsWith(prefix))) return;
         return await retryBusy(() => project.edit((s, now, archived) => {
           const bound = binding(s, session);
@@ -72,7 +74,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
             ].join(" "));
           }
           if (name === "PreToolUse" && typeof event.tool_name === "string") {
-            const key = correlation(route, event.turn_id, event.tool_use_id);
+            const key = correlation(session, event.turn_id, event.tool_use_id);
             if (key) approveRequest(s, me, now, event.tool_name.slice(prefix.length), event.tool_input, server, key);
           }
         }), "mail");
@@ -81,17 +83,17 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
 
     async invoke(name: unknown, input: unknown, metadata: unknown, signal?: AbortSignal) {
       try {
-        const meta = fields(metadata), turn = fields(meta["x-codex-turn-metadata"]), session = turn.session_id;
-        if (!sessionId(session) || turn.thread_id !== session || turn.parent_thread_id != null ||
+        const meta = fields(metadata), turn = fields(meta["x-codex-turn-metadata"]);
+        if (!sessionId(turn.session_id) || !sessionId(turn.thread_id) || childSession(turn) ||
           !input || typeof input !== "object" || Array.isArray(input) || "callId" in input) return;
-        const route = await retryBusy(() => project.edit(s => binding(s, session)?.route), "mail", undefined, signal);
-        if (!route) return;
-        const callId = correlation(route, turn.turn_id, meta.callId);
+        const session = turn.session_id.toLowerCase();
+        if (turn.thread_id.toLowerCase() !== session) return;
+        const callId = correlation(session, turn.turn_id, meta.callId);
         if (!callId) return;
         return await invokeRequest(project, (s, now) => {
           const bound = binding(s, session);
-          if (!bound || bound.route !== route) return;
-          const me = s.members.find(m => m.route === route && m.announcements && sameSession(m, bound.who));
+          if (!bound) return;
+          const me = s.members.find(m => m.route === bound.route && m.announcements && sameSession(m, bound.who));
           if (me?.status === "open") return active(s.members, bound.who, now);
         }, async () => !worker() && !signal?.aborted, name, { ...input, callId }, { signal, server });
       } catch { return; }
