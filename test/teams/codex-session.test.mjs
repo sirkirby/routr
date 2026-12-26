@@ -1,9 +1,10 @@
+import { dirname, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { permitLifetime } from "../../src/teams/permits.ts";
-import { automatic, excludeProject } from "../../src/teams/store.ts";
+import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
 import { codexSession } from "../../src/teams/codex-session.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { alpha, beta, fixture, test } from "./fixture.mjs";
@@ -34,7 +35,7 @@ function client(f, session = crypto.randomUUID(), env = {}) {
 
 test("the first prompt learns of peers and later prompts report changes once, with no correspondence in the hook", async () => {
   const f = fixture(), a = client(f), b = client(f);
-  automatic(true);
+  automatic(true, "codex");
   f.api.join(alpha);
   f.api.describe(alpha, "private fixture description");
   const context = (await a.start()).hookSpecificOutput;
@@ -65,7 +66,7 @@ test("the first prompt learns of peers and later prompts report changes once, wi
 
 test("a shared client must match the approved tool, arguments, thread, turn and call once", async () => {
   const f = fixture(), a = client(f), b = client(f);
-  automatic(true);
+  automatic(true, "codex");
   await a.start(); await b.start();
   const call = a.prepare("roster");
   expect(await call.invoke()).toBeUndefined();
@@ -96,14 +97,14 @@ test("a shared client must match the approved tool, arguments, thread, turn and 
 test("an excluded project, changed installation or ended session drops pending approvals", async () => {
   for (const kind of ["end", "exclude", "disable"]) {
     const f = fixture(), a = client(f);
-    automatic(true);
+    automatic(true, "codex");
     f.api.join(alpha);
     await a.start();
     const call = a.prepare("message", { key: messageKey(f.clock()), text: "obsolete", request: false, to: "project" });
     await call.approve();
     if (kind === "end") await a.hook("SessionEnd");
     if (kind === "exclude") { excludeProject(f.cwd, true, f.clock); excludeProject(f.peer, false, f.clock); }
-    if (kind === "disable") { automatic(false); automatic(true); }
+    if (kind === "disable") { automatic(false, "codex"); automatic(true, "codex"); }
     expect(await call.invoke()).toBeUndefined();
     expect(f.api.inbox(alpha)).toEqual([]);
     expect(await a.start()).toBeUndefined();
@@ -114,7 +115,7 @@ test("an excluded project, changed installation or ended session drops pending a
 test("unmarked fresh starts join automatically, explicit children, workers and unfamiliar resumes stay out", async () => {
   const f = fixture(), a = client(f);
   expect(await a.start()).toBeUndefined();
-  automatic(true);
+  automatic(true, "codex");
   f.api.join(beta);
   for (const extra of [{ cwd: f.cwd }, { agent_id: "sub" }, { source: "resume" }, { source: "fork" }, { parent_thread_id: null },
     { session_id: "missing" }, { agent_type: "child" }]) expect(await client(f).start(extra)).toBeUndefined();
@@ -142,7 +143,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
     await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "fixture", version: "1" }, capabilities: {} });
     input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     expect((await rpc("tools/list")).result.tools).toEqual([]);
-    automatic(true);
+    automatic(true, "codex");
     const { tools } = (await rpc("tools/list")).result;
     expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "read", "roster", "status"]);
     expect(JSON.stringify(tools)).not.toContain("callId");
@@ -173,7 +174,7 @@ test("one MCP stream discovers project tools before startup and serves separate 
 
 test("explicit child markers and conflicting thread IDs cannot authorize a call", async () => {
   const f = fixture(), a = client(f);
-  automatic(true);
+  automatic(true, "codex");
   await a.start();
   const call = a.prepare("roster");
   await call.approve({ thread_id: crypto.randomUUID() });
@@ -187,7 +188,7 @@ test("explicit child markers and conflicting thread IDs cannot authorize a call"
 
 test("a Codex UUID has one identity across reservations, starts and ends", async () => {
   const f = fixture(), a = client(f);
-  automatic(true);
+  automatic(true, "codex");
   f.api.join(alpha);
   const session = "ace00000-0011-4433-8888-123456789abc";
   f.reserve(alpha, { name: "assigned", run: "6".repeat(32), harness: "codex", session, isolated: true });
@@ -202,7 +203,7 @@ test("a Codex UUID has one identity across reservations, starts and ends", async
 
 test("a refused Codex call cannot spend its approval again after contention clears", async () => {
   const f = fixture(), a = client(f);
-  automatic(true);
+  automatic(true, "codex");
   await a.start();
   const call = a.prepare("roster"), guard = f.file + ".takeover";
   await call.approve();
@@ -215,9 +216,70 @@ test("a refused Codex call cannot spend its approval again after contention clea
   expect(await a.use("roster")).toBeDefined();
 });
 
-test("a broken hook output leaves the roster and message signal for the next prompt", async () => {
+test("each harness has its own opt-in and changing one leaves the other session intact", async () => {
   const f = fixture(), a = client(f);
   automatic(true);
+  expect(await a.start()).toBeUndefined();
+  const project = projectStore(f.peer, f.clock);
+  const generation = () => project.edit(s => s.participation?.generation);
+  const original = generation();
+  expect(original).toBeString();
+  automatic(true, "codex");
+  expect(await a.start()).toBeDefined();
+  expect(generation()).toBe(original);
+  automatic(false);
+  expect(generation()).toBeUndefined();
+  expect(await a.use("roster")).toBeDefined();
+  automatic(true);
+  const next = generation();
+  expect(next).not.toBe(original);
+  const pending = a.prepare("roster");
+  await pending.approve();
+  automatic(false, "codex");
+  expect(await pending.invoke()).toBeUndefined();
+  expect(generation()).toBe(next);
+  expect(await client(f).start()).toBeUndefined();
+  expect(automatic()).toBe(true);
+});
+
+test("a damaged Claude setting leaves Codex approvals and exclusion available", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  automatic(true, "codex");
+  await a.start();
+  const call = a.prepare("roster");
+  await call.approve();
+  writeFileSync(join(dirname(f.file), "automatic.json"), "damaged");
+  expect(await call.invoke()).toBeDefined();
+  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
+  expect(await a.start()).toBeUndefined();
+});
+
+test("reading an earlier shared enrollment retires only the legacy announcement address", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  automatic(true, "codex");
+  f.api.join(alpha);
+  const second = f.api.join(beta).participant;
+  await a.start();
+  const sent = f.api.message(alpha, { to: "project", request: false, text: "pending", key: messageKey(f.clock()) });
+  const old = JSON.parse(readFileSync(f.file, "utf8"));
+  delete old.codex;
+  const first = old.participation.generation;
+  writeFileSync(f.file, JSON.stringify(old));
+  automatic(false, "codex");
+  expect(f.api.inbox(beta)).toMatchObject([{ message_id: sent.message_id }]);
+  expect(f.api.roster(alpha).map(m => m.participant)).toContain(second);
+  const state = JSON.parse(readFileSync(f.file, "utf8"));
+  expect(state.participation.generation).toBe(first);
+  expect(state.members.find(m => m.announcements).status).toBe("ended");
+  expect(await a.use("roster")).toBeUndefined();
+  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
+});
+
+test("a broken hook output leaves the roster and message signal for the next prompt", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true, "codex");
   await a.start();
   f.api.join(alpha);
   const send = () => f.api.message(alpha, { key: messageKey(f.clock()), to: "project", request: false, text: "pending" });
@@ -235,7 +297,7 @@ test("a broken hook output leaves the roster and message signal for the next pro
 
 test("closing a busy stream discards its pending approval before another connection can replay it", async () => {
   const f = fixture(), a = client(f);
-  automatic(true);
+  automatic(true, "codex");
   await a.start();
   const prepared = a.prepare("describe", { description: "cancelled" });
   await prepared.approve();

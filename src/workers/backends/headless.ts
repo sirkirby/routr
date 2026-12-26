@@ -733,7 +733,7 @@ export async function hold(name: string, { run = start, noTaskMs = 30000, startM
     const { accept, finish } = await import("../../teams/continuation.ts");
     const { projectStore, retryBusy } = await import("../../teams/store.ts");
     const { loadConfig, workerDisabled } = await import("../../setup/config.ts");
-    const project = projectStore(w.cwd), store = recordStore();
+    const project = projectStore(w.cwd, Date.now, "claude"), store = recordStore();
     const started = store.tryRead(name, (_, record) => {
       if (!record || holderRecordHash(record) !== recordHash || stopAsked || refusing || settled || !child ||
         !conn?.open() || conn.queues || !st.session_id || !inTurn || st.state !== "working" || sending || queue.length) return null;

@@ -2044,7 +2044,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
 
 ## Local team settings
 
-`routr team` takes one action and no flags. The settings actions below print a short confirmation on success
+`routr team` takes an action and no flags. Add `codex` after `enable`, `status` or `disable` to select Codex. The settings actions below print a short confirmation on success
 (exit 0) or guidance on standard error on failure (exit 1). They skip tracing, updates and advice.
 
 - `routr team status` checks global participation and the recorded Claude Code registrations. It never starts
@@ -2052,15 +2052,48 @@ when export permits them. Tracing setup failures run the command untraced, witho
 - `routr team enable` uses the installed executable and the default signed-in Claude Code account. It registers
   one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
+- `routr team enable codex` registers the installed binary with the default signed-in Codex account.
+  Codex can create a missing user `config.toml` in its existing default directory.
+  Codex writes a user MCP entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`.
+  It adds command groups for SessionStart, UserPromptSubmit, PreToolUse and SessionEnd. Only PreToolUse has
+  a matcher, `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
+- `routr team status codex` checks local enablement and asks Codex to verify recorded entries.
+  It cannot confirm hook trust, session participation or tool permissions.
+- `routr team disable codex` withdraws Codex participation before removing verified entries. If a write
+  was interrupted, check the registration and remove only entries you recognize before retrying.
+  If withdrawal is unconfirmed, participation may still be on. Wait and retry disablement.
+  Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one
+  containing only comments and whitespace allows local cleanup after sign-out.
+  Each harness keeps its own setting.
 - `routr team exclude` withdraws the current project, including linked worktrees. `routr team include` clears
   that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
-- `routr team disable` first withdraws automatic participation. It removes only verified registrations.
+- `routr team disable` first withdraws automatic Claude Code participation. It removes only verified registrations.
   An interruption or ambiguous edit can leave participation off with settings still present. Restore edited
-  entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
+  entries and run disable again. After an uncertain removal, inspect any remaining registration and
+  remove only entries you can verify before retrying. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
-Use the default home for these actions, without `ROUTR_HOME` or `CLAUDE_CONFIG_DIR`. Installation, updates
+Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. Installation, updates
 and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
+
+## Codex project announcements
+
+The two Codex commands are harness endpoints. Claude Code enablement gives Codex no access. Neither registers a hook, trusts a command, starts
+a session or turns on participation. They share the Claude Code endpoints' standard streams,
+size and queue limits, argument errors, MCP protocol version and ten-second approval lifetime.
+
+- `routr team codex-hook` consumes one event. In an enabled Git project a fresh `SessionStart` with
+  source `startup` can register a lead. The session must have a UUID and the event directory must
+  match the current checkout. A known worker, explicit child, fork or resume cannot join this way.
+  The startup response reports a count of other leads. A `UserPromptSubmit` can signal changes to
+  the roster or waiting announcements. Neither hook includes descriptions or message text.
+  `PreToolUse` records one approval without changing the input. `SessionEnd` retires the session.
+- `routr team codex-mcp` offers `roster`, `describe`, `message`, `inbox`, `read`, `ack`, `status` and
+  `cancel` as described below. A project can list these tools before startup. Listing grants no
+  access. Calls require a matching hook event for the same session, thread, turn, tool, arguments
+  and call. Codex supplies metadata. The arguments must omit `callId`. An expired permission
+  prompt requires a fresh call. Use `to: "project"` and `request: false` for every announcement.
+  A call cannot open another session's inbox, send a question or control a worker.
 
 ## Claude Code team endpoints
 

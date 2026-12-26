@@ -23,7 +23,7 @@ const context = (hookEventName: string, additionalContext: string) => ({ hookSpe
 export function codexSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
   const worker = () => envOn(env, "ROUTR_WORKER") === "1";
   if (worker() || !isAbsolute(cwd)) return;
-  const project = projectStore(cwd, clock);
+  const project = projectStore(cwd, clock, "codex");
   // Resolve the call without touching the mailbox. The first transaction
   // must spend or discard it, even if the mailbox is busy. The permit proof
   // still binds the exact member and current installation generation.
@@ -31,7 +31,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
     if (token(turn) && token(call)) return hash("codex", project.project, project.path, session, turn, call).slice(0, 32);
   }
   function binding(s: State, session: string) {
-    const generation = s.participation?.generation;
+    const generation = s.codex;
     if (!generation || worker()) return;
     const route = hash("codex", generation, project.project, project.path, session);
     const who: Caller = { harness: "codex", session, instance: route, role: "lead" };
@@ -39,7 +39,7 @@ export function codexSession(cwd: string, { env = process.env, clock = Date.now 
   }
   return {
     async available() {
-      try { return await retryBusy(() => project.edit(s => !!s.participation && !worker()), "mail"); }
+      try { return await retryBusy(() => project.edit(s => !!s.codex && !worker()), "mail"); }
       catch { return false; }
     },
     async hook(input: unknown, deliver?: (result: object) => Promise<void>) {

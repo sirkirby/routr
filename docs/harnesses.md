@@ -1216,3 +1216,18 @@ Interactive worker isolation. A plain session with no observed worker marker or 
 can appear as an extra announcement recipient, including when a shared server hid a marker.
 The project audience is suitable for news any local lead may read. A shared MCP connection
 can outlive a session or close before it. Closing it alone does not establish who left.
+
+A separate registration test on the same date, platform and CLI version used a compiled binary
+in a path with spaces. With a simulated sign-in check, the real Codex app server returned the
+user configuration version through `config/read`. A stale `config/batchWrite` failed without
+changing the file. With the current version, Codex registered the server and four command hooks.
+The hooks started untrusted. A neighboring startup hook in `hooks.json` remained in place.
+After the fixture supplied trust and approved the roster call, the lead saw its peer.
+Disabling removed the registration. This test did not exercise a person's trust prompt.
+
+On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
+without a call operator. Its parser accepted the generated Windows command with a literal path
+containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its
+[hook shell](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L6835-L6852)
+from the session environment. The Windows command targets PowerShell. A native Windows Codex
+session and other Windows shells have not been verified.

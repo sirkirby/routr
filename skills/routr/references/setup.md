@@ -165,23 +165,37 @@ Run doctor again, then one real call, and show the user the result:
 
 ## Optional local teams
 
-Leave teams off unless the person asks. Use `routr team status` to check the global setting. If requested,
+Leave teams off unless the person asks. Choose each harness separately.
+
+For Codex announcements, check `routr team status codex`. If requested, run `routr team enable codex` with the
+installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
+commands in Codex with `/hooks` and start a new session. A successful status checks registration only.
+Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed, wait and retry.
+If participation is off but removal failed, check the user server named `routr` and
+the SessionStart, UserPromptSubmit, PreToolUse and SessionEnd groups. Never replace a conflicting entry.
+After an interrupted settings change, have the person verify and remove only the remaining Routr
+entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to both harnesses.
+
+For Claude Code, use `routr team status` to check the global setting. If requested,
 use the installed `routr team enable` with the default signed-in Claude Code account and no home overrides.
 Pause other settings edits. This registers a user MCP server and adds three hook groups. Start a fresh
 Claude Code session in a parentless herdr-core terminal. Other sessions may have no team tools.
 
 Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
-that exclusion for new sessions. Run `routr team disable` before uninstalling or moving the binary.
+that exclusion for new sessions. Before moving or uninstalling Routr, disable each registered harness.
+Use `routr team disable` for Claude Code and `routr team disable codex` for Codex.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 
-If disable fails, check whether withdrawal succeeded. Retry after other settings changes finish.
+If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in and its folder and JSON files are owned by the person
 and protected from group or other writes. The user MCP entry named `routr` runs the installed binary
 with arguments `team claude-mcp`. The separate SessionStart, PreToolUse and SessionEnd command groups
 run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
 Restore modified entries or have the person remove only the registrations they recognize as Routr's.
+After an uncertain removal, have the person verify any remaining entries before manually removing them.
 Keep unrelated entries intact. Run `routr team disable` again once those registrations are gone.
 
-The `routr team claude-hook` and `routr team claude-mcp` commands are for the harness. They do not enable a
+The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`
+commands are for the harness. They do not enable a
 project or install hooks. Leave the person's hooks and MCP settings in place. Never paste a hook event or a tool
 approval into a prompt to try to enable access.

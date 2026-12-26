@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
 - Let local Claude Code leads join when Herdr Core needs a moment to identify the session. Clarify which team tool answers a lead. (#334)
 - Keep mail and reminders with the original worker process and let it retrieve answers while its lead reconnects. (#338)
 - Optionally alert a running worker to check its inbox when you answer its question. (#333)

@@ -29,7 +29,7 @@ export async function leadStart(cwd: string, input: unknown, verified: { caller:
       who.role !== "lead" || who.harness !== "claude") return;
     const origin = direct(cwd, input);
     if (!origin || origin.session !== who.session) return;
-    const project = projectStore(cwd, clock);
+    const project = projectStore(cwd, clock, "claude");
     if (project.project !== verified.project) return;
     return await retryBusy(() => project.edit((s, now, archived) => {
       const result = join(s.members, who, now, previous, archived);
@@ -48,7 +48,7 @@ export async function workerStart(cwd: string, input: unknown, instance: string,
     if (event.hook_event_name !== "SessionStart" || event.source !== "startup") return;
     const origin = direct(cwd, input);
     if (!origin) return;
-    const project = projectStore(cwd, clock);
+    const project = projectStore(cwd, clock, "claude");
     return await retryBusy(() => project.edit((s, now, archived) => {
       const member = s.members.find((m) => sameSession(m, origin)), w = member?.worker;
       // A timeout may precede the only startup hook. Keep the instance
@@ -91,7 +91,7 @@ function operation(server: string, name: unknown, input: unknown) {
 export function claudeCalls(cwd: string, caller: Caller, server = "routr", clock = Date.now) {
   const who = { ...caller };
   if (who.role !== "lead" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
-  const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
+  const project = projectStore(cwd, clock, "claude"), prefix = "mcp__" + server + "__";
   return {
     // Call at the point of handoff. The adapter owns the bounded listener,
     // permission state and turn lifetime. Polling must not renew presence.
@@ -173,7 +173,7 @@ export function claudeWorkerCalls(cwd: string, caller: Caller, server = "routr",
   verify?: (me: Member) => boolean, signal?: AbortSignal) {
   const who = { ...caller };
   if (who.role !== "worker" || who.harness !== "claude" || !serverName(server)) throw new TeamError("unavailable");
-  const project = projectStore(cwd, clock), prefix = "mcp__" + server + "__";
+  const project = projectStore(cwd, clock, "claude"), prefix = "mcp__" + server + "__";
   function checked(members: Member[], now: number) {
     const me = current(members, who, now);
     if (!me.worker || verify && !verify(me)) throw new TeamError("unavailable");
