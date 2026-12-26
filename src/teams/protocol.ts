@@ -127,9 +127,9 @@ export function claudeProtocol(endpoint: Endpoint) {
   return protocol(endpoint);
 }
 export function codexProtocol(session: ReturnType<typeof codexSession>) {
-  return protocol(undefined, session);
+  return protocol(undefined, session ?? null);
 }
-function protocol(endpoint: Endpoint, codex?: ReturnType<typeof codexSession>) {
+function protocol(endpoint: Endpoint, codex?: ReturnType<typeof codexSession> | null) {
   const controller = new AbortController();
   let phase: "new" | "starting" | "ready" = "new";
   let pending: ReturnType<NonNullable<Endpoint>["connect"]> | undefined;
@@ -168,7 +168,7 @@ function protocol(endpoint: Endpoint, codex?: ReturnType<typeof codexSession>) {
       if (phase !== "ready") return error(id, -32600, "Initialization required");
       if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
       const connection = await pending;
-      const catalog = codex ? announcementTools : connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
+      const catalog = codex !== undefined ? announcementTools : connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
       if (method === "tools/list") {
         if ("cursor" in args) return invalid();
         return reply({ tools: await (codex ?? connection)?.available() ? catalog : [] });
