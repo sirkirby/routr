@@ -64,11 +64,10 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 
 If available, use `mcp__routr__roster` and `mcp__routr__inbox` at startup and before landing.
 Use `describe` (200 UTF-8 bytes) for your purpose. Coordinate overlaps and landing order.
-Send `message` with a fresh `key` from `roster`, an address and `request` true for questions. Retry with identical
-inputs. Limit mail to 4096 UTF-8 bytes. Reserve `project` for news other leads need, `team` for your workers.
-Leads with `delivery: project` receive only `to: "project"` with `request: false`. Direct sends fail and project questions skip them.
-Codex project tools cover announcements only. Use `read` for the text and `ack` separately to dismiss it.
-If a permission prompt expires, make a fresh call. For a send, retry with the same key and inputs.
+Use `message` with a fresh `roster` key, an address and `request: true` for questions. Limit mail to 4096 UTF-8 bytes.
+Reserve `team` for workers and `project` for shared news. Retry expired calls with identical inputs.
+Codex leads have `delivery: project`. They exchange only `to: "project"` notices with `request: false`.
+Direct sends fail and project questions skip them. Use `read` before `ack`.
 Corrections still use `routr send --kind fix`.
 
 Use `launch_worker` for enrolled Claude workers (see `references/launch.md`). Keep reviews isolated.
