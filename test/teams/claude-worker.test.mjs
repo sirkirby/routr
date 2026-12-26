@@ -425,8 +425,27 @@ test("a bound worker can retrieve its answer while the lead reconnects", async (
   await use("read", { message_id: question });
   expect(await use("reply", { reply_to: question, text: "Both" })).toBeDefined();
   project.edit(s => { s.members.find(m => m.id === f.owner).status = "detached"; });
+  expect(await channel.available()).toBe(true);
   expect(await invoke("reply", { question })).toMatchObject({ text: "Both" });
-  expect(await invoke("question", { key: messageKey(f.clock()), text: "More?" })).toBeUndefined();
+  expect(await f.grant("question", { key: messageKey(f.clock()), text: "More?" })).toBeUndefined();
   expect(await f.start()).toBeUndefined();
+  const extra = await f.open();
+  expect(extra).toBeDefined();
+  expect(await extra.connect()).toBeUndefined();
+  await channel.disconnect();
+  expect(await f.open()).toBeUndefined();
+});
+
+test("a lead detaching before discovery cannot sponsor a new worker connection", async () => {
+  const f = setup(), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  const ownerStatus = status => project.edit(s => { s.members.find(m => m.id === f.owner).status = status; });
+  ownerStatus("detached");
+  expect(await channel.available()).toBe(false);
+  expect(await f.open()).toBeUndefined();
+  ownerStatus("open");
+  expect(await channel.available()).toBe(true);
   await channel.disconnect();
 });

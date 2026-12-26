@@ -71,6 +71,10 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
               const ready = project.edit((s, now) => {
                 const m = s.members.find(m => m.worker?.run === run);
                 if (!m || m.status !== "open" || s.participation?.generation !== generation) return false;
+                // Discovery can follow connect by several seconds. Only an
+                // established connection may outlive the owner's connection.
+                if (m.route !== route && !s.members.some(owner =>
+                  owner.id === m.worker?.owner && owner.route && owner.status === "open")) return false;
                 if (!m.instance) return;
                 // Claude can wait for discovery before its first stream event.
                 // Listing grants no access. Both approval and invocation still
