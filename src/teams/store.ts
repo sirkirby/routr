@@ -16,7 +16,8 @@ import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp
 export type State = { format: 1; excluded?: true; codex?: string; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
-export class TeamFolderError extends Error {
+export class TeamError extends Error {}
+export class TeamFolderError extends TeamError {
   constructor() {
     super("Team state unavailable. Check ownership of the parent state folders under ~/.local and remove group or other write access before retrying.");
   }
@@ -259,7 +260,6 @@ function openProject(cwd: string, clock: () => number, harness?: Harness) {
   }
   return { edit, root, project, path };
 }
-export class TeamError extends Error {}
 
 // A worker can open its inbox while its holder records the write. Retry only a
 // synchronous transaction refused before publication, never a channel operation.
