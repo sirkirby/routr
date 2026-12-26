@@ -23,7 +23,7 @@ const context = (hookEventName: string, additionalContext: string) => ({ hookSpe
 export function codexSession(cwd: string, { env = process.env, clock = Date.now } = {}) {
   const worker = () => envOn(env, "ROUTR_WORKER") === "1";
   if (worker() || !isAbsolute(cwd)) return;
-  const project = projectStore(cwd, clock);
+  const project = projectStore(cwd, clock, "codex");
   // Resolve the call without touching the mailbox. The first transaction
   // must spend or discard it, even if the mailbox is busy. The permit proof
   // still binds the exact member and current installation generation.

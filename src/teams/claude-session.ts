@@ -17,7 +17,7 @@ import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 // Changing the choice and closing the associated addresses share the
 // publication guard with delivery. A repeat enable preserves open sessions.
 export function participate(cwd: string, enable: boolean, clock = Date.now) {
-  projectStore(cwd, clock).edit((s) => {
+  projectStore(cwd, clock, "claude").edit((s) => {
     if (enable === true && !s.excluded) s.participation ??= { generation: newId(), starts: [] };
     else if (enable === false) withdraw(s, "claude");
   });
@@ -55,7 +55,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
     parent <= 1 || !independent()) return;
-  const project = projectStore(cwd, clock), { path } = project;
+  const project = projectStore(cwd, clock, "claude"), { path } = project;
   const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
   if (!generation) return;
   const origin = { harness: "claude", session };

@@ -85,3 +85,17 @@ test("a read in another project checks the generation without taking the publica
   expect(current()).toBe(value);
   expect(() => project.edit(s => { s.participation.starts = [{ route: "a".repeat(64), issued: f.clock() }]; })).toThrow("busy");
 });
+
+test("a damaged Codex setting leaves Claude calls and project exclusion available", async () => {
+  const f = fixture(), who = direct(f);
+  automatic(true);
+  automatic(true, "codex");
+  const server = await who.start();
+  const callId = await who.approve();
+  const bad = join(dirname(f.file), "codex-automatic.json");
+  writeFileSync(bad, "damaged");
+  expect(await server.invoke("requests", { callId })).toEqual([]);
+  expect(excludeProject(f.peer, true, f.clock)).toBe(true);
+  expect(await who.open()).toBeUndefined();
+  expect(readFileSync(bad, "utf8")).toBe("damaged");
+});

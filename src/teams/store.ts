@@ -34,7 +34,7 @@ function directory(home: string, root: string) {
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
 }
-function valid(value: unknown, project: string): value is State {
+function valid(value: unknown, project: string, loading = false): value is State {
   const s = fields(value);
   const keys = ["format", "project", "members", "messages", "pairs"];
   if (Object.hasOwn(s, "archive")) {
@@ -62,7 +62,7 @@ function valid(value: unknown, project: string): value is State {
     keys.push("permits");
   }
   return exact(s, keys) && s.format === 1 && s.project === project && validMembers(s.members) &&
-    !s.members.some(m => m.route && !(m.announcements ? s.codex : s.participation)) &&
+    !s.members.some(m => m.route && !(m.announcements ? s.codex || loading && s.participation : s.participation)) &&
     validPairs(s.pairs, s.members) && validMail(s.messages, s.members, s.pairs);
 }
 // The snapshot points at immutable batches of replay digests. Write the
@@ -160,18 +160,27 @@ export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) 
 }
 
 export type Project = ReturnType<typeof projectStore>;
-export function projectStore(cwd: string, clock = Date.now) {
-  try { return openProject(cwd, clock); } catch (error) {
+export function projectStore(cwd: string, clock = Date.now, harness?: Harness) {
+  try { return openProject(cwd, clock, harness); } catch (error) {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable");
   }
 }
-function openProject(cwd: string, clock: () => number) {
+function openProject(cwd: string, clock: () => number, harness?: Harness) {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
   if (!found) throw new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");
   // Both choices serialize with project publication under the original guard.
-  const control = setting(dir, "claude"), announcements = setting(dir, "codex");
+  const control = setting(dir, "claude");
+  // A damaged switch blocks its own harness. Other participants treat it as
+  // off and retire that route. Excluding the whole project remains possible.
+  function permission(key: Harness) {
+    try { return installation(setting(dir, key)); }
+    catch (error) {
+      if (key === harness) throw error;
+      return null;
+    }
+  }
   function verify() {
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
@@ -185,8 +194,8 @@ function openProject(cwd: string, clock: () => number) {
         if (present) check(file, false);
         const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
-        if (!valid(state, project) || !timestamp(now)) throw new Error("invalid team state");
-        const before = JSON.stringify(state), generation = installation(control), codex = installation(announcements);
+        if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
+        const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
         followInstallation(state, generation, codex);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
@@ -219,7 +228,7 @@ function openProject(cwd: string, clock: () => number) {
           }
         }
         const publish = () => {
-          if (installation(control) !== generation || installation(announcements) !== codex) throw new Error("installation changed");
+          if (permission("claude") !== generation || permission("codex") !== codex) throw new Error("installation changed");
           if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };

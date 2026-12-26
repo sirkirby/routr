@@ -16,7 +16,7 @@ export async function workerEndpoint(cwd: string, { env = process.env, clock = D
   const session = env.CLAUDE_CODE_SESSION_ID, parent = process.ppid;
   if (!session || parent <= 1 || envOn(env, "ROUTR_WORKER") !== "1") return;
   const origin = { session, harness: "claude" };
-  const project = projectStore(cwd, clock), store = recordStore(project.root);
+  const project = projectStore(cwd, clock, "claude"), store = recordStore(project.root);
   const entry = await retryBusy(() => project.edit(s => {
     const target = s.members.find(m => sameSession(m, origin));
     const w = target?.worker;

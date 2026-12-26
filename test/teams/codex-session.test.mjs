@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
 import { expect } from "bun:test";
@@ -239,4 +240,39 @@ test("each harness has its own opt-in and changing one leaves the other session 
   expect(generation()).toBe(next);
   expect(await client(f).start()).toBeUndefined();
   expect(automatic()).toBe(true);
+});
+
+test("a damaged Claude setting leaves Codex approvals and exclusion available", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  automatic(true, "codex");
+  await a.start();
+  const call = a.prepare("roster");
+  await call.approve();
+  writeFileSync(join(dirname(f.file), "automatic.json"), "damaged");
+  expect(await call.invoke()).toBeDefined();
+  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
+  expect(await a.start()).toBeUndefined();
+});
+
+test("reading an earlier shared enrollment retires only the legacy announcement address", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true);
+  automatic(true, "codex");
+  f.api.join(alpha);
+  const second = f.api.join(beta).participant;
+  await a.start();
+  const sent = f.api.message(alpha, { to: "project", request: false, text: "pending", key: messageKey(f.clock()) });
+  const old = JSON.parse(readFileSync(f.file, "utf8"));
+  delete old.codex;
+  const first = old.participation.generation;
+  writeFileSync(f.file, JSON.stringify(old));
+  automatic(false, "codex");
+  expect(f.api.inbox(beta)).toMatchObject([{ message_id: sent.message_id }]);
+  expect(f.api.roster(alpha).map(m => m.participant)).toContain(second);
+  const state = JSON.parse(readFileSync(f.file, "utf8"));
+  expect(state.participation.generation).toBe(first);
+  expect(state.members.find(m => m.announcements).status).toBe("ended");
+  expect(await a.use("roster")).toBeUndefined();
+  expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
 });
