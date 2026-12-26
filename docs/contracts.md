@@ -2110,8 +2110,11 @@ the same reply with a new approval to recover its receipt while the record is av
 
 The roster includes local leads in this Git project and your enrolled workers. Worker entries add `name` and `run`. Each entry has
 `participant`, `role`, `description`, `last_seen`, `presence` and `delivery`.
-Presence can be active, stale or unknown. Delivery can be inbox or unavailable. The project audience reaches
-other eligible leads. The team audience excludes isolated reviewers.
+Presence can be active, stale or unknown. Roster delivery can be `inbox`, `project` or `unavailable`.
+A participant with `project` delivery exchanges only project announcements (`to: "project"`, `request: false`).
+Only a fresh session can join with this restriction. Another session cannot resume its address.
+Questions to the project skip those participants. A direct send to one fails. A receipt for an announcement
+still reports `inbox` while that inbox is available. The team audience excludes isolated reviewers.
 
 Use a fresh key from `roster` for each new message. For an uncertain result retry with exactly the same key,
 audience, request flag and text. The first publication fixes the recipients. Later arrivals never receive

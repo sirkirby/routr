@@ -59,6 +59,10 @@ const subject = (s: State, me: Member, call: Operation) =>
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 function eligible(s: State, me: Member, call: Operation) {
+  if (me.announcements) {
+    if (call.name === "message") return call.to === "project" && !call.request;
+    if (!["roster", "describe", "status", "cancel", "inbox", "read", "ack"].includes(call.name)) return false;
+  }
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
@@ -137,14 +141,14 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   if (call.name === "progress" && "options" in call) {
     return waitForMember(project, (s, now) => {
       const me = member(s, now);
-      if (me && !me.worker && permit.request === me.id && validAt(permit, now)) return me;
+      if (me && !me.worker && permit.request === me.id && validAt(permit, now) && eligible(s, me, call)) return me;
     }, { ...call.options, pause: ms => sleep(ms, undefined, { signal }) }, defaultLease, live);
   }
   if (call.name === "launch_worker") {
     if (!start) return;
     const current = async (starting: boolean) => !!await retryBusy(() => project.edit((s, now) => {
       const me = member(s, now);
-      return me && !me.worker && me.route && permit.request === me.id && (!starting || validAt(permit, now));
+      return me && permit.request === me.id && (!starting || validAt(permit, now)) && eligible(s, me, call);
     }), "mail", live, signal);
     if (!await current(true)) return;
     return start(call.args, () => current(false));
