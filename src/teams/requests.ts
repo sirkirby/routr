@@ -58,10 +58,11 @@ const subject = (s: State, me: Member, call: Operation) =>
   call.name === "peers" ? pair(s.pairs, call.key, call.to)?.grant ?? pairSubject(call.key, call.to) :
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
+export const announcementNames = ["roster", "describe", "status", "cancel", "inbox", "read", "ack", "message"];
 function eligible(s: State, me: Member, call: Operation) {
   if (me.announcements) {
     if (call.name === "message") return call.to === "project" && !call.request;
-    if (!["roster", "describe", "status", "cancel", "inbox", "read", "ack"].includes(call.name)) return false;
+    if (!announcementNames.includes(call.name)) return false;
   }
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
@@ -90,10 +91,10 @@ function eligible(s: State, me: Member, call: Operation) {
   return s.messages.some(m => m.id === call.key && m.text && m.recipients.some(r => r.participant === me.id && !r.withdrawn));
 }
 
-export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr") {
+export function approveRequest(s: State, me: Member, now: number, name: unknown, input: unknown, server = "routr", correlation?: string) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return;
   const call = operation(name, fields(input), server);
-  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(s, me, call), call, now);
+  if (call && eligible(s, me, call)) return issue(s.permits ??= [], me, subject(s, me, call), call, now, correlation);
 }
 
 type Verify = (s: State, now: number) => Member | undefined;

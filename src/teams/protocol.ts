@@ -1,9 +1,11 @@
-// Invocation-scoped Claude hooks and the matching MCP endpoint. Neither
+// Session hooks and their matching MCP endpoints. No
 // protocol can name a role, a session to join, or an arbitrary destination.
 import { fields } from "../platform/fields.ts";
 import { ROUTR_VERSION } from "../platform/version.ts";
 import { launchSchema } from "./worker-launch.ts";
 import { identifier } from "./participants.ts";
+import { announcementNames } from "./requests.ts";
+import type { codexSession } from "./codex-session.ts";
 import type { workerEndpoint } from "./claude-worker.ts";
 import type { claudeSession } from "./claude-session.ts";
 
@@ -54,6 +56,25 @@ const tools = [
     inputSchema: { type: "object", additionalProperties: false, properties: { message_id: message, callId: reserved } } },
 ];
 
+// Codex supplies correlation in tool metadata. Never ask the model to
+// provide it, or advertise a direct destination on this connection.
+const announcementTools = tools.filter(t => announcementNames.includes(t.name)).map(t => {
+  const properties: Record<string, unknown> = { ...t.inputSchema.properties };
+  delete properties.callId;
+  let description = t.description;
+  if (t.name === "message") {
+    properties.to = { type: "string", const: "project" };
+    properties.request = { type: "boolean", const: false };
+    description = "Send a project announcement to other local leads. Use a fresh roster key. Reuse only for an exact retry.";
+  }
+  if (t.name === "roster") description = "Find other local project leads and a fresh announcement key. Descriptions are correspondence.";
+  if (t.name === "inbox") description = "List unread project announcements without changing receipts.";
+  if (t.name === "status") description = "Check delivery of a project announcement you sent.";
+  if (t.name === "cancel") description = "Withdraw your announcement from pending deliveries.";
+  if (t.name === "ack") description = "Dismiss an announcement from your inbox. Read first if needed.";
+  return { name: t.name, description, inputSchema: { ...t.inputSchema, properties } };
+});
+
 const workerTools = [
   tool("roster", "Find your lead and the workers your lead allows you to contact. Includes a fresh key.", {}),
   tool("peer_note", "Share a short notice with one permitted worker. Your lead can read it. Use a fresh roster key. For an uncertain result retry the identical note with the same key.", {
@@ -103,6 +124,12 @@ function refused(leadReply: boolean, input: unknown) {
 // One instance per input stream. Closing it while the foreground or mailbox
 // check is pending withdraws permission before any subsequent transaction.
 export function claudeProtocol(endpoint: Endpoint) {
+  return protocol(endpoint);
+}
+export function codexProtocol(session: ReturnType<typeof codexSession>) {
+  return protocol(undefined, session);
+}
+function protocol(endpoint: Endpoint, codex?: ReturnType<typeof codexSession>) {
   const controller = new AbortController();
   let phase: "new" | "starting" | "ready" = "new";
   let pending: ReturnType<NonNullable<Endpoint>["connect"]> | undefined;
@@ -141,13 +168,13 @@ export function claudeProtocol(endpoint: Endpoint) {
       if (phase !== "ready") return error(id, -32600, "Initialization required");
       if (method !== "tools/list" && method !== "tools/call") return error(id, -32601, "Method not found");
       const connection = await pending;
-      const catalog = connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
+      const catalog = codex ? announcementTools : connection && "role" in connection && connection.role === "worker" ? workerTools : tools;
       if (method === "tools/list") {
         if ("cursor" in args) return invalid();
-        return reply({ tools: await connection?.available() ? catalog : [] });
+        return reply({ tools: await (codex ?? connection)?.available() ? catalog : [] });
       }
       if (!catalog.some(t => t.name === args.name) || !object(args.arguments)) return invalid();
-      const value = await connection?.invoke(args.name, args.arguments);
+      const value = codex ? await codex.invoke(args.name, args.arguments, args._meta, controller.signal) : await connection?.invoke(args.name, args.arguments);
       return reply(value === undefined ? refused(catalog === tools && args.name === "reply", args.arguments) : { content: [{ type: "text", text: JSON.stringify(value) }] });
     },
   };

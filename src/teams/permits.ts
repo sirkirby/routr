@@ -21,10 +21,10 @@ export const activePermits = (list: Permit[], now: number) => list.filter(p => v
 export type Call = { server: string; name: string; key?: string; to?: string; request?: boolean; text: string | null };
 const proof = (id: string, me: Member, request: string, call: Call) =>
   fingerprint(id, me.id, me.instance, me.route ?? null, request, call.server, call.name, call.text, call.key ?? null, call.to ?? null, call.request ?? null);
-export function issue(list: Permit[], me: Member, request: string, call: Call, now: number) {
-  if (list.length >= limit) return;
-  const id = newId();
-  list.push({ key: fingerprint(id), request, proof: proof(id, me, request, call), issued: now });
+export function issue(list: Permit[], me: Member, request: string, call: Call, now: number, id = newId()) {
+  const key = fingerprint(id);
+  if (list.length >= limit || !identifier(id) || list.some(p => p.key === key)) return;
+  list.push({ key, request, proof: proof(id, me, request, call), issued: now });
   return id;
 }
 export function consume(list: Permit[], me: Member, id: string, call: Call) {

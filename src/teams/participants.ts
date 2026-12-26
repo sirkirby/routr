@@ -9,7 +9,7 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; route?: string; announcements?: true; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { id: string; route?: string; announcements?: true; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -34,9 +34,10 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
   if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
+  if (Object.hasOwn(m, "roster") && (!m.announcements || !digest(m.roster))) return false;
   // Keep the restriction after retirement so stored deliveries can still be checked.
   if (Object.hasOwn(m, "announcements") && (m.announcements !== true || m.worker !== null || !m.route && m.status !== "ended")) return false;
-  return exact(m, ["id", ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
@@ -202,6 +203,7 @@ export function describe(me: Member, value: string) {
 export function end(members: Member[], me: Member) {
   for (const m of members) if (m === me || m.worker?.owner === me.id) {
     delete m.route;
+    delete m.roster;
     m.status = "ended";
     m.description = "";
   }

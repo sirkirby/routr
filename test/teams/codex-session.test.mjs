@@ -1,0 +1,172 @@
+import { PassThrough, Readable } from "node:stream";
+import { codexHook, codexStdio } from "../../src/teams/stdio.ts";
+import { expect } from "bun:test";
+import { readFileSync } from "node:fs";
+import { permitLifetime } from "../../src/teams/permits.ts";
+import { automatic, excludeProject } from "../../src/teams/store.ts";
+import { codexSession } from "../../src/teams/codex-session.ts";
+import { messageKey } from "../../src/teams/mail.ts";
+import { alpha, beta, fixture, test } from "./fixture.mjs";
+
+function client(f, session = crypto.randomUUID(), env = {}) {
+  const { peer: cwd, clock } = f;
+  const server = codexSession(cwd, { env, clock });
+  const hook = (hook_event_name, extra = {}) => server?.hook({ hook_event_name, cwd, session_id: session, ...extra });
+  const start = extra => hook("SessionStart", { source: "startup", ...extra });
+  const prompt = () => hook("UserPromptSubmit");
+  const prepare = (name, input = {}) => {
+    const callId = "call_" + crypto.randomUUID(), turn_id = crypto.randomUUID();
+    const turn = { session_id: session, thread_id: session, turn_id };
+    const metadata = { callId, "x-codex-turn-metadata": turn };
+    return {
+      callId, turn_id, turn, metadata,
+      approve: extra => hook("PreToolUse", { tool_name: "mcp__routr__" + name, tool_input: input, tool_use_id: callId, turn_id, ...extra }),
+      invoke: (params = input, meta = metadata) => server?.invoke(name, params, meta),
+    };
+  };
+  const use = async (name, input) => {
+    const action = prepare(name, input);
+    expect(await action.approve()).toBeUndefined();
+    return action.invoke();
+  };
+  return { session, hook, prompt, start, prepare, use };
+}
+
+test("the first prompt learns of peers and later prompts report changes once, with no correspondence in the hook", async () => {
+  const f = fixture(), a = client(f), b = client(f);
+  automatic(true);
+  f.api.join(alpha);
+  f.api.describe(alpha, "private fixture description");
+  const context = (await a.start()).hookSpecificOutput;
+  expect(context.hookEventName).toBe("SessionStart");
+  expect(context.additionalContext).not.toContain("private fixture");
+  expect(await a.prompt()).toBeUndefined();
+  expect(await b.start()).toBeDefined();
+  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("roster");
+  expect(await a.prompt()).toBeUndefined();
+  const roster = await a.use("roster");
+  expect(roster.members).toHaveLength(3);
+  expect(await a.use("describe", { description: "editing" })).toEqual({ described: true });
+  expect((await b.prompt()).hookSpecificOutput.additionalContext).toContain("roster");
+  const msg = await a.use("message", { to: "project", text: "fixture payload", key: roster.key, request: false });
+  expect(msg.recipients).toHaveLength(2);
+  const notice = (await b.prompt()).hookSpecificOutput.additionalContext;
+  expect(notice).toContain("inbox");
+  expect(notice).not.toContain("fixture payload");
+  expect(await b.prompt()).toBeUndefined();
+  const list = await b.use("inbox");
+  expect(list).toMatchObject([{ read: false, acknowledged: false }]);
+  expect(await b.use("read", { message_id: list[0].message_id })).toMatchObject({ correspondence: "fixture payload" });
+  expect((await a.use("status", { message_id: msg.message_id })).recipients.filter(r => r.read && !r.acknowledged)).toHaveLength(1);
+  await b.hook("SessionEnd");
+  expect((await a.use("roster")).members).toHaveLength(2);
+  expect(await b.start()).toBeUndefined();
+});
+
+test("a shared client must match the approved tool, arguments, thread, turn and call once", async () => {
+  const f = fixture(), a = client(f), b = client(f);
+  automatic(true);
+  await a.start(); await b.start();
+  const call = a.prepare("roster");
+  expect(await call.invoke()).toBeUndefined();
+  await call.approve();
+  const meta = turn => ({ ...call.metadata, "x-codex-turn-metadata": { ...call.turn, ...turn } });
+  for (const other of [{}, { ...call.metadata, callId: "wrong" }, meta({ thread_id: b.session }),
+    meta({ parent_thread_id: b.session }), meta({ session_id: b.session, thread_id: b.session }), meta({ turn_id: "other" })]) {
+    expect(await call.invoke({}, other)).toBeUndefined();
+  }
+  expect(await call.invoke({ callId: call.callId })).toBeUndefined();
+  expect(await call.invoke()).toBeDefined();
+  expect(await call.invoke()).toBeUndefined();
+  const changed = a.prepare("describe", { description: "expected" });
+  await changed.approve();
+  expect(await changed.invoke({ description: "other" })).toBeUndefined();
+  expect(await changed.invoke()).toBeUndefined();
+  const wrong = a.prepare("roster");
+  await wrong.approve({ tool_name: "mcp__routr__inbox" });
+  expect(await wrong.invoke()).toBeUndefined();
+  const expired = a.prepare("roster");
+  await expired.approve();
+  f.advance(permitLifetime);
+  expect(await expired.invoke()).toBeUndefined();
+  const stored = readFileSync(f.file, "utf8");
+  for (const privateId of [a.session, call.turn_id, call.callId]) expect(stored).not.toContain(privateId);
+});
+
+test("an excluded project, changed installation or ended session drops pending approvals", async () => {
+  for (const kind of ["end", "exclude", "disable"]) {
+    const f = fixture(), a = client(f);
+    automatic(true);
+    f.api.join(alpha);
+    await a.start();
+    const call = a.prepare("message", { key: messageKey(f.clock()), text: "obsolete", request: false, to: "project" });
+    await call.approve();
+    if (kind === "end") await a.hook("SessionEnd");
+    if (kind === "exclude") { excludeProject(f.cwd, true, f.clock); excludeProject(f.peer, false, f.clock); }
+    if (kind === "disable") { automatic(false); automatic(true); }
+    expect(await call.invoke()).toBeUndefined();
+    expect(f.api.inbox(alpha)).toEqual([]);
+    expect(await a.start()).toBeUndefined();
+    expect(await client(f).start()).toBeDefined();
+  }
+});
+
+test("unmarked fresh starts join automatically, explicit children, workers and unfamiliar resumes stay out", async () => {
+  const f = fixture(), a = client(f);
+  expect(await a.start()).toBeUndefined();
+  automatic(true);
+  f.api.join(beta);
+  for (const extra of [{ cwd: f.cwd }, { agent_id: "sub" }, { source: "resume" }, { source: "fork" }, { parent_thread_id: null },
+    { session_id: "missing" }, { agent_type: "child" }]) expect(await client(f).start(extra)).toBeUndefined();
+  expect(await client(f, crypto.randomUUID(), { ROUTR_WORKER: "1" }).start()).toBeUndefined();
+  expect(f.api.roster(beta)).toHaveLength(1);
+  expect(await a.start()).toBeDefined();
+  expect(await a.start()).toBeUndefined();
+  expect(f.api.roster(beta)).toHaveLength(2);
+});
+
+test("one MCP stream discovers project tools before startup and serves separate leads without sharing approvals", async () => {
+  const f = fixture(), a = client(f), b = client(f);
+  const input = new PassThrough(), output = [];
+  const options = { env: {}, clock: f.clock };
+  const running = codexStdio(f.peer, input, async line => { output.push(JSON.parse(line)); }, options);
+  let id = 0;
+  async function rpc(method, params = {}) {
+    input.write(JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) + "\n");
+    for (let i = 0; !output.length && i < 100; i++) await Bun.sleep(5);
+    const reply = output.shift();
+    expect(reply?.id).toBe(id);
+    return reply;
+  }
+  try {
+    await rpc("initialize", { protocolVersion: "2025-11-25", clientInfo: { name: "fixture", version: "1" }, capabilities: {} });
+    input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+    expect((await rpc("tools/list")).result.tools).toEqual([]);
+    automatic(true);
+    const { tools } = (await rpc("tools/list")).result;
+    expect(tools.map(t => t.name).sort()).toEqual(["ack", "cancel", "describe", "inbox", "message", "read", "roster", "status"]);
+    expect(JSON.stringify(tools)).not.toContain("callId");
+    expect(tools.find(t => t.name === "message").inputSchema.properties).toMatchObject({ to: { const: "project" }, request: { const: false } });
+    f.api.join(alpha);
+    expect(f.api.roster(alpha)).toHaveLength(1);
+    const context = [];
+    const event = { hook_event_name: "SessionStart", session_id: a.session, cwd: f.peer, source: "startup" };
+    await codexHook(f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), async line => context.push(JSON.parse(line)), options);
+    expect(context[0].hookSpecificOutput.hookEventName).toBe("SessionStart");
+    await b.start();
+    const call = a.prepare("roster");
+    await call.approve();
+    const params = { name: "roster", arguments: {}, _meta: call.metadata };
+    const wrong = { ...call.metadata, "x-codex-turn-metadata": { ...call.turn, session_id: b.session, thread_id: b.session } };
+    expect((await rpc("tools/call", { ...params, _meta: wrong })).result.isError).toBe(true);
+    const result = (await rpc("tools/call", params)).result;
+    expect(JSON.parse(result.content[0].text).members).toHaveLength(3);
+    expect((await rpc("tools/call", params)).result.isError).toBe(true);
+    expect((await rpc("tools/call", { ...params, name: "launch_worker" })).error.code).toBe(-32602);
+    excludeProject(f.cwd, true, f.clock);
+    expect((await rpc("tools/list")).result.tools).toEqual([]);
+  } finally {
+    input.end();
+    await running;
+  }
+});
