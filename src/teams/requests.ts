@@ -123,11 +123,13 @@ export async function spend(project: Project, member: Verify, callId: string, ca
 }
 
 export async function invokeRequest(project: Project, member: Verify, live: () => Promise<boolean>,
-  name: unknown, input: unknown, { signal, server, start }: { signal?: AbortSignal; server?: string;
+  name: unknown, input: unknown, { signal, server, start, shared }: { signal?: AbortSignal; server?: string; shared?: boolean;
     start?: (args: string[], current: () => Promise<boolean>) => Promise<unknown> } = {}) {
   const { callId, ...args } = fields(input), call = operation(name, args, server);
   if (!identifier(callId) || !call || Array.isArray(input)) return;
-  const permit = await spend(project, member, callId, call, signal);
+  // Closing a shared stream cannot retire the session. Finish spending
+  // its approval even after cancellation so another stream cannot reuse it.
+  const permit = await spend(project, member, callId, call, shared ? undefined : signal);
   // A foreground refusal spends the call as well. Do not wait on Core
   // under the mailbox guard or extend the grant while waiting.
   if (!permit) return;
@@ -158,7 +160,7 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
   // checks. Retry this transaction only, with the original spent grant.
   return retryBusy(() => project.edit((s, now) => {
     const me = member(s, now);
-    if (!me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
+    if (signal?.aborted || !me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
     me.seen = now;
     const delivery = (m: Member) => available(project, m, { direct: true });
     const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });

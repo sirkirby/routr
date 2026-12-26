@@ -1210,3 +1210,9 @@ in `_meta["x-codex-turn-metadata"]` and the call ID in `_meta.callId`. These fie
 about this Codex client. MCP does not establish the identity of a Codex thread. The hook ran before
 the interactive tool permission prompt. Waiting eleven seconds before approving a read left the
 message unread. Excluding the project after the hook also prevented delivery.
+
+Routr's own interactive Codex workers already use the isolated launch described under
+Interactive worker isolation. A plain session with no observed worker marker or child identity
+can appear as an extra announcement recipient, including when a shared server hid a marker.
+The project audience is suitable for news any local lead may read. A shared MCP connection
+can outlive a session or close before it. Closing it alone does not establish who left.

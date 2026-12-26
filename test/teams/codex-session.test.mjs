@@ -22,7 +22,7 @@ function client(f, session = crypto.randomUUID(), env = {}) {
     return {
       callId, turn_id, turn, metadata,
       approve: extra => hook("PreToolUse", { tool_name: "mcp__routr__" + name, tool_input: input, tool_use_id: callId, turn_id, ...extra }),
-      invoke: (params = input, meta = metadata) => server?.invoke(name, params, meta),
+      invoke: (params = input, meta = metadata, signal) => server?.invoke(name, params, meta, signal),
     };
   };
   const use = async (name, input) => {
@@ -275,4 +275,51 @@ test("reading an earlier shared enrollment retires only the legacy announcement 
   expect(state.members.find(m => m.announcements).status).toBe("ended");
   expect(await a.use("roster")).toBeUndefined();
   expect(excludeProject(f.cwd, true, f.clock)).toBe(true);
+});
+
+test("a broken hook output leaves the roster and message signal for the next prompt", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true, "codex");
+  await a.start();
+  f.api.join(alpha);
+  const send = () => f.api.message(alpha, { key: messageKey(f.clock()), to: "project", request: false, text: "pending" });
+  send();
+  const event = { hook_event_name: "UserPromptSubmit", session_id: a.session, cwd: f.peer };
+  const deliver = write => codexHook(f.peer, Readable.from([Buffer.from(JSON.stringify(event))]), write, { clock: f.clock, env: {} });
+  await deliver(async () => { throw new Error("broken pipe"); });
+  const lines = [];
+  await deliver(async line => { lines.push(line); send(); });
+  expect(lines[0]).toContain("roster");
+  expect(lines[0]).toContain("inbox");
+  expect((await a.prompt()).hookSpecificOutput.additionalContext).toContain("inbox");
+  expect(await a.prompt()).toBeUndefined();
+});
+
+test("closing a busy stream discards its pending approval before another connection can replay it", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true, "codex");
+  await a.start();
+  const prepared = a.prepare("describe", { description: "cancelled" });
+  await prepared.approve();
+  const guard = f.file + ".takeover", controller = new AbortController();
+  writeFileSync(guard, String(process.pid));
+  const pending = prepared.invoke(undefined, undefined, controller.signal);
+  try { controller.abort(); await Bun.sleep(50); }
+  finally { unlinkSync(guard); }
+  expect(await pending).toBeUndefined();
+  const replacement = codexSession(f.peer, { clock: f.clock, env: {} });
+  expect(await replacement.invoke("describe", { description: "cancelled" }, prepared.metadata)).toBeUndefined();
+  expect(readFileSync(f.file, "utf8")).not.toContain("cancelled");
+});
+
+test("an unavailable Codex endpoint never interprets a Claude reply", async () => {
+  const { codexProtocol } = await import("../../src/teams/protocol.ts");
+  const server = codexProtocol(undefined);
+  await server.respond({ jsonrpc: "2.0", id: 1, method: "initialize", params: {
+    clientInfo: { name: "fixture", version: "1" }, capabilities: {}, protocolVersion: "2025-11-25",
+  } });
+  await server.respond({ jsonrpc: "2.0", method: "notifications/initialized" });
+  const result = await server.respond({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "reply", arguments: {} } });
+  expect(result.error?.code).toBe(-32602);
+  await server.close();
 });
