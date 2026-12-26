@@ -2439,7 +2439,7 @@ test("a lead's launch_worker call binds one headless worker through normal advic
   const script = join(w.home, "lead.ts");
   writeFileSync(script, `
     import { claudeSession, participate } from ${JSON.stringify(new URL("../../src/teams/claude-session.ts", import.meta.url).href)};
-    import { claudeProtocol, hookResponse } from ${JSON.stringify(new URL("../../src/teams/claude-protocol.ts", import.meta.url).href)};
+    import { claudeProtocol, hookResponse } from ${JSON.stringify(new URL("../../src/teams/protocol.ts", import.meta.url).href)};
     const cwd = process.cwd(), session = crypto.randomUUID(), address = "t01";
     const env = { ...process.env, CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli", HC_TERMINAL_ID: address, HC_TERMINAL_SOCKET: "fixture" };
     const run = async () => ({ code: 0, out: JSON.stringify({ address, state: "live", status: "idle", parent: null,

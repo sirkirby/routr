@@ -4,7 +4,7 @@ import type { Readable } from "node:stream";
 import { envOn } from "../platform/worker-env.ts";
 import { workerEndpoint } from "./claude-worker.ts";
 import { claudeSession } from "./claude-session.ts";
-import { claudeProtocol, hookResponse } from "./claude-protocol.ts";
+import { claudeProtocol, hookResponse } from "./protocol.ts";
 
 const limit = 64 * 1024;
 const decode = (raw: Uint8Array): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));

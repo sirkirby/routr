@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { workerEndpoint } from "../../src/teams/claude-worker.ts";
-import { claudeProtocol, hookResponse } from "../../src/teams/claude-protocol.ts";
+import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
 import { participate } from "../../src/teams/claude-session.ts";
 import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
