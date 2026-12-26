@@ -3,7 +3,7 @@
 import { basename, isAbsolute, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fields } from "../platform/fields.ts";
-import { quote } from "../platform/herdr.ts";
+import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
 import { object, requireSafe } from "./team-files.ts";
@@ -26,11 +26,15 @@ export const codexCall: CodexCall = async (method, params) => {
 };
 
 export const codexEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
+// PowerShell parses a quoted executable alone as a string expression.
+export function codexHookCommand(binary: string, windows: boolean) {
+  return (windows ? "& " + powerShellQuote(binary) : quote(binary)) + " team codex-hook";
+}
 function entries(binary: string) {
   const win = process.platform === "win32";
   requireSafe(isAbsolute(binary) && normalize(binary) === binary && basename(binary) === (win ? "routr.exe" : "routr") &&
     !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)));
-  const command = (win ? '"' + binary + '"' : quote(binary)) + " team codex-hook";
+  const command = codexHookCommand(binary, win);
   const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
   const groups = codexEvents.map(name => ({ name, group: {
     ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),

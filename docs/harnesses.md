@@ -1224,3 +1224,10 @@ changing the file. With the current version, Codex registered the server and fou
 The hooks started untrusted. A neighboring startup hook in `hooks.json` remained in place.
 After the fixture supplied trust and approved the roster call, the lead saw its peer.
 Disabling removed the registration. This test did not exercise a person's trust prompt.
+
+On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
+without a call operator. Its parser accepted the generated Windows command with a literal path
+containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its
+[hook shell](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L6835-L6852)
+from the session environment. The Windows command targets PowerShell. A native Windows Codex
+session and other Windows shells have not been verified.

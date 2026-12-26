@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
+import { codexHookCommand } from "../../src/setup/codex-settings.ts";
 import { configureCodex } from "../../src/setup/codex-install.ts";
 import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
 import { automatic, teamDirectory } from "../../src/teams/store.ts";
@@ -227,3 +228,18 @@ scenario("both installers identify a writable parent state folder", async f => {
     expect(result.text).toContain("parent state folders");
   expect(teamUninstallBlock(f.root)).toContain("parent state folders");
 });
+
+const pwsh = Bun.which("pwsh");
+(pwsh ? test : test.skip)("PowerShell parses the Codex hook as one command with literal arguments", () => {
+  const binary = "C:\\Chris’s\\a b'c\\routr.exe";
+  const result = Bun.spawnSync([pwsh, "-NoProfile", "-NonInteractive", "-Command", `
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($env:ROUTR_HOOK, [ref]$null, [ref]$errors)
+    if ($errors.Count -or $ast.EndBlock.Statements.Count -ne 1) { exit 1 }
+    $command = $ast.EndBlock.Statements[0].PipelineElements[0]
+    if ($command.InvocationOperator -ne 'Ampersand' -or $command.GetCommandName() -cne $env:ROUTR_EXE) { exit 2 }
+    if ($command.CommandElements.Count -ne 3 -or $command.CommandElements[1].Value -cne 'team' -or
+      $command.CommandElements[2].Value -cne 'codex-hook') { exit 3 }
+  `], { stdin: "ignore", env: { ...process.env, ROUTR_HOOK: codexHookCommand(binary, true), ROUTR_EXE: binary } });
+  expect(result.exitCode).toBe(0);
+}, 30000);

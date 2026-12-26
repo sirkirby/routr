@@ -56,7 +56,7 @@ export function shellFamily(name: unknown) {
 // as one: each is doubled (its tokenizer; a folder named "Chris’s" broke the line before). Checked by PowerShell's own
 // parser in the tests where pwsh is installed.
 const psEscape = (s: string) => String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&");
-const psq = (s: string) => `'${psEscape(s)}'`;
+export const powerShellQuote = (s: string) => `'${psEscape(s)}'`;
 // cmd expands %NAME% inside quotes, and !NAME! too when delayed expansion is on, and its prompt has no way to quote
 // either literally: a path holding one is refused before anything is typed, never typed changed.
 export const CMD_PATH = "A cmd shell expands % and ! in a folder path even inside quotes, so routr will not type this one into it. Use a folder whose path has neither, or a pane running PowerShell.";
@@ -64,7 +64,7 @@ export const cmdTypable = (...paths: string[]) => !paths.some((p) => /[%!]/.test
 // herdr itself types `agent start`'s arguments into a PowerShell or cmd pane (cmd through PowerShell), escaping only the
 // ASCII ' (herdr 0.9.5, src/platform/mod.rs): a typographic quote ends its quoted argument. An argument holding one, a
 // folder path in a harness's command, is refused before anything is typed (review of #153; PowerShell's parser refused
-// both forms). routr's own lines (psq) double them.
+// both forms). routr's own lines double them.
 export const HERDR_PS_QUOTE = "herdr types this worker's command into a PowerShell or cmd pane in a way that breaks at a typographic quote (‘ ’ ‚ ‛), and it would hold one in a folder path. Use a folder whose path has none, or a pane running a POSIX shell.";
 export const herdrTypable = (shell: string, argv: string[]) => !["powershell", "cmd"].includes(shell) || !argv.some((a) => /[\u2018-\u201B]/.test(String(a)));
 // fish reads \\ and \' as escapes even inside single quotes (its docs; fish 4.9.3, run in review of #153), and routr's
@@ -91,9 +91,9 @@ export const SHELLS: Record<ReturnType<typeof shellFamily>, Shell> = {
     set: (name, dir, fish) => (fish ? `set -gx ${name} ${quote(dir)}` : `export ${name}=${quote(dir)}`),
   },
   powershell: {
-    cd: (dir) => `Set-Location -LiteralPath ${psq(dir)}`,
+    cd: (dir) => `Set-Location -LiteralPath ${powerShellQuote(dir)}`,
     unset: (name) => `Remove-Item -LiteralPath Env:${name} -ErrorAction SilentlyContinue`,
-    set: (name, dir) => `$env:${name}=${psq(dir)}`,
+    set: (name, dir) => `$env:${name}=${powerShellQuote(dir)}`,
   },
   cmd: {
     cd: (dir) => `cd /d ${cmdq(dir)}`,

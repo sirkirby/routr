@@ -4,8 +4,8 @@ import { teamSettings } from "../../src/setup/team-settings.ts";
 
 const binary = resolve("with spaces", process.platform === "win32" ? "routr.exe" : "routr");
 const first = { matcher: "startup", hooks: [{ type: "command", command: "/another/program" }] };
-const second = { hooks: [{ type: "prompt", prompt: "private" }] };
-const unrelated = { display: "private", statusLine: { command: "personal" } };
+const second = { hooks: [{ type: "prompt", prompt: "private-hook-fixture" }] };
+const unrelated = { display: "private-display-fixture", statusLine: { command: "personal" } };
 const mixed = { ...unrelated, hooks: { SessionStart: [first], PreToolUse: [second], SessionEnd: [], Stop: [first] } };
 const plan = (settings, receipt, enabled = true, server) => teamSettings({ binary, settings, receipt, enabled, server });
 
@@ -18,7 +18,9 @@ test("a separate registration preserves existing groups and ownership of empty k
     expect(hooks.SessionStart.at(-1).hooks[0]).toMatchObject({ type: "command", command: binary, args: ["team", "claude-hook"] });
     expect(hooks.PreToolUse.at(-1).matcher).toBe("^mcp__routr__");
     expect(added.server).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} });
-    expect(JSON.stringify(added.receipt)).not.toContain("private");
+    expect(added.receipt.binary).toBe(binary);
+    expect(JSON.stringify(added.receipt)).not.toContain("private-hook-fixture");
+    expect(JSON.stringify(added.receipt)).not.toContain("private-display-fixture");
     expect(plan(added.settings, added.receipt, true, added.server)).toEqual(added);
     expect(plan(added.settings, added.receipt, false, added.server)).toEqual({ settings: original });
   }
