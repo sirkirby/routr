@@ -166,7 +166,7 @@ export function finishCodexRemoval() {
 }
 
 export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) {
-  return projectStore(cwd, clock).edit(s => {
+  return projectStore(cwd, clock, "project").edit(s => {
     if (exclude === true) {
       withdraw(s);
       s.excluded = true;
@@ -177,13 +177,13 @@ export function excludeProject(cwd: string, exclude: boolean, clock = Date.now) 
 }
 
 export type Project = ReturnType<typeof projectStore>;
-export function projectStore(cwd: string, clock = Date.now, harness?: Harness) {
+export function projectStore(cwd: string, clock = Date.now, harness: Harness | "project") {
   try { return openProject(cwd, clock, harness); } catch (error) {
     if (error instanceof TeamError) throw error;
     throw new TeamError("unavailable");
   }
 }
-function openProject(cwd: string, clock: () => number, harness?: Harness) {
+function openProject(cwd: string, clock: () => number, harness: Harness | "project") {
   const home = ownRoot(), root = STATE_DIR(), path = realPath(cwd), found = localProject(path);
   if (!found) throw new Error("project unavailable");
   const project = found, dir = directory(home, root), identity = folderId(dir, { link: true }), file = join(dir, project + ".json");

@@ -72,6 +72,8 @@ test("a concurrent installation change wins before publication and a damaged swi
   writeFileSync(file, '{"generation":"malformed secret"}');
   expect(() => automatic(true)).toThrow(/^unavailable$/);
   await expect(who.open()).rejects.toThrow(/^unavailable$/);
+  expect(() => f.api.join(alpha)).toThrow(/^unavailable$/);
+  expect(readFileSync(f.file, "utf8")).toBe(before);
   expect(readFileSync(file, "utf8")).toBe('{"generation":"malformed secret"}');
 });
 

@@ -141,7 +141,8 @@ scenario("losing a receipt cannot authorize removal or leave a registered binary
 });
 
 scenario("quoted or malformed hook handlers never enter a replacement batch", async f => {
-  for (const handler of [null, {}, { type: "command", command: "unrelated", timeout: 2 ** 60 }, { type: "command", command: 'routr "team" "codex-hook"' },
+  for (const handler of [null, {}, { type: "command", command: 'routr team codex-"hook"' },
+    { type: "command", command: "routr team codex\\-hook" }, { type: "command", command: "unrelated", timeout: 2 ** 60 }, { type: "command", command: 'routr "team" "codex-hook"' },
     { type: "command", command: "routr", args: ["team", "codex-hook"] }]) {
     f.config.hooks.SessionEnd = [{ hooks: [handler] }];
     expect((await f.run("enable")).ok).toBe(false);
@@ -243,3 +244,52 @@ const pwsh = Bun.which("pwsh");
   `], { stdin: "ignore", env: { ...process.env, ROUTR_HOOK: codexHookCommand(binary, true), ROUTR_EXE: binary } });
   expect(result.exitCode).toBe(0);
 }, 30000);
+
+scenario("Codex can create absent user settings in its versioned batch", async f => {
+  const path = join(f.folder, "config.toml");
+  unlinkSync(path);
+  f.config.hooks = {};
+  f.config.mcp_servers = {};
+  const call = async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/batchWrite") writeFileSync(path, "# created by fixture\n", { flag: "wx", mode: 0o600 });
+    return result;
+  };
+  expect((await f.run("enable", { call })).ok).toBe(true);
+  expect(f.updates).toHaveLength(1);
+});
+
+scenario("moving Routr cannot authorize deletion but still allows verified retirement", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const binary = join(f.binary, "..", "moved", process.platform === "win32" ? "routr.exe" : "routr");
+  expect((await f.run("disable", { binary })).ok).toBe(false);
+  expect(f.updates).toHaveLength(1);
+  Object.assign(f.config, structuredClone(f.original));
+  expect((await f.run("disable", { binary })).ok).toBe(true);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("Codex distinguishes failed withdrawal from contention after deletion", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const guard = join(teamDirectory(), "automatic.json.takeover");
+  writeFileSync(guard, String(process.pid));
+  const result = await f.run("disable");
+  expect(result.ok).toBe(false);
+  expect(result.text).toContain("may still be on");
+  expect(f.on()).toBe(true);
+  unlinkSync(guard);
+  let release;
+  try {
+    const call = async (method, params) => {
+      const result = await f.call(method, params);
+      if (method === "config/batchWrite") {
+        writeFileSync(guard, String(process.pid));
+        release = setTimeout(() => unlinkSync(guard), 40);
+      }
+      return result;
+    };
+    expect((await f.run("disable", { call })).ok).toBe(true);
+    expect(f.updates).toHaveLength(2);
+    expect(teamUninstallBlock(f.root)).toBeUndefined();
+  } finally { clearTimeout(release); }
+});

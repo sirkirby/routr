@@ -170,7 +170,8 @@ Leave teams off unless the person asks. Choose each harness separately.
 For Codex announcements, check `routr team status codex`. If requested, run `routr team enable codex` with the
 installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four
 commands in Codex with `/hooks` and start a new session. A successful status checks registration only.
-Use `routr team disable codex` before uninstalling. If it stops, check the user server named `routr` and
+Use `routr team disable codex` before uninstalling. If withdrawal is unconfirmed, wait and retry.
+If participation is off but removal failed, check the user server named `routr` and
 the SessionStart, UserPromptSubmit, PreToolUse and SessionEnd groups. Never replace a conflicting entry.
 After an interrupted settings change, have the person verify and remove only the remaining Routr
 entries, then retry disable. Keep Codex signed in to check other settings. Project exclusions apply to both harnesses.

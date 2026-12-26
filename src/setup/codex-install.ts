@@ -16,12 +16,14 @@ const enabled = "Codex project announcements enabled. Review the four routr hook
 const repair = "Verify the default Codex sign-in, user MCP server routr and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
 const authenticated = () => signedIn("codex", HARNESSES.codex, { fresh: true });
 
-function userFile(root: string) {
+function userFile(root: string, allowAbsent = false) {
   const folder = join(root, ".codex"), directory = stat(folder);
   const file = join(folder, "config.toml"), config = stat(file);
-  requireSafe(directory?.isDirectory() && config?.isFile() && config.nlink === 1 && config.size <= 8 * 1024 * 1024 &&
-    (process.platform === "win32" || directory.uid === process.getuid?.() && config.uid === directory.uid &&
-      !((directory.mode | config.mode) & 0o022)));
+  requireSafe(directory && directory.isDirectory() && (process.platform === "win32" ||
+    directory.uid === process.getuid?.() && !(directory.mode & 0o022)));
+  if (!config && allowAbsent) return file;
+  requireSafe(config?.isFile() && config.nlink === 1 && config.size <= 8 * 1024 * 1024 &&
+    (process.platform === "win32" || config.uid === directory.uid && !(config.mode & 0o022)));
   return file;
 }
 
@@ -64,21 +66,25 @@ export async function configureCodex(action: string, { binary = standalone() ? p
       const saved = before.data.empty;
       const empty = Array.isArray(saved) ? codexEvents.filter(name => saved.includes(name)) : [];
       const ready = { version: 1, binary, stage: "ready", empty };
-      const recognized = (stage: string) => isDeepStrictEqual(before.data, { ...ready, stage });
-      if (before.raw) requireSafe(["adding", "ready", "removing"].some(recognized));
-      const removed = () => {
-        owned();
-        requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
-        const last = snapshot(proof, true);
-        requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
-        finishCodexRemoval();
-        if (last.raw) unlinkSync(proof);
+      const original = before.data.binary;
+      if (before.raw) requireSafe(typeof original === "string" && original && ["adding", "ready", "removing"]
+        .some(stage => isDeepStrictEqual(before.data, { ...ready, binary: original, stage })));
+      const removed = async () => {
+        await retryBusy(() => {
+          owned();
+          requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
+          const last = snapshot(proof, true);
+          requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
+          finishCodexRemoval();
+          if (last.raw) unlinkSync(proof);
+        });
         return { ok: true, text: "Codex participation off. No registered team entries remain." };
       };
       if (withdrawn && !before.raw && !control.recorded)
         return { ok: true, text: "Codex participation off. Routr has no recorded registration." };
-      if (withdrawn && emptyConfig(root)) return removed();
-      const file = userFile(root);
+      if (withdrawn && emptyConfig(root)) return await removed();
+      const adding = action === "enable" && !before.raw;
+      const file = userFile(root, adding);
       requireSafe(await check());
       const plan = await codexPlan(call, file, binary, empty);
       if (!before.raw) ready.empty = plan.empty;
@@ -87,11 +93,11 @@ export async function configureCodex(action: string, { binary = standalone() ? p
         requireSafe(!stat(proof + ".tmp." + process.pid));
         writeJsonAtomic(proof, { ...ready, stage }, { mode: 0o600, mkdir: false, preserveOnError: true });
       };
-      const verify = () => {
+      const verify = (allowAbsent = false) => {
         owned();
-        requireSafe(file === userFile(root) && !hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
+        requireSafe(file === userFile(root, allowAbsent) && !hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
       };
-      verify();
+      verify(adding);
       requireSafe(before.raw === snapshot(proof, true).raw);
       if (before.raw && !withdrawn) {
         requireSafe(isDeepStrictEqual(before.data, ready) && plan.installed && automatic(undefined, "codex"));
@@ -110,15 +116,17 @@ export async function configureCodex(action: string, { binary = standalone() ? p
       if (plan.installed) {
         // A lost remove response could be followed by another owner adding
         // identical entries. Never run a second delete on that evidence.
-        requireSafe(recognized("ready"));
+        requireSafe(isDeepStrictEqual(before.data, ready));
         record("removing");
         await plan.apply();
         requireSafe(!(await codexPlan(call, file, binary)).installed);
         verify();
       }
-      return removed();
+      return await removed();
     } finally { releaseFileLock(lock, token); }
   } catch (error) {
+    if (action === "disable" && !withdrawn) return { ok: false, text: "Codex withdrawal unconfirmed. Participation may still be on. " +
+      (error instanceof TeamFolderError ? error.message : "Wait for other settings changes to finish and retry routr team disable codex.") };
     if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Codex participation off. " : "") + error.message };
     return { ok: false, text: (withdrawn ? "Codex participation off. " : "Codex settings unconfirmed. ") + repair };
   }

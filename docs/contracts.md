@@ -2053,6 +2053,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
   one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
 - `routr team enable codex` registers the installed binary with the default signed-in Codex account.
+  Codex can create a missing user `config.toml` in its existing default directory.
   Codex writes a user MCP entry named `routr` with arguments `team codex-mcp` and forwards `ROUTR_WORKER`.
   It adds command groups for SessionStart, UserPromptSubmit, PreToolUse and SessionEnd. Only PreToolUse has
   a matcher, `^mcp__routr__`. Review the commands in Codex with `/hooks` and start a new session.
@@ -2060,6 +2061,7 @@ when export permits them. Tracing setup failures run the command untraced, witho
   It cannot confirm hook trust, session participation or tool permissions.
 - `routr team disable codex` withdraws Codex participation before removing verified entries. If a write
   was interrupted, check the registration and remove only entries you recognize before retrying.
+  If withdrawal is unconfirmed, participation may still be on. Wait and retry disablement.
   Checking a nonempty user configuration requires the default Codex sign-in. An absent file or one
   containing only comments and whitespace allows local cleanup after sign-out.
   Each harness keeps its own setting.

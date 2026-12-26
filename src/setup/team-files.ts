@@ -2,6 +2,8 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { fields } from "../platform/fields.ts";
 
+// A possible shell reference stops removal. It never proves ownership.
+export const literalCommand = (text: string) => text.replace(/["'\x60\\]/g, "");
 export const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false });
 export const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }

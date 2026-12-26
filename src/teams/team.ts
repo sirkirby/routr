@@ -9,7 +9,7 @@ import { current, defaultLease, describe, end, join, reserve, reportLaunch, rost
 
 export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {}) {
   if (!Number.isSafeInteger(lease) || lease < 1) throw new Error("invalid lease");
-  const project = projectStore(cwd, clock);
+  const project = projectStore(cwd, clock, "claude");
   const actor = (members: Member[], who: Caller, now: number) => {
     const me = current(members, who, now);
     checkAddress(project, me);

@@ -2,11 +2,12 @@
 // config/read guards the entire batch, including the worker marker.
 import { basename, isAbsolute, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { HARNESSES } from "../harnesses/harnesses.ts";
 import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
-import { object, requireSafe } from "./team-files.ts";
+import { literalCommand, object, requireSafe } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -15,7 +16,7 @@ export const codexCall: CodexCall = async (method, params) => {
     { id: 1, method: "initialize", params: { clientInfo: { name: "routr", version: "0" } } },
     { method: "initialized", params: {} }, { id: 2, method, params },
   ].map(o => JSON.stringify(o)).join("\n") + "\n";
-  const response = await run("codex", ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 10000,
+  const response = await run(HARNESSES.codex.executable, ["app-server", "--stdio"], { input, strictUtf8: true, cwd: home(), timeoutMs: 10000,
     until: out => /"id":\s*2[,}][^\n]*\n/.test(out) });
   for (const line of (response ?? "").split("\n")) {
     if (!line) continue;
@@ -48,7 +49,7 @@ const related = (input: unknown) => {
   requireSafe(object(input) && typeof handler.type === "string" &&
     (handler.type !== "command" || typeof handler.command === "string"));
   return [handler.command, handler.commandWindows, handler.command_windows,
-    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && v.includes("codex-hook"));
+    ...(Array.isArray(handler.args) ? handler.args : [])].some(v => typeof v === "string" && literalCommand(v).includes("codex-hook"));
 };
 
 export function hasCodexHook(input: unknown) {
