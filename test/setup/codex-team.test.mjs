@@ -1,3 +1,4 @@
+import { registrationDue } from "../../src/setup/team-choice.ts";
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -292,4 +293,24 @@ scenario("Codex distinguishes failed withdrawal from contention after deletion",
     expect(f.updates).toHaveLength(2);
     expect(teamUninstallBlock(f.root)).toBeUndefined();
   } finally { clearTimeout(release); }
+});
+
+scenario("setup respects a prior or concurrent disable, manual enable remains available", async f => {
+  const enabled = async (action, opts) => (await f.run(action, opts)).ok;
+  expect(registrationDue("codex")).toBe(true);
+  expect(await enabled("disable")).toBe(true);
+  expect(registrationDue("codex")).toBe(false);
+  expect(await enabled("enable", { fromSetup: true })).toBe(false);
+  expect(await enabled("enable")).toBe(true);
+  expect(await enabled("disable")).toBe(true);
+  expect(registrationDue("codex")).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("full setup registers once and skips a second request under the lock", async f => {
+  const register = async (action = "enable", opts = { fromSetup: true }) => (await f.run(action, opts)).ok;
+  expect(await register()).toBe(true);
+  expect(registrationDue("codex")).toBe(false);
+  expect(await register()).toBe(false);
+  expect(automatic(undefined, "codex")).toBe(true);
 });

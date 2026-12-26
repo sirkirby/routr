@@ -32,7 +32,7 @@ type Actions = {
   keep?(name: string, folder: string): void; drop?(name: string): void;
   open?(name: string, folder: string): Promise<unknown>; signIn?(name: string, folder: string): Promise<unknown>;
 };
-type Guide = { ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
+type Guide = { teams?: readonly string[]; ui: UI; r: import("./doctor.ts").Report; config: File | null; telemetry?: boolean; decided?: Choice[] | null;
   accounts?: Actions | null; rebuild?: Parameters<typeof rebuildChanges>[0] | null;
   efforts(name: string, model?: string): Promise<string[] | null> | undefined };
 type Change = keyof ReturnType<typeof draftChanges>["writes"];
@@ -75,7 +75,7 @@ export async function askDecision(ui: UI, now: Choice | Choice[]): Promise<Navig
 // rebuild baseline, what setup writes when nothing is answered (setup.ts). Every question is walked, as on a first run, and starts from
 // the baseline, every change is a change from it, and the review says first what the rebuild itself changes from the
 // file, then what was answered.
-export async function guided({ ui, r, config, efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
+export async function guided({ ui, r, config, teams = [], efforts, telemetry = false, decided = null, accounts: acct = null, rebuild = null }: Guide): Promise<Selections | typeof CANCEL> {
   const file = config?.subscriptions ?? {};
   // An extra account is a subscription here like any other, named <harness>-<name> and asked the same questions. What
   // it has now is its harness's settings with its own over them, as the config is read, so only a setting the person
@@ -489,6 +489,8 @@ export async function guided({ ui, r, config, efforts, telemetry = false, decide
       for (const line of compare(n).lines) out.push(`${label(n)}: ${line}`);
       for (const [level, a, b] of levelChanges(n)) out.push(`${label(n)}: ${level} model ${levelModelLabel(a)} ${ui.glyphs.arrow} ${levelModelLabel(b)}`);
     }
+    for (const n of teams) if (draft[n]?.enabled)
+      out.push(`${label(n)} · register user hooks and MCP server for local ${n === "codex" ? "project announcements (review with /hooks)" : "teams"}`);
     for (const n of removed) out.push(`${H(n).label} · ${accountName(n)!.short}: removed from routr (its folder ${removedFolder[n]} is left as it is)`);
     if (answers.telemetry !== undefined) out.push(`telemetry: ${answers.telemetry ? "on" : "off"}`);
     if (answers.otel?.on) out.push("OpenTelemetry export: on");

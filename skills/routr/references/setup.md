@@ -109,7 +109,7 @@ what they chose:
 
     routr setup --yes --model claude=<id> --hardest grok=standard --reserve claude=25% --use codex=normal ...
 
-It writes `~/.config/routr/config.json` and none of a harness's own settings, and a write over an existing file
+It writes `~/.config/routr/config.json` and can register local teams (below). On saving, a write over an existing file
 keeps the old one as `config.json.bak`. Pass only the flags the user agreed to. Every value is the user's
 preference; none describes a model. `settings.md`
 has the settings and how to change each.
@@ -165,7 +165,10 @@ Run doctor again, then one real call, and show the user the result:
 
 ## Optional local teams
 
-Leave teams off unless the person asks. Choose each harness separately.
+Full setup registers user hooks and a user MCP server automatically for enabled, signed-in default Claude Code
+and Codex accounts. Mention this when explaining setup. To skip new registrations this time, pass `--no-teams`.
+Tell the person about any skipped registrations and Codex's `/hooks` review. Leave permissions and trust to them.
+A disable persists across setup runs. Use the commands below for checks, individual changes and repairs.
 
 For Codex announcements, check `routr team status codex`. If requested, run `routr team enable codex` with the
 installed binary and default signed-in Codex account. Leave trust to the person. Ask them to review the four

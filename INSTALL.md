@@ -41,6 +41,9 @@ themselves with `routr key set`, so it never passes through you), and the config
 `~/.agents/skills/routr/references/settings.md`), and, if they want workers in herdr panes, herdr and herdr's agent skill (the Herdr app gives workers their own tabs).
 Workers run headless without either Herdr option. A user who would rather choose on screen can run `routr setup`
 in their own terminal instead.
+Explain that full setup registers user hooks and a user MCP server for enabled, signed-in default Claude Code
+and Codex accounts. Pass `--no-teams` to skip this step for this run. Leave Codex hook trust to the person
+and direct them to `/hooks` when setup reports a new Codex registration.
 
 After updating an existing install, recommend `routr setup` to review settings. Read the
 [release notes](https://github.com/sirkirby/routr/releases) for any specific upgrade steps. An agent reviews choices
