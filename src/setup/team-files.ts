@@ -8,10 +8,14 @@ export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(
 
 // Reject duplicate keys (including escaped spellings), comments, lossy
 // numbers and invalid UTF-8 before serializing someone else's settings.
+const maxFileBytes = 8 * 1024 * 1024;
+export function checkSettingsSize(value: unknown) {
+  requireSafe(Buffer.byteLength(JSON.stringify(value, null, 2) + "\n") <= maxFileBytes);
+}
 export function snapshot(path: string, privateOnly = false): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
-  requireSafe(s.isFile() && s.nlink === 1 && s.size <= 8 * 1024 * 1024 &&
+  requireSafe(s.isFile() && s.nlink === 1 && s.size <= maxFileBytes &&
     (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & (privateOnly ? 0o077 : 0o022))));
   const raw = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const data: unknown = JSON.parse(raw);

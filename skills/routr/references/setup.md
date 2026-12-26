@@ -191,6 +191,7 @@ and protected from group or other writes. The user MCP entry named `routr` runs 
 with arguments `team claude-mcp`. The separate SessionStart, PreToolUse and SessionEnd command groups
 run it with `team claude-hook`. Only PreToolUse has the matcher `^mcp__routr__`.
 Restore modified entries or have the person remove only the registrations they recognize as Routr's.
+After an uncertain removal, have the person verify any remaining entries before manually removing them.
 Keep unrelated entries intact. Run `routr team disable` again once those registrations are gone.
 
 The `routr team claude-hook`, `routr team claude-mcp`, `routr team codex-hook` and `routr team codex-mcp`

@@ -25,14 +25,14 @@ export const codexCall: CodexCall = async (method, params) => {
   throw new Error("Codex settings unavailable");
 };
 
-const events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
+export const codexEvents = ["SessionStart", "UserPromptSubmit", "PreToolUse", "SessionEnd"];
 function entries(binary: string) {
   const win = process.platform === "win32";
   requireSafe(isAbsolute(binary) && normalize(binary) === binary && basename(binary) === (win ? "routr.exe" : "routr") &&
     !/[\x00-\x1f\x7f]/.test(binary) && (!win || !/["%!^`$&|<>]/.test(binary)));
   const command = (win ? '"' + binary + '"' : quote(binary)) + " team codex-hook";
   const server = { command: binary, args: ["team", "codex-mcp"], env_vars: ["ROUTR_WORKER"] };
-  const groups = events.map(name => ({ name, group: {
+  const groups = codexEvents.map(name => ({ name, group: {
     ...(name === "PreToolUse" ? { matcher: "^mcp__routr__" } : {}),
     hooks: [{ type: "command", command, timeout: name === "SessionEnd" ? 3 : 5 }],
   } }));
@@ -65,7 +65,7 @@ function safeNumbers(value: unknown): boolean {
 
 // Never interpret a matching entry as proof that we installed it. Only the
 // caller holding a completed receipt may request removal.
-export async function codexPlan(call: CodexCall, file: string, binary: string) {
+export async function codexPlan(call: CodexCall, file: string, binary: string, empty: string[] = []) {
   const { server, groups } = entries(binary);
   const result = fields(await call("config/read", { includeLayers: true }));
   requireSafe(Array.isArray(result.layers));
@@ -88,16 +88,17 @@ export async function codexPlan(call: CodexCall, file: string, binary: string) {
     { keyPath: "mcp_servers.routr", value: installed ? null : server, mergeStrategy: "replace" },
   ];
   for (const [event, value] of Object.entries(hooks))
-    if (!events.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
+    if (!codexEvents.includes(event)) requireSafe(!hasCodexHook({ [event]: value }));
   for (const { name, group } of groups) {
     const list = hooks[name] === undefined ? [] : hooks[name];
     requireSafe(Array.isArray(list) && safeNumbers(list) && list.every(item => object(item) && Array.isArray(fields(item).hooks)));
     const rest = list.filter(item => !isDeepStrictEqual(item, group));
     requireSafe(list.length === rest.length + Number(installed) && !hasCodexHook({ [name]: rest }));
-    edits.push({ keyPath: "hooks." + name, value: installed ? (rest.length ? rest : null) : [...list, group], mergeStrategy: "replace" });
+    edits.push({ keyPath: "hooks." + name, value: installed ? (rest.length || empty.includes(name) ? rest : null) : [...list, group], mergeStrategy: "replace" });
   }
   return {
     installed,
+    empty: codexEvents.filter(name => Array.isArray(hooks[name]) && hooks[name].length === 0),
     async apply() {
       const written = fields(await call("config/batchWrite", { edits, expectedVersion: layer.version, reloadUserConfig: false }));
       requireSafe(written.status === "ok" && written.filePath === file && !written.overriddenMetadata);

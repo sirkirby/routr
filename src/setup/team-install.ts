@@ -8,8 +8,8 @@ import { signedIn } from "../harnesses/signin.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, excludeProject, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
-import { object, requireSafe, snapshot, stat } from "./team-files.ts";
+import { automatic, excludeProject, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { checkSettingsSize, object, requireSafe, snapshot, stat } from "./team-files.ts";
 import { codexUninstallBlock } from "./codex-install.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
@@ -19,7 +19,8 @@ const repair = "Restore the original entries or remove just your verified routr 
 export function teamUninstallBlock(root: string) {
   try {
     if (codexUninstallBlock(root)) return "routr uninstall removed nothing. Run routr team disable codex before removing the binary.";
-  } catch {
+  } catch (error) {
+    if (error instanceof TeamFolderError) return "routr uninstall removed nothing. " + error.message;
     return "routr uninstall removed nothing. Check Codex team settings with routr team status codex. Repair the local registration before removing the binary.";
   }
   try {
@@ -52,7 +53,8 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
   const root = home();
   let withdrawn = false;
   try {
-    if (routrHomeSet() || process.env.CLAUDE_CONFIG_DIR !== undefined)
+    const project = action === "exclude" || action === "include";
+    if (routrHomeSet() || !project && process.env.CLAUDE_CONFIG_DIR !== undefined)
       return { ok: false, text: "Team setup needs the default home. Unset ROUTR_HOME and CLAUDE_CONFIG_DIR." };
     if (action === "status") {
       const { enabled: on, recorded, dir } = installationStatus(), proof = snapshot(join(dir, receipt), true);
@@ -66,7 +68,7 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       teamSettings({ binary, ...files(root), receipt: record.plan, enabled: true });
       return { ok: true, text: "Automatic team participation is on for eligible Claude Code sessions outside excluded projects." };
     }
-    if (action === "exclude" || action === "include") {
+    if (project) {
       const excluded = await retryBusy(() => excludeProject(process.cwd(), action === "exclude"));
       return { ok: true, text: excluded ? "Excluded this Git project and its worktrees. Exclude again after moving or recloning it." : "Cleared the project exclusion. The global setting still applies." };
     }
@@ -103,6 +105,7 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       const writeHooks = (before: ReturnType<typeof files>, settings: unknown) => {
         owned();
         requireSafe(isDeepStrictEqual(before, files(root)) && !stat(before.path + ".tmp." + process.pid));
+        checkSettingsSize(settings);
         writeJsonAtomic(before.path, settings, { userFile: true, preserveOnError: true, mkdir: false, indent: 2,
           ...(before.raw === undefined && { mode: 0o600 }) });
       };
@@ -119,6 +122,7 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
         const before = files(root);
         requireSafe(!saved.raw && !automatic());
         const next = teamSettings({ binary, ...before, enabled: true });
+        checkSettingsSize(next.settings);
         save("adding", next.receipt);
         requireSafe(await mcp(["add", "--scope", "user", "--transport", "stdio", "routr", "--", binary, "team", "claude-mcp"]));
         owned();
@@ -144,7 +148,7 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       if (prior.stage === "adding") {
         return { ok: false, text: "Participation off. Could not verify who added the user MCP server routr. Inspect it before removing it yourself, then retry routr team disable." };
       }
-      requireSafe(prior.stage === "ready" || prior.stage === "server" || prior.stage === "writing" || prior.stage === "removing");
+      requireSafe(prior.stage === "ready" || prior.stage === "server" || prior.stage === "writing");
       serverPlan({ binary, server: before.server, receipt: prior.plan });
       requireSafe(await check());
       owned();
@@ -168,7 +172,8 @@ export async function configureTeam(action: string, { binary = standalone() ? pr
       teamSettings({ binary, settings: after.settings, server: after.server, enabled: false });
       return remove();
     } finally { releaseFileLock(lock, token); }
-  } catch {
+  } catch (error) {
+    if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Participation off. " : "") + error.message };
     if (action === "exclude" || action === "include")
       return { ok: false, text: "Project choice unconfirmed. Retry inside the Git project and check access to private Routr state. A session may still participate." };
     if (action === "disable") return { ok: false, text: withdrawn

@@ -1004,6 +1004,8 @@ Settings and the registry must be ordinary unlinked JSON files if present. On Un
 Claude folder must belong to you and allow no group or other writes. Formatting can change. Modified or ambiguous
 registrations can require manual repair. If the add result is lost, inspect the user server before removing
 it yourself. Run `routr team disable` again to finish. An interrupted disable can leave settings installed.
+If the removal result is lost, Routr refuses to delete the same server again. Verify and remove
+any remaining Routr entries yourself, then retry disablement.
 If the receipt goes missing, Routr still withdraws participation. When a recorded installation has
 unverified team references, disablement and uninstall report the problem and leave those entries intact.
 A successful withdrawal invalidates old session access at the next operation, even after re-enabling.

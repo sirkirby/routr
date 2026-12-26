@@ -17,7 +17,7 @@ function group(binary: string, event: Event) {
 }
 function related(h: Data) {
   if (h.type !== "command" || typeof h.command !== "string") return false;
-  if (/\broutr(?:\.exe)?["']?\s+team\s+claude-hook\b/i.test(h.command)) return true;
+  if (/\broutr(?:\.exe)?\s+team\s+claude-hook\b/i.test(h.command.replace(/["']/g, ""))) return true;
   return /(?:^|[/\\])routr(?:\.exe)?$/i.test(h.command) && Array.isArray(h.args) &&
     h.args[0] === "team" && h.args[1] === "claude-hook";
 }

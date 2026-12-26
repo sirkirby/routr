@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { configureCodex } from "../../src/setup/codex-install.ts";
-import { teamUninstallBlock } from "../../src/setup/team-install.ts";
+import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
 import { automatic, teamDirectory } from "../../src/teams/store.ts";
 
 function scenario(title, body) {
@@ -198,4 +198,32 @@ scenario("disable without a record makes no claims about settings it never read"
   expect(result.ok).toBe(true);
   expect(result.text).toContain("no recorded registration");
   expect(f.config.mcp_servers.routr.command).toBe("unrelated");
+});
+
+scenario("offline cleanup also checks the separate hook file", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const fixture = JSON.stringify({ hooks: f.config.hooks });
+  writeFileSync(join(f.folder, "hooks.json"), fixture);
+  unlinkSync(join(f.folder, "config.toml"));
+  expect((await f.run("disable")).ok).toBe(false);
+  expect(f.on()).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+  unlinkSync(join(f.folder, "hooks.json"));
+  expect((await f.run("disable")).ok).toBe(true);
+});
+
+scenario("Codex retains pre-existing empty event lists", async f => {
+  f.config.hooks.SessionEnd = [];
+  expect((await f.run("enable")).ok).toBe(true);
+  expect((await f.run("disable")).ok).toBe(true);
+  expect(f.config.hooks).toEqual({ ...f.original.hooks, SessionEnd: [] });
+});
+
+scenario("both installers identify a writable parent state folder", async f => {
+  if (process.platform === "win32") return;
+  const local = join(f.root, ".local");
+  chmodSync(local, 0o775);
+  for (const result of [await f.run("enable"), await configureTeam("enable", { binary: f.binary })])
+    expect(result.text).toContain("parent state folders");
+  expect(teamUninstallBlock(f.root)).toContain("parent state folders");
 });

@@ -111,7 +111,7 @@ scenario("an edited registration stops removal after revocation, then can be rep
   expect(read(settings)).toEqual(original);
 });
 
-scenario("a concurrent edit after registration survives interruption and retry", async ({ act, settings, mcp, proof }) => {
+scenario("a concurrent edit after registration survives interruption and manual reconciliation", async ({ act, settings, mcp, proof, registry }) => {
   expect(await act("enable", { mcp: async args => {
     expect(await act("disable")).toBe(false);
     write(settings, { ...original, changed: true });
@@ -120,6 +120,8 @@ scenario("a concurrent edit after registration survives interruption and retry",
   expect(read(proof).stage).toBe("server");
   expect(automatic()).toBe(false);
   expect(await act("disable", { mcp: async () => false })).toBe(false);
+  expect(await act("disable")).toBe(false);
+  write(registry, { mcpServers: neighbor });
   expect(await act("disable")).toBe(true);
   expect(read(settings)).toEqual({ ...original, changed: true });
 });
@@ -210,4 +212,38 @@ scenario("project errors do not advise disabling unrelated projects", ({ root })
     expect(p.stderr.toString()).toContain("Git project");
     expect(p.stderr.toString()).not.toContain("team disable");
   }
+});
+
+scenario("an uncertain Claude removal cannot authorize deletion of a restored server", async ({ act, mcp, calls, registry }) => {
+  expect(await act("enable")).toBe(true);
+  const before = read(registry);
+  expect(await act("disable", { mcp: async args => { await mcp(args); return false; } })).toBe(false);
+  write(registry, before);
+  expect(await act("disable")).toBe(false);
+  expect(read(registry)).toEqual(before);
+  expect(calls).toHaveLength(2);
+});
+
+scenario("quoted team commands remain protected after an edit", async ({ act, calls, settings, binary }) => {
+  expect(await act("enable")).toBe(true);
+  const edited = read(settings);
+  for (const list of Object.values(edited.hooks))
+    list.at(-1).hooks = [{ type: "command", command: '"' + binary + '" "team" "claude-hook"' }];
+  write(settings, edited);
+  expect(await act("disable")).toBe(false);
+  expect(read(settings)).toEqual(edited);
+  expect(calls).toHaveLength(1);
+});
+
+scenario("an edit exceeding the read limit stops before Claude registration", async ({ act, calls, settings }) => {
+  write(settings, { other: "é".repeat(4 * 1024 * 1024 - 60) });
+  expect(await act("enable")).toBe(false);
+  expect(calls).toHaveLength(0);
+});
+
+scenario("shared project controls work with a Claude account override", ({ root }) => {
+  const env = { HOME: root, USERPROFILE: root, PATH: process.env.PATH, CLAUDE_CONFIG_DIR: join(root, "alternate") };
+  const run = args => Bun.spawnSync(args, { cwd: root, env, stdin: "ignore" }).exitCode;
+  expect(run(["git", "init", "-q"])).toBe(0);
+  for (const action of ["exclude", "include"]) expect(run([process.execPath, "--no-env-file", SCRIPT, "team", action])).toBe(0);
 });

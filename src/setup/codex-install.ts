@@ -7,8 +7,8 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, realPath, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, finishCodexRemoval, installationStatus, retryBusy, teamDirectory } from "../teams/store.ts";
-import { codexCall, codexPlan, hasCodexHook } from "./codex-settings.ts";
+import { automatic, finishCodexRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-settings.ts";
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
 const receipt = "codex-install.json", changing = "codex-install.lock";
@@ -61,11 +61,14 @@ export async function configureCodex(action: string, { binary = standalone() ? p
         withdrawn = true;
       }
       const before = snapshot(proof, true);
-      const ready = { version: 1, binary, stage: "ready" };
+      const saved = before.data.empty;
+      const empty = Array.isArray(saved) ? codexEvents.filter(name => saved.includes(name)) : [];
+      const ready = { version: 1, binary, stage: "ready", empty };
       const recognized = (stage: string) => isDeepStrictEqual(before.data, { ...ready, stage });
       if (before.raw) requireSafe(["adding", "ready", "removing"].some(recognized));
       const removed = () => {
         owned();
+        requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
         const last = snapshot(proof, true);
         requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
         finishCodexRemoval();
@@ -77,7 +80,8 @@ export async function configureCodex(action: string, { binary = standalone() ? p
       if (withdrawn && emptyConfig(root)) return removed();
       const file = userFile(root);
       requireSafe(await check());
-      const plan = await codexPlan(call, file, binary);
+      const plan = await codexPlan(call, file, binary, empty);
+      if (!before.raw) ready.empty = plan.empty;
       const record = (stage: string) => {
         owned();
         requireSafe(!stat(proof + ".tmp." + process.pid));
@@ -114,7 +118,8 @@ export async function configureCodex(action: string, { binary = standalone() ? p
       }
       return removed();
     } finally { releaseFileLock(lock, token); }
-  } catch {
+  } catch (error) {
+    if (error instanceof TeamFolderError) return { ok: false, text: (withdrawn ? "Codex participation off. " : "") + error.message };
     return { ok: false, text: (withdrawn ? "Codex participation off. " : "Codex settings unconfirmed. ") + repair };
   }
 }

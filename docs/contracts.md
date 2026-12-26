@@ -2067,10 +2067,11 @@ when export permits them. Tracing setup failures run the command untraced, witho
   that exclusion for future sessions. Neither changes the global setting. Exclude again after moving the common Git directory or recloning.
 - `routr team disable` first withdraws automatic Claude Code participation. It removes only verified registrations.
   An interruption or ambiguous edit can leave participation off with settings still present. Restore edited
-  entries and run disable again. Uninstall, including its dry run, refuses while registration is recorded
+  entries and run disable again. After an uncertain removal, inspect any remaining registration and
+  remove only entries you can verify before retrying. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
-Use the default home without `ROUTR_HOME`. Claude Code needs `CLAUDE_CONFIG_DIR` unset. Codex needs its default `CODEX_HOME`. Installation, updates
+Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. Installation, updates
 and ordinary `routr setup` leave the choice alone. None of these actions starts an idle session.
 
 ## Codex project announcements
