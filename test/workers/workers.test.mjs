@@ -12,6 +12,7 @@ import { ADAPTERS, agyReader, codexReader, grokReader, groupAlive, groupGone, ki
 import { test as teamTest, alpha, worker as teamWorker } from "../teams/fixture.mjs";
 import { team } from "../../src/teams/team.ts";
 import { participate } from "../../src/teams/claude-session.ts";
+import { workerInstance } from "../../src/teams/participants.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
 import { finish, publish } from "../../src/teams/continuation.ts";
@@ -591,7 +592,10 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     const start = w.launch(name, task);
     expect(start.state).toBe("prompted");
     const binding = { run: store.read(name).worker.id, name, harness: "claude", session: start.worker.session, isolated: false };
-    const agent = teamWorker(binding);
+    participate(w.work, true);
+    const generation = project.edit(s => s.participation.generation);
+    const agent = { ...teamWorker(binding), instance: workerInstance(project.project, generation, binding.run,
+      binding.session, w.state(name).harness_pid) };
     store.tryRead(name, () => api.reserve(alpha, binding));
     api.launch(alpha, binding.run, "accepted");
     api.join(agent);
@@ -620,7 +624,6 @@ teamTest("a linked answer signals the exact running holder once, never a stopped
     expect(attempts()).toBe(1);
     expect(w.state(name).turns[0].delivered).toBe(0);
     // Complete the retry through the production tool with a fresh grant.
-    participate(w.work, true);
     const me = s => s.members.find(m => m.id === to);
     project.edit(s => {
       me(s).route = "a".repeat(64);
