@@ -2,12 +2,12 @@
 // the notice before the first possible write. Losing either response never repeats it.
 import { fields } from "../platform/fields.ts";
 import { awaitingReminder, expire, status, submit } from "./mail.ts";
-import { current, exact, identifier, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
+import { current, exact, identifier, matchesWorker, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
 import type { Project, State } from "./store.ts";
 
 type Answer = { key: string; reply_to: string; text: string; run: string; kind: "other"; retry?: boolean };
 export type Sender = Caller | ((s: State, now: number) => Member | undefined);
-export function publish(project: Project, who: Sender, action: Answer, generation: (m: Member) => number,
+export function publish(project: Project, who: Sender, action: Answer, generation: (m: Member, enrollment: string | undefined) => number,
   gone?: (m: Member, gen: number, expired: boolean) => boolean) {
   return project.edit((s, now) => {
     const me = typeof who === "function" ? who(s, now) : current(s.members, who, now);
@@ -27,7 +27,7 @@ export function publish(project: Project, who: Sender, action: Answer, generatio
     // submit checks the target for a new answer. A retry reuses that answer, so it
     // must check the current run separately. Ordinary replays have no external effect.
     let checked: number | undefined;
-    const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m); return true; });
+    const result = submit(s, me, now, { key, reply_to, text }, (m) => { checked = generation(m, s.participation?.generation); return true; });
     const answer = s.messages.find((m) => m.id === result.message_id)!;
     // A new explicit retry can atomically fence an abandoned publication. If a
     // holder claimed first, uncertainty is durable and no replacement may run.
@@ -54,13 +54,13 @@ export function publish(project: Project, who: Sender, action: Answer, generatio
         expire(s, now);
       }
     }
-    const gen = checked ?? generation(target), attempt = newId();
+    const gen = checked ?? generation(target, s.participation?.generation), attempt = newId();
     answer.continuation = { attempt, gen, owner: me.instance, worker: target.route ?? target.instance, phase: "pending" };
     return { result: status(s, answer), notice: { name: target.worker.name, run, gen, attempt } };
   });
 }
 
-type Holder = { name: string; run: string; gen: number; session: string; harness: string };
+type Holder = { name: string; run: string; gen: number; session: string; harness: string; pid?: number };
 export function accept(project: Project, attempt: string, holder: Holder) {
   return project.edit((s) => {
     const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
@@ -69,6 +69,7 @@ export function accept(project: Project, attempt: string, holder: Holder) {
     if (!owner || !reachable(owner) || owner.instance !== c.owner || !target?.worker || !reachable(target) ||
       (target.route ?? target.instance) !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||
       target.worker.owner !== owner.id || !sameSession(target, holder)) return false;
+    if (target.route && !matchesWorker(target, project.project, s.participation?.generation, holder.session, holder.pid)) return false;
     c.phase = "uncertain";
     return true;
   });

@@ -162,8 +162,9 @@ export async function invokeRequest(project: Project, member: Verify, live: () =
     const me = member(s, now);
     if (signal?.aborted || !me || !validAt(permit, now) || permit.request !== subject(s, me, call) || !eligible(s, me, call)) return;
     me.seen = now;
-    const delivery = (m: Member) => available(project, m, { direct: true });
-    const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct: true });
+    const direct = s.participation?.generation ?? null;
+    const delivery = (m: Member) => available(project, m, { direct });
+    const recipient = (m: Member) => !m.worker?.isolated && available(project, m, { strict: true, direct });
     switch (call.name) {
       case "peers":
         setPeers(s, me, call.key, call.to, call.request, m => {

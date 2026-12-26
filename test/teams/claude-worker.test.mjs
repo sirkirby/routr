@@ -108,7 +108,7 @@ test("an idle or resumed worker cannot receive new mail on the original connecti
   expect(await (await (await f.open()).connect()).available()).toBe(true);
   const send = () => use("message", { key: messageKey(f.clock()), to: f.target, text: "Still there?", request: true });
   const { message_id } = await send();
-  for (const changed of [{ state: "idle", turns: [{ turn: 1, outcome: "finished" }] }, { gen: 2 }, { holder_pid: null }]) {
+  for (const changed of [{ state: "idle", turns: [{ turn: 1, outcome: "finished" }] }, { gen: 2 }, { holder_pid: null }, { harness_pid: process.pid }]) {
     f.state(changed);
     expect((await use("roster")).members.find(m => m.participant === f.target).delivery).toBe("unavailable");
     expect((await use("status", { message_id })).recipients[0].delivery).toBe("unavailable");
@@ -299,7 +299,8 @@ test("a new approval can fence a stranded reminder but cannot repeat a claimed o
   const grant = input => project.edit((s, now) => approveRequest(s, me(s), now, "reply_and_notify", input));
   const callId = grant(retry);
   expect(callId).toBeString();
-  const holder = { ...f.worker, gen: 1 };
+  const holder = { ...f.worker, gen: 1, pid: process.ppid };
+  expect(accept(project, notice.attempt, { ...holder, pid: process.pid })).toBe(false);
   let checks = 0, claimed;
   const live = async () => {
     if (++checks === 1) return true;
@@ -410,5 +411,41 @@ test("foreground loss spends approval and fences handoff on both sides of public
   await channel.invoke("ack", await f.grant("ack", { message_id: result.message_id }));
   expect(grant({ ...args, retry: true, key: messageKey(f.clock()) })).toBeUndefined();
   expect(await use("reply_and_notify", args)).toEqual(result);
+  await channel.disconnect();
+});
+
+test("a bound worker can retrieve its answer while the lead reconnects", async () => {
+  const f = setup(), use = leadCalls(f), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  expect(await channel.available()).toBe(true);
+  const invoke = async (tool, args) => channel.invoke(tool, await f.grant(tool, args));
+  const { question } = await invoke("question", { key: messageKey(f.clock()), text: "Which?" });
+  await use("read", { message_id: question });
+  expect(await use("reply", { reply_to: question, text: "Both" })).toBeDefined();
+  project.edit(s => { s.members.find(m => m.id === f.owner).status = "detached"; });
+  expect(await channel.available()).toBe(true);
+  expect(await invoke("reply", { question })).toMatchObject({ text: "Both" });
+  expect(await f.grant("question", { key: messageKey(f.clock()), text: "More?" })).toBeUndefined();
+  expect(await f.start()).toBeUndefined();
+  const extra = await f.open();
+  expect(extra).toBeDefined();
+  expect(await extra.connect()).toBeUndefined();
+  await channel.disconnect();
+  expect(await f.open()).toBeUndefined();
+});
+
+test("a lead detaching before discovery cannot sponsor a new worker connection", async () => {
+  const f = setup(), project = projectStore(f.cwd, f.clock);
+  await f.start();
+  f.api.launch(alpha, f.worker.run, "accepted");
+  const channel = await (await f.open()).connect();
+  const ownerStatus = status => project.edit(s => { s.members.find(m => m.id === f.owner).status = status; });
+  ownerStatus("detached");
+  expect(await channel.available()).toBe(false);
+  expect(await f.open()).toBeUndefined();
+  ownerStatus("open");
+  expect(await channel.available()).toBe(true);
   await channel.disconnect();
 });
