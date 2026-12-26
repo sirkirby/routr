@@ -642,8 +642,12 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
   if (channelMoved) did.push(channelNote(channel!, ROUTR_VERSION, isStandalone(), updatesOff({ auto_update: config.auto_update !== false }, { isStandalone, env }))); // what happens next; setup itself updates nothing
   skipped.push(...leftOut(Object.keys(config.subscriptions ?? {}))); // as the file now stands: an entry a flag or an answer made is in it
 
-  if (!skillFailures.length) for (const n of teams) {
+  for (const n of teams) {
     if (!config.subscriptions[n] || config.subscriptions[n].enabled === false) continue;
+    if (skillFailures.length) {
+      skipped.push(`${HARNESSES[n].label} · team registration deferred. Repair the skills and run routr setup again.`);
+      continue;
+    }
     const result = await registerTeam(n);
     (result.ok ? did : skipped).push(HARNESSES[n].label + " · " + result.text);
   }

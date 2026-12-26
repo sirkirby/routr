@@ -199,7 +199,7 @@ test("routr setup changes a setting on an existing config, fills one that is mis
 
 // setup, driven end to end as a person would: scripted answers, a fake machine, nothing written outside a temp folder.
 // Every question asked is recorded, and a question the scenario did not expect fails it.
-async function runSetup({ home, registerTeam, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
+async function runSetup({ home, registerTeam, install, config, args = [], answers = [], skipLevelModels = true, found = ["agy", "grok"], signedOut = [], keyWorks = true, keysSaved = [], env = {}, efforts = async () => null, models = {}, skill = [{ where: "~/.agents/skills/routr", version: "0.0.0-dev" }, { name: "routr-orchestrate", where: "~/.agents/skills/routr-orchestrate", version: "0.0.0-dev" }], usage = {}, print = () => {}, isStandalone, otel = [], raw } = {}) {
   const { setup } = await import("../../src/setup/setup.ts");
   const path = home ? join(home, ".config/routr/config.json") : join(scratch("setup-run"), "config.json");
   if (home) {
@@ -220,7 +220,7 @@ async function runSetup({ home, registerTeam, config, args = [], answers = [], s
   // account either: the account tests drive that question.
   const question = async (q) => { asked.push(q.trim()); if (q.startsWith("Export OpenTelemetry to your own endpoint?")) return otel.length ? otel.shift() : "n"; if (q.startsWith("Do you have another")) return ""; if (skipLevelModels && q.includes(": set a model per work level?")) return ""; if (!queue.length) throw new Error(`unexpected question: ${q.trim()}`); return queue.shift(); };
   const r = await setup([...(home ? [] : ["--config", path]), "--json", ...args], { registerTeam, inspect, question, interactive: true, env,
-    install: () => installs.push(1), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
+    install: install ?? (() => installs.push(1)), share: (on) => shared.push(on), key: async () => { keys.push(1); return { ok: false, error: "none given" }; }, hasKey: (p) => keysSaved.includes(p), print, efforts, ...(isStandalone ? { isStandalone } : {}) });
   const saved = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
   return { r, asked, saved, shared, installs, keys, left: queue.length };
 }
@@ -257,6 +257,17 @@ test("installed setup fills local team registrations only for selected signed-in
     expect(calls).toEqual([]);
     await run(["--yes"], { config });
     expect(calls).toEqual(["claude", "codex"]);
+    const said = [];
+    const rerun = { config, found: ["codex"], print: line => said.push(line) };
+    await run([], { ...rerun, answers: ["7", "3"] });
+    expect(calls).toEqual([]);
+    expect(reviewed(said)).toContain("register user hooks");
+    await run([], { ...rerun, answers: ["7", "1"] });
+    expect(calls).toEqual(["codex"]);
+    const failed = await run(["--yes"], { config, skill: [], install: () => ({ failed: [{ where: "fixture", error: "failed" }] }) });
+    expect(failed.ok).toBe(false);
+    expect(calls).toEqual([]);
+    expect(failed.skipped.filter(line => line.includes("routr setup again"))).toHaveLength(2);
     expect((await run(["--show", "--no-teams"])).ok).toBe(false);
     expect(calls).toEqual([]);
   } finally {
