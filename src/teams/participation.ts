@@ -1,7 +1,7 @@
 // A start is a short-lived rendezvous between the harness's startup hook
 // and a newly connected server. A racing end takes precedence over either.
 import { fields } from "../platform/fields.ts";
-import { digest, end, exact, identifier, newId, timestamp, type Member } from "./participants.ts";
+import { digest, end, exact, identifier, newId, timestamp, join, current, retiredSession, sameSession, type Archived, type Caller, type Member } from "./participants.ts";
 
 type Start = { route: string; issued: number };
 export type Participation = { installation?: string; generation: string; starts: Start[] };
@@ -24,6 +24,19 @@ export function validParticipation(value: unknown): value is Participation {
 // Rotate a project's permission on the first access after a global change.
 // Exclusion is local to the common Git directory and survives upgrades.
 type Choice = { members: Member[]; participation?: Participation; excluded?: true };
+// A fresh session may announce itself without proving ownership of any
+// worker or acquiring an existing participant's address.
+export function joinAnnouncements(s: Choice, who: Caller, route: string, now: number, archived: Archived) {
+  if (!s.participation || s.excluded || who.role !== "lead" || !digest(route) || retiredSession(who, archived) ||
+    s.members.some(m => m.route === route || sameSession(m, who))) return;
+  const result = join(s.members, who, now, undefined, archived);
+  if (result.state !== "joined") return;
+  const me = current(s.members, who, now);
+  me.announcements = true;
+  me.route = route;
+  return me.id;
+}
+
 export function withdraw(s: Choice) {
   for (const m of s.members) if (m.route) end(s.members, m);
   delete s.participation;

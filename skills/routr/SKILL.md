@@ -66,7 +66,8 @@ If available, use `mcp__routr__roster` and `mcp__routr__inbox` at startup and be
 Use `describe` (200 UTF-8 bytes) for your purpose. Coordinate overlaps and landing order.
 Send `message` with a fresh `key` from `roster`, an address and `request` true for questions. Retry with identical
 inputs. Limit mail to 4096 UTF-8 bytes. Reserve `project` for news other leads need, `team` for your workers.
-Address changes directly. Corrections still use `routr send --kind fix`.
+For `delivery: project`, send only project news with `request` false. Address changes directly to leads with an inbox.
+Corrections still use `routr send --kind fix`.
 
 Use `launch_worker` for enrolled Claude workers (see `references/launch.md`). Keep reviews isolated.
 Allow two workers to coordinate via `peers` with addresses `left`, `right` and `allow` true. Revoke with false.

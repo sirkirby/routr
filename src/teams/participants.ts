@@ -9,7 +9,7 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; route?: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { id: string; route?: string; announcements?: true; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -34,7 +34,9 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
   if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
-  return exact(m, ["id", ...(m.route ? ["route"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  // Keep the restriction after retirement so stored deliveries can still be checked.
+  if (Object.hasOwn(m, "announcements") && (m.announcements !== true || m.worker !== null || !m.route && m.status !== "ended")) return false;
+  return exact(m, ["id", ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
@@ -46,7 +48,7 @@ function validMember(value: unknown): value is Member {
 }
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
-  const leads = new Set(value.filter((m) => !m.worker).map((m) => m.id));
+  const leads = new Set(value.filter((m) => !m.worker && !m.announcements).map((m) => m.id));
   return unique(value.flatMap(m => m.route ? [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
@@ -202,7 +204,7 @@ export function end(members: Member[], me: Member) {
   }
 }
 export function reserve(members: Member[], me: Member, spec: Reservation, archived: Archived) {
-  if (me.worker || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
+  if (me.worker || me.announcements || !identifier(spec.run) || !name(spec.name) || typeof spec.isolated !== "boolean") throw new Error("invalid reservation");
   const key = session(spec), prior = members.find((m) => m.worker?.run === spec.run);
   if (prior?.worker && prior.worker.owner === me.id && prior.session === key && prior.worker.name === spec.name &&
     prior.worker.isolated === spec.isolated && prior.status === "open" && prior.worker.launch === "reserved") return prior.id;
@@ -233,7 +235,7 @@ export const defaultLease = 120_000;
 function contact(m: Member, now: number, lease: number, live: boolean) {
   return {
     presence: !live || now < m.seen ? "unknown" : now - m.seen < lease ? "active" : "stale",
-    delivery: live ? "inbox" : "unavailable",
+    delivery: !live ? "unavailable" : m.announcements ? "project" : "inbox",
   };
 }
 

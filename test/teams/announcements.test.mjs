@@ -1,0 +1,91 @@
+import { expect } from "bun:test";
+import { alpha, beta, fixture, lead, spec, test } from "./fixture.mjs";
+import { automatic, excludeProject, projectStore } from "../../src/teams/store.ts";
+import { active, newId, projectLeads, validMembers } from "../../src/teams/participants.ts";
+import { joinAnnouncements } from "../../src/teams/participation.ts";
+import { messageKey, validMail } from "../../src/teams/mail.ts";
+import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
+
+const reader = lead("other"), route = newId() + newId();
+function setup() {
+  const f = fixture(), { api, clock, peer } = f;
+  automatic(true);
+  const project = projectStore(peer, clock), edit = project.edit;
+  const first = api.join(alpha).participant, second = api.join(beta).participant;
+  const enroll = () => edit((s, now, archived) => joinAnnouncements(s, reader, route, now, archived));
+  const address = enroll();
+  expect(address).toBeString();
+  const send = (to, request = false, who = alpha) =>
+    api.message(who, { key: messageKey(clock()), to, request, text: "Wait for the index." });
+  const member = (s, now) => active(s.members, reader, now);
+  const permit = (name, input = {}) => edit((s, now) => approveRequest(s, member(s, now), now, name, input));
+  return { ...f, first, second, address, send, project, edit, enroll, member, permit };
+}
+
+test("project notices cross linked worktrees without widening questions or direct mail", () => {
+  const { api, first, second, address, send, edit, enroll } = setup();
+  expect(enroll()).toBeUndefined();
+  expect(api.roster(alpha).find(m => m.participant === address)).toMatchObject({ role: "lead", delivery: "project" });
+  const view = edit((s, now) => projectLeads(s.members, active(s.members, alpha, now), now));
+  expect(view.leads.find(m => m.participant === address).delivery).toBe("project");
+  expect(send("project", true).recipients.map(r => r.participant)).toEqual([second]);
+  expect(() => send(address)).toThrow("unavailable");
+  expect(() => send(address, true)).toThrow("unavailable");
+  expect(() => send(first, false, reader)).toThrow("unavailable");
+  expect(() => send("project", true, reader)).toThrow("unavailable");
+  expect(send("project", false, reader).recipients.map(r => r.participant)).toEqual([first, second]);
+  expect(api.inbox(reader)).toEqual([]);
+  const sent = send("project");
+  expect(sent.recipients.map(r => r.participant)).toEqual([second, address]);
+  expect(api.inbox(reader)).toMatchObject([{ message_id: sent.message_id, read: false }]);
+  api.read(reader, sent.message_id);
+  expect(api.status(alpha, sent.message_id).recipients[1]).toMatchObject({ read: true, acknowledged: false });
+});
+
+test("announcement access cannot authorize worker operations or promote an existing lead", async () => {
+  const { api, clock, member, project, permit, edit, reserve } = setup();
+  expect(edit((s, now, archived) => joinAnnouncements(s, alpha, newId() + newId(), now, archived))).toBeUndefined();
+  expect(permit("message", { key: messageKey(clock()), to: "project", request: true, text: "ready?" })).toBeUndefined();
+  expect(permit("peer_history")).toBeUndefined();
+  const launch = { name: "mistake", model: "fixture", effort: "medium", worktree: "topic", base: "main",
+    task_file: project.path, advice: project.path };
+  expect(edit((s, now) => approveRequest(s, { ...active(s.members, alpha, now), route }, now, "launch_worker", launch))).toBeString();
+  expect(permit("launch_worker", launch)).toBeUndefined();
+  expect(() => reserve(reader, spec("mistake", "1"))).toThrow();
+  const callId = permit("roster");
+  expect(callId).toBeString();
+  const result = await invokeRequest(project, member, async () => true, "roster", { callId });
+  expect(result.members).toHaveLength(3);
+  expect(await invokeRequest(project, member, async () => true, "roster", { callId })).toBeUndefined();
+  expect(api.roster(alpha)).toHaveLength(3);
+});
+
+test("exclusion and disable retire announcement recipients even with pending reads", () => {
+  for (const global of [false, true]) {
+    const { api, cwd, peer, send, address, enroll, clock } = setup();
+    const receipt = send("project");
+    if (global) { automatic(false); automatic(true); }
+    else { excludeProject(cwd, true, clock); excludeProject(peer, false, clock); }
+    expect(enroll()).toBeUndefined();
+    expect(() => api.read(reader, receipt.message_id)).toThrow();
+    expect(api.roster(alpha).some(m => m.participant === address)).toBe(false);
+    expect(api.status(alpha, receipt.message_id).recipients[1]).toMatchObject({ delivery: "unavailable", read: false });
+  }
+});
+
+test("stored restrictions reject unsupported flags, worker ownership and widened deliveries", () => {
+  const { start, send, edit, address, second } = setup();
+  start(alpha, spec("checked", "3"));
+  send(second);
+  send("project", true);
+  const { members, messages } = edit(s => s);
+  const restricted = members.find(m => m.id === address);
+  const worker = members.find(m => m.worker);
+  expect(validMembers(members)).toBe(true);
+  for (const value of [false, "yes", null]) expect(validMembers([{ ...restricted, announcements: value }])).toBe(false);
+  expect(validMembers([restricted, { ...worker, worker: { ...worker.worker, owner: address } }])).toBe(false);
+  for (const m of messages) {
+    m.recipients[0].participant = address;
+    expect(validMail([m], members, [])).toBe(false);
+  }
+});

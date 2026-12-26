@@ -1014,6 +1014,10 @@ authorizes a tool call. Linked worktrees share a project. A moved or recloned co
 Exclude it again before starting sessions there. Uninstall also clears exclusions, even without `--purge`. A worker label or a child marker on the server rules out lead
 access. A hook must separately match a direct event. An independent launch needs no special launcher. Each tool call also needs its own direct hook approval.
 
+An announcement-only address can exchange notices with the project. It cannot receive private messages,
+send or receive questions, or own workers. A read and an acknowledgement are separate actions.
+The installed Claude Code lead connection still uses a full inbox.
+
 Local team records live under `~/.local/state/routr/teams`. They include the text participants deliberately
 exchange. A notice or answer expires after seven days. A question expires after 30 days, shortened to at most seven more days on resolution. Expired text is cleared on the next successful transaction, with identifiers and
 retry records retained as needed to prevent replay. No background timer removes files while the project is idle.

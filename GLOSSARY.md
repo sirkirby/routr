@@ -16,6 +16,10 @@ _Avoid_: main agent
 Sessions working in the same Git project on one host for one user. A participant has a project address for
 correspondence. The address identifies a recipient. Access also requires a verified session.
 
+**Project announcement**
+A notice addressed to other leads in the local project. It requests no reply. An announcement-only
+participant can exchange these notices and has no direct mail or worker privileges.
+
 **Worker**:
 One harness session doing one piece of the lead's work under the name launch gave it, until `routr cleanup` finishes
 it. Launch usually starts it; in a pane it can instead take over an idle agent already there.

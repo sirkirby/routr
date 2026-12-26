@@ -59,6 +59,10 @@ const subject = (s: State, me: Member, call: Operation) =>
   call.name === "message" || call.name === "launch_worker" ? me.id : call.key ?? me.id;
 const questions = (s: State, me: Member) => inbox(s, me, "open").filter(m => m.request);
 function eligible(s: State, me: Member, call: Operation) {
+  if (me.announcements) {
+    if (call.name === "message") return call.to === "project" && !call.request;
+    if (!["roster", "describe", "status", "cancel", "inbox", "read", "ack"].includes(call.name)) return false;
+  }
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
   if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
