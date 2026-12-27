@@ -1,5 +1,7 @@
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { underGuard } from "../../src/platform/state-files.ts";
+import { recordStore } from "../../src/workers/worker-record.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { endRoute } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
@@ -581,6 +583,30 @@ test("a replacement server can start while the matching connection is closing", 
   await Bun.sleep(30);
   await server.disconnect();
   expect((await replacement)?.joined.participant).toBe(server.joined.participant);
+});
+
+test("a clear between reservation attempts rejects the old launch but accepts a fresh one", async () => {
+  const { api, file, prepare, cwd, clock, owner } = await setup();
+  const project = projectStore(cwd, clock), worker = spec("writer", "a");
+  const route = "1".repeat(64), next = "2".repeat(64);
+  const lead = s => s.members.find(m => m.id === owner);
+  project.edit(s => { lead(s).route = route; });
+  prepare(worker);
+  await recordStore().lock(worker.name, async () => {
+    let pending;
+    expect(underGuard(file, () => {
+      pending = api.enrollment(alpha, false, { hook: route })(worker);
+      return true;
+    })).toBe(true);
+    // The same participant, session and server now answer to a new hook.
+    project.edit(s => { lead(s).hook = next; });
+    await expect(pending).rejects.toThrow("unavailable");
+    const lost = api.enrollment(alpha, false, { hook: next, current: async () => false });
+    await expect(lost(worker)).rejects.toThrow("unavailable");
+    expect(project.edit(s => s.members.some(m => m.worker))).toBe(false);
+    const fresh = api.enrollment(alpha, false, { hook: next, current: async () => true });
+    expect(typeof await fresh(worker)).toBe("function");
+  });
 });
 
 test("clear carries the inbox across new hook identities on the surviving server only", async () => {

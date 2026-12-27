@@ -4,17 +4,14 @@ import { launch, type LaunchStage } from "../launch/launch.ts";
 import type { Caller } from "./participants.ts";
 import { team } from "./team.ts";
 
-export async function startWorker(path: string, who: Caller, args: string[], current: () => Promise<boolean>) {
+export async function startWorker(path: string, who: Caller, args: string[], current: () => Promise<boolean>, hook: string) {
   if (who.role !== "lead") return;
-  const enroll = team(path).enrollment(who, false);
+  const enroll = team(path).enrollment(who, false, { current, hook });
   let run: string | undefined, confirmed = false;
   let stage: LaunchStage = "inputs";
   const result = await launch([...args, "--cwd", path, "--lead-session", who.session], {
     stage: value => { stage = value; },
     async enroll(spec) {
-      // Account, sign-in and worktree checks can outlive the connection.
-      // Recheck immediately before reserving and starting the holder.
-      if (!await current()) throw new Error("lead unavailable");
       const settle = await enroll(spec);
       run = spec.run;
       return async outcome => {

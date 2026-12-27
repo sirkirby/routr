@@ -1085,6 +1085,8 @@ Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI la
 backend and do not join. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
 and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
 Its tool arguments, approval and team correspondence stay out of those records.
+Each reservation attempt checks that the lead still has the hook that approved the launch.
+Clearing the session before reservation requires a fresh launch request.
 
 A worker marker selects a separate path. The initial headless Claude process must match the reserved
 run, project, checkout, harness parent PID and session. Only its direct calls can use the worker inbox.

@@ -15,12 +15,17 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     checkAddress(project, me);
     return me;
   };
-  const bind = (who: Caller, worker: Reservation) => project.edit((s, now, archived) => {
+  const bind = (who: Caller, worker: Reservation, hook?: string) => project.edit((s, now, archived) => {
+    const owner = actor(s.members, who, now);
+    if ((owner.hook ?? owner.route) !== hook) throw new Error("lead changed");
     checkReservation(project, worker);
-    return reserve(s.members, actor(s.members, who, now), worker, archived);
+    return reserve(s.members, owner, worker, archived);
   });
-  const enrollment = (who: Caller, isolated: boolean): Enrollment => async (worker) => {
-    const participant = await retryBusy(() => bind(who, { ...worker, isolated }));
+  const enrollment = (who: Caller, isolated: boolean, approval?: { current?: () => Promise<boolean>; hook: string }): Enrollment => async (worker) => {
+    // Check the foreground before every attempt and the approving hook
+    // inside the guard. A clear can leave both session and server intact.
+    const participant = await retryBusy(() => bind(who, { ...worker, isolated }, approval?.hook), 4, approval?.current);
+    // Once reserved, record the outcome even if the lead has since cleared.
     return (result) => retryBusy(() => project.edit((s, now) => {
       const owner = actor(s.members, who, now), member = s.members.find((m) => m.id === participant);
       // A prompt receipt alone cannot bind the wrong or unreadable retained session.

@@ -2211,7 +2211,9 @@ or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). A reserva
 immutable worker `run`, even if unconfirmed. Only confirmed enrollment establishes a launch binding. Check the roster separately for delivery.
 Discovery can precede the launch receipt. Calls require confirmation and the matching live session.
 Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
-The approval must be current when launch begins. Routr rechecks the owner after worktree creation.
+The approval must be current when launch begins. After worktree creation, Routr rechecks the owner
+and the approving hook on each reservation attempt. A clear before reservation invalidates that launch.
+A clear after reservation does not cancel a worker already being started.
 When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
 (including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
 The `warnings` array contains only applicable codes `worktree_left`, `branch_changed`, `branch_unowned`

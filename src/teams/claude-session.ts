@@ -270,7 +270,8 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
                 if (approved === (me.hook ?? route)) return me;
               }, connected, name, input, {
                 signal,
-                start: async (args, current) => (await import("./start-worker.ts")).startWorker(path, who, args, current),
+                start: async (args, current) => approved
+                  ? (await import("./start-worker.ts")).startWorker(path, who, args, current, approved) : undefined,
               });
             } catch { return; }
           },
