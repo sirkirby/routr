@@ -69,6 +69,21 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
   const live = async () => bound() && await foreground(address, path, parent, run) === true && bound();
 
+  // Core may need time to sample a foreground process at a session boundary.
+  // Conflicting evidence is final. An incomplete sample can be retried only
+  // within this hook's (or tools/list's) original time budget.
+  const ready = async (until: number) => {
+    while (bound()) {
+      const left = Math.floor(until - performance.now());
+      if (left <= 0) return;
+      const match = await foreground(address, path, parent, run, Math.min(left, 1500));
+      if (match !== undefined) return match && bound() && performance.now() < until;
+      if (performance.now() + 100 >= until) return;
+      await sleep(100);
+    }
+    return false;
+  };
+
   return {
     async hook(input: unknown) {
       const event = fields(input);
@@ -98,7 +113,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "resume")
-          return await live() ? "outside" as const : undefined;
+          return await ready(opened + 3000) === false ? undefined : "outside" as const;
         if (event.hook_event_name === "SessionStart" && event.source === "clear") {
           const result = await retryBusy(() => project.edit((s, now, archived) => {
             if (!chosen(s)) return;
@@ -107,28 +122,20 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
             if (!me || waiting.length !== 1 || now - me.seen >= 10_000 ||
               s.members.some(m => m.route === route || m.hook === route || sameSession(m, origin)) ||
               retiredSession(origin, archived)) return;
+            // This session is a hook alias only. Burn its independent join
+            // and replay identity, even after another clear or compaction.
+            endRoute(s.members, origin, route, archived);
             me.hook = route;
             delete me.pause;
             me.status = "open";
             me.seen = now;
             return "startup" as const;
-          }), "mail", live);
+          }), "mail", async () => await ready(opened + 3000) === true);
           return result ?? "outside" as const;
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
           // Share one budget across Core reads and mailbox retries.
           const start = { route, issued: clock() }, until = opened + 3000;
-          const ready = async () => {
-            while (bound()) {
-              const left = Math.floor(until - performance.now());
-              if (left <= 0) return false;
-              const match = await foreground(address, path, parent, run, Math.min(left, 1500));
-              if (match !== undefined) return match && bound() && performance.now() < until;
-              if (performance.now() + 100 >= until) return false;
-              await sleep(100);
-            }
-            return false;
-          };
           return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
             if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
@@ -136,7 +143,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
             return "startup" as const;
-          }), "mail", ready);
+          }), "mail", async () => await ready(until) === true);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
@@ -147,7 +154,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           return approveRequest(s, me, now, tool.name, tool.input);
         }), "mail", live);
       } catch {
-        if (event.hook_event_name === "SessionStart" && event.source === "clear") return "outside" as const;
+        if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume")) return "outside" as const;
         return;
       }
     },
@@ -222,11 +229,11 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               // access while paused or hold the project guard waiting for it.
               const until = performance.now() + 3000;
               while (!closed) {
-                const ready = await retryBusy(() => project.edit((s, now) => {
+                const result = await retryBusy(() => project.edit((s, now) => {
                   if (s.members.some(m => m.id === joined.participant && m.pause === terminal)) return "waiting";
                   return !!member(s, now);
-                }), "mail", connected, signal);
-                if (ready !== "waiting") return ready;
+                }), "mail", async () => await ready(until) === true, signal);
+                if (result !== "waiting") return result;
                 if (performance.now() >= until) return false;
                 await sleep(50, undefined, { signal });
               }

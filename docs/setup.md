@@ -125,11 +125,14 @@ listed is offered "as typed", chosen by its number in accessible mode), effort, 
 work, optional models and efforts by work level, reserve, and account use, then whether you have another Claude Code or Codex subscription to use too (a list:
 "No, carry on" first, then "+ Add another … account" for each),
 then, when a metered account takes turns with another of the same use, its launch
-share (no share, 1 to 5, or another weight up to 99; no share removes it), then whether to share anonymous outcomes and to export OpenTelemetry, then lists the changes with Save and exit as the default (none of your settings is written before it; a decision model's key is saved when you type it, and a sign-in you ran from the screen has already happened: setup says so however the run ends). Run again,
+share (no share, 1 to 5, or another weight up to 99; no share removes it), then whether to share anonymous outcomes and to export OpenTelemetry, then lists the changes.
+You can save with or without team registration. Setup saves a decision model's key when you type it and
+reports any sign-in you ran even if you leave without saving settings. Run again,
 it shows what is set, extra accounts among the subscriptions, and a menu: Subscriptions (each one with its settings, an
 extra account with its folder beside it, and "+ Add another … account" lines), turning subscriptions on or off, the update
 channel, the decision model, telemetry (until answered), OpenTelemetry export, or walking through everything, then
-Save and exit or Exit without saving. A hardest work, reserve, account use or launch share the file holds in a way
+a chance to review, save or discard changes. If only team registrations are pending,
+**Exit and skip teams this time** leaves settings unchanged. A hardest work, reserve, account use or launch share the file holds in a way
 routr does not read (`null`, a misspelt level, a reserve in quotes) is listed, and offered as each question's starting
 answer, as routr reads it: its default, or for an extra account's hardest work, reserve and use its harness's. A run
 without `--force` leaves it in the file as written until that question is answered, and lists a harness's

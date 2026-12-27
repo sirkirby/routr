@@ -67,8 +67,7 @@ reading, and excluded accounts remain in `excluded`. These are separate from a f
 process rules for the worker (what it may and may not do, how to report, git steps) out of that file: they go in `--rules-file`, which launch passes
 to the worker and routr does not judge.
 
-First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. A worker cannot ask you
-questions. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
+First, the brief: if `states_check` or `standalone` reads `no`, fix the brief and ask again. Make the brief self-contained even if the worker's inbox never connects. Even when neither reads `no`, the brief may still be incomplete: check it against part 2 of "Write the task" (`task.md`).
 
 Follow "Deciding" in `../SKILL.md`, settling the work level first.
 Use `facts`, `notes`, `subscriptions` and relevant repository or verified outcome evidence. Start from

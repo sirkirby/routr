@@ -231,6 +231,10 @@ test("installed setup fills local team registrations only for selected signed-in
   try {
     const run = async (args, options = {}) => {
       const home = scratch("setup-teams");
+      if (options.unsafeParent) {
+        mkdirSync(join(home, ".local/state/routr/teams"), { recursive: true, mode: 0o700 });
+        chmodSync(join(home, ".local"), 0o777);
+      }
       env.HOME = env.USERPROFILE = home;
       delete env.ROUTR_HOME;
       const registerTeam = async name => {
@@ -259,6 +263,13 @@ test("installed setup fills local team registrations only for selected signed-in
     expect(calls).toEqual(["claude", "codex"]);
     const said = [];
     const rerun = { config, found: ["codex"], print: line => said.push(line) };
+    if (process.platform !== "win32") {
+      const options = { ...rerun, unsafeParent: true };
+      expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
+      expect((await run([], { ...options, answers: ["7"] })).ok).toBe(true);
+      expect(said.join(" ")).toContain("~/.local");
+      expect(calls).toEqual([]);
+    }
     const skipped = await run([], { ...rerun, answers: ["8"] });
     expect(skipped.ok).toBe(true);
     expect(skipped.skipped).toContain("nothing changed");

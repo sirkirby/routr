@@ -608,13 +608,19 @@ test("clear carries the inbox across new hook identities on the surviving server
   await hook(end);
   const first = await second.hook({ ...event("read", args), session_id: next });
   expect((await server.invoke("read", { ...args, callId: first })).correspondence).toBe("kept");
+  const stale = await second.hook({ ...event("requests"), session_id: next });
   await second.hook({ ...end, reason: "clear", session_id: next });
   const thirdId = crypto.randomUUID(), third = await child(thirdId);
   expect(await third.hook({ ...clear, session_id: thirdId })).toBe("startup");
   await second.hook({ ...end, session_id: next });
   expect(await server.available()).toBe(true);
   for (const secret of [session, next, thirdId]) expect(readFileSync(file, "utf8")).not.toContain(secret);
-  await third.hook({ ...end, session_id: thirdId });
+  await third.hook({ ...end, session_id: thirdId, reason: "clear" });
+  expect(await second.hook(clear)).toBe("outside");
+  expect(await server.invoke("requests", { callId: stale })).toBeUndefined();
+  const lastId = crypto.randomUUID(), last = await child(lastId);
+  expect(await last.hook({ ...clear, session_id: lastId })).toBe("startup");
+  await last.hook({ ...end, session_id: lastId });
   expect(delivery()).toBeUndefined();
 });
 
@@ -632,4 +638,26 @@ test("a late clear and a resume cannot claim a detached or retired address", asy
   advance(10 * 60_000);
   expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
   expect(await (await open()).connect()).toBeUndefined();
+});
+
+test("a delayed Core sample cannot silence resume guidance or break a clear", async () => {
+  const { open, env, start, end, run } = await setup();
+  let late = false;
+  const delayed = async () => {
+    if (!late) return run();
+    late = false;
+    return { code: 0, out: JSON.stringify({ address: "t7", state: "live", parent: null, status: null }) };
+  };
+  const server = await open({ run: delayed });
+  await server.hook(start);
+  const connection = await server.connect();
+  await server.hook({ ...end, reason: "clear" });
+  const session = crypto.randomUUID();
+  const next = await open({ run: delayed, env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+  late = true;
+  expect(await next.hook({ ...start, session_id: session, source: "clear" })).toBe("startup");
+  late = true;
+  expect(await connection.available()).toBe(true);
+  late = true;
+  expect(await next.hook({ ...start, session_id: session, source: "resume" })).toBe("outside");
 });

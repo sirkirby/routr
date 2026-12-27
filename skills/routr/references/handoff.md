@@ -59,6 +59,9 @@ export on, a sampled launch passes its launch span as the parent; an invalid inh
 and drops inherited tracestate. Existing panes keep their own environment; launch says it passed none. Every pane
 routr opens sets all three names, empty for a carrier it does not pass, excluding herdr's stale server context.
 
+After Claude Code `/clear`, `launch_worker` still passes the original server's lead session ID for tracing.
+Use the roster and the worker run to confirm ownership.
+
 On `dispatch`, `subagent` and `launch`, pass `--lead-session <your session id>` when routr cannot read your id from
 the harness environment and you know it. Never invent an id. This joins the lead to its launches in the person's
 OpenTelemetry receiver as each command span's `gen_ai.conversation.id`, and names you in each worker's `BAGGAGE`;
