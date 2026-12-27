@@ -2142,6 +2142,7 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   While waiting for a clear, or after exit with workers, delivery is `unavailable` and presence is
   `unknown`. The original connected workers can read delivered mail for up to ten minutes. The next
   transaction after that window retires the lead and its workers. Other exits retire the address immediately.
+  An older development snapshot without space to record the pause retires those addresses immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. The lead server allows up to seven seconds for startup, including its own

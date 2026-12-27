@@ -110,6 +110,11 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
             me.status = "detached";
             me.pause = clear ? terminal : "exit";
             me.seen = now;
+          }, s => {
+            // A full snapshot from before pause reservations may only
+            // have room to retire the address. Never keep the old grant.
+            const me = hookOwner(s);
+            if (me?.pause) end(s.members, me);
           }), "mail");
         }
         if (event.hook_event_name === "SessionStart" && event.source === "resume")

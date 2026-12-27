@@ -1062,8 +1062,8 @@ Each call needs fresh approval. A late or unmatched start cannot claim the inbox
 
 The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
 and for changes to a lead's address during a clear. An older full snapshot that reserved an
-approval keeps that space for reading mail. New reservations alone cannot force it to drop mail
-or grow beyond the limit.
+approval keeps that space for reading mail. If a full development snapshot has no room to
+pause a lead on clear or exit, Routr retires that address and its worker addresses immediately.
 
 Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
 visible with unavailable delivery for up to ten minutes. Existing worker connections can still read

@@ -206,7 +206,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
   }
-  function edit<T>(fn: (state: State, now: number, archived: Archived) => T): T {
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T): T {
     let result!: T;
     try {
       verify();
@@ -243,10 +243,17 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.
         if (before !== after && !fits()) {
-          if (batch) throw new Error("cannot publish");
-          batch = compact(state, 1);
-          if (!batch) throw new Error("cannot publish");
-          after = JSON.stringify(state);
+          if (!batch) {
+            batch = compact(state, 1);
+            after = JSON.stringify(state);
+          }
+          // Reduce the pending change under the same guard. A second edit
+          // would leave a window for a call the first edit meant to revoke.
+          if (onFull && !fits()) {
+            result = onFull(state);
+            if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+            after = JSON.stringify(state);
+          }
           if (!fits()) throw new Error("cannot publish");
         }
         verify();
