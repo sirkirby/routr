@@ -1101,4 +1101,5 @@ A lead may explicitly request a reminder when answering its running worker. The 
 prompt to check its inbox. The answer stays in the inbox until retrieved or expired. The reminder carries
 no question identifier or message text. Claude may handle it on the existing stream
 as another turn, which can use subscription capacity. Routr never restarts the worker for a reminder.
+A clear before the holder claims a pending reminder invalidates that attempt. The saved answer stays available.
 A refused reminder leaves the answer available. An uncertain handoff is never repeated automatically.

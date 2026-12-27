@@ -1218,6 +1218,15 @@ paths. After temporarily removing group write access, both harnesses registered,
 and disable succeeded. Claude left an empty `mcpServers` key. These Windows and Ubuntu trials
 used the same build and date. Neither machine had herdr-core to verify a lead joining.
 
+### Claude Code lead after clear and resume
+
+On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
+0.1.23, disposable settings and a scripted model on loopback. The roster tool returned the same
+participant before and after `/clear`. The connection kept its server instance. After `/exit` and
+`claude --continue` in another terminal, the model received the recovery guidance. Its list still
+included the roster tool, but calling it returned an error and the old address stayed closed.
+No enrolled worker or provider account was used for this check.
+
 ### Team inbox and running worker reminder
 
 On 2026-12-25 on macOS with Claude Code 2.1.358, one interactive session in a parentless herdr-core

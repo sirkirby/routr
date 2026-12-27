@@ -2134,7 +2134,8 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
   arrives within ten seconds in the same verified process, terminal and checkout. A tool listing can
   wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
-  immediately. A direct `resume` in a verified terminal or an unmatched clear returns guidance in
+  immediately. A pending worker reminder cannot be claimed after the clear. An already claimed reminder
+  may still arrive. A direct `resume` in a verified terminal or an unmatched clear returns guidance in
   `hookSpecificOutput.additionalContext` and grants no access to the previous address.
   While waiting for a clear, or after exit with workers, delivery is `unavailable` and presence is
   `unknown`. The original connected workers can read delivered mail for up to ten minutes. The next

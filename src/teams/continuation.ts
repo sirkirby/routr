@@ -1,10 +1,17 @@
 // A linked answer and its notice have different lifetimes. The holder durably claims
 // the notice before the first possible write. Losing either response never repeats it.
+import { createHash } from "node:crypto";
 import { fields } from "../platform/fields.ts";
 import { awaitingReminder, expire, status, submit } from "./mail.ts";
 import { current, exact, identifier, matchesWorker, newId, reachable, sameSession, type Caller, type Member } from "./participants.ts";
 import type { Project, State } from "./store.ts";
 
+// A clear keeps the MCP process alive. Bind the holder's claim to the
+// approving hook as well, without changing the size of a pending notice.
+function approvalOwner(m: Member) {
+  if (!m.instance) throw new Error("missing sender instance");
+  return m.hook ? createHash("sha256").update(m.instance + m.hook).digest("hex") : m.instance;
+}
 type Answer = { key: string; reply_to: string; text: string; run: string; kind: "other"; retry?: boolean };
 export type Sender = Caller | ((s: State, now: number) => Member | undefined);
 export function publish(project: Project, who: Sender, action: Answer, generation: (m: Member, enrollment: string | undefined) => number,
@@ -55,7 +62,7 @@ export function publish(project: Project, who: Sender, action: Answer, generatio
       }
     }
     const gen = checked ?? generation(target, s.participation?.generation), attempt = newId();
-    answer.continuation = { attempt, gen, owner: me.instance, worker: target.route ?? target.instance, phase: "pending" };
+    answer.continuation = { attempt, gen, owner: approvalOwner(me), worker: target.route ?? target.instance, phase: "pending" };
     return { result: status(s, answer), notice: { name: target.worker.name, run, gen, attempt } };
   });
 }
@@ -66,7 +73,7 @@ export function accept(project: Project, attempt: string, holder: Holder) {
     const answer = s.messages.find((m) => m.continuation?.attempt === attempt), c = answer?.continuation;
     if (!answer || !c || c.phase !== "pending" || c.gen !== holder.gen || !awaitingReminder(answer)) return false;
     const owner = s.members.find((m) => m.id === answer.sender), target = s.members.find((m) => m.id === answer.to);
-    if (!owner || !reachable(owner) || owner.instance !== c.owner || !target?.worker || !reachable(target) ||
+    if (!owner || !reachable(owner) || approvalOwner(owner) !== c.owner || !target?.worker || !reachable(target) ||
       (target.route ?? target.instance) !== c.worker || target.worker.run !== holder.run || target.worker.name !== holder.name ||
       target.worker.owner !== owner.id || !sameSession(target, holder)) return false;
     if (target.route && !matchesWorker(target, project.project, s.participation?.generation, holder.session, holder.pid)) return false;
