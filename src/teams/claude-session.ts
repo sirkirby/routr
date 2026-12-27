@@ -47,15 +47,20 @@ async function foreground(address: string, cwd: string, parent: number, run: typ
 
 export async function claudeSession(cwd: string, { env = process.env, run = client, clock = Date.now } = {}, opening?: AbortSignal) {
   const opened = performance.now(), deadline = opened + serverBudget;
-  const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID, address = env.HC_TERMINAL_ID;
-  const socket = env.HC_TERMINAL_SOCKET;
+  const parent = process.ppid, session = env.CLAUDE_CODE_SESSION_ID;
+  // PROTOTYPE: a Herdr Core terminal is corroborated by Core. Any other
+  // terminal has only the harness's own evidence and the process tree.
+  const address = env.HC_TERMINAL_ID || undefined, socket = env.HC_TERMINAL_SOCKET || undefined;
+  const core = address !== undefined || socket !== undefined;
   const independent = () => env.CLAUDE_CODE_ENTRYPOINT === "cli" && envOn(env, "ROUTR_WORKER") !== "1";
   // Claude marks direct hooks as children too. Check that marker on the
   // server only. The hook must instead pass the direct event checks.
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
-  if (!isAbsolute(cwd) || !session || !address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket ||
-    parent <= 1 || !independent()) return;
+  if (!isAbsolute(cwd) || !session || parent <= 1 || !independent() ||
+    core && (!address || !/^t[a-z0-9]{1,127}$/.test(address) || !socket)) return;
+  const witness = async (timeout?: number) => core ? foreground(address!, cwdPath(), parent, run, timeout) : true;
   const project = projectStore(cwd, clock, "claude"), { path } = project;
+  const cwdPath = () => path;
   const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
   if (!generation) return;
   const origin = { harness: "claude", session };
@@ -64,10 +69,10 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   // Only a matched clear may change the hook session while the server lives.
   const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, socket, address, parent])).digest("hex");
   const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && approvalRoute(m) === route);
-  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
-    env.HC_TERMINAL_SOCKET === socket && independent();
+  const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && (env.HC_TERMINAL_ID || undefined) === address &&
+    (env.HC_TERMINAL_SOCKET || undefined) === socket && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
-  const live = async () => bound() && await foreground(address, path, parent, run) === true && bound();
+  const live = async () => bound() && await witness() === true && bound();
 
   // Core may need time to sample a foreground process at a session boundary.
   // Conflicting evidence is final. An incomplete sample can be retried only
@@ -76,7 +81,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
     while (bound()) {
       const left = Math.floor(until - performance.now());
       if (left <= 0) return;
-      const match = await foreground(address, path, parent, run, Math.min(left, 1500));
+      const match = await witness(Math.min(left, 1500));
       if (match !== undefined) return match && bound() && performance.now() < until;
       if (performance.now() + 100 >= until) return;
       await sleep(100);
@@ -201,7 +206,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
         const verifyJoin = async () => {
           const remaining = Math.floor(until - performance.now());
           return !signal?.aborted && remaining > 0 && bound() &&
-            await foreground(address, path, parent, run, Math.min(remaining, 1500)) === true && performance.now() < until;
+            await witness(Math.min(remaining, 1500)) === true && performance.now() < until;
         };
         const joined = await retryBusy(() => project.edit((s, now, archived) => {
           const choice = chosen(s);
