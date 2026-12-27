@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
+import { consume, issue, permitLifetime, permitReserve } from "../../src/teams/permits.ts";
 import { memberReserve, newId } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
 import { finish, publish } from "../../src/teams/continuation.ts";
@@ -277,6 +277,27 @@ test("a full mailbox still allows a direct hook to approve reading and cancellin
   expect(await server.invoke("inbox", { callId: approval })).toBeUndefined();
   expect(JSON.parse(readFileSync(file, "utf8")).format).toBe(1);
   expect(await use("inbox", {})).toEqual([]);
+});
+
+test("a mailbox filled before clear support keeps the first approval and read receipts", () => {
+  const { cwd, clock, api, ask, file, fill, project } = capacity();
+  const { message_id } = api.message(alpha, { ...ask, text: "x".repeat(128), request: false });
+  participate(cwd, true, clock);
+  project.edit(s => { s.members[0].route = "a".repeat(64); s.members[1].route = "b".repeat(64); });
+  fill(0);
+  // The preceding build did not reserve either field for the two routed leads.
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  const extra = 2 * Buffer.byteLength(',"hook":"' + "0".repeat(64) + '","pause":"' + "0".repeat(64) + '"');
+  state.messages[0].text += "y".repeat(extra);
+  writeFileSync(file, JSON.stringify(state) + "\n");
+  expect(occupied(file)).toBe(8 * 1024 * 1024 + extra);
+  const call = { name: "read", server: "claude", key: message_id, text: null };
+  const id = project.edit((s, now) => issue(s.permits = [], s.members[1], newId(), call, now));
+  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
+  expect(project.edit(s => consume(s.permits, s.members[1], id, call))).toBeDefined();
+  expect(api.read(beta, message_id).text).toBe(state.messages[0].text);
+  project.edit(s => { s.messages[0].text = s.messages[0].text.slice(1); });
+  expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
 });
 
 test("snapshots filled before the first approval was reserved can shrink without growing again", () => {

@@ -80,12 +80,12 @@ const noticeSize = JSON.stringify(Number.MAX_SAFE_INTEGER + ":stopped").length;
 // Even the first verified replacement may need to archive its predecessor
 // immediately. Later batches replace that fixed-size pointer in place.
 const archiveSize = Buffer.byteLength(',"archive":"' + "0".repeat(64) + '"');
-export function memberReserve(members: Member[], archive?: string) {
+export function memberReserve(members: Member[], archive?: string, { clear = true } = {}) {
   let bytes = archive ? 0 : archiveSize;
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
-      if (m.route && !m.worker && !m.announcements) {
+      if (clear && m.route && !m.worker && !m.announcements) {
         if (!m.hook) bytes += ',"hook":""'.length + 64;
         bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
       }

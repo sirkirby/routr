@@ -217,11 +217,16 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         const now = clock();
         if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
-        // Count the first approval once, whether pending or already stored.
-        // A development snapshot filled before that reservation can still
-        // shrink or expire in place without changing the format or size cap.
-        const occupied = (json: string) => Buffer.byteLength(json) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages);
-        const ceiling = Math.max(limit, occupied(before) + permitReserve(state.permits));
+        // The first approval and /clear added reservations at different
+        // times. An older full mailbox can use the slots it already had.
+        // Any shortfall in a newer reservation may shrink but never grow.
+        const usage = (json: string) => {
+          const bytes = Buffer.byteLength(json) + 1 + mailReserve(state.messages);
+          const base = bytes + memberReserve(state.members, state.archive, { clear: false });
+          const slot = permitReserve(state.permits);
+          return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
+        };
+        const prior = usage(before);
         followInstallation(state, generation, codex);
         expirePaused(state.members, now);
         expire(state, now);
@@ -232,8 +237,8 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         if (!state.permits?.length) delete state.permits;
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
-          const bytes = occupied(after);
-          return bytes <= limit && bytes + permitReserve(state.permits) <= ceiling;
+          const next = usage(after);
+          return next.base <= limit && next.approval <= Math.max(limit, prior.approval) && next.total <= Math.max(limit, prior.total);
         };
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.

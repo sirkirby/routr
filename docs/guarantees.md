@@ -1060,6 +1060,11 @@ A Claude lead that runs `/clear` becomes unavailable until the matching start on
 process and terminal. The surviving server can keep the address, correspondence and worker ownership.
 Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
 
+The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
+and for changes to a lead's address during a clear. An older full snapshot that reserved an
+approval keeps that space for reading mail. New reservations alone cannot force it to drop mail
+or grow beyond the limit.
+
 Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
 visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
 delivered mail during this period. The next project operation after expiry retires those addresses.
