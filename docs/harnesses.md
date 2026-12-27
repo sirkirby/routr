@@ -1218,6 +1218,15 @@ paths. After temporarily removing group write access, both harnesses registered,
 and disable succeeded. Claude left an empty `mcpServers` key. These Windows and Ubuntu trials
 used the same build and date. Neither machine had herdr-core to verify a lead joining.
 
+On 2026-12-27 a local build of `aef66a38` registered both harnesses on that Ubuntu host without
+changing permissions first. The user-owned harness folders and `~/.local` were mode 775, and the
+Claude settings and Codex hooks files stayed at 664. The Codex app-server changed `config.toml`
+from 664 to 600. Disabling left it at 600 with an empty `[hooks]` table. Claude settings matched
+their original bytes. The team folder was 700 and its files were 600. Claude start and end hooks
+succeeded. Codex ran its start and prompt hooks with hook trust bypassed for the test. World-writable
+paths were still refused. On the Windows host the same build again registered and removed Claude
+successfully and reported Codex missing from PATH.
+
 ### Claude Code lead after clear and resume
 
 On 2026-12-27 on macOS, a clean local build of `aef66a38` ran with Claude Code 2.1.358, herdr-core
@@ -1226,6 +1235,11 @@ participant before and after `/clear`. The connection kept its server instance. 
 `claude --continue` in another terminal, the model received the recovery guidance. Its list still
 included the roster tool, but calling it returned an error and the old address stayed closed.
 No enrolled worker or provider account was used for this check.
+
+In a separate signed-in trial with the same macOS build and versions, a lead read and answered a
+question sent before `/clear`. The sender read the answer. The participant kept its address through
+a second clear. After exit, a separate `--continue` session received the guidance and had no team
+tools. Whether the harness lists a tool does not by itself establish access.
 
 ### Team inbox and running worker reminder
 

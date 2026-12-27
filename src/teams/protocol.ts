@@ -97,8 +97,8 @@ export async function hookResponse(endpoint: Endpoint, input: unknown) {
   }
   if (callId === "outside" && event.hook_event_name === "SessionStart") {
     return { hookSpecificOutput: { hookEventName: "SessionStart",
-      additionalContext: "This Claude session is outside its previous Routr team. It cannot recover the old inbox or take over workers. " +
-        "Check existing workers with routr wait --name before repeating work. Start a fresh Claude session in a parentless Herdr Core terminal to join with a new address." } };
+      additionalContext: "This Claude session has no Routr team address. It cannot take over another session's inbox or workers. " +
+        "Check any existing workers with routr wait --name before repeating work. Start a fresh Claude session in a parentless Herdr Core terminal to join with a new address." } };
   }
   if (callId === "startup" && event.hook_event_name === "SessionStart") {
     return { hookSpecificOutput: { hookEventName: "SessionStart",
