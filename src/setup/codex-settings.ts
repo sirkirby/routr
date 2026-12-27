@@ -82,7 +82,7 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
   for (const other of layers) {
     if (other === layer) continue;
     const data = fields(other.config);
-    requireSafe(!Object.hasOwn(fields(data.mcp_servers), "routr") && !hasCodexHook(data.hooks));
+    requireSafe(teamServer(data.mcp_servers, "codex-mcp", binary, original) === undefined && !hasCodexHook(data.hooks));
   }
   const config = fields(layer.config), hooks = fields(config.hooks);
   requireSafe(config.hooks === undefined || object(config.hooks));

@@ -116,9 +116,10 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    closes".
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
    a short reason for each, and the `ROUTR:` line ("Deciding" below).
-3. **Launch** (`references/launch.md` and `references/task.md`). Give every worker its own git worktree
-   with `--worktree <branch>` and `--base <ref>` for a different starting commit. Use `--task-file` for
-   the brief, `--rules-file` for process rules, `--model` and `--advice` for the model and saved advice.
+3. **Launch** (`references/launch.md` and `references/task.md`). In Git, give each worker its own
+   `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
+   `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
+   `--model` and `--advice` for the model and saved advice.
    Follow the CLI's `next` and decide any `needs_input`. For team dialogue, follow the launch guide's
    `launch_worker` instructions for enrollment and cleanup.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep the wait within your tool's

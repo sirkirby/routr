@@ -335,3 +335,22 @@ scenario("a renamed Codex server blocks removal after the hooks disappear", asyn
   expect(teamUninstallBlock(f.root)).toBeUndefined();
   expect(registrationDue("codex")).toBe(false);
 });
+
+scenario("a renamed server in another Codex layer keeps the uninstall guard", async f => {
+  expect((await f.run("enable")).ok).toBe(true);
+  const server = f.config.mcp_servers.routr;
+  const other = { name: { type: "project" }, config: { mcp_servers: { renamed: server } } };
+  const call = async (method, params) => {
+    const result = await f.call(method, params);
+    if (method === "config/read") result.layers.push(structuredClone(other));
+    return result;
+  };
+  expect((await f.run("disable", { call })).ok).toBe(false);
+  expect(f.on()).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(f.updates).toHaveLength(1);
+  expect(f.config.mcp_servers.routr).toEqual(server);
+  other.config.mcp_servers.renamed = { ...server, command: "unrelated" };
+  expect((await f.run("disable", { call })).ok).toBe(true);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
