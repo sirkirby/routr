@@ -1003,6 +1003,10 @@ and appends command hooks in `~/.claude/settings.json`. It adds no permission ru
 under Routr's team state stores the executable path and which containers Routr added. Existing entries,
 even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
 
+Routr checks each harness for renamed team servers before removing its registration.
+If the same team command appears under a different name, verify the entry and restore its original
+name or remove it yourself before retrying. Completing disablement keeps your setup opt-out.
+
 Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
 and again before replacing the settings file. Another writer could still race the final check or the CLI.
 Settings and the registry must be ordinary unlinked JSON files if present. On Unix they and the

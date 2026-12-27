@@ -192,6 +192,9 @@ that exclusion for new sessions. Before moving or uninstalling Routr, disable ea
 Use `routr team disable` for Claude Code and `routr team disable codex` for Codex.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
 
+For either harness, a renamed server can block removal. Verify the team command, restore the
+registered name or remove only the verified entry, then retry disablement. Setup keeps the harness off.
+
 If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in and its folder and JSON files are owned by the person
 and protected from group or other writes. The user MCP entry named `routr` runs the installed binary

@@ -128,8 +128,9 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    correct missing context or changed requirements first, then use the evidence to change model, effort or harness.
    Before any send-back, read two rules in `references/judging.md` again: "One send-back for one review" and
    "Question a fix before you repeat it".
-5. **Record** (`references/recording.md`). After checking the work, use the enrolled worker's `launch_id` or fill the CLI launch's record template with the verdict,
-   your check, the level and the cause. Keep its `--launch` and any `--ledger` so your judgement reaches that run.
+5. **Record** (`references/recording.md`). Record the verdict, your check, level and cause.
+   For an enrolled worker, pass its `launch_id` to `--launch`. For a CLI launch, fill in the record
+   template, keeping its `--launch` and any `--ledger` so your judgement reaches that run.
    If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane

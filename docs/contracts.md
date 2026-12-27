@@ -2086,6 +2086,10 @@ eligible. Resolve the problem and run setup again or use the individual commands
   remove only entries you can verify before retrying. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
+For either harness, a renamed server pointing to the same Routr team command can prevent cleanup.
+Restore its registered name or remove the entry yourself after verifying it, then retry disablement.
+Successful cleanup clears the pending removal and preserves your choice to keep that harness off.
+
 Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. None of these actions starts an idle session.
 
 ## Codex project announcements
