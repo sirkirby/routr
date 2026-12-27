@@ -9,7 +9,9 @@ You are installing routr for the user: a skill and a small command that help a l
 user's AI subscriptions. Work through the steps in order. Ask before you install or write anything, show what you
 are about to write, and never print the user's API key.
 
-**1. Install.** routr is one standalone binary; it needs no Node, Bun, or packages. Run the installer for this system:
+**1. Install.** routr is one standalone binary; it needs no Node, Bun, or packages. An interactive installer
+can open guided setup even on upgrade. To defer setup, set `ROUTR_NO_SETUP=1` in the installer's environment.
+Run the installer for this system:
 
    macOS and Linux:
 
@@ -41,9 +43,14 @@ themselves with `routr key set`, so it never passes through you), and the config
 `~/.agents/skills/routr/references/settings.md`), and, if they want workers in herdr panes, herdr and herdr's agent skill (the Herdr app gives workers their own tabs).
 Workers run headless without either Herdr option. A user who would rather choose on screen can run `routr setup`
 in their own terminal instead.
-Explain that full setup registers user hooks and a user MCP server for enabled, signed-in default Claude Code
-and Codex accounts. Pass `--no-teams` to skip this step for this run. Leave Codex hook trust to the person
-and direct them to `/hooks` when setup reports a new Codex registration.
+Explain before setup that the first run, even with settings flags, and full setup register user hooks and a
+user MCP server for enabled, signed-in default Claude Code and Codex accounts. New Claude registrations
+require Claude Code 2.1.139 or later. Pass `--no-teams` to skip registration once.
+When a config exists, changing settings by flag skips registration. After settling the choices,
+run `routr setup --yes` alone for full setup or use `routr team enable` for Claude Code and
+`routr team enable codex` for Codex individually. Check the skipped items as well as the changes.
+Ask the person to review Codex commands in `/hooks`. Codex can repeat the prompt on each start until
+the person trusts the hooks. Leave that decision to them.
 
 After updating an existing install, recommend `routr setup` to review settings. Read the
 [release notes](https://github.com/sirkirby/routr/releases) for any specific upgrade steps. An agent reviews choices

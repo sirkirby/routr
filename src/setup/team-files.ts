@@ -1,5 +1,7 @@
 // Check registration files and private receipts before adopting or changing them.
 import { lstatSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
+import { checkTeamAccess } from "../teams/store.ts";
 import { fields } from "../platform/fields.ts";
 
 // A possible shell reference stops removal. It never proves ownership.
@@ -35,8 +37,10 @@ export function checkSettingsSize(value: unknown) {
 export function snapshot(path: string, privateOnly = false): { raw: string | undefined; data: Record<string, unknown> } {
   const s = stat(path);
   if (!s) return { raw: undefined, data: {} };
-  requireSafe(s.isFile() && s.nlink === 1 && s.size <= maxFileBytes &&
-    (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & (privateOnly ? 0o077 : 0o022))));
+  requireSafe(s.isFile() && s.nlink === 1 && s.size <= maxFileBytes);
+  const name = basename(path);
+  checkTeamAccess(s, privateOnly ? "the private registration receipt" : name === "hooks.json" ? "~/.codex/hooks.json" :
+    name === "settings.json" ? "~/.claude/settings.json" : "~/.claude.json", privateOnly);
   const raw = new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
   const data: unknown = JSON.parse(raw);
   requireSafe(object(data));

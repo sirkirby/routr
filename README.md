@@ -76,8 +76,9 @@ never shown); run again, its menu's "Decision model" changes it:
 Clef reads the level of work less accurately than Jev on routr's tests ([the numbers](docs/evidence.md#decision-models));
 `routr setup --decision <provider>[:<model>],...` changes the ordered list any time. The guided screen offers a first
 model and an optional backup. Then it finds the harnesses that are installed and signed in, and lets you choose which
-ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose, Esc goes back, and none of your
-settings is written until you pick Save and exit (a key is saved when you type it). Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
+ones routr may use and each one's everyday model, effort, hardest work, reserve and account use. Arrow keys choose and Esc goes back.
+Save with team registration or choose **Skip teams this time** to save your other changes.
+A key is saved when you type it. Claude Code's usage needs no setup: routr reads it from Claude's own `/usage` in each
 call. `routr doctor` then shows what is in place and lists anything left to do, and `routr doctor --fix` is
 the same command as `routr setup`: safe to run again, it only fills in what is missing. Or ask your agent to "set up
 routr", or paste [INSTALL.md](INSTALL.md) into it: it uses the same command and talks the choices through with you. Every

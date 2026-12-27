@@ -11,31 +11,35 @@ import { followInstallation, validParticipation, validStart, withdraw, type Part
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 export type State = { format: 1; excluded?: true; codex?: string; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
-export class TeamFolderError extends TeamError {
-  constructor() {
-    super("Team state unavailable. Check ownership of the parent state folders under ~/.local and remove group or other write access before retrying.");
-  }
+export class TeamFolderError extends TeamError {}
+// A user-private group and umask 002 are common on Linux. Only the
+// mailbox, its receipts and its contents require owner-only permissions.
+export function checkTeamAccess(s: { uid: number; mode: number }, label: string, privateOnly = false) {
+  if (process.platform === "win32") return;
+  if (s.uid !== process.getuid?.()) throw new TeamFolderError("Team setup requires you to own " + label + ".");
+  if (s.mode & (privateOnly ? 0o077 : 0o002))
+    throw new TeamFolderError("Team setup requires " + label + (privateOnly
+      ? " to be private to you." : " to have no write access for others (o+w)."));
 }
-function check(path: string, folder: boolean, privateOnly = true) {
+function check(path: string, folder: boolean, privateOnly = true, label = "the private team file") {
   const s = stat(path);
-  if (!privateOnly && process.platform !== "win32" && s?.isDirectory() && s.uid === process.getuid?.() && (s.mode & 0o022))
-    throw new TeamFolderError();
-  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit) ||
-    process.platform !== "win32" && (s.uid !== process.getuid?.() || privateOnly && s.mode & 0o077))
+  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit))
     throw new Error("unsafe team state");
+  checkTeamAccess(s, label, privateOnly);
 }
 function directory(home: string, root: string) {
-  let dir = realPath(home);
+  let dir = realPath(home), label = "~";
   for (const part of [".local", "state", "routr", "teams"]) {
     dir = join(dir, part);
+    label += "/" + part;
     if (!stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
-    check(dir, true, part === "teams");
+    check(dir, true, part === "teams", label);
   }
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
@@ -202,7 +206,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
     if (!identity || root !== STATE_DIR() || directory(home, root) !== dir || identity !== folderId(dir, { link: true }) ||
       !stillInProject(path, project)) throw new Error("project changed");
   }
-  function edit<T>(fn: (state: State, now: number, archived: Archived) => T): T {
+  function edit<T>(fn: (state: State, now: number, archived: Archived) => T, onFull?: (state: State) => T): T {
     let result!: T;
     try {
       verify();
@@ -213,12 +217,18 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         const now = clock();
         if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
-        // Count the first approval once, whether pending or already stored.
-        // A development snapshot filled before that reservation can still
-        // shrink or expire in place without changing the format or size cap.
-        const occupied = (json: string) => Buffer.byteLength(json) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages);
-        const ceiling = Math.max(limit, occupied(before) + permitReserve(state.permits));
+        // The first approval and /clear added reservations at different
+        // times. An older full mailbox can use the slots it already had.
+        // Any shortfall in a newer reservation may shrink but never grow.
+        const usage = (json: string) => {
+          const bytes = Buffer.byteLength(json) + 1 + mailReserve(state.messages);
+          const base = bytes + memberReserve(state.members, state.archive, { clear: false });
+          const slot = permitReserve(state.permits);
+          return { base, approval: base + slot, total: bytes + slot + memberReserve(state.members, state.archive) };
+        };
+        const prior = usage(before);
         followInstallation(state, generation, codex);
+        expirePaused(state.members, now);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
@@ -227,16 +237,23 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         if (!state.permits?.length) delete state.permits;
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
-          const bytes = occupied(after);
-          return bytes <= limit && bytes + permitReserve(state.permits) <= ceiling;
+          const next = usage(after);
+          return next.base <= limit && next.approval <= Math.max(limit, prior.approval) && next.total <= Math.max(limit, prior.total);
         };
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.
         if (before !== after && !fits()) {
-          if (batch) throw new Error("cannot publish");
-          batch = compact(state, 1);
-          if (!batch) throw new Error("cannot publish");
-          after = JSON.stringify(state);
+          if (!batch) {
+            batch = compact(state, 1);
+            after = JSON.stringify(state);
+          }
+          // Reduce the pending change under the same guard. A second edit
+          // would leave a window for a call the first edit meant to revoke.
+          if (onFull && !fits()) {
+            result = onFull(state);
+            if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+            after = JSON.stringify(state);
+          }
           if (!fits()) throw new Error("cannot publish");
         }
         verify();

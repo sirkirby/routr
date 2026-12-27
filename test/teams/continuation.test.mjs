@@ -342,3 +342,22 @@ test("acknowledging an unread answer dismisses both pending delivery and further
   finish(project, notice.attempt, "unclaimed");
   await expect(api.answerAndContinue(alpha, { ...action, key: key(), retry: true })).rejects.toThrow();
 });
+
+test("a clear invalidates an unclaimed reminder even on the same server, without recalling the answer", () => {
+  const { project, action, api, agent, holder, prepare, key } = setup();
+  const { notice, result } = prepare();
+  const changeHook = digit => project.edit(s => {
+    s.participation ??= { generation: "a".repeat(32), starts: [] };
+    const lead = s.members.find(m => !m.worker);
+    lead.route = "a".repeat(64);
+    lead.hook = digit.repeat(64);
+  });
+  changeHook("b");
+  expect(accept(project, notice.attempt, holder)).toBe(false);
+  const retry = () => prepare({ ...action, key: key(), retry: true }).notice.attempt;
+  const pending = retry();
+  changeHook("c");
+  expect(accept(project, pending, holder)).toBe(false);
+  expect(accept(project, retry(), holder)).toBe(true);
+  expect(api.read(agent, result.message_id).text).toBe(action.text);
+});

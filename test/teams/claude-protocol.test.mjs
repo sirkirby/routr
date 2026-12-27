@@ -59,6 +59,16 @@ async function setup(initialize = true) {
   return { cwd, clock, hook, server, api, open, run, env, file };
 }
 
+test("resume guidance also applies to a session that never joined", async () => {
+  const { hook, server } = await setup(false);
+  const hint = await hook({ hook_event_name: "SessionStart", source: "resume" });
+  const note = hint.hookSpecificOutput.additionalContext;
+  expect(note).toContain("has no Routr team address");
+  expect(note).toContain("routr wait --name");
+  expect(note).not.toContain("its previous");
+  server.close();
+});
+
 test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
   const { cwd, clock, hook, server, api } = await setup();
   const pending = server.respond(list);

@@ -9,7 +9,7 @@ import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { WORKER_LABEL } from "../workers/worker-record.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
+import { active, approvalRoute, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart, withdraw } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
@@ -60,57 +60,108 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, socket, address, parent])).digest("hex");
+  // Both hook and server must be children of this exact foreground process.
+  // Only a matched clear may change the hook session while the server lives.
+  const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, socket, address, parent])).digest("hex");
+  const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && approvalRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
     env.HC_TERMINAL_SOCKET === socket && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
   const live = async () => bound() && await foreground(address, path, parent, run) === true && bound();
 
+  // Core may need time to sample a foreground process at a session boundary.
+  // Conflicting evidence is final. An incomplete sample can be retried only
+  // within this hook's (or tools/list's) original time budget.
+  const ready = async (until: number) => {
+    while (bound()) {
+      const left = Math.floor(until - performance.now());
+      if (left <= 0) return;
+      const match = await foreground(address, path, parent, run, Math.min(left, 1500));
+      if (match !== undefined) return match && bound() && performance.now() < until;
+      if (performance.now() + 100 >= until) return;
+      await sleep(100);
+    }
+    return false;
+  };
+
   return {
     async hook(input: unknown) {
+      const event = fields(input);
       try {
-        const event = fields(input);
         if (!bound() || direct(path, input)?.session !== session) return;
         if (event.hook_event_name === "SessionEnd") {
           // Core can already have lost the foreground. Closing grants nothing.
-          return await retryBusy(() => project.edit((s, _now, archived) => {
+          return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
             if (!choice) return;
             choice.starts = choice.starts.filter(start => start.route !== route);
-            endRoute(s.members, origin, route, archived);
+            const me = hookOwner(s);
+            if (!me) {
+              // A late end from the original hook must not end its successor.
+              if (!s.members.some(m => m.route === route)) endRoute(s.members, origin, route, archived);
+              return;
+            }
+            if (me.pause) return;
+            const clear = event.reason === "clear" && me.status === "open";
+            if (!clear && !s.members.some(m => m.worker?.owner === me.id && m.status !== "ended")) {
+              end(s.members, me);
+              return;
+            }
+            me.status = "detached";
+            me.pause = clear ? terminal : "exit";
+            me.seen = now;
+          }, s => {
+            // A full snapshot from before pause reservations may only
+            // have room to retire the address. Never keep the old grant.
+            const me = hookOwner(s);
+            if (me?.pause) end(s.members, me);
           }), "mail");
+        }
+        if (event.hook_event_name === "SessionStart" && event.source === "resume")
+          return await ready(opened + 3000) === false ? undefined : "outside" as const;
+        if (event.hook_event_name === "SessionStart" && event.source === "clear") {
+          const result = await retryBusy(() => project.edit((s, now, archived) => {
+            if (!chosen(s)) return;
+            const waiting = s.members.filter(m => m.pause === terminal);
+            const me = waiting[0];
+            if (!me || waiting.length !== 1 || now - me.seen >= 10_000 ||
+              s.members.some(m => m.route === route || m.hook === route || sameSession(m, origin)) ||
+              retiredSession(origin, archived)) return;
+            // This session is a hook alias only. Burn its independent join
+            // and replay identity, even after another clear or compaction.
+            endRoute(s.members, origin, route, archived);
+            me.hook = route;
+            delete me.pause;
+            me.status = "open";
+            me.seen = now;
+            return "startup" as const;
+          }), "mail", async () => await ready(opened + 3000) === true);
+          return result ?? "outside" as const;
         }
         if (event.hook_event_name === "SessionStart" && event.source === "startup") {
           // Share one budget across Core reads and mailbox retries.
           const start = { route, issued: clock() }, until = opened + 3000;
-          const ready = async () => {
-            while (bound()) {
-              const left = Math.floor(until - performance.now());
-              if (left <= 0) return false;
-              const match = await foreground(address, path, parent, run, Math.min(left, 1500));
-              if (match !== undefined) return match && bound() && performance.now() < until;
-              if (performance.now() + 100 >= until) return false;
-              await sleep(100);
-            }
-            return false;
-          };
           return await retryBusy(() => project.edit((s, now, archived) => {
             const choice = chosen(s);
             if (!choice || !validStart(start, now) || choice.starts.length >= startLimit ||
-              choice.starts.some(e => e.route === route) ||
+              choice.starts.some(e => e.route === route) || hookOwner(s) ||
               s.members.some(m => sameSession(m, origin)) || retiredSession(origin, archived)) return;
             choice.starts.push(start);
             return "startup" as const;
-          }), "mail", ready);
+          }), "mail", async () => await ready(until) === true);
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
         return await retryBusy(() => project.edit((s, now) => {
           if (!chosen(s)) return;
-          const me = s.members.find(m => m.route === route && sameSession(m, origin));
+          const me = hookOwner(s);
           if (!me || me.status !== "open" || me.seen > now) return;
           return approveRequest(s, me, now, tool.name, tool.input);
         }), "mail", live);
-      } catch { return; }
+      } catch {
+        if (event.hook_event_name === "SessionStart" && (event.source === "clear" || event.source === "resume")) return "outside" as const;
+        return;
+      }
     },
 
     async connect(signal?: AbortSignal) {
@@ -131,7 +182,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
                 if (prior) {
                   // The previous server may still be committing its detach.
                   // Never claim the route until that write succeeds.
-                  if (prior.route !== route) return "closed";
+                  if (prior.route !== route || prior.pause) return "closed";
                   if (prior.status === "open") return "pending";
                   return prior.status === "detached" ? "ready" : "closed";
                 }
@@ -179,7 +230,19 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           joined,
           async available() {
             try {
-              return !closed && await retryBusy(() => project.edit((s, now) => !!member(s, now)), "mail", connected, signal);
+              // A tools/list can race the new SessionStart. Never advertise
+              // access while paused or hold the project guard waiting for it.
+              const until = performance.now() + 3000;
+              while (!closed) {
+                const result = await retryBusy(() => project.edit((s, now) => {
+                  if (s.members.some(m => m.id === joined.participant && m.pause === terminal)) return "waiting";
+                  return !!member(s, now);
+                }), "mail", async () => await ready(until) === true, signal);
+                if (result !== "waiting") return result;
+                if (performance.now() >= until) return false;
+                await sleep(50, undefined, { signal });
+              }
+              return false;
             } catch { return false; }
           },
           async disconnect() {
@@ -188,6 +251,8 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
             try {
               await retryBusy(() => project.edit((s, now) => {
                 if (!chosen(s)) return;
+                const pending = s.members.find(m => m.id === joined.participant && m.pause === terminal);
+                if (pending) { pending.pause = "exit"; return; }
                 const me = active(s.members, who, now);
                 if (me.route === route) me.status = "detached";
               }), "mail");
@@ -196,9 +261,18 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
           async invoke(name: unknown, input: unknown) {
             try {
               if (closed) return;
-              return await invokeRequest(project, member, connected, name, input, {
+              // Bind long calls to the hook that spent their approval.
+              let approved: string | undefined;
+              return await invokeRequest(project, (s, now) => {
+                const me = member(s, now);
+                if (!me) return;
+                const hook = approvalRoute(me);
+                approved ??= hook;
+                if (approved === hook) return me;
+              }, connected, name, input, {
                 signal,
-                start: async (args, current) => (await import("./start-worker.ts")).startWorker(path, who, args, current),
+                start: async (args, current) => approved
+                  ? (await import("./start-worker.ts")).startWorker(path, who, args, current, approved) : undefined,
               });
             } catch { return; }
           },

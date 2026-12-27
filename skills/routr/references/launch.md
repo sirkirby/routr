@@ -7,8 +7,9 @@ Contents: every worker gets its own worktree; the launch command and its flags; 
 the sequence launch performs.
 
 **Optional team dialogue.** For a task that needs two-way clarification, a lead with `launch_worker`
-can use it for the default Claude account when dispatch selects that account. It runs headless even in
-a Core terminal. Use ordinary launch for blind reviews, other accounts, other harnesses or untracked inputs.
+can use it for the default Claude account when dispatch selects that account and `CLAUDE_CONFIG_DIR`
+is unset. It runs headless even in a Core terminal. Use ordinary launch for blind reviews, other accounts,
+other harnesses, untracked inputs, `--takes-over`, `--ledger` or a required `--subscription` override.
 Give the tool the same `name`, `worktree` branch, `base`, `model` and `effort` you chose. Pass absolute
 `task_file` and `advice` paths and, when needed, `rules_file`, `subagent_model` and `subagent_effort`.
 Use the verified session's current checkout. Do not pass a lead ID.
@@ -172,7 +173,7 @@ worker still holds. Finish that worker first (`routr cleanup --worker <name>`), 
   prompt would arrive without them.
 
 `harnesses.md` says what to do with each harness. Read its entry when a launch surprises you or when you
-are choosing a model. A new worker's task always goes through `routr launch` with its own advice.
+are choosing a model. Both `routr launch` and `launch_worker` check the task against its own advice.
 The sequence below explains what launch performs; it is not a route around the advice check:
 
 1. `herdr worktree create --cwd <repo> --branch <name> [--base <ref>] --no-focus`; split the root pane it returns

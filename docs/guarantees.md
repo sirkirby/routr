@@ -993,7 +993,8 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
-Full setup registers enabled default accounts found signed in, unless you pass `--no-teams`.
+Full setup registers enabled default accounts found signed in, unless you pass `--no-teams` or skip teams in the review.
+New Claude registrations require a confirmed Claude Code version of at least 2.1.139.
 It leaves existing registrations alone. A disable records your choice in local team state so later setup
 runs leave that harness off. You can still enable it yourself. Uninstall removes the choice.
 See [local team settings](contracts.md#local-team-settings) for which setup runs participate.
@@ -1009,8 +1010,11 @@ name or remove it yourself before retrying. Completing disablement keeps your se
 
 Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
 and again before replacing the settings file. Another writer could still race the final check or the CLI.
-Settings and the registry must be ordinary unlinked JSON files if present. On Unix they and the
-Claude folder must belong to you and allow no group or other writes. Formatting can change. Modified or ambiguous
+Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
+the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
+Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
+The team folder and its state must remain private to you. Routr does not change permissions to gain access.
+Formatting can change. Modified or ambiguous
 registrations can require manual repair. If the add result is lost, inspect the user server before removing
 it yourself. Run `routr team disable` again to finish. An interrupted disable can leave settings installed.
 If the removal result is lost, Routr refuses to delete the same server again. Verify and remove
@@ -1052,7 +1056,22 @@ retain what it reads, including tool results, under its own policies.
 
 An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
 can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
-A session end retires the address. Reading a question or using plain `reply` never starts another turn.
+A Claude lead that runs `/clear` becomes unavailable until the matching start on the same foreground
+process and terminal. The surviving server can keep the address, correspondence and worker ownership.
+Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
+
+The project snapshot is limited to 8 MiB. New mail leaves room for the first tool approval
+and for changes to a lead's address during a clear. An older full snapshot that reserved an
+approval keeps that space for reading mail. If a full development snapshot has no room to
+pause a lead on clear or exit, Routr retires that address and its worker addresses immediately.
+
+Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
+visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
+delivered mail during this period. The next project operation after expiry retires those addresses.
+A new Claude process cannot inherit the inbox by resuming the conversation. If the direct resume hook
+runs in an eligible terminal, it tells the lead how to check existing work and join afresh.
+Disabling participation or excluding the project still revokes access without waiting for expiry.
+Reading a question or using plain `reply` never starts another turn.
 
 
 A lead chooses the description that other local leads and its own workers can see. The startup reminder
@@ -1066,6 +1085,8 @@ Only a verified lead's `launch_worker` call requests enrollment. Ordinary CLI la
 backend and do not join. The team tool uses the normal dispatch advice, worktree, sign-in, launch record
 and subscription checks. The launch itself has the same ledger and optional export behavior as ordinary launch.
 Its tool arguments, approval and team correspondence stay out of those records.
+Each reservation attempt checks that the lead still has the hook that approved the launch.
+Clearing the session before reservation requires a fresh launch request.
 
 A worker marker selects a separate path. The initial headless Claude process must match the reserved
 run, project, checkout, harness parent PID and session. Only its direct calls can use the worker inbox.
@@ -1087,4 +1108,5 @@ A lead may explicitly request a reminder when answering its running worker. The 
 prompt to check its inbox. The answer stays in the inbox until retrieved or expired. The reminder carries
 no question identifier or message text. Claude may handle it on the existing stream
 as another turn, which can use subscription capacity. Routr never restarts the worker for a reminder.
+A clear before the holder claims a pending reminder invalidates that attempt. The saved answer stays available.
 A refused reminder leaves the answer available. An uncertain handoff is never repeated automatically.

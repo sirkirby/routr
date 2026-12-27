@@ -231,6 +231,10 @@ test("installed setup fills local team registrations only for selected signed-in
   try {
     const run = async (args, options = {}) => {
       const home = scratch("setup-teams");
+      if (options.unsafeParent) {
+        mkdirSync(join(home, ".local/state/routr/teams"), { recursive: true, mode: 0o700 });
+        chmodSync(join(home, ".local"), 0o777);
+      }
       env.HOME = env.USERPROFILE = home;
       delete env.ROUTR_HOME;
       const registerTeam = async name => {
@@ -252,14 +256,34 @@ test("installed setup fills local team registrations only for selected signed-in
     expect(calls).toEqual(["claude"]);
     await run(["--yes"], { isStandalone: () => false });
     expect(calls).toEqual([]);
-    const config = { telemetry: false, subscriptions: { claude: {}, codex: {} } };
+    const config = { telemetry: false, subscriptions: { claude: { hardest_work: "strong", reserve: 0.25 }, codex: { hardest_work: "strong", reserve: 0.2 } } };
     await run(["--yes", "--reserve", "codex=20%"], { config });
     expect(calls).toEqual([]);
     await run(["--yes"], { config });
     expect(calls).toEqual(["claude", "codex"]);
     const said = [];
     const rerun = { config, found: ["codex"], print: line => said.push(line) };
-    await run([], { ...rerun, answers: ["7", "3"] });
+    if (process.platform !== "win32") {
+      const options = { ...rerun, unsafeParent: true };
+      expect((await run(["--yes"], options)).skipped.join(" ")).toContain("~/.local");
+      expect((await run([], { ...options, answers: ["7"] })).ok).toBe(true);
+      expect(said.join(" ")).toContain("~/.local");
+      expect(calls).toEqual([]);
+    }
+    const skipped = await run([], { ...rerun, answers: ["8"] });
+    expect(skipped.ok).toBe(true);
+    expect(skipped.skipped).toContain("nothing changed");
+    expect(calls).toEqual([]);
+    const reviewedSkip = await run([], { ...rerun, answers: ["7", "2"] });
+    expect(reviewedSkip.ok).toBe(true);
+    expect(reviewedSkip.skipped).toContain("nothing changed");
+    expect(calls).toEqual([]);
+    const withEdit = await run([], { ...rerun, answers: ["3", "2", "7", "2"] });
+    expect(withEdit.ok).toBe(true);
+    expect(withEdit.did).toContain('changed update_channel set to "beta"');
+    expect(calls).toEqual([]);
+    const quit = await run([], { ...rerun, answers: ["7", "4"] });
+    expect(quit.ok).toBe(false);
     expect(calls).toEqual([]);
     expect(reviewed(said)).toContain("register user hooks");
     await run([], { ...rerun, answers: ["7", "1"] });

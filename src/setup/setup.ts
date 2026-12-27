@@ -433,10 +433,11 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
   if ((!flagged || !r.config.exists) && !args.includes("--config") && !args.includes("--no-teams") &&
     !routrHomeSet() && isStandalone()) {
     const { registrationDue } = await import("./team-choice.ts");
+    const { TeamFolderError } = await import("../teams/store.ts");
     for (const n of ["claude", "codex"] as const) {
       if (!r.harnesses[n]?.installed || !r.harnesses[n].signed_in) continue;
       try { if (registrationDue(n)) teams.push(n); }
-      catch { skipped.push(`Could not check ${n} team settings. Run routr team status${n === "codex" ? " codex" : ""}.`); }
+      catch (error) { skipped.push(error instanceof TeamFolderError ? error.message : `Could not check ${n} team settings. Run routr team status${n === "codex" ? " codex" : ""}.`); }
     }
   }
   let choices = null;
@@ -484,10 +485,15 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
         open: async (n, folder) => accountOpen(accountAt(n, accountName(n)!.harness, configDirOf(folder)!)),
       } });
     if (choices === CANCEL) { return stopped(); }
+    if (choices.deferTeams) {
+      teams.length = 0;
+      skipped.push("Skipped team registration this time. Run routr setup again to review it.");
+    }
     if (!choices.write) {
       repairQueue(config);
       skillStep();
       if (did.length) ui.note("Done", did); // a sign-in run from the screen is said here too, with no setting changed
+      if (skipped.length) ui.note("Notes", skipped, { dim: true });
       if (skillFailures.length) ui.note("Failed", skillFailures);
       ui.outro("Your settings did not change."); ui.close();
       return { ok: true, did, skipped: [...skipped, ...leftOut(baseline ? Object.keys(baseline!.config.subscriptions) : r.config.subscriptions), "nothing changed"], config: path, next_steps: r.next_steps, ...failure() };

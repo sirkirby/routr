@@ -1,5 +1,7 @@
 import { expect } from "bun:test";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { underGuard } from "../../src/platform/state-files.ts";
+import { recordStore } from "../../src/workers/worker-record.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { endRoute } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
@@ -581,4 +583,129 @@ test("a replacement server can start while the matching connection is closing", 
   await Bun.sleep(30);
   await server.disconnect();
   expect((await replacement)?.joined.participant).toBe(server.joined.participant);
+});
+
+test("a clear between reservation attempts rejects the old launch but accepts a fresh one", async () => {
+  const { api, file, prepare, cwd, clock, owner } = await setup();
+  const project = projectStore(cwd, clock), worker = spec("writer", "a");
+  const route = "1".repeat(64), next = "2".repeat(64);
+  const lead = s => s.members.find(m => m.id === owner);
+  project.edit(s => { lead(s).route = route; });
+  prepare(worker);
+  await recordStore().lock(worker.name, async () => {
+    let pending;
+    expect(underGuard(file, () => {
+      pending = api.enrollment(alpha, false, { hook: route })(worker);
+      return true;
+    })).toBe(true);
+    // The same participant, session and server now answer to a new hook.
+    project.edit(s => { lead(s).hook = next; });
+    await expect(pending).rejects.toThrow("unavailable");
+    const lost = api.enrollment(alpha, false, { hook: next, current: async () => false });
+    await expect(lost(worker)).rejects.toThrow("unavailable");
+    expect(project.edit(s => s.members.some(m => m.worker))).toBe(false);
+    const fresh = api.enrollment(alpha, false, { hook: next, current: async () => true });
+    expect(typeof await fresh(worker)).toBe("function");
+  });
+});
+
+test("settlement during clear records only the original reservation and does not renew its owner", async () => {
+  const { api, prepare, confirm, cwd, clock, advance, owner } = await setup();
+  const project = projectStore(cwd, clock), store = recordStore(), route = "1".repeat(64);
+  const lead = s => s.members.find(m => m.id === owner);
+  project.edit(s => { lead(s).route = route; });
+  const first = spec("writer", "a"), second = spec("reader", "b");
+  const enroll = api.enrollment(alpha, false, { hook: route, current: async () => true });
+  prepare(first);
+  prepare(second);
+  const settle = await store.lock(first.name, () => enroll(first));
+  confirm(alpha, first);
+  const seen = clock();
+  project.edit(s => { Object.assign(lead(s), { status: "detached", pause: "2".repeat(64), seen }); });
+  advance(500);
+  await expect(store.lock(second.name, () => enroll(second))).rejects.toThrow("unavailable");
+  expect(await settle("accepted")).toBe("accepted");
+  expect(project.edit(s => lead(s))).toMatchObject({ status: "detached", seen });
+  expect(project.edit(s => s.members.filter(m => m.worker).map(m => m.worker.launch))).toEqual(["accepted"]);
+  project.edit(s => { lead(s).instance = "3".repeat(64); });
+  await expect(settle("accepted")).rejects.toThrow("unavailable");
+});
+
+test("clear carries the inbox across new hook identities on the surviving server only", async () => {
+  const { open, env, connect, hook, start, end, event, api, file, session } = await setup();
+  const { server, ask, approve } = await connect();
+  const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
+  const grant = await approve("read", args);
+  const delivery = () => api.roster(alpha).find(m => m.participant === id)?.delivery;
+  const next = crypto.randomUUID();
+  const child = (session, extra) => open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session, ...extra } });
+  const clear = { ...start, source: "clear", session_id: next };
+  const second = await child(next);
+  expect(await second.hook(clear)).toBe("outside");
+  await hook({ ...end, reason: "clear" });
+  expect(delivery()).toBe("unavailable");
+  const listing = server.available();
+  expect(await (await child(next, { HC_TERMINAL_SOCKET: "other" })).hook(clear)).toBe("outside");
+  expect(await second.hook({ ...clear, forked_from_id: session })).toBeUndefined();
+  expect(await second.hook(clear)).toBe("startup");
+  expect(await listing).toBe(true);
+  expect(delivery()).toBe("inbox");
+  expect(await second.connect()).toBeUndefined();
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  expect(await hook(event("requests"))).toBeUndefined();
+  await hook(end);
+  const first = await second.hook({ ...event("read", args), session_id: next });
+  expect((await server.invoke("read", { ...args, callId: first })).correspondence).toBe("kept");
+  const stale = await second.hook({ ...event("requests"), session_id: next });
+  await second.hook({ ...end, reason: "clear", session_id: next });
+  const thirdId = crypto.randomUUID(), third = await child(thirdId);
+  expect(await third.hook({ ...clear, session_id: thirdId })).toBe("startup");
+  await second.hook({ ...end, session_id: next });
+  expect(await server.available()).toBe(true);
+  for (const secret of [session, next, thirdId]) expect(readFileSync(file, "utf8")).not.toContain(secret);
+  await third.hook({ ...end, session_id: thirdId, reason: "clear" });
+  expect(await second.hook(clear)).toBe("outside");
+  expect(await server.invoke("requests", { callId: stale })).toBeUndefined();
+  const lastId = crypto.randomUUID(), last = await child(lastId);
+  expect(await last.hook({ ...clear, session_id: lastId })).toBe("startup");
+  await last.hook({ ...end, session_id: lastId });
+  expect(delivery()).toBeUndefined();
+});
+
+test("a late clear and a resume cannot claim a detached or retired address", async () => {
+  const { open, env, connect, hook, start, end, advance } = await setup();
+  const { server } = await connect();
+  await hook({ ...end, reason: "clear" });
+  advance(10_000);
+  const next = crypto.randomUUID();
+  const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: next } });
+  expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
+  await server.disconnect();
+  expect(await hook({ ...start, source: "resume" })).toBe("outside");
+  expect(await (await open()).connect()).toBeUndefined();
+  advance(10 * 60_000);
+  expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
+  expect(await (await open()).connect()).toBeUndefined();
+});
+
+test("a delayed Core sample cannot silence resume guidance or break a clear", async () => {
+  const { open, env, start, end, run } = await setup();
+  let late = false;
+  const delayed = async () => {
+    if (!late) return run();
+    late = false;
+    return { code: 0, out: JSON.stringify({ address: "t7", state: "live", parent: null, status: null }) };
+  };
+  const server = await open({ run: delayed });
+  await server.hook(start);
+  const connection = await server.connect();
+  await server.hook({ ...end, reason: "clear" });
+  const session = crypto.randomUUID();
+  const next = await open({ run: delayed, env: { ...env, CLAUDE_CODE_SESSION_ID: session } });
+  late = true;
+  expect(await next.hook({ ...start, session_id: session, source: "clear" })).toBe("startup");
+  late = true;
+  expect(await connection.available()).toBe(true);
+  late = true;
+  expect(await next.hook({ ...start, session_id: session, source: "resume" })).toBe("outside");
 });

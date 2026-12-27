@@ -1,6 +1,6 @@
 import { registrationDue } from "../../src/setup/team-choice.ts";
 import { expect, test } from "bun:test";
-import { rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, statSync, rmdirSync, existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { scratch, SCRIPT } from "../helpers.mjs";
 import { configureTeam, teamUninstallBlock } from "../../src/setup/team-install.ts";
@@ -43,7 +43,7 @@ function scenario(title, body) {
         return true;
       };
       const act = async (action, opts) => {
-        const result = await configureTeam(action, { binary, check: async () => true, mcp, ...opts });
+        const result = await configureTeam(action, { binary, check: async () => true, version: async () => "2.1.139 (Claude Code)", mcp, ...opts });
         expect(result.text).not.toContain("personal-setting");
         return result.ok;
       };
@@ -318,4 +318,45 @@ scenario("Claude retries interrupted cleanup without repeating the server deleti
   expect(existsSync(setting)).toBe(false);
   expect(existsSync(f.proof)).toBe(false);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("Claude registration preserves user-owned group-writable paths and refuses world writes", async f => {
+  if (process.platform === "win32") return;
+  const paths = [".local", ".claude", ".claude/settings.json", ".claude.json"];
+  mkdirSync(join(f.root, ".local"), { recursive: true });
+  const mode = name => name.endsWith(".json") ? 0o664 : 0o775;
+  for (const name of paths) chmodSync(join(f.root, name), mode(name));
+  for (const name of paths) {
+    const path = join(f.root, name);
+    chmodSync(path, mode(name) | 2);
+    const result = await configureTeam("enable", { binary: f.binary, check: async () => true,
+      version: async () => "2.1.139 (Claude Code)", mcp: f.mcp });
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain("~/" + name);
+    expect(f.calls).toHaveLength(0);
+    expect(existsSync(f.proof)).toBe(false);
+    chmodSync(path, mode(name));
+  }
+  expect(await f.act("enable")).toBe(true);
+  expect(statSync(f.proof).mode & 0o777).toBe(0o600);
+  expect(await f.act("disable")).toBe(true);
+  for (const name of paths) expect(statSync(join(f.root, name)).mode & 0o777).toBe(mode(name));
+});
+
+scenario("only register with a verified Claude version supporting command hook args", async f => {
+  for (const fromSetup of [false, true]) {
+    for (const output of [null, "", "2.1.138 (Claude Code)", "2.1.139-rc.1", "unexpected 9.9.9", "2.1.139 (Claude Code)\nprivate"]) {
+      const result = await configureTeam("enable", { binary: f.binary, fromSetup, check: async () => true,
+        version: async () => output, mcp: f.mcp });
+      expect(result.ok).toBe(false);
+      expect(result.text).toContain("2.1.139");
+      expect(result.text).not.toContain("private");
+      expect(existsSync(f.proof)).toBe(false);
+      expect(read(f.settings)).toEqual(original);
+      expect(f.calls).toEqual([]);
+    }
+  }
+  expect(await f.act("enable", { version: async () => "2.1.358 (Claude Code)\n" })).toBe(true);
+  expect(await f.act("disable", { version: async () => null })).toBe(true);
+  expect(await f.act("enable", { version: async () => "2.2.0" })).toBe(true);
 });

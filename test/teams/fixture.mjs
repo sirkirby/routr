@@ -32,11 +32,14 @@ export function fixture() {
   const clock = () => time, open = (dir = cwd) => team(dir, { clock, lease: 1000 });
   const file = join(STATE_DIR(), "teams", localProject(cwd) + ".json");
   const api = open();
-  function reserve(owner, s) {
+  function prepare(s) {
     const store = recordStore(), folder = store.runDir(s.name);
     mkdirSync(folder, { recursive: true });
     store.write(folder, newRecord({ id: s.run, name: s.name, kind: s.harness, cwd: peer, model: "fixture" }, { backend: "headless" }));
-    return store.tryRead(s.name, () => api.reserve(owner, s));
+  }
+  function reserve(owner, s, hook) {
+    prepare(s);
+    return recordStore().tryRead(s.name, () => api.reserve(owner, s, hook));
   }
   function confirm(owner, s) {
     writeFileSync(join(recordStore().runDir(s.name), "state.json"), JSON.stringify({
@@ -50,7 +53,7 @@ export function fixture() {
     expect(api.join(worker(s))).toEqual({ participant: id, state: "joined" });
     return id;
   }
-  return { home, cwd, peer, file, api, open, start, reserve, confirm, clock, advance(ms) { time += ms; } };
+  return { home, cwd, peer, file, api, open, start, prepare, reserve, confirm, clock, advance(ms) { time += ms; } };
 }
 
 export function fill(cwd, clock, owner) {

@@ -140,6 +140,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   naming the folder to add to PATH when `off_path` has one, and leaves out the step that offers herdr or the Herdr
   app, which is given elsewhere when neither `herdr` nor `hc` is on PATH. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
+- On Unix, `doctor` and setup look for executable files. A directory or a file without execute
+  permission is skipped even if its name matches a command earlier on PATH.
 - `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
   a harness that is installed it is how to sign in. On one whose command is not on PATH (`installed: false`) it
@@ -2051,6 +2053,9 @@ Setup reports successes in `did` and problems in `skipped`. A problem with one r
 eligible. Resolve the problem and run setup again or use the individual commands below.
 
 - `--no-teams` skips registration for this run. It leaves existing connections alone.
+  The guided review offers **Skip teams this time** and saves other changes. With only team registrations
+  pending on a repeat run, **Exit and skip teams this time** finishes successfully without saving them.
+  Both choices leave registration available next time.
 - Reading settings, editing an existing config with setting flags, using `--config` or setting `ROUTR_HOME`
   skips registration. Setup from source and background updates also skip it.
 - Setup leaves recorded registrations alone, including unfinished changes. After a successful withdrawal
@@ -2064,6 +2069,8 @@ eligible. Resolve the problem and run setup again or use the individual commands
   a harness and makes no claim about the current project, session or reachability.
 - `routr team enable` uses the installed executable and the default signed-in Claude Code account. It registers
   one user MCP server named `routr` and appends separate SessionStart, PreToolUse and SessionEnd command groups.
+  Before adding these it requires `claude --version` to report at least 2.1.139. An older or unknown
+  version skips registration during setup and fails direct enable. Removal has no version minimum.
   New eligible sessions in Git projects join automatically unless excluded. Repeat enablement checks the entries.
 - `routr team enable codex` registers the installed binary with the default signed-in Codex account.
   Codex can create a missing user `config.toml` in its existing default directory.
@@ -2121,9 +2128,21 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   short-lived startup record and returns fixed startup guidance in `hookSpecificOutput.additionalContext`.
   During startup only, the hook can recheck a missing Core response, status or foreground within a
   three-second budget from entry. A conflicting identity or a blocked terminal ends the check immediately.
-  Only a verified foreground can register. The guidance contains no participant details or message text. `SessionEnd` retires the session even if its server has yet to join. A matching
+  Only a verified foreground can register. The guidance contains no participant details or message text.
+  A matching
   `PreToolUse` can return `hookSpecificOutput` with `hookEventName` and `updatedInput`. The latter adds a one-use
   `callId` to the exact tool input. Other outcomes have empty stdout. The hook grants no harness permission.
+- A matching Claude `SessionEnd` revokes access even before the server joins. For reason `clear`, the
+  surviving connection can continue when a direct `SessionStart` with source `clear` and a new session ID
+  arrives within ten seconds in the same verified process, terminal and checkout. A tool listing can
+  wait briefly for that start. The address and worker ownership stay the same. Old approvals expire
+  immediately. A pending worker reminder cannot be claimed after the clear. An already claimed reminder
+  may still arrive. A direct `resume` in a verified terminal or an unmatched clear returns guidance in
+  `hookSpecificOutput.additionalContext` and grants no access to the previous address.
+  While waiting for a clear, or after exit with workers, delivery is `unavailable` and presence is
+  `unknown`. The original connected workers can read delivered mail for up to ten minutes. The next
+  transaction after that window retires the lead and its workers. Other exits retire the address immediately.
+  An older development snapshot without space to record the pause retires those addresses immediately too.
 - `routr team claude-mcp` negotiates MCP `2025-11-25` over newline-delimited JSON-RPC.
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. The lead server allows up to seven seconds for startup, including its own
@@ -2192,7 +2211,10 @@ or `refused`) and `enrollment` (`confirmed`, `unconfirmed` or `none`). A reserva
 immutable worker `run`, even if unconfirmed. Only confirmed enrollment establishes a launch binding. Check the roster separately for delivery.
 Discovery can precede the launch receipt. Calls require confirmation and the matching live session.
 Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
-The approval must be current when launch begins. Routr rechecks the owner after worktree creation.
+The approval must be current when launch begins. After worktree creation, Routr rechecks the owner
+and the approving hook on each reservation attempt. A clear before reservation invalidates that launch.
+A clear after reservation does not cancel a worker already being started. The original server can
+record that reservation's outcome while paused without extending the pause or authorizing another launch.
 When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
 (including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
 The `warnings` array contains only applicable codes `worktree_left`, `branch_changed`, `branch_unowned`

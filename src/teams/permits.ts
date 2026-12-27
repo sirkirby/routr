@@ -3,7 +3,7 @@
 // its exact arguments. Consume under the same guard as cancellation and retirement.
 import { createHash } from "node:crypto";
 import { fields } from "../platform/fields.ts";
-import { digest, exact, identifier, newId, timestamp, type Member } from "./participants.ts";
+import { approvalRoute, digest, exact, identifier, newId, timestamp, type Member } from "./participants.ts";
 
 export type Permit = { key: string; proof: string; request: string; issued: number };
 const limit = 256;
@@ -26,7 +26,7 @@ export const activePermits = (list: Permit[], now: number) => list.filter(p => v
 
 export type Call = { server: string; name: string; key?: string; to?: string; request?: boolean; text: string | null };
 const proof = (id: string, me: Member, request: string, call: Call) =>
-  fingerprint(id, me.id, me.instance, me.route ?? null, request, call.server, call.name, call.text, call.key ?? null, call.to ?? null, call.request ?? null);
+  fingerprint(id, me.id, me.instance, approvalRoute(me) ?? null, request, call.server, call.name, call.text, call.key ?? null, call.to ?? null, call.request ?? null);
 export function issue(list: Permit[], me: Member, request: string, call: Call, now: number, id = newId()) {
   const key = fingerprint(id);
   if (list.length >= limit || !identifier(id) || list.some(p => p.key === key)) return;

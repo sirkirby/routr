@@ -9,9 +9,12 @@ A short history of what changed in each routr release, one line per change. Each
 
 [Full notes](docs/releases/v1.0.0.md)
 
+- Keep local worker dialogue across a verified Claude `/clear`, explain resume limits and let setup skip teams without cancelling other changes. Support group-writable Unix settings and check hook compatibility. (#343)
 - Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
 - Register teams during full setup for enabled, signed-in default Claude Code and Codex accounts. Remember team opt-outs. (#339)
 - Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
+- Match each Codex announcement operation to its requesting session and turn, even on a shared server. (#336)
+- Keep announcement-only leads out of private mail, project questions and worker management. (#335)
 - Let local Claude Code leads join when Herdr Core needs a moment to identify the session. Clarify which team tool answers a lead. (#334)
 - Keep mail and reminders with the original worker process and let it retrieve answers while its lead reconnects. (#338)
 - Optionally alert a running worker to check its inbox when you answer its question. (#333)
@@ -21,8 +24,11 @@ A short history of what changed in each routr release, one line per change. Each
 - Enable local Claude Code teams with `routr team enable`, exclude individual Git projects and disable participation before uninstalling. (#329)
 - Local leads can discover each other, exchange questions and coordinate project announcements through the Claude Code team tools. (#328)
 - Added Claude Code hook and MCP endpoints for local team questions. (#327)
-- Tools can recognize worker processes through `ROUTR_WORKER=1` even when the lead's session ID is unavailable. (#325)
+- Bind Claude Code inboxes to the verified project session and reject replayed replies. (#326)
+- Mark new workers with `ROUTR_WORKER=1` even without a lead session ID. Codex pane workers now use `--no-daemon` to keep hooks with the worker. (#325)
 - Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
+- Keep local requests available to read when a notification is withheld. (#323)
+- Let local teams coordinate across linked worktrees while keeping separate clones apart. (#322)
 
 ## v0.26.1 — 2026-12-22
 

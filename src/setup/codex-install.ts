@@ -8,23 +8,24 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, realPath, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { automatic, checkTeamAccess, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-settings.ts";
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
 const receipt = "codex-install.json", changing = "codex-install.lock";
 const enabled = "Codex project announcements enabled. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
 const repair = "Verify the default Codex sign-in, user MCP server routr (including renamed copies) and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
+const codexInstalled = async () => Boolean((await import("./doctor.ts")).which(HARNESSES.codex.executable));
 const authenticated = () => signedIn("codex", HARNESSES.codex, { fresh: true });
 
 function userFile(root: string, allowAbsent = false) {
   const folder = join(root, ".codex"), directory = stat(folder);
   const file = join(folder, "config.toml"), config = stat(file);
-  requireSafe(directory && directory.isDirectory() && (process.platform === "win32" ||
-    directory.uid === process.getuid?.() && !(directory.mode & 0o022)));
+  requireSafe(directory && directory.isDirectory());
+  checkTeamAccess(directory, "~/.codex");
   if (!config && allowAbsent) return file;
-  requireSafe(config?.isFile() && config.nlink === 1 && config.size <= 8 * 1024 * 1024 &&
-    (process.platform === "win32" || config.uid === directory.uid && !(config.mode & 0o022)));
+  requireSafe(config && config.isFile() && config.nlink === 1 && config.size <= 8 * 1024 * 1024);
+  checkTeamAccess(config, "~/.codex/config.toml");
   return file;
 }
 
@@ -44,11 +45,13 @@ function emptyConfig(root: string) {
   return text.split("\n").every(line => /^[ \t]*(?:#.*)?\r?$/.test(line));
 }
 
-export async function configureCodex(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, call = codexCall } = {}) {
+export async function configureCodex(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, installed = codexInstalled, call = codexCall } = {}) {
   let withdrawn = false;
   try {
     const root = home(), config = join(root, ".codex");
     requireSafe(!routrHomeSet() && (!process.env.CODEX_HOME || realPath(process.env.CODEX_HOME) === realPath(config)));
+    if (action === "enable" && !await installed())
+      return { ok: false, text: "Codex was not found on PATH. Install Codex or add its folder to PATH, then retry routr team enable codex." };
     const control = installationStatus(root, "codex");
     if (action === "status" && !control.enabled && !stat(join(control.dir, receipt)) && !codexUninstallBlock(root))
       return { ok: true, text: "Codex project announcements are off." };

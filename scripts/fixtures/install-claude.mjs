@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 if (!process.env.ROUTR_FIXTURE_HOME || process.env.HOME !== process.env.ROUTR_FIXTURE_HOME) process.exit(1);
 const [command, action, ...args] = process.argv.slice(2);
-if (command === "auth" && action === "status") {
+if (command === "--version") {
+  console.log("2.1.139 (Claude Code)");
+} else if (command === "auth" && action === "status") {
   console.log(JSON.stringify({ loggedIn: true }));
 } else if (command === "mcp" && ["add", "remove"].includes(action)) {
   const file = join(process.env.HOME, ".claude.json");
