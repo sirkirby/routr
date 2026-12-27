@@ -9,6 +9,7 @@
   "scripts": {
     "test": "bun test --timeout 30000",
     "lint": "bunx eslint@9 .",
+    "smoke:install": "bun --no-env-file scripts/smoke-install.mjs",
     "smoke:telemetry": "bun --no-env-file scripts/smoke-telemetry.mjs",
     "smoke:usage": "bun --no-env-file scripts/smoke-usage.mjs",
     "smoke:carriers": "bun --no-env-file scripts/smoke-carriers.mjs",

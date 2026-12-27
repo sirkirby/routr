@@ -18,7 +18,8 @@ import { briefSha } from "../src/ledger/ledger.ts";
 import { launch } from "../src/launch/launch.ts";
 import { cleanup } from "../src/workers/cleanup.ts";
 import { runHerdr } from "../src/platform/herdr.ts";
-import { fixtureCommand, removeWhenFree } from "./smoke-carriers.mjs";
+import { removeWhenFree } from "./remove-when-free.mjs";
+import { fixtureCommand } from "./smoke-carriers.mjs";
 
 export const smokeParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 export const SMOKE_ACTIVE = "ROUTR_SMOKE_OTEL_ACTIVE";
