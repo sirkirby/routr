@@ -8,13 +8,13 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { standalone } from "../platform/processes.ts";
 import { home, lockIsStale, lockOwned, lockToken, realPath, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, finishCodexRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { automatic, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { codexCall, codexEvents, codexPlan, hasCodexHook } from "./codex-settings.ts";
 import { requireSafe, snapshot, stat } from "./team-files.ts";
 
 const receipt = "codex-install.json", changing = "codex-install.lock";
 const enabled = "Codex project announcements enabled. Review the four routr hooks in Codex with /hooks and start a fresh session. Routr does not check or grant trust.";
-const repair = "Verify the default Codex sign-in, user MCP server routr and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
+const repair = "Verify the default Codex sign-in, user MCP server routr (including renamed copies) and four team hooks. Keep unrelated entries. Restore changed entries or remove only your verified routr entries, then retry routr team disable codex.";
 const authenticated = () => signedIn("codex", HARNESSES.codex, { fresh: true });
 
 function userFile(root: string, allowAbsent = false) {
@@ -78,7 +78,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
           requireSafe(!hasCodexHook(snapshot(join(config, "hooks.json")).data.hooks));
           const last = snapshot(proof, true);
           requireSafe(last.raw === before.raw || isDeepStrictEqual(last.data, { ...ready, stage: "removing" }));
-          finishCodexRemoval();
+          finishTeamRemoval("codex");
           if (last.raw) unlinkSync(proof);
         });
         return { ok: true, text: "Codex participation off. No registered team entries remain." };
@@ -89,7 +89,7 @@ export async function configureCodex(action: string, { fromSetup = false, binary
       const adding = action === "enable" && !before.raw;
       const file = userFile(root, adding);
       requireSafe(await check());
-      const plan = await codexPlan(call, file, binary, empty);
+      const plan = await codexPlan(call, file, binary, empty, original);
       if (!before.raw) ready.empty = plan.empty;
       const record = (stage: string) => {
         owned();

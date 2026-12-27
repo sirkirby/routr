@@ -155,9 +155,9 @@ export function automatic(enable?: boolean, harness: Harness = "claude") {
 }
 
 // Keep a disabled switch as evidence of an unfinished removal until the
-// installer has confirmed that Codex no longer refers to this binary.
-export function finishCodexRemoval() {
-  const dir = teamDirectory(), file = setting(dir, "codex");
+// installer has confirmed that the harness no longer refers to this binary.
+export function finishTeamRemoval(harness: Harness) {
+  const dir = teamDirectory(), file = setting(dir, harness);
   if (!underGuard(setting(dir, "claude"), () => {
     if (installation(file)) throw new TeamError("unavailable");
     if (stat(file)) unlinkSync(file);
