@@ -993,7 +993,8 @@ printed. These diagnostics never enter the ledger or telemetry.
 
 ## Local team connections
 
-Full setup registers enabled default accounts found signed in, unless you pass `--no-teams`.
+Full setup registers enabled default accounts found signed in, unless you pass `--no-teams` or skip teams in the review.
+New Claude registrations require a confirmed Claude Code version of at least 2.1.139.
 It leaves existing registrations alone. A disable records your choice in local team state so later setup
 runs leave that harness off. You can still enable it yourself. Uninstall removes the choice.
 See [local team settings](contracts.md#local-team-settings) for which setup runs participate.
@@ -1009,8 +1010,11 @@ name or remove it yourself before retrying. Completing disablement keeps your se
 
 Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
 and again before replacing the settings file. Another writer could still race the final check or the CLI.
-Settings and the registry must be ordinary unlinked JSON files if present. On Unix they and the
-Claude folder must belong to you and allow no group or other writes. Formatting can change. Modified or ambiguous
+Claude settings and the registry must be ordinary unlinked JSON files if present. On Unix, you must own
+the harness settings files, their harness folders and the parents of the team store from `~/.local` down.
+Group writes are allowed. World writes are refused. Use a group you trust with those files and folders.
+The team folder and its state must remain private to you. Routr does not change permissions to gain access.
+Formatting can change. Modified or ambiguous
 registrations can require manual repair. If the add result is lost, inspect the user server before removing
 it yourself. Run `routr team disable` again to finish. An interrupted disable can leave settings installed.
 If the removal result is lost, Routr refuses to delete the same server again. Verify and remove
@@ -1052,7 +1056,17 @@ retain what it reads, including tool results, under its own policies.
 
 An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
 can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
-A session end retires the address. Reading a question or using plain `reply` never starts another turn.
+A Claude lead that runs `/clear` becomes unavailable until the matching start on the same foreground
+process and terminal. The surviving server can keep the address, correspondence and worker ownership.
+Each call needs fresh approval. A late or unmatched start cannot claim the inbox.
+
+Quitting ends lead access. An address with workers, or one waiting for a clear to complete, can remain
+visible with unavailable delivery for up to ten minutes. Existing worker connections can still read
+delivered mail during this period. The next project operation after expiry retires those addresses.
+A new Claude process cannot inherit the inbox by resuming the conversation. If the direct resume hook
+runs in an eligible terminal, it tells the lead how to check existing work and join afresh.
+Disabling participation or excluding the project still revokes access without waiting for expiry.
+Reading a question or using plain `reply` never starts another turn.
 
 
 A lead chooses the description that other local leads and its own workers can see. The startup reminder

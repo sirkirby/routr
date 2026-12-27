@@ -11,31 +11,35 @@ import { followInstallation, validParticipation, validStart, withdraw, type Part
 import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
-import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
+import { digest, exact, expirePaused, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
 
 export type State = { format: 1; excluded?: true; codex?: string; participation?: Participation; archive?: string; prunedThrough?: number; project: string; members: Member[]; messages: Message[]; pairs: Pair[]; permits?: Permit[] };
 const limit = 8 * 1024 * 1024;
 const stat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 export class TeamError extends Error {}
-export class TeamFolderError extends TeamError {
-  constructor() {
-    super("Team state unavailable. Check ownership of the parent state folders under ~/.local and remove group or other write access before retrying.");
-  }
+export class TeamFolderError extends TeamError {}
+// A user-private group and umask 002 are common on Linux. Only the
+// mailbox, its receipts and its contents require owner-only permissions.
+export function checkTeamAccess(s: { uid: number; mode: number }, label: string, privateOnly = false) {
+  if (process.platform === "win32") return;
+  if (s.uid !== process.getuid?.()) throw new TeamFolderError("Team setup requires you to own " + label + ".");
+  if (s.mode & (privateOnly ? 0o077 : 0o002))
+    throw new TeamFolderError("Team setup requires " + label + (privateOnly
+      ? " to be private to you." : " to have no write access for others (o+w)."));
 }
-function check(path: string, folder: boolean, privateOnly = true) {
+function check(path: string, folder: boolean, privateOnly = true, label = "the private team file") {
   const s = stat(path);
-  if (!privateOnly && process.platform !== "win32" && s?.isDirectory() && s.uid === process.getuid?.() && (s.mode & 0o022))
-    throw new TeamFolderError();
-  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit) ||
-    process.platform !== "win32" && (s.uid !== process.getuid?.() || privateOnly && s.mode & 0o077))
+  if (!s || (folder ? !s.isDirectory() : !s.isFile() || s.nlink !== 1 || s.size > limit))
     throw new Error("unsafe team state");
+  checkTeamAccess(s, label, privateOnly);
 }
 function directory(home: string, root: string) {
-  let dir = realPath(home);
+  let dir = realPath(home), label = "~";
   for (const part of [".local", "state", "routr", "teams"]) {
     dir = join(dir, part);
+    label += "/" + part;
     if (!stat(dir)) try { mkdirSync(dir, { mode: 0o700 }); } catch { /* verify the winner */ }
-    check(dir, true, part === "teams");
+    check(dir, true, part === "teams", label);
   }
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
@@ -219,6 +223,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         const occupied = (json: string) => Buffer.byteLength(json) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages);
         const ceiling = Math.max(limit, occupied(before) + permitReserve(state.permits));
         followInstallation(state, generation, codex);
+        expirePaused(state.members, now);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);

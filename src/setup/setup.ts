@@ -484,6 +484,10 @@ export async function setup(args: string[], { registerTeam = registerLocalTeam, 
         open: async (n, folder) => accountOpen(accountAt(n, accountName(n)!.harness, configDirOf(folder)!)),
       } });
     if (choices === CANCEL) { return stopped(); }
+    if (choices.deferTeams) {
+      teams.length = 0;
+      skipped.push("Skipped team registration this time. Run routr setup again to review it.");
+    }
     if (!choices.write) {
       repairQueue(config);
       skillStep();

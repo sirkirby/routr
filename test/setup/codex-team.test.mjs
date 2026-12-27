@@ -1,6 +1,6 @@
 import { registrationDue } from "../../src/setup/team-choice.ts";
 import { expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { statSync, chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratch } from "../helpers.mjs";
 import { codexHookCommand } from "../../src/setup/codex-settings.ts";
@@ -40,7 +40,7 @@ function scenario(title, body) {
         version++;
         return { status: "ok", filePath: file };
       };
-      const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, call, ...opts });
+      const run = (action, opts = {}) => configureCodex(action, { binary, check: async () => true, installed: async () => true, call, ...opts });
       await body({ run, config, original, updates, call, root, folder, layer, binary,
         proof: join(teamDirectory(), "codex-install.json"), on: () => automatic(undefined, "codex") });
     } finally {
@@ -222,13 +222,32 @@ scenario("Codex retains pre-existing empty event lists", async f => {
   expect(f.config.hooks).toEqual({ ...f.original.hooks, SessionEnd: [] });
 });
 
-scenario("both installers identify a writable parent state folder", async f => {
+scenario("Ubuntu group-writable defaults work, world-writable paths are named and left alone", async f => {
   if (process.platform === "win32") return;
-  const local = join(f.root, ".local");
-  chmodSync(local, 0o775);
-  for (const result of [await f.run("enable"), await configureTeam("enable", { binary: f.binary })])
-    expect(result.text).toContain("parent state folders");
-  expect(teamUninstallBlock(f.root)).toContain("parent state folders");
+  const hooks = join(f.folder, "hooks.json");
+  writeFileSync(hooks, "{}");
+  const paths = [".local", ".local/state", ".local/state/routr", ".codex", ".codex/config.toml", ".codex/hooks.json"];
+  const mode = name => name.endsWith(".toml") || name.endsWith(".json") ? 0o664 : 0o775;
+  for (const name of paths) chmodSync(join(f.root, name), mode(name));
+  for (const name of paths) {
+    const path = join(f.root, name);
+    chmodSync(path, mode(name) | 2);
+    const result = await f.run("enable");
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain("~/" + name);
+    expect(f.updates).toHaveLength(0);
+    if (name.startsWith(".local")) {
+      expect((await configureTeam("enable", { binary: f.binary })).text).toContain("~/" + name);
+      expect(teamUninstallBlock(f.root)).toContain("~/" + name);
+    }
+    expect(statSync(path).mode & 0o777).toBe(mode(name) | 2);
+    chmodSync(path, mode(name));
+  }
+  expect((await f.run("enable")).ok).toBe(true);
+  expect(statSync(teamDirectory()).mode & 0o777).toBe(0o700);
+  expect(statSync(f.proof).mode & 0o777).toBe(0o600);
+  expect((await f.run("disable")).ok).toBe(true);
+  for (const name of paths) expect(statSync(join(f.root, name)).mode & 0o777).toBe(mode(name));
 });
 
 const pwsh = Bun.which("pwsh");
@@ -353,4 +372,13 @@ scenario("a renamed server in another Codex layer keeps the uninstall guard", as
   other.config.mcp_servers.renamed = { ...server, command: "unrelated" };
   expect((await f.run("disable", { call })).ok).toBe(true);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("a missing Codex CLI is distinct from settings damage", async f => {
+  const result = await f.run("enable", { installed: async () => false });
+  expect(result.ok).toBe(false);
+  expect(result.text).toContain("PATH");
+  expect(result.text).not.toContain("restore");
+  expect(f.updates).toEqual([]);
+  expect(f.on()).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { checkTeamAccess } from "../../src/teams/store.ts";
 import { expect } from "bun:test";
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -179,10 +180,10 @@ test("unsafe state ancestors are diagnosed without modifying their permissions",
   if (process.platform === "win32") return;
   const { api, open, file } = fixture(), parent = dirname(dirname(file));
   api.join(alpha);
-  chmodSync(parent, 0o775);
-  expect(() => open()).toThrow("group or other write access");
-  expect(() => api.roster(alpha)).toThrow("group or other write access");
-  expect(statSync(parent).mode & 0o777).toBe(0o775);
+  chmodSync(parent, 0o777);
+  expect(() => open()).toThrow("~/.local/state/routr");
+  expect(() => api.roster(alpha)).toThrow("~/.local/state/routr");
+  expect(statSync(parent).mode & 0o777).toBe(0o777);
   chmodSync(parent, 0o755);
   expect(open().roster(alpha)).toHaveLength(1);
 });
@@ -222,4 +223,11 @@ test("an open project rejects a nearer checkout and a changed common directory",
   const gitdir = resolve(peer, readFileSync(join(peer, ".git"), "utf8").trimEnd().slice("gitdir: ".length));
   writeFileSync(join(gitdir, "commondir"), ".\n");
   expect(() => linked.edit(() => {})).toThrow();
+});
+
+test("group permissions never substitute for ownership or private team storage", () => {
+  if (process.platform === "win32") return;
+  const uid = process.getuid();
+  expect(() => checkTeamAccess({ uid: uid + 1, mode: 0o700 }, "~/.local")).toThrow("own ~/.local");
+  expect(() => checkTeamAccess({ uid, mode: 0o750 }, "teams", true)).toThrow("private");
 });

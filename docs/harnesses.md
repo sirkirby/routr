@@ -529,6 +529,13 @@ With `--no-daemon`, the marked session registered as a worker and the unmarked c
 A configuration override also avoided sharing in that test. Both interactive launch plans request isolation
 explicitly. The test ran Codex directly, without a live pane or core terminal.
 
+On 2026-12-27 on macOS, a separate trial with a local build of `aad6ae49` launched a real
+Codex 0.180.0 worker with `--no-daemon` in a private herdr pane. The worker completed two turns,
+including a follow-up through `routr send`, and cleanup succeeded.
+The [0.156.0 interactive parser](https://github.com/openai/codex/blob/rust-v0.156.0/codex-rs/tui/src/cli.rs#L83-L85)
+declares this flag. [0.155.1](https://github.com/openai/codex/blob/rust-v0.155.1/codex-rs/tui/src/cli.rs#L76-L80)
+does not. This comparison used tagged source. Neither older binary was tested in the pane trial.
+
 ## Codex headless, outside herdr (measured 2026-10-22, codex-cli 0.163.0)
 
 What `routr launch --subscription codex` outside herdr relies on: `codex app-server -c check_for_update_on_startup=false`,
@@ -1162,6 +1169,9 @@ from a direct hook event. This observation covers one launch and one harness ver
 
 ## Local team registration in Claude Code
 
+The [Claude Code changelog](https://code.claude.com/docs/en/changelog) records the addition of
+separate `args` for command hooks in 2.1.139. Routr requires at least that version for new registrations.
+
 On macOS arm64 with Claude Code 2.1.358 on 2026-12-25, two trials in disposable homes used
 `claude mcp add --scope user --transport stdio routr -- <binary> team claude-mcp`.
 The entry under `mcpServers.routr` in `~/.claude.json` had type `stdio`, the absolute command,
@@ -1179,6 +1189,34 @@ two fresh interactive sessions using temporary settings joined on the first star
 routr, one sent a question and the other replied. The first reply attempt was refused for an unknown
 reason. A later attempt succeeded. A question without a named channel went through another installed
 service. These checks did not establish how often either outcome occurs.
+
+### Persistent registration and session changes
+
+On 2026-12-27 a local build of `aad6ae49` registered teams on the default profiles with `routr team enable`
+and `routr team enable codex`. On macOS with Claude Code 2.1.358 and herdr-core 0.1.23, two parentless
+terminals in a checkout and linked worktree joined. The leads read the roster, exchanged a question
+and read its answer. The uninstall dry run refused while registered. Disabling restored the original
+Claude settings file byte for byte and removed the server entry.
+
+A diagnostic hook alongside routr recorded these transitions on that build.
+
+- `/clear` sent SessionEnd with reason `clear`, then SessionStart with source `clear` about 0.26 seconds later.
+  The second hook had a new session ID, matching its environment. The Claude process and MCP server
+  survived, but the server environment retained the old ID. The lead disappeared from the other roster
+  and had no roster tool to call.
+- `/exit` sent SessionEnd with reason `prompt_input_exit`. The server exited. Running `claude --continue`
+  in a new terminal in the same worktree sent SessionStart with source `resume` and the old session ID.
+  The Claude process and terminal had changed. The resumed lead had no team tools.
+
+Neither case had an enrolled worker. These observations describe the tested build before changes to
+session handling.
+
+On Windows 11 with Claude Code 2.1.351 and a binary path containing a space, the server connected,
+SessionStart and SessionEnd exited 0 and disable restored the original settings file byte for byte.
+On Ubuntu with Claude Code 2.1.346 and Codex 0.177.4, this build refused the existing group-writable
+paths. After temporarily removing group write access, both harnesses registered, hooks exited 0
+and disable succeeded. Claude left an empty `mcpServers` key. These Windows and Ubuntu trials
+used the same build and date. Neither machine had herdr-core to verify a lead joining.
 
 ### Team inbox and running worker reminder
 
@@ -1225,9 +1263,15 @@ The hooks started untrusted. A neighboring startup hook in `hooks.json` remained
 After the fixture supplied trust and approved the roster call, the lead saw its peer.
 Disabling removed the registration. This test did not exercise a person's trust prompt.
 
+On 2026-12-27 on macOS, Codex 0.180.0 with persistent registration from a local build of
+`aad6ae49` repeated its review prompt at startup after the person continued without trusting the
+four hooks. With an existing `hooks.json`, Codex also warned that hooks loaded from two files.
+After manual trust, a signed-in session listed its tools, read the roster and read a Claude lead's
+project notice. Disable left an empty `[hooks]` table and Codex's own trust records.
+
 On 2026-12-26, PowerShell on macOS rejected a quoted executable followed by the two hook arguments
 without a call operator. Its parser accepted the generated Windows command with a literal path
 containing spaces and both straight and typographic apostrophes. Codex CLI 0.180.0 derives its
-[hook shell](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L6835-L6852)
+[hook shell](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/core/src/session/mod.rs#L7087-L7103)
 from the session environment. The Windows command targets PowerShell. A native Windows Codex
 session and other Windows shells have not been verified.

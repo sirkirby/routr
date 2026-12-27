@@ -68,8 +68,10 @@ What each needs, and how it did on routr's tests:
 On first setup, choosing decision models also registers local teams for enabled, signed-in default
 Claude Code and Codex accounts. To defer registration while choosing subscriptions, run
 `routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash`. A single choice works too.
-Then run full setup or enable individual teams. Disabling a subscription later leaves its team
-registration intact. Use `routr team disable` or `routr team disable codex` to remove it.
+Once a config exists, editing settings by flag skips registration. When ready, run `routr setup`
+to review and save, or `routr setup --yes` alone to apply full setup without prompts. To connect one
+harness, use `routr team enable` for Claude Code or `routr team enable codex` for Codex.
+Disabling a subscription later leaves its team registration intact.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
 its position in the list, because it may need to load. Each hosted attempt has an 8 s cut; the whole decision has
@@ -139,11 +141,24 @@ Arrow keys choose, Esc goes back,
 Ctrl+C stops with your settings unchanged (a key you typed stays saved, and setup says so). `ACCESSIBLE=1` asks the same
 questions as numbered lines, for a screen reader.
 
-When you save, the installed binary registers local teams for the enabled, signed-in default Claude Code and
-Codex accounts. The review lists the user hooks and MCP server for each. In Codex, review the commands
-with `/hooks` and start a fresh session. To skip registration on this run, use `routr setup --no-teams`.
-Use `routr team disable` for Claude Code or `routr team disable codex` for Codex to stay out on later runs.
-See [local team settings](contracts.md#local-team-settings) for project exclusions and recovery.
+**Local teams.** When you save, the installed binary registers local teams for enabled, signed-in default
+Claude Code and Codex accounts. The review lists the user hooks and MCP server for each.
+
+- Choose **Skip teams this time** to save other changes without registering. On a repeat run with only
+  registrations pending, choose **Exit and skip teams this time**. The command-line equivalent is
+  `routr setup --no-teams`. Existing registrations stay in place.
+- To stay out on later runs, use `routr team disable` for Claude Code or `routr team disable codex` for Codex.
+  Disable while signed in, before moving or uninstalling the binary.
+- New Claude registrations require Claude Code 2.1.139 or later for separate hook arguments.
+  If routr cannot confirm the version, check `claude --version`, update if needed and retry.
+- In Codex, review the four commands with `/hooks` and start a fresh session. If you continue without
+  trusting them, Codex may ask again at each start. If you already have a `hooks.json`, Codex may
+  warn that it loads hooks from both that file and `config.toml`. Routr adds its hooks to `config.toml`.
+- On Unix, you must own your harness settings, their folders and the team store's parent folders.
+  Routr accepts group-writable paths and refuses world-writable ones. The team store itself stays private.
+
+Check the skipped items even if setup succeeded. See [local team settings](contracts.md#local-team-settings)
+for project exclusions and recovery.
 
 It writes `~/.config/routr/config.json` for the harnesses found. A subscription with no `--model` gets no default, and the orchestrator picks from the
 live list; one with no `--hardest` or `--reserve` gets the suggestion. An existing config is kept: setup adds

@@ -8,14 +8,15 @@ import { HARNESSES } from "../harnesses/harnesses.ts";
 import { signedIn } from "../harnesses/signin.ts";
 import { fields } from "../platform/fields.ts";
 import { run, standalone } from "../platform/processes.ts";
+import { compareVersions, isVersion } from "../platform/version.ts";
 import { home, lockIsStale, lockOwned, lockToken, releaseFileLock, routrHomeSet, takeLock, UNINSTALL_LOCK, writeJsonAtomic } from "../platform/state-files.ts";
-import { automatic, excludeProject, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
+import { automatic, checkTeamAccess, excludeProject, finishTeamRemoval, installationStatus, retryBusy, teamDirectory, TeamFolderError } from "../teams/store.ts";
 import { checkSettingsSize, requireSafe, snapshot, stat, teamServer } from "./team-files.ts";
 import { codexUninstallBlock } from "./codex-install.ts";
 import { referencesTeam, serverPlan, teamSettings } from "./team-settings.ts";
 
 const receipt = "claude-install.json", changing = "claude-install.lock";
-const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the three team hooks. Use regular JSON files owned by you, without group or other write access on files or the Claude folder.";
+const stopped = "Check default Claude sign-in, user MCP entry routr (including renamed copies) and the three team hooks. Use regular JSON files owned by you, without world write access on files or the Claude folder.";
 const repair = "Restore the original entries or remove just your verified routr team hooks and user server manually. Then retry routr team disable.";
 export function teamUninstallBlock(root: string) {
   try {
@@ -37,7 +38,8 @@ export function teamUninstallBlock(root: string) {
 
 function files(root: string, allowAbsent: boolean, binary: string, original?: unknown) {
   const dir = join(root, ".claude"), s = stat(dir);
-  requireSafe(!s && allowAbsent || s?.isDirectory() && (process.platform === "win32" || s.uid === process.getuid?.() && !(s.mode & 0o022)));
+  requireSafe(!s && allowAbsent || s?.isDirectory());
+  if (s) checkTeamAccess(s, "~/.claude");
   requireSafe(!stat(join(dir, ".claude.json")));
   const settings = join(dir, "settings.json"), doc = snapshot(settings);
   const registry = snapshot(join(root, ".claude.json")).data;
@@ -46,10 +48,12 @@ function files(root: string, allowAbsent: boolean, binary: string, original?: un
 }
 
 const authenticated = () => signedIn("claude", HARNESSES.claude, { fresh: true });
+const claudeVersion = () => run(HARNESSES.claude.executable, ["--version"], { cwd: home(), exitZero: true, maxBytes: 1024 });
+const minimumClaude = "2.1.139"; // Earlier releases do not support the command hook args field.
 const change = async (args: string[]) => await run(HARNESSES.claude.executable, ["mcp", ...args],
   { cwd: home(), status: true, timeoutMs: 15000 }) === 0;
 
-export async function configureTeam(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, mcp = change } = {}) {
+export async function configureTeam(action: string, { fromSetup = false, binary = standalone() ? process.execPath : "", check = authenticated, version = claudeVersion, mcp = change } = {}) {
   const root = home();
   const read = (allowAbsent = false) => files(root, allowAbsent, binary);
   let withdrawn = false;
@@ -124,6 +128,9 @@ export async function configureTeam(action: string, { fromSetup = false, binary 
       }
       if (enable) {
         requireSafe(await check());
+        const reported = (await version())?.trim().replace(/ \(Claude Code\)$/, "");
+        if (!isVersion(reported) || compareVersions(reported, minimumClaude) < 0)
+          return { ok: false, text: `Team hooks require Claude Code ${minimumClaude} or newer. Check claude --version, update if needed and retry routr team enable.` };
         owned();
         const before = read();
         requireSafe(!saved.raw && !automatic());

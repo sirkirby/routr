@@ -582,3 +582,54 @@ test("a replacement server can start while the matching connection is closing", 
   await server.disconnect();
   expect((await replacement)?.joined.participant).toBe(server.joined.participant);
 });
+
+test("clear carries the inbox across new hook identities on the surviving server only", async () => {
+  const { open, env, connect, hook, start, end, event, api, file, session } = await setup();
+  const { server, ask, approve } = await connect();
+  const id = server.joined.participant, message_id = ask(alpha, "kept"), args = { message_id };
+  const grant = await approve("read", args);
+  const delivery = () => api.roster(alpha).find(m => m.participant === id)?.delivery;
+  const next = crypto.randomUUID();
+  const child = (session, extra) => open({ env: { ...env, CLAUDE_CODE_SESSION_ID: session, ...extra } });
+  const clear = { ...start, source: "clear", session_id: next };
+  const second = await child(next);
+  expect(await second.hook(clear)).toBe("outside");
+  await hook({ ...end, reason: "clear" });
+  expect(delivery()).toBe("unavailable");
+  const listing = server.available();
+  expect(await (await child(next, { HC_TERMINAL_SOCKET: "other" })).hook(clear)).toBe("outside");
+  expect(await second.hook({ ...clear, forked_from_id: session })).toBeUndefined();
+  expect(await second.hook(clear)).toBe("startup");
+  expect(await listing).toBe(true);
+  expect(delivery()).toBe("inbox");
+  expect(await second.connect()).toBeUndefined();
+  expect(await server.invoke("read", grant)).toBeUndefined();
+  expect(await hook(event("requests"))).toBeUndefined();
+  await hook(end);
+  const first = await second.hook({ ...event("read", args), session_id: next });
+  expect((await server.invoke("read", { ...args, callId: first })).correspondence).toBe("kept");
+  await second.hook({ ...end, reason: "clear", session_id: next });
+  const thirdId = crypto.randomUUID(), third = await child(thirdId);
+  expect(await third.hook({ ...clear, session_id: thirdId })).toBe("startup");
+  await second.hook({ ...end, session_id: next });
+  expect(await server.available()).toBe(true);
+  for (const secret of [session, next, thirdId]) expect(readFileSync(file, "utf8")).not.toContain(secret);
+  await third.hook({ ...end, session_id: thirdId });
+  expect(delivery()).toBeUndefined();
+});
+
+test("a late clear and a resume cannot claim a detached or retired address", async () => {
+  const { open, env, connect, hook, start, end, advance } = await setup();
+  const { server } = await connect();
+  await hook({ ...end, reason: "clear" });
+  advance(10_000);
+  const next = crypto.randomUUID();
+  const other = await open({ env: { ...env, CLAUDE_CODE_SESSION_ID: next } });
+  expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
+  await server.disconnect();
+  expect(await hook({ ...start, source: "resume" })).toBe("outside");
+  expect(await (await open()).connect()).toBeUndefined();
+  advance(10 * 60_000);
+  expect(await other.hook({ ...start, session_id: next, source: "clear" })).toBe("outside");
+  expect(await (await open()).connect()).toBeUndefined();
+});

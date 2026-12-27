@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { workerEndpoint } from "../../src/teams/claude-worker.ts";
 import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
-import { participate } from "../../src/teams/claude-session.ts";
+import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { projectStore, TeamError } from "../../src/teams/store.ts";
 import { approveRequest, invokeRequest } from "../../src/teams/requests.ts";
 import { messageKey } from "../../src/teams/mail.ts";
@@ -454,4 +454,46 @@ test("a lead detaching before discovery cannot sponsor a new worker connection",
   ownerStatus("open");
   expect(await channel.available()).toBe(true);
   await channel.disconnect();
+});
+
+test("an enrolled worker can read a reply after clear and during a bounded exit grace", async () => {
+  const { cwd, clock, start, open, grant, worker, api, owner, advance } = setup();
+  await start();
+  api.launch(alpha, worker.run, "accepted");
+  const channel = await (await open()).connect();
+  const terminal = { address: "t7", state: "live", status: "idle", parent: null,
+    foreground: { pid: process.ppid, name: "claude", cwd, argv: ["claude"] } };
+  const session = crypto.randomUUID(), next = crypto.randomUUID();
+  const endpoint = id => claudeSession(cwd, { clock, env: { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local",
+    CLAUDE_CODE_SESSION_ID: id, CLAUDE_CODE_ENTRYPOINT: "cli" }, run: async () => ({ code: 0, out: JSON.stringify(terminal), err: "" }) });
+  const lead = await endpoint(session);
+  await lead.hook({ cwd, hook_event_name: "SessionStart", source: "startup", session_id: session });
+  const server = await lead.connect();
+  // Transfer the fixture reservation to the verified server before exercising the hooks.
+  projectStore(cwd, clock).edit(s => {
+    const w = s.members.find(m => m.worker?.owner === owner);
+    w.worker.owner = server.joined.participant;
+  });
+  expect(await channel.available()).toBe(true);
+  const call = async (name, args) => channel.invoke(name, await grant(name, args));
+  const key = messageKey(clock());
+  const { question } = await call("question", { key, text: "What changed?" });
+  await lead.hook({ cwd, session_id: session, hook_event_name: "SessionEnd", reason: "clear" });
+  const cleared = await endpoint(next);
+  expect(await cleared.hook({ cwd, session_id: next, hook_event_name: "SessionStart", source: "clear" })).toBe("startup");
+  expect(await channel.available()).toBe(true);
+  const use = async (name, args) => server.invoke(name, { ...args, callId: await cleared.hook({
+    cwd, session_id: next, hook_event_name: "PreToolUse", tool_name: "mcp__routr__" + name, tool_input: args }) });
+  expect((await use("read", { message_id: question })).correspondence).toBe("What changed?");
+  expect(await use("reply", { reply_to: question, text: "The key" })).toBeDefined();
+  await cleared.hook({ cwd, session_id: next, hook_event_name: "SessionEnd", reason: "prompt_input_exit" });
+  const resume = await hookResponse(cleared, { cwd, session_id: next, hook_event_name: "SessionStart", source: "resume" });
+  expect(resume.hookSpecificOutput.additionalContext).toContain("routr wait --name");
+  expect(await cleared.connect()).toBeUndefined();
+  expect(await grant("question", { key, text: "new" })).toBeUndefined();
+  advance(599_999);
+  expect(await call("reply", { question })).toMatchObject({ text: "The key" });
+  expect(await channel.available()).toBe(true);
+  advance(1);
+  expect(await channel.available()).toBe(false);
 });

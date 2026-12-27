@@ -10,7 +10,7 @@ export type Caller = Origin & { instance: string } & ({ role: "lead" } | { role:
 export type Reservation = Origin & { run: string; name: string; isolated: boolean };
 type Launch = "reserved" | "blocked" | "uncertain" | "accepted" | "refused";
 type Worker = { run: string; name: string; owner: string; isolated: boolean; launch: Launch; turn: number; stale?: true; drained?: true; notice: string | null };
-export type Member = { id: string; route?: string; announcements?: true; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
+export type Member = { id: string; route?: string; hook?: string; pause?: string; announcements?: true; roster?: string; session: string; instance: string | null; retired: string[]; seen: number;
   description: string; status: "open" | "detached" | "conflict" | "ended"; worker: Worker | null };
 export const identifier = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{32}$/.test(v);
 export const newId = () => randomUUID().replaceAll("-", "");
@@ -45,10 +45,15 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 function validMember(value: unknown): value is Member {
   const m = fields(value), w = fields(m.worker);
   if (Object.hasOwn(m, "route") && (!digest(m.route) || m.status === "ended" || m.worker !== null && !m.instance)) return false;
+  // A Claude lead keeps its server route. After /clear only the current
+  // hook route can approve a call. A paused address never accepts calls.
+  const lead = m.worker === null && !m.announcements && digest(m.route) && (m.status === "open" || m.status === "detached");
+  if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
+  if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || m.pause !== "exit" && !digest(m.pause))) return false;
   if (Object.hasOwn(m, "roster") && (!m.announcements || !digest(m.roster))) return false;
   // Keep the restriction after retirement so stored deliveries can still be checked.
   if (Object.hasOwn(m, "announcements") && (m.announcements !== true || m.worker !== null || !m.route && m.status !== "ended")) return false;
-  return exact(m, ["id", ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
+  return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.announcements ? ["announcements"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&
     identifier(m.id) && digest(m.session) && (digest(m.instance) || m.instance === null && m.worker !== null) &&
     Array.isArray(m.retired) && m.retired.every(digest) && unique(m.retired) && (m.instance === null || !m.retired.includes(m.instance)) &&
     timestamp(m.seen) && description(m.description) && (m.status === "open" || m.status === "detached" && digest(m.route) || m.status === "conflict" || m.status === "ended") &&
@@ -61,7 +66,7 @@ function validMember(value: unknown): value is Member {
 export function validMembers(value: unknown): value is Member[] {
   if (!Array.isArray(value) || !value.every(validMember)) return false;
   const leads = new Set(value.filter((m) => !m.worker && !m.announcements).map((m) => m.id));
-  return unique(value.flatMap(m => m.route ? [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
+  return unique(value.flatMap(m => m.route ? m.hook ? [m.route, m.hook] : [m.route] : [])) && unique(value.map((m) => m.session)) && unique(value.map((m) => m.id)) &&
     unique(value.flatMap((m) => m.worker ? [m.worker.run] : [])) &&
     unique(value.flatMap((m) => m.worker && m.status !== "ended" ? [m.worker.name] : [])) &&
     value.every((m) => !m.worker || leads.has(m.worker.owner));
@@ -80,6 +85,10 @@ export function memberReserve(members: Member[], archive?: string) {
   for (const m of members) {
     if (m.status !== "ended") {
       bytes += "conflict".length - m.status.length + digits - String(m.seen).length;
+      if (m.route && !m.worker && !m.announcements) {
+        if (!m.hook) bytes += ',"hook":""'.length + 64;
+        bytes += m.pause ? 64 - m.pause.length : ',"pause":""'.length + 64;
+      }
       if (m.worker && !m.route) bytes += ',"route":""'.length + 64;
       if (m.instance === null) bytes += JSON.stringify("0".repeat(64)).length - "null".length;
     }
@@ -149,7 +158,7 @@ export function endRoute(members: Member[], origin: Origin, route: string, archi
 // Only a verified replacement on the original route may reopen the inbox.
 // Retire the old instance so its in-flight calls and grants cannot follow.
 export function reconnect(m: Member, route: string, who: Caller, now: number, archived: Archived) {
-  if (m.announcements || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
+  if (m.announcements || m.pause || m.status !== "detached" || m.route !== route || !sameSession(m, who) || who.role !== "lead" ||
     !m.instance || now < m.seen) return false;
   const next = instance(who.instance);
   if (m.instance === next || m.retired.includes(next) || archived(retiredInstance(m, next))) return false;
@@ -211,9 +220,17 @@ export function describe(me: Member, value: string) {
   if (!description(value)) throw new Error("invalid description");
   me.description = value;
 }
+// Keep an existing worker’s inbox usable briefly after a lead exits.
+// Only the original MCP connection may bridge a clear in the same process.
+export const exitGrace = 10 * 60_000;
+export function expirePaused(members: Member[], now: number) {
+  for (const m of members) if (m.pause && (now < m.seen || now - m.seen >= exitGrace)) end(members, m);
+}
 export function end(members: Member[], me: Member) {
   for (const m of members) if (m === me || m.worker?.owner === me.id) {
     delete m.route;
+    delete m.hook;
+    delete m.pause;
     delete m.roster;
     m.status = "ended";
     m.description = "";
