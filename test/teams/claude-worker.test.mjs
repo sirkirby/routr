@@ -11,13 +11,14 @@ import { messageKey } from "../../src/teams/mail.ts";
 import { accept, finish, publish } from "../../src/teams/continuation.ts";
 import { alpha, fixture, spec, test } from "./fixture.mjs";
 
+const ownerRoute = "a".repeat(64);
 function setup(isolated = false, f = fixture(), name = "writer", digit = "a") {
   const { api, clock, cwd, peer, reserve } = f;
   const owner = api.join(alpha).participant;
   participate(cwd, true, clock);
-  projectStore(cwd, clock).edit(s => { s.members.find(m => m.id === owner).route = "a".repeat(64); });
+  projectStore(cwd, clock).edit(s => { s.members.find(m => m.id === owner).route = ownerRoute; });
   const worker = { ...spec(name, digit, isolated), session: crypto.randomUUID() };
-  const target = reserve(alpha, worker);
+  const target = reserve(alpha, worker, ownerRoute);
   const state = changes => writeFileSync(join(recordStore().runDir(worker.name), "state.json"), JSON.stringify({
     format: 1, gen: 1, session_id: worker.session, state: "working", turn: 1, turns: [{ turn: 1 }],
     holder_pid: process.pid, harness_pid: process.ppid, ...changes,
@@ -249,8 +250,8 @@ test("only a cleaned up pending run can be retired and its old session stays ret
   rmSync(dir, { recursive: true });
   expect(await use("retire_worker", run)).toEqual({ retired: true });
   expect(await f.open()).toBeUndefined();
-  expect(() => f.reserve(alpha, f.worker)).toThrow();
-  expect(f.reserve(alpha, spec(f.worker.name, "b"))).not.toBe(f.target);
+  expect(() => f.reserve(alpha, f.worker, ownerRoute)).toThrow();
+  expect(f.reserve(alpha, spec(f.worker.name, "b"), ownerRoute)).not.toBe(f.target);
 });
 
 test("a linked answer is private and a refused notice needs an explicit new approval to retry", async () => {

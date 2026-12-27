@@ -37,9 +37,9 @@ export function fixture() {
     mkdirSync(folder, { recursive: true });
     store.write(folder, newRecord({ id: s.run, name: s.name, kind: s.harness, cwd: peer, model: "fixture" }, { backend: "headless" }));
   }
-  function reserve(owner, s) {
+  function reserve(owner, s, hook) {
     prepare(s);
-    return recordStore().tryRead(s.name, () => api.reserve(owner, s));
+    return recordStore().tryRead(s.name, () => api.reserve(owner, s, hook));
   }
   function confirm(owner, s) {
     writeFileSync(join(recordStore().runDir(s.name), "state.json"), JSON.stringify({
