@@ -609,6 +609,28 @@ test("a clear between reservation attempts rejects the old launch but accepts a 
   });
 });
 
+test("settlement during clear records only the original reservation and does not renew its owner", async () => {
+  const { api, prepare, confirm, cwd, clock, advance, owner } = await setup();
+  const project = projectStore(cwd, clock), store = recordStore(), route = "1".repeat(64);
+  const lead = s => s.members.find(m => m.id === owner);
+  project.edit(s => { lead(s).route = route; });
+  const first = spec("writer", "a"), second = spec("reader", "b");
+  const enroll = api.enrollment(alpha, false, { hook: route, current: async () => true });
+  prepare(first);
+  prepare(second);
+  const settle = await store.lock(first.name, () => enroll(first));
+  confirm(alpha, first);
+  const seen = clock();
+  project.edit(s => { Object.assign(lead(s), { status: "detached", pause: "2".repeat(64), seen }); });
+  advance(500);
+  await expect(store.lock(second.name, () => enroll(second))).rejects.toThrow("unavailable");
+  expect(await settle("accepted")).toBe("accepted");
+  expect(project.edit(s => lead(s))).toMatchObject({ status: "detached", seen });
+  expect(project.edit(s => s.members.filter(m => m.worker).map(m => m.worker.launch))).toEqual(["accepted"]);
+  project.edit(s => { lead(s).instance = "3".repeat(64); });
+  await expect(settle("accepted")).rejects.toThrow("unavailable");
+});
+
 test("clear carries the inbox across new hook identities on the surviving server only", async () => {
   const { open, env, connect, hook, start, end, event, api, file, session } = await setup();
   const { server, ask, approve } = await connect();

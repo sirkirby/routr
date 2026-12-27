@@ -2213,7 +2213,8 @@ Discovery can precede the launch receipt. Calls require confirmation and the mat
 Delivery ends when the original worker stops working. A later resumed process cannot take over that inbox.
 The approval must be current when launch begins. After worktree creation, Routr rechecks the owner
 and the approving hook on each reservation attempt. A clear before reservation invalidates that launch.
-A clear after reservation does not cancel a worker already being started.
+A clear after reservation does not cancel a worker already being started. The original server can
+record that reservation's outcome while paused without extending the pause or authorizing another launch.
 When launch stops before `prompted`, `stage` identifies the last check or action. Values are `inputs`
 (including advice), `route`, `environment`, `name`, `channel`, `worktree`, `account` and `start`.
 The `warnings` array contains only applicable codes `worktree_left`, `branch_changed`, `branch_unowned`

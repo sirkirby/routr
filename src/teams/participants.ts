@@ -199,11 +199,27 @@ export function join(members: Member[], who: Caller, now: number, previous: stri
   return { state: m.worker && m.worker.launch !== "accepted" ? "pending" as const : "joined" as const, participant: m.id };
 }
 
-export function boundInstance(members: Member[], who: Caller, now: number) {
+// Claude's server keeps its original route when /clear replaces the hook.
+export const approvalRoute = (m: Member) => m.hook ?? m.route;
+
+function matchingInstance(members: Member[], who: Caller, now: number) {
   const m = find(members, who);
-  if (!m || m.status !== "open" || m.instance !== instance(who.instance))
-    throw new Error("inactive");
+  if (!m || m.instance !== instance(who.instance)) throw new Error("inactive");
   if (now < m.seen) throw new Error("clock changed");
+  return m;
+}
+export function boundInstance(members: Member[], who: Caller, now: number) {
+  const m = matchingInstance(members, who, now);
+  if (m.status !== "open") throw new Error("inactive");
+  return m;
+}
+// Reporting a launch already reserved by this server grants no new work.
+// Never refresh the deadline of a paused address.
+export function settlementOwner(members: Member[], who: Caller, now: number) {
+  const m = matchingInstance(members, who, now);
+  if (who.role !== "lead") throw new Error("inactive");
+  if (m.status === "open") m.seen = now;
+  else if (m.status !== "detached" || !m.pause) throw new Error("inactive");
   return m;
 }
 export function active(members: Member[], who: Caller, now: number) {

@@ -9,7 +9,7 @@ import { realPath } from "../platform/state-files.ts";
 import { envOn } from "../platform/worker-env.ts";
 import { WORKER_LABEL } from "../workers/worker-record.ts";
 import { direct, directTool } from "./claude.ts";
-import { active, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
+import { active, approvalRoute, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart, withdraw } from "./participation.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
@@ -63,7 +63,7 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
   // Both hook and server must be children of this exact foreground process.
   // Only a matched clear may change the hook session while the server lives.
   const terminal = createHash("sha256").update(JSON.stringify([project.project, generation, path, socket, address, parent])).digest("hex");
-  const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && (m.hook ?? m.route) === route);
+  const hookOwner = (s: State) => s.members.find(m => !m.worker && !m.announcements && approvalRoute(m) === route);
   const bound = () => process.ppid === parent && env.CLAUDE_CODE_SESSION_ID === session && env.HC_TERMINAL_ID === address &&
     env.HC_TERMINAL_SOCKET === socket && independent();
   const chosen = (s: State) => bound() && s.participation?.generation === generation ? s.participation : undefined;
@@ -266,8 +266,9 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
               return await invokeRequest(project, (s, now) => {
                 const me = member(s, now);
                 if (!me) return;
-                approved ??= me.hook ?? route;
-                if (approved === (me.hook ?? route)) return me;
+                const hook = approvalRoute(me);
+                approved ??= hook;
+                if (approved === hook) return me;
               }, connected, name, input, {
                 signal,
                 start: async (args, current) => approved

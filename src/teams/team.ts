@@ -5,7 +5,7 @@ import type { Enrollment } from "../launch/launch.ts";
 import { projectStore, retryBusy } from "./store.ts";
 import { pair } from "./peers.ts";
 import { setPeers, peerHistory, inbox, receive, sent, submit } from "./mail.ts";
-import { current, defaultLease, describe, end, join, reserve, reportLaunch, roster, type Caller, type Member, type Reservation } from "./participants.ts";
+import { approvalRoute, current, defaultLease, describe, end, join, reserve, reportLaunch, roster, settlementOwner, type Caller, type Member, type Reservation } from "./participants.ts";
 
 export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {}) {
   if (!Number.isSafeInteger(lease) || lease < 1) throw new Error("invalid lease");
@@ -17,7 +17,7 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
   };
   const bind = (who: Caller, worker: Reservation, hook?: string) => project.edit((s, now, archived) => {
     const owner = actor(s.members, who, now);
-    if ((owner.hook ?? owner.route) !== hook) throw new Error("lead changed");
+    if (approvalRoute(owner) !== hook) throw new Error("lead changed");
     checkReservation(project, worker);
     return reserve(s.members, owner, worker, archived);
   });
@@ -27,9 +27,10 @@ export function team(cwd: string, { clock = Date.now, lease = defaultLease } = {
     const participant = await retryBusy(() => bind(who, { ...worker, isolated }, approval?.hook), 4, approval?.current);
     // Once reserved, record the outcome even if the lead has since cleared.
     return (result) => retryBusy(() => project.edit((s, now) => {
-      const owner = actor(s.members, who, now), member = s.members.find((m) => m.id === participant);
+      const owner = settlementOwner(s.members, who, now), member = s.members.find((m) => m.id === participant);
+      if (member?.worker?.owner !== owner.id || member.worker.run !== worker.run) throw new Error("unknown reservation");
       // A prompt receipt alone cannot bind the wrong or unreadable retained session.
-      const confirmed = result === "accepted" && (!member || !confirmedRun(project, member)) ? "uncertain" : result;
+      const confirmed = result === "accepted" && !confirmedRun(project, member) ? "uncertain" : result;
       reportLaunch(s.members, owner, worker.run, confirmed);
       return confirmed;
     }));
