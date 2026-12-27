@@ -5,6 +5,10 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+## v1.0.0 — 2026-12-27
+
+[Full notes](docs/releases/v1.0.0.md)
+
 - Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
 - Register local teams during setup for signed-in Claude Code and Codex accounts and remember when you turn either off. (#339)
 - Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
