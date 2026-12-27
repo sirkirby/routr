@@ -65,7 +65,11 @@ What each needs, and how it did on routr's tests:
   elsewhere (11 GB). It needs a GPU or Apple Silicon: on a CPU alone a brief takes longer than routr waits. 70 to 72
   of 104 levels right, more often too low. The model is a download of more than 10 GB.
 
-Set the ordered list: `routr setup --yes --decision typesafe,cloudflare:clef-flash`. A single choice works too.
+On first setup, choosing decision models also registers local teams for enabled, signed-in default
+Claude Code and Codex accounts. To defer registration while choosing subscriptions, run
+`routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash`. A single choice works too.
+Then run full setup or enable individual teams. Disabling a subscription later leaves its team
+registration intact. Use `routr team disable` or `routr team disable codex` to remove it.
 Equivalent decision settings are kept as they are; duplicate choices are dropped with a warning.
 The guided screen offers a first model and an optional backup. Ollama is tried after every hosted entry, whatever
 its position in the list, because it may need to load. Each hosted attempt has an 8 s cut; the whole decision has
