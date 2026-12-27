@@ -1,6 +1,6 @@
 // processes.ts: every process routr starts, and how
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, win32 } from "node:path";
 import { cmdArg, cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
 import { realPath } from "../../src/platform/state-files.ts";
@@ -157,7 +157,18 @@ test("doctor finds a harness by the rule start() uses on Windows, so what it cal
   expect(offPath("gem", { platform: "win32", dirHome: "C:\\Users\\u", env: WIN_ENV, exists })).toBeNull();
 });
 
-test.skipIf(process.platform === "win32")("off Windows, doctor's which is a plain PATH search, unchanged", async () => {
+test.skipIf(process.platform === "win32")("Unix harness lookup skips directories and files without execute access", async () => {
+  const { which } = await import("../../src/setup/doctor.ts");
+  const first = scratch("lookup-dir"), second = scratch("lookup-file"), third = scratch("lookup-bin");
+  mkdirSync(join(first, "codex"));
+  writeFileSync(join(second, "codex"), "", { mode: 0o600 });
+  writeFileSync(join(third, "codex"), "", { mode: 0o700 });
+  expect(which("codex", { path: first })).toBeNull();
+  expect(which("codex", { path: second })).toBeNull();
+  expect(which("codex", { path: [first, second, third].join(":") })).toBe(join(third, "codex"));
+});
+
+test.skipIf(process.platform === "win32")("off Windows, doctor's which searches PATH in order", async () => {
   const { offPath, which } = await import("../../src/setup/doctor.ts");
   const files = new Set(["/a/codex", "/b/codex", "/b/kiro-cli", "/h/.local/bin/agy", "/opt/homebrew/bin/herdr"]);
   const exists = (p) => files.has(p);

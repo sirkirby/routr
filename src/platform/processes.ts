@@ -99,6 +99,12 @@ export function resolveCommand(cmd: string, { env = process.env, cwd = process.c
   return null;
 }
 
+// Execute access alone also admits directories. Keep the PATH entry for
+// setup and resolve its target only for callers that need the real file.
+export function executableFile(path: string) {
+  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; }
+}
+
 // POSIX: the file a bare command name runs, the first executable file of that name on PATH as a shell finds it,
 // its links followed; null when there is none, when a relative or empty PATH entry comes first (the file would
 // depend on the folder it runs in), and on Windows, where nothing asks yet.
@@ -106,7 +112,7 @@ export function installedAt(cmd: string, { env = process.env, platform = process
   if (platform === "win32") return null;
   for (const dir of String(env.PATH ?? "").split(":")) {
     if (!dir.startsWith("/")) return null;
-    try { const p = join(dir, cmd); accessSync(p, constants.X_OK); if (statSync(p).isFile()) return realpathSync.native(p); } catch {}
+    try { const p = join(dir, cmd); if (executableFile(p)) return realpathSync.native(p); } catch {}
   }
   return null;
 }

@@ -140,6 +140,8 @@ request to judge missing readings applies only to true fallback or unavailable u
   naming the folder to add to PATH when `off_path` has one, and leaves out the step that offers herdr or the Herdr
   app, which is given elsewhere when neither `herdr` nor `hc` is on PATH. Herdr's skill is asked for
   when herdr is installed and either the lead is in a herdr session or `hc` was not found.
+- On Unix, `doctor` and setup look for executable files. A directory or a file without execute
+  permission is skipped even if its name matches a command earlier on PATH.
 - `doctor` reads Grok Build's usage in the call through its CLI.
 - `doctor` JSON's `sign_in`, on a harness and on an extra account, is the sentence saying why it gets no work. On
   a harness that is installed it is how to sign in. On one whose command is not on PATH (`installed: false`) it
