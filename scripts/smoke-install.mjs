@@ -1,5 +1,6 @@
 // Run with a trusted prior release asset and SHA256SUMS. Only the local
 // download server sees the candidate. Both installations use temporary homes.
+import { removeWhenFree } from "./remove-when-free.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -135,5 +136,6 @@ try {
   await walk(false);
   await walk(true);
 } finally {
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  const waited = await removeWhenFree(root);
+  console.log(target, "temporary folder removed after", waited.toFixed(1), "seconds");
 }

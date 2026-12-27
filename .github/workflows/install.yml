@@ -7,6 +7,7 @@ on:
       - install.sh
       - install.ps1
       - scripts/smoke-install.mjs
+      - scripts/remove-when-free.mjs
       - scripts/fixtures/install-claude.mjs
 permissions: { contents: read }
 jobs:
@@ -23,7 +24,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { persist-credentials: false }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
