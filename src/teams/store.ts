@@ -40,38 +40,6 @@ function directory(home: string, root: string) {
   if (realPath(root) !== dirname(dir)) throw new Error("state moved");
   return dir;
 }
-// A pre-reservation snapshot can have no room even for one transient
-// approval. Pack only while it is outstanding. Retry keys cannot
-// contain commas, and a single answer can have many thousands of them.
-// Restore them before validation and accounting so durable edits never
-// spend the savings. The next spend or expiry writes ordinary JSON again.
-function packed(s: State) {
-  return { ...s, format: "approval",
-    members: s.members.map(({ description: d, ...rest }) => ({ ...rest, d })),
-    messages: s.messages.map(m => ({ ...m, keys: m.keys.join(",") })) };
-}
-function unpack(value: unknown) {
-  const s = fields(value);
-  if (s.format !== "approval") return value;
-  if (!Array.isArray(s.permits) || !s.permits.length || !Array.isArray(s.members) || !Array.isArray(s.messages))
-    throw new Error("invalid team state");
-  for (const item of s.members) {
-    const m = fields(item);
-    if (!Object.hasOwn(m, "d") || Object.hasOwn(m, "description")) throw new Error("invalid team state");
-    m.description = m.d;
-    delete m.d;
-  }
-  for (const item of s.messages) {
-    const m = fields(item);
-    if (typeof m.keys !== "string") throw new Error("invalid team state");
-    // Bound allocation even for malformed input consisting only of commas.
-    const keys = m.keys.split(",", Math.floor(m.keys.length / 43) + 1);
-    if (keys.join(",") !== m.keys) throw new Error("invalid team state");
-    m.keys = keys;
-  }
-  s.format = 1;
-  return s;
-}
 function valid(value: unknown, project: string, loading = false): value is State {
   const s = fields(value);
   const keys = ["format", "project", "members", "messages", "pairs"];
@@ -241,14 +209,15 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
       if (!underGuard(file, () => {
         const present = stat(file);
         if (present) check(file, false);
-        const state: unknown = present ? unpack(JSON.parse(readFileSync(file, "utf8"))) : { format: 1, project, members: [], messages: [], pairs: [] };
+        const state: unknown = present ? JSON.parse(readFileSync(file, "utf8")) : { format: 1, project, members: [], messages: [], pairs: [] };
         const now = clock();
         if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
-        // Older snapshots may already occupy the approval slot. Let them
-        // drain, but never let a durable edit increase that deficit.
+        // Count the first approval once, whether pending or already stored.
+        // A development snapshot filled before that reservation can still
+        // shrink or expire in place without changing the format or size cap.
         const occupied = (json: string) => Buffer.byteLength(json) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages);
-        const ceiling = Math.max(limit, Math.min(limit + permitReserve(), occupied(before) + permitReserve(state.permits)));
+        const ceiling = Math.max(limit, occupied(before) + permitReserve(state.permits));
         followInstallation(state, generation, codex);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
@@ -256,17 +225,10 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
         if (!state.permits?.length) delete state.permits;
-        let publication: State | ReturnType<typeof packed> = state;
         let batch = compact(state), after = JSON.stringify(state);
         const fits = () => {
           const bytes = occupied(after);
-          if (bytes + permitReserve(state.permits) > ceiling) return false;
-          if (bytes <= limit) return true;
-          if (!state.permits?.length) return false;
-          const candidate = packed(state);
-          if (occupied(JSON.stringify(candidate)) > limit) return false;
-          publication = candidate;
-          return true;
+          return bytes <= limit && bytes + permitReserve(state.permits) <= ceiling;
         };
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.
@@ -293,7 +255,7 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         }
         const publish = () => {
           if (permission("claude") !== generation || permission("codex") !== codex) throw new Error("installation changed");
-          if (before !== after) writeJsonAtomic(file, publication, { mkdir: false, preserveOnError: true, mode: 0o600 });
+          if (before !== after) writeJsonAtomic(file, state, { mkdir: false, preserveOnError: true, mode: 0o600 });
           return true;
         };
         return (generation || codex) && before !== after ? underGuard(control, publish) : publish();

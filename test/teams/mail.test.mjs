@@ -240,7 +240,7 @@ function capacity() {
   return { ...f, project, fill };
 }
 
-for (const legacy of [false, true]) test(`a full ${legacy ? "legacy " : ""}mailbox still allows a direct hook to approve reading and cancelling mail`, async () => {
+test("a full mailbox still allows a direct hook to approve reading and cancelling mail", async () => {
   const { cwd, clock, api, a, key, fill, file, project, advance } = capacity();
   const session = crypto.randomUUID();
   const env = { HC_TERMINAL_ID: "t7", HC_TERMINAL_SOCKET: "local", CLAUDE_CODE_SESSION_ID: session, CLAUDE_CODE_ENTRYPOINT: "cli" };
@@ -268,12 +268,6 @@ for (const legacy of [false, true]) test(`a full ${legacy ? "legacy " : ""}mailb
   const outgoing = await use("message", { key: key(), to: a, text, request: false });
   fill(0);
   expect(occupied(file)).toBe(8 * 1024 * 1024);
-  if (legacy) {
-    // Before the reservation, all of the slot could be durable text.
-    const state = JSON.parse(readFileSync(file, "utf8"));
-    state.messages[1].text += "x".repeat(permitReserve());
-    writeFileSync(file, JSON.stringify(state) + "\n");
-  }
   expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
   expect(await use("read", { message_id: incoming.message_id })).toMatchObject({ correspondence: text });
   expect((await use("cancel", { message_id: outgoing.message_id })).recipients[0].withdrawn).toBe(true);
@@ -283,6 +277,18 @@ for (const legacy of [false, true]) test(`a full ${legacy ? "legacy " : ""}mailb
   expect(await server.invoke("inbox", { callId: approval })).toBeUndefined();
   expect(JSON.parse(readFileSync(file, "utf8")).format).toBe(1);
   expect(await use("inbox", {})).toEqual([]);
+});
+
+test("snapshots filled before the first approval was reserved can shrink without growing again", () => {
+  const { file, fill, project, api, ask } = capacity();
+  api.message(alpha, { ...ask, text: "x".repeat(128), request: false });
+  fill(0);
+  const state = JSON.parse(readFileSync(file, "utf8"));
+  state.messages[0].text += "x".repeat(permitReserve());
+  writeFileSync(file, JSON.stringify(state) + "\n");
+  project.edit(s => { s.messages[0].text = s.messages[0].text.slice(1); });
+  expect(occupied(file)).toBe(8 * 1024 * 1024 + permitReserve() - 1);
+  expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
 });
 
 test("a bounded snapshot must still fit after short bodies expire", () => {
