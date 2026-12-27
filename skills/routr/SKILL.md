@@ -49,13 +49,10 @@ they cannot use (an empty one) is refused: `ok: false`, with `error`.
 - You are the **orchestrator**: you plan the work, hand it out, judge what comes back, and send it back when it
   falls short → follow "The orchestrator's loop" below, and read `references/harnesses.md`: "For every harness" before your first launch, and a harness's own entry before you launch a worker on it. A user
   can start a session this way by typing `/routr-orchestrate <plan>` (`$routr-orchestrate` in Codex). In the
-  Herdr app, `routr launch` starts each worker's real harness in a tab of its own (`references/herdr-app.md`). Anywhere else outside herdr, it starts Claude Code, Codex, Grok Build, Antigravity and Kiro workers headless (`references/headless.md`).
-  A routr worker is a pane worker in herdr, a terminal worker in the Herdr app, a headless one elsewhere. Your
-  harness's own subagents and teams are the other route: "First, which of two routes" in
-  `references/deciding.md` says which is for what, and each subagent is sized first (the bullet above).
-  Every worker starts with `routr launch` (in a git repository with `--worktree <branch>`, and `--base <ref>` to start from another
-  branch or commit) and ends with `routr cleanup`, the command in its launch result’s `next`. Never close a worker's pane to
-  finish it: that leaves its worktree behind.
+  Herdr app, ordinary launches use tabs (`references/herdr-app.md`), in herdr they use panes and
+  elsewhere they run headless (`references/headless.md`). Enrolled workers always run headless.
+  Use `references/deciding.md` to choose between a worker and a native subagent.
+  Use `routr cleanup` to finish each worker. Closing a pane leaves its worktree behind.
 - The user wants routr **set up, configured, or checked**, or **a setting changed** (a model, an effort, a reserve,
   turning a subscription off) → read `references/setup.md` to set routr up, or `references/settings.md` to change or
   explain one setting.
@@ -86,9 +83,7 @@ Dismiss notices or answers with `ack`. Check `status` and recheck unavailable re
 
 ## The orchestrator's loop
 
-You are the lead agent. In herdr, workers run in panes; in the Herdr app, in tabs; anywhere else, Claude Code, Codex,
-Grok Build, Antigravity and Kiro workers run headless. Your job is to get the user's work done across the subscriptions
-they pay for, without running any one of them hot, and to keep the user informed without making them watch panes.
+As lead, balance work across subscriptions and keep the user informed.
 
 routr says where you are: `dispatch`, `launch`, `wait` and `workers` each carry `where` (where you run, and how a
 worker runs there). You do not test for it. A worker is followed by its name, the same way wherever it runs:
@@ -121,10 +116,12 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    closes".
    Then follow "Deciding" below. Before launch, state the advised and chosen level, model, effort and account, with
    a short reason for each, and the `ROUTR:` line ("Deciding" below).
-3. **Launch** (`references/launch.md`; the task's parts are in `references/task.md`). In a git repository, every
-   worker gets its own worktree (`--worktree <branch>`). The work goes in `--task-file` and your process rules in
-   `--rules-file`; `--model` is required, and `--advice` takes the advice you saved for that exact task. Read the
-   JSON launch prints and follow its `next`. `needs_input` is yours to decide.
+3. **Launch** (`references/launch.md` and `references/task.md`). In Git, give each worker its own
+   `--worktree <branch>` and add `--base <ref>` for a different starting commit. Outside Git, use
+   `--cwd` without `--worktree`. Use `--task-file` for the brief, `--rules-file` for process rules,
+   `--model` and `--advice` for the model and saved advice.
+   Follow the CLI's `next` and decide any `needs_input`. For team dialogue, follow the launch guide's
+   `launch_worker` instructions for enrollment and cleanup.
 4. **Judge, send back, escalate** (`references/judging.md`: read it before you wait). Keep the wait within your tool's
    command limit. Get the worker's full report, take a first read with `routr check --brief <file> --report <file>`, then
    run your own check: a `VERDICT` is the worker's claim. Work that falls short goes back to the same worker with
@@ -132,8 +129,9 @@ first tells you `where.execution` is `terminal`, verify before launch and dispat
    correct missing context or changed requirements first, then use the evidence to change model, effort or harness.
    Before any send-back, read two rules in `references/judging.md` again: "One send-back for one review" and
    "Question a fix before you repeat it".
-5. **Record** (`references/recording.md`). After checking the work, fill launch's record template with the verdict,
-   your check, the level and the cause. Keep its `--launch` and any `--ledger` so your judgement reaches that run.
+5. **Record** (`references/recording.md`). Record the verdict, your check, level and cause.
+   For an enrolled worker, pass its `launch_id` to `--launch`. For a CLI launch, fill in the record
+   template, keeping its `--launch` and any `--ledger` so your judgement reaches that run.
    If record cannot find the launch row, use the full form in `references/recording.md`.
 6. **Integrate and clean up** (`references/cleanup.md`). Once you have verified a worker's work and it has nothing
    left to do, finish it with `routr cleanup`, the command in its launch result's `next`; never close its pane

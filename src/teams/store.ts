@@ -8,7 +8,7 @@ import { fields } from "../platform/fields.ts";
 import { localProject, stillInProject } from "../platform/git-checkout.ts";
 import { folderId, ownRoot, realPath, STATE_DIR, underGuard, writeJsonAtomic } from "../platform/state-files.ts";
 import { followInstallation, validParticipation, validStart, withdraw, type Participation } from "./participation.ts";
-import { activePermits, validPermits, type Permit } from "./permits.ts";
+import { activePermits, permitReserve, validPermits, type Permit } from "./permits.ts";
 import { validPairs, type Pair } from "./peers.ts";
 import { expire, mailReserve, validMail, type Message } from "./mail.ts";
 import { digest, exact, identifier, newId, memberReserve, takeRetired, timestamp, validMembers, type Archived, type Member } from "./participants.ts";
@@ -155,9 +155,9 @@ export function automatic(enable?: boolean, harness: Harness = "claude") {
 }
 
 // Keep a disabled switch as evidence of an unfinished removal until the
-// installer has confirmed that Codex no longer refers to this binary.
-export function finishCodexRemoval() {
-  const dir = teamDirectory(), file = setting(dir, "codex");
+// installer has confirmed that the harness no longer refers to this binary.
+export function finishTeamRemoval(harness: Harness) {
+  const dir = teamDirectory(), file = setting(dir, harness);
   if (!underGuard(setting(dir, "claude"), () => {
     if (installation(file)) throw new TeamError("unavailable");
     if (stat(file)) unlinkSync(file);
@@ -213,14 +213,23 @@ function openProject(cwd: string, clock: () => number, harness: Harness | "proje
         const now = clock();
         if (!valid(state, project, true) || !timestamp(now)) throw new Error("invalid team state");
         const before = JSON.stringify(state), generation = permission("claude"), codex = permission("codex");
+        // Count the first approval once, whether pending or already stored.
+        // A development snapshot filled before that reservation can still
+        // shrink or expire in place without changing the format or size cap.
+        const occupied = (json: string) => Buffer.byteLength(json) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages);
+        const ceiling = Math.max(limit, occupied(before) + permitReserve(state.permits));
         followInstallation(state, generation, codex);
         expire(state, now);
         if (state.participation) state.participation.starts = state.participation.starts.filter(s => validStart(s, now));
         if (state.permits) state.permits = activePermits(state.permits, now);
         result = fn(state, now, retired(dir, project, state.archive));
         if (result instanceof Promise || !valid(state, project)) throw new Error("invalid team change");
+        if (!state.permits?.length) delete state.permits;
         let batch = compact(state), after = JSON.stringify(state);
-        const fits = () => Buffer.byteLength(after) + 1 + memberReserve(state.members, state.archive) + mailReserve(state.messages) <= limit;
+        const fits = () => {
+          const bytes = occupied(after);
+          return bytes <= limit && bytes + permitReserve(state.permits) <= ceiling;
+        };
         // At capacity even one predecessor may need to move out of line.
         // Keep a single batch per edit so its predecessor is always durable.
         if (before !== after && !fits()) {

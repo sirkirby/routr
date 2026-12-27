@@ -1003,6 +1003,10 @@ and appends command hooks in `~/.claude/settings.json`. It adds no permission ru
 under Routr's team state stores the executable path and which containers Routr added. Existing entries,
 even identical ones without a receipt, are never adopted. Disable before moving the executable or uninstalling.
 
+Routr checks each harness for renamed team servers before removing its registration.
+If the same team command appears under a different name, verify the entry and restore its original
+name or remove it yourself before retrying. Completing disablement keeps your setup opt-out.
+
 Stop editing Claude settings while enabling or disabling. Routr checks for changes after calling Claude
 and again before replacing the settings file. Another writer could still race the final check or the CLI.
 Settings and the registry must be ordinary unlinked JSON files if present. On Unix they and the
@@ -1047,7 +1051,7 @@ The endpoints send no team records to the decision model, ledger, telemetry or O
 retain what it reads, including tool results, under its own policies.
 
 An orderly disconnection marks the inbox unavailable. A verified replacement on the same terminal and session
-can reopen it with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
+can wait for the old server to detach within the startup deadline, then reopen the inbox with fresh approvals. A crash or an unwritable project snapshot can leave stale presence.
 A session end retires the address. Reading a question or using plain `reply` never starts another turn.
 
 
@@ -1068,13 +1072,15 @@ run, project, checkout, harness parent PID and session. Only its direct calls ca
 Only one connection can serve the worker at a time. Closing that connection withdraws delivery.
 A replacement process cannot inherit delivery or reminders even when its holder stays alive.
 While the lead reconnects, the original connected worker can still retrieve earlier correspondence.
+When progress confirms cleanup or replacement of an accepted run, its open questions close.
+Retained messages remain readable until expiry. A busy or unreadable run does not prove departure.
 A new connection requires fresh approvals. An unresolved reservation can be retired by its owner
 after the worker folder is verifiably gone. That action never deletes files or resubmits work.
 An isolated reviewer gets no worker endpoint. A missing tool, another process generation or an unsupported
 account leaves the ordinary worker workflow available. Ordinary inbox delivery never starts a new turn or counts as a fix.
 
 An enrolled worker can send a peer note only to another worker on the same team with its lead's explicit
-permission for that pair. The lead can inspect the notes without receiving them. Other leads cannot.
+permission for that pair. Sending requires the lead to remain connected through publication. The lead can inspect the notes without receiving them. Other leads cannot.
 A replacement worker with the same name needs a new grant. Revocation cannot erase what a worker already saw.
 
 A lead may explicitly request a reminder when answering its running worker. The worker receives a fixed

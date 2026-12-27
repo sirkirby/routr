@@ -65,7 +65,8 @@ function eligible(s: State, me: Member, call: Operation) {
     if (!announcementNames.includes(call.name)) return false;
   }
   if (call.name === "peers" || call.name === "peer_history") return !me.worker;
-  if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active;
+  if (call.name === "peer_note") return !!me.worker && !!pair(s.pairs, me.id, call.to)?.active &&
+    s.members.some(owner => owner.id === me.worker?.owner && owner.status === "open");
   if (me.worker && !["roster", "requests", "inbox", "read", "ack", "reply"].includes(call.name)) return false;
   if (call.name === "reply_and_notify") {
     const target = s.members.find(m => m.worker?.run === call.action.run);
@@ -103,22 +104,26 @@ type Verify = (s: State, now: number) => Member | undefined;
 // (for example a full inbox) must never restore a single-use approval.
 export async function spend(project: Project, member: Verify, callId: string, call: Call, signal?: AbortSignal) {
   const until = performance.now() + permitLifetime;
+  let spending = false;
   const take = () => project.edit((s, now) => {
     const me = member(s, now);
-    if (me) return consume(s.permits ?? [], me, callId, call);
+    if (!me) return;
+    const list = s.permits ?? [], before = list.length;
+    const grant = consume(list, me, callId, call);
+    // A mismatched invocation spends the approval too. If publication
+    // fails afterward the original snapshot can still contain its proof.
+    spending = list.length !== before;
+    return grant;
   });
+  const retry = (error: unknown) => error instanceof TeamError && (error.message === "busy" || spending);
   try { return await retryBusy(take, "mail", undefined, signal); }
-  catch (error) {
-    if (!(error instanceof TeamError) || error.message !== "busy") throw error;
-  }
-  // The ordinary retry budget expired. The call has failed. Discard only,
-  // so a later retry cannot use the same approval after seeing a refusal.
-  // A closed server has retired its instance. A replacement cannot use
-  // that proof, even if contention prevented removing it from the snapshot.
+  catch (error) { if (!retry(error)) throw error; }
+  // The call has failed. Only discard the proof while it can still be
+  // replayed. Never publish the requested action on a recovery attempt.
   while (!signal?.aborted && performance.now() < until) {
     await sleep(50, undefined, { signal });
     try { take(); return; }
-    catch (error) { if (!(error instanceof TeamError) || error.message !== "busy") throw error; }
+    catch (error) { if (!retry(error)) throw error; }
   }
 }
 

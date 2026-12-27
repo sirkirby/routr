@@ -488,3 +488,15 @@ test("a scoped check retries brief contention and verifies the route again even 
   expect(checks).toBe(2);
   expect(result.selection).toEqual({ runs: [] });
 });
+
+test("observed worker replacement closes its questions and preserves the text", async () => {
+  const { api, s, clock, record } = setup(), who = worker(s);
+  const to = api.roster(who).find(m => m.role === "lead").participant;
+  const q = api.message(who, { to, key: messageKey(clock()), text: "Which key?", request: true });
+  expect(api.inbox(alpha, true)).toHaveLength(1);
+  record("f".repeat(32));
+  expect((await api.wait(alpha)).workers[0]).toMatchObject({ state: "stale", notice: true });
+  expect(api.inbox(alpha, true)).toHaveLength(0);
+  expect(api.read(alpha, q.message_id).text).toBe("Which key?");
+  expect((await api.wait(alpha)).workers).toEqual([]);
+});

@@ -128,7 +128,13 @@ export async function claudeSession(cwd: string, { env = process.env, run = clie
                 const choice = chosen(s);
                 if (!choice) return "closed";
                 const prior = s.members.find(m => sameSession(m, origin));
-                if (prior) return prior.status === "detached" && prior.route === route ? "ready" : "closed";
+                if (prior) {
+                  // The previous server may still be committing its detach.
+                  // Never claim the route until that write succeeds.
+                  if (prior.route !== route) return "closed";
+                  if (prior.status === "open") return "pending";
+                  return prior.status === "detached" ? "ready" : "closed";
+                }
                 return choice.starts.some(a => a.route === route) ? "ready" : "pending";
               });
               if (state === "closed") return;

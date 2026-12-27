@@ -2086,6 +2086,10 @@ eligible. Resolve the problem and run setup again or use the individual commands
   remove only entries you can verify before retrying. Uninstall, including its dry run, refuses while registration is recorded
   or setup is running. Disablement preserves local correspondence and project exclusions. Uninstall removes both, even without `--purge`.
 
+For either harness, a renamed server pointing to the same Routr team command can prevent cleanup.
+Restore its registered name or remove the entry yourself after verifying it, then retry disablement.
+Successful cleanup clears the pending removal and preserves your choice to keep that harness off.
+
 Use the default home without `ROUTR_HOME`. Claude registration needs `CLAUDE_CONFIG_DIR` unset. Project exclusion and inclusion work with alternate Claude accounts. Codex needs its default `CODEX_HOME`. None of these actions starts an idle session.
 
 ## Codex project announcements
@@ -2124,7 +2128,9 @@ Bad arguments exit 2 with fixed usage on standard error. A hook event or MCP lin
   Routr defines the tool names and who may use them. After initialization, `tools/list` advertises tools
   only to a verified session. The lead server allows up to seven seconds for startup, including its own
   check of the foreground. An empty list is normal elsewhere. A call uses the hook's approval for at most
-  ten seconds, including time spent confirming a permission prompt. If it expires, repeat the call with
+  ten seconds, including time spent confirming a permission prompt. If saving the spent approval fails,
+  Routr can wait for the rest of its lifetime to discard it. This also applies to Codex approvals.
+  Recovery never performs the requested action. If the approval expires, repeat the call with
   fresh approval. Prompt-free use depends on the person's existing permission rules. Routr never adds them.
   A refused operation returns a tool error without the rejected text. A refused lead `reply` suggests
   recovery based only on whether the submitted `callId` has the expected form. Tool results contain JSON
@@ -2205,6 +2211,8 @@ With no arguments, `progress` checks all your workers immediately. Supply up to 
 worker `run` values from `launch_worker` or `roster` in `runs` to narrow the selection. The ledger's
 `run_id` is a different identifier. An empty array checks only mail and any requested roster
 changes. A missing or unrelated run reports `stale` without revealing another team's progress.
+Confirmed cleanup or replacement ends the accepted worker's membership and closes its outstanding
+questions. A busy or unreadable record alone leaves membership unchanged.
 Use `roster_key: null` to see the other local leads. Pass the returned key on later calls to receive
 `leads` only when that view changes. Each entry has `participant`, `description`, `presence` and `delivery`.
 Descriptions are correspondence. Only `progress` returns `roster_key`. Use the separate `key` from `roster`
@@ -2231,7 +2239,7 @@ A worker has the following tools.
 
 Peer notes use the same size limit, retry key and retention as other messages. A worker can have up to
 32 outstanding peer notes across all its peers, leaving room for the lead. A lead can enable a pair
-only for two of its own reachable workers. The workers cannot request an answer from a peer or broadcast.
+only for two of its own reachable workers. A note also needs a connected lead at publication. The workers cannot request an answer from a peer or broadcast.
 Revoking the pair withdraws its deliveries and invalidates outstanding approvals for both notes and grants. Granting the pair
 again does not restore access to old notes. The owner can still inspect retained notes without marking
 them read or acknowledged.

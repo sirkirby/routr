@@ -2,7 +2,8 @@
 
 Read this when you record a worker, each time. The loop is in the skill's `../SKILL.md`.
 
-Use the record entry in launch's `next` after you check the work, while its report is still available.
+For `launch_worker`, use its `launch_id` in the command below and finish with `routr cleanup --worker <name>`.
+For CLI launches use the record entry in launch's `next` after you check the work, while its report is still available.
 Keep the launch id and the ledger from the template so your judgement lands on the worker's own row.
 When the template asks for advice and worker choice, follow the full form below.
 
@@ -22,8 +23,7 @@ that it could not count them. Give an explicit duration when the launch-to-recor
 would include unrelated waiting. A partial report alone establishes no count.
 
 record's `fixes` is another count: the fixes sent to this run's work, those a `--takes-over` launch carried over
-included, and your calls on them (`all: false` when there may be more than routr could count). Attempts count every
-message, an answer to a question too, so judge repeated corrections by `fixes`. `routr assess` counts the runs that had fixes, and
+included, and your calls on them (`all: false` when there may be more than routr could count). Attempts count sends to the harness, including a recorded reminder. Quiet team replies stay in the inbox and add no attempt. Judge repeated corrections by `fixes`. `routr assess` counts the runs that had fixes, and
 your calls by kind, each under the run it was made on.
 
 Classify extra work with repeatable `--cause` on every record. Use `execution` for correcting work against the

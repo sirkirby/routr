@@ -7,7 +7,7 @@ import { fields } from "../platform/fields.ts";
 import { powerShellQuote, quote } from "../platform/herdr.ts";
 import { run } from "../platform/processes.ts";
 import { home } from "../platform/state-files.ts";
-import { referencesCommand, object, requireSafe } from "./team-files.ts";
+import { referencesCommand, object, requireSafe, teamServer } from "./team-files.ts";
 
 type Data = Record<string, unknown>;
 export type CodexCall = (method: string, params: Data) => Promise<unknown>;
@@ -70,7 +70,7 @@ function safeNumbers(value: unknown): boolean {
 
 // Never interpret a matching entry as proof that we installed it. Only the
 // caller holding a completed receipt may request removal.
-export async function codexPlan(call: CodexCall, file: string, binary: string, empty: string[] = []) {
+export async function codexPlan(call: CodexCall, file: string, binary: string, empty: string[] = [], original?: unknown) {
   const { server, groups } = entries(binary);
   const result = fields(await call("config/read", { includeLayers: true }));
   requireSafe(Array.isArray(result.layers));
@@ -82,11 +82,11 @@ export async function codexPlan(call: CodexCall, file: string, binary: string, e
   for (const other of layers) {
     if (other === layer) continue;
     const data = fields(other.config);
-    requireSafe(!Object.hasOwn(fields(data.mcp_servers), "routr") && !hasCodexHook(data.hooks));
+    requireSafe(teamServer(data.mcp_servers, "codex-mcp", binary, original) === undefined && !hasCodexHook(data.hooks));
   }
   const config = fields(layer.config), hooks = fields(config.hooks);
-  requireSafe((config.mcp_servers === undefined || object(config.mcp_servers)) && (config.hooks === undefined || object(config.hooks)));
-  const registered = fields(config.mcp_servers).routr;
+  requireSafe(config.hooks === undefined || object(config.hooks));
+  const registered = teamServer(config.mcp_servers, "codex-mcp", binary, original);
   const installed = registered !== undefined;
   requireSafe(!installed || isDeepStrictEqual(registered, server));
   const edits: { keyPath: string; value: unknown; mergeStrategy: "replace" }[] = [

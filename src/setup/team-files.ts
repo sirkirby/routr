@@ -13,6 +13,19 @@ export const stat = (file: string) => lstatSync(file, { throwIfNoEntry: false })
 export const object = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
 export function requireSafe(ok: unknown): asserts ok { if (!ok) throw new Error(); }
 
+// A renamed or copied server is evidence of a reference, never ownership.
+// Without an executable path (source checkout), check the Routr basename.
+export function teamServer(servers: unknown, endpoint: "claude-mcp" | "codex-mcp", binary: string, original?: unknown) {
+  requireSafe(servers === undefined || object(servers));
+  for (const [name, entry] of Object.entries(fields(servers))) {
+    const { command, args } = fields(entry);
+    if (name === "routr" || typeof command !== "string" || !Array.isArray(args) ||
+      args[0] !== "team" || args[1] !== endpoint) continue;
+    requireSafe(command !== original && (binary ? command !== binary : !/(?:^|[/\\])routr(?:\.exe)?$/i.test(command)));
+  }
+  return fields(servers).routr;
+}
+
 // Reject duplicate keys (including escaped spellings), comments, lossy
 // numbers and invalid UTF-8 before serializing someone else's settings.
 const maxFileBytes = 8 * 1024 * 1024;

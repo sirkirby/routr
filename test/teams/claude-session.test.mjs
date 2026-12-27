@@ -560,3 +560,25 @@ test("incomplete status never delays approval or preserves a spent call", async 
   terminal.status = "idle";
   expect(await server.invoke("requests", grant)).toBeUndefined();
 });
+
+test("a failed approval write cannot authorize the same Claude call again", async () => {
+  const { connect, file } = await setup();
+  const { approve, server } = await connect();
+  const grant = await approve("roster"), tmp = file + ".tmp." + process.pid;
+  writeFileSync(tmp, "occupied");
+  const refused = server.invoke("roster", grant);
+  await Bun.sleep(20);
+  unlinkSync(tmp);
+  expect(await refused).toBeUndefined();
+  expect(await server.invoke("roster", grant)).toBeUndefined();
+  expect(await server.invoke("roster", await approve("roster"))).toBeDefined();
+});
+
+test("a replacement server can start while the matching connection is closing", async () => {
+  const { connect, open } = await setup();
+  const { server } = await connect();
+  const replacement = (await open()).connect(new AbortController().signal);
+  await Bun.sleep(30);
+  await server.disconnect();
+  expect((await replacement)?.joined.participant).toBe(server.joined.participant);
+});

@@ -63,8 +63,11 @@ for a first choice and an optional backup, and say what each needs and how it di
   asking. With `ollama` in the list you set (below), `routr doctor` says whether it answers, names the build and says
   what to do if not. Without a GPU or Apple Silicon a brief can take longer than routr waits. No key.
 
-Set the list with `routr setup --yes --decision typesafe,cloudflare:clef-flash`; one choice works too. On a first setup
-this also adds every signed-in subscription with setup's suggestions: say so before you run it. Ollama is
+Before the first setup, explain that it adds signed-in subscriptions and registers local teams for
+enabled, signed-in default Claude Code and Codex accounts. If still choosing subscriptions, run
+`routr setup --yes --no-teams --decision typesafe,cloudflare:clef-flash` to defer registration.
+One choice works too. Once choices are settled, run full setup or enable individual teams below.
+Changing a subscription later leaves existing registrations in place. Ollama is
 tried after every hosted entry, wherever it is in the list. If none answers, routr still gives advice, at the user's
 fallback level. `ROUTR_DECISION_MODEL`, when the user has it set, replaces the whole list for that call: check for
 it when doctor and the list disagree.
@@ -188,6 +191,9 @@ Use `routr team exclude` in a Git project to withdraw it and its worktrees. `rou
 that exclusion for new sessions. Before moving or uninstalling Routr, disable each registered harness.
 Use `routr team disable` for Claude Code and `routr team disable codex` for Codex.
 Repeat exclusions after moving or recloning a project. Uninstall deletes messages and exclusions.
+
+For either harness, a renamed server can block removal. Verify the team command, restore the
+registered name or remove only the verified entry, then retry disablement. Setup keeps the harness off.
 
 If Claude Code disablement fails, check whether withdrawal succeeded. Retry after other settings changes finish.
 Check that the default Claude account is signed in and its folder and JSON files are owned by the person

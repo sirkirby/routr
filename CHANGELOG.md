@@ -5,8 +5,8 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Keep full team inboxes readable, retire replaced workers and protect renamed servers during removal. (#340)
 - Register local teams during setup for signed-in Claude Code and Codex accounts and remember when you turn either off. (#339)
-
 - Let Codex leads share local project announcements with `routr team enable codex`, separately from Claude Code. (#337)
 - Let local Claude Code leads join when Herdr Core needs a moment to identify the session. Clarify which team tool answers a lead. (#334)
 - Keep mail and reminders with the original worker process and let it retrieve answers while its lead reconnects. (#338)
@@ -16,7 +16,7 @@ A short history of what changed in each routr release, one line per change. Each
 - Claude Code leads can launch a headless team worker, exchange questions and check progress through Routr’s MCP tools. (#330)
 - Enable local Claude Code teams with `routr team enable`, exclude individual Git projects and disable participation before uninstalling. (#329)
 - Local leads can discover each other, exchange questions and coordinate project announcements through the Claude Code team tools. (#328)
-- Added Claude Code hook and MCP endpoints for local team questions. Setup leaves them disabled. (#327)
+- Added Claude Code hook and MCP endpoints for local team questions. (#327)
 - Tools can recognize worker processes through `ROUTR_WORKER=1` even when the lead's session ID is unavailable. (#325)
 - Fixed a race between concurrent commands that could skip a usage refresh or leave telemetry settings busy. (#324)
 

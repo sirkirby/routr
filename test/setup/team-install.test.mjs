@@ -268,3 +268,54 @@ scenario("full setup registers once and skips a second request under the lock", 
   expect(await register()).toBe(false);
   expect(automatic(undefined, "claude")).toBe(true);
 });
+
+scenario("a renamed Claude server blocks removal even after hooks and receipt disappear", async f => {
+  expect(await f.act("enable")).toBe(true);
+  const server = read(f.registry).mcpServers.routr;
+  const unrelated = { other: { ...server, command: "another" }, different: { ...server, args: ["team", "status"] } };
+  const renamed = { mcpServers: { ...unrelated, renamed: server } };
+  write(f.registry, renamed);
+  write(f.settings, original);
+  expect(await f.act("disable")).toBe(false);
+  expect(automatic()).toBe(false);
+  expect(existsSync(f.proof)).toBe(true);
+  unlinkSync(f.proof);
+  expect(await f.act("disable")).toBe(false);
+  expect(await f.act("status")).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+  expect(f.calls).toHaveLength(1);
+  expect(read(f.registry)).toEqual(renamed);
+  write(f.registry, { mcpServers: unrelated });
+  expect(await f.act("disable")).toBe(true);
+  expect(read(f.registry).mcpServers).toEqual(unrelated);
+  writeFileSync(f.settings, "broken");
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});
+
+scenario("completed Claude disable survives later unreadable settings and keeps manual opt-out", async f => {
+  expect(await f.act("enable")).toBe(true);
+  expect(await f.act("disable")).toBe(true);
+  writeFileSync(f.settings, "broken");
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+  expect(registrationDue("claude")).toBe(false);
+  expect(await f.act("status")).toBe(true);
+});
+
+scenario("Claude retries interrupted cleanup without repeating the server deletion", async f => {
+  expect(await f.act("enable")).toBe(true);
+  const setting = join(dirname(f.proof), "automatic.json"), guard = setting + ".takeover";
+  expect(await f.act("disable", { mcp: async args => {
+    await f.mcp(args);
+    writeFileSync(guard, String(process.pid));
+    return true;
+  } })).toBe(false);
+  expect(read(f.proof).stage).toBe("removing");
+  expect(read(setting)).toEqual({ generation: null });
+  expect(teamUninstallBlock(f.root)).toBeDefined();
+  unlinkSync(guard);
+  expect(await f.act("disable")).toBe(true);
+  expect(f.calls).toHaveLength(2);
+  expect(existsSync(setting)).toBe(false);
+  expect(existsSync(f.proof)).toBe(false);
+  expect(teamUninstallBlock(f.root)).toBeUndefined();
+});

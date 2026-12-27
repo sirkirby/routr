@@ -323,3 +323,18 @@ test("an unavailable Codex endpoint never interprets a Claude reply", async () =
   expect(result.error?.code).toBe(-32602);
   await server.close();
 });
+
+test("a failed approval write cannot authorize the same shared Codex call again", async () => {
+  const f = fixture(), a = client(f);
+  automatic(true, "codex");
+  await a.start();
+  const call = a.prepare("roster"), tmp = f.file + ".tmp." + process.pid;
+  await call.approve();
+  writeFileSync(tmp, "occupied");
+  const refused = call.invoke();
+  await Bun.sleep(20);
+  unlinkSync(tmp);
+  expect(await refused).toBeUndefined();
+  expect(await call.invoke()).toBeUndefined();
+  expect(await a.use("roster")).toBeDefined();
+});

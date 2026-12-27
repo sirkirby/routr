@@ -14,6 +14,12 @@ export function validPermits(value: unknown): value is Permit[] {
     return exact(p, ["key", "proof", "request", "issued"]) && digest(p.key) && digest(p.proof) && identifier(p.request) && timestamp(p.issued);
   }) && new Set(value.map((p) => p.key)).size === value.length;
 }
+// Include the optional property and its leading comma. The first live
+// approval spends this space, including when the array was already present.
+const permitBytes = (permits: Permit[]) => JSON.stringify({ permits }).length - 1;
+const slot = permitBytes([{ key: "0".repeat(64), proof: "0".repeat(64), request: "0".repeat(32), issued: Number.MAX_SAFE_INTEGER }]);
+export const permitReserve = (permits?: Permit[]) => permits ? Math.max(0, slot - permitBytes(permits)) : slot;
+
 export const permitLifetime = 10_000;
 export const validAt = (p: Permit, now: number) => now >= p.issued && now - p.issued < permitLifetime;
 export const activePermits = (list: Permit[], now: number) => list.filter(p => validAt(p, now));
