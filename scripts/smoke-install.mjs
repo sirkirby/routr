@@ -119,8 +119,12 @@ async function walk(upgrade) {
   assert.deepEqual(JSON.parse(read(registry)), neighbor);
   writeFileSync(extra, "keep");
   await cli(["uninstall", "--yes"]);
-  for (let i = 0; i < 100 && existsSync(binary); i++) await Bun.sleep(100);
-  assert(!existsSync(binary) && !existsSync(guide) && !existsSync(join(skills, "routr-orchestrate", "SKILL.md")));
+  // Windows moves the running binary aside and removes it after exit.
+  // The temporary home cleanup must not do the uninstaller's work for it.
+  const executables = win ? [binary, binary + ".old"] : [binary];
+  for (let i = 0; i < 100 && executables.some(existsSync); i++) await Bun.sleep(100);
+  for (const file of executables) assert(!existsSync(file), "uninstall left " + file);
+  assert(!existsSync(guide) && !existsSync(join(skills, "routr-orchestrate", "SKILL.md")));
   assert.equal(read(extra), "keep");
   assert.deepEqual(JSON.parse(read(settings)), original);
   assert.deepEqual(JSON.parse(read(registry)), neighbor);
