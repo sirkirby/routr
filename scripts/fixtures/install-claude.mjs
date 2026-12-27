@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+if (!process.env.ROUTR_FIXTURE_HOME || process.env.HOME !== process.env.ROUTR_FIXTURE_HOME) process.exit(1);
 const [command, action, ...args] = process.argv.slice(2);
 if (command === "auth" && action === "status") {
   console.log(JSON.stringify({ loggedIn: true }));

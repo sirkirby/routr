@@ -45,7 +45,7 @@ async function walk(upgrade) {
   write(registry, neighbor);
   write(settings, original);
   const env = {
-    HOME: home, USERPROFILE: home, PATH: [dir, bin, ...path].join(delimiter),
+    HOME: home, USERPROFILE: home, ROUTR_FIXTURE_HOME: home, PATH: [dir, bin, ...path].join(delimiter),
     TMP: home, TEMP: home, TMPDIR: home, ROUTR_NO_UPDATE: "1", ROUTR_NO_SETUP: "1",
     ROUTR_NO_REFRESH: "1", HYPHA_MODE: "off", DO_NOT_TRACK: "1",
     ...(win && { SystemRoot: system, WINDIR: system, ComSpec: join(system, "System32", "cmd.exe"),
@@ -127,7 +127,7 @@ async function walk(upgrade) {
 }
 
 try {
-  await run(["git", "clone", "--no-local", "--depth", "1", "--single-branch", ".", source]);
+  await run(["git", "-c", "core.autocrlf=false", "clone", "--no-local", "--depth", "1", "--single-branch", ".", source]);
   assert.equal(await run(["git", "rev-parse", "HEAD"], { cwd: source }), await run(["git", "rev-parse", "HEAD"]));
   await build("src/routr.ts", candidate);
   mkdirSync(bin);
