@@ -162,6 +162,12 @@ test("direct workers can share a notice only while their lead grants that exact 
   for (const to of ["project", "team", a.owner, a.target])
     expect(await a.grant("peer_note", { ...note, to })).toBeUndefined();
   expect(await a.grant("peer_note", { ...note, request: true })).toBeUndefined();
+  const held = await a.grant("peer_note", note);
+  expect(held.callId).toBeString();
+  project.edit(s => { owner(s).status = "detached"; });
+  expect(await channel.invoke("peer_note", held)).toBeUndefined();
+  project.edit(s => { owner(s).status = "open"; });
+  expect(await channel.invoke("peer_note", held)).toBeUndefined();
   const altered = await a.grant("peer_note", note);
   expect(await channel.invoke("peer_note", { ...altered, text: "other" })).toBeUndefined();
   expect(await channel.invoke("peer_note", altered)).toBeUndefined();

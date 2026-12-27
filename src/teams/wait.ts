@@ -3,14 +3,14 @@
 import { withRun } from "./run.ts";
 import { WORKER_NAME } from "../workers/worker-record.ts";
 import { inbox } from "./mail.ts";
-import { active, defaultLease, digest, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
+import { active, defaultLease, digest, end, identifier, projectLeads, type Caller, type Member } from "./participants.ts";
 import { retryBusy, TeamError, type Project, type State } from "./store.ts";
 
 type Selection = { names?: string[]; runs?: string[]; roster_key?: string | null };
 type Options = Selection & { timeout?: number; pause?: (ms: number) => Promise<void> };
 type Progress = { run: string; state: string; notice: boolean; turns: { turn: number; outcome: string }[] };
 const unavailable = (run: string, state: string): Progress => ({ run, state, notice: false, turns: [] });
-function observe(project: Project, m: Member, run: string): Progress {
+function observe(project: Project, members: Member[], m: Member, run: string): Progress {
   const w = m.worker;
   if (!w || w.run !== run || w.drained) return unavailable(run, "stale");
   const stale = (state = "stale") => {
@@ -34,7 +34,7 @@ function observe(project: Project, m: Member, run: string): Progress {
   });
   if (result.ok) return result.value;
   if (result.reason === "replaced") {
-    if (m.status !== "ended") return stale();
+    end(members, m);
     // Cleanup is conclusive even if the last observation was inconclusive.
     w.drained = true;
     return { ...unavailable(run, "stale"), notice: true };
@@ -54,7 +54,7 @@ export function progress(project: Project, s: State, me: Member, selected?: stri
   const byRun = new Map(owned.map(m => [m.worker!.run, m]));
   const workers = (selected ?? [...byRun.keys()]).map(run => {
     const m = byRun.get(run);
-    return m ? observe(project, m, run) : unavailable(run, "stale");
+    return m ? observe(project, s.members, m, run) : unavailable(run, "stale");
   });
   return { workers, messages: inbox(s, me, "present") };
 }
