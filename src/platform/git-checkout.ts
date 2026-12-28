@@ -21,8 +21,8 @@ export function gitDirectories(cwd: string, env = process.env, timeout?: number)
 export const gitOrigin = (cwd: string) => read(cwd, ["config", "--get", "remote.origin.url"]);
 export const gitBranch = (cwd: string) => read(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
 
-// A trace label may go missing, so its reads stop at one second. A local address may not: a team server opens
-// the project once, and a read stopped then leaves that server without team tools for as long as it runs. With
+// Trace metadata may go missing, so its reads stop at one second. A local address may not: a team server gets
+// one attempt at its first project lookup, and a read stopped then leaves it without team tools while it runs. With
 // the one-second limit, two of these reads were stopped on a 4-core Windows 11 VM running two test suites side
 // by side, where they took up to 1.1 s (2026-12-28). Two seconds fits twice inside the five seconds a harness
 // gives a hook (an enrolled worker's hook reads twice), once inside the three-second ones, and inside the three
