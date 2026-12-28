@@ -127,12 +127,16 @@ export async function callHerdr(run: (args: string[], ms: number) => Promise<Her
   try { return herdrResult(args, await run(args, timeout)); }
   catch (e) { return { ...processFailure("herdr", args, "herdr_unreachable", fields(e).code === "ENOENT"), data: {} }; }
 }
+const gitReads = (args: string[]) => ["rev-parse", "status", "ls-files", "for-each-ref"].includes(args[0]) || args[0] === "worktree" && args[1] === "list";
+// For a git child lost inside its start (the process runner's `lost`): a read is started once more; an action ran,
+// and its exit code is all its caller uses.
+export const gitLost = (args: string[]) => (gitReads(args) ? "again" : "code");
 export async function callGit(run: (dir: string, args: string[]) => Promise<{ code: number | null; out: string } | null>, dir: string, args: string[]) {
   let r;
   try { r = await run(dir, args); } catch {}
   if (!r) return processFailure("git", args, "git_unreachable");
   if (r.code !== 0) return processFailure("git", args, "git_refused");
-  const reads = ["rev-parse", "status", "ls-files", "for-each-ref"].includes(args[0]) || args[0] === "worktree" && args[1] === "list";
+  const reads = gitReads(args);
   const invalid = () => processFailure("git", args, "git_invalid_response");
   if (reads && typeof r.out !== "string") return invalid();
   if (!reads) return { ok: true as const, code: 0, out: "" };

@@ -24,7 +24,7 @@ import { displayCommand, doNext, optionSaid, runNext, templateCommand } from "..
 import { BRANCH, herdrWorktreeFolder, runHerdr } from "../platform/herdr.ts";
 import { count } from "../cli/wording.ts";
 import { answer } from "../cli/output.ts";
-import { callHerdr, callGit, processError, processSteps } from "../platform/process-boundary.ts";
+import { callHerdr, callGit, gitLost, processError, processSteps } from "../platform/process-boundary.ts";
 import { probe } from "../platform/processes.ts";
 import { folderId, realOr, WORKTREES_DIR, worktreeFolder } from "../platform/state-files.ts";
 import { callHc, client, getTerminal, isAddress } from "../platform/hc.ts";
@@ -93,7 +93,7 @@ const paneWorkersIn = (path: string, env: NodeJS.ProcessEnv) => {
   } catch { return []; }
 };
 const herdrLine = (args: string[]) => displayCommand(["herdr", ...args]);
-const gitIn = (dir: string, args: string[]) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true });
+const gitIn = (dir: string, args: string[]) => probe("git", ["-C", dir, ...args], { timeoutMs: 15000, separate: true, lost: gitLost(args) });
 const real = realOr;
 const few = (list: string[]) => list.slice(0, 5).join(", ") + (list.length > 5 ? ` and ${list.length - 5} more` : "");
 

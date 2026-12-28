@@ -4,6 +4,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join, relative, resolve } from "node:path";
 import { cmdLine, npmShimScript, resolveCommand, run, start, startOptions, startSync, stop, windowsCommand, probe } from "../../src/platform/processes.ts";
 import { realPath } from "../../src/platform/state-files.ts";
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { cliEnv, npmShim, scratch } from "../helpers.mjs";
 
 test("spawnSelf invoked by a foreign script starts routr's own entry for every background command", () => {
@@ -337,4 +340,23 @@ test("split UTF-8 stays intact while collecting harness output and settings reje
   expect((await probe(process.execPath, args)).out).toBe("café\n");
   for (const bytes of ["0xc3", "0xff,10"])
     expect(await run(process.execPath, ["-e", "process.stdout.write(Buffer.from([" + bytes + "]))"], { strictUtf8: true })).toBeNull();
+});
+
+test("a child the runtime ended inside its start is not waited for: a read is started again, an action keeps its exit code, anything else has no answer", async () => {
+  // What Bun handed back on a busy macOS machine: the exit code already there, the streams closed, and no event after.
+  const ended = () => Object.assign(new EventEmitter(), { exitCode: 0, signalCode: null, pid: 1, kill() {}, stdin: new PassThrough(), stdout: new PassThrough().destroy(), stderr: new PassThrough().destroy() });
+  let starts = 0;
+  const once = (...a) => (starts++ ? spawn(...a) : ended()), never = () => { starts++; return ended(); };
+  const say = ["-e", "console.log('here')"], began = Date.now();
+  expect(await probe(process.execPath, say, { lost: "again", via: once })).toEqual({ out: "here\n", code: 0 });
+  expect(starts).toBe(2);
+  expect(await probe(process.execPath, say, { lost: "again", via: never })).toBeNull(); // once more, not for ever
+  expect(await probe("git", ["worktree", "add"], { lost: "code", separate: true, via: never })).toEqual({ out: "", err: "", code: 0 });
+  expect(await probe(process.execPath, say, { via: never })).toBeNull();
+  expect(await run(process.execPath, say, { via: never })).toBeNull();
+  expect(await run(process.execPath, say, { status: true, via: never })).toBe(0);
+  expect(Date.now() - began).toBeLessThan(5000); // each limit is 8 or 15 seconds
+  // One that is told of on the next turn after all is an ordinary answer.
+  const told = () => { const c = ended(); c.stdout = new PassThrough(); queueMicrotask(() => { c.stdout.end("late\n"); c.emit("exit", 0, null); c.emit("close", 0, null); }); return c; };
+  expect(await probe(process.execPath, say, { lost: "again", via: told })).toEqual({ out: "late\n", code: 0 });
 });
