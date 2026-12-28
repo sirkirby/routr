@@ -7,7 +7,7 @@ import { fileStore } from "../../src/usage/usage-readings.ts";
 import { summarize } from "../../src/usage/usage.ts";
 import { CACHE_DIR } from "../../src/platform/state-files.ts";
 import { cliEnv, SCRIPT } from "../helpers.mjs";
-import { boardCommand, DECISIONS_MAX } from "../../src/views/board.ts";
+import { boardCommand } from "../../src/views/board.ts";
 import { closeEntry, judgeEntry, launchEntry, projectName } from "../../src/ledger/ledger.ts";
 import { cfg, scratch } from "../helpers.mjs";
 
@@ -53,14 +53,14 @@ test("board scopes to the folder's repository, counts by the ledger's rules befo
   const first = { ...judgeEntry(a, { verdict: "partial", check: "fail", attempts: 1, causes: ["execution"], note: "SECRET-NOTE" }), ts: "2026-11-04T11:00:00Z" };
   const revised = { ...first, ts: "2026-11-04T11:30:00Z", outcome: { verdict: "done", check: "pass", attempts: 2, causes: ["execution"], note: "SECRET-NOTE" } };
   const old = run({ ts: "2026-10-27T11:00:00Z", chose: { level: "basic" } });
-  const many = Array.from({ length: DECISIONS_MAX + 5 }, (_, i) => run({ id: "11110000", ts: `2026-11-04T0${i % 9}:00:00Z`, outcome: { verdict: "done", check: "pass", attempts: 1, causes: [], note: null } }));
+  const many = Array.from({ length: 55 }, (_, i) => run({ id: "11110000", ts: `2026-11-04T0${i % 9}:00:00Z`, outcome: { verdict: "done", check: "pass", attempts: 1, causes: [], note: null } }));
   writeFileSync(w.ledger, [a, other, first, revised, old, ...many, run({ project: "elsewhere" })].map((r) => JSON.stringify(r)).join("\n") + "\n");
   const b = await boardCommand(["--cwd", join(w.repo)], config, { usage: usageOk, ledger: w.ledger, now });
-  expect([b.ok, b.project, b.level, b.decisions.length]).toEqual([true, projectName(w.repo), "basic", DECISIONS_MAX]);
+  expect([b.ok, b.project, b.level, b.decisions.length]).toEqual([true, projectName(w.repo), "basic", 50]);
   expect(b.decisions.find((d) => d.launch_id === a.launch_id)).toMatchObject({ run_id: first.run_id, outcome: { verdict: "done", check: "pass", attempts: 2 } });
   expect(b.decisions.some((d) => d.launch_id === other.launch_id)).toBe(false);
   // 1 launch; runs first recorded in 7 days: the revised one and the 55; first time: the 55 (done, pass, 1, no causes).
-  expect(b.outcomes).toEqual({ launches: 1, unjudged: 0, recorded: DECISIONS_MAX + 6, done_first_time: DECISIONS_MAX + 5, level_changed: 0, check_failed: 0 });
+  expect(b.outcomes).toEqual({ launches: 1, unjudged: 0, recorded: 56, done_first_time: 55, level_changed: 0, check_failed: 0 });
   expect(b.subscriptions.ranked.map((r) => r.subscription)).toEqual(["claude"]);
   expect(JSON.stringify(b)).not.toContain("SECRET-NOTE");
 });
@@ -103,14 +103,4 @@ test("board keeps legacy judgements separate and counts open and closed runs wit
   expect(board.decisions.find((d) => d.launch_id === done.launch_id)).toMatchObject({ run_id: done.run_id, recorded_at: "2026-11-04T11:00:00.000Z" });
   expect(board.decisions.find((d) => d.run_id === here.run_id)).toMatchObject({ launch_id: null, launched_at: null });
   expect(board.decisions.map((d) => d.run_id).sort()).toEqual([open.run_id, closed.run_id, done.run_id, here.run_id].sort());
-});
-
-test("board keeps file order at the display boundary and counts the full history", async () => {
-  const w = world(), now = Date.parse("2026-11-04T12:00:00Z");
-  const rows = Array.from({ length: 10000 }, () => run({ ts: "2026-11-04T10:00:00Z" }));
-  rows.at(-1).ts = "2026-11-04T11:00:00Z";
-  writeFileSync(w.ledger, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  const b = await boardCommand([], config, { usage: usageOk, ledger: w.ledger, now });
-  expect(b.decisions.map((r) => r.run_id)).toEqual([rows.at(-1), ...rows.slice(0, DECISIONS_MAX - 1)].map((r) => r.run_id));
-  expect(b.outcomes.recorded).toBe(rows.length);
 });

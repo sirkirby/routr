@@ -119,6 +119,7 @@ test("Codex's answer is the same however its output is cut, and a count is kept 
   expect((await askCodex(reply(2) + count(THREAD) + reply(3).trimEnd())).used).toEqual({ missing: "no_answer" }); // a last line never finished
   expect((await askCodex(line({ id: 1, result: {} }))).used).toEqual({ missing: "no_answer" });
   expect((await askCodex(null)).used).toEqual({ missing: "no_answer" });
+  expect((await askCodex(reply(2) + count("01a24402-72be-7003-a2a7-1f442d57e5b2") + reply(3))).used).toEqual({ missing: "no_count" });
   // A resume answered for another thread, or refused, is not this session's.
   expect((await askCodex(line({ id: 2, result: { thread: { id: "01a24402-72be-7003-a2a7-1f442d57e5b2" } } }) + count(THREAD) + reply(3))).used).toEqual({ missing: "refused" });
   expect((await askCodex(line({ id: 1, result: {} }) + reply(2, false))).used).toEqual({ missing: "refused" });

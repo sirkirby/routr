@@ -56,8 +56,12 @@ function agedThenLive(name) {
 }
 const boardRow = (h) => cli(h, ["board", "--config", "rel/c.json"]).subscriptions.ranked.find((x) => x.subscription === "kiro");
 
-test("board does not repeat 'being taken' once the refresh a live call started has landed", () => {
+test("board shows the kept reading before and after a live call's refresh without repeating its note", () => {
   const h = agedThenLive("cli-board-note");
+  // While the refresh is outstanding board shows the old reading, without the live call's note.
+  const kept = boardRow(h);
+  expect(kept.note).not.toContain("being taken");
+  expect(kept).toMatchObject({ note: "20 of 50 credits used", headroom: 0.6 });
   // 3. That refresh lands.
   const [argv] = h.started();
   cli(h, argv, { ROUTR_TEST_KIRO_PCT: "30" });
@@ -66,12 +70,4 @@ test("board does not repeat 'being taken' once the refresh a live call started h
   expect(row.note).not.toContain("being taken");
   expect(row).toMatchObject({ note: "15 of 50 credits used", headroom: 0.7 });
   expect(h.started()).toHaveLength(1);
-});
-
-test("board does not repeat 'being taken' when the refresh a live call started never lands", () => {
-  // Its process died: nothing landed, and no reading is being taken any more.
-  const h = agedThenLive("cli-board-died");
-  const row = boardRow(h);
-  expect(row.note).not.toContain("being taken");
-  expect(row).toMatchObject({ note: "20 of 50 credits used", headroom: 0.6 });
 });

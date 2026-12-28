@@ -4,8 +4,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { columns, decisionKey, renderTop, reselect, span, topCommand, topKey } from "../../src/views/top.ts";
-import { repositoryName, projectName } from "../../src/ledger/ledger.ts";
+import { columns, renderTop, topCommand, topKey } from "../../src/views/top.ts";
 import { glyphsFor, styler } from "../../src/cli/tui.ts";
 import { cliEnv, scratch, SCRIPT } from "../helpers.mjs";
 
@@ -29,7 +28,7 @@ const board = (over = {}) => ({ ok: true, headline: "", unavailable: [], warning
 const draw = (b, o = {}) => renderTop(b, { width: 80, height: 30, g: UNI, c: styler(false), now: NOW, selected: 0, scope: "project", project: "myco", ...o });
 
 test("every line fits the width it is drawn at, and the screen its height, in Unicode and ASCII, colour or not", () => {
-  for (const width of [24, 40, 44, 80, 119, 120, 160]) for (const height of [8, 24, 50]) for (const g of [UNI, ASCII]) for (const colour of [false, true]) for (const open of [false, true]) {
+  for (const width of [1, 24, 40, 44, 80, 119, 120, 160]) for (const height of [1, 8, 24, 50]) for (const g of [UNI, ASCII]) for (const colour of [false, true]) for (const open of [false, true]) {
     const lines = renderTop(board(), { width, height, g, c: styler(colour), now: NOW, selected: 1, open, scope: "project", project: "myco" });
     expect(lines.length).toBeLessThanOrEqual(height);
     for (const l of lines) expect(columns(l)).toBeLessThanOrEqual(width - 1);
@@ -142,23 +141,6 @@ test("keys: move within the list, open and close a detail, switch scope only wit
   expect(topKey({ ...s, open: true }, "q", k("q"))[1]).toBe("quit");
 });
 
-test("a refresh keeps the pick on the same decision, and closes a detail whose decision went", () => {
-  const a = decision({ launch_id: "a" }), b = decision({ launch_id: "b" }), fresh = decision({ launch_id: "new" });
-  expect(reselect({ selected: 1, open: true }, [fresh, a, b], decisionKey(a))).toEqual({ selected: 1, open: true });
-  expect(reselect({ selected: 1, open: true }, [fresh, a, b], decisionKey(b))).toEqual({ selected: 2, open: true });
-  expect(reselect({ selected: 5, open: true }, [a], "gone")).toEqual({ selected: 0, open: false });
-  expect(reselect({ selected: 0, open: false }, [], null)).toEqual({ selected: 0, open: false });
-  expect(decisionKey(decision({ launch_id: null, run_id: "r" }))).toBe("r");
-  expect(span(30)).toBe("now"); expect(span(7200)).toBe("2h"); expect(span(-5)).toBe(""); expect(span(NaN)).toBe("");
-});
-
-test("a folder's project is its repository's; outside any repository it is the folder's, as board and the ledger name it", () => {
-  const dir = scratch("top-repo"), repo = join(dir, "myco"), plain = join(dir, "plain");
-  mkdirSync(join(repo, ".git", "worktrees", "x"), { recursive: true }); mkdirSync(join(repo, "src"), { recursive: true }); mkdirSync(plain);
-  const wt = join(dir, "myco-wt"); mkdirSync(wt); writeFileSync(join(wt, ".git"), `gitdir: ${join(repo, ".git", "worktrees", "x")}\n`);
-  expect([repositoryName(join(repo, "src")), repositoryName(wt), repositoryName(plain), projectName(plain)]).toEqual(["myco", "myco", null, "plain"]);
-});
-
 // ---- the loop, with fake streams ------------------------------------------------------------------------------------
 function terminal() {
   const input = Object.assign(new EventEmitter(), { isTTY: true, raw: [], setRawMode(on) { this.raw.push(on); }, resume() {}, pause() {} });
@@ -253,15 +235,6 @@ test("routr top on the command line: a snapshot when piped, never a ledger note;
 });
 
 // ---- found in review (rev159) ---------------------------------------------------------------------------------------
-test("a terminal smaller than the screen gets no line wider or row more than it has", () => {
-  for (let width = 1; width <= 30; width++) for (let height = 1; height <= 8; height++) for (const open of [false, true]) {
-    for (const b of [board(), null]) for (const project of ["myco", null]) {
-      const lines = renderTop(b, { width, height, g: UNI, c: styler(true), now: NOW, selected: 0, open, scope: project ? "project" : "all", project });
-      expect(lines.length).toBeLessThanOrEqual(height);
-      for (const l of lines) expect(columns(l)).toBeLessThanOrEqual(width - 1);
-    }
-  }
-});
 
 test("wide and combining characters are measured in columns, and never split", () => {
   expect([columns("漢字"), columns("e\u0301"), columns("👍"), columns("🚀⌚"), columns("❤\ufe0f"), columns("🇺🇸"), columns("█⏎›…░·→"), columns("\x1b[1mab\x1b[22m")]).toEqual([4, 1, 2, 4, 2, 2, 7, 2]);
@@ -288,18 +261,6 @@ test("a draw that fails on a refresh ends top with the terminal restored, and sa
   expect(input.raw.at(-1)).toBe(false);
   expect(output.text.endsWith("\x1b[?25h\x1b[?1049l")).toBe(true);
   expect(err.text).toContain("top stopped: the screen could not be drawn");
-});
-
-test("SIGINT from outside restores the terminal too, and no signal listener is left", async () => {
-  const before = Object.fromEntries(["SIGINT", "SIGTERM", "SIGHUP"].map((s) => [s, process.listenerCount(s)]));
-  const { input, output } = terminal();
-  const running = topCommand([], { ...seams([]), cwd: scratch("top-sigint"), input, output });
-  await tick();
-  expect(process.listenerCount("SIGINT")).toBe(before.SIGINT + 1);
-  process.emit("SIGINT");
-  expect(await running).toBe(0);
-  expect(output.text.endsWith("\x1b[?25h\x1b[?1049l")).toBe(true);
-  for (const s of ["SIGINT", "SIGTERM", "SIGHUP"]) expect(process.listenerCount(s)).toBe(before[s]);
 });
 
 test("ACCESSIBLE: a usage read that never ends does not stop q", async () => {

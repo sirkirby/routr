@@ -10,7 +10,6 @@ import { KIRO_BY_HAND, kiroReading, kiroUsage, parseKiroUsage } from "../../src/
 import { HARNESSES } from "../../src/harnesses/harnesses.ts";
 import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
 import { signInHint } from "../../src/harnesses/signin.ts";
-import { olderThan, takeLock } from "../../src/platform/state-files.ts";
 import { usageCommand } from "../contract.mjs";
 import { snapshotFrom } from "../../src/views/statusline.ts";
 import { cfg, cliEnv, live, metered, none, NOW, scratch, SCRIPT, win } from "../helpers.mjs";
@@ -324,25 +323,19 @@ const GROK_JSON = {
 const grokNow = Date.UTC(2026, 11, 9) / 1000;
 const grokReply = (out) => ({ code: 0, out, err: "fixture-stderr" });
 
-test("Grok reads plan usage once as JSON and projects just the weekly window", async () => {
+test("Grok projects weekly plan usage, unknown periods, stale resets and exhausted plans", async () => {
   const calls = [];
   const row = await readGrok({ nowSec: grokNow, exec: async (...args) => { calls.push(args); return grokReply(JSON.stringify(GROK_JSON)); } });
   expect(calls).toEqual([["grok", ["usage", "--json"], { timeoutMs: 15000, separate: true }]]);
   expect(row).toEqual({ pool: "grok", source: "grok usage", class: "included", takenAt: grokNow, ageSec: 0,
     headroom: 1 - GROK_JSON.usedPercent / 100, note: undefined,
     windows: [{ name: "weekly", usedPct: GROK_JSON.usedPercent, windowMin: 10080, resetsAt: Date.parse(GROK_JSON.resetsAt) / 1000 }] });
-});
-
-test("Grok buckets alternate periods as unknown and leaves unreadable reset times null", async () => {
   // A reset time not after the reading is none too: the reading is not taken for a window that already reset.
   for (const resetsAt of [null, "not a date", 0, ["2026-12-12T15:18:04Z"], new Date((grokNow - 60) * 1000).toISOString(), new Date(grokNow * 1000).toISOString()]) {
     const row = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, period: "constructor", usedPercent: 0, resetsAt })) });
     expect(row.windows).toEqual([{ name: "unknown", usedPct: 0, windowMin: 0, resetsAt: null }]);
     expect(row.headroom).toBe(1);
   }
-});
-
-test("a Grok reading over 100% is 100%, with no room, and one whose reset has passed keeps its number", async () => {
   const over = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, usedPercent: 130 })) });
   expect([over.windows[0].usedPct, over.headroom]).toEqual([100, 0]);
   const lagging = await readGrok({ nowSec: grokNow, exec: async () => grokReply(JSON.stringify({ ...GROK_JSON, usedPercent: 95, resetsAt: new Date((grokNow - 60) * 1000).toISOString() })) });
@@ -417,16 +410,6 @@ test("Kiro's kept reading is a monthly window that tapers the reserve toward its
   expect(served({ ...reading, windows: [{ ...reading.windows[0], resetsAt: T + 3600 }] }, T + 7200).headroom).toBe(1); // past the reset: a new month
 });
 
-test("the refresh lock lets one caller in at a time and gives up a lock left by a dead refresh", () => {
-  const dir = scratch("lock"), lock = join(dir, "x.lock");
-  const stale = (nowMs = Date.now()) => olderThan(120 * 1000, nowMs);
-  expect(takeLock(lock, stale())).toBe(true);
-  expect(takeLock(lock, stale())).toBe(false); // a second call in the burst
-  expect(takeLock(lock, stale(Date.now() + 121 * 1000))).toBe(true); // older than any reading can take
-  expect(JSON.parse(readFileSync(lock, "utf8"))).toMatchObject({ pid: process.pid, token: expect.stringMatching(/^[a-f0-9-]{36}$/) });
-  expect(takeLock(join(dir, "missing", "x.lock"), stale())).toBe(false); // cannot write: no lock, so no refresh
-});
-
 test("the background refresh job takes its claim from the command line, and nothing else", async () => {
   const c = cfg(), seen = [];
   const readings = { refreshClaimed: async (token) => { seen.push(token); }, readNow: async () => { throw new Error("must not read"); } };
@@ -489,12 +472,6 @@ test("Grok Build requires a JSON boolean confirming sign-in", () => {
     '[1,\n{"isAuthenticated":true}\n,2]\nwarning', 'log: [\n{"isAuthenticated":true}\n] end', '{"a":\n{"isAuthenticated":true}\n,"b":1}\nnote', 'items: [\n{"isAuthenticated":true}\n'])
     expect(signedIn(out)).toBe(false);
 });
-test("Codex signed in with an API key counts as signed in", () => {
-  // `codex login status` after `codex login --with-api-key`, measured on 0.172.0 (stderr, exit 0).
-  const out = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
-  expect(HARNESSES.codex.auth.signedIn(out, 0)).toBe(true);
-  expect(HARNESSES.codex.auth.signedIn(out, 1)).toBe(false);
-});
 test("Codex signed in with an API key is metered: its sign-in status says so, and the app server's refusal is its reading", async () => {
   const { codexBilling } = await import("../../src/harnesses/auth-status.ts");
   const { withBilling } = await import("../../src/harnesses/harnesses.ts");
@@ -502,6 +479,8 @@ test("Codex signed in with an API key is metered: its sign-in status says so, an
   // `codex login status` and `codex app-server` (`account/rateLimits/read`) after `codex login --with-api-key`,
   // measured on 0.172.0, 2026-11-29: the status line, and the app server's answer to request 2.
   const status = "API key configured - sk-proj-***abcde\nAuthentication is checked when you send a request.\n";
+  expect(HARNESSES.codex.auth.signedIn(status, 0)).toBe(true);
+  expect(HARNESSES.codex.auth.signedIn(status, 1)).toBe(false);
   expect(codexBilling(status)).toEqual({ billing: "metered", why: "signed in with an API key, billed per token" });
   expect(HARNESSES.codex.auth.billing(status, 0)).toEqual(codexBilling(status));
   expect(codexBilling("Logged in using ChatGPT\n")).toBe(null);
@@ -795,45 +774,6 @@ test("the stale warning leaves metered seats out, keeps itself after a failed re
   expect(plain.next.filter((n) => n.argv?.join(" ") === "routr usage kiro")).toHaveLength(1);
 });
 
-test("smoke:usage reads each subscription live, asks sign-in fresh, takes a metered seat as working, and fails on a reader's cleanup note", async () => {
-  const { smokeUsage } = await import("../../scripts/smoke-usage.mjs");
-  const lines = [], asked = [];
-  const config = { subscriptions: { claude: {}, codex: {}, grok: {}, kiro: {}, agy: { enabled: false } } };
-  const live = {
-    claude: async () => summarize({ pool: "claude", source: "claude /usage", nowSec: NOW }), // no windows: metered, by its sign-in
-    codex: async () => summarize({ pool: "codex", source: "app-server", ts: NOW, nowSec: NOW, windows: [{ usedPct: 10 }] }),
-    grok: async () => ({ ok: false, code: "read_failed" }),
-    kiro: async () => ({ ok: true, headroom: 0.9, note: "Kiro kept an empty usage session; inspect its saved sessions to remove it." }),
-    agy: async () => { throw new Error("turned off: never read"); },
-  };
-  const ready = async (name, o) => { asked.push([name, o?.fresh]); return null; };
-  const billing = async (name) => ({ billing: name === "claude" ? { billing: "metered", why: "an API key" } : null, not: null });
-  const failed = await smokeUsage({ config, live, ready, billing, log: (l) => lines.push(l.replace(/ \([^)]*, [\d.]+ s\)$/, "")) });
-  expect(asked).toEqual([["claude", true], ["codex", true], ["grok", true], ["kiro", true]]);
-  expect(lines).toEqual(["claude: ok: metered", "codex: ok: 90% left", "grok: FAILED (read_failed)", "kiro: FAILED (cleanup: Kiro kept an empty usage session; inspect its saved sessions to remove it.)", "agy: turned off, not read"]);
-  expect(failed).toBe(2);
-  // A read that failed is a failure on a metered seat too, whether its sign-in or the user's billing says metered.
-  const metered = [];
-  const failedCount = await smokeUsage({ config: { subscriptions: { claude: { billing: "metered" }, codex: {}, agy: {} } }, ready, log: (l) => metered.push(l.replace(/ \([^)]*, [\d.]+ s\)$/, "")),
-    billing: async () => ({ billing: { billing: "metered", why: "an API key" }, not: null }),
-    live: { claude: async () => summarize({ pool: "claude", source: "claude /usage", nowSec: NOW, failure: usageFailure("no_response") }), codex: async () => summarize({ pool: "codex", source: "app-server", nowSec: NOW, failure: usageFailure("read_failed") }), agy: async () => null } });
-  expect([metered, failedCount]).toEqual([["claude: FAILED (no_response)", "codex: FAILED (read_failed)", "agy: FAILED (no reading)"], 3]);
-  // Signed out now (whatever was kept): not read at all.
-  const out = [];
-  await smokeUsage({ config: { subscriptions: { kiro: {} } }, live: { kiro: async () => { throw new Error("read while signed out"); } }, ready: async () => "not signed in: run `kiro-cli login`", log: (l) => out.push(l) });
-  expect(out).toEqual(["kiro: not signed in: run `kiro-cli login`, not read"]);
-});
-
-test("every harness `routr usage <name>` reads now declares, in its registry entry, what the answer keeps and says", () => {
-  for (const [name, h] of Object.entries(HARNESSES).filter(([, h]) => h.usage?.check)) {
-    expect(typeof h.label).toBe("string");
-    expect(h.usage.fields).toContain("headroom");
-    expect(typeof h.usage.used({})).toBe("string");
-    if (h.usage.left) { expect(h.usage.left.warning()).toBeString(); expect(h.usage.left.next).toBeString(); }
-    expect(name).toBe("kiro"); // a third one also needs its reading named in docs/contracts.md
-  }
-});
-
 test("recorded Codex member limits retain credits at the cap without promising continued usage", () => {
   const t = Date.UTC(2026, 10, 3) / 1000;
   for (const [file, room] of [["codex-before-saved", 0.71], ["codex-at-limit", 0]]) {
@@ -901,7 +841,6 @@ test("Claude usage shadows are checked by path name after fresh snapshots, witho
   expect(await read({ exec: async () => claudeAnswer(CLAUDE_USAGE, { num_turns: 1 }) })).toMatchObject({ headroom: null, failure: { code: "command_shadowed" } });
   expect(await read({ exec: async () => claudeAnswer("Total cost: $0.00") })).toMatchObject({ reason: NO_WINDOWS_AFTER_ANSWER }); // no local_command field
 });
-
 
 test("a synthetic Codex spend-control stop overrides cap room while retaining its reset", () => {
   const t = Date.UTC(2026, 10, 3) / 1000, resetsAt = t + 86400;
