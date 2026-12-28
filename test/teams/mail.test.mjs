@@ -169,7 +169,7 @@ function occupied(file) {
   return raw.length + memberReserve(members, archive) + permitReserve(permits);
 }
 
-// Already presented requests need no wake space and remain through day seven.
+// Requests remain through day seven.
 // Batch submission in one edit and trim the last two bodies for an exact fit.
 function capacity() {
   const f = setup(), { api, cwd, clock, key } = f, project = projectStore(cwd, clock);
@@ -181,7 +181,6 @@ function capacity() {
       for (let i = 0; size < target; i++) {
         const to = recipients[i % recipients.length];
         submit(s, s.members[0], now, { key: key(), to, text: "x".repeat(4096), request: true }, () => true);
-        s.messages.at(-1).recipients[0].presented = true;
         size += JSON.stringify(s.messages.at(-1)).length + 1;
       }
       const excess = size - target;
