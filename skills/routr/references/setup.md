@@ -195,7 +195,7 @@ New registrations need a Claude Code version that supports separate hook argumen
 confirm that, check `claude --version` and ask the person to update if needed.
 Pause other settings edits. This registers a user MCP server and adds three hook groups. Start a fresh
 interactive Claude Code session in any terminal. In a herdr-core terminal it must be that terminal's own
-program, in a terminal no other terminal opened. Sessions already open, resumed or run with `-p` have no team access, even where
+program, in a terminal no other terminal opened. Sessions opened before the registration, resumed or run with `-p` have no team access, even where
 they list the tools: start fresh and check the roster before relying on one.
 
 Use `routr team exclude` in a Git project to withdraw it and its worktrees. `routr team include` clears
