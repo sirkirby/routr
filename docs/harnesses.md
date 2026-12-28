@@ -1309,8 +1309,9 @@ for each invocation and hook trust supplied by flag. One run per case. Two Codex
 and a linked worktree asked and answered each other privately. The asked lead's next prompt carried
 the fixed signal that mail was waiting. A third Codex lead saw neither message in `inbox` or
 `requests`, and its `read` with the question's ID was refused. All three ended on `/quit`.
-With a prototype of the same change earlier that day, a Codex lead and a Claude Code 2.1.346 lead
-asked and answered each other in both directions.
+A Codex lead and a Claude Code 2.1.346 lead, in its default permission mode with the team tools
+allowed, asked and answered each other privately in both directions, and a second Codex lead's `read`
+of the Claude lead's question was refused.
 
 Each Codex session there started its own server process. Several sessions behind one shared Codex
 server were not run live with private mail: a test drives three sessions through one server. Resume
