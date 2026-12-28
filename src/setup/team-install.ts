@@ -48,7 +48,7 @@ function files(root: string, allowAbsent: boolean, binary: string, original?: un
 }
 
 const authenticated = () => signedIn("claude", HARNESSES.claude, { fresh: true });
-const claudeVersion = () => run(HARNESSES.claude.executable, ["--version"], { cwd: home(), exitZero: true, maxBytes: 1024 });
+const claudeVersion = () => run(HARNESSES.claude.executable, ["--version"], { cwd: home(), exitZero: true, maxBytes: 1024, lost: "again" });
 const minimumClaude = "2.1.139"; // Earlier releases do not support the command hook args field.
 const change = async (args: string[]) => await run(HARNESSES.claude.executable, ["mcp", ...args],
   { cwd: home(), status: true, timeoutMs: 15000 }) === 0;

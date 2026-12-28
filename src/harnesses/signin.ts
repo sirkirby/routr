@@ -39,7 +39,7 @@ const billingOf = (value: unknown): Billing | null => { const b = fields(value);
 export async function signInState(name: string, harness: Auth, { fresh = false, nowSec = Date.now() / 1000, file = SIGNED_IN_FILE(), ask = probe }: Options = {}): Promise<Status> {
   const kept = fields(readJson(file)[name]);
   if (!fresh && (kept.state === "yes" || kept.state === "no answer") && typeof kept.ts === "number" && nowSec - kept.ts < KEEP_SEC[kept.state]) return { state: kept.state, billing: kept.state === "yes" ? billingOf(kept.billing) : null };
-  const r = await ask(harness.executable, harness.auth.check);
+  const r = await ask(harness.executable, harness.auth.check, { lost: "again" });
   const state = !r ? "no answer" : harness.auth.signedIn(r.out, r.code) ? "yes" : "no";
   let billing = null;
   if (state === "yes" && r) try { billing = billingOf(harness.auth.billing?.(r.out, r.code)); } catch {}
