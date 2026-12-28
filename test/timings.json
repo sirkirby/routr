@@ -30,7 +30,7 @@
     "test/advice/decision-list-review.test.mjs": 1972,
     "test/platform/routr-home.test.mjs": 1626,
     "test/harnesses/grok-id.test.mjs": 1503,
-    "test/teams/announcements.test.mjs": 1458,
+    "test/teams/codex-lead.test.mjs": 1458,
     "test/ledger/ledger.test.mjs": 1333,
     "test/teams/participants.test.mjs": 1317,
     "test/setup/team-install.test.mjs": 1315,
