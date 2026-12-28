@@ -52,7 +52,7 @@ function validMember(value: unknown): value is Member {
   const lead = m.worker === null && !m.harness && digest(m.route) && (m.status === "open" || m.status === "detached");
   if (Object.hasOwn(m, "hook") && (!lead || !digest(m.hook) || m.hook === m.route)) return false;
   if (Object.hasOwn(m, "pause") && (!lead || m.status !== "detached" || m.pause !== "exit" && !digest(m.pause))) return false;
-  if (Object.hasOwn(m, "roster") && (!m.harness || !digest(m.roster))) return false;
+  if (Object.hasOwn(m, "roster") && (m.worker !== null || !digest(m.roster))) return false;
   // Keep the marker after retirement: a Codex lead never owned a worker.
   if (Object.hasOwn(m, "harness") && (m.harness !== "codex" || m.worker !== null || !m.route && m.status !== "ended")) return false;
   return exact(m, ["id", ...(m.hook ? ["hook"] : []), ...(m.pause ? ["pause"] : []), ...(m.route ? ["route"] : []), ...(m.harness ? ["harness"] : []), ...(m.roster ? ["roster"] : []), "session", "instance", "retired", "seen", "description", "status", "worker"]) &&

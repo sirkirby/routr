@@ -19,8 +19,10 @@ function endpoint(cwd: string, options?: Options, signal?: AbortSignal) {
 
 export async function claudeHook(cwd: string, input: Readable, write: Write, options?: Options) {
   return readHook(input, write, async (event, deliver) => {
-    const response = await hookResponse(await endpoint(cwd, options), event);
-    if (response) await deliver(response);
+    const session = await endpoint(cwd, options), response = await hookResponse(session, event);
+    if (!response) return;
+    await deliver(response);
+    if (session && "delivered" in session) await session.delivered();
   });
 }
 export async function codexHook(cwd: string, input: Readable, write: Write, options?: Parameters<typeof codexSession>[1]) {

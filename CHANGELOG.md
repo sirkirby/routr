@@ -5,6 +5,7 @@ A short history of what changed in each routr release, one line per change. Each
 
 ## Unreleased
 
+- Tell a Claude Code lead at its next prompt that team mail is waiting or the leads listed changed, as a Codex lead already was. (#352)
 - Tell leads to read each waiting team message and how to wait for an answer: fresh leads were seen listing mail without reading it and checking for an answer in a loop. (#351)
 - Let Codex leads take full part in lead dialogue: private notes, questions and answers with Claude Code and other Codex leads, where they could only exchange project announcements. (#347)
 - Use one rule for Claude Code leads in every terminal. routr no longer asks Herdr Core about a session, so a lead also joins from a terminal that another terminal opened or from tmux inside one. (#345)

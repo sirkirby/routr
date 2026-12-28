@@ -10,6 +10,7 @@ import { envOn } from "../platform/worker-env.ts";
 import { direct, directTool } from "./claude.ts";
 import { active, approvalRoute, end, endRoute, join, newId, projectLeads, reconnect, retiredSession, sameSession, type Caller } from "./participants.ts";
 import { startLimit, validStart, withdraw } from "./participation.ts";
+import { noticed, promptNotice } from "./mail.ts";
 import { approveRequest, invokeRequest } from "./requests.ts";
 import { projectStore, retryBusy, TeamError, type State } from "./store.ts";
 
@@ -41,7 +42,9 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   const server = () => !envOn(env, "CLAUDE_CODE_CHILD_SESSION");
   if (!isAbsolute(cwd) || !session || parent <= 1 || !independent()) return;
   const project = projectStore(cwd, clock, "claude"), { path } = project;
-  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail");
+  // A hook's first look shares the three seconds its later steps have, so a busy project ends it there.
+  const generation = await retryBusy(() => project.edit(s => s.participation?.generation), opening ? { until: deadline, signal: opening } : "mail",
+    opening ? undefined : async () => performance.now() < opened + 3000);
   if (!generation) return;
   const origin = { harness: "claude", session };
   const route = createHash("sha256").update(JSON.stringify([project.project, generation, path, session, parent])).digest("hex");
@@ -56,7 +59,19 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
   // original time budget.
   const ready = async (until: number) => bound() && performance.now() < until;
 
+  let shown: ReturnType<typeof promptNotice>;
   return {
+    // After the harness took a prompt's notice: what it named is not named again.
+    async delivered() {
+      const notice = shown;
+      if (!notice) return;
+      try {
+        await retryBusy(() => project.edit((s, now) => {
+          const me = chosen(s) && hookOwner(s);
+          if (me && me.status === "open") noticed(s, me, now, notice);
+        }), "mail", () => ready(opened + 3000));
+      } catch { /* the signal stays for the next prompt */ }
+    },
     async hook(input: unknown) {
       const event = fields(input);
       try {
@@ -121,6 +136,17 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
             choice.starts.push(start);
             return "startup" as const;
           }), "mail", () => ready(until));
+        }
+        if (event.hook_event_name === "UserPromptSubmit") {
+          // A prompt shows the lead is there, and is the one moment an idle lead can be told of mail. The notice
+          // and its record share the start's three seconds, so a busy project cannot hold a prompt past the hook's five.
+          return shown = await retryBusy(() => project.edit((s, now) => {
+            if (!chosen(s)) return;
+            const me = hookOwner(s);
+            if (!me || me.status !== "open" || me.seen > now) return;
+            me.seen = now;
+            return promptNotice(s, me, now);
+          }), "mail", () => ready(opened + 3000));
         }
         const tool = directTool(path, input, origin, "mcp__routr__");
         if (!tool) return;
@@ -188,7 +214,10 @@ export async function claudeSession(cwd: string, { env = process.env, clock = Da
           choice.starts = choice.starts.filter(a => a.route !== route);
           const me = active(s.members, who, now);
           me.route = route;
-          return { participant: me.id, ...projectLeads(s.members, me, now) };
+          const leads = projectLeads(s.members, me, now);
+          // The start-of-session line already says to look: only a later change is news at a prompt.
+          me.roster ??= leads.roster_key;
+          return { participant: me.id, ...leads };
         }), signal ? { until, signal } : 4, verifyJoin);
         if (!joined) return;
         let closed = false;

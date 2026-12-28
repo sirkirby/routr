@@ -1,6 +1,8 @@
 import { expect } from "bun:test";
 import { claudeProtocol, hookResponse } from "../../src/teams/protocol.ts";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
+import { claudeHook } from "../../src/teams/stdio.ts";
+import { Readable } from "node:stream";
 import { fixture, test } from "./fixture.mjs";
 
 async function project() {
@@ -28,7 +30,13 @@ async function project() {
       if (r?.result && !r.result.isError) return JSON.parse(r.result.content[0].text);
     }
     const use = async (name, args = {}) => invoke(name, await approve(name, args) ?? args);
-    return { env, use, approve, invoke, tools, startup, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
+    // As the harness runs it at each prompt: the whole hook command, with the person's prompt on its input.
+    async function prompt(fail = false) {
+      const said = [], write = async line => { if (fail) throw new Error("closed"); said.push(line); };
+      await claudeHook(dir, Readable.from([Buffer.from(JSON.stringify({ session_id: session, cwd: dir, hook_event_name: "UserPromptSubmit", prompt: "the person's own words" }))]), write, { env, clock });
+      return said.join("");
+    }
+    return { env, use, approve, invoke, tools, startup, prompt, close: server.close, end: () => hook({ hook_event_name: "SessionEnd" }) };
   };
 }
 
@@ -183,4 +191,24 @@ test("an idle check reaches its timeout and closing a connection withdraws a pen
   expect(await wait).toBeUndefined();
   // The wait itself ends with the connection: it does not run out its four seconds unseen.
   expect(performance.now() - closing).toBeLessThan(1000);
+});
+
+test("a prompt tells an idle lead once that mail is waiting or the leads changed, with no text of either", async () => {
+  const lead = await project(), a = await lead();
+  expect(await a.prompt()).toBe("");
+  const b = await lead("linked");
+  await b.use("describe", { description: "Release coordination" });
+  expect(await a.prompt()).toContain("mcp__routr__roster");
+  expect(await a.prompt()).toBe("");
+  const { participant } = await a.use("roster");
+  await b.use("message", { to: participant, request: false, key: (await b.use("roster")).key, text: "Hold your edits" });
+  // A line the harness never took is offered again.
+  expect(await a.prompt(true)).toBe("");
+  const told = await a.prompt();
+  expect(JSON.parse(told).hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
+  expect(told).toContain("mcp__routr__inbox");
+  expect(told).toContain("mcp__routr__read");
+  expect(told).not.toMatch(/Hold your edits|Release coordination|the person's own words/);
+  expect(await a.prompt()).toBe("");
+  expect((await a.use("inbox"))[0].read).toBe(false);
 });

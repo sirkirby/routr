@@ -3,7 +3,8 @@
 import { createHash } from "node:crypto";
 import { pair, peers, type Pair } from "./peers.ts";
 import { fields } from "../platform/fields.ts";
-import { digest, exact, identifier, newId, reachable, timestamp, type Member } from "./participants.ts";
+import { digest, exact, identifier, newId, projectLeads, reachable, timestamp, type Member } from "./participants.ts";
+import { readMail } from "./session-event.ts";
 
 const day = 86_400_000;
 const keyDay = (key: string) => Date.parse(key.slice(0, 10) + "T00:00:00Z");
@@ -260,6 +261,22 @@ export function inbox(s: State, me: Member, mode: "unread" | "open" | "present" 
     if (mode === "present") r.presented = true;
     return [summary(m, r)];
   });
+}
+// What a lead is told at a prompt, on every harness: that the leads listed changed or that mail is waiting, never a
+// description or a message's text. `noticed` records it once the harness has taken the line, so a short write or a
+// closed hook stream leaves the signal for the next prompt, and mail arriving meanwhile keeps its own.
+export function promptNotice(s: State, me: Member, now: number) {
+  const { roster_key } = projectLeads(s.members, me, now);
+  const changed = me.roster !== roster_key, mail = inbox(s, me, "pending").map(item => item.message_id);
+  if (!changed && !mail.length) return;
+  return { roster_key, mail, text: [
+    ...(changed ? ["Local leads changed. Check mcp__routr__roster."] : []),
+    ...(mail.length ? ["Team mail is waiting. Check mcp__routr__inbox. " + readMail] : []),
+  ].join(" ") };
+}
+export function noticed(s: State, me: Member, now: number, notice: { roster_key: string; mail: string[] }) {
+  if (projectLeads(s.members, me, now).roster_key === notice.roster_key) me.roster = notice.roster_key;
+  if (notice.mail.length) inbox(s, me, "present", new Set(notice.mail));
 }
 export function receive(s: State, me: Member, id: string, action: "read" | "ack") {
   const m = s.messages.find((m) => m.id === id), r = m && receipt(m, me.id);
