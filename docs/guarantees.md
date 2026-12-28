@@ -1,7 +1,8 @@
 # What routr does on your machine
 
-What routr reads, writes, starts and removes, and when. Each of these is true of routr today and checked by its
-tests; where a limit remains, it is stated. A change to one updates this page and its tests in the same pull request.
+What routr reads, writes, starts and removes, and when. Each of these is true of routr today. Its tests check the
+ones whose break you would notice; where a limit remains, it is stated. A change to one updates this page and its
+tests in the same pull request.
 
 ## Commands that advise, and commands that act
 

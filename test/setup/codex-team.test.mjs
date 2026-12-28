@@ -50,6 +50,8 @@ function scenario(title, body) {
 }
 
 scenario("one versioned batch adds the Codex entries and leaves trust and the other harness alone", async f => {
+  f.config.hooks.SessionEnd = [];
+  f.original.hooks.SessionEnd = [];
   expect((await f.run("status")).text).toContain("off");
   expect((await f.run("enable")).text).toContain("/hooks");
   expect(f.on()).toBe(true);
@@ -78,7 +80,8 @@ scenario("an existing entry, conflicting hook or different config layer prevents
     expect(f.on()).toBe(false);
     expect(f.updates).toEqual([]);
   };
-  await f.run("enable", { check: async () => false });
+  expect((await f.run("enable", { check: async () => false })).ok).toBe(false);
+  expect(f.updates).toEqual([]);
   f.config.mcp_servers.routr = { command: "private", enabled: false };
   await check();
   delete f.config.mcp_servers.routr;
@@ -151,15 +154,6 @@ scenario("quoted or malformed hook handlers never enter a replacement batch", as
   }
 });
 
-scenario("the effective settings decide if an escaped server remains after losing the receipt", async f => {
-  expect((await f.run("enable")).ok).toBe(true);
-  unlinkSync(f.proof);
-  writeFileSync(join(f.folder, "config.toml"), '[mcp_servers.routr]\nargs = ["team", "codex\\u002dmcp"]\n');
-  expect((await f.run("disable")).ok).toBe(false);
-  expect(teamUninstallBlock(f.root)).toBeDefined();
-  expect(f.updates).toHaveLength(1);
-});
-
 scenario("offline removal of the whole registration does not require signing back in", async f => {
   for (const missing of [false, true]) {
     expect((await f.run("enable")).ok).toBe(true);
@@ -188,21 +182,6 @@ scenario("an uncertain removal cannot delete a registration restored by someone 
   expect(f.updates).toHaveLength(2);
 });
 
-scenario("uninstall identifies a damaged Codex setting without pointing to Claude removal", async f => {
-  expect((await f.run("enable")).ok).toBe(true);
-  writeFileSync(join(teamDirectory(), "codex-automatic.json"), "damaged");
-  expect(teamUninstallBlock(f.root)).toContain("Codex");
-  expect(teamUninstallBlock(f.root)).not.toContain("run routr team disable before");
-});
-
-scenario("disable without a record makes no claims about settings it never read", async f => {
-  f.config.mcp_servers.routr = { command: "unrelated" };
-  const result = await f.run("disable", { check: async () => false });
-  expect(result.ok).toBe(true);
-  expect(result.text).toContain("no recorded registration");
-  expect(f.config.mcp_servers.routr.command).toBe("unrelated");
-});
-
 scenario("offline cleanup also checks the separate hook file", async f => {
   expect((await f.run("enable")).ok).toBe(true);
   const fixture = JSON.stringify({ hooks: f.config.hooks });
@@ -213,13 +192,6 @@ scenario("offline cleanup also checks the separate hook file", async f => {
   expect(teamUninstallBlock(f.root)).toBeDefined();
   unlinkSync(join(f.folder, "hooks.json"));
   expect((await f.run("disable")).ok).toBe(true);
-});
-
-scenario("Codex retains pre-existing empty event lists", async f => {
-  f.config.hooks.SessionEnd = [];
-  expect((await f.run("enable")).ok).toBe(true);
-  expect((await f.run("disable")).ok).toBe(true);
-  expect(f.config.hooks).toEqual({ ...f.original.hooks, SessionEnd: [] });
 });
 
 scenario("Ubuntu group-writable defaults work, world-writable paths are named and left alone", async f => {
@@ -289,32 +261,7 @@ scenario("moving Routr cannot authorize deletion but still allows verified retir
   expect(teamUninstallBlock(f.root)).toBeUndefined();
 });
 
-scenario("Codex distinguishes failed withdrawal from contention after deletion", async f => {
-  expect((await f.run("enable")).ok).toBe(true);
-  const guard = join(teamDirectory(), "automatic.json.takeover");
-  writeFileSync(guard, String(process.pid));
-  const result = await f.run("disable");
-  expect(result.ok).toBe(false);
-  expect(result.text).toContain("may still be on");
-  expect(f.on()).toBe(true);
-  unlinkSync(guard);
-  let release;
-  try {
-    const call = async (method, params) => {
-      const result = await f.call(method, params);
-      if (method === "config/batchWrite") {
-        writeFileSync(guard, String(process.pid));
-        release = setTimeout(() => unlinkSync(guard), 40);
-      }
-      return result;
-    };
-    expect((await f.run("disable", { call })).ok).toBe(true);
-    expect(f.updates).toHaveLength(2);
-    expect(teamUninstallBlock(f.root)).toBeUndefined();
-  } finally { clearTimeout(release); }
-});
-
-scenario("setup respects a prior or concurrent disable, manual enable remains available", async f => {
+scenario("setup respects a prior disable, manual enable remains available", async f => {
   const enabled = async (action, opts) => (await f.run(action, opts)).ok;
   expect(registrationDue("codex")).toBe(true);
   expect(await enabled("disable")).toBe(true);
@@ -324,14 +271,6 @@ scenario("setup respects a prior or concurrent disable, manual enable remains av
   expect(await enabled("disable")).toBe(true);
   expect(registrationDue("codex")).toBe(false);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
-});
-
-scenario("full setup registers once and skips a second request under the lock", async f => {
-  const register = async (action = "enable", opts = { fromSetup: true }) => (await f.run(action, opts)).ok;
-  expect(await register()).toBe(true);
-  expect(registrationDue("codex")).toBe(false);
-  expect(await register()).toBe(false);
-  expect(automatic(undefined, "codex")).toBe(true);
 });
 
 scenario("a renamed Codex server blocks removal after the hooks disappear", async f => {
@@ -372,13 +311,4 @@ scenario("a renamed server in another Codex layer keeps the uninstall guard", as
   other.config.mcp_servers.renamed = { ...server, command: "unrelated" };
   expect((await f.run("disable", { call })).ok).toBe(true);
   expect(teamUninstallBlock(f.root)).toBeUndefined();
-});
-
-scenario("a missing Codex CLI is distinct from settings damage", async f => {
-  const result = await f.run("enable", { installed: async () => false });
-  expect(result.ok).toBe(false);
-  expect(result.text).toContain("PATH");
-  expect(result.text).not.toContain("restore");
-  expect(f.updates).toEqual([]);
-  expect(f.on()).toBe(false);
 });

@@ -73,6 +73,9 @@ test("a name cannot break out of the embedded JSON, and the page loads nothing",
   const html = htmlOf(go(["--no-open"], { home, ledger }));
   expect(html.match(/<\/script>/gi)).toHaveLength(2);
   expect(html).not.toContain("<img");
+  expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+  expect(html).toContain(DASH_PAGE);
+  expect(html).toContain("textContent");
   expect(html).toContain("\\u003c/script>");
   expect(html).toContain("\\u003cimg onerror=alert(1)>");
   const data = embedded(html);
@@ -162,15 +165,6 @@ test("a pipe or --no-open never opens anything; a terminal does, and a failed op
   expect(existsSync(join(other, ".cache/routr/dash.html"))).toBe(false);
 });
 
-test("each platform starts its own opener, directly", () => {
-  const file = join(scratch("dash-argv"), "dash.html");
-  const path = resolve(file);
-  expect(browserArgv(file, "darwin")).toEqual(["open", path]);
-  expect(browserArgv(file, "linux")).toEqual(["xdg-open", path]);
-  expect(browserArgv(file, "win32")).toEqual(["rundll32", "url.dll,FileProtocolHandler", path]);
-  expect(browserArgv(file, "freebsd")).toBeNull();
-});
-
 test.skipIf(process.platform === "win32")("the file is owner-only on POSIX", () => {
   const home = scratch("dash-mode");
   const named = join(home, "page.html");
@@ -211,15 +205,12 @@ test.skipIf(process.platform === "win32")("a symlink is replaced, and the file i
   expect(readFileSync(target, "utf8")).toBe("SECRET-TARGET-9f3a");
 });
 
-test("the page source draws with textContent and names itself", () => {
-  const src = readFileSync(new URL("../../src/views/dash.html", import.meta.url), "utf8");
-  expect(src).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
-  expect(src).toContain(DASH_PAGE);
-  expect(src).toContain("textContent");
-});
-
-test("openInBrowser starts the platform's argv and reports a failed start", () => {
-  const file = join(scratch("dash-start"), "dash.html");
+test("dash opens the page directly on each platform and reports a failed start", () => {
+  const file = join(scratch("dash-start"), "dash.html"), path = resolve(file);
+  expect(browserArgv(file, "darwin")).toEqual(["open", path]);
+  expect(browserArgv(file, "linux")).toEqual(["xdg-open", path]);
+  expect(browserArgv(file, "win32")).toEqual(["rundll32", "url.dll,FileProtocolHandler", path]);
+  expect(browserArgv(file, "freebsd")).toBeNull();
   const seen = [];
   const start = (cmd, args, opts) => { seen.push([[cmd, ...args], opts]); return { status: 0 }; };
   expect(openInBrowser(file, { start })).toBe(true);

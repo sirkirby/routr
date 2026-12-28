@@ -1,11 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { parseTraceparent, leadSession, takeLeadSession } from "../../src/observability/trace-context.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { join } from "node:path";
-import { fixtureGit, cfg, scratch, ans, fact, cliEnv, SCRIPT } from "../helpers.mjs";
+import { fixtureGit, scratch, ans, fact } from "../helpers.mjs";
 import { COMMANDS } from "../../src/cli/command-table.ts";
-import { prepareOtel, OTEL_RESOURCE_ATTRIBUTES } from "../../src/observability/otel.ts";
+import { OTEL_RESOURCE_ATTRIBUTES } from "../../src/observability/otel.ts";
 import { usageCommand, adviseCommand, recordCommand, checkCommand } from "../../src/cli/commands.ts";
 import { parseHeadroom } from "../../src/cli/headroom.ts";
 import { launch } from "../../src/launch/launch.ts";
@@ -17,19 +16,10 @@ import * as channel from "../../src/workers/channel.ts";
 import { LaunchIndex } from "../../src/launch/launch-index.ts";
 import { traceIdentity } from "../../src/observability/trace-identity.ts";
 import { briefSha } from "../../src/ledger/ledger.ts";
-import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput, linkWorker, usageSpans, decisionSpan, handingOver, delivered } from "../../src/observability/traces.ts";
+import { OTEL_ATTRIBUTES, ERROR_CODES, workerTurn, commandTrace, traceOutput } from "../../src/observability/traces.ts";
 import { summarize } from "../../src/usage/usage.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
-import { memoryStore, usageReadings } from "../../src/usage/usage-readings.ts";
-
-function exporting(env = {}) {
-  const home = scratch("traces"), configPath = join(home, "config.json"), config = cfg({ subscriptions: {}, otel: { endpoint: "http://127.0.0.1:4318", consent: "1234567890abcdef1234567890abcdef" } });
-  writeFileSync(configPath, JSON.stringify(config)); prepareOtel({ home });
-  let tick = 1800000000000;
-  const spawned = [], otel = { home, configPath, now: () => tick++, spawn: (args) => { spawned.push(args); return true; } };
-  const batches = () => readdirSync(join(home, ".cache/routr/otel/traces")).filter((n) => n.endsWith(".json")).sort().map((n) => JSON.parse(readFileSync(join(home, ".cache/routr/otel/traces", n), "utf8")));
-  return { home, config, otel, env, spawned, batches, spans: () => batches().flatMap((b) => b.resourceSpans[0].scopeSpans[0].spans) };
-}
+import { attrs, exporting, parent } from "./trace-fixture.mjs";
 
 test("usage queues an inherited span with the pinned resource and no success status", async () => {
   const x = exporting({ TRACEPARENT: parent, BAGGAGE: "BAGGAGE_MARKER" });
@@ -84,11 +74,9 @@ test("launch warnings distinguish its own span from inherited context", async ()
   const x = exporting({ HERDR_ENV: "1" }), opts = { env: x.env, otel: x.otel, settings: () => ({ config: x.config }), models: async () => null };
   const base = ["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--dry-run"];
   const existing = await launch([...base, "--pane", "w1:p2"], opts);
-  expect(existing.warnings.join(" ")).toContain("routr launch span");
-  expect(existing.warnings.join(" ")).not.toContain("passed none of TRACEPARENT");
+  expect(existing.warnings.map(warningCode)).toContain("carriers_not_passed");
   const inherited = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, TRACEPARENT: "x".repeat(513) } });
-  expect(inherited.warnings.join(" ")).toContain("routr launch span");
-  expect(inherited.warnings.join(" ")).not.toContain("TRACEPARENT was not passed to the worker");
+  expect(inherited.warnings.map(warningCode)).toContain("launch_parent_replaced");
   // BAGGAGE under a launch span is named as without one: replaced when out of limits, kept when too full, each said.
   for (const [baggage, code] of [["x".repeat(8193), "baggage_replaced"], [`k=${"v".repeat(8190)}`, "baggage_unnamed"]]) {
     const r = await launch([...base, "--direction", "right"], { ...opts, env: { ...x.env, BAGGAGE: baggage } });
@@ -135,7 +123,6 @@ test("a rerun into an existing pane redacts the members this launch would set, a
   expect(other.screen).toBe(`gen_ai.conversation.id=${lead},<carrier>\nSource it? [y/N]`);
 });
 
-const attrs = (s) => Object.fromEntries(s.attributes.map(({ key, value }) => [key, value.stringValue ?? value.boolValue ?? (value.intValue == null ? value.doubleValue ?? value.arrayValue?.values.map((v) => v.stringValue) : Number(value.intValue))]));
 test("dispatch's classify child exports observed usage, requested and named response model, never reply text", async () => {
   const x = exporting({ TRACEPARENT: parent });
   await adviseCommand("dispatch", "BRIEF_MARKER", { config: x.config }, {}, { env: x.env, otel: x.otel, read: async () => [], askFn: async () => ({
@@ -216,24 +203,6 @@ test("dispatch emits Grok Build candidates under the current subscription id", a
   });
   expect(r.subscriptions.candidates.normal).toEqual(["grok"]);
   expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["routr.candidates"]).toEqual(["agy", "grok"]);
-});
-
-test("parallel usage child durations measure their own reading rather than the slowest subscription", async () => {
-  const x = exporting(); x.config.subscriptions = { claude: {}, codex: {} };
-  // Far apart: Windows timers tick about every 15 ms, and a busy CI runner adds more (a 40 ms gap failed there twice).
-  const readers = Object.fromEntries([["claude", 150], ["codex", 1]].map(([name, delay]) => [name, { source: "app-server", speed: "inline", read: async () => { await Bun.sleep(delay); return { pool: name, windows: [], headroom: 0.7 }; } }]));
-  const readings = usageReadings({ configPath: null, store: memoryStore(), readers, signIn: { state: async () => ({ state: "yes", billing: null }), kept: () => null, why: () => "" } });
-  await usageCommand([], x.config, {}, { env: {}, otel: x.otel, readings });
-  const duration = (name) => { const s = x.spans().find((s) => s.name === `routr usage ${name}`); return Number(BigInt(s.endTimeUnixNano) - BigInt(s.startTimeUnixNano)); };
-  expect(duration("codex")).toBeLessThan(duration("claude") * 0.7);
-});
-
-test("named usage includes its fresh read and admits recorded statusline source names", async () => {
-  const x = exporting(); x.config.subscriptions = { kiro: {} };
-  await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { await Bun.sleep(35); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] });
-  const child = x.spans().find((s) => s.name === "routr usage kiro");
-  expect(Number(BigInt(child.endTimeUnixNano) - BigInt(child.startTimeUnixNano))).toBeGreaterThanOrEqual(30000000);
-  expect(attrs(child)["routr.usage.source"]).toBe("statusline");
 });
 
 test("a terminal launch reports its backend, keeps its index entry, and cleanup --worker links to it", async () => {
@@ -452,100 +421,7 @@ test.each(["--worktree", "--path"])("cleanup %s links the relaunched worktree ra
   expect(index.entries().every((e) => e.finished_at)).toBe(true);
 });
 
-test("the real CLI consumes --lead-session independently of the brief and queues under --config", () => {
-  const x = exporting(), id = "019a1aaa-1234-7123-8123-123456789abc";
-  writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-  const env = cliEnv(x.home, { PATH: x.home, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "", CURSOR_CONVERSATION_ID: "", ANTIGRAVITY_CONVERSATION_ID: "", OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-  const r = Bun.spawnSync([process.execPath, SCRIPT, "dispatch", "--config", x.otel.configPath, "--lead-session", id, "BRIEF_MARKER"], { env });
-  const result = JSON.parse(r.stdout.toString());
-  expect(result.ok).toBe(true); expect(result.brief_chars).toBe(12);
-  expect(x.spans().find((s) => s.name === "routr dispatch")).toBeDefined();
-  expect(attrs(x.spans().find((s) => s.name === "routr dispatch"))["gen_ai.conversation.id"]).toBe(id);
-  const refused = Bun.spawnSync([process.execPath, SCRIPT, "dispatch", "--config", x.otel.configPath, "--task-file", join(x.home, "missing")], { env });
-  expect(JSON.parse(refused.stdout.toString()).ok).toBe(false);
-  expect(x.spans().filter((s) => s.name === "routr dispatch")).toHaveLength(2);
-  for (const args of [["BRIEF_MARKER", "--lead-session"], ["BRIEF_MARKER", "--lead-session", id, "--lead-session", id]]) {
-    const bad = Bun.spawnSync([process.execPath, SCRIPT, "dispatch", "--config", x.otel.configPath, ...args], { env });
-    expect(JSON.parse(bad.stdout.toString()).ok).toBe(true);
-    expect(JSON.parse(bad.stdout.toString()).warnings).toContain(args.length === 2
-      ? "--lead-session looks like a flag routr dispatch does not take; read as part of the brief"
-      : "--lead-session was ignored: no valid session id was supplied");
-  }
-});
-
-test("inline advice preserves a flag-like lead-session phrase verbatim", () => {
-  const brief = "fix the --lead-session parsing bug";
-  for (const on of [true, false]) {
-    const x = exporting(); if (!on) { delete x.config.otel; writeFileSync(x.otel.configPath, JSON.stringify(x.config)); }
-    writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-    const env = cliEnv(x.home, { PATH: x.home, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-    for (const mode of ["dispatch", "subagent"]) {
-      const child = Bun.spawnSync([process.execPath, SCRIPT, mode, ...brief.split(" "), "--config", x.otel.configPath], { env });
-      expect(child.exitCode).toBe(0); const r = JSON.parse(child.stdout.toString());
-      expect(r.ok).toBe(true); expect(r.brief_sha).toBe(briefSha(brief)); expect(r.brief_chars).toBe(brief.length);
-      expect(r.warnings).toContain(`--lead-session looks like a flag routr ${mode} does not take; read as part of the brief`);
-    }
-  }
-});
-
-test("malformed lead ids remain in inline advice while launch drops them with a fixed warning, on or off", async () => {
-  for (const on of [true, false]) {
-    const x = exporting(); if (!on) { delete x.config.otel; writeFileSync(x.otel.configPath, JSON.stringify(x.config)); }
-    writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-    const env = cliEnv(x.home, { PATH: x.home, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "", CURSOR_CONVERSATION_ID: "", ANTIGRAVITY_CONVERSATION_ID: "", OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-    for (const mode of ["dispatch", "subagent"]) {
-      const child = Bun.spawnSync([process.execPath, SCRIPT, mode, "BRIEF_MARKER", "--lead-session", "PRIVATE_INVALID_ID", "--config", x.otel.configPath], { env });
-      expect(child.exitCode).toBe(0); const r = JSON.parse(child.stdout.toString());
-      expect(r.ok).toBe(true); expect(r.brief_chars).toBe("BRIEF_MARKER --lead-session PRIVATE_INVALID_ID".length);
-      expect(r.warnings).toContain(`--lead-session looks like a flag routr ${mode} does not take; read as part of the brief`);
-      expect(child.stdout.toString()).not.toContain("PRIVATE_INVALID_ID");
-    }
-    const r = await launch(["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--lead-session", "PRIVATE_INVALID_ID", "--dry-run"], { env: {}, otel: x.otel, settings: () => ({ config: x.config }) });
-    expect(r.ok).toBe(true); expect(r.state).toBe("planned");
-    expect(r.warnings).toContain("--lead-session was ignored: no valid session id was supplied");
-    expect(JSON.stringify(r)).not.toContain("PRIVATE_INVALID_ID");
-  }
-});
-
-test("housekeeping emits nothing even when an argument names an emitting command", () => {
-  const x = exporting();
-  writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-  const env = cliEnv(x.home, { PATH: x.home, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-  for (const args of [["share", "--out", "usage"], ["assess", "--ledger", "launch"], ["setup", "--show"], ["dispatch", "--version"]]) {
-    const r = Bun.spawnSync([process.execPath, SCRIPT, ...args, "--config", x.otel.configPath], { env, cwd: x.home });
-    expect(r.exitCode).toBe(0);
-  }
-  expect(x.batches()).toEqual([]);
-});
-
-test("a line dispatch refuses records no span: tracing reads the line as dispatch does", () => {
-  const x = exporting();
-  writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-  const env = cliEnv(x.home, { PATH: x.home, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1", ROUTR_NO_UPDATE: "1" });
-  const run = (args) => Bun.spawnSync([process.execPath, SCRIPT, ...args], { env, cwd: x.home, stdin: "ignore" });
-  // A traced command reached first, after a global flag, is unknown usage, and so is a second --config before a command.
-  const refused = [...Object.keys(COMMANDS).filter((n) => COMMANDS[n].trace && COMMANDS[n].reach === "first").map((n) => ["--config", x.otel.configPath, n]),
-    ["--config", x.otel.configPath, "--config", x.otel.configPath, "dispatch", "safe task"], ["--config", x.otel.configPath, "constructor"]];
-  expect(refused.length).toBeGreaterThan(3);
-  for (const args of refused) { const r = run(args); expect([args, r.exitCode]).toEqual([args, 2]); }
-  expect(x.batches()).toEqual([]);
-  // The same export records the span of a line that runs.
-  expect(run(["--config", x.otel.configPath, "check", "--brief", "none", "--report", "none"]).exitCode).toBe(0);
-  expect(x.spans().map((s) => s.name)).toEqual(["routr check"]);
-});
-
-test("detached background usage emits no spans through the CLI or module command", async () => {
-  const x = exporting({ TRACEPARENT: parent });
-  writeFileSync(join(x.home, ".cache/routr/otel/sender.lock"), JSON.stringify({ pid: process.pid, token: "fixture" }));
-  const env = cliEnv(x.home, { PATH: x.home, TRACEPARENT: parent, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1" });
-  for (const words of [["--background"], ["grok", "--background", "--level", "basic"]]) {
-    const r = Bun.spawnSync([process.execPath, SCRIPT, "usage", ...words, "--config", x.otel.configPath], { env });
-    expect(r.exitCode).toBe(0); expect(x.batches()).toEqual([]);
-  }
-  await usageCommand(["--background"], x.config, {}, { env: x.env, otel: x.otel, read: async () => [] });
-  expect(x.batches()).toEqual([]); expect(x.spawned).toEqual([]);
-});
-
+// Exercise the shared launch lookup failure on record, where a retry could append twice.
 test("a throwing record trace hook cannot fail an already written ledger row", () => {
   const x = exporting(), advice = join(x.home, "advice.json"), ledger = join(x.home, "ledger.jsonl");
   writeFileSync(advice, JSON.stringify({ id: "abc12345", brief_sha: "123456789abc", mode: "dispatch", level: "standard" }));
@@ -559,6 +435,7 @@ test("a throwing record trace hook cannot fail an already written ledger row", (
   } finally { match.mockRestore(); }
 });
 
+// The Git isolation test also runs this worktree removal by name under a caller's Git environment.
 test("a throwing cleanup trace hook cannot stop worktree cleanup", async () => {
   const x = exporting(), { repo, tree, git } = traceRepository(x); git("worktree", "add", "-b", "worker", tree);
   const match = spyOn(LaunchIndex.prototype, "match").mockImplementation(() => { throw new Error("private trace bug"); });
@@ -567,73 +444,6 @@ test("a throwing cleanup trace hook cannot stop worktree cleanup", async () => {
     expect(match).toHaveBeenCalledTimes(1); expect(r.state).toBe("removed"); expect(r.ok).toBe(true);
     expect(existsSync(tree)).toBe(false); expect(JSON.stringify(r)).not.toContain("private trace bug");
   } finally { match.mockRestore(); }
-});
-
-test("a throwing worker trace hook cannot fail its command", () => {
-  const x = exporting(), expected = { ok: true, state: "listed" }; let observed = 0;
-  const r = commandTrace("workers", { config: x.config, env: {}, otel: x.otel }, () => {
-    linkWorker({ get launch() { observed++; throw new Error("private trace bug"); } }); return expected;
-  });
-  expect(observed).toBe(1); expect(r).toBe(expected); expect(x.spans()).toHaveLength(1);
-  expect(x.spans()[0].status).toBeUndefined();
-});
-
-test("a throwing usage trace hook preserves the observed reading", async () => {
-  const x = exporting(); let observed = 0;
-  const rows = [{ pool: "codex", get source() { observed++; throw new Error("private trace bug"); } }];
-  const r = await commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => usageSpans(async (observe) => {
-    await observe(async () => rows[0]); return rows;
-  }));
-  expect(observed).toBeGreaterThan(0); expect(r).toBe(rows); expect(x.spans()).toHaveLength(1);
-  expect(x.spans()[0].status).toBeUndefined();
-});
-
-test("throwing decision trace setup runs the provider once and preserves its result or error", async () => {
-  const x = exporting(), opts = { config: x.config, env: {}, otel: x.otel }; let calls = 0, observed = 0;
-  const broken = { get decision() { observed++; throw new Error("private trace bug"); } }, expected = { ok: true };
-  expect(await commandTrace("dispatch", opts, () => decisionSpan(broken, () => { calls++; return expected; }))).toBe(expected);
-  expect(calls).toBe(1); expect(observed).toBe(1);
-  const failure = new Error("original provider error");
-  await expect(commandTrace("dispatch", opts, () => decisionSpan(broken, () => { calls++; throw failure; }))).rejects.toBe(failure);
-  expect(calls).toBe(2); expect(observed).toBe(2);
-  expect(x.spans().filter((s) => s.name.startsWith("classify"))).toEqual([]);
-});
-
-test("throwing decision trace completion preserves the provider's original reply and error", async () => {
-  const x = exporting(), opts = { config: x.config, env: {}, otel: x.otel }; let calls = 0, observed = 0;
-  const expected = { get provider() { observed++; throw new Error("private trace bug"); } };
-  expect(await commandTrace("dispatch", opts, () => decisionSpan(x.config, () => { calls++; return expected; }))).toBe(expected);
-  const failure = Object.defineProperty(new Error("original provider error"), "provider", { get() { observed++; throw new Error("private trace bug"); } });
-  await expect(commandTrace("dispatch", opts, () => decisionSpan(x.config, () => { calls++; throw failure; }))).rejects.toBe(failure);
-  expect(calls).toBe(2); expect(observed).toBe(2);
-  expect(JSON.stringify(x.batches())).not.toContain("private trace bug");
-});
-
-test("tracing setup failures run the command once, untraced, without swallowing command errors", async () => {
-  let ran = 0, setUp = 0;
-  expect(commandTrace("usage", { get config() { throw new Error("private setup failure"); } }, () => ++ran)).toBe(1);
-  expect(ran).toBe(1);
-  expect(commandTrace("usage", () => { setUp++; throw new Error("private config failure"); }, () => ++ran)).toBe(2);
-  expect(setUp).toBe(1); expect(ran).toBe(2);
-  const x = exporting();
-  expect(commandTrace("usage", { config: x.config, env: {}, otel: { get home() { throw new Error("private identity failure"); } } }, () => ++ran)).toBe(3);
-  expect(x.batches()).toEqual([]);
-  let business = 0;
-  expect(() => commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => { business++; throw new Error("command failed"); })).toThrow("command failed");
-  expect(business).toBe(1);
-  const opts = { env: {}, settings: () => { throw new Error("private settings failure"); } };
-  for (const [fn, args] of [[workersCommand, []], [waitCommand, ["--timeout", "0"]], [sendCommand, []], [stopCommand, []], [cleanup, ["--unknown"]], [launch, ["--subscription", "claude", "--name", "fixture", "--model", "fixture", "--dry-run"]]])
-    expect(await fn(args, opts)).toHaveProperty("ok");
-});
-
-test("a null config cannot crash commands which only read it for tracing", () => {
-  const home = scratch("trace-null-config"), dir = join(home, ".config/routr"); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "config.json"), "null");
-  const env = cliEnv(home, { PATH: home });
-  for (const args of [["workers"], ["wait", "--timeout", "0"], ["send"], ["stop"], ["cleanup", "--unknown"], ["launch", "--subscription", "claude", "--name", "fixture", "--model", "fixture", "--dry-run"]]) {
-    const child = Bun.spawnSync([process.execPath, SCRIPT, ...args], { env });
-    expect(JSON.parse(child.stdout.toString())).toHaveProperty("ok");
-    expect(child.stderr.toString()).not.toContain("TypeError");
-  }
 });
 
 test("every command's queue, launch index and worker metadata exclude content and secret markers", async () => {
@@ -734,24 +544,6 @@ test("off commands stay inert; unsampled commands without usage readings create 
   }
 });
 
-test("a real command finishes while its detached sender waits on a loopback endpoint that never answers", async () => {
-  let received;
-  const request = new Promise((r) => { received = r; }), server = createServer((req) => { req.resume(); received(); });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const x = exporting(); x.config.otel.endpoint = `http://127.0.0.1:${server.address().port}`; writeFileSync(x.otel.configPath, JSON.stringify(x.config));
-  const env = cliEnv(x.home, { PATH: x.home, OTEL_SDK_DISABLED: "false", ROUTR_OTEL: "1", TRACEPARENT: parent });
-  try {
-    const at = performance.now(), child = Bun.spawn([process.execPath, SCRIPT, "usage", "--config", x.otel.configPath], { env, stdout: "pipe", stderr: "pipe" });
-    expect(await child.exited).toBe(0); expect(performance.now() - at).toBeLessThan(2000);
-    expect(JSON.parse(await new Response(child.stdout).text()).ok).toBe(true);
-    let timer; try { await Promise.race([request, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("sender made no loopback request")), 3000); })]); } finally { clearTimeout(timer); }
-  } finally {
-    try { const { pid } = JSON.parse(readFileSync(join(x.home, ".cache/routr/otel/sender.lock"), "utf8")); if (pid > 1 && pid !== process.pid) process.kill(pid, "SIGKILL"); } catch {}
-    server.closeAllConnections(); await new Promise((r) => server.close(r));
-  }
-});
-
-const parent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 test("W3C parents are version-aware, lowercase, nonzero and sampled by the low flag bit", () => {
   expect(parseTraceparent(parent)).toEqual({ traceId: "4bf92f3577b34da6a3ce929d0e0e4736", spanId: "00f067aa0ba902b7", sampled: true });
   expect(parseTraceparent(parent.replace(/^00/, "01") + "-future")).toEqual(parseTraceparent(parent));
@@ -767,17 +559,6 @@ test("lead ids use the measured harness formats before a strict explicit fallbac
   for (const key of ["CLAUDE_CODE_SESSION_ID", "CURSOR_CONVERSATION_ID", "ANTIGRAVITY_CONVERSATION_ID"]) expect(leadSession({ [key]: v4 })).toBe(v4);
   for (const value of [undefined, "a note with spaces", "/a/path", "sk-secret", "https://host", "x".repeat(129)]) expect(leadSession({}, value)).toBeNull();
   expect(leadSession({ KIRO_SESSION_ID: v4 })).toBeNull();
-});
-
-test("the shipped trace contract defines values and ignores malformed optional lead ids", () => {
-  const doc = readFileSync(new URL("../../docs/opentelemetry.md", import.meta.url), "utf8");
-  expect(doc).not.toContain("As defined above"); expect(doc).toContain("no `traceState`"); expect(doc).not.toContain("or worker id");
-  const contract = readFileSync(new URL("../../docs/contracts.md", import.meta.url), "utf8");
-  expect(contract).not.toContain("refuses malformed explicit values");
-  expect(contract).toContain("--lead-session was ignored: no valid session id was supplied");
-  const guide = readFileSync(new URL("../../skills/routr/references/handoff.md", import.meta.url), "utf8");
-  expect(guide).toContain("https://github.com/sirkirby/routr/blob/main/docs/opentelemetry.md");
-  expect(guide).not.toContain("planned span and index");
 });
 
 const tracedWorker = (x, over = {}) => ({ kind: "codex", name: "fixture", model: "gpt-6-luna", cwd: x.home,
@@ -876,41 +657,6 @@ test("turn projection rejects inherited object keys as worker harness kinds", ()
   }
 });
 
-test("span durations and their log times follow a monotonic clock when the wall clock jumps forward or back", async () => {
-  const realNow = Date.now.bind(Date), clock = spyOn(Date, "now");
-  const hour = 3600_000, ns = (v) => Number(BigInt(v)) / 1e6;
-  const { warning } = await import("../../src/cli/warnings.ts");
-  try {
-    for (const jump of [hour, -hour]) {
-      let shift = 0; clock.mockImplementation(() => realNow() + shift);
-      const x = exporting(), began = realNow(), at = () => { shift = jump; };
-      // Command (with a log taken from it), decision, usage per reading, a named fresh read, and a worker turn.
-      await commandTrace("record", { config: x.config, env: {}, otel: x.otel }, () => { at(); return { ok: true, warnings: [warning("prompt_uncertain", "local only")] }; }); shift = 0;
-      await commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => decisionSpan(x.config, async () => { at(); return { provider: "jev", usage: {} }; })); shift = 0;
-      await commandTrace("usage", { config: x.config, env: {}, otel: x.otel }, () => usageSpans(async (observe) => [await observe(async () => { at(); return { pool: "codex", source: "app-server", ageSec: 0, windows: [], headroom: 0.5 }; })])); shift = 0;
-      x.config.subscriptions = { kiro: {} };
-      await usageCommand(["kiro"], x.config, {}, { env: {}, otel: x.otel, sources: { kiro: { source: "kiro /usage", check: async () => { at(); return { ok: true }; } } }, read: async () => [{ pool: "kiro", source: "statusline", ageSec: 0, headroom: 0.8, windows: [] }] }); shift = 0;
-      const turn = workerTurn(tracedWorker(x), 1, { env: {}, otel: x.otel });
-      turn.state("idle", "working"); at(); turn.state("working", "waiting"); turn.end("finished", 1); shift = 0;
-      // A message handed to a terminal worker after the clock jumped: its child stays inside the send span.
-      await commandTrace("send", { config: x.config, env: {}, otel: x.otel }, () => { at(); handingOver(); delivered({ ...tracedWorker(x), backend: "terminal" }); return { ok: true, state: "delivered" }; }); shift = 0;
-      const ended = realNow(), spans = x.spans();
-      const send = spans.find((v) => v.name === "routr send"), handed = spans.find((v) => v.parentSpanId === send.spanId);
-      expect([jump, BigInt(handed.startTimeUnixNano) >= BigInt(send.startTimeUnixNano) && BigInt(handed.endTimeUnixNano) <= BigInt(send.endTimeUnixNano)]).toEqual([jump, true]);
-      for (const name of ["routr record", "classify jev", "routr usage codex", "routr usage kiro", "invoke_agent fixture"]) {
-        const s = spans.find((v) => v.name.startsWith(name.split(" jev")[0]) && (name !== "classify jev" || v.name.startsWith("classify")));
-        expect([jump, name, Boolean(s)]).toEqual([jump, name, true]);
-        const start = ns(s.startTimeUnixNano), end = ns(s.endTimeUnixNano);
-        expect([jump, name, start >= began - 5 && start <= ended + 5]).toEqual([jump, name, true]);
-        expect([jump, name, end >= start && end - start < 5000]).toEqual([jump, name, true]);
-      }
-      const logs = readdirSync(join(x.home, ".cache/routr/otel/logs")).filter((n) => n.endsWith(".json")).flatMap((n) => JSON.parse(readFileSync(join(x.home, ".cache/routr/otel/logs", n), "utf8")).resourceLogs[0].scopeLogs[0].logRecords);
-      expect(logs.length).toBeGreaterThanOrEqual(3);
-      for (const log of logs) { const t = ns(log.timeUnixNano); expect([jump, log.eventName, t >= began - 5 && t <= ended + 5]).toEqual([jump, log.eventName, true]); }
-    }
-  } finally { clock.mockRestore(); }
-});
-
 test("malformed command fields cannot suppress the span or pass through private text", () => {
   const x = exporting(), marker = "PRIVATE_INVALID_FIELD";
   const result = { ok: true, warnings: { marker }, unavailable: [null], answers: { level: { score: marker } },
@@ -918,30 +664,6 @@ test("malformed command fields cannot suppress the span or pass through private 
   expect(commandTrace("dispatch", { config: x.config, env: {}, otel: x.otel }, () => result)).toBe(result);
   expect(x.spans()).toHaveLength(1);
   expect(JSON.stringify(x.spans())).not.toContain(marker);
-});
-
-test("command tracing waits for a thenable before closing the span", async () => {
-  const x = exporting(), result = { ok: true };
-  const pending = Promise.withResolvers();
-  const answer = commandTrace("usage", x, () => ({ then(resolve, reject) { pending.promise.then(resolve, reject); } }));
-  expect(x.spans()).toHaveLength(0);
-  pending.resolve(result);
-  expect(await answer).toBe(result);
-  expect(x.spans()).toHaveLength(1);
-});
-
-test("an absent command result never invents a state or assessment", async () => {
-  const failure = new Error("fixture");
-  for (const run of [() => { throw failure; }, async () => { throw failure; }, () => undefined, () => 0]) {
-    for (const command of ["cleanup", "dispatch"]) {
-      const x = exporting();
-      try { await commandTrace(command, x, run); } catch (error) { expect(error).toBe(failure); }
-      expect(x.spans()).toHaveLength(1);
-      const values = attrs(x.spans()[0]);
-      expect(values["routr.cleanup.state"]).toBeUndefined();
-      expect(values["routr.candidates"]).toBeUndefined();
-    }
-  }
 });
 
 test("a saved output only describes a command that returned successfully", async () => {

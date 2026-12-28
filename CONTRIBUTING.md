@@ -297,8 +297,37 @@ CI runs all of it on every pull request. A run that passes leaves an artifact na
 to `main` skips the test jobs, lint, typecheck and adoption included, when this workflow already passed for exactly
 these files, as after the merge of a pull request that was up to date with `main`. Otherwise it runs them.
 
-Tests cover the pure parts: reading answers into advice, ranking subscriptions, the ledger, help text, the launch
-planner, and headless workers against fake harnesses. Nothing in the test suite calls a model or a real harness.
+Nothing in the test suite calls a model or a real harness: workers run against fake harnesses, providers against
+recorded answers.
+
+### What gets a test
+
+The suite is kept few and fast, so that it runs in a minute and a failure means something. A test stays only if
+it fails when someone who uses routr, a person at a terminal or an agent following the skill, would notice:
+
+- a command's documented contract breaks: an input it requires, a field it returns, what it changes, its exit code;
+- a guarantee breaks: a brief, a key or provider text is printed or sent, routr removes what is not its own,
+  something is sent without opt-in, an advice command fails closed;
+- a flow the skill teaches stops working end to end;
+- a harness's or provider's output is misread at the boundary that reads it: one table of observed shapes for each
+  reader.
+
+What gets none: how the code is built (a helper's return shape, call order, a private function's edge case) where
+a flow test already fails for the same break; an improbable sequence, unless breaking it would expose or lose a
+person's data; one shared behaviour again for each harness, provider or command, except a rule that holds
+everywhere, which is checked on the whole output of every command; wording that is not a contract (fixed error
+codes, the launch prompt and help from the command table are); a format or migration no release wrote; how long
+something took, unless the time is the behaviour. A harness's entries in the registry tables are the one table
+for its reader, not a test for each harness.
+
+A bug found in review gets a fix, and a test only when it breaks a contract or guarantee that no test fails for.
+A change that replaces something removes its tests in the same pull request.
+A test that takes seconds has to earn them: when it loops over every harness to prove one shared piece of code,
+drive one and say why one stands for all.
+
+Before trusting a cut, break each protection that is meant to stay, one small change to the source at a time,
+and see that a test fails. List in the pull request what is no longer tested, so the decision is the reviewer's
+too. A reviewer asks for a test only where a break of a contract or guarantee fails none.
 
 The skill ships in the binary, so its guides are tested against it: every `routr` command and flag a guide writes
 exists (in code spans and code blocks), every command is named in a guide and every flag in a guide that names its

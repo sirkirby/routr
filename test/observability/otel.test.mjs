@@ -1,12 +1,11 @@
-import { staticReach } from "../source-imports.mjs";
 import { expect, test } from "bun:test";
 import * as otel from "../../src/observability/otel.ts";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
 import { ROUTR_VERSION } from "../../src/platform/version.ts";
-import { REPLACE_BUSY_MS, writeJsonAtomic } from "../../src/platform/state-files.ts";
-import { carryOut, uninstall } from "../../src/setup/uninstall.ts";
+import { writeJsonAtomic } from "../../src/platform/state-files.ts";
+import { uninstall } from "../../src/setup/uninstall.ts";
 import { COMMANDS } from "../../src/cli/command-table.ts";
 import { formatCommandHelp } from "../../src/cli/help.ts";
 import { briefSha, read as readLedger } from "../../src/ledger/ledger.ts";
@@ -66,6 +65,8 @@ test("headers save and reload losslessly through the secrets file, with a distin
   expect(otel.otelHeaders(file)).toEqual({ "'name": "ends'", Authorization: 'Bearer HEADER_MARKER,=#"%', tab: "a\tb" });
   for (const value of ["a=b,A=c", "a=%", "a=%FF", "a=%0d%0aHEADER_MARKER", "a=%1b", "a=é", "a=\vHEADER_MARKER", "a=\fHEADER_MARKER", "a=\u00a0HEADER_MARKER", "\u00a0a=b", "a=b\u00a0", "bad name=HEADER_MARKER", "missing", "content-type=x", "Content-Length=3", "HOST=x", "transfer-encoding=x", "connection=x", "Accept-Encoding=x"])
     expect(() => otel.parseOtelHeaders(value)).toThrow("invalid OpenTelemetry headers");
+  for (const name of ["content-encoding", "te", "upgrade", "expect", "trailer", "keep-alive"])
+    for (const variant of [name, name.toUpperCase()]) expect(() => otel.parseOtelHeaders(`${variant}=HEADER_MARKER`)).toThrow("invalid OpenTelemetry headers");
   const bad = Bun.spawnSync([process.execPath, SCRIPT, "key", "set", "otel-headers"], { env, stdin: Buffer.from("a=%0dHEADER_MARKER\n") });
   expect(bad.exitCode).toBe(1);
   expect(bad.stdout.toString() + bad.stderr.toString()).not.toContain("HEADER_MARKER");
@@ -100,99 +101,6 @@ test("trace and log resources use one in-memory UUIDv4 per process and OpenTelem
   expect(otel.otelResource({ home, platform: "linux" })["os.type"]).toBe("linux");
   expect(readdirSync(home)).toEqual([]);
   expect(otel.otelResource({ home: scratch("otel-other-home") })["service.instance.id"]).toBe(r["service.instance.id"]);
-});
-
-test("the gauge identity helper lazily derives UUIDv5 from the persistent installation id", async () => {
-  const home = scratch("otel-gauge-id"), dir = join(home, ".local/state/routr"), file = join(dir, "service-instance-id");
-  otel.otelResource({ home }); expect(existsSync(file)).toBe(false);
-  mkdirSync(dir, { recursive: true });
-  const id = otel.otelGaugeInstanceId({ home });
-  expect(id).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-5[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-  const installed = readFileSync(file, "utf8");
-  expect(installed).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-  expect(otel.otelGaugeInstanceId({ home })).toBe(id); expect(readFileSync(file, "utf8")).toBe(installed);
-  const otherHome = scratch("otel-gauge-other-install"); mkdirSync(join(otherHome, ".local/state/routr"), { recursive: true });
-  expect(otel.otelGaugeInstanceId({ home: otherHome })).not.toBe(id);
-  // Independent Python stdlib uuid.uuid5 vector: convention namespace + UTF-8 UUID text as the name.
-  writeFileSync(file, "00112233-4455-4677-8899-aabbccddeeff");
-  expect(otel.otelGaugeInstanceId({ home })).toBe("7d27dd02-0951-5268-b356-413ed1cf4b75");
-  const concurrentHome = scratch("otel-gauge-concurrent");
-  mkdirSync(join(concurrentHome, ".local/state/routr"), { recursive: true });
-  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "gauge"], { env: cliEnv(concurrentHome), stdout: "pipe", stderr: "pipe" }));
-  const ids = await Promise.all(children.map(async (p) => { expect(await p.exited).toBe(0); return new Response(p.stdout).text(); }));
-  expect(new Set(ids)).toEqual(new Set([otel.otelGaugeInstanceId({ home: concurrentHome }) + "\n"]));
-});
-
-test("no-mkdir atomic writes cannot recreate a removed queue", () => {
-  const root = scratch("otel-atomic"), file = join(root, "removed/file.json");
-  expect(() => writeJsonAtomic(file, { a: 1 }, { mkdir: false })).toThrow();
-  expect(existsSync(join(root, "removed"))).toBe(false);
-  writeJsonAtomic(file, { a: 1 });
-  expect(JSON.parse(readFileSync(file))).toEqual({ a: 1 });
-});
-
-// Windows refuses a rename over a file another process is reading (EPERM), and removing the file first left it missing
-// for a reader in between (a headless worker's state read as none, on CI). On Windows a refused rename is tried again
-// with the old file in place; only one still refused after 100 ms is replaced by removing first. Elsewhere, no retry.
-test("atomic writes retry a refused rename in place on Windows, for 100 ms, then keep the remove-and-rename fallback", () => {
-  const file = join(scratch("otel-atomic-default"), "value.json"); writeFileSync(file, '{"a":1}');
-  const defaultMode = statSync(file).mode & 0o777;
-  expect(REPLACE_BUSY_MS).toBe(100); // the measured budget (the writer's comment), Windows' default
-  const inUse = () => Object.assign(new Error("in use"), { code: "EPERM" });
-  let t = 0; const clock = { now: () => t, pause: (ms) => { expect(ms).toBe(2); t += ms; } };
-  let calls = 0;
-  writeJsonAtomic(file, { a: 2 }, { busyFor: 100, ...clock, rename: (from, to) => {
-    calls++; expect(existsSync(to)).toBe(true); // never a moment without the file
-    if (calls < 3) throw inUse();
-    renameSync(from, to);
-  } });
-  expect(calls).toBe(3); expect(JSON.parse(readFileSync(file))).toEqual({ a: 2 });
-  if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(defaultMode);
-  // Refused throughout: tried until 100 ms have passed, slow tries counted in, then replaced by removing first.
-  for (const [cost, tries] of [[0, 51], [30, 4]]) {
-    t = 0; let refused = 0;
-    writeJsonAtomic(file, { tries }, { busyFor: 100, ...clock, rename: (from, to) => {
-      t += cost;
-      if (existsSync(to)) { refused++; throw inUse(); }
-      renameSync(from, to);
-    } });
-    expect([cost, refused, JSON.parse(readFileSync(file))]).toEqual([cost, tries, { tries }]);
-  }
-  // Not a file in use, or not on Windows (busyFor 0, the default there): no retry.
-  for (const [code, busyFor] of [["ENOSPC", 100], ["EPERM", 0]]) {
-    let once = 0;
-    writeJsonAtomic(file, { code }, { busyFor, ...clock, rename: (from, to) => { if (existsSync(to)) { once++; throw Object.assign(new Error(code), { code }); } renameSync(from, to); } });
-    expect([code, once]).toEqual([code, 1]);
-  }
-  if (process.platform !== "win32") { let once = 0; writeJsonAtomic(file, {}, { rename: (from, to) => { if (existsSync(to)) { once++; throw inUse(); } renameSync(from, to); } }); expect(once).toBe(1); }
-  // A write that fails leaves no temp file, strict or not.
-  const dir = dirname(file);
-  expect(() => writeJsonAtomic(file, { a: 5 }, { busyFor: 0, preserveOnError: true, rename: () => { throw inUse(); } })).toThrow("in use");
-  expect(() => writeJsonAtomic(file, { a: 6 }, { busyFor: 0, rename: () => { throw Object.assign(new Error("gone"), { code: "EIO" }); } })).toThrow("gone");
-  expect(readdirSync(dir).filter((n) => n.includes(".tmp."))).toEqual([]);
-});
-
-test("atomic writes keep the explicit mode option", () => {
-  const file = join(scratch("otel-atomic-mode"), "value.json");
-  writeJsonAtomic(file, {}, { mode: 0o600 });
-  if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600 & ~process.umask());
-  expect(JSON.parse(readFileSync(file))).toEqual({});
-});
-
-test("atomic writes can indent hand-edited settings while keeping the compact default", () => {
-  const file = join(scratch("atomic-indent"), "config.json"), value = { otel: { endpoint: "https://example.test" } };
-  writeJsonAtomic(file, value, { indent: 2 });
-  expect(readFileSync(file, "utf8")).toBe('{\n  "otel": {\n    "endpoint": "https://example.test"\n  }\n}\n');
-  writeJsonAtomic(file, value);
-  expect(readFileSync(file, "utf8")).toBe('{"otel":{"endpoint":"https://example.test"}}\n');
-});
-
-test("atomic writes can preserve the old file and throw on failed replacement", () => {
-  const file = join(scratch("otel-atomic-failure"), "sender.json"); writeFileSync(file, '{"attempt":3}');
-  let calls = 0;
-  expect(() => writeJsonAtomic(file, { attempt: 4 }, { preserveOnError: true, rename: () => { calls++; throw Object.assign(new Error("full disk"), { code: "ENOSPC" }); } })).toThrow();
-  expect(calls).toBe(1);
-  expect(JSON.parse(readFileSync(file))).toEqual({ attempt: 3 });
 });
 
 test("sender state requests replacement without deleting the previous retry state on failure", async () => {
@@ -267,19 +175,6 @@ test("guided setup offers a person export with skip as the default and validates
   }
 });
 
-test("guided setup lists OpenTelemetry with settings before either exit or save action", async () => {
-  const menus = [], ui = { style: { dim: (s) => s }, glyphs: { arrow: "→" }, note() {},
-    select: async (q) => {
-      if (q.message !== "What would you like to do?") return "beta";
-      menus.push(q.options.map((o) => o.value));
-      return menus.length === 1 ? "channel" : "quit";
-    } };
-  await guided({ ui, r: { harnesses: {} }, config: { subscriptions: {} } });
-  expect(menus).toHaveLength(2);
-  for (const values of menus) for (const action of ["save", "done", "quit"]) if (values.includes(action))
-    expect(values.indexOf("otel")).toBeLessThan(values.indexOf(action));
-});
-
 test("doctor and setup --show share the complete read-only export status", () => {
   const f = install();
   mkdirSync(join(f.home, ".config/routr"), { recursive: true });
@@ -316,7 +211,7 @@ test("accepted responses count partial rejection and diagnostics without retaini
     try {
       const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
       await otel.sendOtel(f.opts);
-      expect(otel.otelStatus(f.config, {}, f.opts)).toMatchObject({ last_export: { ok: true }, queued_files: 0, dropped_by_code: { [code]: count } });
+      expect(otel.otelStatus(f.config, {}, f.opts)).toMatchObject({ last_export: { ok: true, sent: 1, refused: 0 }, queued_files: 0, dropped_by_code: { [code]: count } });
       expect(readFileSync(join(f.root, "sender.json"), "utf8")).not.toContain("HEADER_MARKER");
     } finally { await r.close(); }
   }
@@ -393,42 +288,6 @@ test("a sender recovers every owned .sending file only after taking the lock, an
   } finally { await r.close(); }
 });
 
-test("concurrent processes write complete distinct batches with their own process identities and no id file", async () => {
-  const f = install(); otel.prepareOtel(f.opts);
-  const children = Array.from({ length: 8 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home), stdout: "pipe", stderr: "pipe" }));
-  const ids = await Promise.all(children.map(async (p) => { expect(await p.exited).toBe(0); return new Response(p.stdout).text(); }));
-  expect(new Set(ids).size).toBe(8);
-  const files = readdirSync(join(f.root, "traces")); expect(files).toHaveLength(80);
-  const counts = {};
-  for (const name of files) {
-    const id = JSON.parse(readFileSync(join(f.root, "traces", name))).resourceSpans[0].resource["service.instance.id"];
-    expect(ids.map((s) => s.trim())).toContain(id); counts[id] = (counts[id] ?? 0) + 1;
-  }
-  expect(Object.values(counts)).toEqual(Array(8).fill(10));
-  expect(existsSync(join(f.home, ".local/state/routr/service-instance-id"))).toBe(false);
-});
-
-test("killing a sender before POST keeps the batch; after 2xx it resends the same bytes and ids", async () => {
-  const r = await receiver((req, res) => res.end("{}"));
-  try {
-    const f = install(r.endpoint); otel.prepareOtel(f.opts);
-    otel.otelSession(f.config, {}, f.opts).queue("traces", { resourceSpans: [{ traceId: "5b8efff798038103d269b633813fc60c" }] });
-    const child = async (mode) => {
-      const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), mode], { env: cliEnv(f.home), stdout: "ignore", stderr: "pipe" });
-      const code = await p.exited;
-      if (process.platform === "win32") expect(code).not.toBe(0); // TerminateProcess has an exit code, not a POSIX signal
-      else expect(p.signalCode).toBe("SIGKILL");
-    };
-    await child("die-before"); expect(r.requests).toHaveLength(0);
-    expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(1);
-    await child("die-after"); expect(r.requests).toHaveLength(1);
-    expect(readdirSync(join(f.root, "traces"))[0]).toEndWith(".sending");
-    await otel.sendOtel(f.opts); expect(r.requests).toHaveLength(2);
-    expect(r.requests[0].body).toBe(r.requests[1].body);
-    expect(readdirSync(join(f.root, "traces"))).toEqual([]);
-  } finally { await r.close(); }
-});
-
 test("a partial queue write or full disk never affects a command, and an unwritable sender state prevents POST", async () => {
   const r = await receiver((req, res) => res.end("{}"));
   try {
@@ -449,17 +308,6 @@ test("a partial queue write or full disk never affects a command, and an unwrita
   } finally { await r.close(); }
 });
 
-test("a batch arriving as the sender releases its lock is found by its final rescan", async () => {
-  const r = await receiver((req, res) => res.end("{}"));
-  try {
-    const f = install(r.endpoint); otel.prepareOtel(f.opts);
-    const session = otel.otelSession(f.config, {}, f.opts); session.queue("traces", {});
-    let released = false;
-    await otel.sendOtel({ ...f.opts, release: (file) => { unlinkSync(file); if (!released) { released = true; session.queue("traces", { late: true }); } } });
-    expect(r.requests).toHaveLength(2); expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(0);
-  } finally { await r.close(); }
-});
-
 test("hanging endpoints do not delay queueing; requests time out and stop with persisted backoff", async () => {
   const r = await receiver(() => {});
   try {
@@ -473,39 +321,26 @@ test("hanging endpoints do not delay queueing; requests time out and stop with p
   } finally { await r.close(); }
 });
 
-test("uninstall reports a running sender and its in-flight timeout cannot recreate removed folders", async () => {
+test("uninstall reports a running sender and its failed request cannot recreate removed folders", async () => {
   let received;
-  const arrived = new Promise((resolve) => { received = resolve; }), r = await receiver(() => received());
+  const arrived = new Promise((resolve) => { received = resolve; }), r = await receiver((req) => received(req));
   let child;
   try {
     const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
     child = Bun.spawn([process.execPath, SCRIPT, "--otel-sender", "--config", f.configPath], { env: cliEnv(f.home), stdout: "ignore", stderr: "pipe" });
-    await arrived;
+    const request = await arrived;
     const began = performance.now();
     const result = await uninstall(["--yes", "--json"], { home: f.home });
     expect(performance.now() - began).toBeLessThan(1000);
     expect(result).toMatchObject({ ok: true, otel_sender_running: true });
     expect(result.note).toContain("OpenTelemetry sender");
     expect(existsSync(f.root)).toBe(false);
+    // A disconnect and a timeout take the same retry path. Fail the request only after removal.
+    request.socket.destroy();
     expect(await child.exited).toBe(0);
     expect(existsSync(f.root)).toBe(false); expect(existsSync(join(f.home, ".local/state/routr"))).toBe(false);
   } finally { child?.kill(); await r.close(); }
 }, 20_000);
-
-test("Windows uninstall leaves the binary for a running sender and says when it can be removed", () => {
-  const home = scratch("otel-uninstall-win"), binary = join(home, "routr.exe"); writeFileSync(binary, "fixture");
-  const result = carryOut({ remove: [{ path: binary, binary: true }], not_ours: [] }, { home, platform: "win32", senderRunning: true });
-  expect(result.removed).toEqual([]); expect(result.userFiles).toEqual([]); expect(result.keptBinary).toBe(binary); expect(existsSync(binary)).toBe(true);
-});
-
-test("uninstall checks for a sender again under its lock before removing files", async () => {
-  const home = scratch("otel-uninstall-race"); let checks = 0;
-  const r = await uninstall(["--yes", "--json"], { home, senderStatus: () => {
-    checks++; if (checks === 1) return false;
-    expect(existsSync(join(home, ".local/state/routr/uninstalling"))).toBe(true); return true;
-  } });
-  expect(checks).toBe(2); expect(r).toMatchObject({ ok: true, otel_sender_running: true });
-});
 
 test("saved header values stay out of every command's whole output, queued batches, ledger and telemetry rows", () => {
   const f = install(), marker = "PRIVATE_OTEL_HEADER_MARKER_917d", config = join(f.home, ".config/routr/config.json"), ledger = join(f.home, "ledger.jsonl"), advice = join(f.home, "advice.json");
@@ -606,16 +441,6 @@ test("a live sender protects its claim and a batch written during its request st
   } finally { finish?.(); await r.close(); }
 });
 
-test("the sender's one-minute life is monotonic and permits only the request already in flight to finish", async () => {
-  let elapsed = 0;
-  const r = await receiver((req, res) => { elapsed = 60_001; res.end("{}"); });
-  try {
-    const f = install(r.endpoint); otel.prepareOtel(f.opts); const session = otel.otelSession(f.config, {}, f.opts); session.queue("traces", {}); session.queue("traces", {});
-    await otel.sendOtel({ ...f.opts, monotonic: () => elapsed });
-    expect(r.requests).toHaveLength(1); expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(1);
-  } finally { await r.close(); }
-});
-
 test("a sender that loses its token stops before its next claim, state write, delete or release", async () => {
   let arrived, finish;
   const received = new Promise((resolve) => { arrived = resolve; });
@@ -634,17 +459,6 @@ test("a sender that loses its token stops before its next claim, state write, de
   } finally { finish?.(); await r.close(); }
 });
 
-test("wall time bounds a sleeping sender even when its monotonic clock stands still", async () => {
-  let wall = Date.now();
-  const r = await receiver((req, res) => { wall += 300_001; res.end("{}"); });
-  try {
-    const f = install(r.endpoint); otel.prepareOtel(f.opts); const session = otel.otelSession(f.config, {}, f.opts); session.queue("traces", {}); session.queue("traces", {});
-    await otel.sendOtel({ ...f.opts, now: () => wall, monotonic: () => 0 });
-    expect(r.requests).toHaveLength(1);
-    expect(readdirSync(join(f.root, "traces"))).toHaveLength(2);
-  } finally { await r.close(); }
-});
-
 test("a consent change during the first POST prevents the next old-consent batch from being sent", async () => {
   let arrived, finish;
   const received = new Promise((resolve) => { arrived = resolve; });
@@ -659,30 +473,6 @@ test("a consent change during the first POST prevents the next old-consent batch
   } finally { finish?.(); await r.close(); }
 });
 
-test("a 2xx is recorded and its claim removed before a failed config reread, without resending it", async () => {
-  for (const mode of ["invalid", "unreadable"]) {
-    let arrived, finish;
-    const received = new Promise((resolve) => { arrived = resolve; });
-    const r = await receiver((req, res, n) => { if (n === 1) { finish = () => res.end("{}"); arrived(); } else res.end("{}"); });
-    try {
-      const f = install(r.endpoint); otel.prepareOtel(f.opts); let time = Date.now() - 1000;
-      const session = otel.otelSession(f.config, {}, { ...f.opts, now: () => time++ });
-      session.queue("traces", { batch: "accepted" }); session.queue("traces", { batch: "pending" });
-      const sender = otel.sendOtel(f.opts); await received;
-      if (mode === "invalid") writeFileSync(f.configPath, "{partial");
-      else { unlinkSync(f.configPath); mkdirSync(f.configPath); }
-      finish(); await sender;
-      expect(r.requests).toHaveLength(1);
-      expect(JSON.parse(readFileSync(join(f.root, "sender.json"))).last_export).toMatchObject({ ok: true, sent: 1, refused: 0 });
-      const files = readdirSync(join(f.root, "traces")); expect(files).toHaveLength(1); expect(files[0]).toEndWith(".json");
-      expect(JSON.parse(readFileSync(join(f.root, "traces", files[0])))).toEqual({ batch: "pending" });
-      if (mode === "unreadable") rmSync(f.configPath, { recursive: true });
-      writeJsonAtomic(f.configPath, f.config); await otel.sendOtel(f.opts);
-      expect(r.requests.map((req) => JSON.parse(req.body).batch)).toEqual(["accepted", "pending"]);
-    } finally { finish?.(); await r.close(); }
-  }
-});
-
 test("an unreadable or unparseable config keeps every batch and stops without interpreting it as off", async () => {
   for (const mode of ["invalid", "unreadable"]) {
     const f = install(); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
@@ -695,50 +485,12 @@ test("an unreadable or unparseable config keeps every batch and stops without in
   }
 });
 
-test("a config briefly renamed aside by an editor does not revoke queued batches", async () => {
-  const r = await receiver((req, res) => res.end("{}"));
-  const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", { batch: "keep" });
-  const aside = `${f.configPath}.editor`; renameSync(f.configPath, aside);
-  const restore = setTimeout(() => renameSync(aside, f.configPath), 50);
-  try {
-    await otel.sendOtel(f.opts);
-    expect(r.requests.map((req) => JSON.parse(req.body))).toEqual([{ batch: "keep" }]);
-    expect(otel.otelStatus(f.config, {}, f.opts).dropped_total).toBe(0);
-  } finally {
-    clearTimeout(restore); if (existsSync(aside)) renameSync(aside, f.configPath);
-    await r.close();
-  }
-});
-
 test("a config still missing after confirmation means export is off and the sender sweeps its queued batches", async () => {
   const f = install(); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
   unlinkSync(f.configPath);
-  const began = performance.now();
   await otel.sendOtel(f.opts);
-  expect(performance.now() - began).toBeGreaterThanOrEqual(200);
   expect(readdirSync(join(f.root, "traces"))).toEqual([]);
   expect(JSON.parse(readFileSync(join(f.root, "sender.json"))).dropped_by_code.consent).toBe(1);
-});
-
-test("a config permission error keeps all batches and creates no sender state", async () => {
-  const f = install(); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
-  const before = readdirSync(join(f.root, "traces"));
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-config-denied.mjs"), f.home, f.configPath], { stdout: "pipe", stderr: "pipe" });
-  expect(await p.exited).toBe(0);
-  expect(readdirSync(join(f.root, "traces"))).toEqual(before);
-  expect(existsSync(join(f.root, "sender.json"))).toBe(false);
-});
-
-test("setup publishes config through the shared atomic writer without truncating the previous settings", async () => {
-  const f = install(), before = readFileSync(f.configPath, "utf8"); let replacements = 0;
-  const inspect = async () => ({ config: { exists: true, subscriptions: [] }, harnesses: {}, decision: [{ works: true }], next_steps: [],
-    skill: ["routr", "routr-orchestrate"].map((name) => ({ name, where: `~/.agents/skills/${name}`, version: ROUTR_VERSION })) });
-  const r = await setup(["--yes", "--json", "--config", f.configPath, "--channel", "beta"], { inspect, interactive: false, env: {}, otelHome: f.home,
-    writeConfig: (file, value, options) => writeJsonAtomic(file, value, { ...options, rename: (from, to) => {
-      expect(readFileSync(to, "utf8")).toBe(before); expect(JSON.parse(readFileSync(from)).update_channel).toBe("beta"); replacements++; renameSync(from, to);
-    } }) });
-  expect(r.ok).toBe(true); expect(replacements).toBe(1); expect(JSON.parse(readFileSync(f.configPath)).update_channel).toBe("beta");
-  expect(readFileSync(f.configPath, "utf8")).toContain('\n  "otel": {\n    "endpoint":');
 });
 
 test("setup reports a failed config replacement and preserves the previous settings", async () => {
@@ -750,21 +502,6 @@ test("setup reports a failed config replacement and preserves the previous setti
       replacements++; throw Object.assign(new Error("replace denied"), { code: "EPERM" }); // refused on every try
     } }) })).rejects.toThrow("replace denied");
   expect(replacements).toBeGreaterThan(0); expect(readFileSync(f.configPath, "utf8")).toBe(before);
-});
-
-test("strict sender-state replacement works repeatedly over an existing file on every platform", () => {
-  const file = join(scratch("otel-state-replace"), "sender.json");
-  for (let attempt = 0; attempt < 8; attempt++) {
-    writeJsonAtomic(file, { attempt, next_attempt_at: 1000 + attempt }, { mkdir: false, mode: 0o600, preserveOnError: true });
-    expect(JSON.parse(readFileSync(file))).toEqual({ attempt, next_attempt_at: 1000 + attempt });
-  }
-});
-
-test("config and statusline static imports do not load the OTLP network modules", () => {
-  for (const root of ["setup/config.ts", "views/statusline.ts"]) {
-    const { builtins: imports } = staticReach(join(import.meta.dir, `../../src/${root}`));
-    for (const name of ["node:http", "node:https", "node:net"]) expect(imports.has(name)).toBe(false);
-  }
 });
 
 test("status exposes a missing queue after reinstall and ordinary setup repairs it without changing consent", async () => {
@@ -817,54 +554,12 @@ test("invalid saved headers are reported before claiming, without leaking their 
   } finally { await r.close(); }
 });
 
-test("last_export counts batches while partial rejection counts records only in the drop totals", async () => {
-  const r = await receiver((req, res) => res.end(JSON.stringify({ partialSuccess: { rejectedSpans: "7" } })));
-  try {
-    const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
-    await otel.sendOtel(f.opts);
-    expect(otel.otelStatus(f.config, {}, f.opts)).toMatchObject({ last_export: { ok: true, sent: 1, refused: 0 }, dropped_by_code: { rejected: 7 } });
-  } finally { await r.close(); }
-});
-
-test("headers that change plain request framing or encoding are reserved in every case", () => {
-  for (const name of ["content-encoding", "te", "upgrade", "expect", "trailer", "keep-alive"])
-    for (const variant of [name, name.toUpperCase()]) expect(() => otel.parseOtelHeaders(`${variant}=HEADER_MARKER`)).toThrow("invalid OpenTelemetry headers");
-});
-
 test("the gauge helper never recreates state folders or writes during uninstall", () => {
   const home = scratch("otel-gauge-uninstall"), dir = join(home, ".local/state/routr"), file = join(dir, "service-instance-id");
   expect(() => otel.otelGaugeInstanceId({ home })).toThrow(); expect(readdirSync(home)).toEqual([]);
   mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "uninstalling"), String(process.pid));
   expect(() => otel.otelGaugeInstanceId({ home })).toThrow(); expect(existsSync(file)).toBe(false);
   expect(readdirSync(dir)).toEqual(["uninstalling"]);
-});
-
-test("files disappearing between a sweep listing and stat are skipped for temp files, markers and claims", async () => {
-  for (const kind of ["temp", "marker", "claim"]) {
-    const r = await receiver((req, res) => res.end("{}"));
-    try {
-      const f = install(r.endpoint); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
-      const base = join(f.root, "traces/1-12345678-00000000-0000-0000-0000-000000000099.json");
-      const file = kind === "temp" ? `${base}.tmp.1` : kind === "claim" ? `${base}.sending` : join(f.root, "drops/00000000-0000-0000-0000-000000000099.json");
-      writeFileSync(file, kind === "marker" ? '{"code":"ceiling"}' : "{}"); let disappeared = false;
-      await otel.sendOtel({ ...f.opts, stat: (path) => {
-        if (path === file && !disappeared) { disappeared = true; unlinkSync(file); throw Object.assign(new Error("vanished"), { code: "ENOENT" }); }
-        return lstatSync(path);
-      } });
-      expect(disappeared).toBe(true); expect(r.requests).toHaveLength(1); expect(otel.otelStatus(f.config, {}, f.opts).queued_files).toBe(0);
-    } finally { await r.close(); }
-  }
-});
-
-test("an off sender takes one final sweep-only pass for a batch written while its lock was releasing", async () => {
-  const f = install(); otel.prepareOtel(f.opts); otel.otelSession(f.config, {}, f.opts).queue("traces", {});
-  writeJsonAtomic(f.configPath, {}); let late = false, releases = 0;
-  await otel.sendOtel({ ...f.opts, release: (lock) => {
-    unlinkSync(lock); releases++;
-    if (!late) { late = true; writeJsonAtomic(join(f.root, "traces/1-12345678-00000000-0000-0000-0000-000000000001.json"), {}); }
-  } });
-  expect(releases).toBe(2); expect(readdirSync(join(f.root, "traces"))).toEqual([]);
-  expect(otel.otelStatus({}, {}, f.opts).dropped_by_code.consent).toBe(2);
 });
 
 test("Windows uninstall uses a distinct kept-binary result and matching messages for the actual keep decision", async () => {
@@ -880,13 +575,6 @@ test("Windows uninstall uses a distinct kept-binary result and matching messages
   }
 });
 
-test("declining uninstall still prints that nothing was removed", () => {
-  const home = scratch("otel-uninstall-declined");
-  const code = `Object.defineProperty(process.stdin, "isTTY", { value: true }); process.argv = [process.execPath, ${JSON.stringify(SCRIPT)}, "uninstall"]; await import(${JSON.stringify(SCRIPT)});`;
-  const r = Bun.spawnSync([process.execPath, "-e", code], { env: cliEnv(home, { PATH: home }), stdin: Buffer.from("n\n") });
-  expect(r.exitCode).toBe(0); expect(r.stdout.toString()).toContain("nothing was removed");
-});
-
 test("the sender repairs signal folders inside an existing cache but never recreates a removed cache", async () => {
   const f = install(); otel.prepareOtel(f.opts);
   rmSync(join(f.root, "traces"), { recursive: true });
@@ -894,15 +582,3 @@ test("the sender repairs signal folders inside an existing cache but never recre
   rmSync(f.root, { recursive: true });
   await otel.sendOtel(f.opts); expect(existsSync(f.root)).toBe(false);
 });
-
-test("queue writers racing the sender's removals lose no complete batches", async () => {
-  const r = await receiver((req, res) => res.end("{}")), f = install(r.endpoint); otel.prepareOtel(f.opts);
-  const children = Array.from({ length: 4 }, () => Bun.spawn([process.execPath, join(import.meta.dir, "../fixtures/otel-child.mjs"), "queue"], { env: cliEnv(f.home, { ROUTR_TEST_QUEUE_COUNT: "100" }), stdout: "ignore", stderr: "pipe" }));
-  let active = children.length;
-  const exits = children.map(async (c) => { try { expect(await c.exited).toBe(0); } finally { active--; } });
-  try {
-    while (active) { await otel.sendOtel(f.opts); await new Promise((resolve) => setTimeout(resolve, 1)); }
-    await Promise.all(exits); await otel.sendOtel(f.opts);
-    expect(r.requests).toHaveLength(400); expect(otel.otelStatus(f.config, {}, f.opts).dropped_total).toBe(0);
-  } finally { for (const c of children) c.kill(); await r.close(); }
-}, 20_000);

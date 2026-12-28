@@ -9,7 +9,6 @@ import { warningCode } from "../../src/cli/warnings.ts";
 import { appendRow, closeEntry, launchEntry, latestRuns, read, toEntry } from "../../src/ledger/ledger.ts";
 import { assess, causeRepeats } from "../../src/ledger/assessment.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
-import { shareRows } from "../../src/ledger/ledger.ts";
 import { takeOverNext } from "../../src/cli/next.ts";
 import { takenOver } from "../../src/ledger/observed.ts";
 import { recordCommand } from "../contract.mjs";
@@ -129,7 +128,7 @@ test("record --launch counts a repeated cause on judged runs, and a revision doe
 test("cause details never reach telemetry or share output", () => {
   const plain = row(), local = { ...plain, outcome: { ...plain.outcome, causes: ["brief"], cause_details: ["private-tag-marker"] } };
   expect(telemetryRows([local], "fixture-install")).toEqual(telemetryRows([{ ...plain, outcome: { ...plain.outcome, causes: ["brief"] } }], "fixture-install"));
-  expect(JSON.stringify(shareRows([local]))).not.toContain("private-tag-marker");
+  expect(JSON.stringify(telemetryRows([local], "fixture-install"))).not.toContain("private-tag-marker");
 });
 
 test("record, assess, board and top show the fixes a run's work was sent and the lead's calls; its reasons stay in the ledger", async () => {

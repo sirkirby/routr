@@ -3,11 +3,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeSession, participate } from "../../src/teams/claude-session.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
-import { consume, issue, permitLifetime, permitReserve } from "../../src/teams/permits.ts";
-import { memberReserve, newId } from "../../src/teams/participants.ts";
+import { permitLifetime, permitReserve } from "../../src/teams/permits.ts";
+import { memberReserve } from "../../src/teams/participants.ts";
 import { projectStore } from "../../src/teams/store.ts";
-import { finish, publish } from "../../src/teams/continuation.ts";
-import { messageKey, submit, wakeRequest } from "../../src/teams/mail.ts";
+import { messageKey, submit } from "../../src/teams/mail.ts";
 import { test, alpha, beta, fixture, lead, spec, worker } from "./fixture.mjs";
 
 const text = "Private question fixture", day = 86400000;
@@ -25,9 +24,12 @@ test("one resolution survives a verified resume and fresh retry keys without lea
   expect(other.inbox(beta)).toHaveLength(1);
   expect(() => other.message(beta, reply)).toThrow();
   expect(() => api.read(alpha, id)).toThrow();
+  expect(() => api.ack(alpha, id)).toThrow();
+  expect(() => other.status(beta, id)).toThrow();
   expect(() => other.cancel(beta, id)).toThrow();
   const ack = other.ack(beta, id);
   expect(other.ack(beta, id)).toEqual(ack);
+  expect(other.inbox(beta)).toMatchObject([{ message_id: id, acknowledged: true, read: false }]);
   expect(api.status(alpha, id).recipients[0]).toMatchObject({ acknowledged: true, read: false, answer: null });
   expect(JSON.stringify([saved, ack, other.inbox(beta), api.status(alpha, id)])).not.toContain(text);
   const resumed = { ...beta, instance: "now" };
@@ -48,25 +50,6 @@ test("one resolution survives a verified resume and fresh retry keys without lea
   expect(api.read(alpha, sent.message_id).text).toBe(reply.text);
 });
 
-test("a frozen broadcast excludes late arrivals and preserves receipts on withdrawal", () => {
-  const { api, open, ask, key } = setup(), request = { ...ask, to: "project" };
-  const saved = api.message(alpha, request), id = saved.message_id;
-  const third = lead("third");
-  api.join(third);
-  expect(open().message(alpha, request)).toEqual(saved);
-  expect(api.inbox(third)).toHaveLength(0);
-  expect(() => api.read(third, id)).toThrow();
-  expect(() => api.message(alpha, { ...request, request: false })).toThrow();
-  expect(() => api.message(alpha, ask)).toThrow();
-  api.read(beta, id);
-  api.ack(beta, id);
-  const cancelled = api.cancel(alpha, id);
-  expect(cancelled.recipients[0]).toMatchObject({ read: true, acknowledged: true, withdrawn: true });
-  expect(api.message(alpha, request)).toEqual(cancelled);
-  expect(() => api.message(beta, { key: key(), reply_to: id, text: "late" })).toThrow();
-  expect(api.inbox(beta, true)).toHaveLength(0);
-});
-
 test("workers only reach their own lead and an isolated reviewer receives no team broadcast", () => {
   const { api, start, a, b, ask, key } = setup(), s = spec("writer", "1"), blind = spec("review", "2", true), w = worker(s);
   const id = start(alpha, s);
@@ -84,12 +67,13 @@ test("workers only reach their own lead and an isolated reviewer receives no tea
   expect(api.inbox(worker(replacement))).toHaveLength(0);
   api.read(alpha, question.message_id);
   expect(() => api.message(alpha, { key: key(), reply_to: question.message_id, text: "answer" })).toThrow();
+  expect(send(beta, "project").recipients.map((r) => r.participant)).toEqual([a]); // leads only: not alpha's worker
 });
 
 test("bad input and an occupied temporary path leave the prior snapshot untouched", () => {
   const { api, open, file, ask, clock } = setup();
   const before = readFileSync(file, "utf8");
-  for (const change of [{ text: "" }, { text: "é".repeat(2049) }, { key: messageKey(clock() + day) },
+  for (const change of [{ text: "" }, { text: " " }, { text: "a\0b" }, { text: "é".repeat(2049) }, { key: messageKey(clock() + day) },
     { key: messageKey(clock() - 9 * day) }, { extra: "x" }, { reply_to: "f".repeat(32) }])
     expect(() => api.message(alpha, { ...ask, ...change })).toThrow();
   expect(readFileSync(file, "utf8")).toBe(before);
@@ -137,25 +121,6 @@ test("capacity is per recipient and a failed fan-out creates no partial deliveri
   expect(api.inbox(beta)).toHaveLength(256);
 });
 
-test("a writer exiting before publication leaves no partial delivery and a lost response can be replayed", async () => {
-  const { cwd, home, api, ask, clock, open } = setup();
-  const script = `import { projectStore } from ${JSON.stringify(new URL("../../src/teams/store.ts", import.meta.url).href)};
-    import { submit } from ${JSON.stringify(new URL("../../src/teams/mail.ts", import.meta.url).href)};
-    const action = await Bun.stdin.json();
-    projectStore(process.cwd(), () => ${clock()}).edit((s, now) => {
-      submit(s, s.members[0], now, action, () => true);
-      process.exit(21);
-    });`;
-  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], {
-    cwd, stdin: Buffer.from(JSON.stringify(ask)), env: { HOME: home, PATH: process.env.PATH, USERPROFILE: home, ROUTR_HOME: home }, stderr: "inherit",
-  });
-  expect(await child.exited).toBe(21);
-  expect(api.inbox(beta)).toHaveLength(0);
-  api.message(alpha, ask);
-  const retry = open().message(alpha, ask);
-  expect(api.inbox(beta).map((m) => m.message_id)).toEqual([retry.message_id]);
-});
-
 test("a valid retry key still identifies expired mail without retaining the body or redelivering", () => {
   const { api, file, ask, open, advance } = setup();
   const ordinary = { ...ask, request: false };
@@ -183,19 +148,6 @@ test("a late resolution survives expiry of its question without permitting a new
   expect(() => api.message(beta, { ...answer, key: key(), text: "replacement" })).toThrow();
   expect(api.inbox(alpha).map(m => m.message_id)).toEqual([saved.message_id]);
   expect(readFileSync(file, "utf8")).not.toContain(text);
-});
-
-test("a different participant pruning mail closes its retry window even after clock rollback", () => {
-  const { api, open, ask, advance, key } = setup(), late = lead("late");
-  const broadcast = { ...ask, to: "project", request: false };
-  expect(api.message(alpha, broadcast).recipients).toHaveLength(1);
-  api.join(late);
-  advance(7.5 * day + 1); // fixture starts at UTC noon
-  api.roster(beta);
-  advance(-2);
-  expect(() => open().message(alpha, broadcast)).toThrow();
-  expect(api.inbox(late)).toEqual([]);
-  expect(api.message(alpha, { ...broadcast, key: key() }).recipients).toHaveLength(2);
 });
 
 test("departed requests free inbox capacity without a read or answer", () => {
@@ -282,58 +234,6 @@ test("a full mailbox still allows a direct hook to approve reading and cancellin
   expect(await use("inbox", {})).toEqual([]);
 });
 
-// The preceding build did not reserve either field for the two routed leads.
-function fillBeforeClear(file, fill) {
-  fill(0);
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  const extra = 2 * Buffer.byteLength(',"hook":"' + "0".repeat(64) + '","pause":"' + "0".repeat(64) + '"');
-  state.messages[0].text += "y".repeat(extra);
-  writeFileSync(file, JSON.stringify(state) + "\n");
-  expect(occupied(file)).toBe(8 * 1024 * 1024 + extra);
-  return state;
-}
-
-test("a clear without room for a pause still revokes the live approval in an older mailbox", async () => {
-  const { api, ask, project, file, fill, hook, server } = await routedMailbox();
-  const { message_id } = api.message(alpha, { ...ask, text: "x".repeat(128), to: server.joined.participant, request: false });
-  project.edit(s => { s.members[0].route = "a".repeat(64); });
-  fillBeforeClear(file, fill);
-  const callId = await hook({ hook_event_name: "PreToolUse", tool_name: "mcp__routr__read", tool_input: { message_id } });
-  expect(callId).toBeString();
-  await hook({ hook_event_name: "SessionEnd", reason: "clear" });
-  expect(await server.invoke("read", { message_id, callId })).toBeUndefined();
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  expect(state.members.find(m => m.id === server.joined.participant).status).toBe("ended");
-  expect(state.messages[0].recipients[0].read).toBe(false);
-});
-
-test("a mailbox filled before clear support keeps the first approval and read receipts", () => {
-  const { cwd, clock, api, ask, file, fill, project } = capacity();
-  const { message_id } = api.message(alpha, { ...ask, text: "x".repeat(128), request: false });
-  participate(cwd, true, clock);
-  project.edit(s => { s.members[0].route = "a".repeat(64); s.members[1].route = "b".repeat(64); });
-  const state = fillBeforeClear(file, fill);
-  const call = { name: "read", server: "claude", key: message_id, text: null };
-  const id = project.edit((s, now) => issue(s.permits = [], s.members[1], newId(), call, now));
-  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
-  expect(project.edit(s => consume(s.permits, s.members[1], id, call))).toBeDefined();
-  expect(api.read(beta, message_id).text).toBe(state.messages[0].text);
-  project.edit(s => { s.messages[0].text = s.messages[0].text.slice(1); });
-  expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
-});
-
-test("snapshots filled before the first approval was reserved can shrink without growing again", () => {
-  const { file, fill, project, api, ask } = capacity();
-  api.message(alpha, { ...ask, text: "x".repeat(128), request: false });
-  fill(0);
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  state.messages[0].text += "x".repeat(permitReserve());
-  writeFileSync(file, JSON.stringify(state) + "\n");
-  project.edit(s => { s.messages[0].text = s.messages[0].text.slice(1); });
-  expect(occupied(file)).toBe(8 * 1024 * 1024 + permitReserve() - 1);
-  expect(() => project.edit(s => { s.messages[0].text += "x"; })).toThrow("unavailable");
-});
-
 test("a bounded snapshot must still fit after short bodies expire", () => {
   const { api, ask, advance, file, fill } = capacity();
   api.message(alpha, { ...ask, text: "x", request: false });
@@ -345,91 +245,6 @@ test("a bounded snapshot must still fit after short bodies expire", () => {
   expect(api.inbox(beta)).toHaveLength(1);
   advance(7 * day);
   expect(api.inbox(beta)).toEqual([]);
-});
-
-test("a full snapshot still admits a wake claim for each recipient", () => {
-  const { api, ask, file, project, fill } = capacity();
-  const { message_id, recipients } = api.message(alpha, { ...ask, text: "x".repeat(128), to: "project" });
-  const growth = recipients.length * (JSON.stringify(message_id).length - "false".length);
-  expect(() => fill(growth - 1)).toThrow();
-  fill(growth);
-  project.edit((s) => {
-    for (const r of recipients)
-      expect(wakeRequest(s, s.members.find(m => m.id === r.participant), { id: message_id, attempt: newId() })).toBe(message_id);
-  });
-  expect(occupied(file)).toBe(8 * 1024 * 1024);
-  expect(api.status(alpha, message_id).recipients.every(r => r.wake === "uncertain")).toBe(true);
-});
-
-test("a full snapshot still allows cancellation of a refused continuation", () => {
-  const { api, start, a, key, file, project, fill } = capacity(), w = spec("writer", "a");
-  start(alpha, w);
-  const text = "x".repeat(128);
-  const reply_to = api.message(worker(w), { key: key(), to: a, text, request: true }).message_id;
-  api.read(alpha, reply_to);
-  const { result, notice } = publish(project, alpha, { key: key(), reply_to, text, run: w.run, kind: "other" }, () => 1);
-  expect(finish(project, notice.attempt, "unclaimed").continuation).toBe("refused");
-  expect(() => fill(1)).toThrow();
-  fill(2);
-  expect(api.cancel(alpha, result.message_id).continuation).toBe("cancelled");
-  expect(occupied(file)).toBe(8 * 1024 * 1024);
-});
-
-test("withdrawing a short request can move its expiry inside the retry window", () => {
-  const { api, ask, advance, project, fill } = capacity();
-  const request = { ...ask, text: "x" };
-  const { message_id } = api.message(alpha, request);
-  // Enough for the wake alone. Cancellation can also require a digest at day seven.
-  expect(() => fill(35)).toThrow();
-  fill(128);
-  project.edit(s => expect(wakeRequest(s, s.members.find(m => m.id === ask.to), { id: message_id, attempt: newId() })).toBe(message_id));
-  expect(api.cancel(alpha, message_id).recipients[0].withdrawn).toBe(true);
-  advance(7 * day);
-  expect(api.message(alpha, request)).toMatchObject({ message_id, recipients: [{ expired: true }] });
-});
-
-test("a full snapshot admits the reserved worker and a conflicting instance still suspends delivery", () => {
-  const { api, reserve, fill, file } = capacity(), w = spec("worker", "a");
-  const participant = reserve(alpha, w);
-  fill(0);
-  expect(api.join(worker(w))).toEqual({ participant, state: "pending" });
-  api.launch(alpha, w.run, "uncertain");
-  expect(api.join({ ...alpha, instance: "other" }).state).toBe("conflict");
-  expect(() => api.inbox(alpha)).toThrow();
-  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
-});
-
-test("a full project can resolve repeated conflicts and still reject each predecessor after reopening", () => {
-  const { api, open, fill, file } = capacity();
-  fill(0);
-  let current = alpha;
-  for (const instance of ["second", "third"]) {
-    const next = { ...alpha, instance };
-    expect(api.join(next).state).toBe("conflict");
-    expect(() => api.inbox(current)).toThrow();
-    expect(() => api.inbox(next)).toThrow();
-    expect(open().join(next, current.instance).state).toBe("joined");
-    expect(() => open().join(current)).toThrow();
-    expect(open().inbox(next)).toEqual([]);
-    expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
-    current = next;
-  }
-  expect(() => open().join(alpha)).toThrow();
-});
-
-test("a full snapshot can record a failed worker turn and its final drain", async () => {
-  const { api, start, fill, file } = capacity(), w = spec("writer", "b");
-  start(alpha, w);
-  fill(0);
-  writeFileSync(join(recordStore().runDir(w.name), "state.json"), JSON.stringify({
-    format: 1, state: "failed", session_id: w.session, gen: Number.MAX_SAFE_INTEGER,
-    turn: 1, turns: [{ turn: 1, outcome: "failed" }],
-  }));
-  expect((await api.wait(alpha)).workers[0]).toMatchObject({ notice: true, turns: [{ turn: 1, outcome: "failed" }] });
-  api.leave(worker(w));
-  expect((await api.wait(alpha)).workers[0].turns).toEqual([]);
-  expect((await api.wait(alpha)).workers).toEqual([]);
-  expect(readFileSync(file).length).toBeLessThanOrEqual(8 * 1024 * 1024);
 });
 
 test("receipt recovery survives the new-key cutoff while the question remains open", () => {

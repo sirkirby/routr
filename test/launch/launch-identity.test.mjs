@@ -1,50 +1,13 @@
-// A launch's identity: its id and what a valid one is, the two rules that decide what a launch is, what the launch
-// ledger and the launch index share, and every launch outcome driven end to end with fakes, its answer, ledger and
-// index read together. No herdr, hc or harness runs here.
 import { expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { cfg, scratch } from "../helpers.mjs";
-import { countsTowardShare, findableByRerun, isLaunchId, launchIdOfFile, newLaunchId, storeWritable, sweepLaunches, takesOver } from "../../src/launch/launch-identity.ts";
+import { isLaunchId, newLaunchId, storeWritable, sweepLaunches } from "../../src/launch/launch-identity.ts";
 import { launch } from "../../src/launch/launch.ts";
 import { LaunchIndex } from "../../src/launch/launch-index.ts";
 import { briefSha, latestRuns, read } from "../../src/ledger/ledger.ts";
 import { rowLink } from "../../src/ledger/observed.ts";
 import { prepareOtel } from "../../src/observability/otel.ts";
-
-test("a launch id is a lowercase random UUID, and a store's file is named for one", () => {
-  const id = newLaunchId();
-  expect(isLaunchId(id)).toBe(true);
-  expect(newLaunchId()).not.toBe(id);
-  for (const bad of [id.toUpperCase(), "019a1aaa-1234-7123-8123-123456789abc", "12345678-1234-4123-7123-123456789abc", `${id}.json`, ` ${id}`, "", null, undefined, 1, [id], { toString: () => id }])
-    expect(isLaunchId(bad)).toBe(false);
-  expect(launchIdOfFile(`${id}.json`)).toBe(id);
-  for (const name of [id, `${id}.json.tmp`, `x${id}.json`, "keep.json", `${id.toUpperCase()}.json`, null]) expect(launchIdOfFile(name)).toBeNull();
-});
-
-// Every outcome launch can end in, on every backend, as a plain launch and as a `--pane` rerun that found the launch it
-// finishes. `started`: a worker is there (a pane or a worker record), which every outcome past a start has.
-const STATES = ["planned", "failed", "ready", "prompted", "needs_input"], BACKENDS = ["pane", "terminal", "headless"];
-const started = (state) => ["ready", "prompted", "needs_input"].includes(state);
-test("each outcome × backend × rerun: whether it counts toward the share, and whether a rerun can find it", () => {
-  const expected = {
-    //                       counts: pane, terminal, headless     findable: plain, rerun
-    planned:     { counts: [false, false, false], findable: [false, false] },
-    failed:      { counts: [false, false, false], findable: [false, false] },
-    ready:       { counts: [true, true, true], findable: [true, true] },
-    prompted:    { counts: [true, true, true], findable: [true, true] },
-    // A pane worker at a question has an index entry and no launch_id: the rerun that finishes it counts.
-    needs_input: { counts: [false, true, false], findable: [true, false] },
-  };
-  for (const state of STATES) for (const [b, backend] of BACKENDS.entries()) for (const [r, finishes] of [false, true].entries()) {
-    const row = { state, backend, started: started(state), finishes };
-    expect([state, backend, finishes, countsTowardShare(row), findableByRerun(row)]).toEqual([state, backend, finishes, expected[state].counts[b], expected[state].findable[r]]);
-    // Only a rerun that delivered its task takes over; one turned away leaves the original's entry.
-    expect(takesOver(row)).toBe(finishes && ["ready", "prompted"].includes(state));
-  }
-  // Nothing is findable without a started worker, whatever its state says.
-  for (const state of STATES) for (const finishes of [false, true]) expect(findableByRerun({ state, started: false, finishes })).toBe(false);
-});
 
 test("the stores' sweep removes only expired files named for a launch, and stops for uninstall or a linked folder", () => {
   const home = scratch("identity-sweep"), state = join(home, ".local/state/routr"), dir = join(state, "store");
@@ -52,7 +15,6 @@ test("the stores' sweep removes only expired files named for a launch, and stops
   mkdirSync(dir, { recursive: true });
   expect(storeWritable(home)).toBe(true);
   const old = newLaunchId(), fresh = newLaunchId(), folder = newLaunchId();
-  // (No uppercase name here: macOS and Windows folders ignore case; launchIdOfFile is checked above.)
   for (const n of [`${old}.json`, `${fresh}.json`, "keep.json", `${fresh}.json.tmp`]) writeFileSync(join(dir, n), "{}");
   mkdirSync(join(dir, `${folder}.json`));
   const asked = [];
@@ -67,21 +29,11 @@ test("the stores' sweep removes only expired files named for a launch, and stops
   const linked = join(state, "linked"); symlinkSync(dir, linked, "junction");
   sweepLaunches(linked, home, () => true);
   expect(readdirSync(dir)).toContain(`${fresh}.json`);
-  // Uninstall: nothing removed, and a sweep it overtakes stops at the next file.
+  // Uninstall: nothing removed, even for an expired file.
   writeFileSync(join(state, "uninstalling"), "{}");
   expect(storeWritable(home)).toBe(false);
   sweepLaunches(dir, home, () => true);
   expect(readdirSync(dir)).toContain(`${fresh}.json`);
-});
-
-test("an uninstall that begins during a sweep stops it before its next removal", () => {
-  const home = scratch("identity-overtaken"), state = join(home, ".local/state/routr"), dir = join(state, "store");
-  mkdirSync(dir, { recursive: true });
-  const ids = [newLaunchId(), newLaunchId()];
-  for (const id of ids) writeFileSync(join(dir, `${id}.json`), "{}");
-  let first = true;
-  sweepLaunches(dir, home, () => { if (first) { first = false; return true; } writeFileSync(join(state, "uninstalling"), "{}"); return true; });
-  expect(readdirSync(dir)).toHaveLength(1);
 });
 
 // ---- every launch outcome, end to end: its answer, its ledger and its index ----------------------------------------

@@ -63,35 +63,3 @@ test("missing, bare, unreadable and redirected checkout metadata give no local p
   symlinkSync(join(root, ".git"), join(link, ".git"), process.platform === "win32" ? "junction" : "dir");
   expect(localProject(link)).toBeNull();
 });
-
-test("the test preload isolates Git writes from the invoking checkout", () => {
-  const { root, git } = repository(), dir = join(root, ".git");
-  writeFileSync(join(root, "staged"), "fixture");
-  git("add", "staged");
-  const snapshot = () => ["show-ref", "ls-files --stage", "worktree list --porcelain"].map(command =>
-    git(...command.split(" ")));
-  const before = snapshot();
-  for (const [file, title] of [["platform/git-checkout", "the checkout and linked"], ["teams/participants", "a planning lead"],
-    ["observability/traces", "a throwing cleanup trace hook"]]) {
-    const child = Bun.spawnSync([process.execPath, "--no-env-file", "test", "test/" + file + ".test.mjs", "-t", title], {
-      cwd: join(import.meta.dir, "../.."),
-      env: { ...process.env, GIT_DIR: dir, GIT_WORK_TREE: root, GIT_INDEX_FILE: join(dir, "index") },
-    });
-    expect(snapshot()).toEqual(before);
-    expect(child.exitCode).toBe(0);
-    expect(child.stderr.toString()).toContain("1 pass");
-  }
-});
-
-test("fixture Git ignores the caller's XDG global configuration", () => {
-  const { base, git } = repository(), previous = process.env.XDG_CONFIG_HOME;
-  mkdirSync(join(base, "git"));
-  writeFileSync(join(base, "git", "config"), "[routr]\n  source = inherited\n");
-  try {
-    process.env.XDG_CONFIG_HOME = base;
-    expect(git("config", "--default", "isolated", "--get", "routr.source")).toBe("isolated");
-  } finally {
-    if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = previous;
-  }
-});

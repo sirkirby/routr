@@ -57,16 +57,6 @@ async function setup(initialize = true) {
   return { cwd, clock, hook, server, api, open, env, file };
 }
 
-test("resume guidance also applies to a session that never joined", async () => {
-  const { hook, server } = await setup(false);
-  const hint = await hook({ hook_event_name: "SessionStart", source: "resume" });
-  const note = hint.hookSpecificOutput.additionalContext;
-  expect(note).toContain("has no Routr team address");
-  expect(note).toContain("routr wait --name");
-  expect(note).not.toContain("its previous");
-  server.close();
-});
-
 test("server first, exact hook permission, metadata only, repeated call and revocation", async () => {
   const { cwd, clock, hook, server, api } = await setup();
   const pending = server.respond(list);
@@ -74,7 +64,6 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   for (const name of ["roster", "inbox", "read", "reply"])
     expect(hint.hookSpecificOutput.additionalContext).toContain("mcp__routr__" + name);
   const tools = (await pending).result.tools;
-  expect(tools.find(t => t.name === "reply_and_notify").description).toContain("For another lead use reply");
   expect(tools.map(t => t.name)).toEqual(["roster", "describe", "message", "status", "cancel", "inbox", "ack", "requests", "read", "reply", "reply_and_notify", "retire_worker", "progress", "launch_worker", "peers", "peer_history"]);
   const target = api.roster(alpha)[1];
   const { message_id } = api.message(alpha, { to: target.participant, key: messageKey(clock()), request: true, text: "private question" });
@@ -105,18 +94,9 @@ test("server first, exact hook permission, metadata only, repeated call and revo
   server.close();
 });
 
-test("disconnect while awaiting startup cannot add a participant later", async () => {
-  const { api, server, hook } = await setup();
-  const pending = server.respond(list);
-  server.close();
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  expect(await pending).toBeUndefined();
-  expect(api.roster(alpha)).toHaveLength(1);
-});
-
 test("stdio recovers at a line boundary and never emits rejected content", async () => {
   const pipe = new PassThrough(), rows = [], received = Promise.withResolvers();
-  const { cwd } = fixture();
+  const { cwd, clock } = fixture();
   const running = claudeStdio(cwd, pipe, async line => {
     rows.push(line);
     if (rows.length === 5) received.resolve();
@@ -143,6 +123,18 @@ test("stdio recovers at a line boundary and never emits rejected content", async
   for (const data of ["{malformed", "a".repeat(65537), "null", JSON.stringify({ hook_event_name: "SessionStart" })])
     await claudeHook(cwd, Readable.from([Buffer.from(data)]), out, { env: {} });
   expect(rows).toHaveLength(5);
+
+  // Both events are valid JSON. Only the byte limit rules out the first startup.
+  participate(cwd, true, clock);
+  const session_id = crypto.randomUUID();
+  const env = { CLAUDE_CODE_SESSION_ID: session_id, CLAUDE_CODE_ENTRYPOINT: "cli" };
+  const event = JSON.stringify({ cwd, session_id, hook_event_name: "SessionStart", source: "startup", prompt: "private é" });
+  const exact = Buffer.from(event + " ".repeat(65536 - Buffer.byteLength(event)));
+  await claudeHook(cwd, Readable.from([exact, Buffer.from(" ")]), out, { env, clock });
+  expect(rows).toHaveLength(5);
+  await claudeHook(cwd, Readable.from([exact]), out, { env, clock });
+  expect(JSON.parse(rows[5]).hookSpecificOutput.hookEventName).toBe("SessionStart");
+  expect(rows[5]).not.toContain("private");
 });
 
 test("closing stdio retires that connection before a fresh server reattaches", async () => {
@@ -164,20 +156,6 @@ test("closing stdio retires that connection before a fresh server reattaches", a
 });
 
 const frame = value => JSON.stringify(value) + "\n";
-test("a busy startup stays eligible until the server's startup deadline", async () => {
-  const { hook, server, file } = await setup(false);
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  await server.respond(start);
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  await server.respond(ready);
-  const listing = server.respond(list);
-  await Bun.sleep(150);
-  unlinkSync(guard);
-  expect((await listing).result.tools).toHaveLength(16);
-  await server.close();
-});
-
 test("actual stream EOF cancels a pending startup even with an unanswered list", async () => {
   const { cwd, env, clock, run, hook, api } = await setup(false);
   const pipe = new PassThrough(), initialized = Promise.withResolvers(), rows = [];
@@ -237,60 +215,6 @@ test("a broken input or an overfull queue closes the pipe without echoing reject
     await done;
     expect(rows).toHaveLength(0);
   }
-});
-
-test("closing input releases an unanswered write even if the client no longer reads stdout", async () => {
-  const { cwd } = fixture(), pipe = new PassThrough(), writing = Promise.withResolvers(), stuck = Promise.withResolvers();
-  let signal;
-  const done = claudeStdio(cwd, pipe, (_, closing) => {
-    signal = closing;
-    writing.resolve();
-    return stuck.promise;
-  }, { env: {} });
-  pipe.write(frame(start));
-  await writing.promise;
-  pipe.end();
-  const outcome = await Promise.race([done.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
-  stuck.resolve();
-  await done;
-  expect(outcome).toBe("closed");
-  expect(signal.aborted).toBe(true);
-});
-
-test("a busy join after readiness retries within the startup deadline", async () => {
-  const { hook, cwd, env, clock, file } = await setup(false);
-  await hook({ hook_event_name: "SessionStart", source: "startup" });
-  const guard = file + ".takeover";
-  const endpoint = await claudeSession(cwd, { env, clock });
-  // The session reads its evidence once more, outside the project guard, between
-  // seeing the startup and joining. Making the project busy at that read puts
-  // the contention on the join and not on the readiness check before it.
-  let released;
-  atNextCheck(env, file, () => {
-    writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-    released = new Promise(resolve => setTimeout(() => { unlinkSync(guard); resolve(); }, 170));
-  });
-  const began = performance.now();
-  const server = await endpoint.connect(new AbortController().signal);
-  expect(released).toBeDefined();
-  expect(performance.now() - began).toBeGreaterThanOrEqual(150);
-  await released;
-  expect(server).toBeDefined();
-  await server.disconnect();
-});
-
-test("closing a stream cancels initial project lookup without exhausting the guard budget", async () => {
-  const { file, cwd, env, clock } = await setup(false);
-  const guard = file + ".takeover";
-  writeFileSync(guard, JSON.stringify({ pid: process.pid, token: "busy" }), { flag: "wx" });
-  const input = new PassThrough(), rows = [];
-  const done = claudeStdio(cwd, input, async line => { rows.push(line); }, { env, clock });
-  input.end(frame(start));
-  const outcome = await Promise.race([done.then(() => "closed"), Bun.sleep(400).then(() => "timeout")]);
-  unlinkSync(guard);
-  await done;
-  expect(outcome).toBe("closed");
-  expect(rows).toHaveLength(0);
 });
 
 test("a closed connection abandons a busy spend and its old proof cannot follow a reconnect", async () => {

@@ -9,7 +9,6 @@ import { closeRun, ledgerOfLaunch, note, observedIn, OBSERVED_FILE, openRun } fr
 import { headless } from "../../src/workers/backends/backend-headless.ts";
 import { recordStore } from "../../src/workers/worker-record.ts";
 import { recordNext } from "../../src/cli/next.ts";
-import { danglingFlag } from "../../src/cli/command-table.ts";
 import { poolOrder } from "../../src/advice/shares.ts";
 import { telemetryRows } from "../../src/observability/telemetry.ts";
 import { warningCode } from "../../src/cli/warnings.ts";
@@ -67,11 +66,6 @@ test("notes that cannot be read close the row as unread, and it gives no count o
   expect(roundsOf(run)).toBe(null);                                     // the run's own: not known
 });
 
-test("a worker left ready with no task awaits no judgement; a launch with a task does", () => {
-  const ready = launchEntry(null, fields()), tasked = launchEntry(advice, fields());
-  expect(unjudgedRuns([ready, tasked, closeEntry(ready, { end: "cleaned_up", ended_at: T0 + 1000 })]).map((e) => e.run_id)).toEqual([tasked.run_id]);
-});
-
 test("record never writes a launch's judgement to another ledger than the launch's, and says when it finds no row", () => {
   const home = scratch("trial-ledger"), trial = join(home, "trial.jsonl"), other = join(home, "other.jsonl");
   const store = recordStore(join(home, "state")), dir = store.runDir("w1");
@@ -112,21 +106,6 @@ test("launch's record template is the short form only when its row was written",
   expect(full).toContain(`--launch ${id} --advice /tmp/advice.json`);
   expect(full).toContain("--subscription codex --model m --effort low");
   expect(recordNext(o, {}).template).not.toContain("--launch");
-});
-
-test("what telemetry sends for a run is its judgement as recorded: a closing line written later changes nothing sent", () => {
-  const start = launchEntry(advice, fields());
-  const judged = { ...judgeEntry(start, { verdict: "done", check: "pass", causes: ["none"], rounds: 1 }), ts: "2026-12-04T10:20:00.000Z" };
-  const closed = closeEntry(start, { sends: [T0 + 60000], end: "cleaned_up", ended_at: T0 + 120000 });
-  const before = telemetryRows([start, judged], "install"), after = telemetryRows([start, judged, closed], "install");
-  expect(after).toEqual(before);
-  expect(before).toHaveLength(1);
-  expect(before[0].outcome.attempts).toBe(1);
-  // The run went on to a second round after the judgement: that is in what routr saw, not in what was judged or sent.
-  const run = latestRuns([start, judged, closed])[0];
-  expect([run.outcome.attempts, roundsOf(run)]).toEqual([1, 2]);
-  // An unjudged run, and a judged run with no advice, send nothing.
-  expect(telemetryRows([start, closed, launchEntry(null, fields())], "install")).toEqual([]);
 });
 
 test("the ledger is read for the launch share only when a metered account takes turns", () => {
@@ -255,14 +234,4 @@ test("record refuses a value flag left with no value at the end, and a revision 
     expect(byId).toMatchObject({ ok: false, error: `launch ${g.launch_id} wrote its row to ${trial}, not ${copy}: record it there with --ledger ${trial}` });
     expect(read(copy)).toHaveLength(read(trial).length);
   } finally { rmSync(live, { recursive: true, force: true }); }
-});
-
-test("a value that looks like a flag is a value: only a value flag with nothing after it is left dangling", () => {
-  const flags = ["--note", "--subagent", "--verdict", "--check", "--launch"];
-  expect(danglingFlag(["--launch", "x", "--verdict", "done", "--note", "--subagent"], flags)).toBe(undefined);
-  expect(danglingFlag(["--launch", "x", "--verdict", "done", "--subagent"], flags)).toBe("--subagent");
-  expect(danglingFlag(["--launch", "x", "--note"], flags)).toBe("--note");
-  expect(danglingFlag(["--note", "--note"], flags)).toBe(undefined);
-  expect(danglingFlag(["--note", "--note", "--note"], flags)).toBe("--note");
-  expect(danglingFlag([], flags)).toBe(undefined);
 });

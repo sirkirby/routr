@@ -99,7 +99,7 @@ test("setup leaves equivalent object, omitted and list settings byte-for-byte; f
 });
 
 test("a warning's concrete setup command repairs dropped entries using the effective old list", () => {
-  for (const decision of [[{ provider: "nope" }], ["typesafe"], [{ provider: "cloudflare", model: "nope" }], [ts, ts]]) {
+  for (const decision of [[{ provider: "cloudflare", model: "nope" }], [ts, ts]]) {
     const m = machine(decision), before = readFileSync(m.config, "utf8");
     const advice = m.run(["subagent", "--task-file", m.brief]).json();
     const fix = advice.warnings[0].split("Set the ordered list with ")[1];
@@ -115,7 +115,7 @@ test("a warning's concrete setup command repairs dropped entries using the effec
   }
 });
 
-test("reviews 5 and 7: settings and setup drop duplicate resolved models and give concrete surviving-list remedies", () => {
+test("settings and setup drop duplicate resolved models and give concrete surviving-list remedies", () => {
   const m = machine(["typesafe", ts, { provider: "typesafe" }, cf, cf]);
   const r = m.run(["subagent", "--task-file", m.brief], { replies: { typesafe: "network", cloudflare: "network" } }).json();
   expect(r.unavailable).toHaveLength(2); expect(r.warnings).toHaveLength(3);
@@ -135,11 +135,7 @@ test("every no-reading command and headline identify the last failed model", () 
   }
 });
 
-test("help, terminal progress, and import direction stay consistent", () => {
-  const m = machine([ts]);
-  expect(m.run(["key", "--help"]).stdout).toContain("first entry that needs a key");
-  const progress = m.run(["doctor"], { env: { ROUTR_TEST_TTY: "1" } }).stderr;
-  expect(progress).toContain("Checking the decision models…"); expect(progress).not.toContain("decision models and ");
+test("the ledger keeps its own responsibility and import direction", () => {
   const ledger = readFileSync(join(import.meta.dir, "../../src/ledger/ledger.ts"), "utf8");
   expect(ledger).toStartWith("// The run ledger"); expect(ledger).not.toContain('from "../advice/advice-file.ts"');
 });

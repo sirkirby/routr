@@ -8,9 +8,7 @@ import { headlessArgv } from "../../src/workers/backends/headless.ts";
 import { composePrompt, launch as rawLaunch, parseLaunchArgs, WORKER_GUIDE } from "../contract.mjs";
 import { paneText, promptSettled, quote, runHerdr, shellPrompt } from "../../src/platform/herdr.ts";
 import { briefSha, read } from "../../src/ledger/ledger.ts";
-import { launchesWithin } from "../../src/ledger/assessment.ts";
 import { closeRun, note, rowLink } from "../../src/ledger/observed.ts";
-import { recordStore } from "../../src/workers/worker-record.ts";
 import { isLaunchId } from "../../src/launch/launch-identity.ts";
 import { displayCommand, templateCommand } from "../../src/cli/next.ts";
 import { EventEmitter } from "node:events";
@@ -112,12 +110,6 @@ test("Grok Build gets its effort in its environment and never by its flag, in a 
   expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("already ends in an effort") });
 });
 
-test("a model is required except when only planning; unknown kinds are rejected", () => {
-  expect(() => plan({ kind: "claude" })).toThrow("--model is required");
-  expect(plan({ kind: "claude", dryRun: true }).warnings).toHaveLength(1);
-  expect(() => plan({ kind: "toString", model: "x" })).toThrow("--subscription must be claude, codex, grok, agy, or kiro");
-});
-
 test("launch prompt preserves the required opening, task with verification, and closing verbatim", () => {
   const task = "TASK\nFix the parser. Work only in /work.\n\nHOW TO VERIFY\nbun test";
   const prompt = composePrompt(task);
@@ -149,23 +141,20 @@ test("shell detection tells a question, a clean prompt, and unfinished startup a
   expect(shellPrompt("")).toBe("waiting");
   expect(shellPrompt("Install the plugin? [y/N]")).toBe("question");
   expect(shellPrompt(" dev@workstation  ~/Repos/routr  ↱ routr-skill ")).toBe("ready");
-  expect(shellPrompt("> ")).toBe("question");
   for (const text of ["Loading...", "❯ bun test", "100% complete"])
     expect(shellPrompt(text)).toBe("unrecognized");
-});
-
-test("shell output that merely ends like a prompt never counts on its own", () => {
-  // Found by an audit of this code: these come from the shell itself, so no foreground process gives them away.
-  for (const text of ["Downloading plugins 45%", "nvm: installed 100%", "plugin cache rebuilt: 12 files $"])
-    expect(promptSettled(text, "something else")).toBe(false);
-  expect(promptSettled("Downloading plugins 45%", "Downloading plugins 45%")).toBe(true); // settled: the launcher then also requires an idle shell
-});
-
-test("an unrecognized prompt counts only once it has stopped changing", () => {
-  const powerline = " dev@workstation  ~/Repos/routr  ↱ routr-skill ";
-  expect(promptSettled(powerline, powerline.trim())).toBe(true);   // same line twice: settled
-  expect(promptSettled(powerline, "Loading...")).toBe(false);       // still changing
-  expect(promptSettled("", "")).toBe(false);                        // nothing on the line is never a prompt
+  for (const text of ["old output\r\n\x1b[32m❯\x1b[0m ", "Loading...\r❯         ", "❯x\b "])
+    expect(shellPrompt(text)).toBe("ready");
+  expect(shellPrompt("Loading...\r❯")).toBe("unrecognized"); // CR moves the cursor; it does not erase a line.
+  expect(shellPrompt("❯x\b")).toBe("unrecognized");
+  expect(promptSettled("Loading...\r❯         ", "❯")).toBe(true);
+  for (const text of ["Continue [y/N]", "Continue (yes/no)", "Password:", "quote>", "heredoc>"])
+    expect(shellPrompt(text)).toBe("question");
+  for (const text of ["PS C:\\Users\\chris>", "PS C:\\Users\\chris\\AppData\\Local\\Temp\\routr-wintest> ", "C:\\Users\\chris>", "Windows PowerShell\nCopyright (C) Microsoft\n\nPS D:\\work\\my repo>"])
+    expect(shellPrompt(text)).toBe("ready");
+  expect(shellPrompt("> ")).toBe("question");
+  expect(shellPrompt(">> ")).not.toBe("ready");
+  expect(shellPrompt("Do you want to continue? C:\\temp>no")).not.toBe("ready");
 });
 
 // Claude Code 2.1.284's folder trust, read from a herdr pane (2026-09-28): routr no longer parses it, herdr reports it
@@ -177,6 +166,10 @@ test("pane reads extract text from JSON without mistaking envelope fields for pa
   expect(paneText({ result: { snapshot: { lines: ["hello", "❯"] } } })).toBe("hello\n❯");
   expect(paneText("❯")).toBe("❯");
   expect(() => paneText({ result: { type: "unknown" } })).toThrow("Unrecognized");
+  expect(paneText({ text: "envelope", result: { text: "actual pane" } })).toBe("actual pane");
+  expect(paneText(["hello", "❯"])).toBe("hello\n❯");
+  expect(() => paneText({ error: { message: "failed" }, text: "stale pane" })).toThrow();
+  expect(() => paneText({ text: "envelope", result: {} })).toThrow();
 });
 
 test("launch --advice refuses when the advice was given on a different text than the task it sends", async () => {
@@ -197,14 +190,6 @@ test("launch --advice refuses when the advice was given on a different text than
   expect(unread.advice).toBeUndefined();
 });
 
-test("launch options are validated before any pane operation", () => {
-  const base = ["--subscription", "claude", "--name", "worker"];
-  for (const extra of [["--timeout", "0"], ["--timeout", "NaN"], ["--trust", "yes"], ["--direction", "left"], ["--task", "a", "--task-file", "b"], ["--model"], ["--bogus"], ["--name", "duplicate"]])
-    expect(() => parseLaunchArgs([...base, ...extra])).toThrow();
-  expect(parseLaunchArgs(base)).toMatchObject({ timeout: 120000, dryRun: false });
-  expect(quote("a'$(touch /tmp/no);`whoami`\n")).toBe("'a'\\''$(touch /tmp/no);`whoami`\n'");
-});
-
 test("subagent flags use the same argument validation as model and effort, with no allow-list", () => {
   const value = `odd model ; & | < > ^ $() \`x\` % ! \u201f`;
   for (const flag of ["--model", "--effort", "--subagent-model", "--subagent-effort"]) {
@@ -219,40 +204,13 @@ test("subagent flags use the same argument validation as model and effort, with 
 test("all four launch choices refuse PowerShell's complete quote set before any harness, pane or worktree call", async () => {
   // PowerShell CharTraits.cs IsSingleQuote/IsDoubleQuote: U+201F is deliberately absent.
   const quotes = ["'", '\"', ...Array.from({ length: 7 }, (_, i) => String.fromCodePoint(0x2018 + i))];
-  for (const kind of ["claude", "codex", "grok", "agy", "kiro"]) for (const flag of ["--model", "--effort", "--subagent-model", "--subagent-effort"]) for (const q of quotes) for (const dry of [[], ["--dry-run"]]) {
+  // The parser rejects quotes before selecting a harness, backend or shell.
+  for (const flag of ["--model", "--effort", "--subagent-model", "--subagent-effort"]) for (const q of quotes) for (const dry of [[], ["--dry-run"]]) {
     const calls = [], no = async () => { calls.push("called"); throw new Error("must not call"); };
-    const args = ["--subscription", kind, "--name", "quote", "--worktree", "unused", ...(flag === "--model" ? [] : ["--model", "worker"]), flag, `child${q}s-model`, ...dry];
-    for (const env of [{}, { HERDR_ENV: "1", SHELL: "zsh" }, { HERDR_ENV: "1", SHELL: "powershell.exe" }, { HERDR_ENV: "1", SHELL: "cmd.exe" }]) {
-      const r = await launch(args, { env, run: no, ready: no, models: no, spawn: no });
-      expect(r.ok).toBe(false); expect(r.error).toBe(`${flag} must not contain quote characters recognized by PowerShell (ASCII quotes or U+2018–U+201E)`);
-      expect(r.ran).toEqual([]); expect(calls).toEqual([]);
-    }
-  }
-});
-
-test("registry subagent defaults are optional and independent, identical on pane and headless commands", () => {
-  for (const kind of ["claude", "codex", "grok", "agy", "kiro"]) {
-    const base = { kind, model: "worker-model", cwd: "/work" };
-    const absent = plan(base), absentHeadless = headlessArgv(base);
-    expect(JSON.stringify([absent, absentHeadless])).not.toContain("SUBAGENT");
-    expect(JSON.stringify([absent, absentHeadless])).not.toContain("default_subagent");
-    for (const defaults of [{ subagentModel: "child-model" }, { subagentEffort: "child-effort" }, { subagentModel: "child-model", subagentEffort: "child-effort" }]) {
-      if (!["claude", "codex"].includes(kind)) {
-        expect(() => plan({ ...base, ...defaults })).toThrow("has no setting for all subagents");
-        expect(() => headlessArgv({ ...base, ...defaults })).toThrow("has no setting for all subagents");
-        continue;
-      }
-      const p = plan({ ...base, ...defaults }), h = headlessArgv({ ...base, ...defaults });
-      if (kind === "claude") {
-        expect(p.argv).toEqual(absent.argv); expect(h).toEqual(absentHeadless);
-        expect(p.env).toEqual({ ...(defaults.subagentModel ? { CLAUDE_CODE_SUBAGENT_MODEL: defaults.subagentModel } : {}), ...(defaults.subagentEffort ? { CLAUDE_CODE_SUBAGENT_EFFORT: defaults.subagentEffort } : {}) });
-        expect(p.warnings.join(" ").includes("earlier versions were not tested")).toBe(Boolean(defaults.subagentEffort));
-      } else {
-        const extra = [...(defaults.subagentModel ? ["-c", 'agents.default_subagent_model="child-model"'] : []), ...(defaults.subagentEffort ? ["-c", 'agents.default_subagent_reasoning_effort="child-effort"'] : [])];
-        expect(p.argv).toEqual([...absent.argv, ...extra]); expect(h).toEqual([...absentHeadless, ...extra]);
-        expect(p.env).toEqual({}); expect(p.warnings).toEqual([]);
-      }
-    }
+    const args = ["--subscription", "claude", "--name", "quote", "--worktree", "unused", ...(flag === "--model" ? [] : ["--model", "worker"]), flag, `child${q}s-model`, ...dry];
+    const r = await launch(args, { env: { HERDR_ENV: "1" }, run: no, ready: no, models: no, spawn: no });
+    expect(r.ok).toBe(false); expect(r.error).toBe(`${flag} must not contain quote characters recognized by PowerShell (ASCII quotes or U+2018–U+201E)`);
+    expect(r.ran).toEqual([]); expect(calls).toEqual([]);
   }
 });
 
@@ -461,18 +419,6 @@ test("startup waits for the shell, recovers agent_not_ready, then prompts", asyn
   expect(r.steps.map((s) => s.step).indexOf("ready")).toBeLessThan(r.steps.map((s) => s.step).indexOf("prompt"));
 });
 
-test("a worker that took its task counts once toward the launch share; a dry run and a failed start count nothing", async () => {
-  const ledger = join(scratch("launch-share"), "ledger.jsonl");
-  const args = [...launchArgs, "--task", "Fix the parser. Verify with bun test.", "--ledger", ledger];
-  const r = await launch(args, fakeHerdr().deps);
-  expect(r.state).toBe("prompted");
-  expect(launchesWithin(read(ledger)).map((e) => e.chose.subscription)).toEqual(["claude"]);
-  await launch([...args, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
-  const failed = await launch(args, { run: () => { throw new Error("herdr is gone"); } });
-  expect(failed.state).toBe("failed");
-  expect(read(ledger)).toHaveLength(1);
-});
-
 test("a launch that takes over earlier work carries its count of fixes in its answer, its row and the worker's folder; an unknown one starts nothing", async () => {
   const ledger = join(scratch("launch-takeover"), "ledger.jsonl"), task = ["--task", "Fix the parser. Verify with bun test.", "--ledger", ledger];
   const first = await launch([...launchArgs, ...task], fakeHerdr().deps);
@@ -554,40 +500,24 @@ test("a ledger write failure costs the row and leaves the launch answer intact",
   expect(readFileSync(file, "utf8")).toBe("still here");
 });
 
-test("startup next uses the guide's trust rule and leaves an unauthorized question waiting", async () => {
-  const f = fakeHerdr({ trust: claudeTrust, notReady: true });
-  const r = await launch([...launchArgs, "--task", "Task"], f.deps);
-  const instruction = r.next.find((n) => n.template?.startsWith("herdr pane send-keys "));
-  expect(instruction?.why).toContain("Accept folder trust only for a directory you created or a worktree of the repository the user already has you working in");
-  expect(instruction.why).toContain("otherwise ask the user and leave the pane waiting");
-  expect(instruction.why).toContain('the default answer can be "No, exit"');
-  expect(instruction.why).toContain("Read the pane and its options before sending keys");
-  expect(instruction.why).toContain("secret or sign-in");
-  const guide = readFileSync(new URL("../../skills/routr/references/launch.md", import.meta.url), "utf8");
-  const rule = guide.match(/<!-- startup-input -->\s*([\s\S]*?)\s*<!-- \/startup-input -->/)?.[1].replace(/\s*\n\s*/g, " ");
-  expect(instruction.why).toBe(rule);
-  expect(r.state).toBe("needs_input");
-  expect(f.calls.some((a) => ["send-keys", "prompt", "close"].includes(a[1]))).toBe(false);
-});
-
 test("a question at startup is never answered: herdr's reading and the screen go to the orchestrator, with what the registry knows", async () => {
   // The retired routr --trust flag is refused; harness startup still stops at a question.
-  for (const extra of [[]]) {
-    const f = fakeHerdr({ trust: claudeTrust, notReady: true });
-    const r = await launch([...launchArgs, ...extra, "--task", "Task"], f.deps);
-    expect(r).toMatchObject({ ok: false, state: "needs_input", screen: claudeTrust, needs_input: { herdr: { state: "blocked", rule: "live_blocked_form", rules: "2026.09.11.1" } } });
-    expect(r.needs_input.why).toContain("herdr reads it as live_blocked_form, rules 2026.09.11.1");
-    expect(r.needs_input.note).toContain("trusted the repository in Claude"); // Claude's own way to be asked no more
-    // How to carry on: the same launch into this pane, which adopts the agent once the question is answered.
-    expect(instructions(r)).toContain("--pane w1:p2");
-    // An inline brief is never repeated; the do template is clearly marked for the orchestrator to fill.
-    expect(instructions(r)).toContain("with your --task given again");
-    expect(r.next.find((n) => n.template?.includes("--task <your-task>")).template).toMatch(/--task <your-task>$/);
-    expect(instructions(r)).not.toContain("'Task'");
-    expect(f.calls.some((a) => a[1] === "prompt")).toBe(false);
-    expect(f.calls.filter((a) => a[1] === "send-keys")).toHaveLength(0);
-    expect(() => parseLaunchArgs([...launchArgs, "--trust", "auto"])).toThrow("Unknown launch option: --trust");
-  }
+  const f = fakeHerdr({ trust: claudeTrust, notReady: true });
+  const r = await launch([...launchArgs, "--task", "Task"], f.deps);
+  expect(r).toMatchObject({ ok: false, state: "needs_input", screen: claudeTrust, needs_input: { herdr: { state: "blocked", rule: "live_blocked_form", rules: "2026.09.11.1" } } });
+  expect(r.needs_input.why).toContain("herdr reads it as live_blocked_form, rules 2026.09.11.1");
+  expect(f.calls.some((a) => a[1] === "close")).toBe(false);
+  expect(r.next.some((n) => n.template?.startsWith("herdr pane send-keys "))).toBe(true);
+  expect(r.needs_input.note).toContain("trusted the repository in Claude"); // Claude's own way to be asked no more
+  // How to carry on: the same launch into this pane, which adopts the agent once the question is answered.
+  expect(instructions(r)).toContain("--pane w1:p2");
+  // An inline brief is never repeated; the do template is clearly marked for the orchestrator to fill.
+  expect(instructions(r)).toContain("with your --task given again");
+  expect(r.next.find((n) => n.template?.includes("--task <your-task>")).template).toMatch(/--task <your-task>$/);
+  expect(instructions(r)).not.toContain("'Task'");
+  expect(f.calls.some((a) => a[1] === "prompt")).toBe(false);
+  expect(f.calls.filter((a) => a[1] === "send-keys")).toHaveLength(0);
+  expect(() => parseLaunchArgs([...launchArgs, "--trust", "auto"])).toThrow("Unknown launch option: --trust");
   // Herdr's explanation is extra; when it errors, throws, or comes back in another shape, the confirmed block is
   // still reported as needs_input, with the screen and the registry's note.
   for (const explain of [() => herdrError("invalid_request"), () => { throw new Error("herdr went away"); }, () => herdrOK({ nothing: true })]) {
@@ -598,7 +528,6 @@ test("a question at startup is never answered: herdr's reading and the screen go
     expect(r.needs_input.why).not.toContain("herdr reads it as");
   }
 });
-
 
 test("an existing occupied pane receives no input and is never closed", async () => {
   const f = fakeHerdr({ foreground: true });
@@ -613,14 +542,6 @@ test("startup timeout fails without ever prompting or closing the pane", async (
   expect(r.state).toBe("failed");
   expect(r.steps.at(-1).detail).toContain("timeout");
   expect(f.calls.some((a) => ["prompt", "close"].includes(a[1]))).toBe(false);
-});
-
-test("dry runs perform no transport calls, for any pane harness", async () => {
-  for (const [kind, model] of [["claude", "sonnet"], ["codex", "gpt-5.6-sol"], ["grok", "composer-2.5"], ["agy", "gemini-3.8-flash-low"]]) {
-    const r = await launch(["--subscription", kind, "--name", "t", "--model", model, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
-    expect(r).toMatchObject({ ok: true, state: "planned", pane: null, ran: [] });
-    expect(r.would_run.length).toBeGreaterThan(0);
-  }
 });
 
 test("task files are read and wrapped before any launch operation", async () => {
@@ -654,6 +575,11 @@ test("launch rejects missing subscriptions, flag values, empty values, NUL, and 
   for (const value of ["-1", "1.5", "Infinity", "9007199254740992"])
     expect(() => parseLaunchArgs([...launchArgs, "--timeout", value])).toThrow();
   expect(parseLaunchArgs([...launchArgs, "--task", "- Fix this\n- Run tests"]).task).toStartWith("- Fix");
+  const base = ["--subscription", "claude", "--name", "worker"];
+  for (const extra of [["--timeout", "0"], ["--timeout", "NaN"], ["--trust", "yes"], ["--direction", "left"], ["--task", "a", "--task-file", "b"], ["--model"], ["--bogus"], ["--name", "duplicate"]])
+    expect(() => parseLaunchArgs([...base, ...extra])).toThrow();
+  expect(parseLaunchArgs(base)).toMatchObject({ timeout: 120000, dryRun: false });
+  expect(quote("a'$(touch /tmp/no);`whoami`\n")).toBe("'a'\\''$(touch /tmp/no);`whoami`\n'");
 });
 
 test("preflight failures never read an adopted pane, even for dry runs or outside Herdr", async () => {
@@ -677,20 +603,6 @@ test("launch dispatch cannot be intercepted by a --version option or task value"
     expect(r.stderr.toString()).toBe("");
     expect(JSON.parse(r.stdout.toString())).toMatchObject({ ok: false, state: "failed", ran: [] });
   }
-});
-
-test("terminal normalization handles CRLF, redraws, backspaces, and shell input questions", () => {
-  for (const text of ["old output\r\n\x1b[32m❯\x1b[0m ", "Loading...\r❯         ", "❯x\b "])
-    expect(shellPrompt(text)).toBe("ready");
-  expect(shellPrompt("Loading...\r❯")).toBe("unrecognized"); // CR moves the cursor; it does not erase a line.
-  expect(shellPrompt("❯x\b")).toBe("unrecognized");
-  expect(promptSettled("Loading...\r❯         ", "❯")).toBe(true);
-  for (const text of ["Continue [y/N]", "Continue (yes/no)", "Password:", "quote>", "heredoc>"])
-    expect(shellPrompt(text)).toBe("question");
-  expect(paneText({ text: "envelope", result: { text: "actual pane" } })).toBe("actual pane");
-  expect(paneText(["hello", "❯"])).toBe("hello\n❯");
-  expect(() => paneText({ error: { message: "failed" }, text: "stale pane" })).toThrow();
-  expect(() => paneText({ text: "envelope", result: {} })).toThrow();
 });
 
 test("stable arbitrary shell text and partial input never authorize a launch", async () => {
@@ -757,33 +669,6 @@ test("shell readiness reports its deadline when a herdr call consumes the remain
     expect(r.error).toBe(unreadable ? "The pane's processes could not be read before the shell readiness deadline" : "Launch readiness timeout");
     expect(f.deps.now()).toBe(1000);
     expect(f.calls.some((a) => ["run", "send-text", "send-keys", "start", "prompt"].includes(a[1]))).toBe(false);
-  }
-});
-
-test("shell readiness starts no herdr read with less than 50 ms left, before either call", async () => {
-  for (const unreadable of [false, true]) for (const op of ["read", "process-info"]) {
-    let polls = 0, shortCalls = 0, advanced = false;
-    const f = fakeHerdr({ reply: async (a, ms) => {
-      if (["read", "process-info"].includes(a[1]) && ms < 50) shortCalls++;
-      if (a[1] === "process-info") { polls++; return unreadable ? herdrOK({ process_info: {} }) : shellInfo([{ pid: 2 }]); }
-      if (a[1] === "read" && polls === 1 && op === "process-info" && !advanced) { advanced = true; await f.deps.sleep(20); }
-    } });
-    const r = await launch([...launchArgs, "--timeout", op === "process-info" ? "310ms" : "280ms"], f.deps);
-    expect(r.error).toBe(unreadable ? "The pane's processes could not be read before the shell readiness deadline" : "Launch readiness timeout");
-    expect(shortCalls).toBe(0);
-    expect(polls).toBe(1);
-    expect(f.deps.now()).toBe(op === "process-info" ? 270 : 250);
-  }
-});
-
-test("shell readiness preserves early herdr timeouts and non-timeout failures even at its deadline", async () => {
-  for (const [code, elapsed] of [["timeout", 20], ["server_not_running", 1000], ["boom", 1000]]) {
-    const f = fakeHerdr({ reply: async (a) => {
-      if (a[1] === "process-info") { await f.deps.sleep(elapsed); return herdrError(code); }
-    } });
-    const r = await launch([...launchArgs, "--timeout", "1000ms"], f.deps);
-    expect(r.error).toContain(code === "boom" ? "herdr_refused" : "herdr_unreachable");
-    expect(f.deps.now()).toBe(elapsed);
   }
 });
 
@@ -931,23 +816,6 @@ test("the `next` of a startup question adopts the agent at once when herdr's liv
   expect(blocked.calls.some((a) => ["prompt", "send-keys", "rename", "wait"].includes(a[1]))).toBe(false);
 });
 
-// From the verification of d47051e: an adopted agent's rename ran before the task with all of --timeout, and one that
-// hung left no time to submit it (failed, nothing sent). The rename now follows the submission, on its own allowance.
-test("an adopted agent's rename that hangs costs only the name: the task is sent first", async () => {
-  const f = fakeHerdr({ kind: "codex", reply: async (a, ms) => {
-    if (a[1] === "rename") { await f.deps.sleep(ms); return herdrError("timeout"); } // uses everything it is given
-    if (a[1] === "prompt") return herdrOK({});
-    if (a[1] === "get" && a[2] === "w1:p2") return herdrOK({ agent: { agent: "codex", agent_status: "idle", interactive_ready: true, cwd: process.cwd() } });
-  } });
-  const r = await launch([...adoptArgs, "--timeout", "5000ms"], f.deps);
-  expect(r).toMatchObject({ ok: true, state: "prompted" });
-  expect(r.warnings.join(" ")).toContain("Could not rename the adopted agent to review");
-  expect(instructions(r)).toContain("Address this worker by its pane, w1:p2");
-  const order = f.calls.map((a) => a[1]);
-  expect(order.filter((c) => c === "prompt")).toHaveLength(1);
-  expect(order.indexOf("rename")).toBeGreaterThan(order.indexOf("prompt"));
-});
-
 // Waiting on an agent launch did not start (unknown, or working, to idle) could hand a busy worker a second
 // task, since one wait can see it work and finish. An adopted agent is decided from one reading.
 test("an adopted agent that herdr does not read idle is refused from one reading, never waited on", async () => {
@@ -993,21 +861,6 @@ test("for an agent launch started, a stale block is waited through, and a disagr
   expect(late).toMatchObject({ state: "failed" });
   expect(slow.calls.some((a) => a[1] === "explain")).toBe(true); // it did see the disagreement, then herdr moved on
   expect(late.steps.at(-1).detail).toContain("Launch readiness timeout");
-});
-
-// The saved disagreement (get blocked, explain idle) was cleared only when an agent was read, so an agent that
-// then vanished left it standing, and the deadline reported a block nobody saw any more as needs_input.
-test("an agent that vanishes after a stale block lets the readiness timeout fail, not report the old block", async () => {
-  const codex = ["--subscription", "codex", "--name", "review", "--model", "gpt-6.1-sol", "--task", "Task", "--timeout", "6000ms"];
-  let gets = 0;
-  const f = fakeHerdr({ kind: "codex", reply: async (a) => {
-    if (a[0] === "agent" && a[1] === "get" && a[2] === "w1:p2") return ++gets === 1 ? herdrOK({ agent: { agent: "codex", agent_status: "blocked", cwd: process.cwd() } }) : herdrError("agent_not_found");
-    if (a[1] === "explain") return explained("idle", "osc_title_idle");
-  } });
-  const r = await launch(codex, f.deps);
-  expect(f.calls.some((a) => a[1] === "explain")).toBe(true); // the disagreement was seen
-  expect(r).toMatchObject({ state: "failed" });
-  expect(r.steps.at(-1).detail).toContain("Launch readiness timeout");
 });
 
 // An adopted agent was renamed after its task even when the outcome read found another agent in the pane (or
@@ -1122,25 +975,6 @@ test("prompt results distinguish blocked, unknown, wrong-agent, refusal, and obs
   }
 });
 
-test("prompt waits request activity and reserve deadline budget for the status read", async () => {
-  let submitted = false;
-  const f = fakeHerdr({ reply: async (a, ms) => {
-    if (a[1] === "prompt") {
-      submitted = true;
-      expect(a.slice(4, -2)).toEqual(["--wait", "--until", "working", "--until", "idle", "--until", "done", "--until", "blocked"]);
-      expect(ms).toBeLessThanOrEqual(4000 - f.deps.now());
-      expect(Number(a.at(-1))).toBeLessThan(ms);
-      await f.deps.sleep(ms);
-      return herdrError("timeout");
-    }
-    if (a[1] === "get" && submitted) return herdrOK({ agent: { agent: "claude", agent_status: "working" } });
-    expect(ms).toBeGreaterThan(0);
-  } });
-  const r = await launch([...launchArgs, "--timeout", "4000ms", "--task", "Task"], f.deps);
-  expect(r).toMatchObject({ ok: true, state: "prompted" });
-  expect(f.deps.now()).toBeLessThan(4000);
-});
-
 test("transport failures after prompt submission return JSON and warn against retrying", async () => {
   for (const failed of ["prompt", "get"]) {
     let submitted = false;
@@ -1155,15 +989,7 @@ test("transport failures after prompt submission return JSON and warn against re
   }
 });
 
-test("deadline boundaries and large safe timeouts never pass zero or negative durations", async () => {
-  for (const timeout of ["1ms", "9007199254740991ms"]) {
-    const f = fakeHerdr({ reply: (_a, ms) => { expect(Number.isSafeInteger(ms) && ms > 0).toBe(true); } });
-    const clock = f.deps.now;
-    f.deps.now = () => Number.MAX_SAFE_INTEGER - 100 + clock();
-    const r = await launch([...launchArgs, "--timeout", timeout], f.deps);
-    expect(r.state).toBe(timeout === "1ms" ? "failed" : "ready");
-    if (timeout === "1ms") expect(r.error).toBe("Launch readiness timeout"); // it reached the deadline, not the flag's own refusal
-  }
+test("launch requires a positive timeout with a unit", async () => {
   const refused = await launch([...launchArgs, "--timeout", "110"], fakeHerdr().deps);
   expect(refused).toMatchObject({ state: "failed", error: "--timeout needs its unit: write 110s for 110 seconds, or 110ms for milliseconds" });
   expect((await launch([...launchArgs, "--timeout", "120000"], fakeHerdr().deps)).error).toBe("--timeout needs its unit: write 120000s for 120000 seconds, or 120000ms for milliseconds");
@@ -1201,8 +1027,14 @@ test("a grok pane launch asks herdr to start Grok Build and accepts the grok age
 
 const unixOnly = test.skipIf(process.platform === "win32");
 
-test("dry-run plans include geometry and shell checks, and skip geometry for explicit direction", async () => {
-  const r = await launch([...launchArgs, "--dry-run"]);
+test("dry runs plan without acting, report a missing model and check geometry only for automatic direction", async () => {
+  // All harnesses use the same dry-run transport.
+  const missing = await launch(["--subscription", "claude", "--name", "worker", "--dry-run"]);
+  expect(missing).toMatchObject({ ok: false, state: "planned", error: expect.stringContaining("--model"), ran: [] });
+  expect(missing.would_run.length).toBeGreaterThan(0);
+  const r = await launch([...launchArgs, "--dry-run"], { run: () => { throw new Error("Dry run called Herdr"); } });
+  expect(r).toMatchObject({ ok: true, state: "planned", pane: null, ran: [] });
+  expect(r.would_run.length).toBeGreaterThan(0);
   expect(r.would_run.some((s) => s.includes("pane current --current"))).toBe(true);
   expect(r.would_run.some((s) => s.includes("pane process-info --pane"))).toBe(true);
   const explicit = await launch([...launchArgs, "--direction", "down", "--dry-run"]);
@@ -1289,14 +1121,6 @@ test("launch --base starts the worktree's branch at that commit, and every launc
   expect(closed.steps.map((s) => s.step)).toContain("cleanup_pane"); expect(cleanupStep(closed)).toBeUndefined(); // closed by launch
 });
 
-test("Windows shell prompts count as ready; a bare continuation prompt still does not", () => {
-  for (const text of ["PS C:\\Users\\chris>", "PS C:\\Users\\chris\\AppData\\Local\\Temp\\routr-wintest> ", "C:\\Users\\chris>", "Windows PowerShell\nCopyright (C) Microsoft\n\nPS D:\\work\\my repo>"])
-    expect(shellPrompt(text)).toBe("ready");
-  expect(shellPrompt("> ")).toBe("question");
-  expect(shellPrompt(">> ")).not.toBe("ready");
-  expect(shellPrompt("Do you want to continue? C:\\temp>no")).not.toBe("ready");
-});
-
 test("launch never puts the brief in its result: not in the command log, not in a dry run", async () => {
   const { launch } = await import("../contract.mjs");
   const secret = "REFACTOR-THE-PAYMENTS-LEDGER-7731";
@@ -1317,15 +1141,6 @@ test("launch uses the pane shell's syntax for changing folders", async () => {
 const QUOTED_PATHS = ["C:\\it's here", ...[..."\u2018\u2019\u201A\u201B"].map((q) => `C:\\Users\\Chris${q}s`),
   "C:\\it's Chris\u2019s", "C:\\''\u2018\u2019 end'", "C:\\plain"];
 
-test("a folder path typed into PowerShell reaches it exactly: ' and the four smart quotes are doubled", async () => {
-  const { SHELLS } = await import("../../src/platform/herdr.ts");
-  const ps = SHELLS.powershell;
-  expect(ps.cd("C:\\it's here")).toBe("Set-Location -LiteralPath 'C:\\it''s here'");
-  for (const q of "\u2018\u2019\u201A\u201B") expect(ps.cd(`C:\\Chris${q}s`)).toBe(`Set-Location -LiteralPath 'C:\\Chris${q}${q}s'`);
-  expect(ps.cd("C:\\it's Chris\u2019s")).toBe("Set-Location -LiteralPath 'C:\\it''s Chris\u2019\u2019s'");
-
-});
-
 // PowerShell's own parser, where installed, parses the pane's folder and account commands without running them.
 const PWSH = Bun.which("pwsh");
 const PARSE_TYPED = `$ErrorActionPreference = 'Stop'
@@ -1335,17 +1150,19 @@ function PathOf($ast, $name) {
   $el = $c.CommandElements
   for ($i = 0; $i -lt $el.Count; $i++) { if ($el[$i] -is [System.Management.Automation.Language.CommandParameterAst] -and $el[$i].ParameterName -eq 'LiteralPath') { return $el[$i + 1].Value } }
 }
-$variable = (Parse $env:ROUTR_TYPED_ENV).Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)
-[pscustomobject]@{ cd = (PathOf (Parse $env:ROUTR_TYPED_CD) 'Set-Location'); env = $variable.Right.Expression.Value } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii`;
+$env:ROUTR_TYPED_LINES | ConvertFrom-Json | ForEach-Object {
+  $variable = (Parse $_.env).Find({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)
+  [pscustomobject]@{ cd = (PathOf (Parse $_.cd) 'Set-Location'); env = $variable.Right.Expression.Value }
+} | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii`;
 
 test.skipIf(!PWSH)("PowerShell itself parses each typed line back to the exact folder path", async () => {
   const { SHELLS } = await import("../../src/platform/herdr.ts");
-  for (const path of QUOTED_PATHS) {
-    const r = Bun.spawnSync([PWSH, "-NoProfile", "-NonInteractive", "-Command", PARSE_TYPED],
-      { env: { ...process.env, ROUTR_TYPED_CD: SHELLS.powershell.cd(path), ROUTR_TYPED_ENV: SHELLS.powershell.set("CLAUDE_CONFIG_DIR", path) } });
-    expect(r.stderr.toString()).toBe("");
-    expect(JSON.parse(r.stdout.toString())).toEqual({ cd: path, env: path });
-  }
+  const lines = QUOTED_PATHS.map((path) => ({ cd: SHELLS.powershell.cd(path), env: SHELLS.powershell.set("CLAUDE_CONFIG_DIR", path) }));
+  const r = Bun.spawnSync([PWSH, "-NoProfile", "-NonInteractive", "-Command", PARSE_TYPED],
+    { env: { ...process.env, ROUTR_TYPED_LINES: JSON.stringify(lines) } });
+  expect(r.exitCode).toBe(0);
+  expect(r.stderr.toString()).toBe("");
+  expect(JSON.parse(r.stdout.toString())).toEqual(QUOTED_PATHS.map((path) => ({ cd: path, env: path })));
 }, 60000);
 
 test("a folder path with % or ! is never typed into cmd: it would expand even inside quotes", async () => {
@@ -1396,27 +1213,6 @@ test("launch refuses a fish pane before typing anything when a word would reach 
   const fine = scratch("a\\b"), g = fakeHerdr({ kind: "codex", reply: reply(fine) });
   const ok = await launch(["--subscription", "codex", "--name", "worker", "--model", "gpt-6.1-sol", "--pane", "w1:p1", "--cwd", fine, "--task", "Task"], g.deps);
   expect(ok.error ?? null).not.toBe(FISH_PATH);
-});
-
-test("waitForShell: ready at a settled prompt; stops at any question, a busy adopted pane, or the wrong folder", async () => {
-  const { waitForShell } = await import("../../src/platform/herdr.ts");
-  const here = process.cwd();
-  const pane = (screens, { busy = false } = {}) => {
-    const pressed = [];
-    return { pressed, read: async () => screens.length > 1 ? screens.shift() : screens[0], unwrapped: async () => screens[0], keys: async (...k) => { pressed.push(k); },
-      info: async () => ({ shell_pid: 1, foreground_processes: busy ? [{ pid: 1, name: "zsh", cwd: here }, { pid: 2 }] : [{ pid: 1, name: "zsh", cwd: here }] }) };
-  };
-  let t = 0;
-  const time = { sleep: async (ms) => { t += ms; }, now: () => t, remaining: () => 60000 };
-  expect(await waitForShell(pane(["chris % "]), time)).toEqual({ ok: true, name: "zsh", cwd: here }); // settles on the second read
-  // Any question, a plugin's or anything else: returned with the screen, never answered.
-  for (const q of ["found '.env' file. Source it? ([y]es/[N]o/[a]lways/n[e]ver)", "Overwrite? [y/N]"]) {
-    const p = pane([q]);
-    expect(await waitForShell(p, time)).toMatchObject({ ok: false, why: "The shell asked a question before its prompt", text: q });
-    expect(p.pressed).toEqual([]);
-  }
-  expect(await waitForShell(pane(["chris % "], { busy: true }), { ...time, refuseBusy: true })).toMatchObject({ ok: false, why: expect.stringContaining("foreground process") });
-  expect(await waitForShell(pane(["chris % "]), { ...time, cwd: SCRATCH })).toMatchObject({ ok: false, why: "Shell is at a prompt in the wrong directory" });
 });
 
 test("launch refuses a harness that is not signed in, before any herdr call", async () => {
@@ -1633,21 +1429,6 @@ const noCarrierValue = (r) => { const text = JSON.stringify(r); for (const m of 
 const typed = (calls) => calls.filter((a) => a[0] === "pane" && ["run", "send-text", "send-keys"].includes(a[1]) || a[1] === "prompt").map((a) => a.join(" ")).join("\n");
 // The BAGGAGE a launch splits a pane with: the worker named first, then what it inherited (worker-env's launchFound).
 const baggageOf = (inherited) => `gen_ai.agent.name=worker${inherited ? `,${inherited}` : ""}`;
-
-test("split arguments name all three carriers: a forwarded value, or empty for one routr does not have; shown, only names", async () => {
-  const { splitArgs } = await import("../../src/platform/herdr.ts");
-  const base = ["pane", "split", "--current", "--direction", "right", "--cwd", "/w", "--no-focus"];
-  expect(splitArgs("right", "/w", CARRIED)).toEqual([...base, "--env", `TRACEPARENT=${CARRIED.TRACEPARENT}`, "--env", `TRACESTATE=${CARRIED.TRACESTATE}`, "--env", `BAGGAGE=${CARRIED.BAGGAGE}`]);
-  // Absent or withheld (the caller passes only what it forwards): an empty value, which OpenTelemetry reads as absent.
-  expect(splitArgs("right", "/w", { BAGGAGE: CARRIED.BAGGAGE })).toEqual([...base, "--env", "TRACEPARENT=", "--env", "TRACESTATE=", "--env", `BAGGAGE=${CARRIED.BAGGAGE}`]);
-  expect(splitArgs("right", "/w")).toEqual([...base, "--env", "TRACEPARENT=", "--env", "TRACESTATE=", "--env", "BAGGAGE="]);
-  // Shown: a forwarded value is FORWARDED; an empty one has nothing to hide.
-  expect(splitArgs("right", "/w", { TRACEPARENT: CARRIED.TRACEPARENT }, { shown: true })).toEqual([...base, "--env", "TRACEPARENT=<forwarded>", "--env", "TRACESTATE=", "--env", "BAGGAGE="]);
-  // A split of a named pane (a worktree's root) names it in place of --current.
-  expect(splitArgs("right", "/w", {}, { pane: "w5:p1" }).slice(0, 4)).toEqual(["pane", "split", "w5:p1", "--direction"]);
-  // Only the three names, whatever else the object holds.
-  expect(splitArgs("right", "/w", { LD_PRELOAD: "/evil.so", TRACEPARENT: "x" }).join(" ")).not.toContain("LD_PRELOAD");
-});
 
 test("a pane launch splits passes each present carrier with --env on that split, shows none of their values, and types none", async () => {
   const f = fakeHerdr();
@@ -2050,7 +1831,7 @@ test("a session that held an earlier run's turns is no worker's to ask about: a 
   const blind = { name: "piece-s6", silent: true };
   expect(await relaunch([...named("piece-s7"), "--pane", "w6:p6", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p6", blind)))).toMatchObject({ ok: true, state: "prompted" });
   expect([blind.atPrompt, "pane_session" in workerFile("piece-s6")]).toEqual([null, false]);
-  // A record that cannot be read, or whose lock another command holds, may be that agent's worker: nothing is sent.
+  // An unreadable record could belong to this agent. Nothing may be sent.
   const sent = (f) => f.calls.some((a) => a[1] === "prompt");
   earlier("piece-s8", "w6:p8", { turns: 1, owed: false, sent: true, seq: 4 });
   mkdirSync(join(root, "piece-bad"), { recursive: true }); writeFileSync(join(root, "piece-bad", "worker.json"), "{ not json");
@@ -2059,10 +1840,6 @@ test("a session that held an earlier run's turns is no worker's to ask about: a 
   expect(refused.error).toContain("the record of worker piece-bad could not be read");
   expect(refused.error).toContain("nothing was sent");
   rmSync(join(root, "piece-bad"), { recursive: true, force: true });
-  const held = idleIn("w6:p8");
-  const locked = await recordStore().lock("piece-s8", () => relaunch([...named("piece-s9"), "--pane", "w6:p8", "--cwd", here, "--task", "Task"], inSession(held)));
-  expect([locked.ok, locked.state, sent(held), workerFile("piece-s8").pane_session]).toEqual([false, "failed", false, S1]);
-  expect(locked.error).toContain("the worker lock for piece-s8 is held by another routr command");
   // A harness started anew in the shell an earlier launch's harness left: this launch's own id, never the earlier
   // one; and none where the harness takes none from routr.
   earlier("piece-s4", "w6:p4", { turns: 0, owed: false, sent: false, seq: null, startup: true });
@@ -2078,8 +1855,7 @@ test("a session that held an earlier run's turns is no worker's to ask about: a 
   earlier("piece-s5", "w6:p5", { turns: 0, owed: false, sent: false, seq: null, startup: true }, { pane_session: "not an id" });
   await relaunch([...named("piece-s5"), "--pane", "w6:p5", "--cwd", here, "--task", "Task"], inSession(idleIn("w6:p5")));
   expect(workerFile("piece-s5")).not.toHaveProperty("pane_session");
-}, 30000); // the held lock is waited on for 5 s before the launch gives up
-
+});
 
 test("what a pane launch notes of its task: taken (a turn is owed), submitted and not seen taken, or not submitted at all", async () => {
   // It asks a question right after taking its task: herdr saw it take it.

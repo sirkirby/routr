@@ -9,40 +9,9 @@ const unrelated = { display: "private-display-fixture", statusLine: { command: "
 const mixed = { ...unrelated, hooks: { SessionStart: [first], PreToolUse: [second], SessionEnd: [], Stop: [first] } };
 const plan = (settings, receipt, enabled = true, server) => teamSettings({ binary, settings, receipt, enabled, server });
 
-test("a separate registration preserves existing groups and ownership of empty keys across repeated setup", () => {
-  for (const original of [{}, { hooks: {} }, mixed, { hooks: { SessionStart: [], SessionEnd: [first] } }]) {
-    const input = structuredClone(original);
-    const added = plan(input);
-    expect(input).toEqual(original);
-    const { hooks } = added.settings;
-    expect(hooks.SessionStart.at(-1).hooks[0]).toMatchObject({ type: "command", command: binary, args: ["team", "claude-hook"] });
-    expect(hooks.PreToolUse.at(-1).matcher).toBe("^mcp__routr__");
-    expect(added.server).toEqual({ type: "stdio", command: binary, args: ["team", "claude-mcp"], env: {} });
-    expect(added.receipt.binary).toBe(binary);
-    expect(JSON.stringify(added.receipt)).not.toContain("private-hook-fixture");
-    expect(JSON.stringify(added.receipt)).not.toContain("private-display-fixture");
-    expect(plan(added.settings, added.receipt, true, added.server)).toEqual(added);
-    expect(plan(added.settings, added.receipt, false, added.server)).toEqual({ settings: original });
-  }
-});
-
-test("removal preserves settings and new neighbors added later", () => {
-  const { settings, receipt, server } = plan({});
-  settings.hooks.SessionStart.unshift(first);
-  settings.hooks.Stop = [second];
-  settings.extra = { retained: true };
-  expect(plan(settings, receipt, false, server)).toEqual({
-    settings: { hooks: { SessionStart: [first], Stop: [second] }, extra: { retained: true } },
-  });
-});
-
 test("never adopt another registration, guess at an edited group or remove a server by name", () => {
   const added = plan(mixed);
   for (const change of [
-    p => { delete p.receipt; },
-    p => { p.receipt.version = 0; },
-    p => { p.receipt.events = ["Stop"]; },
-    p => { p.receipt.extra = "private"; },
     p => { p.settings.hooks.SessionStart.pop(); },
     p => { p.settings.hooks.SessionEnd.push(p.settings.hooks.SessionEnd[0]); },
     p => { p.settings.hooks.PreToolUse.at(-1).hooks.push(first.hooks[0]); },

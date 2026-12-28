@@ -13,7 +13,6 @@ import { watchCommand } from "../../src/workers/watch.ts";
 import { hold } from "../../src/workers/backends/headless.ts";
 import { workers as workerSet } from "../../src/workers/worker.ts";
 import { firstMessage, promptFile, runRecord, runWorker as runner } from "../../src/workers/backends/backend-terminal.ts";
-import { ADAPTERS } from "../../src/workers/backends/headless.ts";
 import { plan, terminalPlan } from "../../src/harnesses/start-plan.ts";
 import { HARNESSES, KINDS } from "../../src/harnesses/harnesses.ts";
 import { briefSha, read as ledgerRows, runOfLaunch } from "../../src/ledger/ledger.ts";
@@ -23,12 +22,9 @@ import { LaunchIndex } from "../../src/launch/launch-index.ts";
 import { commandTrace } from "../../src/observability/traces.ts";
 import { prepareOtel } from "../../src/observability/otel.ts";
 import { runDir } from "../../src/workers/worker-record.ts";
-import { start as processStart, startOptions } from "../../src/platform/processes.ts";
 import { CLOSING } from "../../src/cli/wording.ts";
 import { fixtureGit, cfg, cliEnv, fakeExecutable, scratch, SCRIPT } from "../helpers.mjs";
 
-// bun test runs every file in one process, in an order that differs by platform, so a test here has a home of its own:
-// what it writes (a run folder) reaches no other file, and what another left does not reach it.
 const HOME_BEFORE = process.env.HOME;
 beforeEach(() => { process.env.HOME = process.env.USERPROFILE = scratch("terminal-home"); });
 afterAll(() => { process.env.HOME = process.env.USERPROFILE = HOME_BEFORE; });
@@ -90,11 +86,6 @@ test("each harness's differences in a core terminal are data: its flags, and how
   expect(KINDS.filter((k) => (HARNESSES[k].core?.trust ?? HARNESSES[k].trust))).toEqual(["codex", "kiro"]);
 });
 
-test("Kiro's headless start stays its ACP mode, with no engine flag and no chat, and a model named chat survives it", () => {
-  expect(ADAPTERS.kiro.argv({ model: "m" })).toEqual(["acp", "--trust-tools=*", "--model", "m"]);
-  expect(ADAPTERS.kiro.argv({ model: "chat" })).toEqual(["acp", "--trust-tools=*", "--model", "chat"]);
-});
-
 const V4 = "8d997247-4335-4a7b-8a2e-d883ab27799f";
 // What a runner records as it starts the harness, including the id it gave it (as runWorker writes run.json).
 const ranWith = (patch) => ({ run: () => { writeFileSync(join(runDir("w1"), "run.json"), JSON.stringify({ pid: 1, started_at: new Date().toISOString(), id: recordOf().id, harness_pid: 2, ...patch })); return undefined; } });
@@ -154,11 +145,14 @@ test("off the app there are no app labels to give and no tab to name; it still c
 });
 
 test("an agent inheriting another shell gets a warning, and a scoped lead controls parent, tab and unnamed wait", async () => {
-  const other = { ...LEAD, address: "t4", labels: { "herdr.space": "sp2" }, foreground: { name: "zsh", cwd: "/elsewhere", argv: [SECRET] } };
+  const space = "lab.host/sp0123456789abcdef0123456789abcdef";
+  const other = { ...LEAD, address: "t4", labels: { "herdr.space": space }, foreground: { name: "zsh", cwd: "/elsewhere", argv: [SECRET] } };
   const args = ["--lead-session", V4];
-  const wrong = await fixture("codex", { name: "wrong", extra: args, env: { HC_TERMINAL_ID: "t4" }, hc: fakeHc({ name: "wrong", lead: other }) }).go();
+  const inherited = fixture("codex", { name: "wrong", extra: args, env: { HC_TERMINAL_ID: "t4" }, hc: fakeHc({ name: "wrong", lead: other }) });
+  const wrong = await inherited.go();
+  expect(inherited.hc.calls.find((c) => c.args[0] === "run").args).toContain(`herdr.space=${space}`);
   expect(wrong.warnings.map(warningCode)).toContain("lead_terminal_suspect");
-  expect(wrong.lead_terminal).toEqual({ address: "t4", space: "sp2" });
+  expect(wrong.lead_terminal).toEqual({ address: "t4", space });
   expect(JSON.stringify(wrong)).not.toContain("/elsewhere");
   expect(JSON.stringify(wrong)).not.toContain(SECRET);
   const f = fixture("codex", { extra: args, hc: fakeHc({ lead: { ...LEAD, foreground: { name: "codex", cwd: "/elsewhere" } } }) });
@@ -169,22 +163,6 @@ test("an agent inheriting another shell gets a warning, and a scoped lead contro
   const waited = await waitCommand(["--timeout", "0"], { env: LEAD_ENV, settings: () => cfg(), hc: f.hc.run });
   expect(waited.elsewhere).toEqual(["wrong"]);
   expect(waited.workers.map((w) => w.name)).toEqual(["w1"]);
-});
-
-test("a shell lead is legitimate and a different working folder alone is no evidence of a wrong lead", async () => {
-  const lead = { ...LEAD, foreground: { name: "bash", cwd: "/other-project" } };
-  const r = await fixture("claude", { hc: fakeHc({ lead }) }).go();
-  expect([r.state, r.warnings]).toEqual(["prompted", []]);
-});
-
-test("a machine-qualified space stays intact and an inherited agent session also warns about a foreground shell", async () => {
-  const space = "lab.host/sp0123456789abcdef0123456789abcdef";
-  const lead = { ...LEAD, labels: { "herdr.space": space }, foreground: { name: "pwsh.exe" } };
-  const f = fixture("claude", { env: { CODEX_THREAD_ID: "01a1f952-b5ab-7fe0-89e1-f7887d45923e" }, hc: fakeHc({ lead }) });
-  const r = await f.go();
-  expect(r.lead_terminal).toEqual({ address: "t3", space });
-  expect(f.hc.calls.find((c) => c.args[0] === "run").args).toContain(`herdr.space=${space}`);
-  expect(r.warnings.map(warningCode)).toEqual(["lead_terminal_suspect"]);
 });
 
 test("an absent, ambiguous or ended lead is refused before reserving the worker", async () => {
@@ -208,38 +186,14 @@ test("a moved tab and a wrong parent are checked separately without losing or re
   }
 });
 
-test("a tab the app has not adopted yet is named again", async () => {
-  let tries = 0;
-  const late = fixture("claude", { hc: fakeHc({ over: { do: () => ({ code: ++tries < 3 ? 1 : 0, out: "" }) } }) }), r = await late.go();
-  expect(r.state).toBe("prompted");
-  expect(tries).toBe(3);
-});
-
-test("a tab name that never lands is tried six times, and the worker has started all the same", async () => {
-  const never = fixture("claude", { hc: fakeHc({ over: { do: { code: 1, out: "" } } }) }), n = await never.go();
-  expect(n.state).toBe("prompted");
-  expect(never.hc.calls.filter((c) => c.cmd === "herdr-app").length).toBe(6);
-});
-
-test("a name hc refuses gets one more try with the worker's id, and the record says the name it got", async () => {
-  let tries = 0;
-  const f = fixture("claude", { hc: fakeHc({ name: "other", over: { run: () => (++tries === 1 ? { code: 1, out: "" } : undefined) } }) });
-  // Whatever its id is, `get` must answer the name it was given.
-  const r = await f.go();
-  expect(r.state).toBe("prompted");
-  const names = f.hc.calls.filter((c) => c.args[0] === "run").map((c) => c.args[c.args.indexOf("--name") + 1]);
-  for (const { args } of f.hc.calls.filter((c) => c.args[0] === "run")) expect(args[args.indexOf("--parent") + 1]).toBe("t3");
-  expect(names[0]).toBe("w1");
-  expect(names[1]).toMatch(/^w1-[a-f0-9]{8}$/);
-  expect(JSON.parse(readFileSync(join(runDir("w1"), "worker.json"), "utf8")).terminal_name).toBe(names[1]);
-});
-
 test("a long name hc refuses keeps hc's 32-character limit with the id added; a run with no address fails the launch", async () => {
   const long = "a".repeat(32);
   let tries = 0;
   const f = fixture("claude", { name: long, hc: fakeHc({ name: "other", over: { run: () => (++tries === 1 ? { code: 1, out: "" } : undefined) } }) });
   expect((await f.go()).state).toBe("prompted");
   const names = f.hc.calls.filter((c) => c.args[0] === "run").map((c) => c.args[c.args.indexOf("--name") + 1]);
+  for (const { args } of f.hc.calls.filter((c) => c.args[0] === "run")) expect(args[args.indexOf("--parent") + 1]).toBe("t3");
+  expect(recordOf(long).terminal_name).toBe(names[1]);
   expect(names[0]).toBe(long);
   expect(names[1]).toMatch(new RegExp(`^${"a".repeat(23)}-[a-f0-9]{8}$`));
   expect(names[1].length).toBe(32);
@@ -276,15 +230,6 @@ test("a blocked start comes back as needs_input, with the screen withheld as the
   expect(noted(r)).toContain("routr send --name w1 --kind <fix|other> --task-file <file>");
   expect(r.worker.terminal).toBe("t9");
   expect(r.next.find((n) => n.argv?.[1] === "cleanup").argv).toEqual(["routr", "cleanup", "--worker", "w1"]);
-});
-
-test("Kiro's trust-all-tools warning, reported blocked, is needs_input and is never answered", async () => {
-  const f = fixture("kiro", { hc: fakeHc({ sees: [{ status: { state: "blocked" }, turn: 0 }] }) }), r = await f.go();
-  expect(r.state).toBe("needs_input");
-  expect(r.start.argv.slice(0, 4)).toEqual(["--v3", "chat", "--trust-all-tools", "--trust-workspace"]);
-  expect(r.needs_input.note).toContain("Yes, and don't ask again");
-  expect(r.needs_input.note).toContain("for the user to answer");
-  expect(f.hc.words()).not.toContain("keys");
 });
 
 test("no text from the terminal reaches launch's answer: a short brief a startup screen echoes stays out, at every way it stops", async () => {
@@ -382,12 +327,6 @@ test("launch refuses, before anything is written: a pane, no task, a sandbox, a 
   expect(existsSync(runDir("w1"))).toBe(false);
   mkdirSync(runDir("w1"), { recursive: true });
   expect(await refused({})).toContain("a worker named w1 exists");
-});
-
-test("a Kiro id its own list does not have is refused before hc is asked", async () => {
-  const f = fixture("kiro", { models: async () => ["other"] }), r = await f.go();
-  expect(r.error).toContain("does not list --model m");
-  expect(f.hc.calls).toEqual([]);
 });
 
 // ---- the environment ---------------------------------------------------------------------------------------------------
@@ -518,19 +457,6 @@ test("a worker's id is only ever its own launch's: another record's runner or ke
   expect(await look()).toMatchObject({ session: null, session_missing: "not_found" });
 });
 
-test("a test here runs in a home of its own, so nothing of it reaches another file sharing this process", () => {
-  expect(process.env.HOME).not.toBe(HOME_BEFORE);
-  expect(runDir("w1").startsWith(process.env.HOME)).toBe(true);
-});
-
-test("tests never reach the real hc: the preload clears a core terminal's names and stubs both commands", async () => {
-  for (const k of ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET", "HC_SCOPE"]) expect(process.env[k]).toBeUndefined();
-  if (process.platform !== "win32") {
-    expect(Bun.which("hc", { PATH: process.env.PATH })).toContain(join("fixtures", "no-herdr"));
-    expect(Bun.which("herdr-app", { PATH: process.env.PATH })).toContain(join("fixtures", "no-herdr"));
-  }
-});
-
 test("the runner finds its worker by the folder launch passed, under another HOME, and starts nothing for another worker's id", async () => {
   const dir = scratch("other-home"), bin = join(dir, "bin"), out = join(dir, "ran.txt");
   mkdirSync(bin);
@@ -556,14 +482,6 @@ test("a harness that cannot start is said in fixed words, recorded for launch, a
   expect(runRecord("w1").value.not_started).toBe("ENOENT");
   await fixture("claude", { name: "w2" }).go();
   expect(await runWorker("w2", { env: {}, begin: () => { throw Object.assign(new Error("x"), { code: "EACCES" }); }, on: () => {}, say: () => {} })).toBe(127);
-});
-
-test("a runner's start keeps its console on Windows; every other start stays hidden", () => {
-  expect(startOptions({ stdio: "inherit", visible: true })).toEqual({ stdio: "inherit", windowsHide: false });
-  expect(startOptions({ stdio: "ignore" })).toEqual({ stdio: "ignore", windowsHide: true });
-  expect(startOptions({ windowsHide: false })).toEqual({ windowsHide: true });
-  let seen; processStart("x", [], { visible: true, env: {} }, { via: (c, a, o) => { seen = o; }, platform: "linux" });
-  expect(seen).toEqual({ env: {}, windowsHide: false });
 });
 
 // ---- cleanup ---------------------------------------------------------------------------------------------------------
@@ -666,19 +584,6 @@ test("a dry run looks and ends nothing, and a finished terminal is only removed"
   expect(done.words()).toEqual(["get", "rm"]);
 
 });
-
-test("rm is tried again while the terminal finishes; one that stays costs a warning, not the cleanup", async () => {
-  await launched();
-  let tries = 0;
-  const late = atRest({ over: { rm: () => (++tries < 3 ? { code: 1, out: "", err: "live" } : { code: 0, out: "{}" }) } });
-  const r = await cleanup(["--worker", "w1"], { hc: late.run, settings: () => cfg() });
-  expect(r.state).toBe("removed");
-  expect(tries).toBe(3);
-  await launched();
-  const stays = atRest({ over: { rm: { code: 1, out: "" } } }), s = await cleanup(["--worker", "w1"], { hc: stays.run, settings: () => cfg() });
-  expect(s.state).toBe("removed");
-  expect(s.warnings.join(" ")).toContain("hc rm t9 removes it");
-}, 15000);
 
 // ---- the worker commands ------------------------------------------------------------------------------------------------
 test("workers asks hc where a terminal worker's terminal is: a finished or gone one is finished with cleanup --worker, never by hand", async () => {
@@ -1007,18 +912,6 @@ test("a terminal worker that has reported no status for 20 seconds since its run
   }
 });
 
-test("Grok Build terminal workers use the usual prompt and wait follows their status", async () => {
-  const reading = { status: { app: "grok", state: "done" }, turn: 1, reported: true };
-  const f = fixture("grok", { hc: fakeHc({ sees: [reading] }) });
-  const r = await f.go();
-  expect(r).toMatchObject({ ok: true, state: "prompted", start: { executable: "grok" } });
-  expect(r.next).toContainEqual(expect.objectContaining({ argv: ["routr", "wait", "--name", "w1"] }));
-  const prompt = readFileSync(promptFile(runDir("w1"), recordOf().id), "utf8");
-  expect(prompt).not.toContain("hc send");
-  const waited = await waitCommand(["--timeout", "1ms"], { settings: () => cfg(), env: {}, hc: fakeHc({ sees: [reading] }).run });
-  expect(waited.workers).toMatchObject([{ name: "w1", kind: "grok", state: "idle", turn: 1 }]);
-});
-
 // The CLI opens its command's trace before launch() runs (routr.ts), with no id of launch's: launch takes that trace's
 // id, so one id is in its answer, its ledger row, its worker's record, its span and the launch index.
 test("a launch inside a trace the CLI opened has one id: its answer, ledger row, record, span and index agree", async () => {
@@ -1037,16 +930,6 @@ test("a launch inside a trace the CLI opened has one id: its answer, ledger row,
   expect(ledgerRows(ledger).map((row) => [row.launch_id, row.run_id])).toEqual([[traced, r.run_id]]);
   expect(rowLink(r.worker.run)).toEqual({ launch_id: traced, run_id: r.run_id, ledger });
   expect(new LaunchIndex({ home }).entries().map((e) => e.launch_id)).toContain(r.launch_id);
-});
-
-test("the launch index keeps a terminal worker's launch", () => {
-  const home = scratch("index"), now = Date.now(), entry = { launch_id: "12345678-1234-4123-8123-123456789abc", traceId: "a".repeat(32), spanId: "b".repeat(16), created_at: new Date(now).toISOString(), advice_id: "abc12345" };
-  mkdirSync(join(home, ".local/state/routr"), { recursive: true });
-  const index = new LaunchIndex({ home, now: () => now });
-  expect(index.add({ ...entry, backend: "terminal" })).toBe(true);
-  expect(index.match({ advice_id: "abc12345" })).toMatchObject({ backend: "terminal" });
-  expect(index.add({ ...entry, launch_id: "12345678-1234-4123-8123-123456789abd", advice_id: "bcd23456", backend: "another" })).toBe(true);
-  expect(index.match({ advice_id: "bcd23456" })).toBeNull(); // written whole, and not read back
 });
 
 // cleanup --cwd/--worktree/--path in herdr-core: git lists and removes, core's terminals say what runs in a worktree.

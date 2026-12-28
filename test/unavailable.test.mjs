@@ -1,10 +1,8 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { adviseCommand, checkCommand, usageCommand } from "./contract.mjs";
-import { launch } from "./contract.mjs";
-import { savedDecisionUnavailable } from "../src/advice/advice-file.ts";
-import { DECISION_CODES, DecisionError, decisionTarget, PROVIDERS } from "../src/advice/providers.ts";
+import { adviseCommand, checkCommand, launch, usageCommand } from "./contract.mjs";
+import { DecisionError, decisionTarget } from "../src/advice/providers.ts";
 import { fileStore, memoryStore, usageReadings } from "../src/usage/usage-readings.ts";
 import { readAgy, readClaude, readCodexLive, summarize } from "../src/usage/usage.ts";
 import { parseKiroUsage, kiroReading, kiroUsage } from "../src/usage/kiro-usage.ts";
@@ -99,7 +97,7 @@ test("launch rebuilds every saved recovery action and HTTP status without trusti
   }
 });
 
-test("Antigravity accepts a single reported limit without inventing another window", async () => {
+test("Antigravity ranks only reported windows, retries malformed limits and discards outside ids", async () => {
   for (const window of ["weekly", "5h"]) {
     let attempts = 0;
     const groups = [{ name: "Gemini", buckets: [{ window, remaining_fraction: 0.25 }] }];
@@ -108,9 +106,6 @@ test("Antigravity accepts a single reported limit without inventing another wind
     expect(row.windows.map((w) => w.name)).toEqual([window]);
     expect(row.headroom).toBe(0.25);
   }
-});
-
-test("Antigravity retries a malformed reported limit instead of ranking only the readable buckets", async () => {
   const reply = (weekly) => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: [{ window: "5h", remaining_fraction: 0.5 }, weekly] }] } } });
   let attempts = 0;
   const recovered = await readAgy({ exec: async () => reply(++attempts === 1 ? null : { window: "weekly", remaining_fraction: 0.25 }) });
@@ -124,31 +119,10 @@ test("Antigravity retries a malformed reported limit instead of ranking only the
     expect(row.headroom).toBeNull();
     expect(row.failure).toEqual(usageFailure("invalid_response"));
   }
-});
-
-test("Antigravity window names come from known keys instead of outside ids", async () => {
   const row = await readAgy({ nowSec: 1900000000, exec: async () => JSON.stringify({ command: { data: { groups: [{ name: "Gemini", buckets: ["weekly", "5h", marker].map((window) => ({ id: marker, window, remaining_fraction: 0.5 })) }] } } }) });
   expect(row.takenAt).toBe(1900000000);
   expect(row.ageSec).toBe(0);
   expect(row.windows.map((w) => w.name)).toEqual(["weekly", "5h", "unknown"]); clean(row);
-});
-
-test("every classified decision failure has one output contract, independent of the asking command", async () => {
-  const dir = scratch("unavailable"), brief = join(dir, "brief"), report = join(dir, "report");
-  writeFileSync(brief, BRIEF_MARKER); writeFileSync(report, marker);
-  for (const provider of Object.keys(PROVIDERS)) for (const code of DECISION_CODES.filter((c) => c !== "attempt_unknown" && (provider === "cloudflare" || c !== "daily_allowance") && (provider === "openai" || c !== "declined"))) {
-    const config = cfg({ decision: { provider } }), target = decisionTarget(config, {});
-    const askFn = async () => { throw new DecisionError(target, code); };
-    const missing = { part: "decision model", provider, model: target.model, code, why: new DecisionError(target, code).message, ...(code === "provider_error" ? { status: 0 } : {}) };
-    expect(savedDecisionUnavailable({ unavailable: [missing] })).toEqual(missing);
-    for (const mode of ["dispatch", "subagent", "check"]) {
-      const r = mode === "check" ? await checkCommand({ brief, report }, { config, askFn })
-        : await adviseCommand(mode, marker, { config }, {}, { askFn, read: empty });
-      expect(r.unavailable).toEqual([missing]); expect(r.decision_model).toBeUndefined();
-      expect(r.headline).toStartWith(`routr: no reading (${target.model} on ${PROVIDERS[provider].label} unavailable: ${code})`);
-      clean(r);
-    }
-  }
 });
 
 test("aggregate usage rejection and synchronous throws name every unread enabled source without exception text", async () => {

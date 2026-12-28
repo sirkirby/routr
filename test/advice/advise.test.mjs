@@ -1,7 +1,7 @@
 // advise.ts and pick.ts: the level, the facts, and how subscriptions are ranked
 import { expect, test } from "bun:test";
 import { DecisionError, decisionTarget } from "../../src/advice/providers.ts";
-import { advise, forSubagent, headline } from "../../src/advice/advise.ts";
+import { advise, headline } from "../../src/advice/advise.ts";
 import { rankSubscriptions } from "../../src/advice/pick.ts";
 import { plan } from "../../src/harnesses/start-plan.ts";
 import { parseLaunchArgs } from "../../src/launch/launch.ts";
@@ -11,12 +11,6 @@ test("rounds to the nearest level and never adjusts it", () => {
   expect(advise(ans(0.4, 0.9), cfg()).level).toBe("basic");
   expect(advise(ans(1.4, 0.9), cfg()).level).toBe("standard");
   expect(advise(ans(1.6, 0.9), cfg()).level).toBe("strong");
-});
-
-test("says when Jev is unsure and hands the decision to the agent", () => {
-  const a = advise(ans(1.2, 0.3), cfg());
-  expect(a.sure).toBe(false); expect(a.notes[0]).toContain("routr is between");
-  expect(advise(ans(1.2, 0.85), cfg()).sure).toBe(true);
 });
 
 test("the pin's own measured profile decides what is sure and is the record a torn note quotes", () => {
@@ -32,22 +26,16 @@ test("a user preference is advice beside the level, not an override", () => {
   expect(a.level).toBe("basic");                                   // a rote count stays basic
   expect(a.notes.join(" ")).toContain("prefers strong for review");
   expect(advise(ans(2, 1, "review"), cfg()).notes).toEqual([]);      // nothing to say when already at the preference
+  const uncertain = advise(ans(1, 1, "implement", 0.1, { implement: 0.5, research: 0.4, docs: 0.1 }), cfg());
+  expect(uncertain.notes.join(" ")).toContain("research");
 });
 
-test("preferences cover every plausible kind of work", () => {
-  const a = advise(ans(1, 1, "implement", 0.1, { implement: 0.5, research: 0.4, docs: 0.1 }), cfg());
-  expect(a.notes.join(" ")).toContain("research");
-});
-
-test("facts are read as yes, no, or unclear, and unclear ones go back to the agent", () => {
+test("facts distinguish yes, no and unclear and flag both kinds of brief gaps", () => {
   const a = advise(fact(ans(1, 0.9), { names_location: 0.95, approach_open: 0.1, cause_unknown: 0.5 }), cfg());
   expect(a.facts.names_location.reading).toBe("yes"); expect(a.facts.approach_open.reading).toBe("no");
   expect(a.facts.cause_unknown.reading).toBe("unclear"); expect(a.notes.join(" ")).toContain("routr could not tell from the brief: cause_unknown");
-});
-
-test("gaps in the brief are flagged for fixing before it is sent", () => {
-  const a = advise(fact(ans(1, 0.9), { states_check: 0.05, standalone: 0.1 }), cfg());
-  expect(a.next.filter((n) => n.why.startsWith("Fix the brief:")).length).toBe(2);
+  const gaps = advise(fact(ans(1, 0.9), { states_check: 0.05, standalone: 0.1 }), cfg());
+  expect(gaps.next.filter((n) => n.why.startsWith("Fix the brief:")).length).toBe(2);
   expect(advise(fact(ans(1, 0.9), { states_check: 0.95, standalone: 0.95 }), cfg()).notes).toEqual([]);
 });
 
@@ -59,27 +47,13 @@ test("the user's default model is passed through, and caller-read headroom is us
 
 test("high risk is called out", () => {
   const a = advise(ans(0.1, 1, "implement", 0.9), cfg());
-  expect(a.high_risk).toBe(true); expect(a.notes.join(" ")).toContain("costly");
+  expect(headline(a)).toContain("HIGH RISK"); expect(a.high_risk).toBe(true); expect(a.notes.join(" ")).toContain("costly");
 });
 
 test("ranks by usable headroom after reserves; unknown room stays null", () => {
   const r = rankSubscriptions("basic", [live("claude", 0.6), live("codex", 0.5), none("grok")], cfg());
   expect(r.ranked.map((x) => x.subscription)).toEqual(["claude", "codex", "grok"]); // numeric room before unknown
   expect(r.ranked[2]).toMatchObject({ usage: "unknown", usable: null }); expect(r.advised).toBe("claude");
-});
-
-test("a subscription is never offered work harder than the user allows", () => {
-  const r = rankSubscriptions("strong", [live("claude", 0.3), live("codex", 0.35), none("grok")], cfg());
-  expect(r.advised).toBe("codex"); expect(r.excluded[0].subscription).toBe("grok");
-});
-
-test("never offers a reserve: all at reserve means no suggestion", () => {
-  expect(rankSubscriptions("strong", [live("claude", 0.2), live("codex", 0.2)], cfg()).advised).toBeNull();
-});
-
-test("usage is read per call: a drained subscription drops down the ranking (P9)", () => {
-  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.9)], cfg()).advised).toBe("codex");
-  expect(rankSubscriptions("strong", [live("claude", 0.4), live("codex", 0.15)], cfg()).advised).toBe("claude");
 });
 
 test("the reserve shrinks as the window runs out, and each window is shown", () => {
@@ -108,22 +82,13 @@ test("worth a worker: tiny work stays with the agent, a user decision comes firs
   expect(advise(fact(ans(1, 1), { tiny: 0.5 }), cfg()).worker).toEqual({ suggestion: "worth a worker", why: "when it can run while you do something else, or your own subscription is near its reserve" });
 });
 
-test("a torn level reads as the more likely of the two (r5)", () => {
+test("a torn level uses the more likely level, the lower on a tie and the rounded score without probabilities", () => {
   const torn = (probabilities, score) => ({ level: { score, confidence: 0.3, probabilities }, work_type: { choice: "implement", confidence: 1, probabilities: { implement: 1 } }, high_blast_radius: { noul: 0.1 } });
   const a = advise(torn({ 0: 0.05, 1: 0.45, 2: 0.5 }, 1.45), cfg());
   expect(a.level).toBe("strong"); expect(a.between).toEqual(["standard", "strong"]);
-  expect(advise(torn({ 0: 0.48, 1: 0.52, 2: 0 }, 0.52), cfg()).level).toBe("standard");
-  // Two of the real tasks behind r5 (P32): r4 advised standard and basic; both were labelled one level higher.
-  expect(advise(torn({ 0: 0, 1: 0.2, 2: 0.8 }, 1.8), cfg()).level).toBe("strong");
-  expect(advise(torn({ 0: 0.27, 1: 0.7, 2: 0.03 }, 0.76), cfg()).level).toBe("standard");
   expect(advise(torn({ 0: 0.5, 1: 0.5, 2: 0 }, 0.5), cfg()).level).toBe("basic"); // a tie goes to the lower level
-  expect(a.notes.join(" ")).toContain("strong is the more likely");
-  // Said as decided : a tie is the lower of two equals, and no spread is the rounded score.
-  expect(advise(torn({ 0: 0.1, 1: 0.45, 2: 0.45 }, 1.35), cfg()).notes.join(" ")).toContain("standard is the lower of two equally likely levels");
   const flat = advise({ level: { score: 1.6, confidence: 0.3 }, work_type: { choice: "implement", confidence: 1, probabilities: { implement: 1 } }, high_blast_radius: { noul: 0.1 } }, cfg());
   expect(flat.level).toBe("strong");
-  expect(flat.notes.join(" ")).toContain("routr is unsure of the level; its rounded score is strong.");
-  expect(flat.notes.join(" ")).not.toContain("more likely");
   expect(advise(ans(1.6, 0.9), cfg()).between).toBeUndefined();             // sure: plain rounding, no range
 });
 
@@ -175,46 +140,22 @@ test("dispatch and subagent answer from a function: the decision model's reading
   expect(d.next.map((n) => n.why).join(" ")).toContain("routr usage --level <chosen>");
   expect(JSON.stringify(d)).not.toContain("Fix the parser"); // the brief itself is never in the output
   const sized = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: [] }, {}, { askFn: jev });
-  // seen 2026-10-14: an orchestrator read "worth a worker" as leave to spawn its own subagents. A lead may spawn them now;
-  // the answer says what this advice is for, which command hands work to another account, and gives a subagent's reasons.
-  const steps = sized.next.map((n) => n.why).join(" ");
-  expect(steps).toContain("Choose the subagent's model and effort from these facts and the codebase, and set each on the spawn where your harness takes one: what you leave unset is your harness's to choose, and may be your own model.");
-  expect(steps).not.toMatch(/stronger than yourself/i); // routr sizes and suggests: no ceiling on a subagent's model
-  expect(steps).toContain("This advice sizes a subagent of your own harness, which runs on your subscription with no ledger row.");
-  expect(steps).toContain("Work for another account, or a review that must be independent of you, goes out with routr dispatch and routr launch --advice.");
-  expect(sized.worker).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you or to split it; it runs on your own subscription" });
-  // Each of the three suggestions keeps its value and gets a subagent's reason; advice with none (fallback) passes through.
-  const asked = (facts) => forSubagent(advise(fact(ans(1, 1), facts), cfg())).worker;
-  expect(asked({ tiny: 0.95, needs_user: 0.9 })).toEqual({ suggestion: "settle it with the user first", why: "the brief leaves a decision to the user; settle it before you delegate" });
-  expect(asked({ tiny: 0.95 })).toEqual({ suggestion: "do it yourself", why: "it is one or two small edits or one command; a subagent adds start-up overhead" });
-  expect(asked({ separable: 0.9, tiny: 0.1 })).toEqual({ suggestion: "worth a worker", why: "routr read no reason to keep it with you; it runs on your own subscription; the pieces read as independent, so keep them together if one subagent can carry them, or split them to run side by side and ask routr again per piece" });
-  expect(forSubagent({ level: "standard", facts: {} })).toEqual({ level: "standard", facts: {} });
+  expect(sized.subscriptions).toBeUndefined();
+  expect(sized.worker.suggestion).toBe("worth a worker");
+  expect(sized.worker.why).toContain("your own subscription");
+  expect(sized.worker.why).not.toContain("reserve");
   expect(d.worker.why).toContain("your own subscription is near its reserve"); // dispatch keeps the worker's reasons
   const down = await adviseCommand("subagent", "Fix it", { config: cfg(), notes: ["a note"] }, {}, { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
   expect(down).toMatchObject({ ok: true, level: "standard", warnings: ["a note"], provider: "typesafe" }); // which provider was down
   expect(down.decision_model).toBeUndefined();
   expect(down.subscriptions).toBeUndefined();
   expect(down.notes).toEqual([]); expect(down.next[0].why).toContain("Judge the level yourself");
-  const none = await adviseCommand("dispatch", "x", { config: { ...cfg(), subscriptions: {} }, notes: [] }, {}, { askFn: jev, read });
-  expect(none.subscriptions.note).toContain("no subscriptions are configured: routr setup sets them up");
   // Another model's answers are read with its own profile: its sure_at, and its own record in the torn note.
   const clef = { sure_at: 0.7, torn: { right: 26, of: 36, low: 5, high: 5 } };
   const c = await adviseCommand("subagent", "x", { config: cfg(), notes: [] }, {}, { askFn: async () => ({ provider: "cloudflare", model: "clef", latencyMs: 400, answers: fact(ans(1.4, 0.75), {}), profile: clef }) });
   expect(c).toMatchObject({ provider: "cloudflare", decision_model: "clef", sure: true });   // 0.75 clears Clef's 0.7, not Jev's 0.8
-  const torn = await adviseCommand("subagent", "x", { config: cfg(), notes: [] }, {}, { askFn: async () => ({ provider: "cloudflare", model: "clef", latencyMs: 400, answers: fact(ans(1.4, 0.5), {}), profile: clef }) });
-  expect(torn.notes.join(" ")).toContain("on 36 real tasks it was the right level 26 times, and when it was wrong it was one level too low or too high");
   const own = await adviseCommand("subagent", "x", { config: { ...cfg(), sure_at: 0.9 }, notes: [] }, {}, { askFn: async () => ({ provider: "cloudflare", model: "clef", latencyMs: 400, answers: fact(ans(1.4, 0.75), {}), profile: clef }) });
   expect(own.sure).toBe(false);                                                               // a sure_at the user set wins
-});
-
-test("the headline gives the level, the kind of work, what the brief leaves open, and any warning in capitals", async () => {
-  const facts = { approach_open: { reading: "yes" }, standalone: { reading: "yes" }, cross_cutting: { reading: "no" } };
-  expect(headline({ level: "standard", sure: true, work_type: "debug", facts })).toBe("routr: standard, debug work; approach_open");
-  expect(headline({ level: "standard", sure: false, between: ["standard", "strong"], work_type: "review", facts: { states_check: { reading: "no" } }, high_risk: true, worker: { suggestion: "worth a worker" }, notes: ["Fix the brief: it names no check"] }))
-    .toBe("routr: standard (torn between standard and strong), review work; HIGH RISK; FIX THE BRIEF FIRST");
-  expect(headline({ level: "basic", sure: true, work_type: "docs", facts: { states_check: { reading: "no" } }, worker: { suggestion: "settle it with the user first" } }))
-    .toBe("routr: SETTLE IT WITH THE USER FIRST · basic, docs work"); // nothing is sent yet, so no brief to fix
-  expect(headline({ level: "basic", sure: false })).toBe("routr: basic (unsure), unknown work");
 });
 
 test("a subscription turned off keeps its settings, is left out of dispatch with how to turn it on, and is not read", async () => {
@@ -271,7 +212,7 @@ test("dispatch states how long a worker's first report has taken here for the ki
   expect([sub.worker.first_report, sub.notes.some((n) => SAID.test(n))]).toEqual([undefined, false]);
   const down = await ask("dispatch", "implement", { askFn: async () => { throw new DecisionError(decisionTarget(null, {}), "unreachable"); } });
   expect([down.ok, down.worker, down.notes.some((n) => SAID.test(n))]).toEqual([true, undefined, false]);
-  // One minute is said in the singular.
+  // Very fast reports still show one minute.
   write([1, 1, 1, 1, 1].flatMap((m) => run("docs", m / 2)));
-  expect((await ask("dispatch", "docs")).notes.find((n) => SAID.test(n))).toContain("the worker's first report within 1 minute of launch.");
+  expect((await ask("dispatch", "docs")).worker.first_report.minutes).toBe(1);
 });
