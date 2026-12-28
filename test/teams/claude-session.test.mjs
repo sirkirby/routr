@@ -238,14 +238,17 @@ test("an approval already spent on a call does not outlive its lifetime or an op
     const message_id = ask(alpha, "question");
     const grant = await approve("read", { message_id });
     expect(permits(file)).toBe(1);
-    let left;
+    // The session swallows what a failed check throws, so the change reports its own completion.
+    let left, changed = false;
     atNextCheck(env, file, () => {
       left = permits(file);
       if (change === "expiry") advance(10_000);
       else { participate(cwd, false, clock); participate(cwd, true, clock); }
+      changed = true;
     });
     expect(await server.invoke("read", grant)).toBeUndefined();
     expect(left).toBe(0);
+    expect(changed).toBe(true);
     expect(api.status(alpha, message_id).recipients[0].read).toBe(false);
   }
 });
@@ -553,10 +556,10 @@ test("a late clear and a resume cannot claim a detached or retired address", asy
 test("a terminal's own name in the environment changes nothing, whatever it holds", async () => {
   const { open, env, start, end, event, api, clock, session } = await setup();
   const before = api.roster(alpha).length;
-  // No terminal program is asked about a lead. A complete name that no Herdr
-  // Core serves would fail any lookup, and names that differ between hook and
-  // server, between approval and use, across a reconnect and across a clear
-  // would fail any comparison.
+  // A lead's terminal decides nothing. A check that had to find these
+  // terminals would refuse, since no Herdr Core serves them, and names that
+  // differ between hook and server, between approval and use, across a
+  // reconnect and across a clear would fail any comparison.
   const nowhere = "/nonexistent/herdr-core.sock";
   const named = (id, socket, extra = {}) => open({ env: { ...env, HC_TERMINAL_ID: id, HC_TERMINAL_SOCKET: socket, ...extra } });
   expect(await (await named("t7", nowhere)).hook(start)).toBe("startup");
