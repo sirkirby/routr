@@ -93,8 +93,14 @@ page and its tests in the same PR.
 ## Quality gates
 
 - `bun test` MUST pass. Use `bun run test` for the repository timeout. Run `bun run lint`, `bun run typecheck` and `bun run adoption`.
-  Tests cover the pure parts and call no model and no harness. Source inventories and guarantee tests follow
-  moved modules and cover the entire production tree.
+  Tests call no model and no harness. A guarantee test that scans the source covers the entire production tree
+  and follows moved modules.
+- Keep the tests few and fast. A test stays only if it fails when someone who uses routr would notice: a command's
+  contract, a guarantee, a flow the skill teaches, a harness or provider misread at the boundary that reads it.
+  A bug found in review gets a fix, not a test of its own, unless it would expose or lose a person's data. Write no
+  test of how the code is built, of wording that is not a contract, of a format no release wrote, or of one shared
+  behaviour again for each harness, provider or command. A change removes the tests of what it replaces.
+  CONTRIBUTING.md says how to cut.
 - Group new domain tests under the matching directory in `test/`. Keep repository-wide checks at the root
   of the test suite. Move existing suites when working in their domain.
 - A rule that holds everywhere (no secret, no brief text) has a test that checks the whole output of every command,
