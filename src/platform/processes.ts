@@ -285,9 +285,10 @@ export function run(cmd: string, args: string[], { input, strictUtf8 = false, ti
     // Its exit code is still true; what it printed is not there to give.
     if (held(child)) unheard(() => done || exited, () => {
       exited = true;
-      if (status || lost !== "again") return finish(status ? child.exitCode : null);
+      const left = timeoutMs - (Date.now() - began);
+      if (status || lost !== "again" || left <= 0) return finish(status ? child.exitCode : null);
       done = true; clearTimeout(timer);
-      resolve(run(cmd, args, { input, strictUtf8, timeoutMs: Math.max(1, timeoutMs - (Date.now() - began)), until, cwd, env, exitZero, account, maxBytes, via }));
+      resolve(run(cmd, args, { input, strictUtf8, timeoutMs: left, until, cwd, env, exitZero, account, maxBytes, via }));
     });
     // Pipe chunks can split a character. Settings returned to a harness
     // must also refuse invalid or truncated bytes instead of rewriting them.
@@ -327,9 +328,10 @@ export function probe(cmd: string, args: string[], { timeoutMs = 15000, cwd, sep
     if (held(child)) unheard(() => done || exited, () => {
       exited = true;
       if (lost === "code") return finish(separate ? { out: "", err: "", code: child.exitCode } : { out: "", code: child.exitCode });
-      if (lost !== "again") return finish(null);
+      const left = timeoutMs - (Date.now() - began);
+      if (lost !== "again" || left <= 0) return finish(null);
       done = true; clearTimeout(timer);
-      resolve(probe(cmd, args, { timeoutMs: Math.max(1, timeoutMs - (Date.now() - began)), cwd, separate, account, maxBytes, via }));
+      resolve(probe(cmd, args, { timeoutMs: left, cwd, separate, account, maxBytes, via }));
     });
     for (const stream of [child.stdout!, child.stderr!]) {
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
