@@ -5,6 +5,7 @@
 import type { Overlay } from "./worker-env.ts";
 import type { ChildProcess, SpawnOptions, SpawnSyncOptions } from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { accessSync, constants, readFileSync, realpathSync, statSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { join, resolve, win32 } from "node:path";
@@ -197,7 +198,8 @@ const alive = (child: ChildProcess) => child.exitCode == null && child.signalCod
 // stream ended and destroyed). One whose stream is still open is not this: it is waited for as any child is.
 // `unheard` gives the events one moment to come all the same, then hands the child over as lost.
 const held = (child: ChildProcess) => !alive(child) && [child.stdout, child.stderr].every((s) => !s || s.destroyed);
-const unheard = (heard: () => boolean, lost: () => void) => { later(100, () => { if (!heard()) lost(); }); };
+// PROBE (never merged): every child held at the return of its start, and whether its events came after all.
+const unheard = (heard: () => boolean, lost: () => void) => { later(100, () => { const h = heard(); try { appendFileSync(process.env.PROBE_LOG || "/tmp/routr-probe.log", JSON.stringify({ held: true, heard: h }) + "\n"); } catch {} if (!h) lost(); }); };
 const later = (ms: number, fn: () => void) => { const t = setTimeout(fn, ms); t.unref?.(); return t; };
 // Children still owed their last kill, and the taskkills still running for them. The grace timers are unref'd, and
 // usage and doctor call process.exit right after printing, so a timer alone never fired there and a child that

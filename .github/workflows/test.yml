@@ -1,88 +1,29 @@
 name: test
 
-# Every pull request runs all of it. A push to main runs it only when exactly these files have not passed it yet: a
-# pull request's merge gives main what was just checked.
+# PROBE BRANCH, never merged: the suite run repeatedly on macOS to catch a child whose exit the runtime does not report.
 on:
-  push: { branches: [main] }
   pull_request:
 
 permissions:
   contents: read
 
-# A newer push to a pull request replaces the run for the older one. Each push to main keeps its own run.
-concurrency:
-  group: test-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  # Have these very files passed before? Then the test jobs are skipped, and that is a pass.
-  passed:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      before: ${{ steps.look.outputs.before }}
-    steps:
-      - id: look
-        # No answer is no reason to stop: everything runs then.
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # `tested` below leaves the name. One from a fork is not taken: its author decides what the checks are there.
-        # Nor one from another workflow or from a run that did not end well: only this workflow's pass counts.
-        run: |
-          set -euo pipefail
-          TREE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)
-          [ -n "$TREE" ]
-          for RUN in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$TREE" --jq '.artifacts[]
-            | select(.expired == false and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id)
-            | .workflow_run.id'); do
-            if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '"\(.path) \(.conclusion)"')" = ".github/workflows/test.yml success" ]; then
-              echo "before=true" >> "$GITHUB_OUTPUT"
-              echo "These files passed in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN" >> "$GITHUB_STEP_SUMMARY"
-              break
-            fi
-          done
-
-  # The branch rules on main name this job's three legs: renaming one means changing them too.
   test:
-    needs: passed
-    if: ${{ !cancelled() && needs.passed.outputs.before != 'true' }}
     strategy:
       fail-fast: false
-      matrix: { os: [ubuntu-latest, macos-latest, windows-latest] }
-    runs-on: ${{ matrix.os }}
-    # A run that takes this long is a fault to find, not to wait for.
-    timeout-minutes: 12
+      matrix: { copy: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
-      - run: bun run test
-      - run: bun install --frozen-lockfile && bun run lint && bun run typecheck
-        if: runner.os == 'Linux'
-      - run: bun run adoption
-        if: runner.os == 'Linux'
-      - run: bun --no-env-file . --version
-
-  # All three passed: remembered by the files that were tested, which for a pull request are those it gives main.
-  tested:
-    needs: test
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v4
-      - id: tree
-        run: |
-          echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-          date -u > tested.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tested-${{ steps.tree.outputs.sha }}
-          path: tested.txt
-          retention-days: 14
-          overwrite: true
+      - run: |
+          export PROBE_LOG="$RUNNER_TEMP/probe.log"
+          for i in 1 2 3 4 5 6 7 8; do
+            bun run test > "$RUNNER_TEMP/run-$i.log" 2>&1 || true
+            echo "run $i: $(grep -c '^(fail)' "$RUNNER_TEMP/run-$i.log") failed: $(grep '^(fail)' "$RUNNER_TEMP/run-$i.log" | cut -c1-70 | sort -u | head -3 | tr '\n' ';')"
+          done
+          echo "--- probe log"
+          cat "$PROBE_LOG" 2>/dev/null || echo "(empty)"
+          sysctl -n hw.ncpu; bun --version; git --version; sw_vers -productVersion
